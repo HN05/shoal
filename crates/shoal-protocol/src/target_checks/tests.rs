@@ -25,7 +25,7 @@ fn chat() -> Space {
 /// Some only when the verdict refused rather than left the space out.
 fn refused(verdict: Verdict) -> Option<Reason> {
     match verdict {
-        Verdict::Refused(error) => Reason::of(&error),
+        Verdict::Refused(_, error) => Reason::of(&error),
         other => panic!("not refused: {other:?}"),
     }
 }
@@ -88,7 +88,7 @@ fn a_checkpoint_takes_a_stopping_workspace_but_not_a_preparing_one() {
         Verdict::Accepted
     ));
     let preparing = checkpointed.judge(&workspace(WorkspaceState::Preparing));
-    assert!(matches!(preparing, Verdict::Refused(_)));
+    assert!(matches!(preparing, Verdict::Refused(..)));
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn a_chat_takes_link_changes_while_a_removing_workspace_refuses_them() {
     let removing = workspace(WorkspaceState::Removing);
     assert!(matches!(
         TargetCheck::LinkingSpace.judge(&removing),
-        Verdict::Refused(_)
+        Verdict::Refused(..)
     ));
     assert!(matches!(
         TargetCheck::LinkingSpace.judge(&workspace(WorkspaceState::Preparing)),
@@ -153,7 +153,9 @@ fn withdrawing_completion_takes_a_done_space_that_is_ready_or_a_chat() {
 fn a_failed_workspace_is_refused_with_the_setup_that_retries_it() {
     let mut failed = workspace(WorkspaceState::Failed);
     failed.number = 7.into();
-    let Verdict::Refused(refusal) = TargetCheck::ReadyWorkspace.judge(&failed) else {
+    let Verdict::Refused(StateReason::NotReady(WorkspaceState::Failed), refusal) =
+        TargetCheck::ReadyWorkspace.judge(&failed)
+    else {
         panic!("a failed workspace is not refused");
     };
     let message = format!("{refusal:#}");

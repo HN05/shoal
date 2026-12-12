@@ -23,40 +23,47 @@ impl Conversion {
             &space.name,
             space.space_state.retention.contains(&Claim::Converting),
         ) {
-            return Verdict::Refused(error);
+            return Verdict::Refused(super::StateReason::Converting, error);
         }
         match self {
             Self::Agent => Verdict::Accepted,
             Self::Workspace if space.worktree().is_some() => Verdict::Lacking(Some(
                 anyhow::anyhow!("{} is a workspace already", space.name),
             )),
-            Self::Workspace if space.repository_id().is_none() => {
-                Verdict::Refused(anyhow::anyhow!(
+            Self::Workspace if space.repository_id().is_none() => Verdict::Refused(
+                super::StateReason::NoRepository,
+                anyhow::anyhow!(
                     "chat {} has no repository to make a workspace in",
                     space.name
-                ))
-            }
+                ),
+            ),
             Self::Workspace => Verdict::Accepted,
             Self::Chat => workspace(space, |tree| {
-                if let Err(error) = ready(space, tree.state).require() {
-                    return Verdict::Refused(error);
+                if let refusal @ Verdict::Refused(..) = ready(space, tree.state) {
+                    return refusal;
                 }
                 if space
                     .holds
                     .iter()
                     .any(|hold| hold.placed_by == HoldPlacer::User)
                 {
-                    return Verdict::Refused(anyhow::anyhow!(
-                        "the user holds workspace {}; release the hold first",
-                        space.name
-                    ));
+                    return Verdict::Refused(
+                        super::StateReason::UserHold,
+                        anyhow::anyhow!(
+                            "the user holds workspace {}; release the hold first",
+                            space.name
+                        ),
+                    );
                 }
                 if let Some(stacked) = tree.stacked_workspaces.first() {
-                    return Verdict::Refused(anyhow::anyhow!(
-                        "workspace {} builds on the branch of {}; it keeps its worktree while another builds on it",
-                        stacked.name,
-                        space.name
-                    ));
+                    return Verdict::Refused(
+                        super::StateReason::Stacked,
+                        anyhow::anyhow!(
+                            "workspace {} builds on the branch of {}; it keeps its worktree while another builds on it",
+                            stacked.name,
+                            space.name
+                        ),
+                    );
                 }
                 Verdict::Accepted
             }),

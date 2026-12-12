@@ -21,11 +21,11 @@ fn setup_is_refused_where_work_other_than_the_callers_runs() {
         busy: Some([failed.id.clone()].into()),
         ..Facts::default()
     };
-    assert!(matches!(busy.judge(setup, &failed), Verdict::Refused(_)));
+    assert!(matches!(busy.judge(setup, &failed), Verdict::Refused(..)));
     let preparing = workspace(WorkspaceState::Preparing);
     assert!(matches!(idle.judge(setup, &preparing), Verdict::Accepted));
     let removing = idle.judge(setup, &workspace(WorkspaceState::Removing));
-    assert!(matches!(removing, Verdict::Refused(_)));
+    assert!(matches!(removing, Verdict::Refused(..)));
 }
 
 #[test]

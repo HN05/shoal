@@ -83,7 +83,10 @@ pub fn resume(space: &Space, runs: bool) -> Verdict {
     if let Some(worktree) = space.worktree()
         && let Some(hold) = worktree.preparation_hold(runs)
     {
-        return Verdict::Refused(anyhow::anyhow!(hold.refusal(&space.name, space.number)));
+        return Verdict::Refused(
+            super::StateReason::Preparing,
+            anyhow::anyhow!(hold.refusal(&space.name, space.number)),
+        );
     }
     let state = &space.space_state;
     if AgentEvent::Resume.accepts_turn(state.agent.turn()) {

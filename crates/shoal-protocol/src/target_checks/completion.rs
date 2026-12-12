@@ -1,4 +1,4 @@
-use super::{Verdict, workspace_error};
+use super::{Verdict, not_ready_verdict};
 use crate::model::Space;
 use crate::space_state::{Claim, Presence, SpaceState};
 
@@ -16,8 +16,8 @@ impl CompletionEvent {
         match state.presence {
             Presence::Removing if space.worktree().is_none() => self.effects(state),
             Presence::Ready => self.effects(state),
-            Presence::Moving { .. } => Verdict::Refused(anyhow::anyhow!("space {space} is moving")),
-            presence => Verdict::Refused(workspace_error(space, presence.workspace().unwrap())),
+            Presence::Moving { .. } => super::moving(space),
+            presence => not_ready_verdict(space, presence.workspace().unwrap()),
         }
     }
 

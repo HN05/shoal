@@ -177,7 +177,7 @@ fn offer(check: Option<TargetCheck>, space: &Space, facts: &Facts) -> Offer {
         None | Some(Verdict::Accepted | Verdict::CheckEffects | Verdict::Wait(_)) => {
             Offer::Accepted
         }
-        Some(Verdict::Refused(error)) => Offer::Refused {
+        Some(Verdict::Refused(_, error)) => Offer::Refused {
             reason: format!("{error:#}"),
         },
         Some(Verdict::Lacking(_) | Verdict::Needs(_)) => Offer::Lacking,

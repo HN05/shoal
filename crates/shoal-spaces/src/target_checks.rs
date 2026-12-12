@@ -26,10 +26,13 @@ impl Facts {
                     .is_some_and(|ids| ids.contains(&space.id)) =>
             {
                 let number = space.number;
-                Verdict::Refused(anyhow::anyhow!(
-                    "workspace {space} runs work; setup runs once it ends, which shoal stop {number} does",
-                    number = Selector::from(number)
-                ))
+                Verdict::Refused(
+                    StateReason::Busy,
+                    anyhow::anyhow!(
+                        "workspace {space} runs work; setup runs once it ends, which shoal stop {number} does",
+                        number = Selector::from(number)
+                    ),
+                )
             }
             Verdict::Needs(Observation::OtherExecutions) => Verdict::Accepted,
             Verdict::Needs(Observation::Session) => observed(self.sessions.contains(&space.id)),

@@ -71,6 +71,21 @@ pub enum Observation {
     Directory,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateReason {
+    NotReady(WorkspaceState),
+    Moving,
+    Preparing,
+    Busy,
+    LinkChange(WorkspaceState),
+    Checkpoint(WorkspaceState),
+    Unfinished,
+    Converting,
+    NoRepository,
+    UserHold,
+    Stacked,
+}
+
 #[derive(Debug)]
 pub enum Verdict {
     Wait(WorkspaceState),
@@ -78,7 +93,7 @@ pub enum Verdict {
     Needs(Observation),
     Accepted,
     /// Refused for a reason worth showing, such as its state.
-    Refused(anyhow::Error),
+    Refused(StateReason, anyhow::Error),
     /// It lacks what the request acts on, such as a worktree or a running
     /// agent to stop. The request is refused with the error where there is
     /// one; otherwise its handler says what becomes of it.
@@ -90,7 +105,7 @@ impl Verdict {
         match self {
             Self::Needs(what) => anyhow::bail!("missing observation: {what:?}"),
             Self::CheckEffects | Self::Wait(_) | Self::Accepted | Self::Lacking(None) => Ok(()),
-            Self::Refused(error) | Self::Lacking(Some(error)) => Err(error),
+            Self::Refused(_, error) | Self::Lacking(Some(error)) => Err(error),
         }
     }
 }
@@ -144,7 +159,7 @@ impl TargetCheck {
                 crate::space_state::Presence::Moving { .. }
             )
         {
-            return Verdict::Refused(anyhow::anyhow!("space {space} is moving"));
+            return moving(space);
         }
         match self {
             Self::AnySpace | Self::Space => Verdict::Accepted,
@@ -185,7 +200,7 @@ fn workspace(space: &Space, judged: impl FnOnce(&Worktree) -> Verdict) -> Verdic
 pub fn ready<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
     match state {
         WorkspaceState::Ready => Verdict::Accepted,
-        state => Verdict::Refused(workspace_error(workspace, state)),
+        state => not_ready_verdict(workspace, state),
     }
 }
 
@@ -194,16 +209,22 @@ pub fn ready<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> 
 pub fn settled<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
     match state {
         WorkspaceState::Ready | WorkspaceState::Failed => Verdict::Accepted,
-        state => Verdict::Refused(workspace_error(workspace, state)),
+        state => not_ready_verdict(workspace, state),
     }
 }
 
-/// Worded as the store's recheck in a transaction words it.
-fn workspace_error<P: RepositoryPart>(
-    workspace: &Space<P>,
-    state: WorkspaceState,
-) -> anyhow::Error {
-    not_ready(workspace.number, &workspace.id, &workspace.name, state)
+fn moving(space: &Space) -> Verdict {
+    Verdict::Refused(
+        StateReason::Moving,
+        anyhow::anyhow!("space {space} is moving"),
+    )
+}
+
+fn not_ready_verdict<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
+    Verdict::Refused(
+        StateReason::NotReady(state),
+        not_ready(workspace.number, &workspace.id, &workspace.name, state),
+    )
 }
 
 fn settled_space(space: &Space) -> Verdict {
@@ -254,10 +275,10 @@ fn setup(space: &Space) -> Verdict {
         state if SETUP_STATES.contains(&state) => {
             match setup_wait(space, worktree.preparation_waits.as_ref()) {
                 Ok(()) => Verdict::Needs(Observation::OtherExecutions),
-                Err(error) => Verdict::Refused(error),
+                Err(error) => Verdict::Refused(StateReason::Preparing, error),
             }
         }
-        state => Verdict::Refused(workspace_error(space, state)),
+        state => not_ready_verdict(space, state),
     })
 }
 
@@ -272,9 +293,10 @@ fn linking_space(space: &Space) -> Verdict {
 pub fn linking(state: WorkspaceState) -> Verdict {
     match state.accepts_links() {
         true => Verdict::Accepted,
-        false => Verdict::Refused(anyhow::anyhow!(
-            "workspace cannot change links while {state}"
-        )),
+        false => Verdict::Refused(
+            StateReason::LinkChange(state),
+            anyhow::anyhow!("workspace cannot change links while {state}"),
+        ),
     }
 }
 
@@ -285,9 +307,10 @@ pub fn checkpointed(state: WorkspaceState) -> Verdict {
         WorkspaceState::Ready | WorkspaceState::Stopping | WorkspaceState::Failed => {
             Verdict::Accepted
         }
-        state => Verdict::Refused(anyhow::anyhow!(
-            "workspace is {state}; take a checkpoint once that operation finishes"
-        )),
+        state => Verdict::Refused(
+            StateReason::Checkpoint(state),
+            anyhow::anyhow!("workspace is {state}; take a checkpoint once that operation finishes"),
+        ),
     }
 }
 

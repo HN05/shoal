@@ -86,6 +86,34 @@ adds only what the record holds beside it, such as ready marks, a
 `shoal sleep`, the prompt cache's expiry, the leases an asleep agent keeps
 and the turn of the coordinator that does a space's work.
 
+## Checking an event
+
+`shoal_protocol::target_checks::TargetCheck` maps an event and a space record
+to a verdict. It reads the derived state and the facts that distinguish
+spaces with the same state, such as a chat and a ready workspace. Only a
+read that accepts any space can select a task. A removal record has its own
+restore check. A live space can still have a removal record during removal.
+
+- An accepted event passes the recorded checks. A wait names the operation
+  the handler waits out before reading again.
+- A picker omits a space that lacks the target. A named request keeps its
+  action's response, such as reporting that no agent ran.
+- A refusal gives the reason and recovery advice. A request that needs an
+  observation stays undecided until the daemon supplies it.
+- Some actions need the handler to check for an effect. Repeating `done`
+  can change the cleanup choice, clear blockers or close a new waiting
+  thread. Even when none applies, the transaction can record a new HEAD
+  and the handler can run a hook again.
+
+A client can use its latest record to filter actions and explain refusals.
+The daemon checks scope before exposing a reason. It maps requests
+exhaustively, checks permission and repeats the state check in the
+transaction that records the change. A wait invalidates the earlier read.
+For a move the check includes each space the move carries. Absorption
+checks the source and recipient. The daemon checks files, processes,
+sessions, and which execution setup would interrupt at the operation that
+needs them. No client verdict grants permission.
+
 ## Rules across regions
 
 The design files of the subsystems state rules that tie the regions together,
@@ -237,6 +265,22 @@ some probability. A race the design names, such as a claim that appears
 during an unattended removal, therefore gets a scenario test as well, which
 fails on every run.
 
+## Comparing event guards
+
+`space_guards.qnt` samples the guards in `spaces.qnt` at reachable states.
+Each sample asks about all the mapped events, including events the next
+step cannot take. The model supplies the expected answers. A Rust test
+translates the inputs, compares both maps and requires both answers for
+each event. A repeat needing a hook or a restart joining a pending one
+does not start a new transition in the model.
+
+The comparison leaves out live prerequisites and model bounds. For
+example, it tests the move source independently of the model's restriction
+to top-level spaces. Run `python3 scripts/space_guards.py` after changing a
+guard. The spec job checks the generated probes. The broader transition
+replay in [#4115](https://git.henriknordvik.com/HN05/shoal/issues/4115)
+will also take its expected results from Quint independently of Rust.
+
 ## Specs and property tests
 
 Each kind of test checks where its kind of bug lies.
@@ -300,16 +344,3 @@ On pushes to `main`, the `spec (fresh traces)` job replays traces of new
 random seeds. It is not a required check. A failure names the trace's seed,
 and its fix adds that trace to the corpus with
 `scripts/spec_traces.py corpus <spec> --seed <seed>`.
-
-## Proposals
-
-These are not decided yet:
-
-- Each writer derives the state inside its own transaction, so no command
-  acts on a stale read, as
-  [#3945](https://git.henriknordvik.com/HN05/shoal/issues/3945) requires for
-  single columns.
-- The daemon's dispatch checks each request's event against the derived state
-  and refuses it with the reason the event's table gives. `TargetCheck` in
-  `shoal-spaces` already says which workspace states each request accepts,
-  and the table grows from it.
