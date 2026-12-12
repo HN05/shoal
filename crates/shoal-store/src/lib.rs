@@ -41,6 +41,7 @@ mod store;
 mod test_kinds;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+pub mod thread_numbers;
 pub mod transitions;
 pub mod tree;
 pub mod turn_retries;

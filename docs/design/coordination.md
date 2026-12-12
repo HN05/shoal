@@ -775,8 +775,8 @@ The crate keeps all it records as record kinds of the store's
 goes with what it belongs to, such as a post with its thread and a scope
 token with its space.
 
-Core keeps each thread's row with its number, since other schemas' tables
-refer to a thread, and the thread's record goes with that row. A record
+Core keeps each thread's number as a record of its own, since other schemas'
+records refer to a thread, and the thread's record goes with its number. A record
 that a client names by an ID the store gives, such as a post, takes it from
 its kind's sequence, which never gives an ID twice, so an ID a client holds
 never names a later record. Threads and approval requests take their

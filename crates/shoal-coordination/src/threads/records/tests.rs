@@ -1,4 +1,3 @@
-use rusqlite::OptionalExtension as _;
 use shoal_ids::space_ids::SpaceNumber;
 
 use super::{forget_space, number_space};
@@ -8,19 +7,9 @@ use crate::threads::tests::{caller, open, tree};
 /// The number of the space the thread `id` is numbered in, `Some(None)`
 /// while it is unnumbered, or `None` once it is gone.
 async fn space_number(fixture: &Fixture, id: i64) -> Option<Option<u32>> {
-    fixture
-        .store()
-        .read(move |db| {
-            Ok(db
-                .query_row(
-                    "SELECT space_number FROM threads WHERE id=?1",
-                    [id],
-                    |row| row.get(0),
-                )
-                .optional()?)
-        })
-        .await
-        .unwrap()
+    let state = fixture.store().state();
+    let thread = shoal_store::thread_numbers::get(&state, id)?;
+    Some(thread.space_number.map(|space| space.get()))
 }
 
 #[tokio::test]

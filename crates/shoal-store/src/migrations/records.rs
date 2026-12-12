@@ -492,3 +492,32 @@ pub(super) fn move_queue(db: &Connection) -> Result<()> {
     }
     Ok(())
 }
+
+/// Each thread's number, under the thread's ID, before core stops reading
+/// its table.
+pub(super) fn move_thread_numbers(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT id,space_number,number FROM threads ORDER BY id")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let mut thread = Map::from_iter([
+            ("id".to_owned(), Value::from(id)),
+            ("number".to_owned(), Value::from(row.get::<_, i64>(2)?)),
+        ]);
+        if let Some(space) = row.get::<_, Option<i64>>(1)? {
+            thread.insert("space_number".to_owned(), Value::from(space));
+        }
+        put_moved(db, "threads", &Key::new(id.to_string()), None, &thread)?;
+    }
+    let last: Option<i64> = db
+        .query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name='threads'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(last) = last.filter(|last| *last > 0) {
+        crate::kind_ids::moved(db, "threads", last)?;
+    }
+    Ok(())
+}

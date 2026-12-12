@@ -2301,16 +2301,11 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
             manager
                 .store
                 .write(move |db| {
-                    let params = rusqlite::params![number.space, number.item];
                     if approval_request {
-                        shoal_coordination::test_support::remove_request(db, number)?;
+                        shoal_coordination::test_support::remove_request(db, number)
                     } else {
-                        db.execute(
-                            "DELETE FROM threads WHERE space_number=?1 AND number=?2",
-                            params,
-                        )?;
+                        shoal_coordination::test_support::remove_thread(db, number)
                     }
-                    Ok(())
                 })
                 .await
                 .unwrap();

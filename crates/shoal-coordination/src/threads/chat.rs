@@ -5,13 +5,12 @@ use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     item_numbers::ItemNumber,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use super::{
     delivery::{self, Party, Texts},
@@ -22,8 +21,8 @@ use super::{
 use crate::{model::Space, scope::Caller};
 
 /// The number of the thread of record ID `id`.
-pub fn number_of(db: &Connection, id: i64) -> Result<ItemNumber> {
-    records::number(db, id)
+pub fn number_of(state: &State, id: i64) -> Result<ItemNumber> {
+    records::number(state, id)
 }
 
 /// The reply in the chat that a prompt without text, or one too long for

@@ -18,9 +18,8 @@ shoal_store::stored_record! {
                 |reopen| Some(review_key(reopen.review_id)),
                 OnRemove::Cascade,
             ),
-            Reference::table(
+            Reference::kind::<shoal_store::thread_numbers::ThreadNumberKind>(
                 "thread",
-                ("threads", "id"),
                 |reopen| Some(Key::new(reopen.thread_id.to_string())),
                 OnRemove::Cascade,
             ),

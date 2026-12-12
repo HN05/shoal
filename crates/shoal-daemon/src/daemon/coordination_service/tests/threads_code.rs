@@ -92,7 +92,7 @@ async fn expiry_lets_go_of_the_versions_of_threads_that_went() {
 
     let id = thread.id;
     (manager.store)
-        .write(move |tx| Ok(tx.execute("DELETE FROM threads WHERE id=?1", [id])?))
+        .write(move |tx| shoal_coordination::test_support::delete_thread(tx, id))
         .await
         .unwrap();
     manager.spaces.expire_checkpoints(&**manager).await.unwrap();
