@@ -37,7 +37,11 @@ impl Leases {
             if let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await {
                 let mode = engine.mode().await;
                 let docker_host = engine.docker_host();
-                return Some(JobRuntime { docker_host, mode });
+                return Some(JobRuntime {
+                    runtime,
+                    docker_host,
+                    mode,
+                });
             }
         }
         None

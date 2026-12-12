@@ -4,7 +4,7 @@
 use anyhow::Result;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
-    containers::JobRuntime,
+    containers::{JobRuntime, NoWorkspaceContainers, workspace_containers},
 };
 use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
 use shoal_protocol::{
@@ -12,11 +12,7 @@ use shoal_protocol::{
     model::{Repository, RunnerLabels},
 };
 
-use super::{
-    backend::{NoWorkspaceContainers, workspace_containers},
-    lock,
-    reports::takes_as_matched,
-};
+use super::{lock, reports::takes_as_matched};
 use crate::Runner;
 
 impl Runner {

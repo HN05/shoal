@@ -141,7 +141,7 @@ pub struct Runners {
     /// The waiting jobs this machine's polls reported to the hub's pool.
     reported: reports::ReportedJobs,
     /// Why the runner last told the user it left a job to other runners.
-    held_back_told: Mutex<Option<backend::NoWorkspaceContainers>>,
+    held_back_told: Mutex<Option<shoal_daemon_base::containers::NoWorkspaceContainers>>,
     /// The runs of the running jobs, by queue entry.
     runs: Mutex<HashMap<QueueEntryId, RunCheck>>,
     /// When the runs of the jobs waiting to rerun were last read.
@@ -327,7 +327,8 @@ fn host_labels(configured: &[String], runtime: Option<&JobRuntime>) -> RunnerLab
     };
     RunnerLabels {
         names: runner_labels(configured, os, arch, runtime.is_some()),
-        workspace_containers: backend::workspace_containers(os, runtime).is_ok(),
+        workspace_containers: shoal_daemon_base::containers::workspace_containers(os, runtime)
+            .is_ok(),
     }
 }
 

@@ -2,7 +2,7 @@
 //! for them, the host for every other.
 use anyhow::{Context, Result};
 use shoal_core::config::repo::CONTAINER_LABEL;
-use shoal_daemon_base::containers::{JobRuntime, RuntimeMode};
+use shoal_daemon_base::containers::{JobRuntime, workspace_containers};
 use shoal_forge::ci::runner::RunnerRequests;
 use shoal_forge_types::ForgeRepo;
 use shoal_protocol::model::in_workspace_containers;
@@ -27,47 +27,6 @@ pub(super) enum Reach {
     Nothing,
     /// The job's workspace, its repository's caches and its `TMPDIR`.
     Workspace,
-}
-
-/// Why this machine runs no job in a workspace's containers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoWorkspaceContainers {
-    NoRuntime,
-    NotLinux,
-    Rootful,
-}
-
-impl std::fmt::Display for NoWorkspaceContainers {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::NoRuntime => "no container runtime serves its API on this machine",
-            Self::NotLinux => "only Linux runs a workspace's steps in containers",
-            Self::Rootful => {
-                "the container runtime runs as root, so the files a job wrote in its workspace \
-                 would be root's; run Docker or Podman rootless"
-            }
-        })
-    }
-}
-
-impl std::error::Error for NoWorkspaceContainers {}
-
-/// Whether a machine of `os` whose container runtime is `runtime` runs a
-/// job in a workspace's containers. Only a rootless runtime makes the files
-/// a container's root writes the user's, and Docker Desktop's bind mounts
-/// through its VM make a large build tree slow.
-pub fn workspace_containers(
-    os: &str,
-    runtime: Option<&JobRuntime>,
-) -> Result<(), NoWorkspaceContainers> {
-    let runtime = runtime.ok_or(NoWorkspaceContainers::NoRuntime)?;
-    if os != "linux" {
-        return Err(NoWorkspaceContainers::NotLinux);
-    }
-    match runtime.mode {
-        RuntimeMode::Rootless => Ok(()),
-        RuntimeMode::Rootful => Err(NoWorkspaceContainers::Rootful),
-    }
 }
 
 /// The backend of a job that runs on `labels`, on a machine of `os` whose

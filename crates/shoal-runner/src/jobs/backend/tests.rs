@@ -1,4 +1,6 @@
 use super::*;
+use shoal_daemon_base::containers::RuntimeMode;
+use shoal_protocol::containers::ContainerRuntime;
 
 const DOCKER_HOST: &str = "unix:///run/docker.sock";
 
@@ -8,6 +10,7 @@ fn labels(labels: &[&str]) -> Vec<String> {
 
 fn runtime(mode: RuntimeMode) -> Option<JobRuntime> {
     Some(JobRuntime {
+        runtime: ContainerRuntime::Docker,
         docker_host: DOCKER_HOST.into(),
         mode,
     })
@@ -51,22 +54,4 @@ fn a_workspace_s_containers_reach_it_under_a_rootless_runtime_on_linux() {
     );
     let refused = job_backend(&job, "linux", runtime(RuntimeMode::Rootful)).unwrap_err();
     assert!(format!("{refused:#}").contains("as root"), "{refused:#}");
-}
-
-#[test]
-fn only_a_rootless_runtime_on_linux_runs_a_workspace_s_containers() {
-    let rootless = runtime(RuntimeMode::Rootless);
-    assert_eq!(workspace_containers("linux", rootless.as_ref()), Ok(()));
-    assert_eq!(
-        workspace_containers("macos", rootless.as_ref()),
-        Err(NoWorkspaceContainers::NotLinux)
-    );
-    assert_eq!(
-        workspace_containers("linux", runtime(RuntimeMode::Rootful).as_ref()),
-        Err(NoWorkspaceContainers::Rootful)
-    );
-    assert_eq!(
-        workspace_containers("linux", None),
-        Err(NoWorkspaceContainers::NoRuntime)
-    );
 }
