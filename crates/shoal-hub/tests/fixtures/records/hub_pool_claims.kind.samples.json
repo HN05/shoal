@@ -56,5 +56,15 @@
     "work": {
       "kind": "light_start"
     }
+  },
+  {
+    "blocker_revision": 0,
+    "displaces": false,
+    "repository_id": "repo",
+    "space_id": "space-6",
+    "step": "claimed",
+    "work": {
+      "kind": "handover"
+    }
   }
 ]

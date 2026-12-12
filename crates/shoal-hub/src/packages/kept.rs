@@ -108,6 +108,24 @@ pub(crate) fn of_member(state: &State, member: &MemberId) -> Result<Vec<Recorded
     Ok(all.filter(|kept| &kept.package.member == member).collect())
 }
 
+/// Keep the package of `id` that `member` sent as a hand-over's, which
+/// outlives `member`'s report that it is out of risk, while the hub
+/// continues the space from it.
+pub(crate) fn hold_for_handover(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<()> {
+    let Some(kept) = of_space(&tx.state(), id)? else {
+        return Ok(());
+    };
+    if &kept.package.member != member || kept.state == KeptState::HandedOver {
+        return Ok(());
+    }
+    let moved = KeptPackages::transition(tx, &kept.id, &[kept.state], KeptState::HandedOver)?;
+    ensure!(
+        moved == Transition::Moved,
+        "the package of space {id} changed while the hub held it for a takeover"
+    );
+    Ok(())
+}
+
 pub(crate) fn keep(
     tx: &Write<'_>,
     id: &SpaceId,

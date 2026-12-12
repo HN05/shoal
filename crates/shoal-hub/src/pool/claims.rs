@@ -51,13 +51,17 @@ pub enum Work {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         memory: Option<u64>,
     },
+    /// A space handed over, whose import the hub asks for and whose agent
+    /// then starts in the agent's slot the claim holds.
+    Handover,
 }
 
 impl Work {
     pub(super) fn of(task: &PooledTask) -> Self {
-        match task.job() {
-            Some(_) => Self::Job { memory: None },
-            None => Self::Start,
+        match (task.job(), task.handover()) {
+            (Some(_), _) => Self::Job { memory: None },
+            (None, Some(_)) => Self::Handover,
+            (None, None) => Self::Start,
         }
     }
 
@@ -169,6 +173,11 @@ pub(super) fn step_of(state: &State, space: &SpaceId) -> Option<Step> {
     claimed(state, space).map(|claimed| claimed.step)
 }
 
+pub(super) fn start_unsettled(state: &State, space: &SpaceId) -> bool {
+    claimed(state, space)
+        .is_some_and(|claimed| claimed.work.is_start() && claimed.step == Step::Claimed)
+}
+
 pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) {
     tx.remove(&PoolClaimWriter::new(), &Key::new(space.as_str()));
 }
@@ -185,6 +194,7 @@ pub(super) fn forget_without_hub(tx: &Write<'_>) -> bool {
 
 pub(super) fn recording(state: &State) -> HashSet<SpaceId> {
     (at_step(state, Step::Claimed))
+        .filter(|claimed| claimed.work.is_start())
         .map(|claimed| claimed.space.clone())
         .collect()
 }

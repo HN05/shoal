@@ -13,6 +13,7 @@ pub(crate) struct Standing {
 #[derive(Debug, Clone)]
 pub(crate) enum Event {
     Placed { handover: Handover },
+    TakenOver { connected: bool },
     Unanswered,
     Released { handover: OperationId },
     Back,
@@ -53,6 +54,24 @@ pub(crate) fn decide(
             match state {
                 None => Step::Record(placed),
                 Some(Placed | Kept) => Step::Replace(placed),
+                Some(Released | Continuing | Importing) => {
+                    bail!("space {space} is handed over already")
+                }
+                Some(Claimed) => bail!("another machine took space {space} over from this machine"),
+            }
+        }
+        Event::TakenOver { connected: true } => {
+            bail!("the machine of space {space} is connected again, so the space stays there")
+        }
+        Event::TakenOver { connected: false } => {
+            let pooled = Standing {
+                state: Released,
+                handover: Handover::taken_over(space),
+            };
+            match state {
+                None => Step::Record(pooled),
+                // A placement its machine never released holds nothing back.
+                Some(Placed | Kept) => Step::Replace(pooled),
                 Some(Released | Continuing | Importing) => {
                     bail!("space {space} is handed over already")
                 }
@@ -130,6 +149,23 @@ pub(crate) fn unchosen(standing: Option<&Standing>, listed_here: bool) -> bool {
             Released => standing.handover.to.is_none(),
             _ => false,
         },
+    }
+}
+
+pub(crate) fn continues(standing: &Standing) -> bool {
+    use HandoverState::{Continuing, Importing};
+    matches!(standing.state, Continuing | Importing)
+}
+
+pub(crate) fn continues_on(standing: &Standing, to: &MemberId) -> bool {
+    continues(standing) && standing.handover.to.as_ref() == Some(to)
+}
+
+pub(crate) fn pools(step: &Step) -> bool {
+    match step {
+        Step::Unchanged => true,
+        Step::Record(standing) | Step::Replace(standing) => carried_on(standing),
+        Step::Finish => false,
     }
 }
 

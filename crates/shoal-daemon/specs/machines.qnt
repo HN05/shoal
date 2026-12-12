@@ -596,7 +596,7 @@ module machines {
         keptBy: m,
         keptState: P::arrivedState(hub.keptBy, hub.keptState, m, true),
         handover: hub.handover.set(m,
-          { state: if (dest == NONE) H::Kept else H::Placed, to: dest }),
+          { state: if (dest == NONE) H::Kept else H::Placed, to: dest, dark: false }),
       }),
     }
   }
@@ -642,7 +642,7 @@ module machines {
           restores: x.restores or (heard and not(taken)),
           releasing: x.releasing and not(heard),
         }),
-        if (taken) { ...hub, handover: hub.handover.set(m, { state: H::Released, to: h.to }) }
+        if (taken) { ...hub, handover: hub.handover.set(m, { state: H::Released, to: h.to, dark: false }) }
         else hub),
     }
   }
@@ -692,7 +692,7 @@ module machines {
       h.state == H::Released,
       if (h.to == NONE) at(dest).link else h.to == dest,
       becomes(mc, { ...hub,
-        handover: hub.handover.set(from, { state: H::Continuing, to: dest }) }),
+        handover: hub.handover.set(from, { state: H::Continuing, to: dest, dark: false }) }),
     }
   }
 
@@ -709,7 +709,7 @@ module machines {
       not(handedElsewhere(h.to)),
       becomes(mc.set(h.to, { ...replaced(x), here: Live, restores: true }), { ...hub,
         listed: h.to,
-        handover: hub.handover.set(from, { state: H::Importing, to: h.to }),
+        handover: hub.handover.set(from, { state: H::Importing, to: h.to, dark: false }),
       }),
     }
   }
@@ -727,7 +727,7 @@ module machines {
       becomes(
         if (went and x.link and not(x.leaving)) mc.set(from, { ...x, retireDue: true }) else mc,
         { ...hub, handover:
-          if (went) hub.handover.set(from, { state: H::Claimed, to: h.to })
+          if (went) hub.handover.set(from, { state: H::Claimed, to: h.to, dark: false })
           else if (h.state == H::Importing) hub.handover
           else hub.handover.set(from, H::NO_HANDOVER) }),
     }
@@ -749,7 +749,7 @@ module machines {
           mc.set(f, { ...at(f), retireDue: true }) else mc,
         { ...hub,
           keptBy: keptOnceListed(m),
-          handover: if (importing) hub.handover.set(f, { state: H::Claimed, to: m })
+          handover: if (importing) hub.handover.set(f, { state: H::Claimed, to: m, dark: false })
             else hub.handover,
         }),
     }
@@ -777,7 +777,7 @@ module machines {
       not(handedElsewhere(d)),
       becomes(mc.set(d, { ...replaced(x), here: Live, restores: true }), { ...hub,
         listed: d,
-        handover: hub.handover.set(owner, { state: H::Claimed, to: d }),
+        handover: hub.handover.set(owner, { state: H::Claimed, to: d, dark: false }),
       }),
     }
   }

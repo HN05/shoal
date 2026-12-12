@@ -45,6 +45,22 @@ pub(crate) fn record_takeover(
     handovers::apply(tx, (&owner, id), recorded.as_ref(), &step)
 }
 
+/// Refused while `from` is connected again: a link that opens records
+/// itself before it keeps the spaces the hub chose no machine for, so
+/// either this write sees the link or the link ends this hand-over. The
+/// package the space continues from then outlives `from`'s return, as a
+/// hand-over's does, so a machine chosen first still imports it.
+pub(crate) fn record_pooled_takeover(
+    tx: &Write<'_>,
+    (from, id): (&MemberId, &SpaceId),
+    connected: Connected<'_>,
+) -> Result<FollowUps> {
+    let connected = connected.holds(&tx.state(), from);
+    let (_, follow_ups) = handovers::change(tx, (from, id), Event::TakenOver { connected })?;
+    crate::packages::kept::hold_for_handover(tx, id, from)?;
+    Ok(follow_ups)
+}
+
 /// Written with the
 /// listing that drops the hub's package, so the hub asks again after a
 /// lost answer only while it keeps the package to import.

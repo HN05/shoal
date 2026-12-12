@@ -14,7 +14,7 @@ use shoal_protocol::{
 };
 
 use super::{
-    claims::{self, Claimed, Step},
+    claims::{self, Claimed, Step, Work},
     decide::{self, AfterBid, Grants, Heard, LOOK_EVERY, Record, RecordJob, Settle, SettleJob},
 };
 use crate::{Hub, daemon::Daemon, log};
@@ -181,9 +181,19 @@ impl Hub {
 
     async fn settle_claims(&self, daemon: &dyn Daemon, grants: &Grants) -> Result<()> {
         for claimed in claims::all(&self.store.state()) {
-            // A job's claim settles as `settle_jobs` decides.
-            if !claimed.work.is_start() {
-                continue;
+            match claimed.work {
+                Work::Start | Work::LightStart => {}
+                Work::Handover => {
+                    if let Err(error) = self.settle_handover(daemon, &claimed, grants).await {
+                        let space = &claimed.space;
+                        log!(
+                            "hub: could not settle the claim of space {space} handed over: {error:#}"
+                        );
+                    }
+                    continue;
+                }
+                // A job's claim settles as `settle_jobs` decides.
+                Work::Job { .. } => continue,
             }
             let space = claimed.space.clone();
             let settled = async {
@@ -195,6 +205,24 @@ impl Hub {
                 log!("hub: could not settle the pooled claim of space {space}: {error:#}");
             }
         }
+        Ok(())
+    }
+
+    /// Forget this machine's claim of a space handed over once the hub no
+    /// longer `grants` it, which frees the agent's slot it held: the hub
+    /// recorded that the space continues here, by when its agent started
+    /// in the slot, or that it does not.
+    async fn settle_handover(
+        &self,
+        daemon: &dyn Daemon,
+        claimed: &Claimed,
+        grants: &Grants,
+    ) -> Result<()> {
+        if decide::keeps_handover(claimed.step, grants.hold(&claimed.space)) {
+            return Ok(());
+        }
+        self.forget_claim(&claimed.space).await?;
+        daemon.queue().wake_admission();
         Ok(())
     }
 
@@ -252,7 +280,7 @@ impl Hub {
 
     async fn settle_jobs(&self, daemon: &dyn Daemon, grants: &Grants, dark: bool) -> Result<()> {
         let claimed = (claims::all(&self.store.state()).into_iter())
-            .filter(|claimed| !claimed.work.is_start());
+            .filter(|claimed| matches!(claimed.work, Work::Job { .. }));
         for claimed in claimed {
             let space = claimed.space;
             let settled = async {
@@ -329,6 +357,10 @@ impl Hub {
     ) -> Result<()> {
         if task.job().is_some() {
             return self.record_granted_job(daemon, task).await;
+        }
+        // The hub continues a space handed over here, which imports it.
+        if task.handover().is_some() {
+            return self.claim_step(task).await.map(drop);
         }
         let space = &task.space;
         let step = self.claim_step(task).await?;

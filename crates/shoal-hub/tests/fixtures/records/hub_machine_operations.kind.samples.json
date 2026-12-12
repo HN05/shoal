@@ -42,5 +42,16 @@
     },
     "state": "released",
     "subject": "laptop"
+  },
+  {
+    "created_at": 1796480509,
+    "id": 5,
+    "kind": "handover",
+    "record": {
+      "dark": true,
+      "space": "lent"
+    },
+    "state": "released",
+    "subject": "laptop"
   }
 ]

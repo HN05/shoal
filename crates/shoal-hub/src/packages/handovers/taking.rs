@@ -2,12 +2,9 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::{
-    hub::{
-        packages::{Destination, HandoverId, HandoverPlacement, PackageStart},
-        placement::Decision,
-    },
-    placement::snapshot::Request,
+use shoal_protocol::hub::{
+    packages::{Destination, HandoverId, HandoverPlacement, PackageStart},
+    placement::Placing,
 };
 use shoal_store::operations::OperationId;
 
@@ -55,7 +52,7 @@ impl Hub {
         (from, space): (&MemberId, &SpaceId),
         start: Option<PackageStart>,
     ) -> Result<Option<HandoverPlacement>> {
-        let Some(destination) = self.destination(daemon, from, start).await? else {
+        let Some(destination) = self.destination(daemon, (from, space), start).await? else {
             return Ok(None);
         };
         let handover = self.record_placed((from, space), &destination).await?;
@@ -68,24 +65,18 @@ impl Hub {
     async fn destination(
         &self,
         daemon: &dyn Daemon,
-        from: &MemberId,
+        (from, space): (&MemberId, &SpaceId),
         start: Option<PackageStart>,
     ) -> Result<Option<Destination>> {
         let Some(start) = start else {
             return Ok(None);
         };
-        let decision = self.place_elsewhere(daemon, from, start.request).await?;
+        let placing = self.place_elsewhere(daemon, (from, space), &start).await?;
+        let decision = placing.and_then(|placing| match placing {
+            Placing::Machine(decision) => Some(decision),
+            Placing::Pool(_) => None,
+        });
         Ok(Some(Destination::of(decision)))
-    }
-
-    pub(in crate::packages) async fn place_elsewhere(
-        &self,
-        daemon: &dyn Daemon,
-        from: &MemberId,
-        mut start: Request,
-    ) -> Result<Option<Decision>> {
-        start.caller = self.own_member().await?;
-        (self.place_among(daemon, start, |member| &member.id != from)).await
     }
 
     pub(in crate::packages) async fn record_placed(

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_daemon_base::alerts::About;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::alerts::AlertKind;
+use shoal_protocol::{alerts::AlertKind, hub::packages::Departure};
 use shoal_store::Write;
 
 use super::decide::{self, Event, Step};
@@ -68,8 +68,8 @@ impl Hub {
             })
             .await?;
         self.follow_up(follow_ups);
-        for space in stay {
-            self.tell_kept_space_stays(daemon, &space, member).await;
+        for (space, departure) in stay {
+            (self.tell_kept_space_stays(daemon, &space, (member, departure))).await;
         }
         Ok(())
     }
@@ -98,11 +98,20 @@ impl Hub {
         }
     }
 
-    async fn tell_kept_space_stays(&self, daemon: &dyn Daemon, id: &SpaceId, from: &MemberId) {
+    async fn tell_kept_space_stays(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        (from, departure): (&MemberId, Departure),
+    ) {
         let from = self.member_name(from).await;
         let space = self.shown_space(id).await;
+        let left = match departure {
+            Departure::HandedOver => format!("which machine {from} handed over"),
+            Departure::WentDark => format!("which the hub took over from machine {from}"),
+        };
         let message = format!(
-            "Space {space}, which machine {from} handed over, waited on the hub for a machine that can launch its agent; {from} is back, where shoal resume {space} continues it"
+            "Space {space}, {left}, waited on the hub for a machine that can launch its agent; {from} is back, where shoal resume {space} continues it"
         );
         let about = About::named(None);
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
@@ -125,14 +134,17 @@ fn keep_if_unchosen(
     Ok((own, follow_ups))
 }
 
-fn keep_spaces(tx: &Write<'_>, member: &MemberId) -> Result<(Vec<SpaceId>, FollowUps)> {
+fn keep_spaces(
+    tx: &Write<'_>,
+    member: &MemberId,
+) -> Result<(Vec<(SpaceId, Departure)>, FollowUps)> {
     let (mut stay, mut follow_ups) = (Vec::new(), FollowUps::default());
     for recorded in records::of_member(&tx.state(), member)? {
-        let space = recorded.standing.handover.space.clone();
-        let (step, back) = records::change(tx, (member, &space), Event::Back)?;
+        let handover = &recorded.standing.handover;
+        let (step, back) = records::change(tx, (member, &handover.space), Event::Back)?;
         follow_ups = follow_ups.and(back);
         if step == Step::Finish && recorded.standing.state == HandoverState::Released {
-            stay.push(space);
+            stay.push((handover.space.clone(), handover.departure()));
         }
     }
     Ok((stay, follow_ups))

@@ -3,13 +3,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::packages::Destination;
+use shoal_protocol::hub::packages::{Departure, Destination};
 use shoal_store::operation_kinds;
 use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
 use shoal_store::{State, Write};
 
-use super::decide::{Event, Standing, Step, decide};
+use super::decide::{self, Event, Standing, Step, decide};
 use crate::follow_ups::FollowUps;
 use crate::operations::{
     MachineOperation, MachineOperationKind, MachineOperationRecord, MachineOperations,
@@ -45,6 +45,10 @@ pub(crate) struct Handover {
     pub space: SpaceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<MemberId>,
+    /// Whether the hub took it over while its machine stayed dark, rather
+    /// than its machine handing it over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dark: bool,
 }
 
 impl Handover {
@@ -52,6 +56,23 @@ impl Handover {
         Self {
             space: space.clone(),
             to: None,
+            dark: false,
+        }
+    }
+
+    /// A takeover of `space` from its dark machine, which waits in the
+    /// hub's pool for a machine to win it.
+    pub fn taken_over(space: &SpaceId) -> Self {
+        Self {
+            dark: true,
+            ..Self::of(space)
+        }
+    }
+
+    pub fn departure(&self) -> Departure {
+        match self.dark {
+            true => Departure::WentDark,
+            false => Departure::HandedOver,
         }
     }
 
@@ -61,8 +82,8 @@ impl Handover {
             Destination::Hub => None,
         };
         Self {
-            space: space.clone(),
             to,
+            ..Self::of(space)
         }
     }
 }
@@ -75,7 +96,9 @@ pub(crate) fn samples() -> Vec<Handover> {
         Handover {
             space: space("talk"),
             to: Some(MemberId::from("desk".to_owned())),
+            dark: false,
         },
+        Handover::taken_over(&space("lent")),
     ]
 }
 
@@ -163,6 +186,22 @@ pub(crate) fn change(
     Ok((step, follow_ups))
 }
 
+pub(crate) fn continue_won(
+    tx: &Write<'_>,
+    (from, space): (&MemberId, &SpaceId),
+    to: &MemberId,
+) -> Result<(bool, FollowUps)> {
+    let continuing = Event::Continue { to: to.clone() };
+    let (_, mut follow_ups) = change(tx, (from, space), continuing)?;
+    let recorded = of_space(&tx.state(), from, space)?;
+    let continues =
+        (recorded.as_ref()).is_some_and(|recorded| decide::continues_on(&recorded.standing, to));
+    if !continues && crate::pool::drop_handover(tx, space) {
+        follow_ups = follow_ups.and(FollowUps::pool());
+    }
+    Ok((continues, follow_ups))
+}
+
 pub(crate) fn place(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
@@ -185,7 +224,11 @@ pub(crate) fn apply(
         _ => {}
     }
     record_step(tx, (from, space), recorded, step)?;
-    Ok(FollowUps::handovers())
+    let pooled = !decide::pools(step) && crate::pool::drop_handover(tx, space);
+    Ok(match pooled {
+        true => FollowUps::handovers().and(FollowUps::pool()),
+        false => FollowUps::handovers(),
+    })
 }
 
 fn record_step(

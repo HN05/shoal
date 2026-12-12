@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use anyhow::{Result, anyhow};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    hub::pool::{BidOutcome, PoolEntry},
+    hub::pool::{BidOutcome, PoolEntry, PooledTask},
     placement::snapshot::Snapshot,
 };
 use shoal_schedule::placement::pool::{
@@ -16,7 +16,10 @@ use tokio::{
 
 use super::decide::{self, Followed, Standing};
 use super::records;
-use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
+use crate::{
+    Hub, daemon::Daemon, follow_ups::FollowUps, log, packages::handovers,
+    placement::placed_machines, time::UnixTime,
+};
 use waiting::{Waiting, waiting};
 use window::{Window, won_or_lost};
 
@@ -265,17 +268,27 @@ impl Hub {
         space: &SpaceId,
         machine: &MemberId,
         revision: u64,
-    ) -> Result<Option<shoal_protocol::hub::pool::PooledTask>> {
+    ) -> Result<Option<PooledTask>> {
         let _held = self.hold_assignees(space).await?;
         let (space, machine) = (space.clone(), machine.clone());
         let now = UnixTime::now();
         let others = self.records.clone();
-        let granted = (self.store)
+        let (granted, follow_ups) = (self.store)
             .write(move |tx| {
-                let task = records::claim_at(tx, &space, &machine, revision, now)?;
-                (task.map(|task| super::assignees::carry(tx, others.links(), task))).transpose()
+                let Some(task) = records::claim_at(tx, &space, &machine, revision, now)? else {
+                    return Ok((None, FollowUps::default()));
+                };
+                if let Some((from, _)) = task.handover() {
+                    let from = from.clone();
+                    let (continues, follow_ups) =
+                        handovers::records::continue_won(tx, (&from, &space), &machine)?;
+                    return Ok((continues.then_some(task), follow_ups));
+                }
+                let task = super::assignees::carry(tx, others.links(), task)?;
+                Ok((Some(task), FollowUps::default()))
             })
             .await?;
+        self.follow_up(follow_ups);
         self.pool_changed();
         Ok(granted)
     }

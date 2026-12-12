@@ -67,6 +67,18 @@
             "kind"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "handover",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         }
       ]
     }

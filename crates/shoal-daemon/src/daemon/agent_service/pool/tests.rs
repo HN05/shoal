@@ -37,3 +37,26 @@ async fn a_pooled_start_takes_the_mode_its_labels_call_for_under_this_machine_s_
     let mode = manager.offered_mode(&task, Some(&registered.id)).await;
     assert_eq!(mode, Some(ModeName::from("hotfix")));
 }
+
+/// A space handed over weighs as the mode its agent ran in on the machine
+/// it left, so a heavy agent takes a heavy slot where the default mode is
+/// light.
+#[tokio::test]
+async fn a_space_handed_over_takes_the_mode_its_start_names() {
+    let (_root, manager) = manager().await;
+    let mut task = shoal_protocol::test_support::pooled_task("handed", 4, "laptop", (None, 10));
+    task.request.agent = Some(shoal_protocol::placement::snapshot::AgentStart {
+        mode: Some("worker".into()),
+        ..Default::default()
+    });
+    task.work = PooledWork::Handover {
+        from: "laptop".to_owned().into(),
+        rank: shoal_protocol::rank::CarriedRank {
+            priority: None,
+            tier: shoal_protocol::rank::Tier::Started,
+            created_at: shoal_protocol::time::UnixTime::from_seconds(1),
+        },
+    };
+    let mode = manager.offered_mode(&task, None).await;
+    assert_eq!(mode, Some(ModeName::from("worker")));
+}

@@ -83,5 +83,11 @@ pub(super) fn machine_operations() -> Vec<MachineOperationRecord> {
             MachineOperation::Handover(handovers[1].clone()),
         )
         .claimed_by(7),
+        operation(
+            5,
+            MachineOperationKind::Handover,
+            "released",
+            MachineOperation::Handover(handovers[2].clone()),
+        ),
     ]
 }

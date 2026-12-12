@@ -61,3 +61,25 @@ fn a_listing_under_another_machine_drops_the_package_and_another_keeps_it() {
     assert!(listed(&tx, &space(), Some(&desk)).unwrap());
     assert!(of_space(&tx.state(), &space()).unwrap().is_none());
 }
+
+/// A takeover through the pool continues from the package, so its machine's
+/// report that it is out of risk keeps it, as it keeps a hand-over's.
+#[test]
+fn a_package_held_for_a_takeover_outlives_its_machine_s_return() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    keep(&tx, &space(), package("laptop", 1), false).unwrap();
+    hold_for_handover(&tx, &space(), &MemberId::from("desk".to_owned())).unwrap();
+    let held = of_space(&tx.state(), &space()).unwrap().unwrap();
+    assert_eq!(
+        held.state,
+        KeptState::Kept,
+        "another machine's word holds nothing"
+    );
+    hold_for_handover(&tx, &space(), &MemberId::from("laptop".to_owned())).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    let back = Change::NotAtRisk { out_of_risk: true };
+    assert_eq!(change_of(&tx, &laptop, back).unwrap(), 0);
+    let held = of_space(&tx.state(), &space()).unwrap().unwrap();
+    assert_eq!(held.state, KeptState::HandedOver);
+}

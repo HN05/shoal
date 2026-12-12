@@ -4,7 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::{
     Claimed, Step, Work, all, bid, bidding, claim, forget, forget_without_hub, grant, recording,
-    set, step_of,
+    set, start_unsettled, step_of,
 };
 
 pub(super) fn claims() -> Vec<Claimed> {
@@ -36,6 +36,10 @@ pub(super) fn claims() -> Vec<Claimed> {
             work: Work::LightStart,
             ..claimed(5, Step::Claimed, Some("repo"))
         },
+        Claimed {
+            work: Work::Handover,
+            ..claimed(6, Step::Claimed, Some("repo"))
+        },
     ]
 }
 
@@ -65,7 +69,17 @@ fn only_a_claim_at_its_first_step_may_be_recorded_again() {
         space
     });
     set(&tx, &recorded, Step::Recorded);
-    assert_eq!(recording(&tx.state()), [cut_off].into());
+    // A light start's claim is recorded again as a start's is.
+    let light = pooled_task("light", 9, "laptop", (None, 10)).space;
+    claim(&tx, &light, Work::LightStart);
+    // A hand-over's claim records nothing: the hub continues its space.
+    let handed = pooled_task("handed", 8, "laptop", (None, 10)).space;
+    claim(&tx, &handed, Work::Handover);
+    let recorded_again = [cut_off.clone(), light.clone()].into();
+    assert_eq!(recording(&tx.state()), recorded_again);
+    assert!(start_unsettled(&tx.state(), &cut_off));
+    assert!(start_unsettled(&tx.state(), &light));
+    assert!(!start_unsettled(&tx.state(), &handed));
 }
 
 #[test]

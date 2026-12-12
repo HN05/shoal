@@ -2,6 +2,9 @@
   "$defs": {
     "Handover": {
       "properties": {
+        "dark": {
+          "type": "boolean"
+        },
         "space": {
           "$ref": "#/$defs/SpaceId"
         },

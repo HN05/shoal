@@ -72,8 +72,10 @@ impl Manager {
         task: &PooledTask,
         repository: Option<&RepositoryId>,
     ) -> Option<ModeName> {
-        let PooledWork::Start { launch, .. } = &task.work else {
-            return None;
+        let launch = match &task.work {
+            PooledWork::Start { launch, .. } => launch,
+            PooledWork::Handover { .. } => return handed_over_mode(task),
+            PooledWork::CiJob { .. } => return None,
         };
         let labels = launch.item_labels.as_deref().unwrap_or_default();
         let reads_labels = launch.mode.is_none() && !labels.is_empty();
@@ -98,6 +100,13 @@ impl Manager {
             None
         })
     }
+}
+
+/// The mode the agent of the space handed over in `task` runs in, as the
+/// machine it left resolved it into the start's request.
+fn handed_over_mode(task: &PooledTask) -> Option<ModeName> {
+    let agent = task.request.agent.as_ref()?;
+    agent.mode.as_deref().map(ModeName::from)
 }
 
 /// What the start `task` waits for, as its caller's machine named each
@@ -181,7 +190,7 @@ fn hub_work(claimed: ClaimedWork) -> HubWork {
 /// What the claim the hub records as `work` holds room for in the queue.
 fn queue_work(work: HubWork) -> ClaimedWork {
     match work {
-        HubWork::Start => ClaimedWork::Start,
+        HubWork::Start | HubWork::Handover => ClaimedWork::Start,
         HubWork::LightStart => ClaimedWork::LightStart,
         HubWork::Job { memory } => {
             ClaimedWork::Job(memory.map_or(JobCost::default(), JobCost::counted_at))

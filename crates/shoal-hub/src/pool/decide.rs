@@ -94,9 +94,18 @@ pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool)
     }
 }
 
-/// Without a hub, nothing grants a bid or takes a CI job's claim back.
+/// Without a hub, nothing grants a bid, takes a CI job's claim back or
+/// continues a hand-over here.
 pub(super) fn forgotten_without_hub(step: Step, work: Work) -> bool {
-    step == Step::Bidding || matches!(work, Work::Job { .. })
+    step == Step::Bidding || matches!(work, Work::Job { .. } | Work::Handover)
+}
+
+/// Whether a machine keeps its claim at `step` of a space handed over,
+/// whose agent's slot it holds: while it bids, and while the hub `granted`
+/// it the space, until the hub recorded that the space continues here, by
+/// when its agent started in the slot, or that it does not.
+pub(super) fn keeps_handover(step: Step, granted: bool) -> bool {
+    step == Step::Bidding || granted
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -317,7 +326,8 @@ pub(super) fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bo
         (task.request.origin.as_deref())
             .is_some_and(|origin| labels.cover(&machine.id, origin, &job.job.labels))
     };
-    task.request.fits_registered(machine) && task.job().is_none_or(polled)
+    let elsewhere = task.handover().is_none_or(|(from, _)| from != &machine.id);
+    elsewhere && task.request.fits_registered(machine) && task.job().is_none_or(polled)
 }
 
 /// How many of the `joined` machines fit `task`, where `machine` may run it

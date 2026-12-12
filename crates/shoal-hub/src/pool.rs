@@ -41,12 +41,14 @@ pub(crate) use claims::PoolClaimKind;
 pub(crate) use jobs::bounds::JobBoundKind;
 pub(crate) use jobs::labels::RunnerLabels;
 pub(crate) use jobs::records::{GoneJobKind, PooledJobKind};
-pub(crate) use records::{PoolKind, ReceiptKind, forget, granted_spaces, numbers};
+pub(crate) use records::{
+    PoolKind, ReceiptKind, drop_handover, forget, granted_spaces, keep_handover, numbers, pooled,
+};
 
 /// A recording run again replaces a space a crash cut off before its launch
 /// was queued.
 pub fn claimed_space_unsettled(state: &shoal_store::State, space: &SpaceId) -> bool {
-    claims::step_of(state, space) == Some(claims::Step::Claimed)
+    claims::start_unsettled(state, space)
 }
 
 pub fn pool_claims(state: &shoal_store::State) -> Vec<claims::Claimed> {
