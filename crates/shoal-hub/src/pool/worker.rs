@@ -162,6 +162,8 @@ impl Hub {
                 self.record_granted(daemon, &task).await
             }
             Ok(BidOutcome::Lost) => self.drop_bid(daemon, space).await,
+            // The claim keeps its room, and the next pass bids again.
+            Ok(BidOutcome::Pending) => Ok(()),
             // The hub holds no grant of a bid it never heard.
             Err(error) if crate::session::never_heard(&error) => {
                 log!(

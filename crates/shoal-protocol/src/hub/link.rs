@@ -580,8 +580,9 @@ pub enum Call {
     /// delay for the task's repository and whether it starts the task only
     /// by displacing running work. The hub grants the task to one bidder by
     /// its placement policy, so the answer may wait for the bids' window to
-    /// close. A bid for a task the hub already granted the caller wins
-    /// again. Answered with [`Reply::Bid`].
+    /// close, or say the window stays open for a warmer seed. A bid for a
+    /// task the hub already granted the caller wins again. Answered with
+    /// [`Reply::Bid`].
     Bid {
         space: SpaceId,
         capacity: crate::placement::snapshot::Capacity,

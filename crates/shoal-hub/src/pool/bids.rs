@@ -2,7 +2,7 @@
 //! admission picked. The hub collects a task's bids over one short window
 //! and grants it as `shoal_schedule::placement::pool` arbitrates them, at
 //! once where it can; `docs/design/hub.md#bids` says why.
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 
 use anyhow::{Result, anyhow};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -10,7 +10,7 @@ use shoal_protocol::{
     hub::pool::{BidOutcome, PoolEntry},
     placement::snapshot::Snapshot,
 };
-use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, arbitrate_job};
+use shoal_schedule::placement::pool::{Arbitration, Bid, WINDOW, arbitrate, arbitrate_job};
 use tokio::{
     sync::{Mutex, oneshot},
     time::Instant,
@@ -18,27 +18,26 @@ use tokio::{
 
 use super::{decide, records};
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
-
-/// How long the hub collects the bids for a task before it grants the
-/// best-ranked bidder: long enough for the machines that read the same
-/// offer to bid, short beside how long a start or a job takes.
-pub(crate) const WINDOW: Duration = Duration::from_secs(2);
+use waiting::{Waiting, waiting};
 
 /// The windows of the tasks that bids wait for, by space.
 #[derive(Default)]
 pub(crate) struct Bids(Mutex<HashMap<SpaceId, Window>>);
 
-/// The bids for one task, each with where its answer goes, and when the
-/// window closes.
+/// The bids for one task, each with where its answer goes while its call
+/// waits, and when the window opened.
 struct Window {
-    closes: Instant,
-    bids: Vec<(Bid, oneshot::Sender<BidOutcome>)>,
+    opened: Instant,
+    bids: Vec<(Bid, Option<oneshot::Sender<BidOutcome>>)>,
 }
 
 impl Hub {
     /// As the hub: how `bid` for the pooled task of `space` ends: won at
     /// once where the hub granted its machine the task before or may grant
-    /// it now, else once the window closes.
+    /// it now, else once the window closes. A bid waits at most [`WINDOW`]
+    /// for its answer: while the window stays open past that, as for a
+    /// warmer seed, the bid stays in it and its call answers that it is
+    /// pending.
     pub(crate) async fn record_bid(
         &self,
         daemon: &dyn Daemon,
@@ -48,14 +47,20 @@ impl Hub {
         if let Some(standing) = self.standing_bid(&bid.machine, space).await? {
             return Ok(standing);
         }
-        let (outcome, closes) = self.join_window(space, bid).await;
-        let mut outcome = outcome;
-        self.arbitrate_bids(daemon, space, false).await?;
-        if let Ok(answered) = tokio::time::timeout_at(closes, &mut outcome).await {
-            return answered.map_err(|_| anyhow!("the hub dropped the bid for space {space}"));
+        let machine = bid.machine.clone();
+        let (mut outcome, opened) = self.join_window(space, bid).await;
+        let answer_by = Instant::now() + WINDOW;
+        let dropped = || anyhow!("the hub dropped the bid for space {space}");
+        while let Some(closes) = self.arbitrate_bids(daemon, space, opened.elapsed()).await? {
+            let wait = waiting(opened + closes, answer_by, Instant::now());
+            if let Ok(answered) = tokio::time::timeout_at(wait.until(), &mut outcome).await {
+                return answered.map_err(|_| dropped());
+            }
+            if let Waiting::Pending(_) = wait {
+                return Ok(self.keep_pending(space, &machine, outcome).await);
+            }
         }
-        self.arbitrate_bids(daemon, space, true).await?;
-        (outcome.await).map_err(|_| anyhow!("the hub dropped the bid for space {space}"))
+        (outcome.await).map_err(|_| dropped())
     }
 
     /// How a bid of `machine` for `space` stands before it joins a window:
@@ -86,7 +91,7 @@ impl Hub {
     }
 
     /// Add `bid` for `space` to its window, opening one, and return where
-    /// its outcome comes and when the window closes. A machine's earlier
+    /// its outcome comes and when the window opened. A machine's earlier
     /// bid in the window loses to its new one.
     async fn join_window(
         &self,
@@ -96,42 +101,68 @@ impl Hub {
         let (sender, outcome) = oneshot::channel();
         let mut windows = self.bids.0.lock().await;
         let window = (windows.entry(space.clone())).or_insert_with(|| Window {
-            closes: Instant::now() + WINDOW,
+            opened: Instant::now(),
             bids: Vec::new(),
         });
         window.bids.retain(|(kept, _)| kept.machine != bid.machine);
-        window.bids.push((bid, sender));
-        (outcome, window.closes)
+        window.bids.push((bid, Some(sender)));
+        (outcome, window.opened)
+    }
+
+    /// The answer to the bid of `machine` for `space` whose call stops
+    /// waiting while the window stays open: its outcome where the window
+    /// answered it meanwhile, else pending, keeping the bid in the window.
+    async fn keep_pending(
+        &self,
+        space: &SpaceId,
+        machine: &MemberId,
+        mut outcome: oneshot::Receiver<BidOutcome>,
+    ) -> BidOutcome {
+        let mut windows = self.bids.0.lock().await;
+        if let Ok(answered) = outcome.try_recv() {
+            return answered;
+        }
+        let window = windows.get_mut(space);
+        let bids = window.into_iter().flat_map(|window| window.bids.iter_mut());
+        for (bid, sender) in bids {
+            if &bid.machine == machine {
+                *sender = None;
+            }
+        }
+        BidOutcome::Pending
     }
 
     /// Grant the task of `space` to the bidder the arbitration picks, once
-    /// its window has `closed` or at once where it may, and answer every
-    /// bid of the window.
+    /// its window, which opened `elapsed` ago, closes or at once where it
+    /// may, and answer every bid of the window. Returns how long after it
+    /// opened the window closes while it stays open, none once it was
+    /// answered.
     async fn arbitrate_bids(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
-        closed: bool,
-    ) -> Result<()> {
+        elapsed: std::time::Duration,
+    ) -> Result<Option<std::time::Duration>> {
         let mut windows = self.bids.0.lock().await;
         let Some(window) = windows.get(space) else {
-            return Ok(());
+            return Ok(None);
         };
         let bids: Vec<Bid> = window.bids.iter().map(|(bid, _)| bid.clone()).collect();
         let Some(entry) = self.pool_entry(space).await? else {
             answer(windows.remove(space), None, None);
-            return Ok(());
+            return Ok(None);
         };
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
         let arbitration = match entry.task.job() {
-            None => arbitrate(&snapshot, &bids, scarce, closed),
+            None => arbitrate(&snapshot, &bids, scarce, elapsed),
             Some(_) => {
                 let policy = self.config.current().machine.hub.placement;
-                arbitrate_job(&snapshot, &bids, (scarce, closed), policy)
+                arbitrate_job(&snapshot, &bids, (scarce, elapsed), policy)
             }
         };
-        let Arbitration::Grant(winner) = arbitration else {
-            return Ok(());
+        let winner = match arbitration {
+            Arbitration::Wait { closes } => return Ok(Some(closes)),
+            Arbitration::Grant(winner) => winner,
         };
         let task = self.grant_pooled(space, &winner).await?;
         log!(
@@ -139,12 +170,12 @@ impl Hub {
             bids.len()
         );
         answer(windows.remove(space), Some(&winner), task);
-        Ok(())
+        Ok(None)
     }
 
     /// The snapshot the bids for `entry` are arbitrated over: the connected
-    /// machines as each last reported, with how many joined machines take
-    /// its task.
+    /// machines that take its task as each last reported, with how many
+    /// joined machines take it.
     async fn bid_snapshot(
         &self,
         daemon: &dyn Daemon,
@@ -154,11 +185,14 @@ impl Hub {
         let request = &entry.task.request;
         let origin = request.origin.as_deref();
         let joined = self.last_reported(&members, origin);
+        let labels = self.runner_labels.current();
+        let connected = placed_machines(members.iter(), origin).into_iter();
         let snapshot = Snapshot {
             request: request.clone(),
-            machines: placed_machines(members.iter(), origin),
+            machines: connected
+                .filter(|machine| decide::takes(&entry.task, machine, &labels))
+                .collect(),
         };
-        let labels = self.runner_labels.current();
         Ok((snapshot, decide::scarcity(&entry.task, &joined, &labels)))
     }
 
@@ -211,7 +245,9 @@ fn answer(
             false => BidOutcome::Lost,
         };
         // A bidder that stopped waiting asks again, and its grant stands.
-        let _ = sender.send(outcome);
+        if let Some(sender) = sender {
+            let _ = sender.send(outcome);
+        }
     }
 }
 
@@ -223,3 +259,5 @@ fn won_or_lost(task: Option<shoal_protocol::hub::pool::PooledTask>) -> BidOutcom
         None => BidOutcome::Lost,
     }
 }
+
+mod waiting;

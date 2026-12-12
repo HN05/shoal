@@ -298,6 +298,9 @@ pub enum BidOutcome {
         task: Box<PooledTask>,
     },
     Lost,
+    /// The hub waits past the usual window for a machine whose seed is
+    /// warmer to bid, so the bidder keeps its claim and bids again.
+    Pending,
 }
 
 /// A message on the stream of the hub's pool: the pool changed, so a

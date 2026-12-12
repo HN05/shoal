@@ -841,6 +841,11 @@ the bids for a start over about two seconds and grants it to the bidder
 machine able to run the start, or the one `balanced` ranks first among all
 connected machines. Every other bid loses, and its machine frees the slot.
 
+A start that makes a new worktree, and a CI job, wait longer while a machine
+with room and a seed a minute or more warmer than every bidder's has yet to
+bid: until the shortest `seed_delay` among the bidders has passed. The
+bidders keep their slots and bid again every few seconds meanwhile.
+
 The winning machine records the space under its number, creates the
 worktree, runs setup and starts the agent in the slot it held, without
 waiting in its queue again. It assigns the issue as any start does. Lists,

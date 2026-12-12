@@ -1701,7 +1701,34 @@ A job's room is its runner's, which no capacity report carries, so the hub
 judges no machine that has yet to bid for a job. It grants a job at once only
 where one joined machine takes it, or once every machine that takes it has
 bid. Otherwise it grants the best bidder once the window closes. Under the
-`local` placement policy, the first bid for a job wins at once.
+`local` placement policy, the first bid for a job wins at once. The hub
+ranks a job's bidders among the connected machines that take the job, whose
+runners poll for its labels.
+
+#### Waiting for a warmer seed
+
+Work that starts from its repository's seed waits a while for a machine
+whose seed is warmer: a CI job, and a start whose mode makes a new worktree
+without copying one. While a machine yet to bid fits the task and has room
+for it by its last report, with a seed delay a step shorter than every
+bidder's, the window stays open until the shortest seed delay among the
+bidders has passed since it opened. Waiting at most what going without the
+warmer seed costs, then going without it, never loses more than twice the
+best choice in hindsight, and needs no guess of when the warmer machine
+frees. A bidder that cannot tell its seed delay extends nothing, and a warm
+machine that is full is not waited for. The bidders hold their room while
+the window stays open.
+
+A bid's call waits at most two seconds for its answer. While the window
+stays open past that, the hub keeps the bid and answers that it is pending.
+The bidder keeps its claim and bids again on its next look at the pool, which
+replaces its bid in the window, and learns there whether the window granted
+the task.
+
+A pooled offer raises no machine's seed build; only a won job does, as
+[Waiting commands](queue.md#waiting-commands) says. An idle machine still
+builds its seed when the default branch moves, last in its queue, so its
+seed delay stays near nothing.
 
 A grant writes the record's grant as before, and every other bid of the window
 loses. A bid for a task the hub already granted the bidder wins again, so a

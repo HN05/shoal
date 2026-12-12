@@ -317,7 +317,9 @@ goes first to an `intermittent` machine, which leaves the `always_on`
 machines' room to lasting work. The hub judges no machine that has yet to
 bid, since only the machine's admission knows its job room. Under the
 `local` placement policy, which keeps work where it is found, the first bid
-wins at once.
+wins at once. A job starts from its repository's seed, so the window stays
+open longer for a machine whose seed is warmer, as
+[Waiting for a warmer seed](hub.md#waiting-for-a-warmer-seed) says.
 
 The winner queues the job in the same space under the same number, and its
 claim keeps the job's room. Admission starts the job first, making room for
