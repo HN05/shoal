@@ -1091,6 +1091,14 @@ takes no reading, and its next reading counts its CPU from its resume, so its
 curve stays comparable with those of runs that were never paused. The CPU it
 used between its last reading and its pause counts in no step.
 
+A process tree's CPU time falls when a child is reaped between its parent's
+read and its own, and the child's time comes back in its parent's at a later
+reading. A chain of such reaps keeps it fallen for a reading at each level.
+The CPU therefore counts only past the highest total counted: a reading below
+it holds no CPU, and the next past it counts from the reading that reached
+it, so a reaped child's CPU counts once. A process that leaves the tree takes
+its CPU time with it, and the tree's counts again once it passes that total.
+
 `scripts/run_curves.py` writes one key's runs, with their curves, from a copy
 of a machine's store, as a fixture for tests that replay them.
 

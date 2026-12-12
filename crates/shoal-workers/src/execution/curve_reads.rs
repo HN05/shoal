@@ -41,7 +41,7 @@ impl CurveReads {
         cpu_time: Option<Duration>,
         programs: Programs,
     ) {
-        let cpu = cpu_time.map(|total| self.cpu.used(at, total));
+        let cpu = cpu_time.and_then(|total| self.cpu.used(at, total));
         let reading = Reading {
             at,
             memory,

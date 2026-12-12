@@ -141,7 +141,7 @@ impl<'a> BuildMemory<'a> {
         let reading = Reading {
             at,
             memory: usage.memory,
-            cpu: Some(cpu.used(at, usage.cpu)),
+            cpu: cpu.used(at, usage.cpu),
             concurrency: None,
             programs: usage.programs,
         };

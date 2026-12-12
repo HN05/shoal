@@ -428,11 +428,10 @@ fn curve() -> Curve {
     let mut counter = CpuCounter::default();
     for (second, memory) in [(1, 60), (2, 100), (11, 80)] {
         let at = Duration::from_secs(second);
-        let cpu = counter.used(at, at);
         recording.record(Reading {
-            at: Duration::from_secs(second),
+            at,
             memory,
-            cpu: Some(cpu),
+            cpu: counter.used(at, at),
             concurrency: Some(4),
             programs: [("rustc".to_owned(), 2)].into(),
         });
