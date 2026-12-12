@@ -29,10 +29,12 @@ fn work_outside_the_slice_counts_beside_it() {
         throttled_above: u64::MAX,
     };
     let used = work.used(Some(slice)).unwrap().0;
-    let resident = |memory| crate::process::usage::RESIDENT.then_some(memory);
-    assert_eq!((used.working_set, used.in_use), (900, resident(700)));
+    // Work outside the slice counts as the machine's.
+    assert_eq!((used.working_set, used.in_use), (900, Some(400)));
     let used = work.used(None).unwrap().0;
-    assert_eq!((used.working_set, used.in_use), (700, resident(700)));
+    // Summed samples count a shared page once per process, so they tell
+    // nothing of the work's RAM.
+    assert_eq!((used.working_set, used.in_use), (700, None));
     let unsampled = WorkLimit {
         sampled: None,
         ..work

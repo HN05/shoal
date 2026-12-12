@@ -108,10 +108,9 @@ pub enum WorkMemory {
     Read {
         /// Against its limit, which counts what it swapped out.
         memory: Memory,
-        /// The bytes of RAM it holds in use as the machine's reading counts
-        /// them, without page cache, which that counts available, and
-        /// whatever its limit; none where its samples count what it
-        /// swapped out too, as on macOS.
+        /// The bytes of RAM its slice holds in use as the machine's reading
+        /// counts them, without page cache, which that counts available, and
+        /// whatever its limit; none without the slice, as on macOS.
         in_use: Option<u64>,
         stall: Option<Stall>,
     },
