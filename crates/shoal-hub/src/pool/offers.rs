@@ -114,7 +114,13 @@ impl Hub {
             true => self.local_directory(daemon).await?,
             false => Directory::default(),
         };
-        Ok(decide::offers(entries, own, (&joined, &labels), &directory))
+        let whereabouts = self.whereabouts(&directory, entries.iter().map(|entry| &entry.task));
+        Ok(decide::offers(
+            entries,
+            own,
+            (&joined, &labels),
+            &whereabouts,
+        ))
     }
 
     pub(crate) fn pool_changed(&self) {

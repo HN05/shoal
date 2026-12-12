@@ -160,7 +160,8 @@ impl Hub {
             return Ok(None);
         };
         let directory = self.local_directory(daemon).await?;
-        Ok(Some(decide::followed(&directory, source)))
+        let whereabouts = self.whereabouts(&directory, [&entry.task]);
+        Ok(Some(decide::followed(&whereabouts, source)))
     }
 
     pub(super) async fn pool_entry(&self, space: &SpaceId) -> Result<Option<PoolEntry>> {
