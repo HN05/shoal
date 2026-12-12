@@ -1,55 +1,16 @@
-# PR and main checks; the rust job, which runs on Shoal runners, and the
-# scripts and crates jobs, on Docker, are intended as the required checks on
-# the `main` protection rule.
+# docs/ci.md describes these jobs. release.py names the rust, scripts, crates
+# and macos statuses, and the undraft job the rust and gate ones: keep them in
+# step with the job names.
 #
-# A PR builds, lints and tests only when it changes a package or a file every
-# package's build reads, and runs only the tests of the packages it can affect:
-# the ones it changes and those that depend on them
-# (scripts/affected_packages.py). Its jobs' steps skip themselves otherwise,
-# which still reports a status for the required checks. The crates job checks
-# alone only the packages whose own build a PR changes, and runs a musl test
-# only when the PR changes the code it tests (scripts/crates_checks.py).
-# On pushes to main, the crates job checks every package, since it guards the
-# shipped binary, and compares the push with the previous main head only to
-# choose its musl tests; the rust job runs everything there. Dispatches, and a
-# base a job cannot fetch, run everything.
+# Leaving Forgejo's draft state is a title edit, whose payload carries no
+# previous title. The undraft job runs the checks on an edit only when the
+# head has no rust status and no running gate yet, as right after leaving
+# draft.
 #
-# A release PR (`release/v*`) and its version commit on main run no checks:
-# release.py accepts that tree only once the rust, scripts, crates and macos
-# statuses below passed on the main commit it builds on, and names those
-# statuses; keep them in step with the job names.
-#
-# A draft PR (Forgejo's draft state is a `WIP:` or `[WIP]` title prefix) runs
-# no checks, and pushing to it starts none. Taking it out of draft is a title
-# edit, so the `edited` type is admitted, but Forgejo's payload for an edit
-# carries no previous title. The undraft job decides at runtime instead: a
-# ready PR's head gets a run when it is opened or pushed, so an edit runs the
-# checks only when the head has no rust status and no running gate, which is
-# the case right after the PR leaves draft. Edits queue apart from other runs,
-# so they never cancel one.
-#
-# The rust, scripts, crates and macos jobs take their names from matrices that
-# wait on the gate's output. Forgejo posts no commit status for such a job
-# until the gate has finished, and none when the gate is skipped, so drafts and
-# other edits never post to the required checks. A skipped status there would
-# count as passing: Forgejo ranks `skipped` above `success`. The undraft job
-# names the rust and gate contexts; keep them in step with the job names.
-#
-# The rust job runs on a Shoal runner (docs/reference/ci.md#runner), on Linux or
-# macOS, whichever machine with `runner.enabled` for this repository admits it
-# first. Steps run on that machine's host with its installed tools, in a
-# disposable workspace at the job's commit, so there is no checkout step. The
-# workspace starts from the seed build of main that .shoal.toml's `cargo`
-# preset makes, so a job rebuilds only what its commit changed. Build settings
-# that change Cargo's fingerprints, such as a profile's debuginfo, would
-# rebuild everything instead. The undraft and gate jobs only query the forge,
-# the scripts job builds nothing, and the crates job builds each crate with
-# feature sets the seed lacks and for musl, with the CI image's Zig and musl
-# targets, so they gain nothing from a seeded workspace and stay on Docker.
-#
-# The macos job runs on a Shoal runner on a Mac, which waits while no such
-# runner is online. It runs on main and dispatches only, so PRs never wait for
-# a Mac, and only what each push needs.
+# The required jobs take their names from matrices that wait on the gate's
+# output, so Forgejo posts no status for them while the gate is skipped. A
+# skipped status would count as passing: Forgejo ranks `skipped` above
+# `success`.
 
 name: ci
 
@@ -61,10 +22,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Drafts and edits get groups of their own; edits queue instead of cancelling,
-  # so a later edit never cancels the run that leaving draft started. Each push
-  # to main gets one too, so a later merge never cancels the run of the commit
-  # before it, which a release waits for.
+  # A later edit must not cancel the run that leaving draft started, nor a
+  # later merge the run on main that a release waits for.
   group: >-
     ci-${{ (github.event.pull_request.draft && 'draft-') ||
     (github.event.action == 'edited' && 'edited-') ||
@@ -80,7 +39,6 @@ jobs:
     if: github.event.action == 'edited' && !github.event.pull_request.draft
     runs-on: docker
     container:
-      # The CI image carries curl and jq.
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     outputs:
       run: ${{ steps.statuses.outputs.run }}
@@ -112,9 +70,7 @@ jobs:
   gate:
     name: gate
     needs: undraft
-    # The undraft job runs only for edits; a failed one leaves its output empty
-    # and the checks run. Release PRs and their version commits on main skip
-    # the checks (see the top of the file).
+    # A skipped or failed undraft job leaves `run` empty, which runs the checks.
     if: >-
       !cancelled() && !github.event.pull_request.draft &&
       needs.undraft.outputs.run != 'false' &&
@@ -124,8 +80,6 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     outputs:
-      # Name the rust, scripts, crates and macos jobs through their matrices
-      # (see the top of the file).
       checks: fmt, clippy, test
       scripts_checks: checks, script tests
       crates_checks: each crate alone on musl, musl tests
@@ -135,9 +89,6 @@ jobs:
         run: echo "running the checks"
 
   rust:
-    # Named `rust (fmt, clippy, test)` by its matrix, which waits on the gate
-    # (see the top of the file). A skipped gate skips this job without a
-    # status.
     name: rust
     needs: gate
     if: "!cancelled()"
@@ -151,12 +102,8 @@ jobs:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
-      # Empty outside PRs.
       PR_BASE: ${{ github.event.pull_request.base.sha }}
-      # The runner sets CI, under which Cargo leaves incremental compilation
-      # off. The seed builds with it on, as Cargo does by default, so without
-      # this every workspace crate would miss the seed's build and compile
-      # from scratch.
+      # Builds as the seed did (docs/ci.md#shoal-runners).
       CARGO_INCREMENTAL: "1"
     steps:
       - name: Toolchain
@@ -165,8 +112,6 @@ jobs:
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
 
-      # `all` outside PRs and for a PR whose base the workspace's history
-      # lacks, else the names of the packages the PR can affect, if any.
       - name: Packages the change affects
         id: affected
         run: |
@@ -180,19 +125,13 @@ jobs:
           echo "affected packages: ${packages:-none}"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
-      # The cargo steps below build and lint the whole workspace: with `-p`,
-      # Cargo would unify the dependencies' features over the selected
-      # packages alone and rebuild the dependencies the seed build has. The
-      # workspace build rebuilds only the packages the PR affects.
+      # The whole workspace builds: with `-p`, Cargo would unify features over
+      # the selected packages alone and rebuild dependencies the seed has.
       - name: cargo clippy
         if: steps.affected.outputs.packages != ''
         run: |
           CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets
 
-      # Nextest runs the tests of every binary in one pool; doc tests are
-      # libtest's alone. .config/nextest.toml has the ci profile. A PR runs
-      # the affected packages' tests, of the root package's integration tests
-      # only the modules scripts/integration_tests.toml names for it.
       - name: cargo nextest run
         if: steps.affected.outputs.packages != ''
         env:
@@ -218,13 +157,7 @@ jobs:
         if: steps.affected.outputs.packages != ''
         run: cargo test --doc --locked
 
-  # The repository's Python scripts: their tests, and the checks that read only
-  # the manifests and sources. None builds, so they gain nothing from a Shoal
-  # runner, and run on Docker whatever the change affects.
   scripts:
-    # Named `scripts (checks, script tests)` by its matrix, which waits on the
-    # gate (see the top of the file). A skipped gate skips this job without a
-    # status.
     name: scripts
     needs: gate
     if: "!cancelled()"
@@ -235,8 +168,6 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     steps:
-      # The checkout is shallow; the typed columns check reads a PR's base,
-      # which it fetches too.
       - name: Checkout
         id: checkout
         env:
@@ -269,8 +200,6 @@ jobs:
       - name: Lifecycle columns change only through their transitions
         run: python3 scripts/check_transitions.py
 
-      # Empty outside PRs and without a base the checkout could fetch, which
-      # skips the comparison with the base's list.
       - name: Typed columns are only those SQL enforces
         env:
           PR_BASE: ${{ steps.checkout.outputs.base }}
@@ -297,18 +226,7 @@ jobs:
       - name: Specs import only the specs their crates may depend on
         run: python3 scripts/check_spec_imports.py
 
-  # A workspace build unifies the dependencies' features over every package;
-  # each crate must also build alone. Distributed Linux binaries link musl,
-  # whose libc types differ from GNU's, so each crate builds alone for the
-  # host's musl target, which also checks the shipped code against them. The
-  # CI image has Zig, cargo-zigbuild and the musl targets, and each crate's own
-  # feature set misses the seed's builds of the dependencies, so this job runs
-  # on Docker beside the rust job, where its /ci-target slot keeps those builds
-  # warm. The release workflow builds every target.
   crates:
-    # Named `crates (each crate alone on musl, musl tests)` by its matrix,
-    # which waits on the gate (see the top of the file). A skipped gate skips
-    # this job without a status.
     name: crates
     needs: gate
     if: "!cancelled()"
@@ -319,20 +237,14 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
-      # Runner-mounted volume; a plain directory when unmounted.
       CARGO_TARGET_DIR: /ci-target
-      # Applies to the musl target's units alone, not to the host's build
-      # scripts and proc macros.
       RUSTFLAGS: '-D warnings'
-      # Linking the test binary with full debuginfo and incremental state
-      # outgrows the runner LXC's memory and gets rustc killed. release.yml
-      # matches these, sharing the slots.
+      # Linking tests with full debuginfo and incremental state outgrows the
+      # runner LXC's memory. release.yml matches these to share the slots.
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      # The checkout is shallow; the choice of steps reads the base, which it
-      # fetches too.
       - name: Checkout
         id: checkout
         env:
@@ -348,13 +260,10 @@ jobs:
           .forgejo/scripts/fetch-base.sh
 
       # One step, because the /ci-target slot lasts as long as the step's
-      # shell. The slot keeps its build, unlike a release build's: Cargo
-      # fingerprints its units by content there (lock-target-dir.sh), so it
-      # rebuilds only what this change's files alter.
+      # shell.
       - name: cargo check of each crate alone for musl and wasm32, and the musl tests, as the change needs (holding a /ci-target slot)
         shell: bash
         env:
-          # Empty without a base the checkout could fetch.
           BASE: ${{ steps.checkout.outputs.base }}
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
@@ -369,9 +278,8 @@ jobs:
             exit 0
           fi
           printf 'steps:\n%s\n' "$steps"
-          # The image carries the wasm32 target: rustup would download it
-          # from the network, which a runner cannot always reach, and rustc's
-          # error suggests just that.
+          # rustup would download a missing target from the network, which a
+          # runner cannot always reach.
           if grep -q '^wasm ' <<< "$steps" &&
               ! rustup target list --installed | grep -x wasm32-unknown-unknown >/dev/null; then
             echo "the CI image lacks the wasm32-unknown-unknown target: rebuild it with .forgejo/ci-image/build.sh" >&2
@@ -382,27 +290,14 @@ jobs:
           # The steps come in on fd 3, so a tool that reads stdin cannot eat them.
           while read -r step package <&3; do
             case "$step" in
-              # Cargo checks the libraries and binaries by default; `--lib`
-              # would refuse a package without a library, such as the root
-              # package.
               check) cargo-zigbuild check --locked --target "$musl_target" -p "$package" ;;
-              # The crates a browser runs, such as agent-sessions and Quay's
-              # core.
               wasm) RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package" ;;
-              # GNU-only tests cannot catch musl's unsupported
-              # Metadata::created().
               ownership) cargo-zigbuild test --locked --target "$musl_target" -p shoal-daemon-base --lib ownership ;;
-              # Only on musl does a binary's allocator decide whether its
-              # memory stays bounded (docs/design/distribution.md).
               allocator) cargo-zigbuild test --locked --target "$musl_target" -p "$package" --bin "$package" ;;
               *) echo "unknown step: $step" >&2; exit 1 ;;
             esac
           done 3<<< "$steps"
 
-  # Named `macos (build, tests of macOS code)` by its matrix, which waits on
-  # the gate (see the top of the file). A skipped gate skips this job without
-  # a status. PRs skip it: the release waits for it on main instead. A push
-  # runs only what its changes need (scripts/macos_checks.py).
   macos:
     name: macos
     needs: gate
@@ -410,9 +305,8 @@ jobs:
     strategy:
       matrix:
         checks: ["${{ needs.gate.outputs.macos_checks }}"]
-    # A Shoal runner on a Mac, as the rust job's: a workspace of its own at
-    # the commit, which starts from the seed build of main. Both labels: the
-    # Mac's plain Forgejo runner also registers `macos`, and runs no workspace.
+    # The Mac's plain Forgejo runner also registers `macos`, and runs no
+    # workspace.
     runs-on: [shoal, macos]
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 60
@@ -420,12 +314,9 @@ jobs:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     env:
-      # Builds as the seed did; see the rust job.
+      # Builds as the seed did (docs/ci.md#shoal-runners).
       CARGO_INCREMENTAL: "1"
       CARGO_BUILD_WARNINGS: deny
-      # The previous main head, which the workspace's history holds once the
-      # daemon has synced it; empty for a dispatch. Without it, the job checks
-      # everything.
       BASE: ${{ github.event.before }}
     steps:
       - name: Toolchain
@@ -450,8 +341,6 @@ jobs:
             esac
           done <<< "$steps"
 
-  # Each crate's specs/ models its state in Quint (docs/design/states.md).
-  # The job is not a required check; the CI image carries Quint.
   spec:
     name: spec (quint)
     needs: gate
@@ -459,8 +348,6 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     steps:
-      # The checkout is shallow; the spec selection reads a PR's base, which
-      # it fetches too.
       - name: Checkout
         id: checkout
         env:
@@ -475,20 +362,11 @@ jobs:
           git checkout -q FETCH_HEAD
           .forgejo/scripts/fetch-base.sh
 
-      # A PR checks the specs it changes, those whose corpus of traces it
-      # changes, and those that import them, with their corpora. A change to
-      # this workflow, which pins the image and so Quint's version, checks
-      # every spec, as do pushes to main and dispatches, and a PR whose base
-      # the checkout lacks.
       - name: Check the specs
         env:
           BASE: ${{ steps.checkout.outputs.base }}
         run: python3 scripts/check_specs.py --base "$BASE"
 
-  # Each spec with a corpus of traces replays traces of new random seeds
-  # against the decisions its actions stand for, on pushes to main
-  # (docs/design/states.md#replay). The job is not a required check: a
-  # failure names the seed, and its fix adds that trace to the corpus.
   spec-fresh:
     name: spec (fresh traces)
     needs: gate
@@ -497,7 +375,7 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
-      # The crates job's settings, so the slots of /ci-target serve both.
+      # The crates job's settings, so the /ci-target slots serve both.
       CARGO_TARGET_DIR: /ci-target
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
