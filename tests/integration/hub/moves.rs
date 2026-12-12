@@ -1,8 +1,11 @@
 use std::fs;
 
 use serde_json::{Value, json};
+use shoal_protocol::hub::directory::Keeps;
 
-use super::directory::{give_origin, hub_machine, join, listed, machine, workspace};
+use super::directory::{
+    give_origin, hub_machine, join, listed, machine, wait_for_keeper, workspace,
+};
 use super::routing::{message_with, scope_of};
 use super::shutdowns::{hosting, running, runs_agent};
 use super::support::{
@@ -382,11 +385,7 @@ fn laptop_removed_work(hub: &Base, laptop: &Base, laptop_id: &str) -> String {
     let work = workspace(laptop, "work");
     listed(hub, &work, laptop_id);
     laptop.ok(&["rm", &work, "--wait", "--yes"]);
-    wait_for("the hub to drop the removed space", || {
-        let spaces = hub.ok(&["list"]);
-        let mut spaces = spaces.as_array().unwrap().iter();
-        (!spaces.any(|listed| listed["id"] == work)).then_some(())
-    });
+    wait_for_keeper(hub, &work, Keeps::Record);
     work
 }
 

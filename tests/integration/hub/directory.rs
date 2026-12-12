@@ -1,6 +1,7 @@
 use std::{fs, path::Path};
 
 use serde_json::Value;
+use shoal_protocol::hub::directory::Keeps;
 
 use super::support::{
     fixture::{Base, home},
@@ -68,6 +69,17 @@ pub(super) fn listed(machine: &Base, id: &str, of: &str) -> Value {
             .find(|space| space["id"] == id && space["machine"] == of)
             .cloned()
     })
+}
+
+pub(super) fn wait_for_keeper(hub: &Base, space: &str, keeps: Keeps) {
+    let database =
+        shoal_store::test_support::open_database(hub.root.path().join("state/state.db")).unwrap();
+    wait_for("the hub to record what the other machine kept", || {
+        let kept = shoal_store::test_support::kept_records(&database, "hub_kept_removed").unwrap();
+        kept.iter()
+            .any(|(_, row)| row["space_id"] == space && row["keeps"] == keeps.as_str())
+            .then_some(())
+    });
 }
 
 fn copied(machine: &Base) -> Home {
@@ -221,11 +233,7 @@ fn a_restore_of_a_space_another_machine_removed_names_how_to_move_it_here() {
     let work = workspace(&laptop, "work");
     listed(&hub, &work, &laptop_id);
     laptop.ok(&["rm", "--wait", &work, "--yes"]);
-    wait_for("the hub to drop the removed space", || {
-        let spaces = hub.ok(&["list"]);
-        let mut spaces = spaces.as_array().unwrap().iter();
-        (!spaces.any(|listed| listed["id"] == work)).then_some(())
-    });
+    wait_for_keeper(&hub, &work, Keeps::Record);
     let refused = hub.run(&["restore", &work]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     let error = String::from_utf8_lossy(&refused.stderr);

@@ -1,10 +1,11 @@
 use std::fs;
 
 use shoal_client::files::read;
+use shoal_protocol::hub::directory::Keeps;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::{
-    directory::{join, listed, machine, workspace},
+    directory::{join, listed, machine, wait_for_keeper, workspace},
     following::app,
     numbers::reroute,
     support::{
@@ -51,11 +52,7 @@ fn another_machine_lists_and_reads_a_spaces_files_by_the_machine_that_keeps_them
 fn laptop_that_removed_notes(hub: &Base) -> (Base, String, i64) {
     let (laptop, space) = laptop_with_notes(hub);
     laptop.ok(&["rm", &space, "--wait", "--yes"]);
-    wait_for("the hub to drop the removed space", || {
-        let spaces = hub.ok(&["list"]);
-        let mut spaces = spaces.as_array().unwrap().iter();
-        (!spaces.any(|listed| listed["id"] == space)).then_some(())
-    });
+    wait_for_keeper(hub, &space, Keeps::Files);
     let listed = hub.ok(&["files", &space]);
     assert_eq!(listed[0]["machine"], "laptop", "{listed}");
     let id = listed[0]["id"].as_i64().unwrap();
