@@ -168,6 +168,7 @@ fn job_run(repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
             .into(),
         trigger,
         reference,
+        fork: super::runs::on_fork(value),
     })
 }
 
@@ -282,20 +283,21 @@ fn container_section(containers: &JobContainers) -> Result<String> {
         let label = format!("{name}={value}");
         Ok(format!("--label {}", shlex::try_quote(&label)?))
     });
-    let mounts = (containers.mounts.iter()).map(|path| {
-        let path = mount_path(path)?;
+    let mounts = (containers.mounts.iter()).map(|mount| {
+        let (source, target) = (mount_path(&mount.source)?, mount_path(&mount.target)?);
         Ok(format!(
             "--volume {}",
-            shlex::try_quote(&format!("{path}:{path}"))?
+            shlex::try_quote(&format!("{source}:{target}"))?
         ))
     });
     let options: Vec<String> = labels.chain(mounts).collect::<Result<_>>()?;
-    // forgejo-runner drops a mount that no entry here matches, as a glob.
+    // forgejo-runner drops a mount whose source no entry here matches, as a
+    // glob.
     let valid: Vec<String> = (containers.mounts.iter())
-        .map(|path| {
+        .map(|mount| {
             Ok(format!(
                 "\n    - {}",
-                yaml_scalar(&glob_literal(mount_path(path)?))
+                yaml_scalar(&glob_literal(mount_path(&mount.source)?))
             ))
         })
         .collect::<Result<_>>()?;

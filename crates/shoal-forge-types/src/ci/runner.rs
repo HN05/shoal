@@ -37,6 +37,10 @@ pub struct JobRun {
     pub trigger: Trigger,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    /// Whether it runs a fork's code, which no branch of this repository
+    /// holds, where the forge says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fork: bool,
 }
 
 impl JobRun {

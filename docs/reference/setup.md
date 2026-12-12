@@ -254,6 +254,15 @@ such as one in a shell that `shoal internal env` did not set up.
 runner job, `--release` included. `CARGO_INCREMENTAL` in the workflow's `env`
 or in `[env]` replaces it, so `"0"` there turns it off.
 
+A seed build in an image and the `[shoal, docker]` jobs get `CARGO_HOME` set
+to the shared cache `preset.cargo-home`, at one path. Their dependencies'
+builds, which record their sources' absolute paths, then match, and they share
+Cargo's downloads and its lock. Workspaces on the host keep their own
+`CARGO_HOME`. A job of a fork's PR gets its own copy of `preset.cargo-home` in
+its temporary directory, mounted at the same path, so it never writes the
+sources the repository's own jobs read. A `CARGO_HOME` in `[env]` replaces the
+preset's.
+
 ### ccache
 
 The `ccache` preset needs ccache and CMake 3.17 or later. It applies when a

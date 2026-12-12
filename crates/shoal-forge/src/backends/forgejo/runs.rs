@@ -145,7 +145,7 @@ impl Runs for Forgejo {
 
 /// Whether a PR event's run ran on a fork's branch: its PR's head is in
 /// another repository than its base.
-fn on_fork(run: &Value) -> bool {
+pub(super) fn on_fork(run: &Value) -> bool {
     let Some(payload) = pull_payload(run) else {
         return false;
     };

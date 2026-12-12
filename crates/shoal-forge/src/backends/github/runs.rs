@@ -143,7 +143,7 @@ impl Runs for GitHub {
 
 /// Whether `run` ran on a branch of another repository than `repo`, as a
 /// fork's PR does.
-fn on_fork(repo: &ForgeRepo, run: &Value) -> bool {
+pub(super) fn on_fork(repo: &ForgeRepo, run: &Value) -> bool {
     let head = text(&run["head_repository"]["full_name"]);
     head.is_some_and(|head| !head.eq_ignore_ascii_case(&repo.path))
 }

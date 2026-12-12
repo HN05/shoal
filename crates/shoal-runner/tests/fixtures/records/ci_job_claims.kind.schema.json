@@ -57,6 +57,9 @@
         "commit": {
           "$ref": "#/$defs/CommitId"
         },
+        "fork": {
+          "type": "boolean"
+        },
         "reference": {
           "type": [
             "string",

@@ -22,7 +22,7 @@ pub(crate) fn samples() -> Vec<StoredJob> {
         {
             "job": {"id": 9, "run": 5, "name": "release", "labels": ["shoal", "large"]},
             "run": {"url": "https://forge.example/team/repo/actions/runs/5", "commit": "fed",
-                "trigger": "other"},
+                "trigger": "other", "fork": true},
         },
     ]);
     serde_json::from_value(samples).unwrap()

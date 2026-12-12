@@ -163,11 +163,28 @@ pub struct JobContainers {
     pub docker_host: String,
     /// The labels every container of the job carries.
     pub labels: Vec<(String, String)>,
-    /// The directories of the host every container mounts, each at its
-    /// host path.
-    pub mounts: Vec<PathBuf>,
+    /// The directories of the host every container mounts.
+    pub mounts: Vec<JobMount>,
     /// The variables each step and the workflow's `env` context get.
     pub env: Vec<(String, String)>,
+}
+
+/// A directory of the host a job's containers mount.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobMount {
+    pub source: PathBuf,
+    /// Where the containers see it.
+    pub target: PathBuf,
+}
+
+impl JobMount {
+    /// `path`, which the containers see at its host path.
+    pub fn at_host_path(path: PathBuf) -> Self {
+        Self {
+            target: path.clone(),
+            source: path,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

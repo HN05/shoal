@@ -113,6 +113,7 @@
       },
       "run": {
         "commit": "fed",
+        "fork": true,
         "trigger": "other",
         "url": "https://forge.example/team/repo/actions/runs/5"
       }

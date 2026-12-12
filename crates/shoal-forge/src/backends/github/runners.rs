@@ -42,8 +42,8 @@ impl Runners for GitHub {
         waiting_jobs(repo, account, labels).await
     }
 
-    fn job_run(&self, _repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
-        job_run(value)
+    fn job_run(&self, repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
+        job_run(repo, value)
     }
 
     /// GitHub registers a runner for each job, and none for the repository.
@@ -177,7 +177,7 @@ fn names(value: &Value) -> Vec<String> {
 /// A PR's run at the PR's head names the PR only when it comes from the
 /// repository itself; a fork's, like a tag's or a schedule's, is fetched by
 /// its commit.
-fn job_run(value: &Value) -> Result<JobRun> {
+fn job_run(repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
     let event = value["event"].as_str().unwrap_or_default();
     let pull = value["pull_requests"][0]["number"]
         .as_u64()
@@ -204,6 +204,7 @@ fn job_run(value: &Value) -> Result<JobRun> {
             .into(),
         trigger,
         reference,
+        fork: super::runs::on_fork(repo, value),
     })
 }
 

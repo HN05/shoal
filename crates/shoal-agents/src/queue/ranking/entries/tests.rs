@@ -108,6 +108,7 @@ fn job(trigger: Trigger, default_branch: bool) -> QueuedJob {
             commit: "abc".into(),
             trigger,
             reference: None,
+            fork: false,
         },
         space_ids: Vec::new(),
         default_branch,

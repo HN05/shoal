@@ -564,18 +564,23 @@ reach.
 
 ### Workspace container jobs
 
-A job with `runs-on: [shoal, docker]` runs in a Shoal workspace started from
-the [seed build](setup.md#seed-builds), as a `shoal` job does, with its steps
-in its `container:` image, else in `runner.default_image`. The image needs
-only its toolchain and `/bin/sh`. Until seeds build in an image, the job
-starts from the host's seed, whose outputs the image's toolchain may rebuild.
+A job with `runs-on: [shoal, docker]` runs in a Shoal workspace, as a
+`shoal` job does, with its steps in its `container:` image, else in
+`runner.default_image`. The image needs only its toolchain and `/bin/sh`.
+The workspace starts from the [seed](setup.md#build-in-an-image) that
+`[setup.seed] image` builds in the job's image, while the image's ID is the
+one the seed was built in, and otherwise without a seed. A job whose image
+differs from `[setup.seed] image`, by name, tells you so once for each pair
+of names.
 
 Shoal mounts the workspace, the repository's Git directory, its shared caches
 and the job's `TMPDIR` into every container of the job, each at its host
 path, so Git works in the workspace there. The steps
 and the `env` context get the variables a `shoal` job's steps get, such as
 `SHOAL_WORKSPACE_PATH`, `[env]` and `CARGO_INCREMENTAL=1` from the Cargo
-preset, so `{cache.NAME}` and the presets' wrappers work unchanged. A
+preset, so `{cache.NAME}` and the presets' wrappers work unchanged. The
+Cargo preset also gives them a [shared `CARGO_HOME`](setup.md#cargo), of
+which a fork's PR gets its own copy. A
 preset's `PATH` prefix stays out. The containers get no other mount, no scope
 token and no runtime socket. A workspace or cache whose path holds a colon
 cannot be mounted, and its job fails to start.
