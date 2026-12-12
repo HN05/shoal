@@ -545,8 +545,10 @@ pub enum Call {
     /// starts that wait in the pool, without the machines' spaces. Answered
     /// with [`Reply::Directory`].
     Repositories,
-    /// The machine that owns the space `space`, if any, and none while the
-    /// caller claims it, with whether a move took it away from there.
+    /// The machine that owns the space `space`, if any: the machine other
+    /// than the caller the hub hands it over to, else the one the directory
+    /// lists it under, none while the caller claims it, with whether a move
+    /// took it away from there.
     /// Answered with [`Reply::Owner`].
     Owner { space: SpaceId },
     /// Where a start of `request`, made on the calling machine, goes among

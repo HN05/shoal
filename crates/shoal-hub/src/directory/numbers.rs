@@ -204,12 +204,17 @@ pub(super) fn keep_for_claim(
     member: &MemberId,
     id: &SpaceId,
 ) -> Result<Option<SpaceNumber>> {
-    let state = tx.state();
-    let Some(number) = renumbering(&state, id).or(of_listed(&state, id)) else {
+    let Some(number) = of_space(&tx.state(), id) else {
         return Ok(None);
     };
     keep_for_space(tx, member, id, number);
     Ok(Some(number))
+}
+
+/// The number of the space `id`: its new number, should the hub renumber
+/// it, or else the one the directory lists it with, if any.
+pub(super) fn of_space(state: &State, id: &SpaceId) -> Option<SpaceNumber> {
+    renumbering(state, id).or(of_listed(state, id))
 }
 
 /// Keep `number` for `member`'s space `id`, which it claimed from the pool

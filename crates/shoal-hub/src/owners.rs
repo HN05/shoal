@@ -10,7 +10,6 @@ use shoal_protocol::hub::{
     directory::SpaceOwner,
     link::{Call, Reply},
 };
-use shoal_selectors::Selector;
 
 use super::{membership, session};
 use crate::{Hub, daemon::Daemon, log};
@@ -62,13 +61,10 @@ impl Hub {
             Some(SpaceOwner {
                 moved_away: true, ..
             }) => self.claim_restored(daemon, id).await,
-            Some(SpaceOwner {
-                machine, number, ..
-            }) => {
+            Some(SpaceOwner { machine, space, .. }) => {
                 let name = &machine.name;
                 bail!(
-                    "space {number} runs on machine {name}; to have it here, run shoal move {number} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {number}",
-                    number = Selector::from(number)
+                    "space {space} runs on machine {name}; to have it here, run shoal move {space} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {space}"
                 )
             }
         }

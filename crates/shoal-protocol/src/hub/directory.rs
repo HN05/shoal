@@ -17,7 +17,7 @@ use crate::{
     list_status::ListStatus,
     model::{HiddenSpaces, ItemRole, OwnedItem, RefWorktree},
     progress::Progress,
-    space_names::SpaceName,
+    space_names::{SpaceName, SpaceSelector},
     threads::Thread,
     time::UnixTime,
 };
@@ -214,7 +214,7 @@ pub struct Listed {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceOwner {
     pub machine: Member,
-    pub number: SpaceNumber,
+    pub space: SpaceSelector,
     pub moved_away: bool,
 }
 

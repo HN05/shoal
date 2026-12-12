@@ -467,3 +467,23 @@ async fn a_move_s_claim_is_refused_while_a_hand_over_imports_elsewhere_though_no
         .unwrap();
     assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
 }
+
+#[tokio::test]
+async fn a_restore_finds_the_machine_a_hand_over_imports_on_though_no_machine_is_listed() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    imported_on_the_desk_and_removed_from_the_laptop(&hub).await;
+    let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
+    let daemon = StandIn::default();
+    let owner = hub
+        .local_space_owner(&daemon, &plan, &laptop)
+        .await
+        .unwrap();
+    let owner = owner.map(|owner| (owner.machine.id, owner.moved_away));
+    assert_eq!(owner, Some((desk.clone(), false)));
+    let seen_by_desk = hub.local_space_owner(&daemon, &plan, &desk).await.unwrap();
+    assert!(seen_by_desk.is_none(), "{seen_by_desk:?}");
+    let restored = hub.record_restore_claim(&laptop, &plan).await;
+    let refused = format!("{:#}", restored.unwrap_err());
+    assert!(refused.contains("desk"), "{refused}");
+}

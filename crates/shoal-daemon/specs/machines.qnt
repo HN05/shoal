@@ -442,11 +442,10 @@ module machines {
   // `shoal restore` reopens a record whose move, if any, settled as kept
   // (`settle_record_moves`), and lists it here again unless another
   // machine has it, which would make the restore a takeover, or the hub
-  // hands it over to another machine. The spec counts a claim the hub
-  // took and a hand-over under way, as the design does, where the code
-  // reads only the directory's owner (#4696). A machine that reported the
-  // space moved away has it no longer: the restore claims the space in the
-  // hub's transaction that finds no other machine's claim
+  // hands it over to another machine, whatever the directory lists
+  // (`local_space_owner`). A machine that reported the space moved away
+  // has it no longer: the restore claims the space in the hub's
+  // transaction that finds no other machine's claim
   // (`restore_claims::claim`), and its report takes the listing over.
   def mayRestore(m: str): bool = and {
     at(m).here == Record,

@@ -121,10 +121,10 @@ impl Hub {
     /// The machine that has the space `above`, to which a told event goes.
     async fn told_owner(&self, daemon: &dyn Daemon, above: &SpaceId) -> Result<Member> {
         let own = self.own_member().await?;
-        let Some(owner) = self.local_space_owner(daemon, above, &own).await? else {
+        let Some(owner) = self.local_listed_owner(daemon, above, &own).await? else {
             bail!("the hub lists no space {above} to pass the event to");
         };
-        Ok(owner.machine)
+        Ok(owner)
     }
 
     /// Tell the machine `sender` what expired: answered at once for the

@@ -293,8 +293,7 @@ impl Hub {
     }
 
     /// The machine that owns the space `id` in this hub's directory, as
-    /// `asker` sees it: none while `asker` claims the space, which it opens
-    /// as another machine moves it there.
+    /// `asker` sees it, as [`owner_as_seen`] says.
     pub(super) async fn local_space_owner(
         &self,
         daemon: &dyn Daemon,
@@ -302,21 +301,54 @@ impl Hub {
         asker: &MemberId,
     ) -> Result<Option<SpaceOwner>> {
         let state = self.store.state();
-        let owner = (records::owner_seen_by(&state, id, asker)).and_then(|owner| {
-            let number = numbers::of_listed(&state, id)?;
-            Some((owner, number, records::listed_moved_away(&state, id)))
-        });
-        let Some((owner, number, moved_away)) = owner else {
+        let Some((owner, moved_away)) = owner_as_seen(&state, id, asker)? else {
             return Ok(None);
         };
-        let members = self.local_hub_overview(daemon).await?.members;
-        let machine = members.into_iter().find(|member| member.id == owner);
+        let space = SpaceSelector::shown(id, numbers::of_space(&state, id));
+        let machine = self.local_member(daemon, &owner).await?;
         Ok(machine.map(|machine| SpaceOwner {
             machine,
-            number,
+            space,
             moved_away,
         }))
     }
+
+    /// The machine the directory lists the space `id` under, as `asker`
+    /// sees it: none while `asker` claims it.
+    pub(super) async fn local_listed_owner(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        asker: &MemberId,
+    ) -> Result<Option<Member>> {
+        match records::owner_seen_by(&self.store.state(), id, asker) {
+            Some(owner) => self.local_member(daemon, &owner).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The machine `id` of this hub's directory, if it lists one.
+    async fn local_member(&self, daemon: &dyn Daemon, id: &MemberId) -> Result<Option<Member>> {
+        let members = self.local_hub_overview(daemon).await?.members;
+        Ok(members.into_iter().find(|member| member.id == *id))
+    }
+}
+
+/// The machine that owns the space `id` as `asker` sees it, with whether
+/// it last reported the space moved away: the machine other than `asker`
+/// the hub hands the space over to, whatever the directory lists; else the
+/// machine the directory lists it under, none while `asker` claims it,
+/// which it opens as another machine moves it there.
+fn owner_as_seen(
+    state: &State,
+    id: &SpaceId,
+    asker: &MemberId,
+) -> Result<Option<(MemberId, bool)>> {
+    if let Some(to) = claims::handed_elsewhere(state, id, asker)? {
+        return Ok(Some((to, false)));
+    }
+    let owner = records::owner_seen_by(state, id, asker);
+    Ok(owner.map(|owner| (owner, records::listed_moved_away(state, id))))
 }
 
 /// What a message selects the space `id` by: the number the directory

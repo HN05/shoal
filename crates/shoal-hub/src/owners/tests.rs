@@ -2,6 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, anyhow};
 
+use shoal_protocol::space_names::SpaceSelector;
+
 use super::*;
 use crate::refusal::{Reason, Refusal};
 
@@ -35,7 +37,7 @@ async fn checked(moved_away: bool, claimed: Reply) -> (Result<()>, Vec<Call>) {
         match call {
             Call::Owner { .. } => Reply::Owner(Some(SpaceOwner {
                 machine: desk(),
-                number: SpaceNumber::new(2),
+                space: SpaceSelector::Number(SpaceNumber::new(2)),
                 moved_away,
             })),
             Call::ClaimRestored { .. } => claimed.clone(),

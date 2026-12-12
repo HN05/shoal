@@ -444,10 +444,11 @@ The hub orders its claims and answers by revision, not by its clock, which
 may step back. Each claim, each confirmation that keeps one and each answer
 takes the next revision in the transaction that records it.
 
-A restore asks the hub first and refuses a space another machine runs. It goes
-on while the hub cannot be asked, since a lost hub must not keep the user from
-their work. When that machine is offline and the hub keeps a package of the
-space, the restore [takes the space over](#taking-over-a-space) instead.
+A restore asks the hub first and refuses a space another machine runs, or
+one the hub [hands over](#hand-over) to another machine. It goes on while the
+hub cannot be asked, since a lost hub must not keep the user from their work.
+When the machine that runs the space is offline and the hub keeps a package of
+it, the restore [takes the space over](#taking-over-a-space) instead.
 
 A machine that moved a space away reports it as delivered until the space
 ends there. Its report can reach the hub after the destination listed the
