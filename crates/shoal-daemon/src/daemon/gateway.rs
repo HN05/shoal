@@ -154,6 +154,14 @@ impl Closer {
     }
 }
 
+/// The device whose end closes the connection of its request
+/// `operation`: none for its own sign-out, which ends it, and which it
+/// hears the answer to however the news of its end arrives.
+pub(super) fn watched(device: Option<Box<Device>>, operation: &Operation) -> Option<Box<Device>> {
+    let signs_out = matches!(operation, Operation::Device(DeviceMethod::SignOutDevice));
+    device.filter(|_| !signs_out)
+}
+
 /// `answering`, the answer to a request, unless its device goes first, as
 /// `docs/design/devices.md` says under Callers. The connection then closes:
 /// a request that only reads is cancelled, and one that changes state

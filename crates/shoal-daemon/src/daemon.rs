@@ -890,7 +890,7 @@ async fn answer_request(
         return Ok(());
     }
     let sent = gateway::sender(&server.manager, scope, request.gateway.as_ref()).await;
-    let mut device = match sent {
+    let device = match sent {
         Ok(gateway::Sender::Scoped) => None,
         Ok(gateway::Sender::Device(device)) => Some(device),
         Ok(gateway::Sender::Gateway) => {
@@ -899,6 +899,7 @@ async fn answer_request(
         Err(error) => return answer::reply(&mut stream, request.id, answer::failure(&error)).await,
     };
     let vouched = device.as_ref().map(|device| device.vouched.clone());
+    let mut device = gateway::watched(device, &operation);
     let routing = elsewhere::Routing::of(&server, &operation, scope, vouched.clone())?;
     // A request the hub found no other machine for is handled here without
     // asking it again.
