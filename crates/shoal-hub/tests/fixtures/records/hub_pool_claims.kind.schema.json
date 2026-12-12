@@ -39,6 +39,18 @@
         {
           "properties": {
             "kind": {
+              "const": "light_start",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
               "const": "job",
               "type": "string"
             },

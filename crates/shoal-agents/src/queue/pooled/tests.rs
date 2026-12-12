@@ -31,3 +31,15 @@ fn a_claim_holds_its_slot_until_its_launch_waits_as_any_other() {
         "a launch that started, lapsed or went holds none through its claim"
     );
 }
+
+#[test]
+fn a_light_start_s_claim_holds_no_slot() {
+    let waiting = HashSet::from(["pooled".to_owned().into()]);
+    for step in [ClaimStep::Bidding, ClaimStep::Claimed, ClaimStep::Recorded] {
+        let light = PoolClaim {
+            work: ClaimedWork::LightStart,
+            ..claim(step)
+        };
+        assert!(!light.holds_slot(&waiting), "{step:?}");
+    }
+}

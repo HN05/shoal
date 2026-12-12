@@ -41,5 +41,14 @@
       "kind": "job",
       "memory": 1073741824
     }
+  },
+  {
+    "displaces": false,
+    "repository_id": "repo",
+    "space_id": "space-5",
+    "step": "claimed",
+    "work": {
+      "kind": "light_start"
+    }
   }
 ]

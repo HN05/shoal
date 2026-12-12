@@ -46,6 +46,7 @@ pub enum Step {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Work {
     Start,
+    LightStart,
     Job {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         memory: Option<u64>,
@@ -63,8 +64,14 @@ impl Work {
     fn granted(self, task: &PooledTask) -> Self {
         match (self, Self::of(task)) {
             (job @ Self::Job { .. }, Self::Job { .. }) => job,
+            (Self::LightStart, Self::Start) => Self::LightStart,
             (_, work) => work,
         }
+    }
+
+    /// Whether it is an agent's start, light or not.
+    pub fn is_start(self) -> bool {
+        matches!(self, Self::Start | Self::LightStart)
     }
 }
 

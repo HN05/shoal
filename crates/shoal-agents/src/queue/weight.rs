@@ -34,6 +34,16 @@ impl Light {
         (self.modes.get(&repository.cloned())).is_some_and(|light| light.contains(mode.as_str()))
     }
 
+    /// The light `modes` of `repository`, as a test configures them.
+    #[cfg(test)]
+    pub(crate) fn of_modes(repository: Option<RepositoryId>, modes: &[&str]) -> Self {
+        let modes = modes.iter().map(|mode| (*mode).to_owned()).collect();
+        Self {
+            modes: HashMap::from([(repository, modes)]),
+            executions: HashSet::new(),
+        }
+    }
+
     /// Whether the tracked agent of `execution` is light.
     pub fn execution(&self, execution: &ExecutionId) -> bool {
         self.executions.contains(execution)

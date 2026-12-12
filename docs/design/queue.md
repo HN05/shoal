@@ -1328,7 +1328,10 @@ A start that names no mode takes the one its item's labels, which the
 placement request carries, call for under this machine's modes, as its
 start here chooses it.
 A light one, such as a light copy of a pooled workspace, waits for no heavy
-slot.
+slot, and its claim holds none. The claim records the weight it was bid
+with, since the hub knows nothing of this machine's light modes. A start the
+hub grants without a bid holds a slot until its launch, once queued, shows
+the start light.
 
 When a pass admits a pooled start, it records a claim that holds the start's
 slot before it releases the gate, then the machine bids for the start at the
