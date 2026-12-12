@@ -197,7 +197,11 @@ pub enum ChangesCommand {
         #[command(subcommand)]
         command: crate::cli::args::ci::CiCommand,
     },
-    /// Merge a PR or merge a workspace locally into the default branch.
+    /// Merge a PR or merge a workspace locally if it has no open linked PR.
+    ///
+    /// For a space, Shoal merges the open PR linked as assigned or opened.
+    /// If several qualify, specify a PR by number or URL. Without an open PR,
+    /// Shoal merges the workspace branch into the local default branch.
     ///
     /// You merge a PR with your own login; a workspace process merges as
     /// the agent account, as its `merge` permission allows, and pushes a
