@@ -5485,6 +5485,7 @@ class Post:
     edits: Optional[List[EditDiff]] = _runtime.field(absent=None)
     in_chat: Optional[bool] = _runtime.field(absent=None)
     forwarded_to: Optional[Holder] = _runtime.field(absent=None)
+    invited: Optional[List[Holder]] = _runtime.field(absent=None)
     alert: Optional[MarkedAlert] = _runtime.field(absent=None)
 
 
@@ -8250,6 +8251,7 @@ AlertKind = Literal[
     "shared_repository_failed",
     "rollout",
     "revert_ended",
+    "thread_invited",
 ]
 AlertListing = Union[List[Alert], Alert]
 Allowed = Literal["deny", "direct"]

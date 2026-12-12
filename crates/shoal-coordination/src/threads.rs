@@ -26,6 +26,7 @@ mod closing;
 mod delivery;
 pub mod findings;
 mod forwarding;
+mod inviting;
 mod journal;
 mod moving;
 mod outcomes;

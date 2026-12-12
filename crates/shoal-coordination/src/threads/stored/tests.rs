@@ -161,6 +161,7 @@ pub(super) fn posts() -> Vec<StoredPost> {
         in_chat: false,
         forwards: false,
         forwarded_to: None,
+        invited: Vec::new(),
         forwarded_name: None,
         forwarded_number: None,
         alert_id: None,
@@ -212,5 +213,23 @@ pub(super) fn posts() -> Vec<StoredPost> {
             ..bare(4)
         },
         bare(5),
+        StoredPost {
+            side: None,
+            sender: Sender::Space,
+            sender_id: Some(SpaceId::from("lead")),
+            invited: vec![
+                StoredParty {
+                    id: SpaceId::from("side"),
+                    name: Some(SpaceName::from("side")),
+                    number: Some(SpaceNumber::new(4)),
+                },
+                StoredParty {
+                    id: SpaceId::root(),
+                    name: None,
+                    number: None,
+                },
+            ],
+            ..bare(6)
+        },
     ]
 }

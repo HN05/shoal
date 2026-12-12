@@ -399,6 +399,20 @@ changes. The thread's waiting follows its opener. The holder and the linked
 spaces hear who opens it now. A thread does not move between machines, so an
 opener's role goes only to a space of the thread's machine.
 
+### Inviting
+
+A party in a thread invites spaces it reads, or the user, as participants. A
+participant needs no role: it posts on neither side's turn and hears every
+post, as a space that linked the thread does. An invite links the thread for
+each invited party, which then numbers it.
+
+An invite is a post that names the invited parties, with its note as text, so
+the thread shows why each joined. The alert that wakes each invited party
+quotes the note, since that is where the party learns of it. A reviewer
+invites the user into a finding this way, with a note that names the plan the
+finding questions. A thread links only its own machine's spaces, so an invite
+of a space elsewhere is refused.
+
 ### Resolving
 
 The opener resolves its thread. The holder resolves a thread Shoal opened. The

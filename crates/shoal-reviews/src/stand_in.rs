@@ -360,6 +360,7 @@ impl StandInRecords {
             edits: Vec::new(),
             in_chat: false,
             forwarded_to: None,
+            invited: Vec::new(),
             alert: None,
         }
     }

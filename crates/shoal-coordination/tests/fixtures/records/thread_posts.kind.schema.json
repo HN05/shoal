@@ -49,6 +49,37 @@
       ],
       "type": "object"
     },
+    "StoredParty": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -122,6 +153,12 @@
     },
     "in_chat": {
       "type": "boolean"
+    },
+    "invited": {
+      "items": {
+        "$ref": "#/$defs/StoredParty"
+      },
+      "type": "array"
     },
     "sender": {
       "$ref": "#/$defs/Sender"

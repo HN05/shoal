@@ -86,7 +86,8 @@
         "shared_file_kept",
         "shared_repository_failed",
         "rollout",
-        "revert_ended"
+        "revert_ended",
+        "thread_invited"
       ],
       "type": "string"
     },

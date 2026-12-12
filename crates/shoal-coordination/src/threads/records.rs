@@ -16,7 +16,7 @@ use shoal_store::thread_numbers::{self, ThreadNumber, ThreadNumberWriter};
 use shoal_store::{Key, Read, State, Write, kind_ids};
 
 use super::journal::{self, Posted, Subject};
-use super::stored::{self, StoredPost, StoredResolution, StoredThread};
+use super::stored::{self, StoredParty, StoredPost, StoredResolution, StoredThread};
 use super::{party_numbers, post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
@@ -195,6 +195,16 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
             stored.forwarded_number,
         )?)),
     };
+    let invited = (stored.invited.iter())
+        .map(|party| match party.id.clone().unless_root() {
+            None => Ok(Holder::User),
+            Some(id) => Ok(Holder::Space(spaces.party(
+                &id,
+                &party.name,
+                party.number,
+            )?)),
+        })
+        .collect::<Result<_>>()?;
     Ok(Post {
         id: stored.id,
         created_at: stored.created_at,
@@ -211,6 +221,7 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
         edits: Vec::new(),
         in_chat: stored.in_chat,
         forwarded_to,
+        invited,
         alert: match (stored.alert_id, stored.alert_seq) {
             (Some(id), Some(seq)) => Some(MarkedAlert { id, seq }),
             _ => None,
@@ -616,8 +627,9 @@ pub(super) struct Author<'a> {
 }
 
 /// A post to record in the thread `thread`: `post` with the files `files`
-/// and the places in code `code`, in the chat when `in_chat`, or
-/// forwarding the thread to `forwards`, `Some(None)` for the user.
+/// and the places in code `code`, in the chat when `in_chat`, forwarding
+/// the thread to `forwards`, `Some(None)` for the user, or inviting the
+/// parties `invited` into it.
 pub(super) struct NewRecord<'a> {
     pub(super) thread: i64,
     pub(super) author: Author<'a>,
@@ -626,6 +638,7 @@ pub(super) struct NewRecord<'a> {
     pub(super) code: &'a [NewCode],
     pub(super) in_chat: bool,
     pub(super) forwards: Option<Option<&'a ThreadSpace>>,
+    pub(super) invited: &'a [Holder],
 }
 
 /// Record `new` with the files it sent and the code it points at; the
@@ -674,11 +687,22 @@ fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
                 .then(|| SpaceId::or_root(forwarded_to.map(|space| &space.id))),
             forwarded_name: forwarded_to.and_then(|space| space.name.clone()),
             forwarded_number: forwarded_to.and_then(|space| space.number),
+            invited: new.invited.iter().map(stored_party).collect(),
             alert_id: None,
             alert_seq: None,
         },
     );
     id
+}
+
+/// `party` as a post's record names it.
+fn stored_party(party: &Holder) -> StoredParty {
+    let space = party.space();
+    StoredParty {
+        id: SpaceId::or_root(space.map(|space| &space.id)),
+        name: space.and_then(|space| space.name.clone()),
+        number: space.and_then(|space| space.number),
+    }
 }
 
 /// Replace the text of the post `post` with `text`.
@@ -1117,6 +1141,7 @@ pub(crate) fn seed_post(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Result<
         code: &[],
         in_chat: false,
         forwards: None,
+        invited: &[],
     };
     insert_post(tx, &new)
 }

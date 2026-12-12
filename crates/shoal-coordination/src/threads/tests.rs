@@ -117,7 +117,7 @@ pub(crate) async fn alerts(fixture: &Fixture, workspace: &Workspace) -> Vec<Stri
 }
 
 /// The user's unread alerts of `kind`.
-async fn users(fixture: &Fixture, kind: AlertKind) -> Vec<String> {
+pub(crate) async fn users(fixture: &Fixture, kind: AlertKind) -> Vec<String> {
     let unread = fixture.notifications.list(true, 50).await.unwrap();
     (unread.into_iter())
         .filter(|alert| alert.kind == kind)

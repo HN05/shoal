@@ -94,6 +94,7 @@ states!(AlertKind: Variants {
     SharedRepositoryFailed => "shared_repository_failed",
     Rollout => "rollout",
     RevertEnded => "revert_ended",
+    ThreadInvited => "thread_invited",
 });
 
 states!(Sender {

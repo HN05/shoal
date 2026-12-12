@@ -72,6 +72,15 @@
     "seq": 1007
   },
   {
+    "created_at": 1795900240,
+    "id": 7,
+    "kind": "thread_invited",
+    "message": "message 4",
+    "read": true,
+    "sender": "space",
+    "seq": 1007
+  },
+  {
     "created_at": 1795900300,
     "id": 8,
     "kind": "thread_resolved",

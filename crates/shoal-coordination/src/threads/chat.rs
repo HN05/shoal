@@ -119,6 +119,7 @@ pub fn record_replies(
                 code: &[],
                 in_chat: true,
                 forwards: None,
+                invited: &[],
             },
         )?;
         // A prompt too long for the thread records only that the user

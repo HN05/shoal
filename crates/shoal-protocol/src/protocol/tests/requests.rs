@@ -295,6 +295,7 @@ const REQUESTS: &[&str] = &[
     r#"{"alert_in_chat":{"to":{"space":{"space":"part"}},"attachments":[{"path":"/fix/log.txt"}]}}"#,
     r#"{"replied_in_chat":{"space":"fix","prompt":"Use SQLite"}}"#,
     r#"{"forward_thread":{"thread":6,"to":"part","note":"You built the cache"}}"#,
+    r#"{"invite_to_thread":{"thread":6,"spaces":["part","0"],"note":"Agree the plan"}}"#,
     r#"{"resolve_thread":{"thread":6,"outcome":"duplicate","of":{"space_number":2,"item":1,"number":"2.1"},"expected":41}}"#,
     r#"{"list_threads":{"space":"fix","state":"open","for_user":true}}"#,
     r#"{"show_thread":{"thread":{"space_number":2,"item":6,"number":"2.6"}}}"#,

@@ -104,6 +104,7 @@ fn post_of(text: &str, forwarded_to: Option<Holder>) -> Post {
         edits: Vec::new(),
         in_chat: false,
         forwarded_to,
+        invited: Vec::new(),
         alert: None,
     }
 }

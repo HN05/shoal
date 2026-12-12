@@ -93,3 +93,4 @@ COMMIT;
 -- At daemon-base migration 6, which deletes the alert that held number 85, alerts of kinds the floor lacked:
 INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (85,85,0,'shoal','00000000-0000-0000-0000-000000000000',NULL,0,0,0,0,'{"kind":"rollout","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
 INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (86,86,0,'shoal','00000000-0000-0000-0000-000000000000',NULL,0,0,0,0,'{"kind":"revert_ended","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (87,87,0,'shoal','00000000-0000-0000-0000-000000000000',NULL,0,0,0,0,'{"kind":"thread_invited","space":null,"subject":null,"message":"Seen","relayed_files":[]}');

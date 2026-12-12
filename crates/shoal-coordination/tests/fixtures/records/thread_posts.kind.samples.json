@@ -71,5 +71,23 @@
     "sender": "shoal",
     "text": "Postgres?",
     "thread_id": 1
+  },
+  {
+    "created_at": 1795721037,
+    "id": 6,
+    "invited": [
+      {
+        "id": "side",
+        "name": "side",
+        "number": 4
+      },
+      {
+        "id": "00000000-0000-0000-0000-000000000000"
+      }
+    ],
+    "sender": "space",
+    "sender_id": "lead",
+    "text": "Postgres?",
+    "thread_id": 1
   }
 ]

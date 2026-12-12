@@ -560,6 +560,12 @@
         "in_chat": {
           "type": "boolean"
         },
+        "invited": {
+          "items": {
+            "$ref": "#/$defs/Holder"
+          },
+          "type": "array"
+        },
         "sender": {
           "$ref": "#/$defs/Sender"
         },

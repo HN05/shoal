@@ -101,6 +101,7 @@ fn tell_opener(
             code: &[],
             in_chat: false,
             forwards: None,
+            invited: &[],
         },
     )?;
     let thread = records::reread(tx, thread.id)?;

@@ -36,6 +36,14 @@ impl Party {
         }
     }
 
+    /// The party `holder` is.
+    pub(super) fn of_holder(holder: &Holder) -> Self {
+        match holder {
+            Holder::User => Self::User,
+            Holder::Space(space) => Self::Space(space.id.clone()),
+        }
+    }
+
     /// The space it is, none for the user.
     fn space(&self) -> Option<&SpaceId> {
         match self {
@@ -300,6 +308,45 @@ impl Texts {
         }
     }
 
+    /// `thread`, into which `invite` brought `reader`, with what it says.
+    pub(super) fn invited(
+        thread: &Thread,
+        invite: &Post,
+        note: Option<&str>,
+        reader: &Party,
+    ) -> Self {
+        let thread = &read_by(thread, Some(reader));
+        let number = thread.number.thread();
+        let note = note.map_or_else(String::new, |note| format!(": {note}"));
+        let heading = format!(
+            "{} invited you into thread {number} ({}){note}",
+            invite.author(),
+            thread.one_line(),
+        );
+        let mut agent = format!("{heading}\nIt reads:");
+        let spoken = thread
+            .posts
+            .iter()
+            .filter(|post| post.speaks() && post.id != invite.id);
+        for post in spoken {
+            agent.push_str(&format!("\n{}: {}", post.author(), post.post.text));
+            agent.push_str(&indented(thread.shown_lines(post)));
+            agent.push_str(&code_lines(post, Some(reader)));
+        }
+        let tail = format!(
+            "\nYou take part in it as a participant: post with `shoal send {number} \"<text>\"`, \
+             or leave it with `shoal unlink {number}`."
+        );
+        Self {
+            kind: AlertKind::ThreadInvited,
+            user: shoal_text::cut_bytes(
+                format!("{} (shoal view {number})", heading.replace('\n', " ")),
+                crate::validate::MAX_MESSAGE_LEN,
+            ),
+            agent: fitted(thread, agent, Vec::new(), &tail),
+        }
+    }
+
     /// `thread`, resolved as it is now, or reopened, by `by`, for `reader`.
     pub(super) fn resolved(thread: &Thread, by: &str, reader: &Party) -> Self {
         let thread = &read_by(thread, Some(reader));
@@ -477,10 +524,23 @@ pub(super) fn deliver_post(
     thread: &Thread,
     follow_ups: &mut FollowUps,
 ) -> Result<()> {
+    deliver_post_beyond(tx, outside, thread, Vec::new(), follow_ups)
+}
+
+/// [`deliver_post`] to all but the parties `told`, which heard of the post
+/// otherwise.
+pub(super) fn deliver_post_beyond(
+    tx: &Write<'_>,
+    outside: &dyn Records,
+    thread: &Thread,
+    told: Vec<Party>,
+    follow_ups: &mut FollowUps,
+) -> Result<()> {
     let Some(post) = thread.posts.last() else {
         return Ok(());
     };
-    let mut reached: Vec<Party> = Party::sender(post).into_iter().collect();
+    let mut reached = told;
+    reached.extend(Party::sender(post));
     let sides = match post.side {
         Some(side) => [side.other(), side],
         None => [Side::Holder, Side::Opener],

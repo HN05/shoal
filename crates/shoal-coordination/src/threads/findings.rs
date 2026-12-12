@@ -220,6 +220,7 @@ fn record_reviewer_post(
         code,
         in_chat: false,
         forwards: None,
+        invited: &[],
     };
     records::insert_post(tx, &new)?;
     Ok(())

@@ -122,7 +122,7 @@ impl Influencing for AlertMethod {
 
 /// A thread opened with a space, or forwarded to it, is a message to its
 /// agent, since its findings are the only threads a reviewer's review
-/// opens.
+/// opens. An invite names several spaces, so its handler records it.
 impl Influencing for ThreadMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
@@ -134,6 +134,7 @@ impl Influencing for ThreadMethod {
             } => Some(Influenced::of(to, InfluenceKind::Message).acting_as(from)),
             Self::OpenThread { to: None, .. }
             | Self::ForwardThread { to: None, .. }
+            | Self::InviteToThread { .. }
             | Self::OpenComment { .. }
             | Self::CloseOpened { .. }
             | Self::ReopenOpened { .. }
@@ -267,6 +268,23 @@ pub(super) async fn record_post(
     for space in [opener, holder].into_iter().flatten() {
         (manager.reviews)
             .record_influence_on(caller, space, InfluenceKind::Message)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Record that `caller`'s invite of `spaces` into the thread `number`
+/// influences their agents, and, as a post, those of the spaces in it.
+pub(super) async fn record_invite(
+    manager: &Manager,
+    caller: &Caller,
+    number: ThreadNumber,
+    spaces: &[SpaceSelector],
+) -> Result<()> {
+    record_post(manager, caller, number).await?;
+    for space in spaces {
+        (manager.reviews)
+            .record_influence(manager, caller, space, InfluenceKind::Message)
             .await?;
     }
     Ok(())

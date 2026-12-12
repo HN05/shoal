@@ -273,7 +273,7 @@ not malice, since [scope is cooperative](overview.md#scope-is-cooperative).
 
 A request from any space's process influences the reviewer whose space it
 names when it tells the reviewer's agent something: a message, a thread opened
-with it or forwarded to it, a post in a thread with it other than a finding, a
+with it, forwarded to it or that it is invited into, a post in a thread with it other than a finding, a
 start in its space with a task, a prompt, a fork, a mode or permissions, a
 conversion, or a restart or resume that changes its permissions. Posts in its
 findings, their outcomes and requests that only stop, start or wake it are

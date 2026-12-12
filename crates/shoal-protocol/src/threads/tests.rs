@@ -27,6 +27,7 @@ fn on(id: i64, side: Option<Side>) -> Post {
         edits: Vec::new(),
         in_chat: false,
         forwarded_to: None,
+        invited: Vec::new(),
         alert: None,
     }
 }

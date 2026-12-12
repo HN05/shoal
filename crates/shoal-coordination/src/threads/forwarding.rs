@@ -63,6 +63,7 @@ impl Forward {
                 code: &[],
                 in_chat: false,
                 forwards: Some(self.successor.party.as_ref()),
+                invited: &[],
             },
         )?;
         self.pass_role(tx, &before)?;

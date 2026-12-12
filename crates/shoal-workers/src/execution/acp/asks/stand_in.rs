@@ -202,6 +202,7 @@ pub(in crate::execution::acp) fn post(id: i64, side: Side, post: NewPost) -> Pos
         edits: Vec::new(),
         in_chat: false,
         forwarded_to: None,
+        invited: Vec::new(),
         alert: None,
     }
 }

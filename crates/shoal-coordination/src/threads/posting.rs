@@ -244,6 +244,7 @@ pub fn record_post(
             code: attached.code,
             in_chat,
             forwards: None,
+            invited: &[],
         },
     )?;
     crate::edits::records::point(tx, recorded, attached.edits)?;

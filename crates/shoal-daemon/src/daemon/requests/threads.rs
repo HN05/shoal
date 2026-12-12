@@ -146,6 +146,18 @@ pub(super) async fn handle(
             );
             thread(&acting, forwarded.await?)
         }
+        ThreadMethod::InviteToThread {
+            thread: number,
+            spaces,
+            note,
+            from,
+        } => {
+            let acting = acting(manager, caller, from).await?;
+            super::influences::record_invite(manager, &acting, number, &spaces).await?;
+            let invited =
+                (manager.coordination).invite_to_thread(&**manager, &acting, number, &spaces, note);
+            thread(&acting, invited.await?)
+        }
         ThreadMethod::ResolveThread {
             thread: number,
             resolving,
@@ -268,6 +280,7 @@ impl Checked for ThreadMethod {
             Self::OpenThread { .. }
             | Self::Post { .. }
             | Self::ForwardThread { .. }
+            | Self::InviteToThread { .. }
             | Self::ResolveThread { .. }
             | Self::ShowThread { .. }
             | Self::AnsweredOffer { .. }
@@ -292,6 +305,7 @@ impl Scoped for ThreadMethod {
         if let ThreadMethod::OpenThread { from, .. }
         | ThreadMethod::Post { from, .. }
         | ThreadMethod::ForwardThread { from, .. }
+        | ThreadMethod::InviteToThread { from, .. }
         | ThreadMethod::ResolveThread { from, .. }
         | ThreadMethod::AnsweredOffer { from, .. } = self
         {
@@ -322,7 +336,10 @@ impl Scoped for ThreadMethod {
                 Some(caller.own_by_default(space))
             }
             ThreadMethod::ListThreads { space, .. } => Some(caller.own_by_default(space)),
+            // The spaces it invites need only be read, which inviting
+            // checks.
             ThreadMethod::Post { .. }
+            | ThreadMethod::InviteToThread { .. }
             | ThreadMethod::AwaitPost { .. }
             | ThreadMethod::ResolveThread { .. }
             | ThreadMethod::ShowThread { .. }
@@ -350,6 +367,7 @@ impl Scoped for ThreadMethod {
             | ThreadMethod::PostInChat { .. }
             | ThreadMethod::RepliedInChat { .. }
             | ThreadMethod::ForwardThread { .. }
+            | ThreadMethod::InviteToThread { .. }
             | ThreadMethod::ResolveThread { .. }
             | ThreadMethod::LinkThread { .. }
             | ThreadMethod::UnlinkThread { .. }

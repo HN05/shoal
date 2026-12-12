@@ -1064,5 +1064,17 @@
     "sender": "shoal",
     "seq": 86,
     "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 87,
+    "kind": "thread_invited",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 87,
+    "wakes": false
   }
 ]

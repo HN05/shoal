@@ -268,11 +268,25 @@ pub(crate) struct StoredPost {
     pub(crate) forwarded_name: Option<SpaceName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) forwarded_number: Option<SpaceNumber>,
+    /// The parties it brought into the thread as participants.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) invited: Vec<StoredParty>,
     /// The alert that carried it, and its place among the alerts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) alert_id: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) alert_seq: Option<i64>,
+}
+
+/// A party a post names: its space, space 0 for the user, with the name
+/// and number it had then.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredParty {
+    pub(crate) id: SpaceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) name: Option<SpaceName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) number: Option<SpaceNumber>,
 }
 
 shoal_store::stored_record! {

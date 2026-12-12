@@ -102,6 +102,18 @@ pub enum ThreadMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
     },
+    /// Bring the spaces `spaces` names, space 0 for the user, into the
+    /// thread as participants, with `note` as the post that names them.
+    InviteToThread {
+        thread: ThreadNumber,
+        spaces: Vec<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+        /// The space the user acts as, as a session in it that Shoal did
+        /// not start does; a scoped caller acts as its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<SpaceSelector>,
+    },
     ResolveThread {
         thread: ThreadNumber,
         #[serde(flatten)]
@@ -186,6 +198,7 @@ impl ThreadMethod {
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
+            | Self::InviteToThread { .. }
             | Self::ResolveThread { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
@@ -215,6 +228,7 @@ impl ThreadMethod {
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
+            | Self::InviteToThread { .. }
             | Self::ResolveThread { .. }
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
@@ -240,6 +254,7 @@ impl ThreadMethod {
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
+            | Self::InviteToThread { .. }
             | Self::ResolveThread { .. }
             | Self::LinkThread { .. }
             | Self::UnlinkThread { .. }
@@ -262,6 +277,7 @@ impl ThreadMethod {
             Self::OpenThread { .. }
             | Self::OpenComment { .. }
             | Self::ForwardThread { .. }
+            | Self::InviteToThread { .. }
             | Self::ResolveThread { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
@@ -285,6 +301,7 @@ impl ThreadMethod {
             Self::OpenThread { from: Some(_), .. } => None,
             Self::Post { thread, .. }
             | Self::ForwardThread { thread, .. }
+            | Self::InviteToThread { thread, .. }
             | Self::ResolveThread { thread, .. }
             | Self::ShowThread { thread }
             | Self::AnsweredOffer { thread, .. } => thread.full().map(Target::Item),

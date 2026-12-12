@@ -74,6 +74,15 @@
         "seq": 1007
       },
       {
+        "created_at": 1795900240,
+        "id": 7,
+        "kind": "thread_invited",
+        "message": "message 4",
+        "read": true,
+        "sender": "space",
+        "seq": 1007
+      },
+      {
         "created_at": 1795900300,
         "id": 8,
         "kind": "thread_resolved",
@@ -456,6 +465,17 @@
               "kind": "user"
             },
             "id": 4,
+            "invited": [
+              {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "kind": "space",
+                "name": "reviewer",
+                "number": 9
+              },
+              {
+                "kind": "user"
+              }
+            ],
             "sender": "space",
             "side": "opener",
             "space": {

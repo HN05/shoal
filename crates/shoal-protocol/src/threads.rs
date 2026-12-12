@@ -322,6 +322,10 @@ pub struct Post {
     pub in_chat: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forwarded_to: Option<Holder>,
+    /// The parties it brought into the thread as participants, its text
+    /// the note that says why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invited: Vec<Holder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert: Option<crate::alerts::MarkedAlert>,
 }
