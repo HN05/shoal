@@ -178,9 +178,9 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     if !delete(tx, id)? {
         return Ok(false);
     }
-    crate::tree::unlink_children(tx, id)?;
+    crate::tree::move_children_to_root(tx, id)?;
     for space in &left {
-        crate::tree::set_parent(tx, space, Some(&leaving))?;
+        crate::tree::set_parent(tx, space, &leaving)?;
         crate::spaces::export::staying::moved::forget(tx, space);
     }
     threads::number_space(tx, id, SpaceNumber::default())?;

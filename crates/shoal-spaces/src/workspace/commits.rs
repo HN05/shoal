@@ -513,7 +513,9 @@ impl Spaces {
         };
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
-        let parent = self.parent_link(daemon, new.parent).await?;
+        let parent = self
+            .parent_link(daemon, new.parent.unwrap_or_else(SpaceId::root))
+            .await?;
         self.insert_workspace(workspace, None, parent, Some(pending), true)
             .await
     }

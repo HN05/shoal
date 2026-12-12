@@ -82,8 +82,7 @@ impl Spaces {
         self.store.read(move |db| children(db, &id)).await
     }
 
-    /// How many spaces lie above each of the spaces `ids` here; none for a
-    /// top-level space.
+    /// How many spaces here lie above each of `ids`.
     pub async fn depths(&self, ids: Vec<SpaceId>) -> Result<HashMap<SpaceId, usize>> {
         let ancestors = shoal_store::tree::ancestors_among(&self.store.state(), &ids);
         Ok((ancestors.into_iter())
@@ -139,7 +138,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         parent: Option<&SpaceId>,
     ) -> Result<()> {
-        let Some(id) = parent else {
+        let Some(id) = parent.filter(|id| !id.is_built_in()) else {
             return Ok(());
         };
         if self.holds_space(&SpaceSelector::id(id)).await? {
@@ -154,9 +153,8 @@ impl Spaces {
 
     /// [`Self::parent_listed`] for the parent the space `id` has now.
     pub(crate) async fn own_parent_listed(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        let held = id.clone();
-        let parent = parent_id(&self.store.state(), &held);
-        self.parent_listed(daemon, parent.as_ref()).await
+        let parent = parent_id(&self.store.state(), id)?;
+        self.parent_listed(daemon, Some(&parent)).await
     }
 
     /// Adds the parent and children of `space` that other joined machines
@@ -187,21 +185,17 @@ impl Spaces {
 
     /// The space `id` as a link names it as a parent: with what the hub
     /// lists of it when another joined machine runs it.
-    pub async fn parent_link(
-        &self,
-        daemon: &dyn Daemon,
-        id: Option<SpaceId>,
-    ) -> Result<Option<Parent>> {
-        let Some(id) = id else {
-            return Ok(None);
-        };
+    pub async fn parent_link(&self, daemon: &dyn Daemon, id: SpaceId) -> Result<Parent> {
+        if id.is_root() {
+            return Ok(Parent::root());
+        }
         let elsewhere = match self.find_space(&id).await? {
             Some(_) => None,
             None => {
                 (daemon.hub().space_elsewhere(&id).await).map(|listed| ListedParent::of(&listed))
             }
         };
-        Ok(Some(Parent { id, elsewhere }))
+        Ok(Parent { id, elsewhere })
     }
 }
 
@@ -231,6 +225,10 @@ pub struct Parent {
 }
 
 impl Parent {
+    pub fn root() -> Self {
+        Self::by_id(SpaceId::root())
+    }
+
     /// A parent that runs here, or one whose listing the caller lacks.
     pub fn by_id(id: SpaceId) -> Self {
         Self {
@@ -323,40 +321,29 @@ pub fn parent_in_repository(
     Ok((name, shoal_store::spaces::workspace_state(state, parent)))
 }
 
-/// Makes the space top-level, below space 0, when `parent` is `None`. The
-/// link keeps what `parent` names of a parent elsewhere only while this
-/// machine has no record of it.
-pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&Parent>) -> Result<()> {
-    let before = parent_id(&db.state(), space);
-    match parent {
-        Some(parent) => {
-            let elsewhere = match crate::spaces::records::exists(&db.state(), &parent.id) {
-                true => None,
-                false => parent.elsewhere.clone(),
-            };
-            let link = ParentLink {
-                space_id: space.clone(),
-                parent_id: parent.id.clone(),
-                elsewhere,
-            };
-            db.put(&ParentWriter::new(), link);
-        }
-        None => {
-            db.remove(&ParentWriter::new(), &shoal_store::Key::new(space.as_str()));
-        }
+pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: &Parent) -> Result<()> {
+    let before =
+        shoal_store::parent_records::link(&db.state(), space).map(|link| link.parent_id.clone());
+    let elsewhere = match crate::spaces::records::exists(&db.state(), &parent.id) {
+        true => None,
+        false => parent.elsewhere.clone(),
+    };
+    let link = ParentLink {
+        space_id: space.clone(),
+        parent_id: parent.id.clone(),
+        elsewhere,
+    };
+    db.put(&ParentWriter::new(), link);
+    if let Some(before) = before {
+        shoal_store::journal::relinked(db, space, Some(&before))?;
     }
-    shoal_store::journal::relinked(db, space, before.as_ref())
+    Ok(())
 }
 
-/// Makes the spaces below `parent`, which goes, top-level. Their links name
-/// it without a reference, since a parent may run on another machine.
-pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
-    let children: Vec<SpaceId> = (shoal_store::parent_records::children(&db.state(), parent))
-        .map(|link| link.space_id.clone())
-        .collect();
-    for child in &children {
-        db.remove(&ParentWriter::new(), &shoal_store::Key::new(child.as_str()));
-        shoal_store::journal::relinked(db, child, Some(parent))?;
+pub fn move_children_to_root(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
+    let root = Parent::root();
+    for child in shoal_store::tree::children(&db.state(), parent) {
+        set_parent(db, &child, &root)?;
     }
     Ok(())
 }
@@ -374,7 +361,7 @@ pub fn place_below(
     if here {
         ensure_parent(&db.state(), repository_id, space, &parent.id)?;
     }
-    set_parent(db, space, Some(parent))
+    set_parent(db, space, parent)
 }
 
 /// Whether a removal `held` reserves any of `involved`, which a change of

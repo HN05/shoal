@@ -101,9 +101,12 @@ fn each_space_s_ancestors_come_nearest_first() -> Result<()> {
             .map(|ancestor| ancestor.id.clone())
             .collect()
     };
-    assert_eq!(ids(&grandchild), [child.clone(), parent.clone()]);
-    assert_eq!(ids(&child), std::slice::from_ref(&parent));
-    assert_eq!(ids(&parent), Vec::<SpaceId>::new());
+    assert_eq!(
+        ids(&grandchild),
+        [child.clone(), parent.clone(), SpaceId::root()]
+    );
+    assert_eq!(ids(&child), [parent.clone(), SpaceId::root()]);
+    assert_eq!(ids(&parent), [SpaceId::root()]);
     Ok(())
 }
 

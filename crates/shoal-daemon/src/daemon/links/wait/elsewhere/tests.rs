@@ -57,7 +57,7 @@ async fn below_elsewhere(manager: &Manager, root: &std::path::Path) -> (Workspac
             crate::daemon::tree::set_parent(
                 tx,
                 &id,
-                Some(&crate::daemon::tree::Parent::by_id(SpaceId::from("away"))),
+                &crate::daemon::tree::Parent::by_id(SpaceId::from("away")),
             )?;
             shoal_hub::test_support::record_machine(tx, "desk", KEY)?;
             shoal_hub::test_support::record_listed_space(tx, "desk", ("away", 90), &away)

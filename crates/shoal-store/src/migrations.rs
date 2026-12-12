@@ -23,6 +23,7 @@ mod removed_worktrees;
 mod repository_records;
 mod run_ends;
 mod step_numbers;
+mod top_level_parents;
 mod worktree_records;
 
 /// The core schema.
@@ -56,7 +57,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 480;
+pub const SCHEMA_VERSION: i64 = 481;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -257,6 +258,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         480,
         include_str!("migrations/0480_worktree_records.sql"),
         Some(Step::After(worktree_records::name_worktrees)),
+    ),
+    (
+        481,
+        include_str!("migrations/0481_top_level_parents.sql"),
+        Some(Step::Before(top_level_parents::link_spaces)),
     ),
 ];
 

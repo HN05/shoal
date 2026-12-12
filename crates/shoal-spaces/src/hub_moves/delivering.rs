@@ -105,7 +105,9 @@ impl Spaces {
         let machine = self
             .receiving_machine(daemon, destination.selector())
             .await?;
-        self.own_parent_listed(daemon, id).await?;
+        if !removed {
+            self.own_parent_listed(daemon, id).await?;
+        }
         let file = self.staged_package(id);
         let receive = RemovalMethod::ReceiveMove {
             ticket: ticket.cloned(),

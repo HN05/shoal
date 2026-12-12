@@ -49,7 +49,10 @@ async fn a_creation_records_a_top_level_workspace_without_an_agent() {
     .unwrap();
 
     assert_eq!(started.workspace.branch().map(|b| b.as_str()), Some("fix"));
-    assert_eq!(started.workspace.parent, None);
+    assert_eq!(
+        started.workspace.parent.unwrap().id,
+        shoal_ids::space_ids::SpaceId::root()
+    );
     assert!(started.entry.is_none());
     assert!(
         manager

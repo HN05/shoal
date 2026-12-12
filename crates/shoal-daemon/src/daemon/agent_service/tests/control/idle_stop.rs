@@ -1041,11 +1041,7 @@ async fn an_agent_with_a_working_agent_below_it_does_not_sleep_for_room() {
     let (above, below) = (parent.id.clone(), child.id.clone());
     (manager.store)
         .write(move |db| {
-            crate::daemon::tree::set_parent(
-                db,
-                &below,
-                Some(&crate::daemon::tree::Parent::by_id(above)),
-            )
+            crate::daemon::tree::set_parent(db, &below, &crate::daemon::tree::Parent::by_id(above))
         })
         .await
         .unwrap();

@@ -726,7 +726,10 @@ async fn a_workspace_at_a_commit_goes_below_the_chat_or_workspace_it_names() {
         .unwrap();
     assert_eq!(parent_of(child), Some(parent.id.clone()));
     let top = create(&manager, &repo.id, None, start()).await.unwrap();
-    assert_eq!(top.parent, None);
+    assert_eq!(
+        top.parent.unwrap().id,
+        shoal_ids::space_ids::SpaceId::root()
+    );
 }
 
 /// The caller acting in `space`, or the user for none.
@@ -795,7 +798,10 @@ async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
     let reopened = open(Some(second.id.clone()), false).await.unwrap();
     assert_eq!(parent_of(reopened.workspace), Some(second.id.clone()));
     let by_user = open(None, false).await.unwrap().workspace;
-    assert_eq!(by_user.parent, None);
+    assert_eq!(
+        by_user.parent.unwrap().id,
+        shoal_ids::space_ids::SpaceId::root()
+    );
 }
 
 #[tokio::test]

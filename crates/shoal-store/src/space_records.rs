@@ -33,7 +33,7 @@ crate::stored_record! {
     /// record. Core keeps the spaces, which every subsystem's records name,
     /// and `shoal-spaces` alone writes them.
     pub SpaceKind(SpaceRow) kind spaces {
-        const REFERENCES: &'static [Reference<SpaceRow>] = &[REPOSITORY, WORKTREE];
+        const REFERENCES: &'static [Reference<SpaceRow>] = &[REPOSITORY, WORKTREE, PARENT_LINK];
         const UNIQUE: &'static [Index<SpaceRow>] = &[BY_NUMBER];
         const INDEXES: &'static [Index<SpaceRow>] = &[BY_REPOSITORY, BY_WORKTREE];
 
@@ -99,6 +99,12 @@ pub const BY_WORKTREE: Index<SpaceRow> = Index {
     name: "by_worktree",
     key: |space| (space.worktree.as_ref()).map(|id| Key::new(id.as_str())),
 };
+
+const PARENT_LINK: Reference<SpaceRow> = Reference::kind::<crate::parent_records::ParentKind>(
+    "parent_link",
+    |space| (!space.id.is_root()).then(|| Key::new(space.id.as_str())),
+    OnRemove::Refuse,
+);
 
 /// The space each number selects.
 pub const BY_NUMBER: Index<SpaceRow> = Index {

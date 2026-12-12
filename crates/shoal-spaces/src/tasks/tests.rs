@@ -80,10 +80,10 @@ async fn a_task_space_is_recorded_below_the_system_space() {
         .unwrap();
     let id = task.id().clone();
     let parent = (manager.spaces.store)
-        .read(move |db| Ok(crate::tree::parent_id(db.state(), &id)))
+        .read(move |db| crate::tree::parent_id(db.state(), &id))
         .await
         .unwrap();
-    assert_eq!(parent, Some(SpaceId::system()));
+    assert_eq!(parent, SpaceId::system());
 }
 
 /// Record a waiting CI job's space named `name`, as its queueing does.
@@ -111,10 +111,10 @@ async fn a_waiting_job_s_space_is_named_for_it_and_hidden_below_the_system_space
     assert!(read.hidden);
     assert!(read.number.get() > 0, "{:?}", read.number);
     let parent = (manager.spaces.store)
-        .read(move |db| Ok(crate::tree::parent_id(db.state(), &id)))
+        .read(move |db| crate::tree::parent_id(db.state(), &id))
         .await
         .unwrap();
-    assert_eq!(parent, Some(SpaceId::system()));
+    assert_eq!(parent, SpaceId::system());
 }
 
 #[tokio::test]

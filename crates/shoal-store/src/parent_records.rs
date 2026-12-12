@@ -1,7 +1,3 @@
-//! The tree of spaces: each space's link to the parent it has besides
-//! space 0. Core keeps the links, since the tree's walks read them, and
-//! `shoal-spaces` alone writes them. A space without a link is top-level,
-//! below space 0.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -25,6 +21,10 @@ crate::stored_record! {
 
         fn space(link: &ParentLink) -> Option<SpaceId> {
             Some(link.space_id.clone())
+        }
+
+        fn built_in() -> Vec<ParentLink> {
+            vec![ParentLink::top_level(SpaceId::system())]
         }
     }
     schema = crate::CORE;
@@ -55,6 +55,16 @@ pub struct ParentLink {
     pub elsewhere: Option<ListedParent>,
 }
 
+impl ParentLink {
+    pub fn top_level(space_id: SpaceId) -> Self {
+        Self {
+            space_id,
+            parent_id: SpaceId::root(),
+            elsewhere: None,
+        }
+    }
+}
+
 /// A parent on another machine, by the name and worktree the hub lists it
 /// with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -83,12 +93,12 @@ impl ListedParent {
     }
 }
 
-/// The link of the space `id` to its parent; none while it is top-level.
+/// The link of the space `id` to its parent; none for space 0 or a space absent here.
 pub fn link<'s>(state: &'s State, id: &SpaceId) -> Option<&'s ParentLink> {
     state.get::<ParentKind>(&Key::new(id.as_str()))
 }
 
-/// The parent of the space `id`; none while it is top-level.
+/// The parent of the space `id`; none for space 0 or a space absent here.
 pub fn parent_id(state: &State, id: &SpaceId) -> Option<SpaceId> {
     link(state, id).map(|link| link.parent_id.clone())
 }
@@ -112,8 +122,7 @@ pub fn parent_ref(state: &State, link: &ParentLink) -> Option<SpaceRef> {
     }
 }
 
-/// The parent of the space `id` as its link names it; none for a
-/// top-level space.
+/// The parent of the space `id` as its link names it; none if the link or its name is unavailable.
 pub fn named_parent(state: &State, id: &SpaceId) -> Option<SpaceRef> {
     parent_ref(state, link(state, id)?)
 }

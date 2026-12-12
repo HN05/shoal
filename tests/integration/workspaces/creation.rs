@@ -1805,7 +1805,11 @@ fn add_existing_branch_runs_setup_once_and_keeps_scoped_callers_to_their_tree() 
         "elsewhere",
     ]);
     assert!(!output.status.success());
-    assert!(fixture.ok(&["status", &fixture.id("elsewhere")])["workspace"]["parent"].is_null());
+    let elsewhere = fixture.ok(&["status", &fixture.id("elsewhere")]);
+    assert_eq!(
+        elsewhere["workspace"]["parent"],
+        serde_json::json!(SpaceRef::root())
+    );
     for flag in [["--base", "HEAD"], ["--issue", "7"]] {
         let output = fixture.run(
             &[
@@ -2280,7 +2284,7 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
     assert_eq!(top["branch"], Value::Null);
     assert_eq!(top["at"]["commit"], main.trim());
     assert_eq!(top["at"]["made_for"], serde_json::json!({"ref": "main"}));
-    assert_eq!(top["parent"], Value::Null);
+    assert_eq!(top["parent"], serde_json::json!(SpaceRef::root()));
     let path = top["path"].as_str().unwrap();
     assert_eq!(
         git(Path::new(path), &["branch", "--show-current"]).trim(),
@@ -2296,7 +2300,7 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
         .unwrap();
     assert!(below_root.status.success(), "{}", printed(&below_root));
     let below_root: Value = serde_json::from_slice(&below_root.stdout).unwrap();
-    assert_eq!(below_root["parent"], Value::Null);
+    assert_eq!(below_root["parent"], serde_json::json!(SpaceRef::root()));
     assert_eq!(child["name"], format!("main at {short}"));
     assert!(
         child["path"]
@@ -2463,7 +2467,11 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
     );
 
     for created in [&on_branch, &on_issue, &at_commit] {
-        assert_eq!(created["parent"], Value::Null, "{created}");
+        assert_eq!(
+            created["parent"],
+            serde_json::json!(SpaceRef::root()),
+            "{created}"
+        );
         assert!(!support::runs(created), "{created}");
     }
     assert_eq!(on_branch["branch"], "scratch");

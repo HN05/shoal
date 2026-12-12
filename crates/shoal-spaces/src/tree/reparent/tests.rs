@@ -88,8 +88,8 @@ async fn space_0_as_the_parent_makes_the_space_top_level() {
         .await
         .unwrap();
 
-    assert_eq!(moved.to, None);
-    assert_eq!(parent_of(&manager, &middle.id).await, None);
+    assert_eq!(moved.to.unwrap().id, SpaceId::root());
+    assert_eq!(parent_of(&manager, &middle.id).await, Some(SpaceId::root()));
 }
 
 #[tokio::test]
@@ -117,7 +117,7 @@ async fn a_space_never_goes_below_itself_or_a_space_below_it() {
             .await;
         assert!(refused.is_err(), "{} took its own ancestor", below.name);
     }
-    assert_eq!(parent_of(&manager, &root.id).await, None);
+    assert_eq!(parent_of(&manager, &root.id).await, Some(SpaceId::root()));
 }
 
 #[tokio::test]
@@ -362,7 +362,7 @@ async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
 
     let (moved, link) = (manager.spaces.store)
         .write(move |tx| {
-            let (moved, _) = super::reparent(tx, &id, Some(&parent), &held, SpaceId::root())?;
+            let (moved, _) = super::reparent(tx, &id, &parent, &held, SpaceId::root())?;
             let link = shoal_store::parent_records::link(&tx.state(), &id).cloned();
             Ok((moved, link))
         })

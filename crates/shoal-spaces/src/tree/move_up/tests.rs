@@ -43,9 +43,9 @@ async fn a_child_of_a_top_level_space_moves_to_the_top_level() {
         .await
         .unwrap();
 
-    assert_eq!(above, None);
+    assert!(above.as_ref().unwrap().id.is_root(), "{above:?}");
     let middle = manager.spaces.workspace_by_id(&middle.id).await.unwrap();
-    assert_eq!(middle.parent, None);
+    assert_eq!(middle.parent, above);
     let top = manager
         .spaces
         .move_up_one_level(&*manager, &middle.id, None)

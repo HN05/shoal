@@ -102,8 +102,8 @@ impl OwnAgents {
     }
 }
 
-/// The spaces above the space `id`, nearest first, up to the top-level
-/// one. A link that leads back into the line ends the walk.
+/// The spaces above the space `id`, nearest first, up to space 0 or the first
+/// space another machine runs. A link that leads back into the line ends the walk.
 pub fn above(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     line_above(id, |at| crate::parent_records::parent_id(state, at))
 }
@@ -116,38 +116,12 @@ pub fn below(
     id: &SpaceId,
     enter: impl FnMut(&SpaceId) -> bool,
 ) -> Vec<Vec<SpaceId>> {
-    let top_level = match id.is_root() {
-        true => top_level(state),
-        false => Vec::new(),
-    };
-    let children_of = |at: &SpaceId| match at.is_root() {
-        true => top_level.clone(),
-        false => linked_below(state, at),
-    };
-    paths_below(id, children_of, enter)
+    paths_below(id, |at| children(state, at), enter)
 }
 
-/// The spaces right below the space `id`: for space 0, the top-level
-/// spaces.
-pub fn children(state: &State, id: &SpaceId) -> Vec<SpaceId> {
-    match id.is_root() {
-        true => top_level(state),
-        false => linked_below(state, id),
-    }
-}
-
-/// The spaces whose links name `parent`.
-fn linked_below(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
+pub fn children(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
     (crate::parent_records::children(state, parent))
         .map(|link| link.space_id.clone())
-        .collect()
-}
-
-/// The spaces below space 0: every other space without a link to a
-/// parent.
-fn top_level(state: &State) -> Vec<SpaceId> {
-    (crate::spaces::ids(state).into_iter())
-        .filter(|id| !id.is_root() && crate::parent_records::link(state, id).is_none())
         .collect()
 }
 

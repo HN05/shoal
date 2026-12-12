@@ -141,6 +141,14 @@ pub struct RefWorktree {
 }
 
 impl SpaceRef {
+    pub fn root() -> Self {
+        Self {
+            id: SpaceId::root(),
+            name: SpaceName::from("user".to_owned()),
+            worktree: None,
+        }
+    }
+
     pub fn branch(&self) -> Option<&BranchName> {
         self.worktree.as_ref()?.branch.as_ref()
     }

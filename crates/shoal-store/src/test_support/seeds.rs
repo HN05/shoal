@@ -148,7 +148,7 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
         task: None,
         record: space_record(id.as_str()).into_inner(),
     };
-    db.put(&SpaceWriter::new(), row);
+    put_space(db, row);
     crate::journal::created(db, id)
 }
 
@@ -197,7 +197,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
             hidden: space.hidden,
         },
     };
-    db.put(&SpaceWriter::new(), row);
+    put_space(db, row);
     crate::journal::created(db, &space.id)?;
     Ok(number)
 }
@@ -244,17 +244,14 @@ pub fn bare_execution(
 /// which the journal records as a move when the space had another.
 pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
     let before = crate::parent_records::parent_id(&db.state(), child);
-    match parent.is_root() {
-        true => unlink(db, child),
-        false => link(
-            db,
-            crate::parent_records::ParentLink {
-                space_id: child.clone(),
-                parent_id: parent.clone(),
-                elsewhere: None,
-            },
-        ),
-    }
+    link(
+        db,
+        crate::parent_records::ParentLink {
+            space_id: child.clone(),
+            parent_id: parent.clone(),
+            elsewhere: None,
+        },
+    );
     crate::journal::relinked(db, child, before.as_ref())
 }
 
@@ -264,10 +261,14 @@ pub fn link(db: &Write<'_>, link: crate::parent_records::ParentLink) {
     db.put(&crate::parent_records::ParentWriter::new(), link);
 }
 
-/// Make the space `id` top-level, which journals nothing.
-pub fn unlink(db: &Write<'_>, id: &SpaceId) {
-    let writer = crate::parent_records::ParentWriter::new();
-    db.remove(&writer, &crate::Key::new(id.as_str()));
+fn put_space(db: &Write<'_>, row: SpaceRow) {
+    if !row.id.is_root() && crate::parent_records::link(&db.state(), &row.id).is_none() {
+        link(
+            db,
+            crate::parent_records::ParentLink::top_level(row.id.clone()),
+        );
+    }
+    db.put(&SpaceWriter::new(), row);
 }
 
 /// Have the request `request` of the repository `repository`, as a proposed
@@ -491,7 +492,7 @@ pub(super) fn put_row_records(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     let (space, workspace) = row_records(db, id)?;
     let key = crate::Key::new(id.as_str());
     match space {
-        Some(space) => db.put(&SpaceWriter::new(), space),
+        Some(space) => put_space(db, space),
         None => _ = db.remove(&SpaceWriter::new(), &key),
     }
     match workspace {

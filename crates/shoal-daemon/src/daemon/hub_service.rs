@@ -652,7 +652,7 @@ impl Records for HubRecords {
 
 impl SpaceRecords for HubRecords {
     fn parent_id(&self, state: &State, id: &SpaceId) -> Option<SpaceId> {
-        tree::parent_id(state, id)
+        shoal_store::parent_records::parent_id(state, id)
     }
 
     fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId> {

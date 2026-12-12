@@ -88,9 +88,11 @@ impl Spaces {
     ) -> Result<()> {
         let workspace = workspace.to_owned();
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
-        let parent = self.parent_link(daemon, parent).await?;
+        let parent = self
+            .parent_link(daemon, parent.unwrap_or_else(SpaceId::root))
+            .await?;
         self.store
-            .write(move |tx| assign(tx, &workspace, parent.as_ref(), &held))
+            .write(move |tx| assign(tx, &workspace, &parent, &held))
             .await
     }
 
@@ -281,7 +283,7 @@ impl Spaces {
 fn assign(
     tx: &Write<'_>,
     workspace: &SpaceId,
-    parent: Option<&Parent>,
+    parent: &Parent,
     [removing, owners]: &[Removing; 2],
 ) -> Result<()> {
     // A removal decided by the space the workspace is below keeps it there.
@@ -293,43 +295,21 @@ fn assign(
         ),
         "the workspace is being removed"
     );
-    let current = crate::tree::parent_id(&tx.state(), workspace);
-    let wanted = parent.map(|parent| &parent.id);
-    if wanted.is_some() && wanted == current.as_ref() {
+    let current = crate::tree::parent_id(&tx.state(), workspace)?;
+    if current == parent.id || shoal_store::spaces::is_workspace(&tx.state(), &current) {
         return Ok(());
     }
-    if let Some(current) = &current
-        && shoal_store::spaces::is_workspace(&tx.state(), current)
-    {
-        return Ok(());
-    }
-    if let Some(current) = current.as_ref().filter(|current| Some(*current) != wanted) {
-        ensure!(
-            !removing.reserved(current) && !owners.reserved(current),
-            "a removal of the chat that opened the workspace, or of its workspaces, holds it"
-        );
-    }
-    // A chat being removed takes no new workspace, nor does a space that is
-    // gone. One already below it stays there.
-    let parent = match parent
-        .filter(|parent| !removing.reserved(&parent.id) || current.as_ref() == Some(&parent.id))
-    {
-        Some(parent)
-            if parent.elsewhere.is_some()
-                || spaces::space_name(&tx.state(), &parent.id).is_some() =>
-        {
-            Some(parent)
-        }
-        _ => None,
-    };
-    if parent.map(|parent| &parent.id) != current.as_ref() {
-        match parent {
-            Some(parent) => {
-                let repository = shoal_store::spaces::repository_of(&tx.state(), workspace);
-                crate::tree::place_below(tx, repository.as_ref(), workspace, parent)?;
-            }
-            None => crate::tree::set_parent(tx, workspace, None)?,
-        }
+    ensure!(
+        !removing.reserved(&current) && !owners.reserved(&current),
+        "a removal of the chat that opened the workspace, or of its workspaces, holds it"
+    );
+    let available = !removing.reserved(&parent.id)
+        && (parent.elsewhere.is_some() || spaces::records::exists(&tx.state(), &parent.id));
+    if available {
+        let repository = shoal_store::spaces::repository_of(&tx.state(), workspace);
+        crate::tree::place_below(tx, repository.as_ref(), workspace, parent)?;
+    } else {
+        crate::tree::set_parent(tx, workspace, &Parent::root())?;
     }
     Ok(())
 }

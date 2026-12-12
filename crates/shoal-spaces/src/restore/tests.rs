@@ -727,10 +727,10 @@ async fn a_scoped_caller_restores_only_below_a_parent_in_its_scope() {
     let id = child.id.clone();
     let below = manager
         .store
-        .read(move |tx| Ok(crate::tree::parent_id(tx.state(), &id)))
+        .read(move |tx| crate::tree::parent_id(tx.state(), &id))
         .await
         .unwrap();
-    assert_eq!(below, Some(parent.id));
+    assert_eq!(below, parent.id);
 }
 
 #[tokio::test]
@@ -775,7 +775,7 @@ async fn a_restored_workspace_goes_below_its_parent_while_that_exists() {
         let manager = manager.daemon.clone();
         async move {
             (manager.store)
-                .read(move |tx| Ok(crate::tree::parent_id(tx.state(), &id)))
+                .read(move |tx| crate::tree::parent_id(tx.state(), &id))
                 .await
                 .unwrap()
         }
@@ -783,7 +783,7 @@ async fn a_restored_workspace_goes_below_its_parent_while_that_exists() {
     remove(child_selector.clone()).await;
     let restored = manager.restore_workspace(&child_selector).await.unwrap();
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
-    assert_eq!(parent_of(child.id.clone()).await, Some(parent.id.clone()));
+    assert_eq!(parent_of(child.id.clone()).await, parent.id);
 
     // Removed with its parent, it restores alone, at the top level.
     remove(SpaceSelector::id(&parent.id)).await;
@@ -793,7 +793,7 @@ async fn a_restored_workspace_goes_below_its_parent_while_that_exists() {
         let warning = &restored.warnings[0];
         assert!(warning.contains(named), "{warning}");
     }
-    assert_eq!(parent_of(child.id.clone()).await, None);
+    assert_eq!(parent_of(child.id.clone()).await, SpaceId::root());
     let removed = manager.spaces.removed_workspaces().await.unwrap();
     assert_eq!(removed.len(), 1);
     assert_eq!(removed[0].space_id, parent.id);

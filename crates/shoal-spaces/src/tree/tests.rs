@@ -582,9 +582,7 @@ async fn a_workspace_keeps_the_parent_its_creation_recorded_on_another_machine()
     let elsewhere = SpaceId::generate();
     let (id, parent) = (workspace.id.clone(), elsewhere.clone());
     (manager.store)
-        .write(move |tx| {
-            crate::tree::set_parent(tx, &id, Some(&crate::tree::Parent::by_id(parent)))
-        })
+        .write(move |tx| crate::tree::set_parent(tx, &id, &crate::tree::Parent::by_id(parent)))
         .await
         .unwrap();
     (manager
@@ -594,14 +592,14 @@ async fn a_workspace_keeps_the_parent_its_creation_recorded_on_another_machine()
     .unwrap();
     let id = workspace.id.clone();
     let parent = (manager.store)
-        .read(move |tx| Ok(crate::tree::parent_id(tx.state(), &id)))
+        .read(move |tx| crate::tree::parent_id(tx.state(), &id))
         .await
         .unwrap();
-    assert_eq!(parent, Some(elsewhere));
+    assert_eq!(parent, elsewhere);
 }
 
 #[tokio::test]
-async fn a_top_level_space_goes_below_space_0_which_no_read_of_its_parent_names() {
+async fn a_top_level_space_names_space_zero_as_its_parent() {
     let manager = Fixture::new().await;
     let checkout = repository(manager.root.path(), "repo");
     let repo = manager
@@ -615,15 +613,15 @@ async fn a_top_level_space_goes_below_space_0_which_no_read_of_its_parent_names(
     let id = workspace.id.clone();
     let (linked, parent, ancestors) = (manager.store)
         .read(move |db| {
-            let linked = crate::tree::parent_id(db.state(), &id);
+            let linked = crate::tree::parent_id(db.state(), &id)?;
             let ancestors = shoal_store::tree::ancestors(db.state(), &id);
             Ok((linked, crate::tree::parent(db, &id)?, ancestors))
         })
         .await
         .unwrap();
-    assert_eq!(linked, None);
-    assert_eq!(parent, None);
-    assert!(ancestors.is_empty(), "{ancestors:?}");
+    assert_eq!(linked, SpaceId::root());
+    assert_eq!(parent.as_ref().unwrap().id, linked);
+    assert_eq!(ancestors, [parent.unwrap()]);
     assert!(manager.spaces.chats().await.unwrap().is_empty());
 }
 
@@ -959,7 +957,7 @@ async fn a_link_keeps_what_the_hub_lists_of_a_parent_only_while_it_runs_elsewher
         let id = child.clone();
         let link = (manager.store)
             .write(move |tx| {
-                crate::tree::set_parent(tx, &id, Some(&parent))?;
+                crate::tree::set_parent(tx, &id, &parent)?;
                 Ok(shoal_store::parent_records::link(&tx.state(), &id).cloned())
             })
             .await

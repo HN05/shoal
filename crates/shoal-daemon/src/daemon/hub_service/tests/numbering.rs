@@ -37,6 +37,10 @@ fn record(
         disposable: false,
         hidden: false,
     };
+    seeds::link(
+        tx,
+        shoal_store::parent_records::ParentLink::top_level(id.clone()),
+    );
     spaces::records::record(tx, records, &new)
 }
 

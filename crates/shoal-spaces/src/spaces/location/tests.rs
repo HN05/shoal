@@ -62,9 +62,7 @@ async fn a_stop_s_selection_takes_the_spaces_below_after_the_one_above_only_when
     let [top, child, _aside] = workspaces(manager, ["top", "child", "aside"]).await;
     let (below, above) = (child.id.clone(), top.id.clone());
     (manager.store)
-        .write(move |tx| {
-            crate::tree::set_parent(tx, &below, Some(&crate::tree::Parent::by_id(above)))
-        })
+        .write(move |tx| crate::tree::set_parent(tx, &below, &crate::tree::Parent::by_id(above)))
         .await
         .unwrap();
     let selected = [SpaceSelector::id(&top.id)];

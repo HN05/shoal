@@ -3,7 +3,7 @@
 //! it stays.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
@@ -41,8 +41,9 @@ impl Spaces {
 /// it.
 fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<SpaceRef>> {
     let state = tx.state();
-    let parent = super::parent_id(&state, id).context("the space has no parent to move up from")?;
-    let above = super::parent_id(&state, &parent);
+    let parent = super::parent_id(&state, id)?;
+    ensure!(!parent.is_root(), "the space is already at the top level");
+    let above = shoal_store::parent_records::parent_id(&state, &parent);
     let involved = [Some(id), Some(&parent), above.as_ref()];
     ensure!(
         !super::reserved_by_removal(held, involved.into_iter().flatten()),
@@ -56,8 +57,8 @@ fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<
         .as_ref()
         .filter(takes)
         .cloned()
-        .map(super::Parent::by_id);
-    super::set_parent(tx, id, above.as_ref())?;
+        .map_or_else(super::Parent::root, super::Parent::by_id);
+    super::set_parent(tx, id, &above)?;
     super::parent(&tx.read(), id)
 }
 

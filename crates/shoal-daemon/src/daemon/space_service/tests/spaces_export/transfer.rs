@@ -283,7 +283,10 @@ async fn an_imported_child_opens_at_the_top_without_its_exporters_parent() {
     let restored = import(&importing, &target_repo, &file).await;
 
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
-    assert_eq!(restored.space.parent, None);
+    assert_eq!(
+        restored.space.parent.unwrap().id,
+        shoal_ids::space_ids::SpaceId::root()
+    );
 }
 
 #[tokio::test]

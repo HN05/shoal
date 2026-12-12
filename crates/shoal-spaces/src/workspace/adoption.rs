@@ -104,7 +104,7 @@ impl Spaces {
         self.verify_worktree(daemon, &workspace).await?;
         // Record the admin directory, base and readiness together: a crash
         // must never leave an adopted directory with pending setup.
-        self.insert_workspace(workspace, None, None, None, false)
+        self.insert_workspace(workspace, None, crate::tree::Parent::root(), None, false)
             .await
     }
 
@@ -138,7 +138,13 @@ impl Spaces {
         // worktree.
         let pending = PendingWorktree::outside(source.to_owned());
         let workspace = self
-            .insert_workspace(workspace, None, None, Some(pending), true)
+            .insert_workspace(
+                workspace,
+                None,
+                crate::tree::Parent::root(),
+                Some(pending),
+                true,
+            )
             .await?;
         self.create_recorded_worktree(daemon, repo, &workspace, git)
             .await

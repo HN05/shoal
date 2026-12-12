@@ -139,6 +139,9 @@ impl Coordination {
             None => Vec::new(),
         };
         for above in self.ancestors(&space.id).await?.into_iter().rev() {
+            if above.id.is_root() {
+                continue;
+            }
             let above = daemon.spaces().space_by_id(&above.id).await?;
             chain.push(chained(&above));
         }
@@ -251,7 +254,7 @@ impl Coordination {
     /// The effective permissions of the space above `id`, each space's
     /// narrowed by the one above it from the top-level space down, from
     /// those of the first space above on another machine, as its machine
-    /// reports them; none for a top-level space.
+    /// reports them.
     async fn parent_permissions(
         &self,
         daemon: &dyn Daemon,

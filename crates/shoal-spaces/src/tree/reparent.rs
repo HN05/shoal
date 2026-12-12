@@ -31,18 +31,15 @@ impl Spaces {
         parent: &SpaceId,
         by: &SpaceId,
     ) -> Result<Reparented> {
-        let wanted = parent.clone().unless_root();
-        if let Some(parent) = &wanted
-            && self.find_space(parent).await?.is_none()
-        {
+        if !parent.is_root() && self.find_space(parent).await?.is_none() {
             self.ensure_parent_elsewhere_takes(daemon, id, parent)
                 .await?;
         }
-        let wanted = self.parent_link(daemon, wanted).await?;
+        let wanted = self.parent_link(daemon, parent.clone()).await?;
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
         let (moving, by) = (id.clone(), by.clone());
         let (reparented, follow_ups) = (self.store)
-            .write(move |tx| reparent(tx, &moving, wanted.as_ref(), &held, by))
+            .write(move |tx| reparent(tx, &moving, &wanted, &held, by))
             .await?;
         if let Err(error) = self.follow_up(daemon, follow_ups).await {
             crate::log!("what follows the reparent of {id} failed: {error:#}");
@@ -80,12 +77,12 @@ impl Spaces {
     }
 }
 
-/// Records `wanted`, none for the top level, as the parent of the space
+/// Records `wanted` as the parent of the space
 /// `id`, unless it is its parent already, for the caller of the space `by`.
 fn reparent(
     tx: &Write<'_>,
     id: &SpaceId,
-    wanted: Option<&Parent>,
+    wanted: &Parent,
     held: &[Removing; 2],
     by: SpaceId,
 ) -> Result<(Reparented, FollowUps)> {
@@ -93,17 +90,12 @@ fn reparent(
     let from = shoal_store::parent_records::named_parent(&tx.state(), id);
     let change = decide::decide(&placement)?;
     if change == Change::Reparent {
-        match wanted {
-            Some(parent) => {
-                super::place_below(tx, repository_of(&tx.state(), id).as_ref(), id, parent)?
-            }
-            None => super::set_parent(tx, id, None)?,
-        }
+        super::place_below(tx, repository_of(&tx.state(), id).as_ref(), id, wanted)?;
     }
     let reparented = Reparented {
         space: shoal_store::tree::space_ref_of(&tx.state(), id)
             .ok_or_else(|| anyhow::anyhow!("space {id} no longer exists"))?,
-        from: from.or_else(|| placement.current.map(named_by_id)),
+        from: Some(from.unwrap_or_else(|| named_by_id(placement.current))),
         to: shoal_store::parent_records::named_parent(&tx.state(), id),
         changed: change == Change::Reparent,
     };
@@ -116,25 +108,20 @@ fn reparent(
 fn placement(
     db: &Read<'_>,
     id: &SpaceId,
-    wanted: Option<&Parent>,
+    wanted: &Parent,
     held: &[Removing; 2],
 ) -> Result<Placement> {
-    let wanted_exists = match wanted {
-        Some(parent) if parent.elsewhere.is_none() => {
-            shoal_store::tree::space_ref_of(db.state(), &parent.id).is_some()
-        }
-        _ => true,
-    };
-    let wanted = wanted.map(|parent| &parent.id);
+    let wanted_exists =
+        wanted.elsewhere.is_some() || shoal_store::spaces::exists(db.state(), &wanted.id);
     let above = shoal_store::tree::ancestors(db.state(), id);
     let machine_work = above.iter().any(|space| space.id.is_system());
-    let current = super::parent_id(db.state(), id);
-    let involved = [Some(id), current.as_ref(), wanted];
+    let current = super::parent_id(db.state(), id)?;
+    let involved = [id, &current, &wanted.id];
     let mut holds = Vec::new();
-    if super::reserved_by_removal(held, involved.into_iter().flatten()) {
+    if super::reserved_by_removal(held, involved.into_iter()) {
         holds.push(Hold::Removal);
     }
-    for space in involved.into_iter().flatten() {
+    for space in involved {
         if crate::spaces::export::records::taken::moving(db.state(), space) {
             holds.push(Hold::Move);
         }
@@ -142,7 +129,7 @@ fn placement(
     Ok(Placement {
         machine_work,
         current,
-        wanted: wanted.cloned(),
+        wanted: wanted.id.clone(),
         wanted_exists,
         holds,
     })

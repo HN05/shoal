@@ -221,7 +221,7 @@ fn record(
     // Recorded first, so the space's creation names it.
     let parent = crate::machine_work::MachineWork::from(task).parent();
     let parent = crate::tree::Parent::by_id(parent);
-    crate::tree::set_parent(tx, id, Some(&parent))?;
+    crate::tree::set_parent(tx, id, &parent)?;
     records::record(
         tx,
         records,

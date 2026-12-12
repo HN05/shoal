@@ -974,14 +974,12 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
     assert!(status.waiting_jobs.is_empty());
     assert_eq!(status.jobs.len(), 1);
     assert_eq!(status.jobs[0].id, claimed[0].workspace_id);
-    // Its only space above is the system space, which holds the machine's
-    // own work.
     let above = (manager.spaces)
         .ancestors(&claimed[0].workspace_id)
         .await
         .unwrap();
     let above: Vec<_> = above.into_iter().map(|space| space.id).collect();
-    assert_eq!(above, [shoal_ids::space_ids::SpaceId::system()]);
+    assert_eq!(above, [SpaceId::system(), SpaceId::root()]);
 
     // Unlinked, the chat lists it no more, and the workspace still does.
     watch_pull(manager, &chat.id, None).await;

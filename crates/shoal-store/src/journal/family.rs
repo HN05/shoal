@@ -31,8 +31,7 @@ pub fn leaving(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// Record that the space `id` moved below another parent, once its link,
-/// which named `before`, names another: that parent, or none once it is
-/// top-level.
+/// which named `before`, names another.
 pub fn relinked(db: &Write<'_>, id: &SpaceId, before: Option<&SpaceId>) -> Result<()> {
     let state = db.state();
     if parent_id(&state, id).as_ref() == before {
@@ -43,7 +42,7 @@ pub fn relinked(db: &Write<'_>, id: &SpaceId, before: Option<&SpaceId>) -> Resul
 }
 
 /// Record for the parent of the space `id` the event `of` builds from the
-/// space as a record names it. A top-level space, one below a built-in
+/// space as a record names it. A space below a built-in
 /// space, which keeps no log, and one whose parent another machine runs
 /// tell no journal here.
 fn tell_parent(

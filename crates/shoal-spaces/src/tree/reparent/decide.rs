@@ -13,15 +13,15 @@ pub enum Hold {
 }
 
 /// What a reparent read inside its transaction: the parent the space has,
-/// the one asked for, none for the top level, whether that one still
+/// the one asked for, whether that one still
 /// exists here or as the hub listed it elsewhere, whether the space is the
 /// machine's own work below the system space, and what holds the space or
 /// either parent.
 #[derive(Debug, Clone)]
 pub struct Placement {
     pub machine_work: bool,
-    pub current: Option<SpaceId>,
-    pub wanted: Option<SpaceId>,
+    pub current: SpaceId,
+    pub wanted: SpaceId,
     pub wanted_exists: bool,
     pub holds: Vec<Hold>,
 }

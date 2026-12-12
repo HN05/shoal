@@ -32,13 +32,12 @@ pub fn has_own(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
     )
 }
 
-/// None for a top-level space.
-pub fn parent_id(state: &State, id: &SpaceId) -> Option<SpaceId> {
+pub fn parent_id(state: &State, id: &SpaceId) -> Result<SpaceId> {
     parent_records::parent_id(state, id)
+        .ok_or_else(|| anyhow::anyhow!("no parent link for space {id}"))
 }
 
-/// By the ID of the space below, which a top-level space is not. The parent
-/// may run on another machine.
+/// Parents here or elsewhere, by child ID.
 pub fn parent_ids(state: &State) -> HashMap<SpaceId, SpaceId> {
     (links(state))
         .map(|link| (link.space_id.clone(), link.parent_id.clone()))
@@ -96,9 +95,9 @@ pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
     Ok(super::by_name(refs.into_values().collect()))
 }
 
-/// None for a top-level space.
+/// None for space 0 or a parent elsewhere.
 pub fn parent(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    match parent_id(db.state(), id) {
+    match parent_records::parent_id(db.state(), id) {
         Some(parent) => Ok(space_ref_of(db.state(), &parent)),
         None => Ok(None),
     }

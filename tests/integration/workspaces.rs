@@ -61,6 +61,7 @@ use fixture::{
 };
 use launch::Launch;
 use serde_json::Value;
+use shoal_protocol::model::SpaceRef;
 use std::{
     fs,
     io::Write,

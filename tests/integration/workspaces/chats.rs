@@ -989,7 +989,11 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
         "{tmp_dir}"
     );
     assert_eq!(listed["tmp_dir"], tmp_dir.as_str());
-    assert!(listed["parent"].is_null(), "{listed}");
+    assert_eq!(
+        listed["parent"],
+        serde_json::json!(SpaceRef::root()),
+        "{listed}"
+    );
     assert!(support::runs(listed), "{listed}");
     assert_eq!(
         listed["children"],
@@ -1321,7 +1325,11 @@ run remove rm "$below" --yes --wait
         .map(|workspace| workspace["name"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(names, ["outside"]);
-    assert!(fixture.ok(&["status", &fixture.id("outside")])["workspace"]["parent"].is_null());
+    let outside = fixture.ok(&["status", &fixture.id("outside")]);
+    assert_eq!(
+        outside["workspace"]["parent"],
+        serde_json::json!(SpaceRef::root())
+    );
 }
 
 #[test]

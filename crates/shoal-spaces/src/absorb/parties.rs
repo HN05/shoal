@@ -146,12 +146,15 @@ impl Spaces {
             (Some(into), _) => self.space(into).await,
             (None, Some(own)) => self.space(&SpaceSelector::id(&own)).await,
             (None, None) => {
-                let parent = (target.parent.as_ref()).with_context(|| {
-                    format!(
-                        "{} is a top-level space; name the space that takes its work with --into",
-                        target.label()
-                    )
-                })?;
+                let parent = target
+                    .parent
+                    .as_ref()
+                    .context("the space's parent is unavailable")?;
+                ensure!(
+                    !parent.id.is_root(),
+                    "{} is a top-level space; name the space that takes its work with --into",
+                    target.label()
+                );
                 self.space(&SpaceSelector::id(&parent.id)).await
             }
         }

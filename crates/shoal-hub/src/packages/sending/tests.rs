@@ -157,12 +157,15 @@ async fn a_send_ends_only_on_the_sends_it_began() {
     let (upload, began) = hub.try_upload(&plan).await.unwrap();
     upload.release().await.unwrap();
     // The space left and came back while the send ran.
-    let (id, kept) = (plan.clone(), "a");
-    let came_back = move |tx: &Write<'_>| {
-        shoal_store::test_support::seeds::forget_space(tx, &id)?;
-        shoal_store::test_support::seeds::bare_space(tx, &id)?;
-        states::end(tx, &id, began, Event::Kept { state: kept })
-    };
-    hub.store.write(came_back).await.unwrap();
+    let id = plan.clone();
+    hub.store
+        .write(move |tx| shoal_store::test_support::seeds::forget_space(tx, &id))
+        .await
+        .unwrap();
+    let id = recorded_space(&hub, "plan").await;
+    hub.store
+        .write(move |tx| states::end(tx, &id, began, Event::Kept { state: "a" }))
+        .await
+        .unwrap();
     assert_eq!(recorded_of(&hub, &plan).await, Sends::default());
 }

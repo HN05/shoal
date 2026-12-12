@@ -119,7 +119,7 @@ fn a_creation_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result
 }
 
 #[test]
-fn a_top_level_space_tells_no_parent() -> Result<()> {
+fn a_top_level_space_names_space_zero_without_writing_to_its_log() -> Result<()> {
     let mut db = fixture()?;
     let tx = write(&mut db)?;
     tx.execute(
@@ -132,7 +132,9 @@ fn a_top_level_space_tells_no_parent() -> Result<()> {
 
     assert_eq!(
         journaled(&tx)?,
-        [json!({"space_id": "top", "kind": "created"})]
+        [
+            json!({"space_id": "top", "kind": "created", "parent": {"id": SpaceId::ROOT, "name":"user"}})
+        ]
     );
     Ok(())
 }
@@ -265,14 +267,17 @@ fn a_move_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result<()>
 }
 
 #[test]
-fn a_link_that_goes_records_a_move_to_no_parent() -> Result<()> {
+fn moving_to_the_top_level_names_space_zero() -> Result<()> {
     let mut db = fixture()?;
     let tx = write(&mut db)?;
-    crate::test_support::seeds::unlink(&tx, &SpaceId::from("work"));
+    link(&tx, "work", SpaceId::ROOT, None);
 
     relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
 
-    assert_eq!(moves(&tx)?, [json!({"space_id": "work", "parent": null})]);
+    assert_eq!(
+        moves(&tx)?,
+        [json!({"space_id": "work", "parent": {"id": SpaceId::ROOT, "name":"user"}})]
+    );
     Ok(())
 }
 

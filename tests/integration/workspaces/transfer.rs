@@ -1531,5 +1531,9 @@ fn a_batch_writes_a_file_per_tree_unless_children_stay() {
     fixture.ok(&[&args[..], &["--no-recursive"]].concat());
     assert!(kid.exists());
     let status = fixture.ok(&["status", &fixture.id("kid")]);
-    assert_eq!(status["workspace"]["parent"], Value::Null, "{status}");
+    assert_eq!(
+        status["workspace"]["parent"],
+        serde_json::json!(SpaceRef::root()),
+        "{status}"
+    );
 }

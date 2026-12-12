@@ -115,7 +115,10 @@ async fn a_creation_below_space_zero_is_top_level() {
     .await
     .unwrap();
 
-    assert_eq!(started.workspace.parent, None);
+    assert_eq!(
+        started.workspace.parent.unwrap().id,
+        shoal_ids::space_ids::SpaceId::root()
+    );
 }
 
 /// An agent's scope stops at its own space, so it cannot name space 0.
@@ -173,5 +176,8 @@ async fn a_creation_goes_below_its_caller_unless_it_names_space_zero() {
     let top = create("top", Some(SpaceSelector::Number(0.into()))).await;
 
     assert_eq!(below.parent.map(|parent| parent.id), Some(master.id));
-    assert_eq!(top.parent, None);
+    assert_eq!(
+        top.parent.unwrap().id,
+        shoal_ids::space_ids::SpaceId::root()
+    );
 }

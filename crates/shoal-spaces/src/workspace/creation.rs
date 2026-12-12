@@ -272,7 +272,10 @@ impl Spaces {
             .map(|converting| converting.mode().clone());
         let placement = match converts {
             Some(converting) => Placement::Replacing(converting),
-            None => Placement::Below(self.parent_link(daemon, parent).await?),
+            None => Placement::Below(
+                self.parent_link(daemon, parent.unwrap_or_else(SpaceId::root))
+                    .await?,
+            ),
         };
         let record = Inserted {
             placement,
@@ -379,7 +382,7 @@ impl Spaces {
         &self,
         record: Workspace,
         base_branch: Option<BranchName>,
-        parent: Option<tree::Parent>,
+        parent: tree::Parent,
         pending: Option<PendingWorktree>,
         chosen: bool,
     ) -> Result<Workspace> {
@@ -470,7 +473,7 @@ impl Spaces {
                     None => None,
                 };
                 // Recorded first, so the workspace's creation names it.
-                if let Placement::Below(Some(parent)) = &placement {
+                if let Placement::Below(parent) = &placement {
                     ensure!(
                         !removing.reserved(&parent.id),
                         "the space the workspace would go below is being removed"
@@ -514,6 +517,7 @@ impl Spaces {
                 records
                     .repositories()
                     .touch_repository(tx, record.repository_id())?;
+                record.parent = tree::parent(&tx.read(), &record.id)?;
                 Ok(Workspace { number, ..record })
             })
             .await
@@ -751,7 +755,7 @@ struct Inserted {
 }
 
 enum Placement {
-    Below(Option<tree::Parent>),
+    Below(tree::Parent),
     Replacing(Box<dyn ReplacedChat>),
     /// In the CI job's task space whose ID the workspace takes.
     TakingTask,

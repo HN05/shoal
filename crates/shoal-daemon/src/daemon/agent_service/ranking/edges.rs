@@ -156,7 +156,7 @@ fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
 fn children(db: &Read<'_>) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
     for link in shoal_store::parent_records::links(db.state()) {
-        if !shoal_store::spaces::exists(db.state(), &link.parent_id) {
+        if link.parent_id.is_root() || !shoal_store::spaces::exists(db.state(), &link.parent_id) {
             continue;
         }
         edges.push(Edge {

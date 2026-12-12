@@ -113,8 +113,12 @@ its parent. It records a workspace created below another and a chat opened
 below one alike.
 
 Every space but space 0 has one parent, never a space below it. A top-level
-space's parent is space 0, which it keeps no link to. [Reparenting](#reparenting) says how a space
-moves below another parent. Any other parent is a ready workspace or a chat
+space links to space 0. The store requires each space except space 0 to
+reference its own parent link. The link in turn goes with the child and
+names the parent by ID, since the parent may run on another machine.
+
+[Reparenting](#reparenting) says how a space moves below another parent.
+Any other parent is a ready workspace or a chat
 of the space's own repository, a chat without a repository, or the system
 space. Shoal refuses a child in another repository, so spaces of several
 repositories share a parent only in a chat without one, in space 0, or in the
@@ -194,8 +198,7 @@ of the root by name.
 
 Records still name the user as a party apart from the spaces. The daemon
 writes space 0's ID where a column names the user as a party, and reads it
-back as the user. The reads of a space's parent likewise give none for a
-top-level space.
+back as the user.
 
 Everything a space sends up goes to the nearest party above it that takes
 it, and that walk ends at space 0. The user's inbox and alerts show what

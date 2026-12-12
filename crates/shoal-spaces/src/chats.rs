@@ -97,8 +97,11 @@ impl Spaces {
             !daemon.queue().agents_suspended(),
             "Shoal is stopping work for a shutdown or a daemon stop; start the chat once it is over"
         );
-        let below = (self.parent_link(daemon, parent).await?)
-            .map(|parent| (parent, self.space_removals.clone()));
+        let below = (
+            self.parent_link(daemon, parent.unwrap_or_else(SpaceId::root))
+                .await?,
+            self.space_removals.clone(),
+        );
         let records = self.records.clone();
         let space = self
             .store
@@ -298,20 +301,18 @@ fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
     mut chat: Space,
-    parent: Option<(super::tree::Parent, super::removing::Removing)>,
+    (parent, removing): (super::tree::Parent, super::removing::Removing),
 ) -> Result<Space> {
     ensure_repository_free(&tx.state(), chat.repository_id())?;
     // Check the parent with the record, so a removal that began while the
     // start waited either finds the chat below the parent or refuses it.
-    // Record the chat first, so that its start names it.
-    if let Some((parent, removing)) = &parent {
-        ensure!(
-            !removing.reserved(&parent.id),
-            "{} is being removed",
-            parent.id
-        );
-        super::tree::place_below(tx, chat.repository_id(), &chat.id, parent)?;
-    }
+
+    ensure!(
+        !removing.reserved(&parent.id),
+        "{} is being removed",
+        parent.id
+    );
+    super::tree::place_below(tx, chat.repository_id(), &chat.id, &parent)?;
     chat.number = spaces::records::record(
         tx,
         records,
@@ -330,9 +331,7 @@ fn insert(
         },
     )?;
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
-    if parent.is_some() {
-        chat.parent = super::tree::parent(&tx.read(), &chat.id)?;
-    }
+    chat.parent = super::tree::parent(&tx.read(), &chat.id)?;
     Ok(chat)
 }
 

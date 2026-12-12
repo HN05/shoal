@@ -71,9 +71,8 @@ impl Spaces {
     pub async fn attach_settled_behind(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut parents = HashMap::new();
         for (_, parent) in self.store.read(settled).await? {
-            if let Some(link) = self.parent_link(daemon, Some(parent.clone())).await? {
-                parents.insert(parent, link);
-            }
+            let link = self.parent_link(daemon, parent.clone()).await?;
+            parents.insert(parent, link);
         }
         (self.store)
             .write(move |tx| attach_settled(tx, &parents))
@@ -101,8 +100,11 @@ fn move_up(
         let takes = |above: &&SpaceId| {
             crate::tree::ensure_parent(&tx.state(), repository.as_ref(), &space.id, above).is_ok()
         };
-        let above = above.filter(takes).cloned().map(Parent::by_id);
-        crate::tree::set_parent(tx, &space.id, above.as_ref())?;
+        let above = above
+            .filter(takes)
+            .cloned()
+            .map_or_else(Parent::root, Parent::by_id);
+        crate::tree::set_parent(tx, &space.id, &above)?;
     }
     Ok(())
 }
@@ -110,7 +112,7 @@ fn move_up(
 /// Records the space each was below. [`staying`] finds them.
 fn detach(tx: &Write<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<()> {
     for (space, parent) in staying(&tx.read(), leaving, None, held)? {
-        crate::tree::set_parent(tx, &space.id, None)?;
+        crate::tree::set_parent(tx, &space.id, &Parent::root())?;
         moved::record(tx, &space.id, &parent);
     }
     Ok(())
@@ -155,7 +157,7 @@ pub(crate) fn left_below(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
 }
 
 fn relink(tx: &Write<'_>, space: &SpaceId, parent: &Parent) -> Result<()> {
-    crate::tree::set_parent(tx, space, Some(parent))?;
+    crate::tree::set_parent(tx, space, parent)?;
     moved::forget(tx, space);
     Ok(())
 }

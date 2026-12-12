@@ -120,8 +120,8 @@ fn told_parties(parties: Vec<Receiver>, by: &SpaceId) -> Vec<Receiver> {
 /// Where a space is: below its parent, or at the top level.
 fn place(parent: Option<&SpaceRef>) -> String {
     match parent {
-        Some(parent) => format!("below {}", parent.name),
-        None => "the top level".to_owned(),
+        Some(parent) if !parent.id.is_root() => format!("below {}", parent.name),
+        _ => "the top level".to_owned(),
     }
 }
 
