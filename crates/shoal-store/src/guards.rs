@@ -1,14 +1,10 @@
 //! The checks a change makes in its transaction before it goes ahead.
-use shoal_selectors::Selector;
+
 use std::path::Path;
 
 use anyhow::{Result, bail, ensure};
-use shoal_ids::{
-    repository_ids::RepositoryId,
-    space_ids::{SpaceId, SpaceNumber},
-};
-use shoal_protocol::refusal::{Reason, Refusal};
-use shoal_protocol::space_names::SpaceName;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+
 use shoal_protocol::state::WorkspaceState;
 
 use crate::State;
@@ -81,35 +77,7 @@ pub fn require_ready(state: &State, workspace_id: &SpaceId) -> Result<()> {
     }
 }
 
-/// The refusal of a request that needs the workspace ready, naming what to
-/// do about it. The daemon's first check and each recheck in a transaction
-/// both refuse with it, so the two read alike.
-pub fn not_ready(
-    number: SpaceNumber,
-    id: &SpaceId,
-    name: &SpaceName,
-    state: WorkspaceState,
-) -> anyhow::Error {
-    let number = Selector::from(number);
-    let remedy = match state {
-        WorkspaceState::Failed => {
-            format!("shoal status {number} shows why, and shoal setup {number} retries its setup")
-        }
-        WorkspaceState::Preparing => format!(
-            "run the command again once it is ready; shoal status {number} shows how far it got"
-        ),
-        WorkspaceState::Removing => format!("shoal restore {id} reopens it once it is removed"),
-        WorkspaceState::Ready
-        | WorkspaceState::Stopping
-        | WorkspaceState::Reconciling
-        | WorkspaceState::Restoring
-        | WorkspaceState::Updating => {
-            "run the command again once that operation finishes".to_owned()
-        }
-    };
-    let message = format!("workspace {number} ({name}) is {state}; {remedy}");
-    Refusal::new(Reason::NotReady, message).into()
-}
+pub use shoal_protocol::target_checks::not_ready;
 
 /// Whether the repository's removal has begun, which refuses new work in it.
 pub fn repository_removing(state: &State, repository_id: &RepositoryId) -> bool {

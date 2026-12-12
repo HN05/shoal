@@ -51,7 +51,7 @@ impl Spaces {
         let facts = self
             .facts(daemon, caller, check, std::slice::from_ref(&space))
             .await;
-        check.judge(&space, &facts).require()
+        facts.judge(check, &space).require()
     }
 
     /// Refuses the space `selector` names when a task holds it, which a
@@ -73,8 +73,8 @@ impl Spaces {
         let own = caller.execution_id();
         Facts {
             busy: match check {
-                TargetCheck::SetupWorkspace => self.busy_spaces(own).await,
-                _ => HashSet::new(),
+                TargetCheck::SetupWorkspace => Some(self.busy_spaces(own).await),
+                _ => None,
             },
             sessions: match check {
                 TargetCheck::SessionSpace => self.session_spaces(daemon, spaces).await,

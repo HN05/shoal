@@ -77,6 +77,7 @@ pub mod state;
 pub mod status;
 pub mod subscriptions;
 pub mod surfaces;
+pub mod target_checks;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 pub mod threads;
