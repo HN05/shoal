@@ -240,10 +240,13 @@ impl Session {
 
     /// Renew `ours`, or take what another instance of the app renewed since.
     async fn renew_exclusively(&self, ours: &Kept) -> Renewal {
-        let latest = match self.latest(ours).await {
-            Ok(latest) => latest,
+        let held = match self.keeper.load().await {
+            Ok(held) => held,
             Err(error) => return Renewal::Failed(error),
         };
+        // Another instance signed another device in, which the keeper keeps.
+        let replaced = held.as_ref().is_some_and(|held| held.device != ours.device);
+        let latest = self.latest(ours, held);
         if latest != *ours && latest.fresh(crate::clock::now()) {
             return Renewal::Adopted(latest);
         }
@@ -251,7 +254,10 @@ impl Session {
             Ok(answer) => {
                 self.spent().push(latest.renewal);
                 let kept = Kept::answered(latest.gateway, answer, crate::clock::now());
-                let stored = self.keeper.keep(&kept).await;
+                let stored = match replaced {
+                    true => Ok(()),
+                    false => self.keeper.keep(&kept).await,
+                };
                 if stored.is_ok() {
                     self.spent().clear();
                 }
@@ -262,18 +268,17 @@ impl Session {
         }
     }
 
-    /// The tokens the keeper holds for `ours`'s device, which another
-    /// instance of the app may have renewed since; under the keeper's
-    /// exclusion, they are the newest, unless they hold a renewal token this
-    /// instance spent and could not keep the tokens after.
-    async fn latest(&self, ours: &Kept) -> Result<Kept> {
-        let kept = self.keeper.load().await?;
-        let renewed = kept.filter(|kept| {
+    /// `held`, what the keeper holds, when another instance of the app
+    /// renewed `ours`'s device since; under the keeper's exclusion, it is
+    /// the newest, unless it holds a renewal token this instance spent and
+    /// could not keep the tokens after.
+    fn latest(&self, ours: &Kept, held: Option<Kept>) -> Kept {
+        let renewed = held.filter(|kept| {
             kept.device == ours.device
                 && kept.renewal != ours.renewal
                 && !self.spent().contains(&kept.renewal)
         });
-        Ok(renewed.unwrap_or_else(|| ours.clone()))
+        renewed.unwrap_or_else(|| ours.clone())
     }
 
     fn spent(&self) -> std::sync::MutexGuard<'_, Vec<RenewalToken>> {
