@@ -61,26 +61,43 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Vec<Blocker>> {
         // What it names must exist even where it starts now.
-        let named = self.named_blockers(daemon, work.repository, &launch.blockers, caller);
-        let named = (self.waited_blockers(daemon, launch, work.repository, named.await?)).await?;
+        let given = self.named_blockers(daemon, work.repository, &launch.blockers, caller);
+        let given = given.await?;
+        let named = (self.waited_blockers(daemon, launch, work.repository, given.clone())).await?;
         if launch.now {
             return Ok(Vec::new());
         }
-        let on_issue = launch.task.is_empty() && launch.prompt.is_none();
-        let forge = match (work.repository, work.issue) {
-            (Some(repository), Some(issue)) if on_issue => {
-                let input = ItemInput::Url(issue.clone());
-                let mut forge = (self.forge_blockers(daemon, repository, &input, caller)).await?;
-                for listed in self.listed_blockers(issue).await {
-                    if !forge.contains(&listed) {
-                        forge.push(listed);
-                    }
-                }
-                forge
-            }
-            _ => Vec::new(),
-        };
+        let forge = (self.issue_blockers(daemon, launch, work, caller)).await?;
+        let forge = added_blockers(&given, forge);
+        let forge = (self.claim_left(daemon, launch, work.repository, forge)).await?;
         Ok([named, forge].concat())
+    }
+
+    /// Unless the launch brings a task of its own, and so does not work on
+    /// its issue, the open issues the forge records as blocking that issue
+    /// and those its "Blocked by" section lists.
+    async fn issue_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        work: AgentWork<'_>,
+        caller: &Caller,
+    ) -> Result<Vec<Blocker>> {
+        let on_issue = launch.task.is_empty() && launch.prompt.is_none();
+        let (Some(repository), Some(issue)) = (work.repository, work.issue) else {
+            return Ok(Vec::new());
+        };
+        if !on_issue {
+            return Ok(Vec::new());
+        }
+        let input = ItemInput::Url(issue.clone());
+        let mut forge = (self.forge_blockers(daemon, repository, &input, caller)).await?;
+        for listed in self.listed_blockers(issue).await {
+            if !forge.contains(&listed) {
+                forge.push(listed);
+            }
+        }
+        Ok(forge)
     }
 
     /// The open issues and PRs the "Blocked by" section of `issue` lists,
@@ -140,10 +157,7 @@ impl Spaces {
     }
 
     /// The `named` blockers `launch` waits for, refused where they name
-    /// work a launch in `repository`, or in none, could not wait for. The
-    /// machine that claims a pooled start leaves out those its admission
-    /// found cleared, such as the spaces removed while it waited in the
-    /// pool.
+    /// work a launch in `repository`, or in none, could not wait for.
     async fn waited_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -151,16 +165,32 @@ impl Spaces {
         repository: Option<&RepositoryId>,
         named: Vec<Blocker>,
     ) -> Result<Vec<Blocker>> {
-        if named.is_empty() {
-            return Ok(named);
+        let named = (self.claim_left(daemon, launch, repository, named)).await?;
+        if !named.is_empty() {
+            (daemon.queue().check_blockers(repository, named.clone())).await?;
         }
-        let queue = daemon.queue();
-        let named = match &launch.pooled {
-            Some(pooled) => (queue.claimed_blockers(repository, &pooled.id, named)).await?,
-            None => named,
-        };
-        queue.check_blockers(repository, named.clone()).await?;
         Ok(named)
+    }
+
+    /// `blockers`, of which the machine that claims a pooled start leaves
+    /// out those its admission found cleared, such as the spaces removed
+    /// while it waited in the pool.
+    async fn claim_left(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        repository: Option<&RepositoryId>,
+        blockers: Vec<Blocker>,
+    ) -> Result<Vec<Blocker>> {
+        match &launch.pooled {
+            Some(pooled) if !blockers.is_empty() => {
+                (daemon
+                    .queue()
+                    .claimed_blockers(repository, &pooled.id, blockers))
+                .await
+            }
+            _ => Ok(blockers),
+        }
     }
 
     /// The blocker the `kind` item `input` names in `context`, by its URL.
@@ -227,3 +257,14 @@ impl Spaces {
         })
     }
 }
+
+/// The blockers of `found` that the `given` ones leave out. A pooled start
+/// carries those its first record found, which its claim judged with them.
+fn added_blockers(given: &[Blocker], found: Vec<Blocker>) -> Vec<Blocker> {
+    (found.into_iter())
+        .filter(|blocker| !given.contains(blocker))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
