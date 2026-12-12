@@ -80,6 +80,25 @@ package's release and the binary's `shoal --version`.
 scope token, the caller is the user. With one, the caller is that workspace's
 agent, under the rules of its `shoal` commands.
 
+An app on a machine without Shoal connects through a
+[gateway](../design/gateway.md) as a device instead. `gateway::sign_in` signs
+a new device in and returns a `gateway::Device`, which takes the place of a
+`Connector` in every request:
+
+- `SignIn` names the gateway's address, the app's client (its web origin or
+  native app ID), the redirect the sign-in returns to and the device's name.
+- A `Browser` opens the sign-in's address and gives back the address it
+  returned to: a popup in a browser, the web authentication session on Apple
+  platforms.
+- A `Keeper` loads, keeps and forgets the device's tokens: IndexedDB in a
+  browser, the Keychain on Apple platforms. On its next start, the app builds
+  its `Device` from what the keeper kept.
+
+The device renews its tokens on its own. `Device::signed_out` tells the app
+once the device was revoked or removed, and `Device::sign_out` revokes it.
+The library builds for `wasm32-unknown-unknown`, where the gateway is the only
+way to Shoal.
+
 ## Follow changes
 
 `subscriptions` follows records as they change: first all of them, then each

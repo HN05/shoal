@@ -1,0 +1,203 @@
+//! A native app reaches Shoal through the gateway with `shoal-client`'s
+//! sign-in helper and gateway transport.
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
+
+use anyhow::Result;
+use shoal_client::{
+    connection::Connector,
+    gateway::{Browser, Device, Keeper, Kept, SignIn, Web, sign_in},
+    platform::Boxed,
+};
+use shoal_protocol::{apps::store::AppScope, devices::Revocation};
+
+use super::*;
+
+const APP: &str = "com.example.quay";
+const APP_REDIRECT: &str = "com.example.quay:/signed-in";
+
+/// The system's web authentication session, as the fixture's browser: it
+/// follows the sign-in and allows a new client, counting the times it asks.
+struct Session<'a> {
+    fixture: &'a Fixture,
+    approvals: AtomicUsize,
+}
+
+impl Browser for Session<'_> {
+    fn authorize(&self, url: String) -> Boxed<'_, Result<String>> {
+        Box::pin(async move {
+            let Step::Redirected(to_provider) = self.fixture.get(&url).await else {
+                anyhow::bail!("the gateway sent the browser nowhere");
+            };
+            let Step::Redirected(back) = self.fixture.get(&to_provider).await else {
+                anyhow::bail!("the provider sent the browser nowhere");
+            };
+            match self.fixture.get(&back).await {
+                Step::Redirected(returned) => Ok(returned),
+                Step::Page(approval) => {
+                    self.approvals.fetch_add(1, Ordering::Relaxed);
+                    Ok(self.fixture.decide(&approval, "allow").await)
+                }
+            }
+        })
+    }
+}
+
+/// The app's Keychain.
+#[derive(Default)]
+struct Keychain(Mutex<Option<Kept>>);
+
+impl Keychain {
+    fn kept(&self) -> Option<Kept> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl Keeper for Keychain {
+    fn load(&self) -> Boxed<'_, Result<Option<Kept>>> {
+        Box::pin(async { Ok(self.kept()) })
+    }
+
+    fn keep<'a>(&'a self, kept: &'a Kept) -> Boxed<'a, Result<()>> {
+        Box::pin(async {
+            *self.0.lock().unwrap() = Some(kept.clone());
+            Ok(())
+        })
+    }
+
+    fn forget(&self) -> Boxed<'_, Result<()>> {
+        Box::pin(async {
+            *self.0.lock().unwrap() = None;
+            Ok(())
+        })
+    }
+}
+
+impl Fixture {
+    fn web(&self) -> Web {
+        Web::new(self.http.clone())
+    }
+
+    fn app_sign_in(&self) -> SignIn {
+        SignIn {
+            gateway: self.gateway.parse().unwrap(),
+            client: APP.parse().unwrap(),
+            redirect: APP_REDIRECT.into(),
+            name: "Quay on iPad".parse().unwrap(),
+        }
+    }
+
+    /// The user, as `shoal network revoke` acts.
+    pub(super) fn user(&self) -> Connector {
+        Connector {
+            paths: self.daemon.manager.paths.clone(),
+            scope: None,
+        }
+    }
+}
+
+async fn own_entries(device: &Device) -> Result<usize> {
+    let listed = shoal_client::apps::list(
+        device,
+        "quay".parse().unwrap(),
+        AppScope::Device,
+        Default::default(),
+    );
+    Ok(listed.await?.len())
+}
+
+#[tokio::test]
+async fn a_native_app_signs_in_calls_shoal_renews_and_is_refused_once_revoked() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+
+    let device = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(browser.approvals.load(Ordering::Relaxed), 1);
+    assert_eq!(own_entries(&device).await.unwrap(), 0);
+
+    let signed_in = keychain.kept().unwrap();
+    device.renew().await.unwrap();
+    let renewed = keychain.kept().unwrap();
+    assert_eq!(renewed.device, signed_in.device);
+    assert_ne!(renewed.renewal, signed_in.renewal);
+    assert_eq!(own_entries(&device).await.unwrap(), 0);
+
+    let revocation = Revocation::Device(renewed.device.clone());
+    shoal_client::devices::revoke(&fixture.user(), revocation)
+        .await
+        .unwrap();
+
+    let refused = own_entries(&device).await.unwrap_err();
+    assert!(
+        shoal_client::connection::signed_out(&refused),
+        "{refused:#}"
+    );
+    let signed_out = device.signed_out().borrow().clone();
+    assert!(
+        signed_out.is_some(),
+        "the app heard nothing of the revocation"
+    );
+    assert!(keychain.kept().is_none(), "the app kept a revoked device");
+}
+
+#[tokio::test]
+async fn a_second_native_sign_in_from_an_approved_app_asks_nothing() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    let first = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    );
+    first.await.unwrap();
+
+    let second = sign_in(fixture.web(), &browser, keychain, fixture.app_sign_in());
+    let device = second.await.unwrap();
+
+    assert_eq!(browser.approvals.load(Ordering::Relaxed), 1);
+    assert_eq!(own_entries(&device).await.unwrap(), 0);
+    let devices = &fixture.daemon.manager.devices.list()[0].devices;
+    assert_eq!(devices.len(), 2, "two sign-ins are two devices");
+}
+
+#[tokio::test]
+async fn an_apps_own_sign_out_revokes_its_device() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    let device = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    )
+    .await
+    .unwrap();
+
+    device.sign_out().await.unwrap();
+
+    assert!(fixture.daemon.manager.devices.list()[0].devices.is_empty());
+    assert!(keychain.kept().is_none());
+    assert!(own_entries(&device).await.is_err());
+}

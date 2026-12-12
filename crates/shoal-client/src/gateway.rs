@@ -12,11 +12,13 @@ use crate::connection::{Daemon, Endpoint, request};
 
 mod relay;
 mod session;
+mod sign_in;
 mod web;
 
 pub(crate) use relay::Relayed;
 use session::Session;
 pub use session::{Keeper, Kept, SignedOut};
+pub use sign_in::{Browser, SignIn, sign_in};
 pub use web::Web;
 
 /// A device signed in through a gateway, whose requests reach Shoal through
