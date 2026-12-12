@@ -10,6 +10,11 @@ mod native;
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::Web;
 
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+pub use browser::Web;
+
 /// Why the token endpoint gave no tokens.
 #[derive(Debug)]
 pub(crate) enum Refused {

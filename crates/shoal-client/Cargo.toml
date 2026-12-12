@@ -7,6 +7,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+# CI checks that it builds for wasm32-unknown-unknown, for web apps.
+[package.metadata.shoal]
+wasm32 = true
+
 [lints]
 workspace = true
 
@@ -21,18 +25,30 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shoal-forge-types.workspace = true
-shoal-http.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
 shoal-refs.workspace = true
 shoal-retry.workspace = true
 shoal-selectors.workspace = true
 shoal-states.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "sync"] }
 tokio-util = { workspace = true, features = ["codec"] }
 toml.workspace = true
-tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "__rustls-tls"] }
 url = "2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+shoal-http.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "__rustls-tls"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["BinaryType", "CloseEvent", "Event", "Headers", "MessageEvent", "Request", "RequestInit", "Response", "WebSocket", "WorkerGlobalScope"] }
+web-time = "1"
 
 [dev-dependencies]
 proptest.workspace = true
