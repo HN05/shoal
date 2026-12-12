@@ -172,9 +172,10 @@ impl Spaces {
 /// Runs in the transaction that quarantines the other interrupted
 /// operations at startup.
 pub fn fail_interrupted_removals(tx: &Write<'_>) -> Result<()> {
-    let ids: Vec<SpaceId> = (shoal_store::spaces::workspace_rows(&tx.state()))
+    let state = tx.state();
+    let ids: Vec<SpaceId> = (shoal_store::spaces::workspace_rows(&state))
         .filter(|workspace| workspace.state == WorkspaceState::Removing)
-        .map(|workspace| workspace.id.clone())
+        .filter_map(|workspace| Some(shoal_store::spaces::worker(&state, workspace)?.id.clone()))
         .collect();
     for id in ids {
         fail_stopped_removal(tx, &id, "the daemon stopped")?;

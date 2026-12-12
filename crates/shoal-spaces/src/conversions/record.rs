@@ -187,11 +187,7 @@ pub fn return_to_task(
 fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {
     crate::workspace::stack::pass_on_base(tx, id)?;
     let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
-    let key = shoal_store::Key::new(id.as_str());
-    tx.remove(
-        &shoal_store::workspace_records::WorkspaceWriter::new(),
-        &key,
-    );
+    crate::spaces::records::remove_worktree(tx, id);
     Ok(reads_ended)
 }
 

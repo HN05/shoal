@@ -409,10 +409,9 @@ impl Workspace {
         }
     }
 
-    /// Give its worktree, where its agent works, the key its space's ID
-    /// gives it and `number`.
-    pub fn identify_worktree(&mut self, number: WorktreeNumber) {
-        self.repository.worktree.id = keyed_as(&self.id);
+    /// Name its worktree, where its agent works, `id` and `number`.
+    pub fn identify_worktree(&mut self, id: WorktreeId, number: WorktreeNumber) {
+        self.repository.worktree.id = id;
         self.repository.worktree.number = number;
         self.workdir = Workdir::Worktree(self.repository.worktree.reference());
     }

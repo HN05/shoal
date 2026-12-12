@@ -267,9 +267,10 @@ record of its `workspaces` kind, which keeps the worktree's number. Core
 keeps both kinds, which most subsystems' records name, and `shoal-spaces`
 alone writes them. A space reaches a worktree through a record of the
 spaces' `worktree_accesses` kind, as [Worktree
-access](spaces.md#worktree-access) says. A worktree's record still takes
-the ID of the space that created it, so a space's worktree is the
-workspace of its ID. A space without a worktree runs in its repository's
+access](spaces.md#worktree-access) says. A worktree's record is keyed by
+the worktree's own ID and keeps its repository, and a space's record names
+the worktree its agent works in, which core's reads of a space's worktree
+follow. A space without a worktree runs in its repository's
 checkout, or else in the `root_dir` its record keeps. The writer of a
 space refuses a worktree for a space without a repository. A pending
 worktree's plan is a record of the spaces' `pending_plans` kind until Git

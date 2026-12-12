@@ -42,8 +42,8 @@ impl Spaces {
 fn started_at(state: &State) -> HashMap<SpaceId, UnixTime> {
     (shoal_store::spaces::workspace_rows(state))
         .filter_map(|workspace| {
-            let space = shoal_store::spaces::space(state, &workspace.id)?;
-            Some((workspace.id.clone(), space.record.created_at))
+            let space = shoal_store::spaces::worker(state, workspace)?;
+            Some((space.id.clone(), space.record.created_at))
         })
         .collect()
 }

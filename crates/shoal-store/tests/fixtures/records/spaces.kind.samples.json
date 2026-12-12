@@ -20,7 +20,8 @@
     "mode": "worker",
     "name": "Fix login",
     "number": 1,
-    "repository_id": "repo"
+    "repository_id": "repo",
+    "worktree": "work"
   },
   {
     "created_at": 2,

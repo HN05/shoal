@@ -324,6 +324,7 @@ fn insert(
             narrowing: &chat.narrowing,
             created_at: chat.started_at,
             root_dir: chat.workdir.root_dir(),
+            worktree: None,
             disposable: chat.disposable,
             hidden: false,
         },

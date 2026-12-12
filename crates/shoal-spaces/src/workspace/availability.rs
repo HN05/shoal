@@ -64,13 +64,16 @@ pub fn ensure_branch_available(
         return Ok(());
     };
     let owner = (shoal_store::spaces::workspace_rows_of(state, repository_id).into_iter())
-        .filter(|workspace| Some(&workspace.id) != except_id)
+        .filter(|workspace| {
+            let worker = shoal_store::spaces::worker(state, workspace).map(|space| &space.id);
+            worker.is_none() || worker != except_id
+        })
         .find(|workspace| {
             workspace
                 .branch()
                 .is_some_and(|owned| owned.as_str() == branch)
         });
-    if let Some(space) = owner.and_then(|owner| shoal_store::spaces::space(state, &owner.id)) {
+    if let Some(space) = owner.and_then(|owner| shoal_store::spaces::worker(state, owner)) {
         let owner = space_names::label(space.number.unwrap_or_default(), &space.record.name);
         return Err(Refusal::new(
             Reason::NameTaken,

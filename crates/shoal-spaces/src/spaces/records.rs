@@ -9,6 +9,7 @@ use anyhow::Result;
 use crate::daemon::{NumberRecords, Records};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::narrowings::narrowing_keys;
@@ -35,6 +36,8 @@ pub struct NewSpace<'a> {
     pub created_at: crate::time::UnixTime,
     /// The `root_dir` a space without a repository started in.
     pub root_dir: Option<&'a Path>,
+    /// The worktree its agent works in, which the space's creation names.
+    pub worktree: Option<&'a WorktreeId>,
     pub disposable: bool,
     /// Whether lists leave it out, as they do a task's space.
     pub hidden: bool,
@@ -82,6 +85,7 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<(
         number: Some(number),
         narrowing: narrowing_keys(space.narrowing),
         root_dir: space.root_dir.map(Path::to_path_buf),
+        worktree: space.worktree.cloned(),
         disposable: space.disposable,
         task: None,
         record,
@@ -192,7 +196,20 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
 fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     crate::workspace::stack::pass_on_base(tx, id)?;
     shoal_store::journal::leaving(tx, id)?;
+    remove_worktree(tx, id);
     Ok(tx.remove(&SpaceWriter::new(), &Key::new(id.as_str())))
+}
+
+/// The worktree the agent of the space `id` works in goes, while it has
+/// one.
+pub(crate) fn remove_worktree(tx: &Write<'_>, id: &SpaceId) {
+    let state = tx.state();
+    let Some(worktree) =
+        shoal_store::spaces::space(&state, id).and_then(|space| space.worktree.clone())
+    else {
+        return;
+    };
+    tx.remove(&WorkspaceWriter::new(), &Key::new(worktree.as_str()));
 }
 
 /// The ref the base of the workspace `id` came from, while it records one.
@@ -209,6 +226,12 @@ pub(crate) fn journal_base_ref(tx: &Write<'_>, id: &SpaceId, before: Option<Stri
         (None, Some(reference)) => shoal_store::journal::amend_created_base(tx, id, &reference),
         _ => Ok(()),
     }
+}
+
+/// The agent of the space `id` works in `worktree` from now on, or in its
+/// repository's checkout or `root_dir` without one.
+pub fn work_in(tx: &Write<'_>, id: &SpaceId, worktree: Option<&WorktreeId>) {
+    update_space(tx, id, |row| row.worktree = worktree.cloned());
 }
 
 /// Change the record of the space `id` as `change` does. Returns whether

@@ -14,6 +14,7 @@
     },
     "id": "work",
     "path": "/work/0",
+    "repository_id": "repo",
     "setup_finished": true,
     "state": "ready",
     "worktree_number": 1
@@ -39,6 +40,7 @@
     "id": "pinned",
     "lifecycle_generation": 2,
     "path": "/work/1",
+    "repository_id": "repo",
     "state": "failed",
     "worktree_number": 2
   },
@@ -61,6 +63,7 @@
     },
     "id": "review",
     "path": "/work/2",
+    "repository_id": "repo",
     "setup_skipped": true,
     "state": "ready",
     "worktree_number": 3
@@ -74,6 +77,7 @@
     },
     "id": "new",
     "path": "/work/3",
+    "repository_id": "repo",
     "state": "preparing",
     "worktree_number": 4
   },
@@ -93,6 +97,7 @@
     },
     "id": "planned",
     "path": "/work/5",
+    "repository_id": "repo",
     "state": "preparing",
     "worktree_number": 6
   },
@@ -114,6 +119,7 @@
     "id": "stacked",
     "observed_branch": "next",
     "path": "/work/4",
+    "repository_id": "repo",
     "state": "ready",
     "worktree_number": 5
   },
@@ -137,6 +143,7 @@
     },
     "id": "copy",
     "path": "/work/6",
+    "repository_id": "repo",
     "state": "stopping",
     "worktree_number": 7
   },
@@ -159,6 +166,7 @@
     "id": "gone",
     "path": "/work/7",
     "removal_directory": "1:2",
+    "repository_id": "repo",
     "state": "removing",
     "worktree_number": 8
   },
@@ -176,6 +184,7 @@
     },
     "id": "checked",
     "path": "/work/8",
+    "repository_id": "repo",
     "state": "reconciling",
     "worktree_number": 9
   },
@@ -193,6 +202,7 @@
     },
     "id": "restored",
     "path": "/work/9",
+    "repository_id": "repo",
     "state": "restoring",
     "worktree_number": 10
   },
@@ -210,6 +220,7 @@
     },
     "id": "updated",
     "path": "/work/10",
+    "repository_id": "repo",
     "state": "updating",
     "worktree_number": 11
   }

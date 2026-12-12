@@ -14,7 +14,8 @@ fn seeded_spaces_read_back_as_their_records() -> Result<()> {
     let mut seeded = test_support::workspace("work", "repo", "feature", Path::new("/work"));
     seeded.mode = Some("worker".parse()?);
     seeded.number = workspace(&db, &seeded)?;
-    seeded.identify_worktree(worktree_number(&db, &seeded)?);
+    let worktree = seeded.repository.worktree.id.clone();
+    seeded.identify_worktree(worktree, worktree_number(&db, &seeded)?);
     let mut talk = test_support::chat("talk", None, "chat", Path::new("/root"));
     talk.number = chat(&db, &talk)?;
     parent(&db, &seeded.id, &talk.id)?;

@@ -6,8 +6,6 @@ use serde::{Deserialize, Serialize};
 use shoal_forge_types::numbers::PullNumber;
 use shoal_protocol::model::{MadeFor, Workspace};
 
-use anyhow::Context;
-
 use crate::space_records::SpaceRow;
 use crate::workspace_records::WorkspaceRow;
 
@@ -48,18 +46,16 @@ impl From<StoredMadeFor> for MadeFor {
 /// The workspace whose space's record is `space` and whose own is
 /// `workspace`.
 pub fn workspace_of(space: &SpaceRow, workspace: &WorkspaceRow) -> anyhow::Result<Workspace> {
-    let repository = (space.repository_id.clone())
-        .with_context(|| format!("workspace {} has no repository", space.id))?;
     let mut recorded = Workspace::record(
         space.id.clone(),
-        repository,
+        workspace.repository_id.clone(),
         space.record.name.clone(),
         workspace.path.clone(),
         workspace.head.clone().into(),
         workspace.state,
     );
     recorded.number = space.number.unwrap_or_default();
-    recorded.identify_worktree(workspace.worktree_number);
+    recorded.identify_worktree(workspace.id.clone(), workspace.worktree_number);
     recorded.started_at = space.record.created_at;
     recorded.mode = space.record.mode.clone();
     recorded.hidden = space.record.hidden;

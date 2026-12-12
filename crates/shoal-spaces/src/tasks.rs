@@ -234,6 +234,7 @@ fn record(
             narrowing: &Default::default(),
             created_at: crate::time::UnixTime::now(),
             root_dir: None,
+            worktree: None,
             disposable: true,
             hidden: true,
         },

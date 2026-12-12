@@ -22,14 +22,16 @@ pub(super) fn record_worktree(
     base: Option<&SpaceId>,
     pending: Option<&PendingWorktree>,
 ) -> Result<()> {
-    record.identify_worktree(store::spaces::free_worktree_number(&tx.state()));
+    let number = store::spaces::free_worktree_number(&tx.state());
+    record.identify_worktree(crate::model::keyed_as(&record.id), number);
     // The worktree starts on its branch, which it has observed.
     let observed = StoredWorkspace {
         observed_branch: record.branch().cloned(),
         ..Default::default()
     };
     let row = WorkspaceRow {
-        id: record.id.clone(),
+        id: record.repository.worktree.id.clone(),
+        repository_id: record.repository_id().clone(),
         path: record.path.clone(),
         worktree_number: record.repository.worktree.number,
         state: record.state,

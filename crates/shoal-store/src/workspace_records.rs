@@ -10,7 +10,8 @@ use shoal_refs::BranchName;
 
 use std::path::PathBuf;
 
-use shoal_ids::worktree_ids::WorktreeNumber;
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 use shoal_protocol::forge::numbers::PullNumber;
 use shoal_protocol::model::{Base, Checkout, Head, MadeFor, StartingCommit};
 use shoal_protocol::state::WorkspaceState;
@@ -18,8 +19,8 @@ use shoal_refs::CommitId;
 
 use crate::Key;
 use crate::kinds::{Index, Lifecycle, OnRemove, Reference};
+use crate::repositories::RepositoryKind;
 use crate::rows::StoredMadeFor;
-use crate::space_records::SpaceKind;
 
 crate::stored_record! {
     /// What a workspace's row keeps beside its columns.
@@ -28,11 +29,12 @@ crate::stored_record! {
 }
 
 crate::stored_record! {
-    /// A workspace: a space's worktree, where its lifecycle stands and
-    /// what it builds on. Core keeps the workspaces, which other
-    /// subsystems' records name, and `shoal-spaces` alone writes them.
+    /// A worktree, a record of its own that spaces reach through their
+    /// access to it: where its lifecycle stands and what it builds on. Core
+    /// keeps the worktrees, which other subsystems' records name, and
+    /// `shoal-spaces` alone writes them.
     pub WorkspaceKind(WorkspaceRow) kind workspaces {
-        const REFERENCES: &'static [Reference<WorkspaceRow>] = &[SPACE];
+        const REFERENCES: &'static [Reference<WorkspaceRow>] = &[REPOSITORY];
         const UNIQUE: &'static [Index<WorkspaceRow>] = &[BY_PATH, BY_WORKTREE_NUMBER];
         const INDEXES: &'static [Index<WorkspaceRow>] = &[BY_BASE];
         const LIFECYCLE: Option<Lifecycle<WorkspaceRow>> = Some(Lifecycle {
@@ -44,20 +46,16 @@ crate::stored_record! {
         fn key(workspace: &WorkspaceRow) -> Key {
             Key::new(workspace.id.as_str())
         }
-
-        fn space(workspace: &WorkspaceRow) -> Option<SpaceId> {
-            Some(workspace.id.clone())
-        }
     }
     schema = crate::CORE;
     writer = pub WorkspaceWriter;
     samples = tests::workspace_rows();
 }
 
-/// A workspace goes with its space.
-const SPACE: Reference<WorkspaceRow> = Reference::kind::<SpaceKind>(
-    "space",
-    |workspace| Some(Key::new(workspace.id.as_str())),
+/// A worktree goes with its repository.
+const REPOSITORY: Reference<WorkspaceRow> = Reference::kind::<RepositoryKind>(
+    "repository",
+    |workspace| Some(Key::new(workspace.repository_id.as_str())),
     OnRemove::Cascade,
 );
 
@@ -115,7 +113,8 @@ const MOVES: &[(&str, &str)] = &[
 /// A workspace as its record keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceRow {
-    pub id: SpaceId,
+    pub id: WorktreeId,
+    pub repository_id: RepositoryId,
     pub path: PathBuf,
     pub worktree_number: WorktreeNumber,
     pub state: WorkspaceState,

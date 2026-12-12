@@ -28,8 +28,9 @@ pub fn reconcile(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
 
 /// The workspaces of the repository `id`.
 fn workspace_ids(tx: &Write<'_>, id: &RepositoryId) -> Vec<SpaceId> {
-    (shoal_store::spaces::workspace_rows_of(&tx.state(), id).into_iter())
-        .map(|workspace| workspace.id.clone())
+    let state = tx.state();
+    (shoal_store::spaces::workspace_rows_of(&state, id).into_iter())
+        .filter_map(|workspace| Some(shoal_store::spaces::worker(&state, workspace)?.id.clone()))
         .collect()
 }
 

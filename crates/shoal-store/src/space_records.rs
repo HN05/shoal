@@ -4,6 +4,7 @@ use rusqlite::Row;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::time::UnixTime;
@@ -19,6 +20,7 @@ use crate::kinds::{Index, OnRemove, Reference};
 use crate::records::Json;
 use crate::repositories::RepositoryKind;
 use crate::schema::TableReference;
+use crate::workspace_records::WorkspaceKind;
 
 crate::stored_record! {
     /// What a space's row keeps beside its keys and where it runs.
@@ -31,9 +33,9 @@ crate::stored_record! {
     /// record. Core keeps the spaces, which every subsystem's records name,
     /// and `shoal-spaces` alone writes them.
     pub SpaceKind(SpaceRow) kind spaces {
-        const REFERENCES: &'static [Reference<SpaceRow>] = &[REPOSITORY];
+        const REFERENCES: &'static [Reference<SpaceRow>] = &[REPOSITORY, WORKTREE];
         const UNIQUE: &'static [Index<SpaceRow>] = &[BY_NUMBER];
-        const INDEXES: &'static [Index<SpaceRow>] = &[BY_REPOSITORY];
+        const INDEXES: &'static [Index<SpaceRow>] = &[BY_REPOSITORY, BY_WORKTREE];
 
         fn key(space: &SpaceRow) -> Key {
             Key::new(space.id.as_str())
@@ -63,6 +65,7 @@ fn built_in(id: &str, number: Option<SpaceNumber>, name: &str, mode: &str) -> Sp
         number,
         narrowing: BTreeMap::new(),
         root_dir: None,
+        worktree: None,
         disposable: false,
         task: None,
         record: StoredSpace {
@@ -80,6 +83,22 @@ const REPOSITORY: Reference<SpaceRow> = Reference::kind::<RepositoryKind>(
     |space| (space.repository_id.as_ref()).map(|id| Key::new(id.as_str())),
     OnRemove::Cascade,
 );
+
+/// A space whose worktree goes works there no more.
+const WORKTREE: Reference<SpaceRow> = Reference::kind_cleared::<WorkspaceKind>(
+    "worktree",
+    |space| (space.worktree.as_ref()).map(|id| Key::new(id.as_str())),
+    |space| SpaceRow {
+        worktree: None,
+        ..space.clone()
+    },
+);
+
+/// The spaces whose agents work in each worktree.
+pub const BY_WORKTREE: Index<SpaceRow> = Index {
+    name: "by_worktree",
+    key: |space| (space.worktree.as_ref()).map(|id| Key::new(id.as_str())),
+};
 
 /// The space each number selects.
 pub const BY_NUMBER: Index<SpaceRow> = Index {
@@ -109,6 +128,10 @@ pub struct SpaceRow {
     /// Where a space without a repository started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_dir: Option<PathBuf>,
+    /// The worktree its agent works in, whatever its access to it; none for
+    /// a space that works in its repository's checkout or its `root_dir`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<WorktreeId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disposable: bool,
     /// The task the daemon runs for it, while it waits or runs.

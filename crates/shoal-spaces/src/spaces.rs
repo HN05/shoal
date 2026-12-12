@@ -68,7 +68,7 @@ pub fn workspace_ids(state: &State, repository: Option<&RepositoryId>) -> Vec<Sp
         None => shoal_store::spaces::workspace_rows(state).collect(),
     };
     (workspaces.into_iter())
-        .map(|workspace| workspace.id.clone())
+        .filter_map(|workspace| Some(shoal_store::spaces::worker(state, workspace)?.id.clone()))
         .collect()
 }
 

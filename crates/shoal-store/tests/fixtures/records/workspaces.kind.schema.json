@@ -11,6 +11,9 @@
     "CommitId": {
       "type": "string"
     },
+    "RepositoryId": {
+      "type": "string"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -210,6 +213,9 @@
       ],
       "type": "string"
     },
+    "WorktreeId": {
+      "type": "string"
+    },
     "WorktreeNumber": {
       "format": "uint32",
       "minimum": 0,
@@ -269,7 +275,7 @@
       "$ref": "#/$defs/StoredHead"
     },
     "id": {
-      "$ref": "#/$defs/SpaceId"
+      "$ref": "#/$defs/WorktreeId"
     },
     "lifecycle_generation": {
       "format": "int64",
@@ -294,6 +300,9 @@
         "null"
       ]
     },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
     "setup_finished": {
       "type": "boolean"
     },
@@ -309,6 +318,7 @@
   },
   "required": [
     "id",
+    "repository_id",
     "path",
     "worktree_number",
     "state",

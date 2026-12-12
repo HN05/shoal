@@ -124,8 +124,11 @@ async fn the_sweep_keeps_only_files_pending_proposals_attach() {
     manager
         .store
         .write(|db| {
-            let workspaces: Vec<_> = (shoal_store::spaces::workspace_rows(&db.state()))
-                .map(|workspace| workspace.id.clone())
+            let state = db.state();
+            let workspaces: Vec<_> = (shoal_store::spaces::workspace_rows(&state))
+                .filter_map(|workspace| {
+                    Some(shoal_store::spaces::worker(&state, workspace)?.id.clone())
+                })
                 .collect();
             for id in &workspaces {
                 shoal_store::test_support::seeds::forget_space(db, id)?;

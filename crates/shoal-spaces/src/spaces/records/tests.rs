@@ -55,6 +55,7 @@ fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
             narrowing: &narrowing,
             created_at: crate::time::UnixTime::from_seconds(0),
             root_dir: None,
+            worktree: None,
             disposable: false,
             hidden: false,
         };

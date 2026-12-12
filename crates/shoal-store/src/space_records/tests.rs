@@ -19,7 +19,7 @@ pub(super) fn space_rows() -> Vec<SpaceRow> {
         {"id": "00000000-0000-0000-0000-000000000001",
             "name": "system", "mode": "system", "created_at": 0, "hidden": true},
         {"id": "work", "repository_id": "repo", "number": 1, "name": "Fix login",
-            "mode": "worker", "created_at": 1},
+            "mode": "worker", "created_at": 1, "worktree": "work"},
         {"id": "chat", "repository_id": "repo", "number": 2, "name": "plan",
             "mode": "chat", "created_at": 2,
             "narrowing": {"push": "deny"}, "disposable": true},

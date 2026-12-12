@@ -80,7 +80,8 @@ pub(super) fn of_repository(
     repository: &shoal_ids::repository_ids::RepositoryId,
 ) -> Result<Vec<PendingWorktree>> {
     (shoal_store::spaces::workspace_rows_of(state, repository).into_iter())
-        .filter_map(|workspace| read(state, &workspace.id).transpose())
+        .filter_map(|workspace| shoal_store::spaces::worker(state, workspace))
+        .filter_map(|space| read(state, &space.id).transpose())
         .collect()
 }
 

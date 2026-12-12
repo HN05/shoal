@@ -78,7 +78,8 @@ pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
         ..Default::default()
     };
     let row = WorkspaceRow {
-        id: workspace.id.clone(),
+        id: workspace.repository.worktree.id.clone(),
+        repository_id: workspace.repository_id().clone(),
         path: workspace.path.clone(),
         worktree_number: crate::spaces::free_worktree_number(&db.state()),
         state: workspace.state,
@@ -113,7 +114,8 @@ pub fn ready_workspace(
     let path = Path::new("/work").join(id);
     let mut recorded = test_support::workspace(id, repository, branch, &path);
     recorded.number = workspace(tx, &recorded)?;
-    recorded.identify_worktree(worktree_number(tx, &recorded)?);
+    let worktree = recorded.repository.worktree.id.clone();
+    recorded.identify_worktree(worktree, worktree_number(tx, &recorded)?);
     Ok(recorded)
 }
 
@@ -141,6 +143,7 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
         number: Some(crate::spaces::free_number(&db.read())?),
         narrowing: Default::default(),
         root_dir: None,
+        worktree: None,
         disposable: false,
         task: None,
         record: space_record(id.as_str()).into_inner(),
@@ -184,6 +187,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
         number: Some(number),
         narrowing: crate::narrowings::narrowing_keys(&space.narrowing),
         root_dir: root_dir.map(Path::to_path_buf),
+        worktree: space.worktree().map(|worktree| worktree.id.clone()),
         disposable: space.disposable,
         task: None,
         record: crate::space_records::StoredSpace {
@@ -412,6 +416,10 @@ pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) ->
 /// Forget the space `id` and its workspace, as a removal that keeps no
 /// removal record leaves them.
 pub fn forget_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let worktree = crate::spaces::space(&db.state(), id).and_then(|space| space.worktree.clone());
+    if let Some(worktree) = worktree {
+        db.remove(&WorkspaceWriter::new(), &Key::new(worktree.as_str()));
+    }
     db.remove(&SpaceWriter::new(), &Key::new(id.as_str()));
     Ok(())
 }
@@ -516,6 +524,7 @@ fn row_records(
                     number: row.get(1)?,
                     narrowing: narrowing.map(Json::into_inner).unwrap_or_default(),
                     root_dir: row.get::<_, Option<String>>(3)?.map(PathBuf::from),
+                    worktree: None,
                     disposable: row.get(4)?,
                     task: row.get(5)?,
                     record: crate::space_records::stored(row, "record")?,
@@ -523,6 +532,8 @@ fn row_records(
             },
         )
         .optional()?;
+    let repository = space.as_ref().and_then(|space| space.repository_id.clone());
+    let worktree = shoal_ids::worktree_ids::WorktreeId::from(id.to_string());
     let workspace = db
         .query_row(
             "SELECT path,worktree_number,state,branch,start_commit,made_for,base_commit,
@@ -533,7 +544,8 @@ fn row_records(
             |row| {
                 let stored: Json<crate::workspace_records::WorkspaceRecord> = row.get("record")?;
                 Ok(crate::workspace_records::WorkspaceRow {
-                    id: id.clone(),
+                    id: worktree.clone(),
+                    repository_id: repository.clone().ok_or(rusqlite::Error::InvalidQuery)?,
                     path: PathBuf::from(row.get::<_, String>("path")?),
                     worktree_number: row.get("worktree_number")?,
                     state: row.get("state")?,
@@ -548,6 +560,10 @@ fn row_records(
             },
         )
         .optional()?;
+    let space = space.map(|space| crate::space_records::SpaceRow {
+        worktree: workspace.as_ref().map(|_| worktree.clone()),
+        ..space
+    });
     Ok((space, workspace))
 }
 

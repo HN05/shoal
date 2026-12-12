@@ -31,7 +31,7 @@ impl Spaces {
         let state = self.store.state();
         let others = shoal_store::spaces::workspace_rows_of(&state, workspace.repository_id());
         Ok((others.into_iter())
-            .filter(|other| other.id != workspace.id)
+            .filter(|other| other.id != workspace.repository.worktree.id)
             .any(|other| {
                 other.base().and_then(|base| base.reference.as_deref()) == Some(reference.as_str())
             }))
@@ -159,7 +159,7 @@ pub fn pass_on_base(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let state = tx.state();
     let base = shoal_store::spaces::base_workspace(&state, id);
     let stacked: Vec<SpaceId> = (shoal_store::spaces::stacked_on(&state, id).into_iter())
-        .map(|stacked| stacked.id.clone())
+        .filter_map(|stacked| Some(shoal_store::spaces::worker(&state, stacked)?.id.clone()))
         .collect();
     for stacked in &stacked {
         rebase_if(tx, stacked, |_| true, base.as_ref());
@@ -238,6 +238,7 @@ pub(super) fn load(state: &State, workspace: &mut Workspace) {
     workspace.base_workspace = base.and_then(|base| workspace_ref(state, &base));
     let stacked = shoal_store::spaces::stacked_on(state, &workspace.id);
     let mut stacked: Vec<WorkspaceRef> = (stacked.into_iter())
+        .filter_map(|stacked| shoal_store::spaces::worker(state, stacked))
         .filter_map(|stacked| workspace_ref(state, &stacked.id))
         .collect();
     stacked.sort_by(|a, b| a.name.cmp(&b.name));
@@ -275,7 +276,7 @@ pub(super) fn owner(
 ) -> Option<SpaceId> {
     (shoal_store::spaces::workspace_rows_of(state, repository_id).into_iter())
         .filter(|workspace| workspace.branch() == Some(branch))
-        .map(|workspace| workspace.id.clone())
+        .filter_map(|workspace| Some(shoal_store::spaces::worker(state, workspace)?.id.clone()))
         .find(|id| !converting_to_chat(state, id))
 }
 

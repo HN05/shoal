@@ -502,11 +502,13 @@ impl Spaces {
                             narrowing: &record.narrowing,
                             created_at: crate::time::UnixTime::now(),
                             root_dir: None,
+                            worktree: Some(&record.repository.worktree.id),
                             disposable: record.disposable,
                             hidden: false,
                         },
                     )?,
                 };
+                spaces::records::work_in(tx, &record.id, Some(&record.repository.worktree.id));
                 records
                     .repositories()
                     .touch_repository(tx, record.repository_id())?;

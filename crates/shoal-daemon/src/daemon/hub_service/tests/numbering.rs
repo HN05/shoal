@@ -33,6 +33,7 @@ fn record(
         narrowing: &PermissionsConfig::default(),
         created_at: crate::time::UnixTime::now(),
         root_dir: Some(std::path::Path::new("/root")),
+        worktree: None,
         disposable: false,
         hidden: false,
     };

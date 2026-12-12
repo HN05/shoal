@@ -42,8 +42,11 @@ fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
     let state = tx.state();
     let held: Vec<(SpaceId, WorkspaceState)> = (shoal_store::spaces::workspace_rows(&state))
         .filter(|workspace| transient.contains(&workspace.state))
-        .filter(|workspace| !crate::starts::waiting::records::waiting(&state, &workspace.id))
-        .map(|workspace| (workspace.id.clone(), workspace.state))
+        .filter_map(|workspace| {
+            let space = shoal_store::spaces::worker(&state, workspace)?;
+            Some((space.id.clone(), workspace.state))
+        })
+        .filter(|(id, _)| !crate::starts::waiting::records::waiting(&state, id))
         .collect();
     for (id, state) in &held {
         let failed = WorkspaceState::Failed;

@@ -1172,9 +1172,16 @@ worktree here holds. A space reaches a worktree through its access to it:
 `read` or `write`, each with or without a hold, which keeps the worktree.
 A space has at most one access to a worktree, and a worktree is open to any
 number of spaces. A start gives its new space write access to the worktree
-it creates, with a hold, and the space's agent works there. Until what
-lives in a worktree is keyed by the worktree, a start keys the worktree
-with its space's ID.
+it creates, with a hold, and the space's agent works there. A space's
+record names the one worktree its agent works in, whatever its access to
+it; its accesses hold the rest. A worktree belongs to its repository, not
+to a space, and removing or converting a space removes the worktree its
+agent works in. Until what lives in a worktree is keyed by the worktree, a
+start keys the worktree with its space's ID.
+
+A space's processes, demos, containers, ports, simulators, resource
+permits and secrets belong to the space, and go with it. Its processes,
+demos and containers run in the worktree its agent works in.
 
 A record of the spaces' `worktree_accesses` kind keeps each access, and goes
 with its space or its worktree. A space's record lists its accesses, each

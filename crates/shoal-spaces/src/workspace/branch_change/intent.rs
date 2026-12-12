@@ -204,7 +204,7 @@ fn rebase_refs(tx: &Write<'_>, repository: &RepositoryId, old: &str, new: &str) 
         .filter(|workspace| {
             workspace.base().and_then(|base| base.reference.as_deref()) == Some(old)
         })
-        .map(|workspace| workspace.id.clone())
+        .filter_map(|workspace| Some(shoal_store::spaces::worker(&state, workspace)?.id.clone()))
         .collect();
     for id in &rebased {
         crate::spaces::records::update_workspace(tx, id, |row| {

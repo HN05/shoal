@@ -13,7 +13,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::time::UnixTime;
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
-use crate::space_records::{BY_NUMBER, BY_REPOSITORY, SpaceKind, SpaceRow};
+use crate::space_records::{BY_NUMBER, BY_REPOSITORY, BY_WORKTREE, SpaceKind, SpaceRow};
 use crate::workspace_records::{BY_BASE, BY_PATH, WorkspaceKind, WorkspaceRow};
 use crate::{Key, Read, State};
 
@@ -62,9 +62,26 @@ pub fn space<'a>(state: &'a State, id: &SpaceId) -> Option<&'a SpaceRow> {
     state.get::<SpaceKind>(&Key::new(id.as_str()))
 }
 
-/// The record of the workspace `id`, while it exists.
+/// The record of the worktree the agent of the space `id` works in, while
+/// both exist.
 pub fn workspace_row<'a>(state: &'a State, id: &SpaceId) -> Option<&'a WorkspaceRow> {
+    worktree_row(state, space(state, id)?.worktree.as_ref()?)
+}
+
+/// The record of the worktree `id`, while it exists.
+pub fn worktree_row<'a>(state: &'a State, id: &WorktreeId) -> Option<&'a WorkspaceRow> {
     state.get::<WorkspaceKind>(&Key::new(id.as_str()))
+}
+
+/// The spaces whose agents work in the worktree `id`.
+pub fn working_in<'a>(state: &'a State, id: &WorktreeId) -> impl Iterator<Item = &'a SpaceRow> {
+    state.find::<SpaceKind>(&BY_WORKTREE, &Key::new(id.as_str()))
+}
+
+/// The space whose agent works in the worktree `workspace`, first by its
+/// creation, while one does.
+pub fn worker<'a>(state: &'a State, workspace: &WorkspaceRow) -> Option<&'a SpaceRow> {
+    working_in(state, &workspace.id).min_by_key(|space| (space.record.created_at, space.number))
 }
 
 /// The facts of `spaces`, in the order of their creation.
@@ -141,7 +158,10 @@ pub fn builds_on(state: &State, workspace: &SpaceId, on: &SpaceId) -> bool {
 /// Each workspace that builds on another, with that base workspace.
 pub fn bases(state: &State) -> Vec<(SpaceId, SpaceId)> {
     (state.all::<WorkspaceKind>())
-        .filter_map(|workspace| Some((workspace.id.clone(), workspace.base_workspace_id.clone()?)))
+        .filter_map(|workspace| {
+            let base = workspace.base_workspace_id.clone()?;
+            Some((worker(state, workspace)?.id.clone(), base))
+        })
         .collect()
 }
 
@@ -284,7 +304,7 @@ pub fn workspaces_among(state: &State, among: Option<&[SpaceId]>) -> Result<Vec<
         None => Box::new(state.all::<WorkspaceKind>()),
     };
     let mut rows: Vec<_> = (workspaces)
-        .filter_map(|workspace| Some((space(state, &workspace.id)?, workspace)))
+        .filter_map(|workspace| Some((worker(state, workspace)?, workspace)))
         .collect();
     rows.sort_by_key(|(space, _)| (space.record.created_at, space.number));
     (rows.into_iter())
