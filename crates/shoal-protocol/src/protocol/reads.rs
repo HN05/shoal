@@ -25,6 +25,7 @@ impl Operation {
             Self::Launch(method) => method.reads_only(),
             Self::Queue(method) => method.reads_only(),
             Self::Hold(method) => method.reads_only(),
+            Self::Overview(method) => method.reads_only(),
             Self::Demo(method) => method.reads_only(),
             Self::File(method) => method.reads_only(),
             Self::Item(method) => method.reads_only(),

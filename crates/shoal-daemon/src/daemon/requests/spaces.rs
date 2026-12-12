@@ -534,7 +534,7 @@ pub(in crate::daemon) async fn watch_space_events(
 mod tests;
 
 /// The space a selector resolves in: `space`, else the caller's own.
-async fn resolution_context(
+pub(super) async fn resolution_context(
     manager: &Arc<Manager>,
     caller: &Caller,
     space: Option<&SpaceSelector>,

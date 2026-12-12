@@ -31,6 +31,7 @@ mod launches;
 mod machines;
 mod merging;
 pub mod operations;
+mod overviews;
 mod permissions;
 mod places;
 mod ports;
@@ -86,6 +87,7 @@ pub use launches::{DetachedRun, LaunchAnswer, LaunchMethod, Launched, PooledLaun
 pub use machines::MachineMethod;
 pub use merging::MergingMethod;
 pub use operations::OperationMethod;
+pub use overviews::OverviewMethod;
 pub use permissions::PermissionMethod;
 pub use places::PlaceMethod;
 pub use ports::PortMethod;

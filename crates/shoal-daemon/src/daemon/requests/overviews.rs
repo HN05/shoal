@@ -1,0 +1,176 @@
+//! The daemon's answers to [`OverviewMethod`] requests: what `view` shows
+//! of one entity.
+use std::sync::Arc;
+
+use anyhow::{Result, bail};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::entities::{Entity, Page};
+use shoal_protocol::sections::{Content, Overview, SectionSummary, Summary};
+use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::{Query, Section, Selector};
+
+use super::super::{
+    Manager,
+    answer::Answer,
+    scope::{Caller, Scoped},
+    target_checks::{Checked, TargetCheck},
+};
+use crate::protocol::{Body, OverviewMethod};
+
+mod space_sections;
+
+use space_sections::SpaceReads;
+
+pub(super) async fn handle(
+    manager: &Arc<Manager>,
+    method: OverviewMethod,
+    caller: &Caller,
+) -> Result<Answer> {
+    Ok(Answer::Body(match method {
+        OverviewMethod::ViewOverview { selector, space } => {
+            let context = super::spaces::resolution_context(manager, caller, space.as_ref());
+            let context = context.await?;
+            let overview = overview(manager, caller, context.as_ref(), selector);
+            Body::Overview(Box::new(overview.await?))
+        }
+        OverviewMethod::ViewSection {
+            selector,
+            section,
+            space,
+            limit,
+        } => {
+            let context = super::spaces::resolution_context(manager, caller, space.as_ref());
+            let context = context.await?;
+            let reads = Reads::of(manager, caller, context.as_ref(), selector).await?;
+            Body::Section(Box::new(reads.section(section, limit).await?))
+        }
+    }))
+}
+
+async fn overview(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+    context: Option<&SpaceId>,
+    selector: Selector,
+) -> Result<Overview> {
+    let (one, page) = ([Query::One(selector)], Page::default());
+    let lines = shoal_resolver::status_lines(&**manager, caller, context, &one, &page);
+    let mut lines = lines.await?;
+    let Some(line) = lines.lines.pop() else {
+        bail!("{selector} names nothing the caller reads");
+    };
+    let counted = shoal_resolver::relation_counts(&**manager, caller, context, selector);
+    let (relations, partial) = counted.await?;
+    lines.partial.extend(partial);
+    lines.partial.sort();
+    lines.partial.dedup();
+    let reads = Reads::of(manager, caller, context, selector).await?;
+    Ok(Overview {
+        line,
+        relations,
+        sections: reads.summaries().await,
+        partial: lines.partial,
+    })
+}
+
+/// The reads of one entity's sections, which a caller may see once the
+/// entity resolves for it.
+enum Reads<'a> {
+    Space(SpaceReads<'a>),
+    Alert {
+        manager: &'a Manager,
+        caller: &'a Caller,
+        number: u64,
+    },
+    Other(Selector),
+}
+
+impl<'a> Reads<'a> {
+    async fn of(
+        manager: &'a Arc<Manager>,
+        caller: &'a Caller,
+        context: Option<&SpaceId>,
+        selector: Selector,
+    ) -> Result<Self> {
+        let resolved = shoal_resolver::resolve(&**manager, caller, context, selector).await?;
+        Ok(match resolved.entity {
+            Entity::Space { id, .. } => Self::Space(SpaceReads::new(manager, caller, &id)),
+            Entity::Alert { number } => Self::Alert {
+                manager,
+                caller,
+                number,
+            },
+            Entity::Machine { .. }
+            | Entity::Repository { .. }
+            | Entity::Item { .. }
+            | Entity::Thread { .. }
+            | Entity::Approval { .. } => Self::Other(resolved.selector),
+        })
+    }
+
+    async fn section(&self, section: Section, limit: Option<u32>) -> Result<Content> {
+        match self {
+            Self::Space(reads) => reads.section(section, limit).await,
+            Self::Alert {
+                manager,
+                caller,
+                number,
+            } if section == Section::File => alert_files(manager, caller, *number).await,
+            Self::Alert { number, .. } => bail!("{} holds no {section}", Selector::Alert(*number)),
+            Self::Other(selector) => {
+                bail!("Shoal does not read the {section} of {selector} yet")
+            }
+        }
+    }
+
+    /// Each section with content, in the order its kind lists them; one
+    /// that cannot be read says why.
+    async fn summaries(&self) -> Vec<SectionSummary> {
+        let contents = match self {
+            Self::Space(reads) => reads.every_section().await,
+            Self::Alert { .. } => vec![(Section::File, self.section(Section::File, None).await)],
+            Self::Other(_) => Vec::new(),
+        };
+        (contents.into_iter())
+            .filter_map(|(section, content)| {
+                let summary = match content {
+                    Ok(content) => content.summary()?,
+                    Err(error) => Summary::Unread {
+                        error: format!("{error:#}"),
+                    },
+                };
+                Some(SectionSummary { section, summary })
+            })
+            .collect()
+    }
+}
+
+async fn alert_files(manager: &Manager, caller: &Caller, number: u64) -> Result<Content> {
+    let alerts = shoal_resolver::daemon::Alerts::held(manager, caller).await?;
+    let found = alerts
+        .into_iter()
+        .find(|alert| alert.id.unsigned_abs() == number);
+    match found {
+        Some(alert) => Ok(Content::AlertFile { files: alert.files }),
+        None => bail!("{} is gone", Selector::Alert(number)),
+    }
+}
+
+impl Checked for OverviewMethod {
+    /// The resolver checks that the caller reads the entity.
+    fn target_check(&self) -> Option<TargetCheck> {
+        match self {
+            Self::ViewOverview { .. } | Self::ViewSection { .. } => None,
+        }
+    }
+}
+
+impl Scoped for OverviewMethod {
+    async fn scope(&mut self, _: &Manager, _: &Caller) -> Result<Option<&mut SpaceSelector>> {
+        Ok(None)
+    }
+
+    fn question(&self) -> shoal_daemon_base::callers::reach::Question {
+        shoal_daemon_base::callers::reach::Question::Read
+    }
+}

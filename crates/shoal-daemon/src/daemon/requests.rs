@@ -30,6 +30,7 @@ mod launches;
 mod machines;
 mod merging;
 pub(in crate::daemon) mod operations;
+mod overviews;
 mod permissions;
 mod places;
 mod ports;
@@ -133,6 +134,7 @@ pub(super) async fn handle(
         Operation::Launch(method) => launches::handle(&server.manager, method, caller, scope).await,
         Operation::Queue(method) => queue::handle(&server.manager, method, caller).await,
         Operation::Hold(method) => holds::handle(&server.manager, method, caller).await,
+        Operation::Overview(method) => overviews::handle(&server.manager, method, caller).await,
         Operation::Demo(method) => demos::handle(&server.manager, method, caller, scope).await,
         Operation::File(method) => files::handle(&server.manager, method, caller).await,
         Operation::Item(method) => items::handle(&server.manager, method, caller).await,

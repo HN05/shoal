@@ -369,6 +369,8 @@ response_bodies! {
     Resolved(Box<crate::entities::Resolved>),
     Members(Box<crate::entities::Members>),
     StatusLines(Box<crate::status_lines::StatusLines>),
+    Overview(Box<crate::sections::Overview>),
+    Section(Box<crate::sections::Content>),
     LocatedSpaces(Vec<crate::model::Located>),
     SpacesEverywhere(Vec<crate::model::EverywherePart>),
     SpaceOffers(Vec<crate::model::SpaceOffer>),

@@ -35,6 +35,7 @@ pub mod log;
 pub mod merging;
 pub mod operations;
 pub mod output;
+pub mod overviews;
 pub mod pause;
 pub mod permissions;
 pub mod places;

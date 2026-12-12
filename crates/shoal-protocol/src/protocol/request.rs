@@ -3,9 +3,10 @@ use super::{
     ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod, DaemonMethod,
     DemoMethod, DeviceMethod, DiffMethod, EditMethod, ExecutionMethod, ExitRequest, FileMethod,
     HoldMethod, HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, OperationMethod,
-    PermissionMethod, PlaceMethod, PortMethod, QueueMethod, Reattach, RecoveryMethod,
-    RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod, SimulatorMethod,
-    SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, VERSION, WorkspaceMethod,
+    OverviewMethod, PermissionMethod, PlaceMethod, PortMethod, QueueMethod, Reattach,
+    RecoveryMethod, RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod,
+    SimulatorMethod, SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, VERSION,
+    WorkspaceMethod,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -90,6 +91,7 @@ pub enum Operation {
     Launch(LaunchMethod),
     Queue(QueueMethod),
     Hold(HoldMethod),
+    Overview(OverviewMethod),
     Demo(DemoMethod),
     File(FileMethod),
     Item(ItemMethod),
@@ -192,6 +194,7 @@ impl Operation {
             | Self::Launch(_)
             | Self::Queue(_)
             | Self::Hold(_)
+            | Self::Overview(_)
             | Self::Demo(_)
             | Self::File(_)
             | Self::Item(_)
@@ -248,6 +251,7 @@ impl Operation {
             | Self::Recovery(_)
             | Self::Assignment(_)
             | Self::Hold(_)
+            | Self::Overview(_)
             | Self::Ci(_)
             | Self::Branch(_)
             | Self::Edit(_)
@@ -312,6 +316,7 @@ from_domains!(
     Launch(LaunchMethod),
     Queue(QueueMethod),
     Hold(HoldMethod),
+    Overview(OverviewMethod),
     Demo(DemoMethod),
     File(FileMethod),
     Item(ItemMethod),
