@@ -411,6 +411,30 @@ async fn an_opener_passes_its_role_on_and_the_thread_its_number() {
 }
 
 #[tokio::test]
+async fn a_wait_follows_its_thread_past_a_new_opener_and_its_old_number() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let below = fixture.workspace("below", Some(&tree.child.id)).await;
+    let child = caller(&tree.child);
+    let thread = open(fixture, &child, Some(&below)).await;
+    let asked = send(fixture, &child, &thread, "Which port?").await;
+    let after = asked.last_post().unwrap().id;
+    let moved = forward(fixture, &child, &thread, None).await.unwrap();
+    // The child's next thread takes the number the moved one left.
+    let next = open(fixture, &child, Some(&below)).await;
+    assert_eq!(next.number, thread.number);
+    send(fixture, &child, &next, "Another question").await;
+    send(fixture, &caller(&below), &moved, "8080").await;
+    let replied = fixture
+        .coordination
+        .await_reply(thread.id, after)
+        .await
+        .unwrap();
+    assert_eq!(replied.id, thread.id);
+    assert_eq!(replied.number, moved.number);
+}
+
+#[tokio::test]
 async fn the_user_passes_the_opener_s_role_of_its_thread_to_a_space() {
     let tree = tree().await;
     let fixture = &tree.fixture;

@@ -182,28 +182,35 @@ impl Coordination {
         after: i64,
     ) -> Result<Thread> {
         let space = daemon.spaces().space(selector).await?;
-        let mut checked = false;
+        let id = space.id.clone();
+        let thread = self
+            .store
+            .read_log(move |read| records::by_item(read, &id, item))
+            .await?
+            .with_context(|| {
+                format!(
+                    "{} has no thread {}.{item}",
+                    space.name,
+                    Selector::from(space.number)
+                )
+            })?;
+        if !self.reads(daemon, caller, &thread).await? {
+            return Err(self.unread_thread(daemon, caller, &thread).await?);
+        }
+        self.await_reply(thread.id, after).await
+    }
+
+    /// The thread whose key is `key` once a post answers the post `after`,
+    /// or it is resolved. The key follows the thread wherever a new opener
+    /// numbers it, and the number it leaves another thread may take.
+    pub(crate) async fn await_reply(&self, key: i64, after: i64) -> Result<Thread> {
         // Subscribe before reading, so a post in between still wakes.
         let mut changed = self.signals.watch_threads();
         loop {
-            let id = space.id.clone();
-            let thread = self
-                .store
-                .read_log(move |read| records::by_item(read, &id, item))
+            let thread = (self.store)
+                .read_log(move |read| records::by_id(read, key))
                 .await?
-                .with_context(|| {
-                    format!(
-                        "{} has no thread {}.{item}",
-                        space.name,
-                        Selector::from(space.number)
-                    )
-                })?;
-            if !checked {
-                if !self.reads(daemon, caller, &thread).await? {
-                    return Err(self.unread_thread(daemon, caller, &thread).await?);
-                }
-                checked = true;
-            }
+                .context("the thread is gone")?;
             let answered = (thread.replies_to(after))
                 .with_context(|| format!("thread {} has no post {after}", thread.number.thread()))?
                 .next()

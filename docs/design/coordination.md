@@ -633,8 +633,9 @@ or one of the other kind rather than guessing. It names the form or command to
 use. The records keep a separate internal key that is never shown.
 
 A thread keeps its number until its space goes, resolved or not. A late post is
-thus refused instead of reaching a later thread. A wait follows its thread's
-space by ID, which a renumbering leaves alone.
+thus refused instead of reaching a later thread. A wait finds its thread by its
+space's ID, which a renumbering leaves alone, then follows the thread itself,
+which a new opener numbers in its own space.
 
 A request that binds a commit and no longer applies stays as outdated until its
 workspace goes. Its number is thus never reused, and a decision meant for it
