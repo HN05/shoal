@@ -432,6 +432,11 @@ fn drop_ended_reservations(tx: &Write<'_>, member: &MemberId) {
 
 /// The new number the hub keeps for the space `id`, if it renumbers it.
 fn renumbering(state: &State, id: &SpaceId) -> Option<SpaceNumber> {
+    kept_for_space(state, id)
+}
+
+/// The number the hub keeps for the space `id`, if any.
+pub(super) fn kept_for_space(state: &State, id: &SpaceId) -> Option<SpaceNumber> {
     let mut kept = state.find::<NumberKind>(&FOR_SPACE, &Key::new(id.as_str()));
     kept.next().map(|kept| kept.number)
 }

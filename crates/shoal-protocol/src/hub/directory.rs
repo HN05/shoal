@@ -211,6 +211,27 @@ pub struct Listed {
     pub reported_at: UnixTime,
 }
 
+/// A space a machine claimed that none of its reports lists yet, such as
+/// a pooled start the machine recorded before its first report.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Claimed {
+    pub machine: MemberId,
+    pub space: SpaceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<SpaceNumber>,
+}
+
+impl Claimed {
+    /// Whether `selector` names the space, by its ID or by the number the
+    /// hub keeps for it.
+    pub fn selected_by(&self, selector: &SpaceSelector) -> bool {
+        match self.number {
+            Some(number) => selector.selects(&self.space, number),
+            None => selector.given_id() == Some(&self.space),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceOwner {
     pub machine: Member,
@@ -292,6 +313,18 @@ pub struct Directory {
     /// yet, each listed under the hub's machine.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled: Vec<Listed>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claimed: Vec<Claimed>,
+}
+
+impl Directory {
+    /// The machine that claims the space `selector` names while no report
+    /// lists it yet.
+    pub fn claimant(&self, selector: &SpaceSelector) -> Option<&MemberId> {
+        (self.claimed.iter())
+            .find(|claimed| claimed.selected_by(selector))
+            .map(|claimed| &claimed.machine)
+    }
 }
 
 impl Listed {
@@ -418,6 +451,7 @@ impl HubView {
             repositories: _,
             // A view leaves them out.
             kept: _,
+            claimed: _,
             pooled,
         } = self.directory;
         let below = self.below_elsewhere.into_iter();

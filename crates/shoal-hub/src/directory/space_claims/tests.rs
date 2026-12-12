@@ -127,6 +127,25 @@ fn a_confirmation_leaves_the_claim_of_a_machine_the_space_moved_to() {
 }
 
 #[test]
+fn a_claimed_space_is_listed_as_claimed_until_its_machine_reports_it() {
+    let mut db = database();
+    let (laptop, id) = (MemberId::from("laptop"), SpaceId::from("a"));
+    let tx = crate::test_support::write(&mut db).unwrap();
+    crate::directory::claim_space(&tx, &laptop, &id).unwrap();
+    crate::directory::keep_number_for_claim(&tx, &laptop, &id, SpaceNumber::new(4)).unwrap();
+    let claimed: Vec<_> = (unlisted(&tx.state()).into_iter())
+        .map(|claimed| (claimed.machine, claimed.space, claimed.number))
+        .collect();
+    assert_eq!(
+        claimed,
+        [(laptop.clone(), id.clone(), Some(SpaceNumber::new(4)))]
+    );
+    let fields = serde_json::json!({"name": "a", "status": "queued"});
+    crate::test_support::record_listed_space(&tx, "laptop", ("a", 4), &fields).unwrap();
+    assert!(unlisted(&tx.state()).is_empty());
+}
+
+#[test]
 fn each_revision_is_later_than_those_before_it() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();

@@ -174,6 +174,11 @@ fn listing<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredListing> {
     state.get::<ListingKind>(&Key::new(id.as_str()))
 }
 
+/// Whether any machine reported the space `id`.
+pub(super) fn is_listed(state: &State, id: &SpaceId) -> bool {
+    listing(state, id).is_some()
+}
+
 /// The machine that owns the space `id`, if any reported it.
 pub(crate) fn owner(state: &State, id: &SpaceId) -> Option<MemberId> {
     listing(state, id).map(|listing| listing.member_id.clone())

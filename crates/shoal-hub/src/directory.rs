@@ -261,6 +261,7 @@ impl Hub {
             conflicts,
             kept,
             pooled: self.listed_pooled().await?,
+            claimed: space_claims::unlisted(&state),
             ..Directory::default()
         })
     }

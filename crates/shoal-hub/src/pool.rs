@@ -303,22 +303,6 @@ impl Hub {
         Ok(jobs::unsettled(&state, records::granted(&state, machine)))
     }
 
-    /// As the hub: where the spaces `tasks` follow stand, as `directory`
-    /// lists them, else on the machine that claimed each.
-    fn whereabouts<'a, 'b>(
-        &self,
-        directory: &'a Directory,
-        tasks: impl IntoIterator<Item = &'b PooledTask>,
-    ) -> decide::Whereabouts<'a> {
-        let state = self.store.state();
-        let claimant = |id: &SpaceId| crate::directory::space_claims::claimant(&state, id);
-        let claimed = (tasks.into_iter())
-            .filter_map(|task| task.follows()?.given_id())
-            .filter_map(|id| Some((id.clone(), claimant(id)?)))
-            .collect();
-        decide::Whereabouts { directory, claimed }
-    }
-
     /// As the hub: every pooled task.
     pub(crate) async fn local_pool_entries(&self) -> Result<Vec<PoolEntry>> {
         Ok(records::entries(&self.store.state()))

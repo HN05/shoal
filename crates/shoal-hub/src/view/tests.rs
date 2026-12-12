@@ -1,4 +1,5 @@
 use serde_json::json;
+use shoal_protocol::hub::directory::Claimed;
 
 use super::*;
 
@@ -31,12 +32,33 @@ fn a_scope_reaches_the_spaces_below_it_through_other_machines() {
         repositories: Vec::new(),
         kept: Vec::new(),
         pooled: Vec::new(),
+        claimed: Vec::new(),
     };
     within_reach(&mut directory, &[SpaceId::from("mine".to_owned())].into());
     let kept: Vec<String> = (directory.spaces.iter())
         .map(|listed| listed.space.id.to_string())
         .collect();
     assert_eq!(kept, ["child", "grandchild"]);
+}
+
+/// A claim of a space the directory places in no tree yet is kept only
+/// for a space the caller reaches itself.
+#[test]
+fn a_caller_sees_the_claims_of_the_spaces_it_reaches() {
+    let claim = |space: &str| Claimed {
+        machine: MemberId::from("desk".to_owned()),
+        space: SpaceId::from(space.to_owned()),
+        number: None,
+    };
+    let mut directory = Directory {
+        claimed: vec![claim("mine"), claim("other")],
+        ..Directory::default()
+    };
+    within_reach(&mut directory, &[SpaceId::from("mine".to_owned())].into());
+    let kept: Vec<String> = (directory.claimed.iter())
+        .map(|claimed| claimed.space.to_string())
+        .collect();
+    assert_eq!(kept, ["mine"]);
 }
 
 /// A space an approval of the command let it reach is kept with the spaces
@@ -74,6 +96,7 @@ fn a_scope_reaches_through_pooled_spaces_on_both_sides() {
             listed("pooled-parent", Some("mine")),
             listed("pooled-child", Some("pooled-parent")),
         ],
+        claimed: Vec::new(),
     };
     within_reach(&mut directory, &[SpaceId::from("mine".to_owned())].into());
     let ids = |listed: &[Listed]| -> Vec<String> {
@@ -104,6 +127,7 @@ fn a_scope_sees_only_the_conflicts_over_the_spaces_it_reaches() {
             listed("pooled-child", Some("child")),
             listed("pooled-other", Some("other")),
         ],
+        claimed: Vec::new(),
     };
     let reached = [SpaceId::from("mine".to_owned())].into();
     within_reach(&mut directory, &reached);

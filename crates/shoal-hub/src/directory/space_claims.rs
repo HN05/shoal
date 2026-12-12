@@ -6,11 +6,11 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::numbering::Revision;
+use shoal_protocol::hub::{directory::Claimed, numbering::Revision};
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
-use super::{numbers, records::ensure_admitted};
+use super::{numbers, records};
 use crate::members::record::HubMemberKind;
 
 shoal_store::stored_record! {
@@ -97,7 +97,7 @@ pub(super) struct Kept<'a> {
 /// Record that `member` claims the space `id` from this revision, unless
 /// the hub revoked it meanwhile. A claim taken again counts from this one.
 pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    ensure_admitted(&tx.state(), member)?;
+    records::ensure_admitted(&tx.state(), member)?;
     let claim = StoredClaim {
         space_id: id.clone(),
         member_id: member.clone(),
@@ -139,6 +139,19 @@ pub(super) fn claimed_by(state: &State, id: &SpaceId, member: &MemberId) -> bool
 pub(crate) fn claimant(state: &State, id: &SpaceId) -> Option<MemberId> {
     let claim = state.get::<SpaceClaimKind>(&Key::new(id.as_str()))?;
     Some(claim.member_id.clone())
+}
+
+/// The claims of the spaces no machine reported yet, each with the number
+/// the hub keeps for its space.
+pub(super) fn unlisted(state: &State) -> Vec<Claimed> {
+    (state.all::<SpaceClaimKind>())
+        .filter(|claim| !records::is_listed(state, &claim.space_id))
+        .map(|claim| Claimed {
+            machine: claim.member_id.clone(),
+            space: claim.space_id.clone(),
+            number: numbers::kept_for_space(state, &claim.space_id),
+        })
+        .collect()
 }
 
 /// Whether `member` claimed the space `id`, a claim this spends.

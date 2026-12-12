@@ -133,13 +133,7 @@ impl Hub {
             true => self.local_directory(daemon).await?,
             false => Directory::default(),
         };
-        let whereabouts = self.whereabouts(&directory, entries.iter().map(|entry| &entry.task));
-        Ok(decide::offers(
-            entries,
-            own,
-            (&joined, &labels),
-            &whereabouts,
-        ))
+        Ok(decide::offers(entries, own, (&joined, &labels), &directory))
     }
 
     /// As the hub: count a change to its pool, which the machines that

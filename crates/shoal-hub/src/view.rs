@@ -167,8 +167,9 @@ impl Hub {
 }
 
 /// Keep of `directory` the spaces that are one of `reached` or below one,
-/// on machines or in the hub's pool, and the conflicts over the IDs of
-/// those and of `reached`.
+/// on machines or in the hub's pool, the conflicts over the IDs of those
+/// and of `reached`, and the claims of `reached`, which the directory
+/// places in no tree yet.
 fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
     let below = Below::of(directory, reached);
     let (spaces, pooled): (Vec<bool>, Vec<bool>) = (
@@ -191,6 +192,7 @@ fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
         .chain(reached)
         .collect();
     (directory.conflicts).retain(|conflict| kept.contains(&conflict.space));
+    (directory.claimed).retain(|claimed| reached.contains(&claimed.space));
 }
 
 /// The spaces of `directory`, on machines or in the hub's pool, that are one
