@@ -21,6 +21,7 @@ use tokio::{process::Command, sync::watch};
 use super::{
     build::{Build, Previous, Step, Toolchains},
     builds::Plan,
+    container::StepContainer,
 };
 mod memory;
 mod scope;
@@ -71,19 +72,20 @@ impl fmt::Display for StepFailure {
 /// would not reuse, then run the build's commands in order, until one that
 /// is not soft fails, the build times out, `cancel` is set or protection
 /// stops it, telling `memory` what it holds. The daemon, which inherited
-/// `inherited`, runs the commands.
+/// `inherited`, runs the commands, each in `container` for a build in an
+/// image.
 pub(super) async fn run_build(
     (plan, inherited): (&Plan, &Environment),
     previous: Option<&Previous>,
     (worktree, log): (&Path, &Path),
     (cancel, identity): (watch::Receiver<bool>, &StepIdentity<'_>),
-    memory: &BuildMemory<'_>,
+    (memory, container): (&BuildMemory<'_>, Option<&StepContainer<'_>>),
 ) -> Result<Built> {
     let mut steps = Steps::new(
         (plan, inherited),
         (worktree, log),
         (cancel, identity),
-        memory,
+        (memory, container),
     )?;
     let toolchains = identify_toolchains(&mut steps, &plan.settings.build).await?;
     let resets = (plan.settings.build).resets(previous, &plan.settings, &toolchains);
@@ -156,6 +158,8 @@ struct Steps<'a> {
     /// Set once protection stopped the build.
     stop: watch::Receiver<bool>,
     memory: &'a BuildMemory<'a>,
+    /// The container each step runs in, for a build in an image.
+    container: Option<&'a StepContainer<'a>>,
 }
 
 impl<'a> Steps<'a> {
@@ -163,7 +167,7 @@ impl<'a> Steps<'a> {
         (plan, inherited): (&'a Plan, &'a Environment),
         (worktree, log): (&'a Path, &'a Path),
         (cancel, identity): (watch::Receiver<bool>, &'a StepIdentity<'a>),
-        memory: &'a BuildMemory<'a>,
+        (memory, container): (&'a BuildMemory<'a>, Option<&'a StepContainer<'a>>),
     ) -> Result<Self> {
         Ok(Self {
             plan,
@@ -176,6 +180,7 @@ impl<'a> Steps<'a> {
             cancel,
             stop: memory.admission.stopped(),
             memory,
+            container,
         })
     }
 
@@ -236,13 +241,31 @@ impl<'a> Steps<'a> {
 
     /// Run `step`, its standard output to `stdout` and its errors to the
     /// log, until it exits, the build's deadline passes or `cancel` is set,
-    /// and return how it exited. Whatever it leaves in its process group is
-    /// killed before this returns.
+    /// and return how it exited. Whatever it leaves in its process group,
+    /// or of its container, is gone before this returns.
     async fn wait(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
+        if let Some(container) = self.container {
+            container
+                .remove()
+                .await
+                .context("remove the seed build's container")?;
+        }
+        let waited = self.wait_in_group(step, stdout).await;
+        if let Some(container) = self.container
+            && let Err(error) = container.remove().await
+        {
+            log!("seed build container of {}: {error:#}", step.label);
+        }
+        waited
+    }
+
+    /// [`Self::wait`] for `step`'s process group, which is gone once this
+    /// returns.
+    async fn wait_in_group(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
         let mut command = step_command(
             step,
             (self.plan, self.inherited),
-            (self.identity, self.memory.jobserver()),
+            (self.identity, self.memory.jobserver(), self.container),
             self.worktree,
             stdout,
             &self.output,
@@ -259,10 +282,11 @@ impl<'a> Steps<'a> {
         let path = scope.as_ref().map(|scope| scope.path.as_path());
         let kills = memory::Kills::baseline(group as u32, path);
         let memory = self.memory;
+        let probe = memory::Probe::of(self.container, (group as u32, path));
         let running = async {
             tokio::select! {
                 result = exited(group) => result,
-                never = memory.follow(group as u32, path) => never,
+                never = memory.follow(probe) => never,
             }
         };
         let stopped = self.until_stopped(step, running).await;
@@ -289,16 +313,26 @@ impl<'a> Steps<'a> {
 /// repository's `[env]` and none of the Shoal variables or secrets of
 /// `inherited`, the daemon's environment, printing to `stdout` and `stderr`.
 /// It acts as `identity`, its task space, which the system space above
-/// denies every permission.
+/// denies every permission. In `container`, the runtime's CLI runs it there
+/// and passes it the `[env]` alone.
 fn step_command(
     step: &Step,
     (plan, inherited): (&Plan, &Environment),
-    (identity, jobserver): (&StepIdentity<'_>, Option<&Jobserver>),
+    (identity, jobserver, container): (
+        &StepIdentity<'_>,
+        Option<&Jobserver>,
+        Option<&StepContainer<'_>>,
+    ),
     worktree: &Path,
     stdout: &fs::File,
     stderr: &fs::File,
 ) -> Result<Command> {
-    let (program, args) = step.argv.split_first().context("empty seed command")?;
+    let environment = &plan.settings.environment;
+    let argv = match container {
+        Some(container) => container.argv(&step.argv, worktree, environment)?,
+        None => step.argv.clone(),
+    };
+    let (program, args) = argv.split_first().context("empty seed command")?;
     let mut command = Command::new(program);
     // Set first: the push gate reads relative Git config paths from it.
     command.args(args).current_dir(worktree);
@@ -307,10 +341,9 @@ fn step_command(
     shoal_core::env::hand_down(command.as_std_mut());
     shoal_core::env::without_shoal_variables(command.as_std_mut(), inherited);
     shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
-    shoal_core::env::apply_configured(&mut command, &plan.settings.environment);
+    shoal_core::env::apply_configured(&mut command, environment);
     identity.apply(&mut command, inherited)?;
     if let Some(jobserver) = jobserver {
-        let environment = &plan.settings.environment;
         let configured = |name: &str| shoal_core::env::configured_var(environment, name, inherited);
         command.envs(jobserver.environment(command.as_std(), configured));
         jobserver.pass_to(command.as_std_mut());

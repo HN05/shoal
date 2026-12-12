@@ -10,7 +10,7 @@ use shoal_core::{
 };
 use shoal_protocol::model::Repository;
 
-use super::{DECISION_LIFETIME, SeedWaits, awaits_build};
+use super::{Consumer, DECISION_LIFETIME, SeedWaits, WorkPlace, awaits_build};
 use crate::{seed::build::Build, stand_in::Fixture};
 
 fn changed(files: &[&str]) -> HashSet<String> {
@@ -43,8 +43,8 @@ fn work_waits_only_for_a_build_that_brings_build_inputs_no_snapshot_has() {
     assert!(!awaits_build(&script, std::slice::from_ref(&lock), &lock));
 }
 
-fn consumer(revision: &str) -> (shoal_ids::repository_ids::RepositoryId, Option<String>) {
-    ("repo".into(), Some(revision.to_owned()))
+fn consumer(revision: &str) -> Consumer {
+    ("repo".into(), Some(revision.to_owned()), WorkPlace::Host)
 }
 
 #[test]
@@ -120,7 +120,7 @@ async fn work_waits_for_the_first_seed_build_until_it_ends() {
     let repo = script_seeded(&fixture).await;
     let repositories = &fixture.repositories;
     assert!(
-        !repositories.awaits_seed_build(&repo.id, None),
+        !repositories.awaits_seed_build(&repo.id, None, WorkPlace::Host),
         "no build waits"
     );
 
@@ -128,10 +128,13 @@ async fn work_waits_for_the_first_seed_build_until_it_ends() {
     builds.hold(&repo.id);
     let checking = async {
         builds.asked_for(1).await;
-        assert!(repositories.awaits_seed_build(&repo.id, None), "undecided");
-        assert!(!repositories.decide_seed_waits().await);
         assert!(
-            repositories.awaits_seed_build(&repo.id, None),
+            repositories.awaits_seed_build(&repo.id, None, WorkPlace::Host),
+            "undecided"
+        );
+        assert!(!repositories.decide_seed_waits(&*fixture.daemon).await);
+        assert!(
+            repositories.awaits_seed_build(&repo.id, None, WorkPlace::Host),
             "no snapshot"
         );
         builds.release(&repo.id);
@@ -139,7 +142,31 @@ async fn work_waits_for_the_first_seed_build_until_it_ends() {
     tokio::join!(repositories.refresh_seeds(&*fixture.daemon), checking);
     // Built, or failed where the filesystem cannot clone: either way no
     // build is pending.
-    assert!(!repositories.awaits_seed_build(&repo.id, None));
+    assert!(!repositories.awaits_seed_build(&repo.id, None, WorkPlace::Host));
+}
+
+#[tokio::test]
+async fn work_waits_only_for_a_seed_build_where_it_would_start_from_it() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
+    let repositories = &fixture.repositories;
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let checking = async {
+        builds.asked_for(1).await;
+        for place in [WorkPlace::Host, WorkPlace::JobContainers] {
+            repositories.awaits_seed_build(&repo.id, None, place);
+        }
+        repositories.decide_seed_waits(&*fixture.daemon).await;
+        let awaits = |place| repositories.awaits_seed_build(&repo.id, None, place);
+        let awaits = (awaits(WorkPlace::Host), awaits(WorkPlace::JobContainers));
+        builds.release(&repo.id);
+        awaits
+    };
+    let ((), awaits) = tokio::join!(repositories.refresh_seeds(&*fixture.daemon), checking);
+    // The seed builds on the host, whose snapshots no job in its
+    // workspace's containers starts from.
+    assert_eq!(awaits, (true, false));
 }
 
 #[tokio::test]

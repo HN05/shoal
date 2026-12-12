@@ -1341,9 +1341,10 @@ path. It replaces the presets' commands, and `paths` replaces their outputs.
 `image` runs the seed's build in that container image, with the mounts a
 `[shoal, docker]` job gets, so those jobs start from the seed. It applies on
 a machine whose runner runs the repository's `[shoal, docker]` jobs: Linux
-with a rootless Docker or Podman. Elsewhere the seed builds on the host. A
-seed built in an image serves only those jobs, and only while the image's
-digest is the one it was built in.
+with a rootless Docker or Podman, and `runner.labels` that take them.
+Elsewhere the seed builds on the host. A seed built in an image serves only
+those jobs, and only while the image's ID, as the runtime has it, is the one
+it was built in.
 
 `tracks_env = true` lets a new workspace start from a snapshot built under
 another `[env]`. Set it only when the build tool rebuilds what an `[env]`

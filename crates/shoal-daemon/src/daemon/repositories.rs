@@ -2,14 +2,15 @@
 //! the daemon implements here.
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_repositories::daemon::{
-    Agents, Branches, Daemon, Followers, Gate, Host, ImportedSessions, Imports, Links,
-    OutsideChats, Queue, Removals, Runner, SpaceFiles, Spaces, Worktrees,
+    Agents, Branches, Containers, Daemon, Followers, Gate, Host, ImportedSessions, Imports,
+    JobWorkspaces, Links, OutsideChats, Queue, Removals, Runner, SpaceFiles, Spaces, Worktrees,
 };
 
 use crate::daemon::Manager;
 
 mod agents;
 mod branches;
+mod containers;
 mod followers;
 mod host;
 mod occupants;
@@ -52,6 +53,10 @@ impl Daemon for Manager {
         self
     }
 
+    fn job_workspaces(&self) -> &dyn JobWorkspaces {
+        self
+    }
+
     fn links(&self) -> &dyn Links {
         self
     }
@@ -73,6 +78,10 @@ impl Daemon for Manager {
     }
 
     fn host(&self) -> &dyn Host {
+        self
+    }
+
+    fn containers(&self) -> &dyn Containers {
         self
     }
 

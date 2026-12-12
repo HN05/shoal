@@ -50,3 +50,26 @@ fn a_claim_uses_its_workspace_only_until_the_runner_id_is_saved() {
     executions.ids.insert("run-1".into());
     assert!(job.has_runner(&executions));
 }
+
+#[test]
+fn only_a_job_that_asks_for_shoal_and_docker_runs_in_its_workspace_s_containers() {
+    let labelled = |handle: &str, labels: &[&str]| ClaimedJob {
+        job: QueuedJob {
+            job: shoal_forge_types::ci::runner::WaitingJob {
+                labels: labels.iter().map(|label| (*label).to_owned()).collect(),
+                ..claimed("repo", handle, None).job.job
+            },
+            ..claimed("repo", handle, None).job
+        },
+        ..claimed("repo", handle, None)
+    };
+    let claims = [
+        labelled("container", &["shoal", "docker"]),
+        labelled("host", &["shoal"]),
+        labelled("docker", &["docker"]),
+    ];
+    assert!(in_workspace_containers(&claims, &"container".into()));
+    assert!(!in_workspace_containers(&claims, &"host".into()));
+    assert!(!in_workspace_containers(&claims, &"docker".into()));
+    assert!(!in_workspace_containers(&claims, &"unclaimed".into()));
+}

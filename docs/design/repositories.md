@@ -265,11 +265,12 @@ a snapshot. So a running build never reaches a workspace.
 ### Settings a snapshot depends on
 
 A snapshot records the settings it was built under: its build commands, its
-output paths, its `[env]` and whether its build tool tracks `[env]`. A
-refresh rebuilds the seed when any of them changes.
+output paths, its `[env]`, whether its build tool tracks `[env]` and the ID
+of the image it was built in, if any. A refresh rebuilds the seed when any
+of them changes.
 
 A new workspace starts from the snapshot when its own build commands, output
-paths and `tracks_env` match the snapshot's. Its `[env]` must match too only
+paths, `tracks_env` and image match the snapshot's. Its `[env]` must match too only
 when the tool does not track it. A tool that records each output's
 environment and rebuilds what a change affects gains from an old snapshot and
 cannot be harmed by one: its worst case is a full build, which a skipped seed
@@ -336,6 +337,48 @@ it build inputs no snapshot it may use has. Where its settings may not use
 what the seed builds, it waits for nothing. It checks again whenever the seed's snapshots or pending
 build change, so a published, failed or discarded build ends the wait. The
 daemon log names the workspace that waits.
+
+### Seeds in an image
+
+A seed built on the host serves a `[shoal, docker]` job only when the host's
+toolchain, libc and system libraries match the image's, which they seldom do.
+So `[setup.seed] image` builds the seed in an image, as such a job runs:
+under the rootless runtime, with the seed worktree, the repository's Git
+directory and its caches mounted at their host paths. Outputs and the paths
+they record are then those a job's workspace sees.
+
+The image comes from config, not from the images jobs use: Shoal sees a
+job's image only once its runner takes it, after the workspace has started.
+A job's workspace starts from the snapshot when the configured image's ID, as
+the runtime has it, is the snapshot's. A tag pushed again changes the ID, so
+its jobs start without the seed until it rebuilds, and the rebuild runs a full
+`cargo clean`, as a toolchain update does: the same toolchain may link against
+other system libraries. The refresh pulls the image every hour, so it finds
+such a push even when no job pulled it. A pull that fails while the runtime
+has the image, from a registry out of reach or for an image built only on the
+machine, leaves the seed building in the image the runtime has.
+
+The seed builds in the image only where the machine's runner runs the
+repository's `[shoal, docker]` jobs, as the runner answers from
+`runner.enabled`, its registration, its labels, its forge and the machine's
+runtime, since only
+those jobs start from it. Elsewhere it builds
+on the host, for the machine's own workspaces. One machine keeps one seed per
+repository, so where the seed builds in an image, workspaces on the host
+start without one.
+
+Once a job's container exists, Shoal compares the job's image with
+`[setup.seed] image` by name, in full, and tells the user of a difference
+once per pair of names while the daemon runs. It compares names, not IDs: a
+tag pushed again alerts nobody, since the seed rebuilds for it.
+
+A step's container outlives the runtime's CLI that a stop or a deadline
+kills, so the build removes it after each step and before the next. The
+build's memory is the container's, as the runtime's stats report it.
+
+A build in an image runs without the jobserver a build on the host shares
+among its steps. The jobserver hands each step a descriptor, and the runtime
+starts the container's processes, which inherit none of the CLI's.
 
 ### Cloning into a new workspace
 

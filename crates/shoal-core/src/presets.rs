@@ -5,7 +5,9 @@ use anyhow::{Context as _, Result};
 use crate::fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically};
 
 pub(crate) use crate::config::presets::{CARGO_CACHE, KEPT_CACHES, XCODE_FILES_CACHE};
-pub use crate::config::presets::{Preset, Reset, SeedCommand, XCODE_CACHE};
+pub use crate::config::presets::{
+    CARGO_HOME_CACHE, Preset, Reset, SeedCommand, XCODE_CACHE, container_environment,
+};
 
 pub(crate) mod cargo;
 pub mod derived_data;

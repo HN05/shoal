@@ -24,7 +24,9 @@ use shoal_core::{
 
 pub mod build;
 pub mod builds;
+mod container;
 mod displaced;
+mod image;
 mod kept;
 pub mod reset;
 mod starts;

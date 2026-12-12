@@ -15,7 +15,7 @@ use shoal_git as git;
 use shoal_protocol::model::{Repository, Workspace};
 
 use self::choice::Fit;
-use super::{Layout, Snapshot, build, builds::Plan, state::SeedSlot};
+use super::{Layout, Snapshot, build, builds::Plan, image::Fetch, state::SeedSlot};
 use crate::{Repositories, daemon::Daemon};
 
 mod choice;
@@ -36,10 +36,12 @@ impl Repositories {
     ) {
         let layout = Layout::of(repo);
         let started = async {
-            let Some(plan) = Plan::new(repo, &layout, settings).await? else {
+            let Some(plan) =
+                (self.workspace_plan(daemon, repo, &layout, workspace, settings)).await?
+            else {
                 return Ok(());
             };
-            if !self.await_seed_build(repo, workspace, &plan).await {
+            if !self.await_seed_build(daemon, repo, workspace, &plan).await {
                 return Ok(());
             }
             let slot = self.seeds.slot(&repo.id);
@@ -60,6 +62,38 @@ impl Repositories {
             let about = About::space(&workspace.name, &workspace.id);
             let message = format!("Workspace starts without the seed build: {error:#}");
             self.alert_seed_failed(daemon, about, message).await;
+        }
+    }
+
+    /// The seed `workspace`, under `settings`, would start from: one built
+    /// on the host, or for a CI job that runs in the workspace's containers,
+    /// one built in the image the seed builds in. `None` when it starts
+    /// without one, such as for a job in containers where no seed builds in
+    /// an image.
+    pub(super) async fn workspace_plan(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        layout: &Layout,
+        workspace: &Workspace,
+        settings: &Effective,
+    ) -> Result<Option<Plan>> {
+        if !daemon
+            .job_workspaces()
+            .job_in_workspace_containers(&workspace.id)
+        {
+            return Plan::new(repo, layout, settings, None).await;
+        }
+        match (self.seed_image(daemon, &repo.id, settings, Fetch::Local)).await? {
+            Some(image) => Plan::new(repo, layout, settings, Some(image)).await,
+            None => {
+                log!(
+                    "{} starts without the seed: its job runs in containers, and no seed \
+                     builds in an image here",
+                    workspace.name
+                );
+                Ok(None)
+            }
         }
     }
 

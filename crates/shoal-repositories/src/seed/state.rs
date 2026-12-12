@@ -9,7 +9,7 @@ use std::{
 };
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock, watch};
 
-use super::waits::SeedWaits;
+use super::waits::{Consumer, SeedWaits};
 use crate::Repositories;
 
 /// The build of a seed: the commit and the settings it was built with.
@@ -55,6 +55,8 @@ pub struct Seeds {
     /// The workspaces whose preparation checks or waits for their seed's
     /// pending build.
     preparing: Mutex<HashMap<SpaceId, Preparation>>,
+    /// When a refresh last pulled the image of each repository's seed.
+    pulled: Mutex<HashMap<RepositoryId, std::time::Instant>>,
 }
 
 struct Moved(watch::Sender<()>);
@@ -127,7 +129,7 @@ impl Seeds {
     /// Whether `consumer` waits for its seed's pending build, as last
     /// decided, or until it is decided when it never was. A decision due
     /// wakes [`Self::waits_due`].
-    pub(crate) fn lookup_wait(&self, consumer: (RepositoryId, Option<String>)) -> bool {
+    pub(crate) fn lookup_wait(&self, consumer: Consumer) -> bool {
         let mut waits = self.waits.lock().expect("seed waits lock");
         let awaits = waits.lookup(consumer, std::time::Instant::now());
         if waits.has_due() {
@@ -136,16 +138,11 @@ impl Seeds {
         awaits.unwrap_or(true)
     }
 
-    pub(crate) fn take_due_waits(&self) -> Vec<((RepositoryId, Option<String>), u64)> {
+    pub(crate) fn take_due_waits(&self) -> Vec<(Consumer, u64)> {
         self.waits.lock().expect("seed waits lock").take_due()
     }
 
-    pub(crate) fn record_wait(
-        &self,
-        consumer: (RepositoryId, Option<String>),
-        generation: u64,
-        awaits: bool,
-    ) -> bool {
+    pub(crate) fn record_wait(&self, consumer: Consumer, generation: u64, awaits: bool) -> bool {
         let mut waits = self.waits.lock().expect("seed waits lock");
         waits.record(consumer, (generation, std::time::Instant::now()), awaits)
     }
@@ -233,6 +230,19 @@ impl Seeds {
     /// when it asked since the last wait.
     pub async fn spare_wanted(&self) {
         self.spares.notified().await;
+    }
+
+    /// Whether a refresh of the repository's seed pulls its image again.
+    pub(crate) fn pull_due(&self, repository_id: &RepositoryId) -> bool {
+        let pulled = self.pulled.lock().expect("seed pulls lock");
+        let last = pulled.get(repository_id).copied();
+        super::image::pull_due(last, std::time::Instant::now())
+    }
+
+    /// Remember that a refresh pulled the image of the repository's seed now.
+    pub(crate) fn record_pull(&self, repository_id: &RepositoryId) {
+        let mut pulled = self.pulled.lock().expect("seed pulls lock");
+        pulled.insert(repository_id.to_owned(), std::time::Instant::now());
     }
 
     /// Whether protection stopped the repository's last build.

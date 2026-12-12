@@ -1,4 +1,4 @@
-use crate::daemon::SeedAdmission;
+use crate::{daemon::SeedAdmission, seed::container::StepContainer};
 use anyhow::{Context, Result};
 use shoal_core::process::{control_group, oom, programs::programs};
 use shoal_core::{
@@ -49,15 +49,26 @@ impl<'a> BuildMemory<'a> {
             let jobserver = Jobserver::create().context("make the seed build's jobserver")?;
             anyhow::Ok(SeedJobs { jobserver, grants })
         });
-        Ok(Self {
+        Ok(Self::with_jobs(admission, jobs.transpose()?))
+    }
+
+    /// What a build in a container holds, whose steps no jobserver
+    /// reaches: the runtime starts their processes, which inherit no
+    /// descriptor of the CLI's.
+    pub(in crate::seed) fn without_jobserver(admission: &'a dyn SeedAdmission) -> Self {
+        Self::with_jobs(admission, None)
+    }
+
+    fn with_jobs(admission: &'a dyn SeedAdmission, jobs: Option<SeedJobs>) -> Self {
+        Self {
             admission,
             peak: AtomicU64::new(0),
             started: Instant::now(),
             curve: Mutex::new(Recording::new(READ_STEP)),
             cut_short: AtomicBool::new(false),
             oom_killed: AtomicBool::new(false),
-            jobs: jobs.transpose()?,
-        })
+            jobs,
+        }
     }
 
     pub(super) fn jobserver(&self) -> Option<&Jobserver> {
@@ -102,9 +113,9 @@ impl<'a> BuildMemory<'a> {
         }
     }
 
-    /// Read what the step `pid` and the processes below it hold and used,
-    /// every [`SAMPLE_INTERVAL`] until dropped.
-    pub(super) async fn follow(&self, pid: u32, scope: Option<&Path>) -> ! {
+    /// Read what the step `probe` finds holds and used, every
+    /// [`SAMPLE_INTERVAL`] until dropped.
+    pub(super) async fn follow(&self, probe: Probe<'_>) -> ! {
         let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
         let mut cpu = self.step_counter();
         let mut grants = self.jobs.as_ref().map(|jobs| jobs.grants.clone());
@@ -115,9 +126,7 @@ impl<'a> BuildMemory<'a> {
         loop {
             tokio::select! {
                 _ = interval.tick() => {
-                    let path = scope.map(Path::to_owned);
-                    let read = tokio::task::spawn_blocking(move || sample(pid, path.as_deref())).await;
-                    if let Ok(Ok(usage)) = read {
+                    if let Some(usage) = probe.read().await {
                         self.add_read(usage, &mut cpu);
                     }
                 }
@@ -176,6 +185,41 @@ impl<'a> BuildMemory<'a> {
             fifo,
         };
         (self.curve.lock().expect("curve reads do not panic")).record(reading);
+    }
+}
+
+/// Where a running step's reads find what it holds.
+pub(super) enum Probe<'a> {
+    /// The process `pid` and those below it, in the control group `scope`
+    /// where the step has one.
+    Tree { pid: u32, scope: Option<&'a Path> },
+    /// The step's container, whose processes the runtime runs.
+    Container(&'a StepContainer<'a>),
+}
+
+impl<'a> Probe<'a> {
+    /// Where the reads of the step whose process group is `group`, in
+    /// `scope`, find what it holds: in `container`, for a build in an image.
+    pub(super) fn of(
+        container: Option<&'a StepContainer<'a>>,
+        (group, scope): (u32, Option<&'a Path>),
+    ) -> Self {
+        match container {
+            Some(container) => Self::Container(container),
+            None => Self::Tree { pid: group, scope },
+        }
+    }
+
+    /// What the step holds and has used now, if it can be read.
+    async fn read(&self) -> Option<Sample> {
+        match self {
+            Self::Tree { pid, scope } => {
+                let (pid, path) = (*pid, scope.map(Path::to_owned));
+                let read = tokio::task::spawn_blocking(move || sample(pid, path.as_deref()));
+                read.await.ok()?.ok()
+            }
+            Self::Container(container) => container.usage().await.map(Into::into),
+        }
     }
 }
 

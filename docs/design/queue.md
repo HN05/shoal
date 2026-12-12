@@ -1262,6 +1262,11 @@ waiting launch's new worktree checks out. The
 [seed waits](repositories.md#seed-waits) decide this from the diffs of the
 commits. Other work starts from the best snapshot it has at once.
 
+Work waits only for a build where it would start from the snapshot. A seed
+that [builds in an image](repositories.md#seeds-in-an-image) suits only a
+job whose labels ask for `[shoal, docker]`, and a seed built on the host
+suits only other work. So a launch never waits for a build in an image.
+
 Admission leaves the waiting work out, held by `SeedBuild`, which
 `shoal queue` shows. It books no memory, so other work fills the machine
 while the seed builds. A pooled CI job the hub granted this machine keeps

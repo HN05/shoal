@@ -1,11 +1,12 @@
 //! Which backend runs a claimed job's steps: containers for a job that asks
 //! for them, the host for every other.
 use anyhow::{Context, Result};
-use shoal_core::config::repo::CONTAINER_LABEL;
+use shoal_core::config::{Runner as RunnerSettings, repo::CONTAINER_LABEL};
 use shoal_daemon_base::containers::{JobRuntime, workspace_containers};
 use shoal_forge::ci::runner::RunnerRequests;
 use shoal_forge_types::ForgeRepo;
-use shoal_protocol::model::in_workspace_containers;
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::model::{RunnerLabels, WORKSPACE_LABEL, in_workspace_containers};
 
 use crate::{Runner, daemon::Daemon};
 
@@ -44,6 +45,19 @@ impl Backend {
     }
 }
 
+/// Whether the runner `settings` configure, of `labels` on `forge`, takes a
+/// job that asks for a workspace's containers, `[shoal, docker]`. A runner
+/// whose `runner.enabled` is off takes none, whatever registration the forge
+/// still keeps.
+fn takes_workspace_container_jobs(
+    forge: &ForgeRepo,
+    settings: &RunnerSettings,
+    labels: &RunnerLabels,
+) -> bool {
+    let job = [WORKSPACE_LABEL, CONTAINER_LABEL].map(str::to_owned);
+    settings.enabled && super::reports::takes_as_matched(forge, labels, &job)
+}
+
 /// The backend of a job that runs on `labels`, on a machine of `os` whose
 /// container runtime is `runtime`, if any.
 pub(super) fn job_backend(
@@ -71,6 +85,33 @@ pub(super) fn job_backend(
 }
 
 impl Runner {
+    /// Whether this machine's runner runs the jobs of `repository` that ask
+    /// for a workspace's containers: the repository's runner is enabled and
+    /// registered, and its labels on this machine, with its forge and
+    /// runtime, take such a job.
+    pub async fn runs_workspace_containers(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &RepositoryId,
+    ) -> bool {
+        let Ok(Some(registration)) = self.runner_registration(repository).await else {
+            return false;
+        };
+        let Ok(forge) = self.forges.forge(&registration.forge_repository).await else {
+            return false;
+        };
+        let config = self.config();
+        let settings = daemon
+            .settings()
+            .repository_settings_from(&config, repository);
+        let Ok(settings) = settings.await else {
+            return false;
+        };
+        let runtime = self.job_runtime(daemon, &forge).await;
+        let labels = super::host_labels(&settings.runner.labels, runtime.as_ref());
+        takes_workspace_container_jobs(&forge, &settings.runner, &labels)
+    }
+
     /// The runtime that runs `forge`'s container jobs here, none where its
     /// runner runs none or no runtime serves its API.
     pub(super) async fn job_runtime(

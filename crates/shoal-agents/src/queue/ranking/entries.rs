@@ -28,8 +28,9 @@ pub type AwaitsSeedBuild<'a> = &'a dyn Fn(&RepositoryId, SeedConsumer<'_>) -> Re
 
 /// Waiting work that may start from its repository's seed.
 pub enum SeedConsumer<'a> {
-    /// A CI job, which builds its run's commit.
-    Job(&'a JobRun),
+    /// A CI job, which builds its run's commit, on the host or in its
+    /// workspace's containers as its labels ask.
+    Job(&'a QueuedJob),
     /// A launch in `space`, which may wait for its worktree.
     Launch(&'a SpaceId),
 }
@@ -163,7 +164,7 @@ fn consumer<'a>(
     job: Option<&'a QueuedJob>,
 ) -> Option<SeedConsumer<'a>> {
     match (kind, space, job) {
-        (QueueKind::Job, _, Some(job)) => Some(SeedConsumer::Job(&job.run)),
+        (QueueKind::Job, _, Some(job)) => Some(SeedConsumer::Job(job)),
         (QueueKind::Launch, Some(space), _) => Some(SeedConsumer::Launch(space)),
         _ => None,
     }

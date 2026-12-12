@@ -1,5 +1,5 @@
 use super::displaced::Staging;
-use super::{Layout, OUTPUTS, Snapshot, builds::Plan, starts::decide};
+use super::{Layout, OUTPUTS, Snapshot, starts::decide};
 use crate::{Repositories, daemon::Daemon};
 use activity::Activity;
 use anyhow::Result;
@@ -155,7 +155,7 @@ impl Repositories {
         let layout = Layout::of(repo);
         daemon.worktrees().ensure_movable_workspace(ws).await?;
         let settings = self.workspace_settings(daemon, ws).await?;
-        let Some(plan) = Plan::new(repo, &layout, &settings).await? else {
+        let Some(plan) = (self.workspace_plan(daemon, repo, &layout, ws, &settings)).await? else {
             return Ok(Some(Skip::Settings(vec!["build".into()])));
         };
         let differences = decide::differences(&plan.settings, &snapshot.settings);

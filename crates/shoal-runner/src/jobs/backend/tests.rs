@@ -68,3 +68,51 @@ fn only_a_container_job_without_shoal_runs_without_a_worktree() {
     assert!(needs_worktree(&["shoal"]));
     assert!(needs_worktree(&["linux"]));
 }
+
+#[test]
+fn only_an_enabled_runner_whose_labels_take_shoal_and_docker_runs_a_workspace_s_containers() {
+    let forge = ForgeRepo::on(
+        shoal_forge_types::backends::ForgeKind::Forgejo,
+        "forge.example".into(),
+        "team/repo",
+        "https",
+    )
+    .unwrap();
+    let runner = |names: &[&str], workspace_containers| RunnerLabels {
+        names: labels(names),
+        workspace_containers,
+    };
+    let enabled = settings(true);
+    assert!(takes_workspace_container_jobs(
+        &forge,
+        &enabled,
+        &runner(&["shoal", "linux", "docker"], true)
+    ));
+    // `runner.labels` that leave `docker` out.
+    assert!(!takes_workspace_container_jobs(
+        &forge,
+        &enabled,
+        &runner(&["shoal", "linux"], true)
+    ));
+    // A machine whose runtime runs no workspace's containers.
+    assert!(!takes_workspace_container_jobs(
+        &forge,
+        &enabled,
+        &runner(&["shoal", "linux", "docker"], false)
+    ));
+    // A runner turned off whose registration the forge still keeps.
+    assert!(!takes_workspace_container_jobs(
+        &forge,
+        &settings(false),
+        &runner(&["shoal", "linux", "docker"], true)
+    ));
+}
+
+fn settings(enabled: bool) -> RunnerSettings {
+    RunnerSettings {
+        enabled,
+        labels: labels(&["shoal", "linux", "docker"]),
+        permit: None,
+        default_image: "node:lts".into(),
+    }
+}

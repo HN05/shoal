@@ -16,13 +16,25 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::{Repository, Workspace};
 use shoal_refs::CommitId;
 
-use super::{Layout, build::Build, builds::Plan, starts::decide, state::Progress};
+use super::{
+    Layout, build::Build, builds::Plan, image::Fetch, starts::decide, state::Progress,
+};
 use crate::{Repositories, daemon::Daemon};
 
-/// A consumer of a repository's seed: the repository and the revision its
+/// Where waiting work's worktree would start from a seed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WorkPlace {
+    /// On the host, as a launch or a CI job without `[shoal, docker]`.
+    Host,
+    /// In the containers of a CI job's workspace, as a `[shoal, docker]`
+    /// job.
+    JobContainers,
+}
+
+/// A consumer of a repository's seed: the repository, the revision its
 /// worktree checks out, such as a CI job's commit or a new workspace's
-/// base, none for the default branch.
-type Consumer = (RepositoryId, Option<String>);
+/// base, none for the default branch, and where the work runs.
+pub(crate) type Consumer = (RepositoryId, Option<String>, WorkPlace);
 
 /// Whether a consumer whose commit differs from each compatible snapshot's
 /// in the files `from_snapshots`, and from the pending build's commit in
@@ -85,7 +97,7 @@ impl SeedWaits {
         *generation += 1;
         let current = *generation;
         self.decided
-            .retain(|(of, _), decision| of != repository || decision.generation + 1 >= current);
+            .retain(|(of, _, _), decision| of != repository || decision.generation + 1 >= current);
     }
 
     /// The consumers due, each with the generation to decide it under.
@@ -138,7 +150,7 @@ impl SeedWaits {
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     loop {
         repositories.seeds.waits_due().await;
-        let deciding = repositories.decide_seed_waits();
+        let deciding = repositories.decide_seed_waits(&*daemon);
         if repositories.slow_record.pass("seed waits", deciding).await {
             daemon.queue().seed_waits_changed();
         }
@@ -146,13 +158,19 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Repositories {
-    /// Whether work that checks out `revision` of `repository`, its default
-    /// branch where none, and starts from its seed waits for the seed build
-    /// that waits or runs. Without such a build nothing waits. A consumer
-    /// not yet decided waits until [`run`] decides it, which this asks for.
-    pub fn awaits_seed_build(&self, repository: &RepositoryId, revision: Option<&str>) -> bool {
-        self.seeds.pending(repository)
-            && (self.seeds).lookup_wait((repository.clone(), revision.map(str::to_owned)))
+    /// Whether work at `place` that checks out `revision` of `repository`,
+    /// its default branch where none, and starts from its seed waits for
+    /// the seed build that waits or runs. Without such a build nothing
+    /// waits. A consumer not yet decided waits until [`run`] decides it,
+    /// which this asks for.
+    pub fn awaits_seed_build(
+        &self,
+        repository: &RepositoryId,
+        revision: Option<&str>,
+        place: WorkPlace,
+    ) -> bool {
+        let consumer = (repository.clone(), revision.map(str::to_owned), place);
+        self.seeds.pending(repository) && self.seeds.lookup_wait(consumer)
     }
 
     /// Whether the preparation of the workspace `space` waits for its
@@ -175,6 +193,7 @@ impl Repositories {
     /// starts it at once, and [`Self::stop_seed_wait`] without the seed.
     pub(super) async fn await_seed_build(
         &self,
+        daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
         plan: &Plan,
@@ -183,7 +202,7 @@ impl Repositories {
         let preparing = self.seeds.preparing(&workspace.id);
         let mut moves = self.seeds.moves();
         loop {
-            match self.preparation_awaits(repo, plan, &workspace.path).await {
+            match (self.preparation_awaits(daemon, repo, plan, &workspace.path)).await {
                 Ok(true) => {}
                 Ok(false) => return true,
                 Err(error) => {
@@ -214,6 +233,7 @@ impl Repositories {
     /// for its HEAD.
     async fn preparation_awaits(
         &self,
+        daemon: &dyn Daemon,
         repo: &Repository,
         plan: &Plan,
         worktree: &Path,
@@ -221,7 +241,9 @@ impl Repositories {
         if !self.seeds.pending(&repo.id) {
             return Ok(false);
         }
-        let Some(seed) = self.seed_plan(repo, &Layout::of(repo)).await? else {
+        let layout = Layout::of(repo);
+        let seed = self.seed_plan(daemon, repo, &layout, Fetch::Local);
+        let Some(seed) = seed.await? else {
             return Ok(false);
         };
         let head = git::seed::head(worktree).await?;
@@ -229,10 +251,11 @@ impl Repositories {
     }
 
     /// Decide each consumer due. Returns whether a decision changed.
-    async fn decide_seed_waits(&self) -> bool {
+    async fn decide_seed_waits(&self, daemon: &dyn Daemon) -> bool {
         let mut changed = false;
-        for ((repository, revision), generation) in self.seeds.take_due_waits() {
-            let awaits = match self.seed_wait(&repository, revision.as_deref()).await {
+        for ((repository, revision, place), generation) in self.seeds.take_due_waits() {
+            let wait = self.seed_wait(daemon, &repository, revision.as_deref(), place);
+            let awaits = match wait.await {
                 Ok(awaits) => awaits,
                 Err(error) => {
                     let revision = revision.as_deref().unwrap_or("the default branch");
@@ -240,21 +263,32 @@ impl Repositories {
                     false
                 }
             };
-            let consumer = (repository, revision);
+            let consumer = (repository, revision, place);
             changed |= self.seeds.record_wait(consumer, generation, awaits);
         }
         changed
     }
 
-    /// Whether work at `revision` of `repository`, its default branch where
-    /// none, waits for its seed's pending build under the seed's own
-    /// settings, since its worktree is yet to be made.
-    async fn seed_wait(&self, repository: &RepositoryId, revision: Option<&str>) -> Result<bool> {
+    /// Whether work at `place` and `revision` of `repository`, its default
+    /// branch where none, waits for its seed's pending build under the
+    /// seed's own settings, since its worktree is yet to be made. Work waits
+    /// only for a build where it would start from the snapshot: on the
+    /// host, or in an image for a job in its workspace's containers.
+    async fn seed_wait(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &RepositoryId,
+        revision: Option<&str>,
+        place: WorkPlace,
+    ) -> Result<bool> {
         let repo = self.repository(repository).await?;
         let layout = Layout::of(&repo);
-        let Some(plan) = self.seed_plan(&repo, &layout).await? else {
+        let Some(plan) = (self.seed_plan(daemon, &repo, &layout, Fetch::Local)).await? else {
             return Ok(false);
         };
+        if plan.place() != place {
+            return Ok(false);
+        }
         let target = match revision {
             Some(revision) => git::resolve_commit(&repo.path, revision, git::run).await?,
             None => git::seed::branch_commit(&repo.path, &plan.branch).await?,

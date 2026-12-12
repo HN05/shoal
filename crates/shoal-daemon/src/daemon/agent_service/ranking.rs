@@ -11,8 +11,8 @@ use shoal_agents::queue::ranking::entries::{Lookups, SeedConsumer, waiting};
 use shoal_agents::queue::{pooled::PooledOffer, state::WaitingOneShot};
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::rank::CarriedRank;
-use shoal_repositories::Repositories;
+use shoal_protocol::{model::in_workspace_containers, rank::CarriedRank};
+use shoal_repositories::{Repositories, seed::waits::WorkPlace};
 use shoal_schedule::snapshot::Snapshot;
 use shoal_spaces::workspace::{SeededRevision, seeded_revision};
 use shoal_store::{Read, State};
@@ -165,7 +165,9 @@ fn awaits_seed_build(
     Ok(match seed_wait_of(consumer, preparing, seeded)? {
         SeedWait::None => false,
         SeedWait::Preparing => true,
-        SeedWait::At(revision) => repositories.awaits_seed_build(repository, revision.as_deref()),
+        SeedWait::At(revision, place) => {
+            repositories.awaits_seed_build(repository, revision.as_deref(), place)
+        }
     })
 }
 
@@ -177,8 +179,9 @@ enum SeedWait {
     None,
     /// Its worktree's preparation waits for the build.
     Preparing,
-    /// The answer for its revision, the default branch where none.
-    At(Option<String>),
+    /// The answer for its revision, the default branch where none, and
+    /// where it runs.
+    At(Option<String>, WorkPlace),
 }
 
 /// What decides the seed wait of `consumer`, whose space's preparation
@@ -190,12 +193,18 @@ fn seed_wait_of(
     seeded: impl Fn(&SpaceId) -> Result<Option<SeededRevision>>,
 ) -> Result<SeedWait> {
     Ok(match consumer {
-        SeedConsumer::Job(run) => SeedWait::At(Some(run.commit.to_string())),
+        SeedConsumer::Job(job) => {
+            let place = match in_workspace_containers(&job.job.labels) {
+                true => WorkPlace::JobContainers,
+                false => WorkPlace::Host,
+            };
+            SeedWait::At(Some(job.run.commit.to_string()), place)
+        }
         SeedConsumer::Launch(space) if preparing(space) => SeedWait::Preparing,
         SeedConsumer::Launch(space) => match seeded(space)? {
             None => SeedWait::None,
-            Some(SeededRevision::DefaultBranch) => SeedWait::At(None),
-            Some(SeededRevision::Named(revision)) => SeedWait::At(Some(revision)),
+            Some(SeededRevision::DefaultBranch) => SeedWait::At(None, WorkPlace::Host),
+            Some(SeededRevision::Named(revision)) => SeedWait::At(Some(revision), WorkPlace::Host),
         },
     })
 }
