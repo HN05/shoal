@@ -258,7 +258,7 @@ pub fn disk(settings: &Overload, available: &str) -> Warning {
         ),
         holding: 0,
         remedy: Some(format!(
-            "Remove unused build output from your own worktree and avoid large downloads. Leave other worktrees and Shoal's {} and {} directories untouched.",
+            "In your own worktree, remove only entire unused build output directories or use the build tool's clean command. Avoid large downloads. Leave other worktrees and Shoal's {} and {} directories untouched.",
             Contents::Caches.directory(),
             Contents::Seed.directory(),
         )),
