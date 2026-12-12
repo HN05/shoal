@@ -139,6 +139,65 @@ pub(super) async fn until_closed(
     }
 }
 
+/// What closes a device's connection while its request is answered
+/// elsewhere: the connection's socket, under a descriptor of its own.
+pub(super) struct Closer(std::os::unix::net::UnixStream);
+
+impl Closer {
+    pub(super) fn of(stream: &UnixStream) -> Result<Self> {
+        let owned = std::os::fd::AsFd::as_fd(stream).try_clone_to_owned()?;
+        Ok(Self(owned.into()))
+    }
+
+    fn close(&self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+/// `answering`, the answer to a request, unless its device goes first, as
+/// `docs/design/devices.md` says under Callers. The connection then closes:
+/// a request that only reads is cancelled, and one that changes state
+/// finishes without its answer, as a hangup leaves it.
+pub(super) async fn while_present<T>(
+    manager: &Manager,
+    device: Option<(&mut Device, Closer)>,
+    reads_only: bool,
+    answering: impl Future<Output = Option<T>>,
+) -> Option<T> {
+    let Some((device, closer)) = device else {
+        return answering.await;
+    };
+    let id = device.vouched.id.clone();
+    let gone = async {
+        let ended = device.gone(manager).await;
+        log!("closed a connection of device {id}: {}", ended.reason());
+    };
+    unless_gone(gone, &closer, reads_only, answering).await
+}
+
+/// `answering`, unless `gone` comes first, which closes the connection with
+/// `closer`, cancels `answering` when it `reads_only`, and lets it finish
+/// unanswered otherwise.
+async fn unless_gone<T>(
+    gone: impl Future<Output = ()>,
+    closer: &Closer,
+    reads_only: bool,
+    answering: impl Future<Output = Option<T>>,
+) -> Option<T> {
+    let mut answering = std::pin::pin!(answering);
+    tokio::select! {
+        biased;
+        answered = &mut answering => answered,
+        () = gone => {
+            closer.close();
+            if !reads_only {
+                let _ = answering.await;
+            }
+            None
+        }
+    }
+}
+
 impl Ended {
     fn reason(self) -> &'static str {
         match self {

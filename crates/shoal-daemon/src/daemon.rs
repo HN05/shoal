@@ -942,7 +942,13 @@ async fn answer_request(
     };
     let answer = requests::operation(&server, operation, &caller, scope);
     let answer = log::when_slow(&name, answer);
-    let Some(answer) = unless_abandoned(&mut stream, &name, reads_only, answer).await else {
+    let present = match device.as_deref_mut() {
+        Some(device) => Some((device, gateway::Closer::of(&stream)?)),
+        None => None,
+    };
+    let answer = unless_abandoned(&mut stream, &name, reads_only, answer);
+    let answer = gateway::while_present(&server.manager, present, reads_only, answer);
+    let Some(answer) = answer.await else {
         return Ok(());
     };
     match answer {

@@ -301,3 +301,52 @@ async fn only_the_device_of_an_open_connection_renews_it() {
     };
     tokio::time::timeout(HANG, closed).await.unwrap();
 }
+
+/// A handler that stalls until `release`, then records that it finished.
+async fn stalled(
+    release: tokio::sync::oneshot::Receiver<()>,
+    finished: &std::sync::atomic::AtomicBool,
+) -> Option<()> {
+    let _ = release.await;
+    finished.store(true, std::sync::atomic::Ordering::SeqCst);
+    Some(())
+}
+
+#[tokio::test]
+async fn a_device_that_goes_mid_request_closes_its_connection_while_a_change_finishes() {
+    let (daemon_end, mut client) = UnixStream::pair().unwrap();
+    let closer = Closer::of(&daemon_end).unwrap();
+    let (release, released) = tokio::sync::oneshot::channel();
+    let finished = std::sync::atomic::AtomicBool::new(false);
+    let client_side = async {
+        let mut rest = Vec::new();
+        tokio::io::AsyncReadExt::read_to_end(&mut client, &mut rest)
+            .await
+            .unwrap();
+        release.send(()).unwrap();
+    };
+
+    let answering = unless_gone(async {}, &closer, false, stalled(released, &finished));
+    let (answered, ()) = tokio::time::timeout(HANG, async { tokio::join!(answering, client_side) })
+        .await
+        .expect("the client saw its connection close before the change finished");
+
+    assert_eq!(answered, None);
+    assert!(finished.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn a_device_that_goes_mid_request_cancels_a_read() {
+    let (daemon_end, _client) = UnixStream::pair().unwrap();
+    let closer = Closer::of(&daemon_end).unwrap();
+    let (_release, released) = tokio::sync::oneshot::channel();
+    let finished = std::sync::atomic::AtomicBool::new(false);
+
+    let answering = unless_gone(async {}, &closer, true, stalled(released, &finished));
+    let answered = tokio::time::timeout(HANG, answering)
+        .await
+        .expect("the read was cancelled");
+
+    assert_eq!(answered, None);
+    assert!(!finished.load(std::sync::atomic::Ordering::SeqCst));
+}
