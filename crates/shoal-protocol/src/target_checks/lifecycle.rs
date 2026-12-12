@@ -1,4 +1,4 @@
-use super::{Verdict, not_ready_verdict, ready_space};
+use super::{Verdict, not_ready_verdict};
 use crate::model::Space;
 use crate::space_state::Presence;
 use crate::state::WorkspaceState;
@@ -57,13 +57,12 @@ impl LifecycleEvent {
         match self {
             Self::Restore => return Verdict::Lacking(None),
             Self::Move { again: true } => return Verdict::CheckEffects,
-            Self::Move { again: false } => return ready_space(space),
             Self::Absorb { force } => {
                 if let Err(error) = absorb_done(space, space.done(), force) {
                     return Verdict::Refused(super::StateReason::Unfinished, error);
                 }
             }
-            Self::Remove | Self::Receive => {}
+            Self::Move { again: false } | Self::Remove | Self::Receive => {}
         }
         let Some(worktree) = space.worktree() else {
             return Verdict::Accepted;

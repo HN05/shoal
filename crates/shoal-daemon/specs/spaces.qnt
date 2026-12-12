@@ -713,7 +713,7 @@ module spaces {
   // ---- Moves between joined machines, which the hub settles
 
   // The model moves only a top-level space with nothing below it.
-  def moveSource(m: str, s: str): bool = at(m, s) == Ready
+  def moveSource(m: str, s: str): bool = Set(Ready, Failed).contains(at(m, s))
 
   action moveStarts(s: str, src: str, dst: str): bool = all {
     src != dst,

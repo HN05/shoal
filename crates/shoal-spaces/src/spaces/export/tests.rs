@@ -924,3 +924,22 @@ async fn a_cut_off_space_without_an_agent_is_discarded() {
     discarded.unwrap();
     assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn a_move_carries_a_child_whose_setup_failed() {
+    let (manager, repo) = exporter().await;
+    let [worker, child, _] = tree(&manager, &repo).await;
+    manager
+        .spaces
+        .set_state(&child, crate::state::WorkspaceState::Failed, None)
+        .await
+        .unwrap();
+    let file = manager.root.path().join("worker.shoal");
+    export(&manager, "worker", &file).await.unwrap();
+    for id in [worker, child] {
+        assert!(
+            manager.spaces.find_space(&id).await.unwrap().is_none(),
+            "{id}"
+        );
+    }
+}

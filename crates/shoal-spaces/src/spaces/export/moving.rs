@@ -272,7 +272,7 @@ impl Spaces {
                 // start would then run here as well as where it moved.
                 for moving in recorded.saved_before.keys() {
                     crate::spaces::pooled::ensure_staying(&tx.read(), &*pool, moving)?;
-                    shoal_store::require_ready_space(&tx.state(), moving)?;
+                    require_move_source(&tx.state(), moving)?;
                 }
                 // Checked in the write that takes the spaces, after which
                 // the queue refuses a new wait for them.
@@ -425,6 +425,25 @@ fn move_in_progress(space: &Space) -> Refusal {
             space.name
         ),
     )
+}
+
+fn require_move_source(state: &shoal_store::State, id: &SpaceId) -> Result<()> {
+    use shoal_store::spaces;
+    if spaces::is_chat(state, id) {
+        return Ok(());
+    }
+    let workspace =
+        spaces::workspace_row(state, id).with_context(|| format!("no workspace {id}"))?;
+    if shoal_protocol::target_checks::lifecycle::reservable(workspace.state, false) {
+        return Ok(());
+    }
+    let space = spaces::space(state, id).with_context(|| format!("no space {id}"))?;
+    Err(shoal_protocol::target_checks::not_ready(
+        space.number.unwrap_or_default(),
+        id,
+        &space.record.name,
+        workspace.state,
+    ))
 }
 
 #[cfg(test)]
