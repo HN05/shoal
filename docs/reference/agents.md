@@ -240,6 +240,17 @@ Attach finds a session where the daemon recorded the workspace's agent or the
 chat running. It also finds one Shoal opened for the workspace, such as a
 detached session left at its shell after a failed setup.
 
+### When a second zmx client ignores a key
+
+With zmx 1.0.2, the first client keeps control when another terminal
+attaches. A [nested session](#nested-zmx-sessions) can already have a client
+in a Rex block. Typing a letter transfers control and sends the letter to
+the program. A plain arrow key or Ctrl+X alone can have no effect.
+
+If nano ignores Ctrl+X, press Page Up and then Ctrl+X. Page Up transfers
+control without editing the buffer. If you edited the buffer, nano asks
+whether to save it before returning to the session.
+
 ### Places without a zmx session
 
 An agent or chat running in a Herdr pane counts as a session named after its

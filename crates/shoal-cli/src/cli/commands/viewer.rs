@@ -11,10 +11,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
-use rustix::{
-    stdio::stdin,
-    termios::{OptionalActions, Termios, tcgetattr, tcsetattr},
-};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     attaching::{Terminal, TerminalSize, ToSession, Viewer, ViewerApp},
@@ -37,6 +33,10 @@ use crate::{
     installed,
     model::QueueEntry,
 };
+
+mod terminal;
+
+use terminal::RawTerminal;
 
 const CTRL_C: u8 = 0x03;
 
@@ -159,7 +159,7 @@ async fn view_from(
     again: Again,
 ) -> Result<Ended> {
     let mut ended = Termination::watch()?;
-    let mut raw = RawTerminal::enter()?;
+    let mut raw = RawTerminal::enter(&ctx.env)?;
     let attached = tokio::select! {
         attached = keep_attached(ctx, followed, machine, again) => attached?,
         signal = ended.signalled() => bail!("stopped by {signal}"),
@@ -395,42 +395,6 @@ async fn viewer_apps(env: &Environment) -> Vec<ViewerApp> {
         }
     }
     apps
-}
-
-/// This terminal in raw mode, which it leaves however the attach ends,
-/// switching off the emulator's input modes too unless the host's client
-/// that turned them on left it.
-struct RawTerminal {
-    previous: Termios,
-    left_by_client: bool,
-}
-
-impl RawTerminal {
-    fn enter() -> Result<Self> {
-        let previous = tcgetattr(stdin()).context("read the terminal's settings")?;
-        let mut raw = previous.clone();
-        raw.make_raw();
-        tcsetattr(stdin(), OptionalActions::Now, &raw).context("enter raw mode")?;
-        Ok(Self {
-            previous,
-            left_by_client: false,
-        })
-    }
-
-    /// The host's client left the terminal as it found it, as when the
-    /// attach there ended.
-    fn left_by_its_client(&mut self) {
-        self.left_by_client = true;
-    }
-}
-
-impl Drop for RawTerminal {
-    fn drop(&mut self) {
-        if !self.left_by_client {
-            let _ = show_bytes(INPUT_MODES_RESET.as_bytes());
-        }
-        let _ = tcsetattr(stdin(), OptionalActions::Now, &self.previous);
-    }
 }
 
 #[cfg(test)]
