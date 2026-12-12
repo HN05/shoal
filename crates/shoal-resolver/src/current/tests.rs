@@ -116,3 +116,19 @@ async fn the_current_pr_is_the_one_its_space_links_and_one_is_needed() {
 async fn the_current_machine_is_this_one() {
     assert_eq!(selector(scoped_to("three", None, "m.").await), "m1");
 }
+
+#[test]
+fn pr_dot_names_the_only_pr_of_the_space_s_repository_and_refuses_none_or_several() {
+    let (space, repository) = (SpaceNumber::new(3), RepositoryNumber::new(12));
+    let pr = |number| crate::stand_in::url(LinkKind::Pr, number);
+    let (entity, selector) = the_pr(space, repository, vec![pr(42)]).unwrap();
+    assert_eq!(selector.to_string(), "r12/pr42");
+    assert!(matches!(entity, Entity::Item { url } if url == pr(42)));
+    let none = format!("{:#}", the_pr(space, repository, Vec::new()).unwrap_err());
+    assert!(none.contains("s3 links no PR"), "{none}");
+    let several = format!(
+        "{:#}",
+        the_pr(space, repository, vec![pr(42), pr(44)]).unwrap_err()
+    );
+    assert!(several.contains("pr42, pr44"), "{several}");
+}

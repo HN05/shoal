@@ -4,6 +4,8 @@ use anyhow::Result;
 use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_forge_types::items::link::LinkKind;
 use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::repository_ids::RepositoryNumber;
+use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::entities::{Entity, Resolved};
 use shoal_protocol::model::Relation;
 use shoal_protocol::refusal::{Reason, Refusal};
@@ -161,6 +163,17 @@ impl Here<'_> {
             Some(found) => found,
             None => return Err(none(Current::Pr, "the current space has no repository")),
         };
+        let own = self.own_prs(space, &repository).await?;
+        the_pr(space.number, repository.number, own)
+    }
+
+    /// The PRs `space` links as assigned or opened that are of
+    /// `repository`, as its forge names them.
+    async fn own_prs(
+        &self,
+        space: &SpaceFacts,
+        repository: &FoundRepository,
+    ) -> Result<Vec<ItemRef>> {
         let mut own = Vec::new();
         for url in linked_prs(space) {
             let number = url.number().get();
@@ -171,30 +184,37 @@ impl Here<'_> {
                 own.push(url.clone());
             }
         }
-        match own.as_slice() {
-            [only] => {
-                let item = RepositoryItem {
-                    repository: Some(repository.number),
-                    number: only.number().get(),
-                };
-                Ok((Entity::Item { url: only.clone() }, Selector::Pr(item)))
-            }
-            [] => Err(none(
-                Current::Pr,
-                &format!("{} links no PR", Selector::Space(space.number)),
-            )),
-            several => {
-                let listed: Vec<_> = several
-                    .iter()
-                    .map(|url| url.selector().to_string())
-                    .collect();
-                let message = format!(
-                    "`pr.` is ambiguous: {} links {}; name one",
-                    Selector::Space(space.number),
-                    listed.join(", ")
-                );
-                Err(Refusal::new(Reason::NotFound, message).into())
-            }
+        Ok(own)
+    }
+}
+
+/// The PR `pr.` names among `own`, the PRs of the repository numbered
+/// `repository` that the space numbered `space` links: its only one,
+/// refused when it links none or several.
+fn the_pr(
+    space: SpaceNumber,
+    repository: RepositoryNumber,
+    own: Vec<ItemRef>,
+) -> Result<(Entity, Selector)> {
+    let space = Selector::Space(space);
+    match <[ItemRef; 1]>::try_from(own) {
+        Ok([only]) => {
+            let item = RepositoryItem {
+                repository: Some(repository),
+                number: only.number().get(),
+            };
+            Ok((Entity::Item { url: only }, Selector::Pr(item)))
+        }
+        Err(own) if own.is_empty() => Err(none(Current::Pr, &format!("{space} links no PR"))),
+        Err(several) => {
+            let listed: Vec<_> = (several.iter())
+                .map(|url| url.selector().to_string())
+                .collect();
+            let message = format!(
+                "`pr.` is ambiguous: {space} links {}; name one",
+                listed.join(", ")
+            );
+            Err(Refusal::new(Reason::NotFound, message).into())
         }
     }
 }
