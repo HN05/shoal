@@ -820,10 +820,11 @@ A [terminal host](terminals.md) callback decides how a place shows to another
 machine. By default it is a client of the host on that terminal. Rex has none,
 so it uses the viewer's own Rex app, found by the label it reports.
 
-Before the first remote screen, the CLI resets the viewer's emulator input
-modes. Raw mode alone leaves the keyboard protocol and mouse tracking in
-effect. A session snapshot can enable a mode without clearing modes that
-a previous program left on. The remote host then sets its own modes.
+On each connection, the CLI resets the viewer's keyboard protocol on both
+screens and starts the remote session on the primary screen. Ghostty keeps
+separate keyboard flags on the alternate screen. Otherwise an editor that
+switches to that screen can inherit extended keys from a previous program.
+The CLI also clears mouse tracking before the host sets its own modes.
 
 The viewer's keys go there unread, the host's detach key included, so Shoal
 has no detach key of its own. A dropped link hangs that terminal up and leaves

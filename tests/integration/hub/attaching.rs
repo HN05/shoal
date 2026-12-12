@@ -351,8 +351,11 @@ printf '\033]52;c;YQ==\007'",
     );
     let mut transcript = Vec::new();
     let before = initial.split_once("ready for keys").unwrap().0;
-    assert!(before.contains("\x1b[=0u"), "{initial:?}");
-    assert!(before.contains("\x1b[>4;0m"), "{initial:?}");
+    let (_, primary) = before
+        .split_once("\x1b[?47h\x1b[=0u\x1b[?47l")
+        .unwrap_or_else(|| panic!("{initial:?}"));
+    assert!(primary.contains("\x1b[=0u"), "{initial:?}");
+    assert!(primary.contains("\x1b[>4;0m"), "{initial:?}");
     master.write_all(b"\x18!").unwrap();
     let status = wait_for("the remote client to exit", || viewer.try_wait().unwrap());
     let _ = master.read_to_end(&mut transcript);

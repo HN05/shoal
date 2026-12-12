@@ -8,25 +8,31 @@ use shoal_core::execution::INPUT_MODES_RESET;
 use super::show_bytes;
 use crate::env::Environment;
 
+pub(super) fn prepare_for_session(env: &Environment) -> Result<()> {
+    if matches!(env.var("TERM"), None | Some("" | "dumb")) {
+        return Ok(());
+    }
+    // Ghostty keeps separate keyboard flags per screen. DEC mode 47 switches
+    // screens without clearing the alternate screen or saving the cursor.
+    let reset = format!("\x1b[?47h\x1b[=0u\x1b[?47l{INPUT_MODES_RESET}");
+    show_bytes(reset.as_bytes())
+}
+
 pub(super) struct RawTerminal {
     previous: Termios,
     left_by_client: bool,
 }
 
 impl RawTerminal {
-    pub(super) fn enter(env: &Environment) -> Result<Self> {
+    pub(super) fn enter() -> Result<Self> {
         let previous = tcgetattr(stdin()).context("read the terminal's settings")?;
         let mut raw = previous.clone();
         raw.make_raw();
         tcsetattr(stdin(), OptionalActions::Now, &raw).context("enter raw mode")?;
-        let terminal = Self {
+        Ok(Self {
             previous,
             left_by_client: false,
-        };
-        if !matches!(env.var("TERM"), None | Some("" | "dumb")) {
-            show_bytes(INPUT_MODES_RESET.as_bytes())?;
-        }
-        Ok(terminal)
+        })
     }
 
     /// The host's client left the terminal as it found it, as when the
