@@ -630,6 +630,24 @@ fn url_kind(url: &ItemRef) -> Kind {
     }
 }
 
+/// Whether Shoal keeps no records of the step's members yet, so a step
+/// refuses it whatever the entity.
+pub(crate) fn unrecorded(relation: Relation) -> bool {
+    matches!(
+        relation,
+        Relation::ClosingPrs
+            | Relation::ClosedIssues
+            | Relation::SubIssues
+            | Relation::ReviewThreads
+            | Relation::RunMachines
+            | Relation::RepositoryAlerts
+            | Relation::IssueAlerts
+            | Relation::PrAlerts
+            | Relation::RunAlerts
+            | Relation::ThreadAlerts
+    )
+}
+
 fn unrecorded_subjects(kind: Kind) -> String {
     format!(
         "Shoal does not record which alerts are about {} {kind} yet",

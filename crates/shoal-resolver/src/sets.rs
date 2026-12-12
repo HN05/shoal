@@ -13,7 +13,7 @@ use shoal_protocol::refusal::{Reason, Refusal};
 pub(crate) mod graph;
 mod pages;
 pub(crate) mod states;
-mod steps;
+pub(crate) mod steps;
 
 pub(crate) use graph::{Candidate, Graph};
 use steps::Stepping;
@@ -129,7 +129,7 @@ fn unreached(why: Option<&String>) -> Vec<String> {
     why.map(note).into_iter().collect()
 }
 
-async fn members(
+pub(crate) async fn members(
     daemon: &dyn Daemon,
     caller: &Caller,
     context: &Context,

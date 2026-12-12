@@ -44,6 +44,8 @@ pub(crate) struct StandIn {
     pub threads: HashMap<SpaceId, Vec<Thread>>,
     /// Threads older than their space's listing shows.
     pub older_threads: Vec<Thread>,
+    /// Whether listing the forge's issues and PRs fails.
+    pub forge_down: bool,
     pub unread: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
     pub repositories: Vec<RegisteredRepository>,
@@ -261,6 +263,7 @@ pub(crate) fn stand_in() -> StandIn {
         unreachable: None,
         threads,
         older_threads: Vec::new(),
+        forge_down: false,
         unread: vec![space("four", 4, "m-one", ListStatus::Working)],
         machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
         repositories: vec![
@@ -560,6 +563,9 @@ impl Forge for StandIn {
         kind: ForgeKind,
         state: StateFilter,
     ) -> BoxFuture<'a, Result<Listed<Item>>> {
+        if self.forge_down {
+            return std::future::ready(Err(anyhow::anyhow!("the forge timed out"))).boxed();
+        }
         let search = shoal_forge_types::items::list::Search {
             state,
             ..shoal_forge_types::items::list::Search::every_open()
