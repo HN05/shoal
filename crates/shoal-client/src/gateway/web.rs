@@ -15,6 +15,10 @@ mod browser;
 #[cfg(target_arch = "wasm32")]
 pub use browser::Web;
 
+/// How long the token endpoint has to answer, so that a gateway that never
+/// does cannot hold a renewal, and with it the device's requests.
+const TOKEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Why the token endpoint gave no tokens.
 #[derive(Debug)]
 pub(crate) enum Refused {
@@ -65,7 +69,14 @@ impl Web {
             .extend_pairs(form)
             .finish();
         let url = gateway.join(paths::TOKEN);
-        let (status, body) = (self.post_form(&url, body).await).map_err(Refused::Failed)?;
+        let posted = crate::clock::timeout(TOKEN_TIMEOUT, self.post_form(&url, body)).await;
+        let posted = posted.map_err(|_| {
+            anyhow::anyhow!(
+                "the gateway did not answer the token request within {}s",
+                TOKEN_TIMEOUT.as_secs()
+            )
+        });
+        let (status, body) = posted.and_then(|posted| posted).map_err(Refused::Failed)?;
         answered(status, &body)
     }
 }

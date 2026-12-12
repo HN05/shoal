@@ -50,3 +50,23 @@ fn another_error_fails_without_refusing_the_device() {
         );
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_token_endpoint_that_never_answers_fails_the_renewal() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gateway: WebUrl = format!("http://{}", listener.local_addr().unwrap())
+        .parse()
+        .unwrap();
+    let held = tokio::spawn(async move {
+        let (connection, _) = listener.accept().await.unwrap();
+        std::future::pending::<()>().await;
+        drop(connection);
+    });
+    let http = shoal_http::Client::new(&shoal_http::Proxies::from_variables(|_| None)).unwrap();
+    let renewal = RenewalToken::from("renewal".to_owned());
+
+    let refused = Web::new(http).renew(&gateway, &renewal).await.unwrap_err();
+
+    assert!(matches!(refused, Refused::Failed(_)), "{refused:?}");
+    held.abort();
+}
