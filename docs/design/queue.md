@@ -264,7 +264,10 @@ Each pass predicts when each running build ends: its start plus its expected
 duration, its pauses left out. Its end frees what it holds in RAM and has yet
 to use, less the part of its margin that swap on disk held, since [the
 reserve](#the-reserve) then needs that swap no more. Its active page cache
-stays in RAM once it ends, so its end frees none of it. A container job's
+stays in RAM once it ends, so its end frees none of it. The work slice's
+reading leaves that cache out once the build ends, as [Protection under a
+limit](protection.md#protection-under-a-limit) says, so under a limit the
+booking errs late by it. A container job's
 containers run outside its scopes, so what they swapped out and their active
 cache, from the latest usage sample, count with its scopes'. Only a scope's or the
 work slice's reading shows what a build holds in RAM. A process tree's sum

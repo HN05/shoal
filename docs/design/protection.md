@@ -371,15 +371,24 @@ before the daemon corrects it, they count that cap as the machine's memory
 instead. The kernel throttles the work from there, so the work's own reading
 names the stall it causes.
 
-The slice's memory is its working set: what its processes hold, what they
-swapped out and their active page cache. The kernel's `MemoryHigh` counts all
-page cache, so leaving all of it out would let work fill the slice far past
-the limit before Shoal read it as full.
+The slice's memory is the working set of its live work: what its processes
+hold, what they swapped out and the active page cache its live scopes hold.
+The kernel's `MemoryHigh` counts all page cache, so leaving all of it out
+would let work fill the slice far past the limit before Shoal read it as full.
 
-Active cache counts because the work keeps re-reading it, such as the rlibs a
-build links. Reclaiming it stalls the work, and the kernel reclaims it only
-under throttling. Inactive cache frees cheaply, so it stays out, or a slice
-would read as full of files nobody reads again.
+The active cache of live scopes counts because their work keeps re-reading
+it, such as the rlibs a build links. Reclaiming it stalls the work, and the
+kernel reclaims it only under throttling. Inactive cache frees cheaply, so it
+stays out, or a slice would read as full of files nobody reads again.
+
+The active cache that ended scopes left stays out too. When a scope ends, the
+kernel charges its pages to the slice above it, where they stay active until
+the kernel deactivates them, long after anything reads them. Counting them
+would hold admission and stop work while RAM sits free. The slice's active
+cache less the sum over its live scopes is that cache. A new build may re-read
+pages an ended one left, such as rlibs, which stay charged to the slice. When
+it does, the kernel reclaims them only under `MemoryHigh`, and the slice's own
+stall rises, which holds admission and stops work as any stall does.
 
 macOS has no such control. There the limit holds only through protection and
 admission, on the usage Shoal samples.
