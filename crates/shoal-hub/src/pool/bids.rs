@@ -32,6 +32,20 @@ struct Pending {
     sender: Option<oneshot::Sender<BidOutcome>>,
 }
 
+impl Window {
+    /// Take the bid of `machine` out, answering it lost where its call
+    /// still waits; whether no bid is left.
+    fn withdraw(&mut self, machine: &MemberId) -> bool {
+        let (withdrawn, kept): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.bids).into_iter())
+            .partition(|pending| &pending.bid.machine == machine);
+        self.bids = kept;
+        for sender in withdrawn.into_iter().filter_map(|pending| pending.sender) {
+            let _ = sender.send(BidOutcome::Lost);
+        }
+        self.bids.is_empty()
+    }
+}
+
 impl Hub {
     /// A bid waits at most [`WINDOW`] for its answer: past that, while the
     /// window stays open, as for a warmer seed, its call answers pending and
@@ -103,6 +117,17 @@ impl Hub {
             sender: Some(sender),
         });
         (outcome, window.opened)
+    }
+
+    /// Take the bid of `machine` out of the window of `space`, as when the
+    /// machine gives its claim of the task back, so no later arbitration
+    /// grants it the task.
+    pub(super) async fn withdraw_bid(&self, machine: &MemberId, space: &SpaceId) {
+        let mut windows = self.bids.0.lock().await;
+        let emptied = (windows.get_mut(space)).is_some_and(|window| window.withdraw(machine));
+        if emptied {
+            windows.remove(space);
+        }
     }
 
     /// The answer to the bid of `machine` for `space` whose call stops

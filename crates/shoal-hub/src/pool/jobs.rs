@@ -164,6 +164,7 @@ impl Hub {
     }
 
     pub(crate) async fn record_unclaim(&self, machine: &MemberId, space: &SpaceId) -> Result<()> {
+        self.withdraw_bid(machine, space).await;
         let (machine, space) = (machine.clone(), space.clone());
         (self.store)
             .write(move |tx| unclaim(tx, &machine, &space))
