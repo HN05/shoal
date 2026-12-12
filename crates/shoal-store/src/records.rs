@@ -105,8 +105,8 @@ macro_rules! stored_record {
     };
 }
 
-/// The schema a [`stored_record!`](crate::stored_record) or a
-/// [`lifecycle!`](crate::lifecycle) names, core when it names none.
+/// The schema a [`stored_record!`](crate::stored_record) names, core when
+/// it names none.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __schema_or_core {

@@ -398,18 +398,3 @@ fn records() -> Vec<Record> {
     ]);
     serde_json::from_value(records).unwrap()
 }
-
-/// The lifecycle core's simulators table declares, unread as its records
-/// are until the floor passes the leases' migration.
-mod core_lifecycle {
-    use shoal_protocol::sim::SimulatorState;
-
-    shoal_store::lifecycle! {
-        /// Where core's simulators table says a simulator stands.
-        pub(crate) SimulatorLifecycle(SimulatorState) in simulators.state by id: String {
-            Idle => Booting;
-            Booting => Leased, Failed;
-            Leased => Idle;
-        }
-    }
-}
