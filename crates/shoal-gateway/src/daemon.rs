@@ -1,4 +1,4 @@
-use shoal_client::connection::Daemon;
+use shoal_client::connection::{Daemon, Endpoint};
 use shoal_protocol::{
     devices::{AccessToken, ConnectionKey, DevicePass, GatewayCredential, GatewayPass},
     paths::Paths,
@@ -37,8 +37,8 @@ impl Credentialed {
 }
 
 impl Daemon for Credentialed {
-    fn paths(&self) -> &Paths {
-        &self.paths
+    fn endpoint(&self) -> Endpoint<'_> {
+        Endpoint::Socket(&self.paths)
     }
 
     fn scope(&self) -> Option<ScopeToken> {

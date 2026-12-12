@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::connection::{self, Daemon};
 use shoal_protocol::forge::items::{create::PullOptions, reference::ItemInput};
@@ -21,7 +23,7 @@ pub enum Followed<E = Ended> {
 }
 
 pub struct Following {
-    stream: Responses<BufReader<UnixStream>>,
+    stream: Responses<BufReader<Stream>>,
 }
 
 impl Following {

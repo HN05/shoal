@@ -1,5 +1,9 @@
 use super::*;
-use shoal_protocol::protocol::{ErrorCode, RemoteError, WorkPlace, operations::OperationRef};
+use shoal_ids::space_ids::SpaceNumber;
+use shoal_protocol::protocol::{
+    ErrorCode, RemoteError, Response, WorkPlace, operations::OperationRef,
+};
+use shoal_protocol::protocol::{ExitRequest, ExitWhen, Work};
 use tokio::net::UnixListener;
 
 /// Supervision that takes the daemon recorded in the state directory's

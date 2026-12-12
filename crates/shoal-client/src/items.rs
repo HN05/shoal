@@ -1,5 +1,5 @@
+use crate::clock::Instant;
 use anyhow::Result;
-use tokio::time::Instant;
 
 use crate::{
     connection::{Daemon, Prepared, Sendable as _, await_reply, request},
@@ -104,7 +104,7 @@ pub async fn await_updates(
     let reply = await_reply(daemon, method, restarted);
     let body = match deadline {
         None => reply.await?,
-        Some(deadline) => match tokio::time::timeout_at(deadline, reply).await {
+        Some(deadline) => match crate::clock::timeout_at(deadline, reply).await {
             Ok(reply) => reply?,
             Err(_) => Body::PrUpdates(Updates {
                 updates: Vec::new(),

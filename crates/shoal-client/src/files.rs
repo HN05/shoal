@@ -4,7 +4,9 @@ use anyhow::Result;
 use shoal_protocol::files::{AttachedFile, FetchedDirectory, NewFile};
 use shoal_protocol::protocol::{Body, FileMethod, Method, Responses};
 use shoal_protocol::space_names::SpaceSelector;
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::connection::{Daemon, PreparedPages, open_buffered, request};
 
@@ -57,7 +59,7 @@ pub async fn fetched_directory(daemon: &impl Daemon, space: SpaceSelector) -> Re
 }
 
 pub struct FileRead {
-    responses: Responses<BufReader<UnixStream>>,
+    responses: Responses<BufReader<Stream>>,
     first: Option<Body>,
 }
 

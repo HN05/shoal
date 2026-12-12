@@ -1,13 +1,11 @@
 //! The connection to the daemon: one request per connection, sent with the
 //! caller's scope token, and its reply.
-use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::connection::ProtocolMismatch;
 use std::{
     io,
-    ops::Deref,
     sync::{
-        Arc, Mutex, OnceLock,
+        OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -15,28 +13,42 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use serde::de::DeserializeOwned;
-use tokio::{
-    io::{AsyncBufRead, BufReader},
-    net::{
-        UnixStream,
-        unix::{OwnedReadHalf, OwnedWriteHalf},
-    },
-    time::{Instant, sleep, timeout},
-};
+use tokio::io::{AsyncBufRead, BufReader};
+
+use crate::clock::{Instant, sleep, timeout};
 
 use shoal_protocol::{
     devices::GatewayPass,
     paths::Paths,
     processes::Identity,
     protocol::{
-        self, Body, DaemonMethod, DaemonStatus, ErrorCode, ExitRequest, ExitWhen, Method,
-        Operation, Request, Response, ViewPiece, Work, timing,
+        self, Body, DaemonMethod, DaemonStatus, ErrorCode, Method, Operation, Request, ViewPiece,
+        timing,
     },
     scope_tokens::ScopeToken,
 };
 
-pub trait Daemon: Sync {
-    fn paths(&self) -> &Paths;
+#[cfg(not(target_arch = "wasm32"))]
+mod exit;
+#[cfg(not(target_arch = "wasm32"))]
+mod local;
+#[cfg(not(target_arch = "wasm32"))]
+mod split;
+mod stream;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use exit::{ExitAnswer, Exiting, exit};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use local::connect_socket;
+#[cfg(not(target_arch = "wasm32"))]
+pub use local::{CommandPaths, Connector};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use split::{open_split, open_split_by};
+pub(crate) use stream::connect;
+pub use stream::{Endpoint, Stream};
+
+pub trait Daemon: crate::platform::MaybeSync {
+    fn endpoint(&self) -> Endpoint<'_>;
     /// The scope token requests carry. `None` sends them as the user.
     fn scope(&self) -> Option<ScopeToken>;
     /// Carry `token`, which an approval of what the command does granted
@@ -51,120 +63,12 @@ pub trait Daemon: Sync {
 
 #[cfg(test)]
 impl Daemon for Paths {
-    fn paths(&self) -> &Paths {
-        self
+    fn endpoint(&self) -> Endpoint<'_> {
+        Endpoint::Socket(self)
     }
 
     fn scope(&self) -> Option<ScopeToken> {
         None
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Connector {
-    pub paths: Paths,
-    pub scope: Option<ScopeToken>,
-}
-
-impl Connector {
-    /// The daemon of `SHOAL_STATE_DIR` in `env`, the environment the app
-    /// inherited, else of the default state directory under its `HOME`.
-    pub fn new(env: &shoal_protocol::env::Environment) -> Result<Self> {
-        let state = env.var_os(shoal_protocol::env::STATE_DIR).map(Into::into);
-        Ok(Self {
-            paths: Paths::new(env, state)?,
-            scope: None,
-        })
-    }
-
-    pub fn scope(self, token: ScopeToken) -> Self {
-        Self {
-            scope: Some(token),
-            ..self
-        }
-    }
-}
-
-impl Daemon for Connector {
-    fn paths(&self) -> &Paths {
-        &self.paths
-    }
-
-    fn scope(&self) -> Option<ScopeToken> {
-        self.scope.clone()
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct CommandPaths {
-    paths: Paths,
-    /// The scope of the space the process acts for, which it inherited or
-    /// acts in; `None` for the user.
-    scope: Option<ScopeToken>,
-    /// The scope an approval of what the command does granted it, which
-    /// requests carry in place of `scope`. Clones share it: a grant that a
-    /// request deep in the command obtains, such as one to reach a space
-    /// outside the scope, covers the command's later requests.
-    granted: Arc<Mutex<Option<ScopeToken>>>,
-}
-
-impl CommandPaths {
-    pub fn new(paths: Paths, scope: Option<ScopeToken>) -> Self {
-        Self {
-            paths,
-            scope,
-            granted: Arc::default(),
-        }
-    }
-
-    pub fn is_scoped(&self) -> bool {
-        self.scope.is_some()
-    }
-
-    /// Requests in the process's own scope, without the command's grant,
-    /// which later grants to the command leave out too: an execution acts
-    /// in its own right, and only the daemon that granted a scope token
-    /// knows it.
-    pub fn in_own_right(&self) -> Self {
-        Self::new(self.paths.clone(), self.scope.clone())
-    }
-
-    /// Requests in the scope of `token`, that of the space whose agent the
-    /// process runs, which no grant of the command so far covers.
-    pub fn in_space_scope(&self, token: ScopeToken) -> Self {
-        Self::new(self.paths.clone(), Some(token))
-    }
-
-    fn granted(&self) -> std::sync::MutexGuard<'_, Option<ScopeToken>> {
-        (self.granted.lock()).unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
-
-impl From<CommandPaths> for Paths {
-    fn from(paths: CommandPaths) -> Self {
-        paths.paths
-    }
-}
-
-impl Deref for CommandPaths {
-    type Target = Paths;
-
-    fn deref(&self) -> &Paths {
-        &self.paths
-    }
-}
-
-impl Daemon for CommandPaths {
-    fn paths(&self) -> &Paths {
-        &self.paths
-    }
-
-    fn scope(&self) -> Option<ScopeToken> {
-        (self.granted().clone()).or_else(|| self.scope.clone())
-    }
-
-    fn hold_grant(&self, token: ScopeToken) {
-        *self.granted() = Some(token);
     }
 }
 
@@ -213,8 +117,8 @@ impl std::fmt::Display for Unresponsive {
     }
 }
 
-fn unresponsive(paths: &Paths) -> Option<Unresponsive> {
-    let owner = SUPERVISION.get()?.owner(paths)?;
+fn unresponsive(endpoint: Endpoint<'_>) -> Option<Unresponsive> {
+    let owner = SUPERVISION.get()?.owner(endpoint.local()?)?;
     Some(Unresponsive { owner })
 }
 
@@ -222,8 +126,8 @@ async fn scope_reaching(
     daemon: &impl Daemon,
     outside: &OutsideReach,
 ) -> Result<Option<ScopeToken>> {
-    if let Some(supervision) = SUPERVISION.get() {
-        let reaching = supervision.reach(daemon.paths(), daemon.scope(), outside);
+    if let (Some(supervision), Some(paths)) = (SUPERVISION.get(), daemon.endpoint().local()) {
+        let reaching = supervision.reach(paths, daemon.scope(), outside);
         if let Some(token) = reaching.await? {
             daemon.hold_grant(token);
         }
@@ -244,7 +148,7 @@ fn request_to(daemon: &impl Daemon, method: impl Into<Method>) -> Request {
 pub(crate) async fn open(
     daemon: &impl Daemon,
     method: impl Into<Method>,
-) -> Result<(UnixStream, Body)> {
+) -> Result<(Stream, Body)> {
     let (reader, body) = open_buffered(daemon, method).await?;
     Ok((reader.into_inner(), body))
 }
@@ -253,22 +157,22 @@ pub(crate) async fn open(
 pub(crate) async fn open_buffered(
     daemon: &impl Daemon,
     method: impl Into<Method>,
-) -> Result<(BufReader<UnixStream>, Body)> {
+) -> Result<(BufReader<Stream>, Body)> {
     let mut request = request_to(daemon, method);
     let mut waiting = DaemonWait::default();
     let mut asked = Vec::new();
     loop {
         let mut reached = None;
         let sent = async {
-            let mut stream = connect(daemon.paths()).await?;
-            reached = waiting.reached(daemon.paths());
+            let mut stream = connect(daemon.endpoint()).await?;
+            reached = waiting.reached(daemon.endpoint());
             protocol::write(&mut stream, &request).await?;
             let mut stream = BufReader::new(stream);
             let body = reply(&mut stream, &request).await?;
             Ok((stream, body))
         };
         match sent.await {
-            Ok((stream, body)) => match waiting.held_back(daemon.paths(), &request, body) {
+            Ok((stream, body)) => match waiting.held_back(daemon.endpoint(), &request, body) {
                 Some(Body::OutsideReach(outside))
                     if !(outside.asking.iter()).all(|asking| asked.contains(asking)) =>
                 {
@@ -287,59 +191,6 @@ pub(crate) async fn open_buffered(
             Err(error) => {
                 (waiting.retry(&request, error, reached)).await?;
             }
-        }
-    }
-}
-
-/// [`open_buffered`] with the stream split, so a task can own the receive
-/// half. `limit` bounds the daemon's silence before each frame of its reply.
-pub(crate) async fn open_split(
-    daemon: &impl Daemon,
-    method: impl Into<Method>,
-    limit: Duration,
-) -> Result<(BufReader<OwnedReadHalf>, OwnedWriteHalf, Body)> {
-    let request = request_to(daemon, method);
-    let mut waiting = DaemonWait::default();
-    loop {
-        let mut reached = None;
-        let sent = async {
-            let (reader, mut writer) = connect(daemon.paths()).await?.into_split();
-            reached = waiting.reached(daemon.paths());
-            protocol::write(&mut writer, &request).await?;
-            let mut reader = BufReader::new(reader);
-            let body = reply_kept_alive(&mut reader, &request, limit).await?;
-            Ok((reader, writer, body))
-        };
-        // Only a reply, not the daemon's silence, is a refusal to retry.
-        let sent: Result<_> = match sent.await {
-            Ok((reader, writer, Ok(body))) => Ok((reader, writer, body)),
-            Ok((_, _, Err(error))) => Err(error),
-            Err(error) if waiting.gap(&error, reached.as_ref()) => Err(error),
-            Err(error) => return Err(error),
-        };
-        match sent {
-            Ok((reader, writer, body)) => match waiting.held_back(daemon.paths(), &request, body) {
-                Some(body) => return Ok((reader, writer, answered(&request, body))),
-                None => waiting.pause().await?,
-            },
-            Err(error) => {
-                (waiting.retry(&request, error, reached)).await?;
-            }
-        }
-    }
-}
-
-async fn reply_kept_alive(
-    stream: &mut (impl AsyncBufRead + Unpin),
-    request: &Request,
-    limit: Duration,
-) -> Result<Result<Body>> {
-    loop {
-        let replied = timeout(limit, reply(stream, request))
-            .await
-            .with_context(|| format!("the daemon sent nothing for {} seconds", limit.as_secs()))?;
-        if !matches!(replied, Ok(Body::Keepalive)) {
-            return Ok(replied);
         }
     }
 }
@@ -377,7 +228,7 @@ struct DaemonWait {
 impl DaemonWait {
     /// `body`, or `None` when a daemon about to exit held `request` back and
     /// it must be sent again. A daemon control takes the refusal as its answer.
-    fn held_back(&mut self, paths: &Paths, request: &Request, body: Body) -> Option<Body> {
+    fn held_back(&mut self, endpoint: Endpoint<'_>, request: &Request, body: Body) -> Option<Body> {
         let held_back = matches!(
             &body,
             Body::Error {
@@ -390,7 +241,9 @@ impl DaemonWait {
         }
         // A later daemon may hold it back too, as across two restarts.
         let supervision = SUPERVISION.get();
-        self.held_by = supervision.and_then(|supervision| supervision.owner(paths));
+        let paths = endpoint.local();
+        self.held_by =
+            (supervision.zip(paths)).and_then(|(supervision, paths)| supervision.owner(paths));
         if !self.exiting {
             self.exiting = true;
             if let Some(supervision) = supervision {
@@ -400,9 +253,9 @@ impl DaemonWait {
         None
     }
 
-    fn reached(&self, paths: &Paths) -> Option<Identity> {
+    fn reached(&self, endpoint: Endpoint<'_>) -> Option<Identity> {
         let supervision = SUPERVISION.get().filter(|_| self.exiting)?;
-        supervision.owner(paths)
+        supervision.owner(endpoint.local()?)
     }
 
     /// Whether `error` falls in the gap before the next daemon: no socket, or
@@ -465,18 +318,6 @@ fn awaits_update(method: &Method, error: &anyhow::Error) -> bool {
         && !method.controls_daemon()
 }
 
-pub(crate) async fn connect(paths: &Paths) -> Result<UnixStream> {
-    UnixStream::connect(&paths.socket)
-        .await
-        .map_err(|error| match unresponsive(paths) {
-            Some(unresponsive) => anyhow::Error::new(error).context(unresponsive),
-            None => anyhow::Error::new(error).context(format!(
-                "connect to {}; run `shoal daemon install` or `shoal daemon start`",
-                paths.socket.display()
-            )),
-        })
-}
-
 async fn reply(stream: &mut (impl AsyncBufRead + Unpin), request: &Request) -> Result<Body> {
     let reply = protocol::read_response(stream).await?;
     if reply.protocol != protocol::VERSION {
@@ -510,7 +351,7 @@ pub(crate) async fn call(daemon: &impl Daemon, method: impl Into<Method>) -> Res
         .await
         .map_err(|_| {
             let error = anyhow::anyhow!("daemon request timed out");
-            match unresponsive(daemon.paths()) {
+            match unresponsive(daemon.endpoint()) {
                 Some(unresponsive) => error.context(unresponsive),
                 None => error,
             }
@@ -637,90 +478,6 @@ pub async fn reload_config(daemon: &impl Daemon) -> Result<bool> {
     }
 }
 
-/// Asks the daemon to exit as `request` says, whatever its release. While
-/// the daemon waits for work its exit would cut off, `waiting` hears that
-/// work each time it changes.
-pub async fn exit(
-    daemon: &impl Daemon,
-    request: ExitRequest,
-    mut waiting: impl FnMut(&[Work]),
-) -> Result<ExitAnswer> {
-    let when = request.when;
-    let request = request_to(daemon, request);
-    let asked = async {
-        let stream = UnixStream::connect(&daemon.paths().socket).await.ok()?;
-        let mut stream = BufReader::new(stream);
-        protocol::write(stream.get_mut(), &request).await.ok()?;
-        let response = protocol::read::<Response>(&mut stream).await.ok()?;
-        Some((response, stream))
-    };
-    // The answer reads the same in every protocol version. A daemon of a
-    // release before MessagePack reads no request of this one, so it leaves
-    // the exit unanswered.
-    let Ok(Some((response, mut stream))) = timeout(timing::ADMIN_REQUEST_TIMEOUT, asked).await
-    else {
-        return Ok(ExitAnswer::Unanswered);
-    };
-    let mut waited_for = Vec::<Work>::new();
-    let mut body = answered(&request, response.body);
-    loop {
-        match body {
-            Body::Ok => return Ok(ExitAnswer::Exiting(Exiting { stream, waited_for })),
-            Body::ExitWaits(work) if when == ExitWhen::IfIdle && Work::refuses_idle_exit(&work) => {
-                return Ok(ExitAnswer::Refused(work));
-            }
-            Body::ExitWaits(work) => {
-                waiting(&work);
-                Work::list_new(&mut waited_for, work);
-            }
-            Body::Error {
-                code: ErrorCode::InvalidRequest | ErrorCode::ProtocolMismatch | ErrorCode::Updating,
-                ..
-            } => return Ok(ExitAnswer::Unanswered),
-            body => return body.into_result().map(|_| ExitAnswer::Unanswered),
-        }
-        // The work waited for may take long, and the daemon may go meanwhile,
-        // as for an update or another exit.
-        body = match protocol::read::<Response>(&mut stream).await {
-            Ok(response) => response.body,
-            Err(_) => return Ok(ExitAnswer::Gone(waited_for)),
-        };
-    }
-}
-
-pub enum ExitAnswer {
-    Exiting(Exiting),
-    /// It runs the work, which its exit would cut off, and stays.
-    Refused(Vec<Work>),
-    /// It went while it waited for the work, which a daemon that follows
-    /// may still run.
-    Gone(Vec<Work>),
-    /// No daemon answered the request, as when none runs, it is still
-    /// starting, or its release predates the request.
-    Unanswered,
-}
-
-pub struct Exiting {
-    stream: BufReader<UnixStream>,
-    pub waited_for: Vec<Work>,
-}
-
-impl Exiting {
-    /// The spaces whose work the exit stopped and left for `shoal resume`,
-    /// once its work has ended; `None` when the daemon does not say which.
-    pub async fn stopped_spaces(mut self) -> Option<Vec<SpaceNumber>> {
-        let limit = timing::DAEMON_WAIT_TIMEOUT + timing::WORKSPACE_STOP_TIMEOUT;
-        let read = protocol::read::<Response>(&mut self.stream);
-        match timeout(limit, read).await {
-            Ok(Ok(Response {
-                body: Body::Exited(exited),
-                ..
-            })) => exited.stopped_spaces(),
-            _ => None,
-        }
-    }
-}
-
 /// No daemon listens on the socket or owns the state directory.
 pub(crate) fn not_running(error: &anyhow::Error) -> bool {
     is_unreachable(error) && !error.is::<Unresponsive>()
@@ -760,7 +517,7 @@ pub fn stream_closed(error: &anyhow::Error) -> bool {
 pub async fn reconnect<M: Into<Method>>(
     daemon: &impl Daemon,
     method: impl Fn() -> M,
-) -> Result<(BufReader<UnixStream>, Body)> {
+) -> Result<(BufReader<Stream>, Body)> {
     timeout(timing::DAEMON_WAIT_TIMEOUT, async {
         loop {
             match open_buffered(daemon, method()).await {

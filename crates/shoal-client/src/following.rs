@@ -92,7 +92,7 @@ pub struct Follower {
 /// The task reads the screen, which is not cancel-safe, so the caller
 /// selects on the events freely.
 pub fn follow(
-    daemon: &(impl Daemon + Clone + Send + 'static),
+    daemon: &(impl Daemon + Clone + crate::platform::MaybeSend + 'static),
     followed: Followed,
     machine: String,
     again: Again,
@@ -109,7 +109,7 @@ pub fn follow(
         reported: Reported::default(),
         waits: Delays::new(reattaches()),
     };
-    tokio::spawn(following.run(events));
+    crate::platform::spawn(following.run(events));
     Follower {
         events: received,
         input,
@@ -231,7 +231,7 @@ impl<D: Daemon> Following<D> {
                 Ok(attached) => attached,
                 Err(error) if self.again == Again::Always && lost(&error) => {
                     self.input
-                        .while_down(tokio::time::sleep(self.waits.take()))
+                        .while_down(crate::clock::sleep(self.waits.take()))
                         .await;
                     continue;
                 }
@@ -248,7 +248,7 @@ impl<D: Daemon> Following<D> {
             self.again = Again::Always;
             let wait = self.waits.take();
             let _ = events.send(Event::Lost { running, wait }).await;
-            self.input.while_down(tokio::time::sleep(wait)).await;
+            self.input.while_down(crate::clock::sleep(wait)).await;
         }
     }
 

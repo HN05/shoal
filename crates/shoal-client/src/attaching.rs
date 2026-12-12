@@ -5,15 +5,12 @@ use shoal_protocol::{
     protocol::{Body, SpaceMethod},
     space_names::SpaceSelector,
 };
-use tokio::{
-    io::{BufReader, ReadHalf, WriteHalf},
-    net::UnixStream,
-};
+use tokio::io::{BufReader, ReadHalf, WriteHalf};
 use tokio_util::codec::{FramedRead, FramedWrite};
 
-use crate::connection::{Daemon, Prepared, Sendable as _, open_buffered};
+use crate::connection::{Daemon, Prepared, Sendable as _, Stream, open_buffered};
 
-type Connection = BufReader<UnixStream>;
+type Connection = BufReader<Stream>;
 
 pub struct Screen(FramedRead<ReadHalf<Connection>, AttachCodec<FromSession>>);
 

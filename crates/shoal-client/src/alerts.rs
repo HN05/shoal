@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result};
 use shoal_ids::member_ids::MemberId;
 
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::connection::{
     Daemon, Prepared, open_buffered, pages, reconnect, request, stream_closed,
@@ -128,7 +130,7 @@ pub async fn withdraw(
 /// daemon marks each read as it delivers it unless the watch keeps them
 /// unread.
 pub struct Watch {
-    stream: BufReader<UnixStream>,
+    stream: BufReader<Stream>,
     keep_unread: bool,
     delivered: AlertCursor,
 }
