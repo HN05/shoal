@@ -1848,3 +1848,46 @@ fn a_space_that_lives_on_elsewhere_ends_here_only_with_the_spaces_it_takes() {
     assert!(removed.ends_space());
     assert!(removed.of_child().ends_space());
 }
+
+#[tokio::test]
+async fn removal_leaves_a_worktree_another_space_holds() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let repository = workspace.repository_id().clone();
+    let keeper = manager
+        .create_workspace(&repository, "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    let worktree = workspace.repository.worktree.id.clone();
+    let (keeper_id, held) = (keeper.id.clone(), worktree.clone());
+    (manager.store)
+        .write(move |tx| {
+            let read = crate::model::Access::Read;
+            crate::accesses::records::grant(tx, &keeper_id, &held, read, true);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let unsaved = UnsavedWork::default();
+    let removal = Removal::Manual {
+        unsaved: &unsaved,
+        inspection: InspectionPolicy::GitOnly,
+        release_holds: true,
+        taking: None,
+        for_repository: false,
+        moved: None,
+        lives_on: false,
+    };
+
+    (manager.spaces)
+        .remove(&*manager, &SpaceSelector::id(&workspace.id), removal)
+        .await
+        .unwrap();
+
+    assert!(workspace.path.exists());
+    let state = manager.store.state();
+    assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_some());
+    let holders: Vec<_> = (crate::accesses::records::accessors(&state, &worktree).into_iter())
+        .map(|access| access.space)
+        .collect();
+    assert_eq!(holders, [keeper.id]);
+}

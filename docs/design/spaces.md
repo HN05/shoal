@@ -1178,9 +1178,10 @@ number of spaces. A start gives its new space write access to the worktree
 it creates, with a hold, and the space's agent works there. A space's
 record names the one worktree its agent works in, whatever its access to
 it; its accesses hold the rest. A worktree belongs to its repository, not
-to a space, and removing or converting a space removes the worktree its
-agent works in. Until what lives in a worktree is keyed by the worktree, a
-start keys the worktree with its space's ID.
+to a space. Removing or converting a space removes the worktree its agent
+works in, unless another space holds it. Then the worktree stays, and the
+space's access to it ends. Until what lives in a worktree is keyed by the
+worktree, a start keys the worktree with its space's ID.
 
 A space's processes, demos, containers, ports, simulators, resource
 permits and secrets belong to the space, and go with it. Its processes,
@@ -1222,9 +1223,10 @@ keep the reader.
 
 ### When reading ends
 
-A space that loses its worktree on its machine ends every read access to
-it: its removal, its conversion into a space without a worktree, and its
-move to another machine. Each reader's agent hears of it. Nothing removes,
+A worktree that goes from its machine ends every read access to it. It
+goes with the last space that holds it: that space's removal, its
+conversion into a space without a worktree, or its move to another
+machine. Each reader's agent hears of it. Nothing removes,
 moves or keeps a reader for the space it reads, and read access without a
 hold keeps nothing from cleanup.
 

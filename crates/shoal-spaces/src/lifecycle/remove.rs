@@ -44,17 +44,14 @@ fn ensure_confirmed(parent: &str, children: &[SpaceRef], removal: Removal<'_>) -
 pub struct SpaceRemoval {
     /// Each after those below it.
     pub children: Vec<SpaceName>,
-    /// None for a space without a worktree.
+    /// None for a space without a worktree, or whose worktree another
+    /// space holds, which keeps it.
     pub worktree: Option<WorktreeRemoval>,
 }
 
 impl SpaceRemoval {
-    pub(super) fn workspace_result(self) -> Result<RemovalResult> {
-        let worktree = self.worktree.context("the space has no worktree")?;
-        Ok(worktree.with_children(self.children))
-    }
-
-    /// A space without a worktree had no branch to delete.
+    /// A space without a worktree, or whose worktree another space holds,
+    /// had no branch to delete.
     pub fn result(self) -> RemovalResult {
         match self.worktree {
             Some(worktree) => worktree.with_children(self.children),

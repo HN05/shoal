@@ -2,6 +2,7 @@ use shoal_store::test_support::{migrated_with, seeds, write, write_with};
 
 use super::*;
 use crate::config::permissions::Acting;
+use crate::model::Access;
 use crate::stand_in::number_records::Unnumbered;
 
 #[test]
@@ -121,4 +122,54 @@ fn only_a_workspace_s_first_base_ref_amends_its_journaled_creation() {
     assert_eq!(created_base(&tx, &id), None);
     journal_base_ref(&tx, &id, None).unwrap();
     assert_eq!(created_base(&tx, &id).as_deref(), Some("refs/heads/main"));
+}
+
+/// The worktree the space `id` works in, as its record names it.
+fn worktree_of(tx: &Write<'_>, id: &SpaceId) -> Option<WorktreeId> {
+    shoal_store::spaces::space(&tx.state(), id).and_then(|space| space.worktree.clone())
+}
+
+#[test]
+fn leaving_a_worktree_alone_removes_it() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let worktree = worktree_of(&tx, &id).unwrap();
+    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+    let reader = seeds::ready_workspace(&tx, "repo", "reader", "other")
+        .unwrap()
+        .id;
+    crate::accesses::records::grant(&tx, &reader, &worktree, Access::Read, false);
+
+    leave_worktree(&tx, &id);
+
+    assert!(shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_none());
+}
+
+#[test]
+fn leaving_a_worktree_another_space_holds_keeps_it() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let worktree = worktree_of(&tx, &id).unwrap();
+    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+    let keeper = seeds::ready_workspace(&tx, "repo", "keeper", "other")
+        .unwrap()
+        .id;
+    crate::accesses::records::grant(&tx, &keeper, &worktree, Access::Read, true);
+
+    leave_worktree(&tx, &id);
+
+    let state = tx.state();
+    assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_some());
+    assert_eq!(worktree_of(&tx, &id), None);
+    let holders: Vec<SpaceId> = (crate::accesses::records::accessors(&state, &worktree))
+        .into_iter()
+        .map(|access| access.space)
+        .collect();
+    assert_eq!(holders, [keeper]);
 }

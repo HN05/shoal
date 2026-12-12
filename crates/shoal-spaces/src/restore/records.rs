@@ -90,6 +90,7 @@ impl Spaces {
         // those of the snapshot taken before it started. The spaces below go
         // first, so its parent is still there.
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
+        let space = self.as_removed(space);
         let (agents, last_sessions) = self.saved_agents(&space.id, carried_on).await?;
         let launch = daemon.queue().unstarted_launch(&space.id).await?;
         // The agents carrying on in the chat keep the session files.

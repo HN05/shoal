@@ -165,18 +165,33 @@ impl Spaces {
             !removal.refuses_holds() || !self.user_holds(id),
             "the space has holds, which are the user's; ask the user to remove it"
         );
-        let space = self.space_by_id(id).await?;
+        let space = self.as_removed(self.space_by_id(id).await?);
         let worktree = match space.to_workspace() {
             Some(workspace) => Some(self.reserve_worktree(&workspace, removal).await?),
             None => None,
         };
         // Read again: the reservations keep the space as it is from here on.
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
+        let space = self.as_removed(space);
         Ok(SpaceReservation {
             space,
             _removal: reservation,
             worktree,
         })
+    }
+
+    /// `space` as its removal takes it: without the worktree its agent
+    /// works in when another space holds that worktree, which stays.
+    pub(crate) fn as_removed(&self, space: Space) -> Space {
+        let state = self.store.state();
+        match space.worktree() {
+            Some(worktree)
+                if !crate::accesses::records::goes_with(&state, &worktree.id, &space.id) =>
+            {
+                space.without_worktree()
+            }
+            _ => space,
+        }
     }
 
     /// A manual removal also takes a workspace whose setup never started, as

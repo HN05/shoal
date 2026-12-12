@@ -196,14 +196,22 @@ pub fn readers(state: &State, worktree: &WorktreeId) -> Vec<SpaceRef> {
     crate::tree::by_name(refs.into_values().collect())
 }
 
-/// The worktrees `owner` holds go from this machine with it, by its
+/// Whether `worktree` goes once `leaving` ends its access: when no other
+/// space holds it.
+pub fn goes_with(state: &State, worktree: &WorktreeId, leaving: &SpaceId) -> bool {
+    crate::accesses::goes_without(leaving, &accessors(state, worktree))
+}
+
+/// The worktrees `owner` holds that go from this machine with it, by its
 /// removal, conversion or move, which ends every read access to them.
 /// Returns what tells each space that had one.
 pub fn end_reads_of_held(tx: &Write<'_>, owner: &SpaceId) -> Result<FollowUps> {
     let index = Key::new(owner.as_str());
-    let held: Vec<WorktreeId> = (tx.state().find::<AccessKind>(&BY_SPACE, &index))
+    let state = tx.state();
+    let held: Vec<WorktreeId> = (state.find::<AccessKind>(&BY_SPACE, &index))
         .filter(|record| record.hold)
         .map(|record| record.worktree_id.clone())
+        .filter(|worktree| goes_with(&state, worktree, owner))
         .collect();
     let mut told = FollowUps::default();
     for worktree in &held {

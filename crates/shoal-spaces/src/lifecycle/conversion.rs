@@ -25,7 +25,7 @@ impl Spaces {
         let removal = Removal::Converted {
             to: ConvertedTo::Chat(chat),
         };
-        (self.remove_space(daemon, id, removal).await?).workspace_result()
+        Ok((self.remove_space(daemon, id, removal).await?).result())
     }
 
     /// Removes the worktree of the CI job's workspace `id`, whose claim gave
@@ -35,7 +35,7 @@ impl Spaces {
         let removal = Removal::Converted {
             to: ConvertedTo::Task(SpaceTask::CiJob),
         };
-        (self.remove_space(daemon, id, removal).await?).workspace_result()?;
+        self.remove_space(daemon, id, removal).await?;
         Ok(())
     }
 

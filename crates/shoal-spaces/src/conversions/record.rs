@@ -189,7 +189,7 @@ fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Resul
     crate::workspace::stack::pass_on_base(tx, id)?;
     records.leases().release_with_worktree(tx, id);
     let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
-    crate::spaces::records::remove_worktree(tx, id);
+    crate::spaces::records::leave_worktree(tx, id);
     Ok(reads_ended)
 }
 

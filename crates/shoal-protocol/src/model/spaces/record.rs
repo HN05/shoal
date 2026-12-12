@@ -423,6 +423,15 @@ impl Space {
         RepositoryPart::repository_id(&self.repository)
     }
 
+    /// The space without the worktree its agent works in, as its removal
+    /// takes it when another space keeps that worktree.
+    pub fn without_worktree(mut self) -> Self {
+        if let Some(repository) = &mut self.repository {
+            repository.worktree = None;
+        }
+        self
+    }
+
     pub fn to_workspace(&self) -> Option<Workspace> {
         self.clone().into_workspace().ok()
     }

@@ -128,6 +128,6 @@ impl Spaces {
         removal: Removal<'_>,
     ) -> Result<RemovalResult> {
         let workspace = self.workspace(selector).await?;
-        (self.remove_space(daemon, &workspace.id, removal).await?).workspace_result()
+        Ok((self.remove_space(daemon, &workspace.id, removal).await?).result())
     }
 }
