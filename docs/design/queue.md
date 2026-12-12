@@ -1276,7 +1276,9 @@ A pooled start with blockers ranks among the entries but is not admitted
 until its blockers clear, as an entry of the machine's own is held back.
 Admission judges them as it does its own entries' blockers. Its forge
 items go into the machine's blocker poll, which keeps in memory those it
-found cleared, since no record of the start here holds them to forget. A
+found cleared, since no record of the start here holds them to forget. It
+keeps each for the starts that waited for it then, so an item that reopens
+still holds a start or launch that names it later. A
 claim then records the start's launch with its blockers, and those found
 cleared no longer hold it. It leaves out a space no machine lists any
 longer, since removed work clears.

@@ -68,11 +68,14 @@ pub struct AgentQueue {
     /// `shoal unpause`.
     paused: StdMutex<Option<UnixTime>>,
     /// The issues, PRs and CI runs that pooled starts wait for that this
-    /// machine's forge lookups found cleared. No record keeps a pooled
-    /// start's blockers here to forget, and a start claimed since waits
-    /// for them no longer.
-    forge_cleared: StdMutex<HashSet<Target>>,
+    /// machine's forge lookups found cleared, for each start that waited
+    /// for them then. No record keeps a pooled start's blockers here to
+    /// forget, and a start claimed since waits for them no longer.
+    forge_cleared: StdMutex<HashSet<PooledTarget>>,
 }
+
+/// A forge blocker of the pooled start that the hub offers as an entry.
+pub type PooledTarget = (QueueEntryId, Target);
 
 #[derive(Default)]
 struct OneShots {
@@ -448,20 +451,19 @@ fn oneshot_number(id: &QueueEntryId) -> Option<u64> {
 }
 
 impl AgentQueue {
-    /// Keep the targets of `waited` that `lookups` found cleared, with
-    /// those found cleared before that pooled starts still wait for.
-    pub(crate) fn keep_forge_cleared(&self, waited: &HashSet<Target>, lookups: &Lookups) {
+    /// Keep the blockers of `waited` that `lookups` found cleared, with
+    /// those found cleared before that their pooled starts still wait for.
+    pub(crate) fn keep_forge_cleared(&self, waited: &HashSet<PooledTarget>, lookups: &Lookups) {
         let mut cleared = self.forge_cleared.lock().unwrap();
-        cleared.retain(|target| waited.contains(target));
-        let found = (lookups.iter()).filter(|(target, lookup)| {
-            waited.contains(*target) && matches!(lookup, Lookup::Cleared(_))
-        });
-        cleared.extend(found.map(|(target, _)| target.clone()));
+        cleared.retain(|blocker| waited.contains(blocker));
+        let found = (waited.iter())
+            .filter(|(_, target)| matches!(lookups.get(target), Some(Lookup::Cleared(_))));
+        cleared.extend(found.cloned());
     }
 
-    /// Whether a forge lookup found `target` cleared for a pooled start.
-    pub(crate) fn forge_cleared(&self, target: &Target) -> bool {
-        self.forge_cleared.lock().unwrap().contains(target)
+    /// Whether a forge lookup found `blocker` cleared for its pooled start.
+    pub(crate) fn forge_cleared(&self, blocker: &PooledTarget) -> bool {
+        self.forge_cleared.lock().unwrap().contains(blocker)
     }
 
     pub fn hold(&self, id: &QueueEntryId) {

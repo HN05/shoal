@@ -12,6 +12,7 @@ pub use shoal_daemon_base::blockers::{Lookup, Lookups, Readiness, Target};
 use shoal_store::agent_queue::{EntryState, StoredQueueEntry};
 
 use super::pooled::PooledOffer;
+use super::state::PooledTarget;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::follow_ups::FollowUps;
@@ -349,9 +350,6 @@ impl Agents {
             kind,
             target,
         } = blocker.clone();
-        if self.agent_queue.forge_cleared(&(kind, target.clone())) {
-            return Ok(Progress::Complete);
-        }
         match kind {
             BlockerKind::Launch => {
                 let name = launch_name(&self.store.state(), &target);
@@ -517,17 +515,24 @@ impl Agents {
 
     /// The issues, PRs and CI runs the pooled starts the hub offers this
     /// machine wait for.
-    pub async fn pooled_forge_blockers(&self, daemon: &dyn Daemon) -> Result<HashSet<Target>> {
+    pub async fn pooled_forge_blockers(
+        &self,
+        daemon: &dyn Daemon,
+    ) -> Result<HashSet<PooledTarget>> {
         let offers = daemon.pool().pooled_offers().await?;
         Ok((offers.iter())
-            .flat_map(|offer| &offer.blockers)
-            .filter_map(forge_target)
+            .flat_map(|offer| {
+                let entry = offer.entry_id();
+                (offer.blockers.iter())
+                    .filter_map(forge_target)
+                    .map(move |target| (entry.clone(), target))
+            })
             .collect())
     }
 
     /// Keep what `lookups` found cleared of the pooled starts' blockers
     /// `waited`, which admission reads before this machine bids for them.
-    pub fn keep_pooled_forge_cleared(&self, waited: &HashSet<Target>, lookups: &Lookups) {
+    pub fn keep_pooled_forge_cleared(&self, waited: &HashSet<PooledTarget>, lookups: &Lookups) {
         self.agent_queue.keep_forge_cleared(waited, lookups);
     }
 
@@ -544,7 +549,11 @@ impl Agents {
             let mut progress = Vec::new();
             for blocker in &offer.blockers {
                 let recorded = (self.offered_blocker(&directory, offer, blocker)).await?;
-                progress.push(self.progress(daemon, &directory, &recorded).await?);
+                let cleared = (offer.entry_id(), (recorded.kind, recorded.target.clone()));
+                progress.push(match self.agent_queue.forge_cleared(&cleared) {
+                    true => Progress::Complete,
+                    false => self.progress(daemon, &directory, &recorded).await?,
+                });
             }
             readiness.insert(offer.entry_id(), readiness_of(progress));
         }
