@@ -57,6 +57,15 @@ fn stop_failure_errors_name_the_turn_failure() {
 }
 
 #[test]
+fn a_task_notification_is_a_prompt_claude_code_queued_itself() {
+    let notification = "<task-notification>\n<summary>Background command completed</summary>\n</task-notification>";
+    assert!(Claude.queued_itself(notification));
+    assert!(!Claude.queued_itself("Use SQLite."));
+    // A user who quotes a notification still typed the prompt.
+    assert!(!Claude.queued_itself(&format!("Why did this end?\n{notification}")));
+}
+
+#[test]
 fn a_stop_failure_states_the_reset_its_upstream_error_names() {
     let now = UnixTime::from_seconds(1_000);
     let event = |details: &str, message: &str| json!({"error": "rate_limit", "error_details": details, "last_assistant_message": message});

@@ -1,6 +1,6 @@
 //! What agent hooks deliver: `shoal internal deliver` and `shoal internal
 //! wake`. An ACP agent's wrapper sends the same updates as prompts.
-use crate::caller::Caller;
+use crate::{agents, ai::IntegrationKind, caller::Caller};
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::reach::Question;
 use shoal_protocol::{
@@ -19,13 +19,15 @@ use crate::client::{
 /// to restart with an update, and the next call delivers instead. A
 /// subagent's tool calls run the same hooks, but its context goes back to the
 /// agent only as its report, so the agent's own next call delivers them.
-pub async fn deliver(caller: Caller<'_>) -> Result<i32> {
+/// `integration` names the agent's, which the hooks of agents an earlier
+/// release started leave out.
+pub async fn deliver(caller: Caller<'_>, integration: Option<IntegrationKind>) -> Result<i32> {
     let input = hook_input();
     if from_subagent(&input) {
         return Ok(0);
     }
     let deadline = tokio::time::Instant::now() + crate::agents::hooks::MESSAGE_DAEMON_LIMIT;
-    if let Some(prompt) = user_prompt(&input)
+    if let Some(prompt) = user_prompt(&input, integration)
         && let Err(error) = report_reply(caller, prompt, deadline).await
     {
         eprintln!("shoal: the reply in the chat was not reported: {error:#}");
@@ -47,14 +49,17 @@ fn hook_input() -> String {
 }
 
 /// The prompt the user submitted, when hook `input` is one, rather than
-/// one Shoal submitted for them.
-fn user_prompt(input: &str) -> Option<String> {
+/// one Shoal submitted for them or the agent tool of `integration` queued
+/// itself.
+fn user_prompt(input: &str, integration: Option<IntegrationKind>) -> Option<String> {
     let input = serde_json::from_str::<serde_json::Value>(input).ok()?;
     if input["hook_event_name"] != "UserPromptSubmit" {
         return None;
     }
     let prompt = input["prompt"].as_str()?;
-    (!crate::terminal::submitted_by_shoal(prompt)).then(|| prompt.to_owned())
+    let queued_itself =
+        integration.is_some_and(|kind| agents::integration(kind).queued_itself(prompt));
+    (!crate::terminal::submitted_by_shoal(prompt) && !queued_itself).then(|| prompt.to_owned())
 }
 
 /// Tell the daemon that the user replied `prompt` in the agent's

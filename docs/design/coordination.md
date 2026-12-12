@@ -588,7 +588,8 @@ the chat is hard to read. A user who is away gets the post where they look.
 
 A prompt the user submits in the chat becomes the user's reply to the post,
 carrying its text, since the user answered there. A prompt Shoal submits does
-not.
+not. Nor does a prompt the agent tool queues itself, such as a background
+task's completion: each integration tells those apart.
 
 ### Attachment does not tell presence
 

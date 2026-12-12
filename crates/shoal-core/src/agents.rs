@@ -188,6 +188,12 @@ pub trait Integration: Sync {
         None
     }
 
+    /// Whether the agent tool, not the user, submitted `prompt`, as one
+    /// that reports a background task's completion.
+    fn queued_itself(&self, _prompt: &str) -> bool {
+        false
+    }
+
     fn launch(&self) -> Launch<'_> {
         Launch::Terminal
     }

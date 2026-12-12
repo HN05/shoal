@@ -39,10 +39,18 @@ fn executable(started: &crate::installed::Executable) -> std::io::Result<std::pa
     }
 }
 
-pub(crate) fn messages(shoal: &str) -> impl Iterator<Item = (&'static str, Value)> {
+/// The groups that deliver messages to an agent with `integration`, which
+/// tells the prompts the agent tool queued itself from the user's.
+pub(crate) fn messages(
+    shoal: &str,
+    integration: crate::ai::IntegrationKind,
+) -> impl Iterator<Item = (&'static str, Value)> {
     let handler = json!({
         "type": "command",
-        "command": format!("{shoal} internal deliver"),
+        "command": format!(
+            "{shoal} internal deliver --integration {}",
+            crate::shell::quote(&[integration.as_str()])
+        ),
         "timeout": MESSAGE_TIMEOUT.as_secs(),
     });
     MESSAGE_EVENTS

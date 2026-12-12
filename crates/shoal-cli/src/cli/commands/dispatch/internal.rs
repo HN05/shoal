@@ -68,8 +68,8 @@ pub(in crate::cli::commands) async fn run(
             handed_over,
             resume,
         }) => agent_hooks::delivery::wake(ctx.caller(), agent, space.or(handed_over), resume).await,
-        InternalCommand::Deliver(DeliverArgs {}) => {
-            agent_hooks::delivery::deliver(ctx.caller()).await
+        InternalCommand::Deliver(DeliverArgs { integration }) => {
+            agent_hooks::delivery::deliver(ctx.caller(), integration).await
         }
         InternalCommand::SubagentStart(SubagentStartArgs {}) => {
             agent_hooks::subagents::start(ctx.caller()).await

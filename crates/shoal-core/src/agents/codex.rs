@@ -140,7 +140,7 @@ fn hook_groups(space: AgentSpace, shoal: &str) -> serde_json::Map<String, Value>
         ["PreToolUse", "PostToolUse"]
             .map(|event| (event, hooks::edits(shoal, IntegrationKind::Codex, None)))
     });
-    let groups = hooks::messages(shoal)
+    let groups = hooks::messages(shoal, IntegrationKind::Codex)
         .chain(state_hooks(shoal))
         .chain([hooks::plan(shoal, IntegrationKind::Codex, plan::TOOLS)])
         .chain(hooks::subagent_reports(shoal, IntegrationKind::Codex))

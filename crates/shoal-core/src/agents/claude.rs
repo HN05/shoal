@@ -154,6 +154,12 @@ impl Integration for Claude {
     fn refusal_event(&self, event: &Value) -> Option<super::refused_calls::RefusalEvent> {
         refusals::event(event)
     }
+
+    /// Claude Code queues a wake hook's output and a background task's
+    /// completion as a prompt wrapped in `<task-notification>`.
+    fn queued_itself(&self, prompt: &str) -> bool {
+        prompt.trim_start().starts_with("<task-notification>")
+    }
 }
 
 /// One `--settings` carries every hook; Claude Code merges it with the user's
@@ -174,7 +180,7 @@ fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
         None => Vec::new(),
     };
     let edits = workspace.map(|_| edit_hooks(&shoal)).into_iter().flatten();
-    let groups = hooks::messages(&shoal)
+    let groups = hooks::messages(&shoal, IntegrationKind::Claude)
         .chain(state_hooks(&shoal))
         .chain([hooks::plan(&shoal, IntegrationKind::Claude, plan::TOOLS)])
         .chain(hooks::subagent_reports(&shoal, IntegrationKind::Claude))
