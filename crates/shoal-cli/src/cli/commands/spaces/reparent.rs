@@ -4,6 +4,7 @@ use crate::cli::{
     args::space::ReparentArgs,
     context::CommandContext,
     leaf::{Effect, LeafCommand},
+    ui,
 };
 use shoal_protocol::model::{Reparented, SpaceRef};
 
@@ -17,7 +18,9 @@ pub(in crate::cli::commands) async fn reparent(
     ctx: &CommandContext<ReparentArgs>,
     args: ReparentArgs,
 ) -> Result<i32> {
-    let reparented = crate::client::spaces::reparent_space(args.space, args.parent)
+    let space = ui::named_current(ctx, args.space).await?;
+    let parent = ui::named_current(ctx, args.parent).await?;
+    let reparented = crate::client::spaces::reparent_space(space, parent)
         .send(&ctx.paths)
         .await?;
     ctx.show(*reparented, |moved| outln!("{}", moved_line(moved)))?;

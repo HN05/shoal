@@ -3,6 +3,7 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Resolved};
+use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Current, Kind, Position};
@@ -17,6 +18,73 @@ pub async fn named_space(ctx: &Context, selector: SpaceSelector) -> Result<Space
         SpaceSelector::Previous => SpaceSelector::Id(recent::previous(ctx).await?),
         SpaceSelector::Current(current) => SpaceSelector::Id(current_space(ctx, current).await?),
         named => named,
+    })
+}
+
+/// `selector`, with the current space's selectors, such as `.`, resolved
+/// to the space's ID, for a request that takes a space the CLI otherwise
+/// passes on as given.
+pub async fn named_current(ctx: &Context, selector: SpaceSelector) -> Result<SpaceSelector> {
+    Ok(match selector {
+        SpaceSelector::Current(current) => SpaceSelector::Id(current_space(ctx, current).await?),
+        named => named,
+    })
+}
+
+/// Each of `selectors`, as [`named_current`] resolves it.
+pub async fn named_currents(
+    ctx: &Context,
+    selectors: Vec<SpaceSelector>,
+) -> Result<Vec<SpaceSelector>> {
+    let mut named = Vec::with_capacity(selectors.len());
+    for selector in selectors {
+        named.push(named_current(ctx, selector).await?);
+    }
+    Ok(named)
+}
+
+/// `launch` with each current entity its spaces, repository and base name
+/// resolved, since the daemon settles a launch from what it names.
+pub async fn launch_named(ctx: &Context, launch: &mut Launch) -> Result<()> {
+    if let Some(parent) = launch.parent.take() {
+        launch.parent = Some(named_current(ctx, parent).await?);
+    }
+    let choices = [
+        &mut launch.copy,
+        &mut launch.in_workspace,
+        &mut launch.fork_from,
+    ];
+    for choice in choices.into_iter().flatten() {
+        if let SpaceChoice::Space(space) = choice {
+            *space = named_current(ctx, space.clone()).await?;
+        }
+    }
+    launch.reads = named_currents(ctx, std::mem::take(&mut launch.reads)).await?;
+    if let Some(repository) = launch.repository.take() {
+        launch.repository = Some(current_repository(ctx, repository).await?);
+    }
+    if let Some(StartTarget::Repository(repository)) = launch.target.take_if(|target| {
+        matches!(target, StartTarget::Repository(named) if Current::parse(named).is_some())
+    }) {
+        launch.target = Some(StartTarget::Repository(
+            current_repository(ctx, repository).await?,
+        ));
+    }
+    if let Some(base) = launch.base.take() {
+        launch.base = Some(match SpaceSelector::POSITION.parse_current(&base) {
+            Some(current) => current_space(ctx, current?).await?.to_string(),
+            None => base,
+        });
+    }
+    Ok(())
+}
+
+/// `repository`, by the ID of the current repository where it names it,
+/// such as `r.`.
+async fn current_repository(ctx: &Context, repository: String) -> Result<String> {
+    Ok(match Current::parse(&repository) {
+        Some(_) => named_repository(ctx, repository).await?.value().to_owned(),
+        None => repository,
     })
 }
 

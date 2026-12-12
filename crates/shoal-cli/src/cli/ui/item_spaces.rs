@@ -423,7 +423,8 @@ pub async fn space_targets(ctx: &Context, targets: SpaceTargetArgs) -> Result<Sp
 
 pub async fn space_of(ctx: &Context, space: SpaceArg) -> Result<SpaceSelector> {
     match space {
-        SpaceArg::Space(selector) => super::named_space(ctx, selector).await,
+        // `-` stays for the command, which may return to another machine's.
+        SpaceArg::Space(selector) => super::named_current(ctx, selector).await,
         SpaceArg::Set(set) => Ok(SpaceSelector::Id(
             set_space(ctx, space_sets::resolve(ctx, set).await?).await?,
         )),

@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Kind, Position, Selector};
+use shoal_selectors::{Current, Kind, Position, Selector};
 
 use crate::{
     cli::args::{items::NamedItem, space_arg::SpaceArg},
@@ -44,6 +44,12 @@ impl DiffTarget {
         }
         if text == SpaceSelector::PREVIOUS || uuid::Uuid::try_parse(text).is_ok() {
             return SpaceArg::parse(text).map(Self::Space);
+        }
+        if let Some(current) = Self::POSITION.parse_current(text) {
+            return match current? {
+                Current::Pr => bail!("`{text}` is not taken here: say pr for the space's PR"),
+                _ => SpaceArg::parse(text).map(Self::Space),
+            };
         }
         match Self::POSITION.parse(text)? {
             Selector::Space(_) => SpaceArg::parse(text).map(Self::Space),

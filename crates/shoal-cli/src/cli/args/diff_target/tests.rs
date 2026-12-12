@@ -75,3 +75,15 @@ fn the_pr_flag_is_gone_and_the_issue_flag_selects_a_space() {
     assert_eq!(diff.issue, Some(ItemInput::Number(4)));
     assert!(parsed(&["s3", "--issue", "4"]).is_err());
 }
+
+#[test]
+fn the_current_space_s_selectors_name_a_space() {
+    for current in [".", "s.", ".."] {
+        let DiffTarget::Space(SpaceArg::Space(selector)) = target(current) else {
+            panic!("{current} names no space");
+        };
+        assert_eq!(selector.to_string(), current);
+    }
+    let refused = parsed(&["pr."]).unwrap_err().to_string();
+    assert!(refused.contains("say pr"), "{refused}");
+}

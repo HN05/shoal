@@ -72,6 +72,7 @@ async fn picked_creation(
     parent: Option<SpaceSelector>,
 ) -> Result<NewCreation> {
     let mut launch = args.launch(args.parent.clone());
+    ui::launch_named(ctx, &mut launch).await?;
     launch.directory = ui::current_directory()?;
     launch.path = (launch.path.take())
         .map(|path| super::repositories::absolute(ctx, path))
@@ -101,7 +102,7 @@ async fn at_commit(
     parent: Option<SpaceSelector>,
     args: &CreateArgs,
 ) -> Result<i32> {
-    let named = commit_named_repository(args)?;
+    let named = commit_named_repository(ctx, args).await?;
     check_registered(ctx, named.clone()).await?;
     let copy = super::copies::source(ctx, args.copy.clone()).await?;
     let copied = copy.as_ref().map(|copy| copy.repository.clone());
@@ -163,7 +164,10 @@ async fn check_registered(
     Ok(())
 }
 
-fn commit_named_repository(args: &CreateArgs) -> Result<Option<crate::repository::Selector>> {
+async fn commit_named_repository(
+    ctx: &Context,
+    args: &CreateArgs,
+) -> Result<Option<crate::repository::Selector>> {
     use shoal_protocol::launches::StartTarget;
     let positional = match &args.repository {
         None => None,
@@ -176,9 +180,10 @@ fn commit_named_repository(args: &CreateArgs) -> Result<Option<crate::repository
         positional.is_none() || args.repository_override.is_none(),
         "a positional repository cannot be combined with --repo"
     );
-    (positional.or(args.repository_override.clone()))
-        .map(crate::repository::named)
-        .transpose()
+    match positional.or(args.repository_override.clone()) {
+        Some(named) => Ok(Some(ui::named_repository(ctx, named).await?)),
+        None => Ok(None),
+    }
 }
 
 async fn commit_repository(

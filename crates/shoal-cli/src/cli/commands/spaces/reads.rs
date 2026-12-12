@@ -35,11 +35,12 @@ pub(in crate::cli::commands) async fn read<C: Prints<Reads>>(
     reading: Reading,
     args: ReadArgs,
 ) -> Result<i32> {
-    let acting = acting(reading, args.reads.clone());
+    let named = ui::named_currents(ctx, args.reads).await?;
+    let acting = acting(reading, named.clone());
     let reader = ui::select_space(ctx, args.space, Fallback::Picker(&acting)).await?;
     let reads = match reading {
-        Reading::Read => spaces::read(reader, args.reads),
-        Reading::Unread => spaces::unread(reader, args.reads),
+        Reading::Read => spaces::read(reader, named),
+        Reading::Unread => spaces::unread(reader, named),
     };
     let reads = reads.send(&ctx.paths).await?;
     ctx.show(reads, |reads| outln!("{}", text(reads)))?;
