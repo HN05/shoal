@@ -66,10 +66,23 @@ impl Followed {
         due
     }
 
-    /// Whether `version` is the one this machine last acted on, which
-    /// neither a later refusal nor a welcome superseded.
-    fn latest(&self, version: &str) -> bool {
-        (self.last.lock().unwrap().as_ref()).is_some_and(|last| last.version == version)
+    /// Run `install` of `version`, which `installing` has this machine
+    /// install, unless a later refusal or a welcome superseded it, and
+    /// return whether it ran. The check and `install` are one step, which
+    /// no refusal or welcome comes between.
+    fn install_unless_superseded(
+        &self,
+        installing: Installing,
+        version: &str,
+        install: impl FnOnce() -> Result<()>,
+    ) -> Result<bool> {
+        let last = self.last.lock().unwrap();
+        let latest = (last.as_ref()).is_some_and(|last| last.version == version);
+        if installing == Installing::Refused && !latest {
+            return Ok(false);
+        }
+        install()?;
+        Ok(true)
     }
 
     /// Forget the version this machine last acted on, as once the hub
@@ -95,13 +108,6 @@ enum Installing {
     Refused,
     /// The hub's rollout switches it to the release it had it keep.
     Switched,
-}
-
-impl Installing {
-    /// Whether the hub no longer wants `version` here, as `followed` says.
-    fn superseded(self, followed: &Followed, version: &str) -> bool {
-        self == Self::Refused && !followed.latest(version)
-    }
 }
 
 /// Whether a release whose state version is `schema` reads the state this
@@ -292,13 +298,13 @@ impl Hub {
                 );
                 return Ok(false);
             }
-            if installing.superseded(&self.member.followed, version) {
+            let followed = &self.member.followed;
+            if !followed.install_unless_superseded(installing, version, || staged.install())? {
                 log!(
                     "hub: left Shoal {version} uninstalled, since the hub welcomed this machine or refused it for another release since"
                 );
                 return Ok(false);
             }
-            staged.install()?;
         }
         self.discard_staged();
         self.member.followed.installed(version);

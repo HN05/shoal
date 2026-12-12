@@ -17,22 +17,34 @@ async fn a_version_is_acted_on_again_only_while_it_is_not_installed() {
     assert!(!followed.take("0.3.0"));
 }
 
+/// Whether `followed` installs `version`, which `installing` has it
+/// install.
+fn installs(followed: &Followed, installing: Installing, version: &str) -> bool {
+    let mut ran = false;
+    let installed = followed.install_unless_superseded(installing, version, || {
+        ran = true;
+        Ok(())
+    });
+    assert_eq!(installed.unwrap(), ran);
+    ran
+}
+
 #[test]
 fn a_later_refusal_supersedes_the_version_followed_before() {
     let followed = Followed::default();
     assert!(followed.take("1.0.0"));
     assert!(followed.take("1.1.0"));
-    assert!(!followed.latest("1.0.0"), "1.0.0 finished downloading last");
-    assert!(followed.latest("1.1.0"));
+    assert!(!installs(&followed, Installing::Refused, "1.0.0"));
+    assert!(installs(&followed, Installing::Refused, "1.1.0"));
 }
 
 #[test]
-fn a_welcome_supersedes_every_follow_under_way() {
+fn a_welcome_supersedes_every_follow_under_way_but_no_switch() {
     let followed = Followed::default();
     assert!(followed.take("1.1.0"));
     followed.welcomed();
-    assert!(Installing::Refused.superseded(&followed, "1.1.0"));
-    assert!(!Installing::Switched.superseded(&followed, "1.1.0"));
+    assert!(!installs(&followed, Installing::Refused, "1.1.0"));
+    assert!(installs(&followed, Installing::Switched, "1.1.0"));
 }
 
 #[test]
