@@ -430,7 +430,7 @@ struct AdmissionPass<'a> {
     rooms: Rooms,
     target: Target,
     /// What holds back each won job its claim found no room for.
-    won_held: HashMap<QueueEntryId, HeldBy>,
+    won_held: HashMap<QueueEntryId, Held>,
     builds: Builds<'a>,
     /// Whether healthy readings let one stopped run start this pass.
     recovered: bool,
@@ -447,7 +447,14 @@ impl<'a> AdmissionPass<'a> {
         let mut admission = Admission::default();
         let mut won_held = HashMap::new();
         for won in &limits.won {
-            if let Err(held) = target.claim_won(&won.capped(limits.cap)) {
+            let won = won.capped(limits.cap);
+            // Check outside memory before the claim, which could displace
+            // running work for a job that cannot start.
+            let held = won_beside_outside(&limits.measured, &won).or_else(|| {
+                let held = target.claim_won(&won).err()?;
+                Some(*target.held_after_claim(Some(held)))
+            });
+            if let Some(held) = held {
                 won_held.insert(won.id.clone(), held);
             }
             admission.won.push(won.id.clone());
@@ -673,6 +680,7 @@ struct Build {
 }
 
 /// What holds back a build, and where its memory stands in the target set.
+#[derive(Debug, Clone)]
 struct Held {
     unfit: Unfit,
     target: InTarget,
@@ -865,8 +873,8 @@ fn measured_fit(
 /// What holds back the CI job `entry`, expected to use `cost`, beside
 /// `running` jobs under `limits`, or how it passes a booking and whether
 /// it starts only by displacing running work. A job the hub granted this
-/// machine is `won`, with what held back the claim of its memory before
-/// the pass, if anything: its claim counted it under `machine.max_jobs` and
+/// machine is `won`, with what held it back before the pass, if anything,
+/// beside memory outside Shoal or in the claim of its memory: its claim counted it under `machine.max_jobs` and
 /// the CPU rule already, and it waited its turn as an offer, so only room
 /// holds it back. An offer's bid displaces nothing, so one that fits only
 /// by displacing waits for no memory that only its win frees.
@@ -874,14 +882,11 @@ fn job_fits(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     (limits, running): (&JobLimits, u32),
     (entry, cost): (&Waiting, capacity::JobCost),
-    won: Option<Option<HeldBy>>,
+    won: Option<Option<Held>>,
 ) -> Result<(Option<Pass>, bool), Box<Held>> {
     let (pass, displaces) = match won {
-        Some(Some(held)) => return Err(target.held_after_claim(Some(held))),
-        Some(None) => {
-            outside_fit(rooms, cost.memory())?;
-            (None, false)
-        }
+        Some(Some(held)) => return Err(Box::new(held)),
+        Some(None) => (None, false),
         None => {
             let build = Build {
                 memory: cost.memory(),
@@ -906,6 +911,14 @@ fn job_fits(
 /// beside memory outside Shoal.
 fn outside_fit(rooms: &Rooms, memory: Option<u64>) -> Result<(), Box<Held>> {
     (rooms.fits_beside_outside(memory)).map_err(|unfit| Box::new(outside_held(unfit)))
+}
+
+/// What holds back the job `won` beside memory outside Shoal in the
+/// `measured` room, none for a start or where it fits.
+fn won_beside_outside(measured: &capacity::Room, won: &Won) -> Option<Held> {
+    let memory = won.job.and_then(|cost| cost.memory())?;
+    let unfit = measured.fits_beside_outside(Some(memory)).err()?;
+    Some(outside_held(unfit))
 }
 
 /// A build held back by `unfit` beside memory outside Shoal.

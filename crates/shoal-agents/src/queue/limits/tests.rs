@@ -1553,16 +1553,24 @@ fn a_won_job_displaces_lower_ranked_running_work_and_starts() {
 #[test]
 fn a_won_job_waits_where_outside_memory_grew_past_it_since_its_bid() {
     let urgent = band(Priority::URGENT, Tier::New);
+    // A lower-ranked idle agent holds 4 GiB beside 4 GiB free, but even
+    // all of it cannot make room for the job beside outside memory.
+    let idle = Giver::new(
+        Giving::Agent("idle".into()),
+        band(Priority::NORMAL, Tier::New),
+        4 * GIB,
+    );
     let limits = Limits {
         measured: capacity::Room::Idle {
             beside: Some(8 * GIB),
         },
         won: vec![won_job("won", urgent, 12 * GIB)],
-        ..jobs_beside(Vec::new(), (1, None))
+        ..jobs_beside(vec![idle], (1, None))
     };
     let queue = [ranked(job("won", 12 * GIB), Priority::URGENT, Tier::New)];
     let pass = super::admit(&[], &queue, &limits, false);
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
     assert!(pass.held.contains_key("won"), "{:?}", pass.held);
 }
 
