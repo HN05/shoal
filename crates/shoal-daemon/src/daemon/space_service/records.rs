@@ -22,9 +22,9 @@ use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::{BlockerKind, ExecutionState};
 use shoal_spaces::daemon::{
-    AgentRecord, AgentTurn, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords,
-    NumberRecords, PoolRecords, QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords,
-    TurnRecords, WakeRecords,
+    AgentRecord, AgentTurn, AlertRecords, Dropped, ExecutionRecords, JobRecords, LeaseRecords,
+    LinkRecords, NumberRecords, PoolRecords, QueueRecords, RepositoryRecords, ReviewRecords,
+    SavedRecords, TurnRecords, WakeRecords,
 };
 use shoal_spaces::moves::{SpaceWait, WaitedFor};
 use shoal_store::among::Among;
@@ -112,6 +112,10 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
     }
 
     fn leases(&self) -> &dyn LeaseRecords {
+        self
+    }
+
+    fn jobs(&self) -> &dyn JobRecords {
         self
     }
 
@@ -351,6 +355,14 @@ impl ReviewRecords for SpaceRecords {
             id,
         )
     }
+
+    fn cancel_pending_reviews_of(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+        shoal_reviews::written::cancel_pending_of_target(
+            tx,
+            &crate::daemon::review_service::ReviewRecords,
+            id,
+        )
+    }
 }
 
 impl RepositoryRecords for SpaceRecords {
@@ -386,6 +398,12 @@ impl LeaseRecords for SpaceRecords {
         id: &SpaceId,
     ) -> Vec<shoal_protocol::model::PortReservation> {
         shoal_leases::ports::records::ports(state, Some(id))
+    }
+}
+
+impl JobRecords for SpaceRecords {
+    fn forget_claim(&self, tx: &Write<'_>, id: &SpaceId) {
+        shoal_runner::jobs::forget_claim_of(tx, id);
     }
 }
 

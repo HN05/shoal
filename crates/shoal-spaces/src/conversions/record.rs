@@ -173,6 +173,7 @@ pub fn return_to_task(
     tokens::clear(tx, id)?;
     drop_worktree_requests(tx, id)?;
     let released = release_decided_by(tx, id)?;
+    records.jobs().forget_claim(tx, id);
     // The job's entry names the space and waits in it again, so only the
     // executions go: a job's workspace runs no agent.
     records.executions().forget_command_executions(tx, id)?;
@@ -183,10 +184,12 @@ pub fn return_to_task(
 }
 
 /// The space keeps no worktree, nor the ports and permits that went with
+/// it, nor pending reviews of its work, which none could submit without
 /// it, and what built on it builds on its base. Returns what tells the
 /// spaces that read it.
 fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     records.leases().release_with_worktree(tx, id);
+    records.reviews().cancel_pending_reviews_of(tx, id)?;
     let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
     crate::spaces::records::remove_worktree(tx, id)?;
     Ok(reads_ended)

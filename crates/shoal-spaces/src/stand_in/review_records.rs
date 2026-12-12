@@ -21,4 +21,8 @@ impl ReviewRecords for Unreviewed {
     fn drop_pending_reviews(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
+
+    fn cancel_pending_reviews_of(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
+        Ok(())
+    }
 }

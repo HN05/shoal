@@ -274,6 +274,23 @@ pub fn drop_pending_of_removed(
     Ok(())
 }
 
+/// Cancel the pending reviews of the workspace `space`, whose worktree goes
+/// while the space stays, as a conversion into a chat leaves it: none could
+/// be submitted without it. Finished reviews and those the space writes
+/// stay.
+pub fn cancel_pending_of_target(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    space: &SpaceId,
+) -> Result<()> {
+    let pending = store::pending_of_workspace(&tx.state(), space);
+    let now = UnixTime::now();
+    for id in pending {
+        let _ended = crate::store::cancel(tx, records, id, None, now)?;
+    }
+    Ok(())
+}
+
 /// Whether `writer` wrote `review`, or is the user, who acts on any.
 fn writes(review: &Review, writer: &Writer) -> bool {
     match (&review.author, writer) {

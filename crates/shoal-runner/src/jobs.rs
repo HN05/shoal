@@ -46,6 +46,7 @@ mod untaken;
 mod waiting;
 
 pub use claimed::ClaimedJob;
+pub use claimed::records::forget_of as forget_claim_of;
 pub use claimed::records::workspaces as claimed_workspaces;
 pub use load::JobLoad;
 pub use overrun::GRACE;

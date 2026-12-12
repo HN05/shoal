@@ -4,7 +4,7 @@ use shoal_daemon_base::Absent;
 
 use super::{
     Recorded, agents, alert_records, assignees, claims, config_rejections, coordination, demos,
-    hub, lease_records, leases, link_records, links, machines, merges, number_records,
+    hub, job_records, lease_records, leases, link_records, links, machines, merges, number_records,
     pool_records, queue, queue_records, relay, repository_records, review_records, reviews, runner,
     saved_records, seeds, stops, syncs, usage, wake_records,
 };
@@ -52,6 +52,7 @@ pub(crate) struct Supplied {
     pub(crate) review_records: Box<dyn ReviewRecords>,
     pub(crate) repository_records: Box<dyn RepositoryRecords>,
     pub(crate) lease_records: Box<dyn LeaseRecords>,
+    pub(crate) job_records: Box<dyn JobRecords>,
     pub(crate) number_records: Box<dyn NumberRecords>,
     pub(crate) pool_records: Box<dyn PoolRecords>,
     pub(crate) coordination: SuppliedToCoordination,
@@ -123,6 +124,7 @@ impl Supplied {
             review_records: Box::new(Absent),
             repository_records: Box::new(recorded.clone()),
             lease_records: Box::new(Absent),
+            job_records: Box::new(Absent),
             number_records: Box::new(Absent),
             pool_records: Box::new(Absent),
             coordination: SuppliedToCoordination {
@@ -167,6 +169,7 @@ impl Supplied {
         self.demos = Box::new(demos::Unrun);
         self.link_records = Box::new(link_records::NothingLinked);
         self.lease_records = Box::new(lease_records::Unleased);
+        self.job_records = Box::new(job_records::Unclaimed);
         self.wake_records = Box::new(wake_records::Unscheduled);
         self.queue_records = Box::new(queue_records::Unqueued);
         self.saved_records = Box::new(saved_records::Unsaved(self.recorded.clone()));
@@ -222,6 +225,10 @@ impl Records for Supplied {
 
     fn leases(&self) -> &dyn LeaseRecords {
         &*self.lease_records
+    }
+
+    fn jobs(&self) -> &dyn JobRecords {
+        &*self.job_records
     }
 
     fn numbers(&self) -> &dyn NumberRecords {

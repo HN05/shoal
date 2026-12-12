@@ -18,11 +18,11 @@ use crate::jobs::costs::CURVE_STEP;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A job the runner claimed, which goes with its workspace: the job,
-    /// what runs it and what it used.
+    /// A job the runner claimed, which goes with the space it runs in: the
+    /// job, what runs it and what it used.
     pub(crate) ClaimKind(StoredClaim) kind ci_job_claims {
         const REFERENCES: &'static [Reference<StoredClaim>] = &[
-            Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |claim| Some(Key::new(claim.workspace_id.as_str())),
                 OnRemove::Cascade,
             ),
@@ -167,6 +167,18 @@ pub fn get(state: &State, id: &QueueEntryId) -> Option<Claim> {
 /// The workspaces of the jobs the runner claimed.
 pub fn workspaces(state: &State) -> impl Iterator<Item = &SpaceId> {
     state.all::<ClaimKind>().map(|claim| &claim.workspace_id)
+}
+
+/// Forget the claim of the job that runs in the space `id`, which gives
+/// way to the job's task space again.
+pub fn forget_of(tx: &Write<'_>, id: &SpaceId) {
+    let key = Key::new(id.as_str());
+    let claimed: Vec<Key> = (tx.state().find::<ClaimKind>(&BY_WORKSPACE, &key))
+        .map(|claim| Key::new(claim.id.as_str()))
+        .collect();
+    for key in &claimed {
+        tx.remove(&ClaimWriter::new(), key);
+    }
 }
 
 /// Record `claim` as a job the runner claimed.

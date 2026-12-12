@@ -67,6 +67,7 @@ pub(crate) mod execution_records;
 pub(crate) mod executions;
 pub(crate) mod hub;
 pub(crate) mod items;
+pub(crate) mod job_records;
 pub(crate) mod lease_records;
 pub(crate) mod leases;
 pub(crate) mod link_records;

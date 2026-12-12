@@ -11,10 +11,10 @@ use crate::agent::Agent;
 use crate::reviews::{CommitPart, Posted, ReviewId, ReviewState, Verdict};
 
 shoal_store::stored_record! {
-    /// A review of a workspace's work, which goes with the workspace: who
+    /// A review of a workspace's work, which goes with that space: who
     /// writes it, what it is of, where it stands and what it found.
     pub(crate) ReviewKind(StoredReview) kind reviews {
-        const REFERENCES: &'static [Reference<StoredReview>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
+        const REFERENCES: &'static [Reference<StoredReview>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |review| Some(Key::new(review.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

@@ -1262,6 +1262,7 @@ pub trait Records: Send + Sync {
     fn reviews(&self) -> &dyn ReviewRecords;
     fn repositories(&self) -> &dyn RepositoryRecords;
     fn leases(&self) -> &dyn LeaseRecords;
+    fn jobs(&self) -> &dyn JobRecords;
     fn numbers(&self) -> &dyn NumberRecords;
     fn pool(&self) -> &dyn PoolRecords;
     fn coordination(&self) -> &dyn shoal_coordination::daemon::Records;
@@ -1427,6 +1428,10 @@ pub trait ReviewRecords: Send + Sync {
     /// Drops the pending reviews the removed space writes, or of it, with
     /// their comments.
     fn drop_pending_reviews(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
+
+    /// Cancels the pending reviews of the space `id`, whose worktree goes
+    /// while the space stays.
+    fn cancel_pending_reviews_of(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 }
 
 /// The registered repositories.
@@ -1462,6 +1467,14 @@ pub trait LeaseRecords: Send + Sync {
         state: &shoal_store::State,
         id: &SpaceId,
     ) -> Vec<shoal_protocol::model::PortReservation>;
+}
+
+/// The CI jobs the runner claimed.
+#[interface]
+pub trait JobRecords: Send + Sync {
+    /// Forgets the claim of the job that runs in the space `id`, which
+    /// gives way to the job's task space again.
+    fn forget_claim(&self, tx: &Write<'_>, id: &SpaceId);
 }
 
 /// The numbers of spaces, which a hub's sequence gives.

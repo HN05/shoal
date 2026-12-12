@@ -430,3 +430,30 @@ async fn a_reopened_finding_forwarded_away_still_counts_in_the_latest_review() {
 
     assert_eq!(viewed_unresolved(manager, &workspace.id).await, Some(0));
 }
+
+#[tokio::test]
+async fn a_workspace_that_becomes_a_chat_cancels_the_pending_reviews_of_its_work() {
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    commit(&fixture.workspace, "one");
+    let review = asked(manager, &fixture.workspace).await.unwrap().review;
+    let converted = crate::daemon::conversions::pending::ConvertedChat {
+        agent: "claude".into(),
+        execution: shoal_ids::execution_ids::ExecutionId::generate(),
+        origin: None,
+        mode: crate::model::chat_mode(),
+        narrowing: Default::default(),
+    };
+
+    (manager.spaces)
+        .convert_worktree_to_chat(manager.as_ref(), &fixture.workspace.id, &converted)
+        .await
+        .unwrap();
+
+    let after = manager
+        .reviews
+        .review(manager.as_ref(), review.id)
+        .await
+        .unwrap();
+    assert_eq!(after.state, crate::reviews::ReviewState::Cancelled);
+}
