@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::Kind;
+use crate::{Kind, Section};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
@@ -55,6 +55,13 @@ pub enum Refusal {
         number: u64,
         kinds: Vec<Kind>,
     },
+    /// A section the kind does not hold, or for no kind, a word that
+    /// names no section.
+    Section {
+        text: String,
+        kind: Option<Kind>,
+        word: String,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -71,6 +78,35 @@ impl fmt::Display for Refusal {
                 every_prefix()
             ),
             Self::Spelling { text, right } => write!(f, "say `{right}`, not `{text}`"),
+            Self::Section { text, kind, word } => {
+                let sections = |sections: &[Section]| {
+                    let words: Vec<String> = sections
+                        .iter()
+                        .map(|section| section.word().to_owned())
+                        .collect();
+                    alternatives(&words)
+                };
+                match kind.map(|kind| (kind, Section::of(kind))) {
+                    None => write!(
+                        f,
+                        "`{text}`: `{word}` is no section; a section is {}",
+                        sections(&Section::ALL)
+                    ),
+                    Some((kind, [])) => {
+                        write!(
+                            f,
+                            "`{text}`: {} {kind} holds no sections",
+                            article(kind.noun())
+                        )
+                    }
+                    Some((kind, held)) => write!(
+                        f,
+                        "`{text}`: {} {kind} holds no section `{word}`; it holds {}",
+                        article(kind.noun()),
+                        sections(held)
+                    ),
+                }
+            }
             Self::NoKind {
                 text,
                 number,

@@ -21,6 +21,17 @@ pub enum Query {
 }
 
 impl Set {
+    /// The set one step from `from` to its entities of `kind`, under the
+    /// step's default filters; none where no step leads there.
+    pub fn step(from: Selector, kind: Kind) -> Option<Self> {
+        Relation::between(from.kind(), kind)?;
+        Some(Self {
+            from: Some(from),
+            kind,
+            filters: None,
+        })
+    }
+
     pub fn from(&self) -> Option<Selector> {
         self.from
     }
