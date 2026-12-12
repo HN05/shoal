@@ -3469,7 +3469,9 @@
           "kind": "work_done"
         },
         "held_by": {
-          "reason": "repository_limit"
+          "kills": 2,
+          "reason": "oom_backoff",
+          "until": 1795900000
         },
         "oom_kills": {
           "kills": 1

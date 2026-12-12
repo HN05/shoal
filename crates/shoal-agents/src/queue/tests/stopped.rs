@@ -395,7 +395,13 @@ async fn a_repeated_oom_kill_holds_the_restore_back_for_its_backoff() {
     assert!(started(&entry(&fixture, "earlier-agent").await.id));
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    assert!(!started(&entry(&fixture, "recent-agent").await.id));
+    let held = entry(&fixture, "recent-agent").await;
+    assert!(!started(&held.id));
+    assert!(
+        matches!(held.held_by(), Some(HeldBy::OomBackoff { kills: 2, .. })),
+        "{:?}",
+        held.wait
+    );
 }
 
 /// A stop, reload or unsafe reading after healthy readings admitted a

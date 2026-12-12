@@ -212,6 +212,17 @@ impl Agents {
         }
     }
 
+    /// What holds the restore in the space `id`, which waits for `wake`,
+    /// while the backoff after its agent's OOM kills lasts. Its
+    /// [`restore_wake`](Self::restore_wake) counted them.
+    pub fn backoff_hold(&self, id: &SpaceId, wake: Wake) -> Option<HeldBy> {
+        if wake != (Wake::Update { due: false }) {
+            return None;
+        }
+        let kills = self.counted_oom_kills(id)?;
+        kills.backoff_hold(UnixTime::now())
+    }
+
     /// Whether healthy readings admit the restore of `execution` in the
     /// space `id`: its agent stopped mid-turn for load or free disk space, or
     /// the OOM killer ended it while recovery is enabled.

@@ -147,6 +147,7 @@ fn hold_text(held: &HeldBy) -> String {
         }
         HeldBy::Moving => "held while its space moves".to_owned(),
         HeldBy::Hub => "held until the hub is in reach".to_owned(),
+        HeldBy::OomBackoff { .. } => "held after repeated OOM kills".to_owned(),
         HeldBy::UpstreamLimit { .. } => "held by its agent's rate limit".to_owned(),
     }
 }

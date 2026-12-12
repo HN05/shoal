@@ -2851,7 +2851,9 @@
             "stop_gib": 2
           },
           "held_by": {
-            "reason": "permits"
+            "kills": 2,
+            "reason": "oom_backoff",
+            "until": 1795900000
           },
           "oom_kills": {
             "kills": 1

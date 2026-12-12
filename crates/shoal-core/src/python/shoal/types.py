@@ -2205,6 +2205,13 @@ class HeldByMoving:
 
 
 @dataclass(frozen=True)
+class HeldByOomBackoff:
+    reason: Literal["oom_backoff"]
+    kills: int
+    until: UnixTime
+
+
+@dataclass(frozen=True)
 class HeldByPermits:
     reason: Literal["permits"]
 
@@ -7896,6 +7903,7 @@ HeldBy = Union[
     HeldByMoving,
     HeldByHub,
     HeldByRecovery,
+    HeldByOomBackoff,
     HeldByUpstreamLimit,
 ]
 HoldAcquired = Union[SpaceHold, NotAcquired]

@@ -501,6 +501,28 @@
         },
         {
           "properties": {
+            "kills": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "oom_backoff",
+              "type": "string"
+            },
+            "until": {
+              "$ref": "#/$defs/UnixTime"
+            }
+          },
+          "required": [
+            "reason",
+            "kills",
+            "until"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "limit": {
               "$ref": "#/$defs/ServiceLimit"
             },

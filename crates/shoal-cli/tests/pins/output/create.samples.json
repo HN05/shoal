@@ -4790,9 +4790,9 @@
         "kind": "unreported"
       },
       "held_by": {
-        "left": 13,
-        "needed": 13,
-        "reason": "memory"
+        "kills": 2,
+        "reason": "oom_backoff",
+        "until": 1795900000
       }
     },
     "base_workspace": null,

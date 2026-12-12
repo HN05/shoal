@@ -639,7 +639,9 @@ What holds an entry back is one of:
 - a busy CPU, with its percentage and the level a job waits at,
 - a move of its space, whose agents start where the move ends,
 - the recovery interval's healthy readings, for an agent or a run that load
-  or disk space stopped.
+  or disk space stopped,
+- the backoff after repeated OOM kills of its agent, with the kills and when
+  the backoff ends.
 
 A restore shows its agent,
 and a command its `shoal run` command.
@@ -707,7 +709,9 @@ Each `entry` gives:
   - `moving`, while a move takes its space,
   - `hub`, for a restore whose start found the hub out of reach, until this
     machine reaches it,
-  - `recovery`, for an agent or a run that load or disk space stopped;
+  - `recovery`, for an agent or a run that load or disk space stopped,
+  - `oom_backoff`, for the restore of an agent the OOM killer ended `kills`
+    times before it finished a turn, until the Unix-seconds `until`;
 - `machine` in a held entry's `wait`, where memory, disk or a missing
   reading holds every heavy start on its machine, with that hold's `cause`:
   - `memory`, with the `used_percent` in use, the `stall_percent` of the

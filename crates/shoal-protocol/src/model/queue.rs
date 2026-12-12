@@ -159,6 +159,12 @@ pub enum HeldBy {
     /// A restore of an agent, or a run, that load or disk space stopped,
     /// which waits for the recovery interval's healthy readings.
     Recovery,
+    /// A restore of an agent the OOM killer ended `kills` times in a row,
+    /// which waits until `until` before it starts again.
+    OomBackoff {
+        kills: u32,
+        until: crate::time::UnixTime,
+    },
     /// The proxy of a running agent found the upstream the entry would
     /// send its requests to under `limit`, which stands until `until`: for
     /// `model`, at `upstream` when its proxy sends its own key. The daemon

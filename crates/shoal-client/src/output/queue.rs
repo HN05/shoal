@@ -122,6 +122,10 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::Moving => "its space is moving".into(),
         HeldBy::Hub => "the hub is out of reach".into(),
         HeldBy::Recovery => "healthy readings after its stop".into(),
+        HeldBy::OomBackoff { kills, until } => format!(
+            "a backoff after {kills} OOM kills, until {}",
+            until.local_minutes()
+        ),
         HeldBy::UpstreamLimit {
             limit,
             until,

@@ -48,6 +48,20 @@ fn an_entrys_own_blockers_decide_the_listed_state_whatever_the_pass_saw() {
     );
 }
 
+/// A restore that waits as for an update but whose wait the pass names,
+/// such as its backoff after OOM kills, is held by it.
+#[test]
+fn a_named_hold_outranks_an_update_wait() {
+    let backoff = HeldBy::OomBackoff {
+        kills: 2,
+        until: crate::time::UnixTime::from_seconds(60),
+    };
+    let reasons = HashMap::from([(id("restore"), WaitReason::Update)]);
+    let named = HashMap::from([(id("restore"), backoff.clone())]);
+    let waits = seen_waits(&reasons, &named, None);
+    assert_eq!(waits[&id("restore")], held(backoff));
+}
+
 /// A message may wake a restore past its space's blockers, which the pass
 /// then holds for room like any other.
 #[test]

@@ -3435,9 +3435,9 @@
         "kind": "unreported"
       },
       "held_by": {
-        "limit": "exhausted",
-        "reason": "upstream_limit",
-        "until": 1795900780
+        "kills": 2,
+        "reason": "oom_backoff",
+        "until": 1795900000
       }
     },
     "disposable": false,

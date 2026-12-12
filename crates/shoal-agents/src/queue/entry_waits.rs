@@ -32,9 +32,9 @@ fn seen_wait(
 ) -> EntryWait {
     let held_by = match (reason, held) {
         (WaitReason::Blocked, _) => return EntryWait::Blocked,
-        (WaitReason::Update, _) => return EntryWait::WaitsForUpdate,
         (WaitReason::Recovery, _) => HeldBy::Recovery,
         (_, Some(held)) => held.clone(),
+        (WaitReason::Update, None) => return EntryWait::WaitsForUpdate,
         (_, None) => return EntryWait::Next,
     };
     let machine = held_machine.filter(|cause| explains(cause, &held_by));

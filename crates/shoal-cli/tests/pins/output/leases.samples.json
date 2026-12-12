@@ -4756,9 +4756,9 @@
             "kind": "demo_stop"
           },
           "held_by": {
-            "left": 10,
-            "needed": 10,
-            "reason": "memory"
+            "kills": 2,
+            "reason": "oom_backoff",
+            "until": 1795900000
           }
         },
         "at": {

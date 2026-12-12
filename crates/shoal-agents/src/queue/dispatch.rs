@@ -745,6 +745,9 @@ impl Agents {
                     };
                     let wake =
                         (self.restore_wake(daemon, &workspace, &execution, automatic)).await?;
+                    if let Some(held) = self.backoff_hold(&workspace, wake) {
+                        held_out.push((id.clone(), held));
+                    }
                     let restore = QueuedRestore {
                         execution,
                         space: workspace,

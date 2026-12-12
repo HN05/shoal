@@ -82,3 +82,19 @@ fn a_kill_counts_once_for_the_execution_it_ended() {
     assert_eq!(counted(Some(&two_kills_ending("agent")), &agent), None);
     assert_eq!(counted(Some(&two_kills_ending("earlier")), &agent), Some(3));
 }
+
+/// A restore after repeated kills is held by its backoff only while that
+/// lies ahead.
+#[test]
+fn a_backoff_holds_the_restore_until_it_ends() {
+    let twice = OomKills {
+        kills: 2,
+        killed_at: UnixTime::from_seconds(1_000_000),
+    };
+    let until = twice.restores_after();
+    assert_eq!(
+        twice.backoff_hold(twice.killed_at),
+        Some(HeldBy::OomBackoff { kills: 2, until })
+    );
+    assert_eq!(twice.backoff_hold(until), None);
+}

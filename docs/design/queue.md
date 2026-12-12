@@ -1023,7 +1023,8 @@ An admission pass gives each entry it sees wait its state: blocked by its
 blockers, waiting for an update, held by what the pass named, or next where
 the pass named nothing. The stagger is too brief to report, so it leaves an
 entry next. A restore that waits for the recovery interval's healthy
-readings is held by them, since admission alone holds it back.
+readings is held by them, since admission alone holds it back. A restore
+that backs off after repeated OOM kills of its agent is held by its backoff.
 
 The listing reads the blockers again, since they clear between passes, and
 takes the rest from the last pass. A restore whose space's blockers stopped

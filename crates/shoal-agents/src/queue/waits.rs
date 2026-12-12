@@ -73,6 +73,8 @@ impl WaitReason {
             HeldBy::Moving => Self::Moving,
             HeldBy::Hub => Self::Hub,
             HeldBy::Recovery => Self::Recovery,
+            // Its restore waits for its backoff as for an update.
+            HeldBy::OomBackoff { .. } => Self::Update,
             HeldBy::UpstreamLimit { .. } => Self::UpstreamLimit,
         }
     }

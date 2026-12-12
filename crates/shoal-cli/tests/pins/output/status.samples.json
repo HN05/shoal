@@ -3544,7 +3544,9 @@
             "kind": "removal"
           },
           "held_by": {
-            "reason": "permits"
+            "kills": 2,
+            "reason": "oom_backoff",
+            "until": 1795900000
           }
         },
         "at": {

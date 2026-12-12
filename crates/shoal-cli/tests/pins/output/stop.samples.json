@@ -615,7 +615,9 @@
         "state": "queued",
         "wait": {
           "held_by": {
-            "reason": "max_heavy_agents"
+            "kills": 2,
+            "reason": "oom_backoff",
+            "until": 1795900000
           },
           "state": "held"
         }

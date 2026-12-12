@@ -15,7 +15,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::execution::recovery;
-use crate::model::{Asleep, OomBackoff};
+use crate::model::{Asleep, HeldBy, OomBackoff};
 use crate::state::AgentState;
 use crate::time::UnixTime;
 use shoal_protocol::agent_ends::EndCause;
@@ -43,6 +43,15 @@ impl OomKills {
     /// a delay that doubles with each kill before a finished turn.
     pub fn restores_after(self) -> UnixTime {
         self.killed_at + backoff(self.kills)
+    }
+
+    /// What holds its restore at `now`: its backoff, while that lasts.
+    pub fn backoff_hold(self, now: UnixTime) -> Option<HeldBy> {
+        let until = self.restores_after();
+        (now < until).then_some(HeldBy::OomBackoff {
+            kills: self.kills,
+            until,
+        })
     }
 
     /// `asleep` as these kills make it at `now`: named by its kills, and

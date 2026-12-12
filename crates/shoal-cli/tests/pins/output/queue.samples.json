@@ -995,9 +995,9 @@
     "state": "queued",
     "wait": {
       "held_by": {
-        "left": 0,
-        "needed": 4294967296,
-        "reason": "memory"
+        "kills": 2,
+        "reason": "oom_backoff",
+        "until": 1795900000
       },
       "machine": {
         "cause": "memory",
