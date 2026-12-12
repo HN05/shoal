@@ -31,7 +31,7 @@ pub(crate) fn refuse_parted_waits(
     moved: &HashSet<SpaceId>,
     names: &HashMap<SpaceId, String>,
 ) -> Result<()> {
-    let waits = records.queue().space_waits(state)?;
+    let waits = records.queue().space_waits(state);
     let name = |id: &SpaceId| names.get(id).cloned().unwrap_or_else(|| id.to_string());
     waits::ensure_none_parted(&waits::parted(moved, waits), name)
 }

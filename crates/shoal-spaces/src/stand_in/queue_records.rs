@@ -2,7 +2,6 @@
 use shoal_store::State;
 use std::collections::{HashMap, HashSet};
 
-use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
@@ -16,24 +15,24 @@ use crate::moves::SpaceWait;
 pub(crate) struct Unqueued;
 
 impl QueueRecords for Unqueued {
-    fn queued_agent(&self, _: &State, _: &SpaceId) -> Result<Option<Agent>> {
-        Ok(Default::default())
+    fn queued_agent(&self, _: &State, _: &SpaceId) -> Option<Agent> {
+        Default::default()
     }
 
-    fn launch_waits_to_open(&self, db: &State, id: &SpaceId) -> Result<bool> {
-        QueueRecords::launch_waits_to_open(&Absent, db, id)
+    fn launch_waits_to_open(&self, state: &State, id: &SpaceId) -> bool {
+        QueueRecords::launch_waits_to_open(&Absent, state, id)
     }
 
-    fn pending_starts(&self, _: &State, _: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
-        Ok(HashMap::new())
+    fn pending_starts(&self, _: &State, _: &Among) -> HashMap<SpaceId, PendingStart> {
+        HashMap::new()
     }
 
-    fn queued_launches(&self, _: &State, _: &Among) -> Result<HashSet<SpaceId>> {
-        Ok(HashSet::new())
+    fn queued_launches(&self, _: &State, _: &Among) -> HashSet<SpaceId> {
+        HashSet::new()
     }
 
-    fn space_waits(&self, _: &State) -> Result<Vec<SpaceWait>> {
-        Ok(Vec::new())
+    fn space_waits(&self, _: &State) -> Vec<SpaceWait> {
+        Vec::new()
     }
 }
 
@@ -41,23 +40,23 @@ impl QueueRecords for Unqueued {
 pub(crate) struct Launching;
 
 impl QueueRecords for Launching {
-    fn queued_agent(&self, _: &State, _: &SpaceId) -> Result<Option<Agent>> {
-        Ok(Some("claude".parse()?))
+    fn queued_agent(&self, _: &State, _: &SpaceId) -> Option<Agent> {
+        Some("claude".parse().expect("a valid agent"))
     }
 
-    fn launch_waits_to_open(&self, db: &State, id: &SpaceId) -> Result<bool> {
-        QueueRecords::launch_waits_to_open(&Absent, db, id)
+    fn launch_waits_to_open(&self, state: &State, id: &SpaceId) -> bool {
+        QueueRecords::launch_waits_to_open(&Absent, state, id)
     }
 
-    fn pending_starts(&self, _: &State, _: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
-        Ok(HashMap::new())
+    fn pending_starts(&self, _: &State, _: &Among) -> HashMap<SpaceId, PendingStart> {
+        HashMap::new()
     }
 
-    fn queued_launches(&self, _: &State, _: &Among) -> Result<HashSet<SpaceId>> {
-        Ok(HashSet::new())
+    fn queued_launches(&self, _: &State, _: &Among) -> HashSet<SpaceId> {
+        HashSet::new()
     }
 
-    fn space_waits(&self, _: &State) -> Result<Vec<SpaceWait>> {
-        Ok(Vec::new())
+    fn space_waits(&self, _: &State) -> Vec<SpaceWait> {
+        Vec::new()
     }
 }

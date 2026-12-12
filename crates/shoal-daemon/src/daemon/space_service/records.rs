@@ -243,29 +243,29 @@ impl ExecutionRecords for SpaceRecords {
 }
 
 impl QueueRecords for SpaceRecords {
-    fn queued_agent(&self, db: &State, id: &SpaceId) -> Result<Option<Agent>> {
-        Ok(shoal_agents::queue::store::queued_agent(db, id))
+    fn queued_agent(&self, state: &State, id: &SpaceId) -> Option<Agent> {
+        shoal_agents::queue::store::queued_agent(state, id)
     }
 
-    fn launch_waits_to_open(&self, db: &State, id: &SpaceId) -> Result<bool> {
-        Ok(shoal_agents::queue::store::launch_waits_to_open(db, id))
+    fn launch_waits_to_open(&self, state: &State, id: &SpaceId) -> bool {
+        shoal_agents::queue::store::launch_waits_to_open(state, id)
     }
 
-    fn pending_starts(&self, db: &State, among: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
-        Ok(shoal_agents::queue::store::pending_starts(db, among))
+    fn pending_starts(&self, state: &State, among: &Among) -> HashMap<SpaceId, PendingStart> {
+        shoal_agents::queue::store::pending_starts(state, among)
     }
 
-    fn queued_launches(&self, db: &State, among: &Among) -> Result<HashSet<SpaceId>> {
-        Ok(shoal_agents::queue::store::queued_launches(db, among))
+    fn queued_launches(&self, state: &State, among: &Among) -> HashSet<SpaceId> {
+        shoal_agents::queue::store::queued_launches(state, among)
     }
 
-    fn space_waits(&self, db: &State) -> Result<Vec<SpaceWait>> {
+    fn space_waits(&self, state: &State) -> Vec<SpaceWait> {
         let mut waits = Vec::new();
-        for blocker in blockers::waiting_on(db) {
+        for blocker in blockers::waiting_on(state) {
             let on = match blocker.kind {
                 BlockerKind::Space => WaitedFor::Space(SpaceId::from(blocker.target)),
                 BlockerKind::Launch => {
-                    WaitedFor::QueuedAgent(blockers::launch_space(db, &blocker.target))
+                    WaitedFor::QueuedAgent(blockers::launch_space(state, &blocker.target))
                 }
                 _ => continue,
             };
@@ -274,7 +274,7 @@ impl QueueRecords for SpaceRecords {
                 on,
             });
         }
-        Ok(waits)
+        waits
     }
 }
 

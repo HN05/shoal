@@ -97,10 +97,8 @@ impl Runner {
         &self,
         repository_id: &RepositoryId,
     ) -> Result<BTreeMap<PullNumber, Vec<WaitingEntry>>> {
-        let (records, id) = (self.records.clone(), repository_id.to_owned());
-        let entries = records
-            .queue()
-            .waiting_job_entries(&self.store.state(), &id)?;
+        let entries =
+            (self.records.queue()).waiting_job_entries(&self.store.state(), repository_id);
         let mut by_pull = BTreeMap::<_, Vec<_>>::new();
         for entry in entries {
             if let Some(number) = entry.job.run.pull() {

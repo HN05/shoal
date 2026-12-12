@@ -71,28 +71,20 @@ impl QueueRecords for RunnerRecords {
         Ok(jobs::forget_all(db, repository))
     }
 
-    fn waiting_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-        jobs_in(db, QueueState::Queued)
+    fn waiting_jobs(&self, state: &State) -> Vec<(QueueEntryId, RepositoryId, QueuedJob)> {
+        jobs_in(state, QueueState::Queued)
     }
 
-    fn waiting_job_entries(
-        &self,
-        db: &State,
-        repository: &RepositoryId,
-    ) -> Result<Vec<WaitingEntry>> {
-        entries_in(db, QueueState::Queued, repository)
+    fn waiting_job_entries(&self, state: &State, repository: &RepositoryId) -> Vec<WaitingEntry> {
+        entries_in(state, QueueState::Queued, repository)
     }
 
-    fn admitted_job_entries(
-        &self,
-        db: &State,
-        repository: &RepositoryId,
-    ) -> Result<Vec<WaitingEntry>> {
-        entries_in(db, QueueState::Starting, repository)
+    fn admitted_job_entries(&self, state: &State, repository: &RepositoryId) -> Vec<WaitingEntry> {
+        entries_in(state, QueueState::Starting, repository)
     }
 
-    fn admitted_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-        jobs_in(db, QueueState::Starting)
+    fn admitted_jobs(&self, state: &State) -> Vec<(QueueEntryId, RepositoryId, QueuedJob)> {
+        jobs_in(state, QueueState::Starting)
     }
 
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
@@ -133,16 +125,16 @@ impl QueueRecords for RunnerRecords {
         Ok(())
     }
 
-    fn job_space(&self, db: &State, id: &QueueEntryId) -> Result<Option<SpaceId>> {
-        Ok(jobs::space_of(db, id))
+    fn job_space(&self, state: &State, id: &QueueEntryId) -> Option<SpaceId> {
+        jobs::space_of(state, id)
     }
 
     fn job_entry_of_space(
         &self,
-        db: &State,
+        state: &State,
         space: &SpaceId,
-    ) -> Result<Option<shoal_daemon_base::jobs::SpaceJob>> {
-        Ok(jobs::entry_of_space(db, space))
+    ) -> Option<shoal_daemon_base::jobs::SpaceJob> {
+        jobs::entry_of_space(state, space)
     }
 }
 
@@ -158,26 +150,22 @@ impl ExecutionRecords for RunnerRecords {
 }
 
 /// `repository`'s job entries in `state`, as the runner reads them.
-fn entries_in(
-    db: &State,
-    state: QueueState,
-    repository: &RepositoryId,
-) -> Result<Vec<WaitingEntry>> {
-    let entries = jobs::in_state(db, state, Some(repository));
-    Ok((entries.into_iter())
+fn entries_in(records: &State, state: QueueState, repository: &RepositoryId) -> Vec<WaitingEntry> {
+    let entries = jobs::in_state(records, state, Some(repository));
+    (entries.into_iter())
         .map(|entry| WaitingEntry {
             id: entry.id,
             name: entry.name,
             job: entry.job,
             space: entry.space,
         })
-        .collect())
+        .collect()
 }
 
 /// Every repository's job entries in `state`, as the runner reads them.
-fn jobs_in(db: &State, state: QueueState) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-    let entries = jobs::in_state(db, state, None);
-    Ok((entries.into_iter())
+fn jobs_in(records: &State, state: QueueState) -> Vec<(QueueEntryId, RepositoryId, QueuedJob)> {
+    let entries = jobs::in_state(records, state, None);
+    (entries.into_iter())
         .map(
             |JobEntry {
                  id,
@@ -186,5 +174,5 @@ fn jobs_in(db: &State, state: QueueState) -> Result<Vec<(QueueEntryId, Repositor
                  ..
              }| (id, repository, job),
         )
-        .collect())
+        .collect()
 }

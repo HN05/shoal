@@ -197,8 +197,8 @@ impl Runner {
         self.store
             .read(move |db| {
                 let mut local = HashMap::new();
-                let waiting = records.queue().waiting_job_entries(db.state(), &id)?;
-                let admitted = records.queue().admitted_job_entries(db.state(), &id)?;
+                let waiting = records.queue().waiting_job_entries(db.state(), &id);
+                let admitted = records.queue().admitted_job_entries(db.state(), &id);
                 let entries = (waiting.into_iter().map(|entry| (entry, false)))
                     .chain(admitted.into_iter().map(|entry| (entry, true)));
                 for (entry, admitted) in entries {

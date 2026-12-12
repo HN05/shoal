@@ -194,7 +194,7 @@ fn forget_spaceless_jobs(
 ) -> Result<()> {
     let entries = records
         .queue()
-        .waiting_job_entries(&tx.state(), repository_id)?;
+        .waiting_job_entries(&tx.state(), repository_id);
     for entry in entries.into_iter().filter(|entry| entry.space.is_none()) {
         records.queue().remove_queue_entry(tx, &entry.id)?;
     }

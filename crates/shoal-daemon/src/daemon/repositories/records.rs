@@ -149,12 +149,12 @@ impl LeaseRecords for RepositoryRecords {
 }
 
 impl QueueRecords for RepositoryRecords {
-    fn queues_in(&self, db: &State, id: &RepositoryId) -> Result<bool> {
-        Ok(agent_queue::store::queues_in(db, id))
+    fn queues_in(&self, state: &State, id: &RepositoryId) -> bool {
+        agent_queue::store::queues_in(state, id)
     }
 
-    fn queues_work_in(&self, db: &State, id: &RepositoryId) -> Result<bool> {
-        Ok(agent_queue::store::queues_work_in(db, id))
+    fn queues_work_in(&self, state: &State, id: &RepositoryId) -> bool {
+        agent_queue::store::queues_work_in(state, id)
     }
 }
 

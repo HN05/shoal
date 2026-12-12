@@ -19,22 +19,22 @@ impl QueueRecords for Recorded {
         Ok(Vec::new())
     }
 
-    fn waiting_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-        Absent.waiting_jobs(db)
+    fn waiting_jobs(&self, state: &State) -> Vec<(QueueEntryId, RepositoryId, QueuedJob)> {
+        Absent.waiting_jobs(state)
     }
 
     // The jobs a poll queued keep no entry here, so a later poll finds
     // none waiting, admitted or to forget.
-    fn waiting_job_entries(&self, _: &State, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
-        Ok(Vec::new())
+    fn waiting_job_entries(&self, _: &State, _: &RepositoryId) -> Vec<WaitingEntry> {
+        Vec::new()
     }
 
-    fn admitted_jobs(&self, _: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-        Ok(self.admitted.lock().unwrap().clone())
+    fn admitted_jobs(&self, _: &State) -> Vec<(QueueEntryId, RepositoryId, QueuedJob)> {
+        self.admitted.lock().unwrap().clone()
     }
 
-    fn admitted_job_entries(&self, _: &State, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
-        Ok(Vec::new())
+    fn admitted_job_entries(&self, _: &State, _: &RepositoryId) -> Vec<WaitingEntry> {
+        Vec::new()
     }
 
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
@@ -72,16 +72,16 @@ impl QueueRecords for Recorded {
         Ok(())
     }
 
-    fn job_space(&self, db: &State, id: &QueueEntryId) -> Result<Option<SpaceId>> {
-        Absent.job_space(db, id)
+    fn job_space(&self, state: &State, id: &QueueEntryId) -> Option<SpaceId> {
+        Absent.job_space(state, id)
     }
 
     fn job_entry_of_space(
         &self,
-        db: &State,
+        state: &State,
         space: &SpaceId,
-    ) -> Result<Option<shoal_daemon_base::jobs::SpaceJob>> {
-        Absent.job_entry_of_space(db, space)
+    ) -> Option<shoal_daemon_base::jobs::SpaceJob> {
+        Absent.job_entry_of_space(state, space)
     }
 }
 

@@ -56,7 +56,7 @@ impl Runner {
     /// one short, once its workspace runs an execution the next pass adopts.
     async fn starting_or_running_jobs(&self) -> Result<Vec<ActiveJob>> {
         let state = self.store.state();
-        let admitted = self.records.queue().admitted_jobs(&state)?;
+        let admitted = self.records.queue().admitted_jobs(&state);
         let executions = self.records.executions().recorded_executions(&state);
         let claimed: Vec<_> = (super::claimed::claims(&state).into_iter())
             .map(|job| {

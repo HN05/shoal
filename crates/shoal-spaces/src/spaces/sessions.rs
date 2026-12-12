@@ -150,7 +150,7 @@ pub fn stored_agents(state: &State, records: &dyn Records, id: &SpaceId) -> Resu
     Ok(StoredAgents {
         running: crate::executions::newest_agent(state, id),
         saved: newest_saved_agent(&records.saved().of_space(state, id)),
-        queued: records.queue().queued_agent(state, id)?,
+        queued: records.queue().queued_agent(state, id),
     })
 }
 

@@ -40,7 +40,7 @@ impl Runner {
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Vec<SpaceId>>> {
         let records = self.records.clone();
-        let waiting = records.queue().waiting_jobs(&self.store.state())?;
+        let waiting = records.queue().waiting_jobs(&self.store.state());
         let mut linked = HashMap::new();
         if waiting.is_empty() {
             return Ok(linked);

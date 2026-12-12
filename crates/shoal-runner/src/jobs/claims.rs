@@ -402,7 +402,7 @@ impl Runner {
             entry.space_id.clone(),
         );
         let returned = self.store.write(move |db| {
-            if records.queue().job_space(&db.state(), &id)?.is_some() {
+            if records.queue().job_space(&db.state(), &id).is_some() {
                 return records.queue().return_job_entry(db, &id);
             }
             super::queue::remove_job_spaces(&*records, db, space.as_ref())
@@ -425,7 +425,7 @@ impl Runner {
         );
         self.store
             .write(move |tx| {
-                let space = records.queue().job_space(&tx.state(), &id)?;
+                let space = records.queue().job_space(&tx.state(), &id);
                 records.queue().remove_queue_entry(tx, &id)?;
                 super::queue::pass_over(&*records, tx, (&repository, &handle), space.as_ref())
             })

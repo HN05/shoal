@@ -248,7 +248,7 @@ impl Spaces {
         let Some(conversion) = conversion.filter(|conversion| conversion.step.restarts()) else {
             return Ok(None);
         };
-        let queued = self.records.queue().queued_agent(&state, id)?.is_some();
+        let queued = self.records.queue().queued_agent(&state, id).is_some();
         let runs = !self
             .records
             .executions()

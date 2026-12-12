@@ -58,10 +58,7 @@ impl Spaces {
             // settles it as recorded.
             let (guarded, records) = (id.clone(), self.records.clone());
             let guard = move |db: &Read<'_>| {
-                let started = records
-                    .queue()
-                    .queued_agent(db.state(), &guarded)?
-                    .is_some()
+                let started = records.queue().queued_agent(db.state(), &guarded).is_some()
                     || !records
                         .executions()
                         .running_agents(db.state(), &guarded)?

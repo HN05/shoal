@@ -111,13 +111,13 @@ impl Runner {
         let entry = self
             .store
             .write(move |tx| {
-                if let Some(job) = records.queue().job_entry_of_space(&tx.state(), &space)? {
+                if let Some(job) = records.queue().job_entry_of_space(&tx.state(), &space) {
                     return Ok(job.entry);
                 }
                 let spaces = records.spaces();
                 spaces.record_pooled_job_space(tx, &id, (&space, &name, number))?;
                 records.queue().queue_job(tx, &id, &job, &space)?;
-                let queued = records.queue().job_entry_of_space(&tx.state(), &space)?;
+                let queued = records.queue().job_entry_of_space(&tx.state(), &space);
                 Ok(queued.context("the job's entry names its space")?.entry)
             })
             .await?;
@@ -128,7 +128,7 @@ impl Runner {
     /// Where the job this machine claimed in `space` stands here.
     pub async fn claimed_job(&self, space: &SpaceId) -> Result<ClaimedHere> {
         let state = self.store.state();
-        let entry = self.records.queue().job_entry_of_space(&state, space)?;
+        let entry = self.records.queue().job_entry_of_space(&state, space);
         let claims = super::claimed::claims(&state);
         let claim = claims
             .into_iter()
@@ -148,14 +148,9 @@ impl Runner {
 
     /// The entry of the job of `space` while it waits in the queue here.
     pub async fn waiting_job(&self, space: &SpaceId) -> Result<Option<QueueEntryId>> {
-        let (records, space) = (self.records.clone(), space.clone());
-        self.store
-            .read(move |db| {
-                let job = records.queue().job_entry_of_space(db.state(), &space)?;
-                let waiting = job.filter(|job| job.state == QueueState::Queued);
-                Ok(waiting.map(|job| job.entry))
-            })
-            .await
+        let job = (self.records.queue()).job_entry_of_space(&self.store.state(), space);
+        let waiting = job.filter(|job| job.state == QueueState::Queued);
+        Ok(waiting.map(|job| job.entry))
     }
 
     /// Take the job of `space`, which waits in the queue here, out of it
@@ -165,7 +160,7 @@ impl Runner {
         let (records, space) = (self.records.clone(), space.clone());
         self.store
             .write(move |tx| {
-                let Some(job) = records.queue().job_entry_of_space(&tx.state(), &space)? else {
+                let Some(job) = records.queue().job_entry_of_space(&tx.state(), &space) else {
                     return Ok(false);
                 };
                 if job.state != QueueState::Queued {

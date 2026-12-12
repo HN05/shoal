@@ -355,11 +355,11 @@ pub trait LeaseRecords: Send + Sync {
 #[interface]
 pub trait QueueRecords: Send + Sync {
     /// Whether an agent or a CI job is queued for the repository `id`.
-    fn queues_in(&self, db: &State, id: &RepositoryId) -> Result<bool>;
+    fn queues_in(&self, state: &State, id: &RepositoryId) -> bool;
 
     /// Whether an agent launch, or a CI job other than one waiting for the
     /// runner, is queued for the repository `id`.
-    fn queues_work_in(&self, db: &State, id: &RepositoryId) -> Result<bool>;
+    fn queues_work_in(&self, state: &State, id: &RepositoryId) -> bool;
 }
 
 /// The approval requests' records.

@@ -14,7 +14,7 @@ use crate::daemon::Records;
 /// or removed space's files, a pending issue proposal, a job waiting to
 /// rerun, or a resource another repository's workspace borrows.
 pub(crate) fn in_use(db: &Read<'_>, records: &dyn Records, id: &RepositoryId) -> Result<bool> {
-    Ok(records.queue().queues_in(db.state(), id)?
+    Ok(records.queue().queues_in(db.state(), id)
         || records.spaces().spaces_kept(db, id)?
         || records.approvals().requests_in(db.state(), id)?
         || records.jobs().reruns_in(db.state(), id)
@@ -46,7 +46,7 @@ pub(crate) fn activity(
         chats: records.spaces().chats_in(db, id)?,
         // Claiming a waiting job creates its workspace under the Git gate a
         // move holds.
-        launches: records.queue().queues_work_in(db.state(), id)?,
+        launches: records.queue().queues_work_in(db.state(), id),
         workspace_states: records.spaces().workspace_states(db, id)?,
     })
 }
