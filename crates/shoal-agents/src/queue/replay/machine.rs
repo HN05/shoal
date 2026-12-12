@@ -27,6 +27,8 @@ use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
 
 mod outside;
 mod protection;
+#[cfg(test)]
+mod tests;
 
 /// Where a piece of work stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,10 +223,28 @@ impl Work {
             WaitKind::Review => limits::Work::OneShot { after_stop },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
                 expected: self.estimate,
-                whole: self.estimate,
+                whole: self.footprint(),
                 runs_for: self.runs_for(),
                 after_stop,
             },
+        }
+    }
+
+    /// All a command or seed build uses once it runs: its estimate, and a
+    /// paused one at least the peak it holds, as the replay holds it from
+    /// its start.
+    fn footprint(&self) -> Option<u64> {
+        let paused = matches!(
+            self.state,
+            State::Waiting {
+                resumes: Some(Resume::Paused(_)),
+                ..
+            }
+        );
+        let peak = self.arrival.peak;
+        match paused {
+            true => Some(self.estimate.map_or(peak, |estimate| estimate.max(peak))),
+            false => self.estimate,
         }
     }
 
