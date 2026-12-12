@@ -3,14 +3,19 @@
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
+use backon::ExponentialBuilder;
 use futures_util::{Sink, SinkExt as _, Stream, StreamExt as _};
 use hyper::upgrade::Upgraded;
 use hyper_util::rt::TokioIo;
 use shoal_protocol::{
     devices::{AccessToken, ConnectionKey},
-    protocol::{FrameBuffer, MAX_FRAME, Request},
+    protocol::{ErrorCode, FrameBuffer, MAX_FRAME, RemoteError, Request},
 };
-use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
+use shoal_retry::Delays;
+use tokio::{
+    io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _},
+    sync::watch,
+};
 use tokio_tungstenite::{
     WebSocketStream,
     tungstenite::{self, Message, protocol::WebSocketConfig},
@@ -36,6 +41,24 @@ pub(crate) fn limits() -> WebSocketConfig {
     WebSocketConfig::default()
         .max_message_size(Some(MAX_FRAME))
         .max_frame_size(Some(MAX_FRAME))
+}
+
+/// The delays before asking again to renew a connection the daemon does
+/// not know yet.
+fn renewal_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_millis(50))
+        .with_max_delay(Duration::from_secs(5))
+}
+
+/// What the daemon made of a renewal of a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Renewal {
+    Renewed,
+    /// It knows no such connection of the device: it has not opened it yet,
+    /// as the request that opens it may still be on its way, or the token is
+    /// another device's.
+    Unknown,
 }
 
 /// What an app's WebSocket opens with: its access token, then its request,
@@ -80,12 +103,21 @@ impl Gateway {
 
     /// Keep `connection` open until the app's renewed access token
     /// `token` expires.
-    async fn renew(&self, connection: &ConnectionKey, token: String) -> Result<()> {
+    async fn renew(&self, connection: &ConnectionKey, token: String) -> Result<Renewal> {
         let access = AccessToken::from(token);
-        shoal_client::devices::renew_connection(&self.daemon, connection.clone(), access)
-            .await
-            .context("renew the connection")
+        let renewed =
+            shoal_client::devices::renew_connection(&self.daemon, connection.clone(), access).await;
+        match renewed {
+            Ok(()) => Ok(Renewal::Renewed),
+            Err(error) if refused_as_unknown(&error) => Ok(Renewal::Unknown),
+            Err(error) => Err(error.context("renew the connection")),
+        }
     }
+}
+
+/// Whether the daemon refused a renewal for a connection it does not know.
+fn refused_as_unknown(error: &anyhow::Error) -> bool {
+    (error.downcast_ref::<RemoteError>()).is_some_and(|remote| remote.code == ErrorCode::NotFound)
 }
 
 /// Close `socket`, or give up once the app reads nothing for
@@ -127,9 +159,9 @@ where
 /// Pass the daemon's bytes from `reader` to the app, and `sent`, the app's
 /// bytes that came with its request, then its binary messages to `writer`,
 /// as they come, until either side closes. Each text message is an access
-/// token, which `renew` renews the connection with. Each direction goes on
-/// while the other waits, so a side that writes before it reads blocks
-/// neither.
+/// token, which `renew` renews the connection with. Each direction, and the
+/// renewals, go on while the others wait, so a side that writes before it
+/// reads blocks neither.
 async fn pass_on<S, Renewed>(
     socket: &mut S,
     reader: impl AsyncRead + Unpin,
@@ -141,12 +173,14 @@ where
     S: Stream<Item = Result<Message, tungstenite::Error>>
         + Sink<Message, Error = tungstenite::Error>
         + Unpin,
-    Renewed: Future<Output = Result<()>>,
+    Renewed: Future<Output = Result<Renewal>>,
 {
     let (mut to_app, mut from_app) = socket.split();
+    let (tokens, latest) = watch::channel(None);
     tokio::select! {
         answered = to_the_app(reader, &mut to_app) => answered,
-        uploaded = to_the_daemon(sent, &mut from_app, writer, renew) => uploaded,
+        uploaded = to_the_daemon(sent, &mut from_app, writer, &tokens) => uploaded,
+        refused = renewing(latest, renew) => refused,
     }
 }
 
@@ -166,27 +200,62 @@ async fn to_the_app(
     }
 }
 
-/// Pass `sent`, then the app's binary messages, to `writer`, and renew the
-/// connection with each text message, until the app closes the WebSocket.
-async fn to_the_daemon<Renewed>(
+/// Pass `sent`, then the app's binary messages, to `writer`, and each text
+/// message, an access token, to `tokens`, until the app closes the
+/// WebSocket.
+async fn to_the_daemon(
     sent: Vec<u8>,
     from_app: &mut (impl Stream<Item = Result<Message, tungstenite::Error>> + Unpin),
     mut writer: impl AsyncWrite + Unpin,
-    mut renew: impl FnMut(String) -> Renewed,
-) -> Result<()>
-where
-    Renewed: Future<Output = Result<()>>,
-{
+    tokens: &watch::Sender<Option<String>>,
+) -> Result<()> {
     writer.write_all(&sent).await?;
     while let Some(message) = from_app.next().await.transpose()? {
         match message {
             Message::Binary(bytes) => writer.write_all(&bytes).await?,
-            Message::Text(token) => renew(token.as_str().to_owned()).await?,
+            Message::Text(token) => {
+                tokens.send_replace(Some(token.as_str().to_owned()));
+            }
             Message::Close(_) => return Ok(()),
             Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
         }
     }
     Ok(())
+}
+
+/// Renew the connection with each token `latest` gives, asking again,
+/// after growing delays, while the daemon does not know the connection yet,
+/// until a newer token replaces it. Ends only with a refusal of another
+/// kind, which ends the relay.
+async fn renewing<Renewed>(
+    mut latest: watch::Receiver<Option<String>>,
+    mut renew: impl FnMut(String) -> Renewed,
+) -> Result<()>
+where
+    Renewed: Future<Output = Result<Renewal>>,
+{
+    let mut delays = Delays::new(renewal_retries());
+    let mut pending = None;
+    loop {
+        let Some(token) = pending.take() else {
+            if latest.changed().await.is_err() {
+                return std::future::pending().await;
+            }
+            pending = latest.borrow_and_update().clone();
+            delays.reset();
+            continue;
+        };
+        if renew(token.clone()).await? == Renewal::Renewed {
+            continue;
+        }
+        tokio::select! {
+            () = tokio::time::sleep(delays.take()) => pending = Some(token),
+            _ = latest.changed() => {
+                pending = latest.borrow_and_update().clone();
+                delays.reset();
+            }
+        }
+    }
 }
 
 /// The next message that carries data.

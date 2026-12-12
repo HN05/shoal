@@ -45,10 +45,10 @@ async fn bytes_that_are_no_frames_pass_both_ways_and_text_renews() {
     let (daemon, relayed) = UnixStream::pair().unwrap();
     let (reader, writer) = relayed.into_split();
     let (mut daemon_reader, mut daemon_writer) = daemon.into_split();
-    let renewed = std::sync::Mutex::new(Vec::new());
+    let (renewed, mut renewals) = tokio::sync::mpsc::unbounded_channel();
     let renew = |token: String| {
-        renewed.lock().unwrap().push(token);
-        std::future::ready(Ok(()))
+        renewed.send(token).unwrap();
+        std::future::ready(Ok(Renewal::Renewed))
     };
     let app_side = async {
         daemon_writer
@@ -64,6 +64,7 @@ async fn bytes_that_are_no_frames_pass_both_ways_and_text_renews() {
         let mut typed = [0u8; 5];
         daemon_reader.read_exact(&mut typed).await.unwrap();
         assert_eq!(&typed, b"\x02keys");
+        assert_eq!(renewals.recv().await.unwrap(), "next-access");
         app.close(None).await.unwrap();
     };
 
@@ -73,7 +74,6 @@ async fn bytes_that_are_no_frames_pass_both_ways_and_text_renews() {
     );
 
     passed.unwrap();
-    assert_eq!(*renewed.lock().unwrap(), ["next-access"]);
 }
 
 /// More than a socket's buffers hold, so a side that writes it all before
@@ -86,7 +86,7 @@ async fn a_daemon_that_writes_before_it_reads_blocks_no_upload() {
     let (daemon, relayed) = UnixStream::pair().unwrap();
     let (reader, writer) = relayed.into_split();
     let (mut daemon_reader, mut daemon_writer) = daemon.into_split();
-    let renew = |_: String| std::future::ready(Ok(()));
+    let renew = |_: String| std::future::ready(Ok(Renewal::Renewed));
     let daemon_side = async {
         daemon_writer
             .write_all(&vec![1u8; PAST_THE_BUFFERS])
@@ -136,7 +136,7 @@ async fn bytes_that_came_with_the_request_block_no_answer() {
     let (daemon, relayed) = UnixStream::pair().unwrap();
     let (reader, writer) = relayed.into_split();
     let (mut daemon_reader, mut daemon_writer) = daemon.into_split();
-    let renew = |_: String| std::future::ready(Ok(()));
+    let renew = |_: String| std::future::ready(Ok(Renewal::Renewed));
     let daemon_side = async {
         daemon_writer
             .write_all(&vec![1u8; PAST_THE_BUFFERS])
@@ -181,4 +181,36 @@ async fn closing_gives_up_on_an_app_that_reads_nothing() {
     let closed = tokio::time::timeout(HANG_GUARD, close(&mut gateway)).await;
 
     assert!(closed.is_ok(), "the close gave up on the app");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_renewal_before_the_daemon_knows_the_connection_is_asked_again() {
+    let (mut gateway, mut app) = sockets().await;
+    let (_daemon, relayed) = UnixStream::pair().unwrap();
+    let (reader, writer) = relayed.into_split();
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let (renewed, mut renewals) = tokio::sync::mpsc::unbounded_channel();
+    let renew = |token: String| {
+        let answer = match asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 | 1 => Renewal::Unknown,
+            _ => {
+                renewed.send(token).unwrap();
+                Renewal::Renewed
+            }
+        };
+        std::future::ready(Ok(answer))
+    };
+    let app_side = async {
+        app.send(Message::text("next-access")).await.unwrap();
+        assert_eq!(renewals.recv().await.unwrap(), "next-access");
+        app.close(None).await.unwrap();
+    };
+
+    let (passed, ()) = tokio::join!(
+        pass_on(&mut gateway, reader, writer, Vec::new(), renew),
+        app_side
+    );
+
+    passed.unwrap();
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 3);
 }

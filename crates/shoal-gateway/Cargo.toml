@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 base64.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 http-body-util = "0.1"
@@ -23,6 +24,7 @@ serde_json.workspace = true
 shoal-client.workspace = true
 shoal-http.workspace = true
 shoal-protocol.workspace = true
+shoal-retry.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 url = "2"

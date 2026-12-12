@@ -5208,6 +5208,7 @@ name = "shoal-gateway"
 version = "0.27.4"
 dependencies = [
  "anyhow",
+ "backon",
  "base64 0.23.1",
  "futures-util",
  "http-body-util",
@@ -5222,6 +5223,7 @@ dependencies = [
  "shoal-daemon",
  "shoal-http",
  "shoal-protocol",
+ "shoal-retry",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
