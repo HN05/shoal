@@ -35,7 +35,8 @@ impl<'a> Endpoint<'a> {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
             Self::Socket(_) => {}
-            Self::Gateway(device) => device.heard(body).await,
+            // Boxed, so that a request on the socket carries none of it.
+            Self::Gateway(device) => Box::pin(device.heard(body)).await,
         }
     }
 }
@@ -81,7 +82,12 @@ pub(crate) async fn connect(endpoint: Endpoint<'_>) -> anyhow::Result<Stream> {
     match endpoint {
         #[cfg(not(target_arch = "wasm32"))]
         Endpoint::Socket(paths) => super::connect_socket(paths).await.map(Stream::socket),
-        Endpoint::Gateway(device) => Ok(Stream(Carrier::Relayed(device.connect().await?))),
+        // Boxed: a WebSocket's handshake would grow every request's future,
+        // which the socket's callers hold deep in their stacks.
+        Endpoint::Gateway(device) => {
+            let relayed = Box::pin(device.connect()).await?;
+            Ok(Stream(Carrier::Relayed(relayed)))
+        }
     }
 }
 
