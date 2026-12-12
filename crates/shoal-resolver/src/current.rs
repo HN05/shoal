@@ -26,6 +26,7 @@ pub async fn resolve_current(
     let context = Context::of(daemon, space.as_ref().map(|space| &space.id)).await?;
     let here = Here {
         daemon,
+        caller,
         directory,
         space,
     };
@@ -71,6 +72,7 @@ async fn current_space(
 /// Where the caller is: its directory and its current space.
 struct Here<'a> {
     daemon: &'a dyn Daemon,
+    caller: &'a Caller,
     directory: Option<&'a Path>,
     space: Option<SpaceFacts>,
 }
@@ -103,6 +105,13 @@ impl Here<'_> {
         };
         let found = self.daemon.spaces().space(parent).await?;
         let found = found.ok_or_else(|| none(Current::Parent, "its parent is gone"))?;
+        if !self.daemon.reach().reads(self.caller, &found.id).await? {
+            let message = format!(
+                "{}'s parent is not a space you read",
+                Selector::Space(space.number)
+            );
+            return Err(Refusal::new(Reason::NotFound, message).into());
+        }
         let (id, name) = (found.id, found.name);
         Ok((Entity::Space { id, name }, Selector::Space(found.number)))
     }

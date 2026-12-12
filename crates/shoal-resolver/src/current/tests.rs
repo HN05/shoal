@@ -74,6 +74,19 @@ async fn the_parent_is_the_current_space_s_and_a_top_level_space_has_none() {
 }
 
 #[tokio::test]
+async fn the_parent_is_refused_where_the_caller_does_not_read_it() {
+    let mut daemon = stand_in();
+    let six = (daemon.spaces.iter_mut()).find(|space| space.id.as_str() == "six");
+    six.unwrap().parent = Some(SpaceId::from("four".to_owned()));
+    let caller = Caller::of_space(SpaceId::from("six".to_owned()));
+    let refused = refusal(current_in(&daemon, &caller, None, "..").await);
+    assert!(
+        refused.contains("s6's parent is not a space you read"),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
 async fn the_current_pr_is_the_one_its_space_links_and_one_is_needed() {
     let resolved = scoped_to("three", None, "pr.").await.unwrap();
     assert_eq!(resolved.selector.to_string(), "pr42");
