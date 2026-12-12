@@ -24,7 +24,7 @@ async fn serve_a_gateway_for_the_sign_in_page() {
     let fixture = Fixture::listening(provider, &issuer, listener).await;
     let trigger = tempfile::tempdir().unwrap();
     let revoke = trigger.path().join("revoke");
-    println!(
+    shoal_core::outln!(
         "gateway at {}; touch {} to revoke every device",
         fixture.gateway,
         revoke.display()
@@ -34,7 +34,7 @@ async fn serve_a_gateway_for_the_sign_in_page() {
         if std::fs::remove_file(&revoke).is_ok() {
             let user = fixture.user();
             let revoked = shoal_client::devices::revoke(&user, Revocation::AllDevices).await;
-            println!("revoked: {:?}", revoked.unwrap());
+            shoal_core::outln!("revoked: {:?}", revoked.unwrap());
         }
     }
 }
