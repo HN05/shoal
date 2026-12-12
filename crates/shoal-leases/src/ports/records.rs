@@ -7,7 +7,7 @@ use shoal_store::{Key, State, Write};
 use crate::model::PortReservation;
 
 shoal_store::stored_record! {
-    /// A port a workspace reserved, which goes with the workspace.
+    /// A port a space reserved, which goes with the space.
     pub(crate) PortKind(StoredPort) kind ports {
         const REFERENCES: &'static [Reference<StoredPort>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |port| Some(Key::new(port.workspace_id.as_str())),
@@ -91,7 +91,7 @@ pub fn ports(state: &State, workspace: Option<&SpaceId>) -> Vec<PortReservation>
 }
 
 /// Record `reservation`, or replace the one of its name.
-pub(super) fn put(tx: &Write<'_>, reservation: PortReservation) {
+pub(crate) fn put(tx: &Write<'_>, reservation: PortReservation) {
     let PortReservation {
         workspace_id,
         name,
@@ -107,6 +107,18 @@ pub(super) fn put(tx: &Write<'_>, reservation: PortReservation) {
         reason,
     };
     tx.put(&PortWriter::new(), stored);
+}
+
+/// Forget every port `workspace` reserved.
+pub(crate) fn forget_all(tx: &Write<'_>, workspace: &SpaceId) {
+    let keys: Vec<Key> = (tx
+        .state()
+        .find::<PortKind>(&BY_WORKSPACE, &Key::new(workspace.as_str())))
+    .map(|port| port_key(&port.workspace_id, &port.name))
+    .collect();
+    for key in &keys {
+        tx.remove(&PortWriter::new(), key);
+    }
 }
 
 /// Forget the port `name` of `workspace`; whether it was reserved.

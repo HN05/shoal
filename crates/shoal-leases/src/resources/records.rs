@@ -31,7 +31,7 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A resource lease a workspace holds, which goes with the workspace.
+    /// A resource lease a space holds, which goes with the space.
     pub(crate) LeaseKind(StoredLease) kind resource_leases {
         const REFERENCES: &'static [Reference<StoredLease>] = &[
             Reference::kind::<shoal_store::space_records::SpaceKind>("space",
@@ -348,6 +348,18 @@ pub fn forget_repository_pools(tx: &Write<'_>, repository: &RepositoryId) {
 pub(super) fn put_lease(tx: &Write<'_>, lease: &ResourceLease) -> Result<()> {
     tx.put(&LeaseWriter::new(), StoredLease::of(lease)?);
     Ok(())
+}
+
+/// Forget every lease `workspace` holds.
+pub(crate) fn forget_leases(tx: &Write<'_>, workspace: &SpaceId) {
+    let keys: Vec<Key> = (tx
+        .state()
+        .find::<LeaseKind>(&BY_WORKSPACE, &Key::new(workspace.as_str())))
+    .map(|lease| Key::new(&lease.id))
+    .collect();
+    for key in &keys {
+        tx.remove(&LeaseWriter::new(), key);
+    }
 }
 
 /// Forget the lease `name` of `pool` that `workspace` holds; whether it

@@ -25,6 +25,7 @@ pub mod held;
 mod migrations;
 pub mod ports;
 mod queue;
+pub mod released;
 pub mod resources;
 mod secrets;
 pub mod sim;

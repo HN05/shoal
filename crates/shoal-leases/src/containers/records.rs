@@ -11,7 +11,7 @@ use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::containers::{ContainerProject, ContainerRuntime, ContainerState};
 
 shoal_store::stored_record! {
-    /// A workspace's Compose project, which goes with the workspace.
+    /// A space's Compose project, which goes with the space.
     pub(crate) ProjectKind(StoredProject) kind container_projects {
         const REFERENCES: &'static [Reference<StoredProject>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |project| Some(Key::new(project.workspace_id.as_str())),

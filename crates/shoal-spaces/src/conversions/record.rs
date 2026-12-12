@@ -124,7 +124,7 @@ pub fn restore_chat(
 ) -> Result<FollowUps> {
     // The chat's agent, which has yet to move, runs on as the chat's.
     records.executions().forget_command_executions(tx, id)?;
-    let reads_ended = forget_worktree(tx, id)?;
+    let reads_ended = forget_worktree(tx, records, id)?;
     give_back_chat_row(tx, id, row)?;
     match &row.space_completion {
         Some(kept) => give_back_completion(tx, id, kept)?,
@@ -155,7 +155,7 @@ pub fn replace_workspace(
     // too: the record a conversion keeps does not take them with it.
     records.executions().forget_executions(tx, id)?;
     forget_completion(tx, id)?;
-    let reads_ended = forget_worktree(tx, id)?;
+    let reads_ended = forget_worktree(tx, records, id)?;
     spaces::convert(tx, id, None, &chat.mode, &chat.narrowing)?;
     handed_over(tx, id, None)?;
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
@@ -177,15 +177,17 @@ pub fn return_to_task(
     // executions go: a job's workspace runs no agent.
     records.executions().forget_command_executions(tx, id)?;
     forget_completion(tx, id)?;
-    let reads_ended = forget_worktree(tx, id)?;
+    let reads_ended = forget_worktree(tx, records, id)?;
     crate::tasks::return_to_task(tx, id, task)?;
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 
-/// The space keeps no worktree, and what built on it builds on its base.
-/// Returns what tells the spaces that read it.
-fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {
+/// The space keeps no worktree, nor the ports and permits that went with
+/// it, and what built on it builds on its base. Returns what tells the
+/// spaces that read it.
+fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     crate::workspace::stack::pass_on_base(tx, id)?;
+    records.leases().release_with_worktree(tx, id);
     let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
     crate::spaces::records::remove_worktree(tx, id);
     Ok(reads_ended)

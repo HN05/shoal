@@ -350,6 +350,10 @@ impl LeaseRecords for SpaceRecords {
         Ok(shoal_leases::held::held_among(db.state(), among))
     }
 
+    fn release_with_worktree(&self, tx: &Write<'_>, id: &SpaceId) {
+        shoal_leases::released::release_with_worktree(tx, id);
+    }
+
     fn workspace_ports(
         &self,
         state: &shoal_store::State,

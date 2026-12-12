@@ -1451,6 +1451,10 @@ pub trait LeaseRecords: Send + Sync {
     /// that hold any.
     fn held_leases(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>>;
 
+    /// Releases the ports and resource permits of the space `id`, whose
+    /// worktree goes while the space stays.
+    fn release_with_worktree(&self, tx: &Write<'_>, id: &SpaceId);
+
     /// The ports the workspace `id` reserved.
     fn workspace_ports(
         &self,
