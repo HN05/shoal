@@ -11,7 +11,13 @@ use crate::state::WorkspaceState::{Failed, Preparing, Ready};
 /// Reserve the workspace `id`, ready, failed or preparing, for its setup,
 /// clearing what an earlier one recorded. Returns whether it was.
 pub fn reserve(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    match move_to(tx, id, &[Ready, Failed, Preparing], Preparing, None)? {
+    match move_to(
+        tx,
+        id,
+        shoal_protocol::target_checks::SETUP_STATES,
+        Preparing,
+        None,
+    )? {
         Transition::Moved => {}
         Transition::Stale(_) | Transition::Gone => return Ok(false),
     }

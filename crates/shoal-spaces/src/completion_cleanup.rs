@@ -99,7 +99,9 @@ impl Spaces {
         let Some(completion) = self.completion(&space.id).await? else {
             return Ok(false);
         };
-        if !completion.cleanup || self.completion_keeps(daemon, &space.id).await? {
+        if !shoal_protocol::target_checks::cleanup::completion_due(&space.space_state)
+            || self.completion_keeps(daemon, &space.id).await?
+        {
             return Ok(false);
         }
         // A PR registration made earlier keeps its own merge requirements

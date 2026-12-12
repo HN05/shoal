@@ -138,6 +138,11 @@ impl TargetCheck {
         if let Some(task) = space.task().filter(|_| !Self::takes_task(Some(self))) {
             return Verdict::Lacking(Some(task.refusal(space.number)));
         }
+        if matches!(self, Self::SetupWorkspace | Self::SettledWorkspace)
+            && matches!(space.space_state.presence, crate::space_state::Presence::Moving { .. })
+        {
+            return Verdict::Refused(anyhow::anyhow!("space {space} is moving"));
+        }
         match self {
             Self::AnySpace | Self::Space => Verdict::Accepted,
             Self::Workspace => workspace(space, |_| Verdict::Accepted),
@@ -221,10 +226,33 @@ fn awaited_ready(space: &Space) -> Verdict {
     }
 }
 
+pub const SETUP_STATES: &[WorkspaceState] = &[
+    WorkspaceState::Ready,
+    WorkspaceState::Failed,
+    WorkspaceState::Preparing,
+];
+
+pub fn setup_wait<P: RepositoryPart>(
+    space: &Space<P>,
+    wait: Option<&crate::model::PreparationWait>,
+) -> Result<()> {
+    match wait {
+        None | Some(crate::model::PreparationWait::Stopped) => Ok(()),
+        Some(waits) => anyhow::bail!(
+            "{}; `shoal rm {}` removes the workspace",
+            crate::model::PreparationHold::Waits(waits).refusal(&space.name, space.number),
+            Selector::from(space.number)
+        ),
+    }
+}
+
 fn setup(space: &Space) -> Verdict {
     workspace(space, |worktree| match worktree.state {
-        WorkspaceState::Preparing | WorkspaceState::Ready | WorkspaceState::Failed => {
-            Verdict::Needs(Observation::OtherExecutions)
+        state if SETUP_STATES.contains(&state) => {
+            match setup_wait(space, worktree.preparation_waits.as_ref()) {
+                Ok(()) => Verdict::Needs(Observation::OtherExecutions),
+                Err(error) => Verdict::Refused(error),
+            }
         }
         state => Verdict::Refused(workspace_error(space, state)),
     })

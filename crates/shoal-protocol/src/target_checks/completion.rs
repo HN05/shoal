@@ -14,6 +14,7 @@ impl CompletionEvent {
             return Verdict::Lacking(None);
         }
         match state.presence {
+            Presence::Removing if space.worktree().is_none() => self.effects(state),
             Presence::Ready => self.effects(state),
             Presence::Moving { .. } => Verdict::Refused(anyhow::anyhow!("space {space} is moving")),
             presence => Verdict::Refused(workspace_error(space, presence.workspace().unwrap())),

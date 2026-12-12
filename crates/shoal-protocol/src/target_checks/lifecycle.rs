@@ -1,5 +1,6 @@
 use super::{Verdict, ready_space, workspace_error};
 use crate::model::Space;
+use crate::space_state::Presence;
 use crate::state::WorkspaceState;
 use crate::time::UnixTime;
 
@@ -45,6 +46,14 @@ pub fn absorb_done(space: &Space, done: bool, force: bool) -> anyhow::Result<()>
 
 impl LifecycleEvent {
     pub fn judge(self, space: &Space) -> Verdict {
+        if matches!(self, Self::Move { again: false } | Self::Remove)
+            && matches!(
+                space.space_state.presence,
+                Presence::Moving { .. } | Presence::Removing | Presence::Restoring
+            )
+        {
+            return Verdict::Lacking(None);
+        }
         match self {
             Self::Restore => return Verdict::Lacking(None),
             Self::Move { again: true } => return Verdict::CheckEffects,

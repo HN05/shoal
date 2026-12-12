@@ -262,7 +262,8 @@ fn restorable(state: &State, now: UnixTime) -> Vec<RemovedSpace> {
     let present = present(state);
     let mut removed = row::newest_first(state);
     removed.retain(|removed| {
-        restore(removed.expires_at, present.contains(&removed.space_id), now) == RestoreStatus::Available
+        restore(removed.expires_at, present.contains(&removed.space_id), now)
+            == RestoreStatus::Available
     });
     removed
 }
@@ -273,7 +274,8 @@ pub fn kept_record_ids(state: &State) -> Vec<SpaceId> {
     let now = UnixTime::now();
     (removed_spaces::all(state))
         .filter(|removed| {
-            restore(removed.expires_at, present.contains(&removed.space_id), now) == RestoreStatus::Available
+            restore(removed.expires_at, present.contains(&removed.space_id), now)
+                == RestoreStatus::Available
         })
         .map(|removed| removed.space_id.clone())
         .collect()
@@ -403,8 +405,9 @@ pub fn stored(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
 /// space this machine does not have.
 fn find(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
     let live = shoal_store::spaces::exists(state, id);
-    row::read(state, id)
-        .filter(|record| restore(record.expires_at, live, UnixTime::now()) == RestoreStatus::Available)
+    row::read(state, id).filter(|record| {
+        restore(record.expires_at, live, UnixTime::now()) == RestoreStatus::Available
+    })
 }
 
 #[cfg(test)]

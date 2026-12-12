@@ -55,6 +55,12 @@ pub enum Retention {
     Task,
 }
 
+pub fn completion_due(state: &SpaceState) -> bool {
+    state.presence == crate::space_state::Presence::Ready
+        && state.work.done.as_ref().is_some_and(|done| done.cleanup)
+        && state.retention.iter().find_map(Retention::of).is_none()
+}
+
 pub fn require_unclaimed(state: &SpaceState) -> anyhow::Result<()> {
     if let Some(retention) = state.retention.iter().find_map(Retention::of) {
         anyhow::bail!("{retention}; retaining the space");

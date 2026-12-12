@@ -1,6 +1,6 @@
 use super::{Verdict, present, settled_space};
 use crate::model::{PreparationWait, Space};
-use crate::space_state::{AgentStage, Claim, StartKind};
+use crate::space_state::{AgentStage, Claim, Presence, StartKind};
 use crate::state::{AgentState, WorkspaceState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +17,7 @@ impl AgentEvent {
         let state = &space.space_state;
         match self {
             Self::Stop => stop(space),
+            Self::Restart if state.agent == AgentStage::Restarting => Verdict::CheckEffects,
             Self::Restart => present(restartable(&state.agent)),
             Self::Resume => resume(space, state.runs()),
             Self::IdleSleep | Self::ProtectBetweenTurns => {
@@ -55,7 +56,11 @@ fn awaits_preparation(space: &Space) -> bool {
 
 fn stop(space: &Space) -> Verdict {
     let state = &space.space_state;
-    if state.retention.contains(&Claim::Converting) || awaits_preparation(space) {
+    if state.retention.contains(&Claim::Converting)
+        || space
+            .worktree()
+            .is_some_and(|w| w.preparation_waits.is_some())
+    {
         return Verdict::Accepted;
     }
     match settled_space(space) {
@@ -80,19 +85,23 @@ pub fn resume(space: &Space, runs: bool) -> Verdict {
     {
         return Verdict::Refused(anyhow::anyhow!(hold.refusal(&space.name, space.number)));
     }
-    let agent = &space.space_state.agent;
+    let state = &space.space_state;
+    if AgentEvent::Resume.accepts_turn(state.agent.turn()) {
+        return Verdict::CheckEffects;
+    }
     present(
-        matches!(
-            agent,
-            AgentStage::Failed
-                | AgentStage::Stopped { .. }
-                | AgentStage::Asleep { .. }
-                | AgentStage::Queued {
-                    start: StartKind::Restore
-                }
-                | AgentStage::Starting {
-                    start: StartKind::Restore
-                }
-        ) || AgentEvent::Resume.accepts_turn(agent.turn()),
+        state.presence == Presence::Ready
+            && matches!(
+                state.agent,
+                AgentStage::Failed
+                    | AgentStage::Stopped { .. }
+                    | AgentStage::Asleep { .. }
+                    | AgentStage::Queued {
+                        start: StartKind::Restore
+                    }
+                    | AgentStage::Starting {
+                        start: StartKind::Restore
+                    }
+            ),
     )
 }

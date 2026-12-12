@@ -7,7 +7,6 @@ pub(crate) mod records;
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use records::{StoredPreparation, StoredWait};
-use shoal_selectors::Selector;
 use shoal_store::Write;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -19,7 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::State;
 
 use crate::{
-    model::{PreparationHold, PreparationWait, Workspace},
+    model::{PreparationWait, Workspace},
     protocol::operations::{Failure, OperationSpec, Preparation},
     {blockers::Readiness, log, scope::Caller},
 };
@@ -100,15 +99,14 @@ impl Spaces {
             return Ok(());
         };
         let workspace = self.workspace(workspace).await?;
-        match &workspace.preparation_waits {
-            None => Ok(()),
-            Some(PreparationWait::Stopped) => self.end_stopped_wait(&workspace).await,
-            Some(waits) => bail!(
-                "{}; `shoal rm {}` removes the workspace",
-                PreparationHold::Waits(waits).refusal(&workspace.name, workspace.number),
-                Selector::from(workspace.number)
-            ),
+        shoal_protocol::target_checks::setup_wait(
+            &workspace,
+            workspace.preparation_waits.as_ref(),
+        )?;
+        if workspace.preparation_waits.is_some() {
+            self.end_stopped_wait(&workspace).await?;
         }
+        Ok(())
     }
 
     /// Refuses while its base space has no branch, which its worktree
