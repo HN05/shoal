@@ -220,12 +220,13 @@ impl MemoryWatch {
         let using = admission.map(|admission| admission.usage());
         let pausing = admission.map(|admission| admission.pausing().stopping_only(foreground));
         let swapped = admission.map(|admission| admission.swap_usage());
+        let jobs = admission.and_then(|admission| admission.jobs().cloned());
         match (baseline, using, pausing, swapped) {
             (Some(baseline), using, pausing, _) => {
-                Some(Self::Scope(baseline.watch(pid, using, pausing)))
+                Some(Self::Scope(baseline.watch(pid, using, pausing, jobs)))
             }
             (None, Some(using), Some(pausing), Some(swapped)) => Some(Self::Tree(
-                tree_memory::Watch::start(pid, (using, swapped)),
+                tree_memory::Watch::start(pid, (using, swapped), jobs),
                 tokio::spawn(stop_for_pauses(pausing)),
             )),
             (None, ..) => None,

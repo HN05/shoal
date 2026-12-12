@@ -141,7 +141,10 @@ async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     // second run makes the prediction error an estimate needs.
     for report in ["first", "second"] {
         let mut wrapper = admit(&fixture, &workspace, false).await;
-        assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+        assert!(matches!(
+            wrapper.frame().await,
+            AdmissionFrame::Admitted { .. }
+        ));
         wrapper.end(reported_run(report, 3 * GIB)).await;
     }
     let key = RunKey::Command(CommandKey::Named("test".into()));
@@ -172,7 +175,10 @@ async fn a_run_reported_again_is_recorded_once() {
     // read no acknowledgement of the first's report.
     for _ in 0..2 {
         let mut wrapper = admit(&fixture, &workspace, true).await;
-        assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+        assert!(matches!(
+            wrapper.frame().await,
+            AdmissionFrame::Admitted { .. }
+        ));
         wrapper.end(whole_run(3 * GIB)).await;
     }
     assert_eq!(command_runs(&fixture).await.len(), 1);
@@ -184,7 +190,10 @@ async fn only_a_run_that_succeeded_attests_its_check() {
     let workspace = fixture.workspace("api").await;
     for (report, succeeded) in [("failed", false), ("passed", true)] {
         let mut wrapper = admit(&fixture, &workspace, true).await;
-        assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+        assert!(matches!(
+            wrapper.frame().await,
+            AdmissionFrame::Admitted { .. }
+        ));
         let mut ran = reported_run(report, GIB);
         if let RunReport::Ran { succeeded: run, .. } = &mut ran {
             *run = succeeded;
@@ -226,7 +235,7 @@ async fn a_waiting_command_attests_the_commit_it_is_admitted_at() {
             frame => break frame,
         }
     };
-    assert_eq!(admitted, AdmissionFrame::Admitted);
+    assert!(matches!(admitted, AdmissionFrame::Admitted { .. }));
     wrapper.end(whole_run(GIB)).await;
     let attested = fixture.recorded.attested.lock().unwrap().clone();
     let commits: Vec<_> = attested
@@ -252,14 +261,20 @@ async fn a_run_attests_only_at_the_commit_it_ends_at_before_its_caller_goes_on()
     // The agent commits while its run goes on.
     head("1111111");
     let mut wrapper = admit(&fixture, &workspace, true).await;
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
     head("2222222");
     wrapper.end(whole_run(GIB)).await;
     assert_eq!(attested_commits(&fixture), Vec::<String>::new());
     // The agent commits once its run is recorded, while the daemon still
     // serves the run's end.
     let mut wrapper = admit(&fixture, &workspace, true).await;
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
     protocol::write(&mut wrapper.writer, &whole_run(GIB))
         .await
         .unwrap();
@@ -286,11 +301,17 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
         ("test(c)", "c", 7 * GIB),
     ] {
         let mut wrapper = admit_command_key(&fixture, &workspace, argv(filter), true).await;
-        assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+        assert!(matches!(
+            wrapper.frame().await,
+            AdmissionFrame::Admitted { .. }
+        ));
         wrapper.end(reported_run(report, peak)).await;
     }
     let mut wrapper = admit_command_key(&fixture, &workspace, argv("test(d)"), true).await;
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
     wrapper.end(whole_run(GIB)).await;
     let estimates: Vec<_> = (command_runs(&fixture).await.into_iter())
         .map(|ran| ran.estimate)
@@ -325,7 +346,10 @@ async fn protection_stops_an_admitted_command_and_its_run_names_the_reading() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
     let mut wrapper = admit(&fixture, &workspace, true).await;
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
     let running = fixture.agents.agent_queue.running_measured();
     let [command] = running.as_slice() else {
         panic!("one command runs");
@@ -385,7 +409,10 @@ async fn a_command_admission_grants_holds_the_displacement_it_was_among() {
     queue.displace_agents([("idle".into(), vec![id.clone()])].into());
     fixture.agents.suspend_queue(false).await;
     crate::queue::tests::dispatch(&fixture).await;
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
     // The run never claims again, so it holds the agent's displacement.
     assert_eq!(queue.displaced_agents().admitted, [id].into());
 }
@@ -443,7 +470,10 @@ async fn a_stop_of_its_space_cancels_a_waiting_command() {
         queue.admit_oneshot(&entry.id);
     }
     assert!(matches!(stopped.frame().await, AdmissionFrame::Stop { .. }));
-    assert_eq!(waiting.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        waiting.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
 }
 
 #[tokio::test]
@@ -501,7 +531,10 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
     let (response, mut wrapper) =
         request(&fixture, &workspace, test_command(), false, running("own")).await;
     assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
 }
 
 #[tokio::test]
@@ -509,7 +542,10 @@ async fn a_command_s_registered_execution_takes_its_place_in_the_oom_scores() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
     let mut wrapper = admit(&fixture, &workspace, true).await;
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
     let registered = RunReport::Registered {
         execution: "run".into(),
     };

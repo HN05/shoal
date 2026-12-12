@@ -19,7 +19,7 @@ use backon::ExponentialBuilder;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
     byte_counts::ByteCount,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport, Tokens},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -39,6 +39,8 @@ use crate::client::{
     queue::CommandAdmission,
 };
 use crate::protocol::timing;
+
+use super::jobs::Jobs;
 
 /// How often the wrapper tells the daemon what its command holds.
 const USING_INTERVAL: Duration = Duration::from_secs(5);
@@ -100,6 +102,7 @@ struct Shared {
     execution: watch::Sender<Option<ExecutionId>>,
     /// The daemon verified that no process of the run survives it.
     left_nothing: AtomicBool,
+    jobs: Option<Jobs>,
 }
 
 /// What a command protection stopped does next.
@@ -144,8 +147,8 @@ impl Admission {
         // before a listener subscribes is lost, since an earlier run of the
         // command took over the signals' default action.
         let mut interrupts = Interrupts::listen();
-        let link = tokio::select! {
-            link = request.admitted() => link?,
+        let (link, jobserver) = tokio::select! {
+            admitted = request.admitted() => admitted?,
             signal = interrupts.received() => bail!("{signal} while {} waited for memory", run.key),
         };
         let (using, using_now) = watch::channel(0);
@@ -169,6 +172,7 @@ impl Admission {
             holder: Mutex::new(None),
             execution: watch::channel(None).0,
             left_nothing: AtomicBool::new(false),
+            jobs: jobserver.then(Jobs::create).transpose()?,
         });
         let holding = Holding {
             paths: paths.clone(),
@@ -184,6 +188,7 @@ impl Admission {
             cached: cached_now,
             reported,
             registered,
+            tokens: shared.jobs.as_ref().map(Jobs::tokens),
         };
         let holder = tokio::spawn(holding.hold(link, reads, end));
         *shared.holder.lock().unwrap() = Some(holder);
@@ -193,6 +198,10 @@ impl Admission {
     /// The run registered as `execution`.
     pub(super) fn runs_as(&self, execution: &ExecutionId) {
         self.0.execution.send_replace(Some(execution.clone()));
+    }
+
+    pub(super) fn jobs(&self) -> Option<&Jobs> {
+        self.0.jobs.as_ref()
     }
 
     /// Where the run's memory reads report what it holds now.
@@ -432,6 +441,17 @@ struct Reads {
     cached: watch::Receiver<u64>,
     reported: watch::Receiver<Option<PauseReport>>,
     registered: watch::Receiver<Option<ExecutionId>>,
+    tokens: Option<watch::Receiver<Tokens>>,
+}
+
+async fn tokens_changed(tokens: &mut Option<watch::Receiver<Tokens>>) -> Tokens {
+    let Some(tokens) = tokens else {
+        return std::future::pending().await;
+    };
+    match tokens.changed().await {
+        Ok(()) => *tokens.borrow_and_update(),
+        Err(_) => std::future::pending().await,
+    }
 }
 
 /// The signals that end a waiting command: the user interrupts the wrapper
@@ -484,11 +504,12 @@ struct Request<'a> {
 }
 
 impl Request<'_> {
-    /// The link on which the daemon admitted the command. A daemon that
+    /// The link on which the daemon admitted the command, and whether it
+    /// runs under a jobserver of its own. A daemon that
     /// hangs up first, as a restart does, is asked again, and the command
     /// waits behind the work queued since. Only a daemon that keeps hanging
     /// up before it says what holds the command back is asked ever later.
-    async fn admitted(&self) -> Result<CommandAdmission> {
+    async fn admitted(&self) -> Result<(CommandAdmission, bool)> {
         let mut delays = Delays::new(retries());
         loop {
             let mut link = self.send().await?;
@@ -504,8 +525,8 @@ impl Request<'_> {
                     tokio::time::sleep(delays.take()).await;
                 }
                 waited => {
-                    waited.admission()?;
-                    return Ok(link);
+                    let jobserver = waited.admission()?;
+                    return Ok((link, jobserver));
                 }
             }
         }
@@ -521,7 +542,9 @@ impl Request<'_> {
 
 /// How a wait for admission ended.
 enum Waited {
-    Admitted,
+    Admitted {
+        jobserver: bool,
+    },
     /// Protection stopped the waiting command, for this reason.
     Stopped(String),
     /// The daemon closed the link, as a restart does, after it told the
@@ -532,10 +555,11 @@ enum Waited {
 }
 
 impl Waited {
-    /// The admission it gave, or why there was none.
-    fn admission(self) -> Result<()> {
+    /// Whether the admission it gave runs the command under a jobserver,
+    /// or why there was none.
+    fn admission(self) -> Result<bool> {
         match self {
-            Self::Admitted => Ok(()),
+            Self::Admitted { jobserver } => Ok(jobserver),
             Self::Stopped(reason) => bail!("{reason}"),
             Self::HungUp { .. } => bail!("the daemon hung up before it admitted the command"),
         }
@@ -553,7 +577,7 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
             Err(error) => return Err(error),
         };
         match frame {
-            AdmissionFrame::Admitted => return Ok(Waited::Admitted),
+            AdmissionFrame::Admitted { jobserver } => return Ok(Waited::Admitted { jobserver }),
             AdmissionFrame::Waiting {
                 held: Some(held),
                 estimate,
@@ -569,6 +593,7 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
             | AdmissionFrame::Recorded
             | AdmissionFrame::Pause { .. }
             | AdmissionFrame::Resume
+            | AdmissionFrame::Grant { .. }
             | AdmissionFrame::Cancel { .. } => {}
             AdmissionFrame::Stop { reason } => return Ok(Waited::Stopped(reason)),
         }
@@ -633,12 +658,17 @@ impl Holding {
                     Ok(AdmissionFrame::Pause { reason }) => self.pause(Some(reason)),
                     Ok(AdmissionFrame::Resume) => self.pause(None),
                     Ok(AdmissionFrame::Cancel { reason }) => self.cancel(reason),
+                    Ok(AdmissionFrame::Grant { tokens }) => self.grant(tokens),
                     Ok(_) => {}
                     Err(_) => match self.again(&mut end).await {
                         Again::Held(again) => {
                             link = again;
                             self.outdate_pauses();
                             self.resume_lost_pause();
+                            // The new daemon learns what the run holds.
+                            if let Some(tokens) = reads.tokens.as_mut() {
+                                tokens.mark_changed();
+                            }
                         }
                         Again::Ended(ran) => {
                             self.deliver(None, ran).await;
@@ -675,6 +705,9 @@ impl Holding {
                         None => {}
                     }
                 }
+                tokens = tokens_changed(&mut reads.tokens) => {
+                    let _ = link.report(RunReport::Tokens(tokens)).await;
+                }
                 Ok(()) = reads.registered.changed() => {
                     let execution = reads.registered.borrow_and_update().clone();
                     if let Some(execution) = execution {
@@ -705,6 +738,17 @@ impl Holding {
     fn outdate_pauses(&self) {
         if let Some(shared) = self.shared.upgrade() {
             shared.pauses.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn grant(&self, tokens: u32) {
+        if let Some(jobs) = self
+            .shared
+            .upgrade()
+            .as_ref()
+            .and_then(|shared| shared.jobs.as_ref())
+        {
+            jobs.grant(tokens);
         }
     }
 

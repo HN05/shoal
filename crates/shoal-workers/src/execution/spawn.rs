@@ -406,6 +406,10 @@ pub(super) fn spawn(
     if mode.counts_inner_runs() {
         process.env(env::ADMITTED_RUN, "1");
     }
+    if let Some(jobs) = mode.admission().and_then(|admission| admission.jobs()) {
+        let inherited = |name: &str| env::configured_var(&plan.environment, name, env);
+        process.envs(jobs.environment(inherited));
+    }
     // A demo is the user's, so the agent's output setting stays behind, and
     // its own port or device wins over a reservation exported as `PORT`.
     if let Mode::Demo { launch } = mode {
@@ -438,6 +442,11 @@ pub(super) fn spawn(
     let space = Some(&plan.space.id);
     let mut process = shoal_core::service::work::launch::launched(process, launcher, space);
     restore_terminal_stops(&mut process);
+    // After the launcher's command replaced the original, whose own setup
+    // it does not copy.
+    if let Some(jobs) = mode.admission().and_then(|admission| admission.jobs()) {
+        jobs.pass_to(&mut process);
+    }
     shoal_core::process::oom::start_at_last(&mut process);
     shoal_core::process::tier::start_at(&mut process, plan.tier);
     if let Some(terminal) = terminal {
