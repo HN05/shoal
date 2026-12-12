@@ -13,6 +13,7 @@ fn reads_follows_and_waits_repeat() {
         space: "w".into(),
         item: 1,
         after: 3,
+        key: None,
     };
     assert!(Operation::from(wait).repeatable());
 }

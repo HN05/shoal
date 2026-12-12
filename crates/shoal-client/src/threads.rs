@@ -206,12 +206,14 @@ pub async fn await_post(
     space: &SpaceSelector,
     item: u32,
     after: i64,
+    key: Option<i64>,
     restarted: bool,
 ) -> Result<Thread> {
     let method = || ThreadMethod::AwaitPost {
         space: space.clone(),
         item,
         after,
+        key,
     };
     Ok(*Box::<Thread>::try_from(
         await_reply(daemon, method, restarted).await?,

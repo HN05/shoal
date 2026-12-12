@@ -169,7 +169,7 @@ async fn await_reply<C: Prints<Thread>>(
     let space = SpaceSelector::id(&thread.space_id);
     let item = thread.number.item;
     installed::resume_with(move || resume_arguments(after));
-    threads::await_post(&ctx.paths, &space, item, after, restarted).await
+    threads::await_post(&ctx.paths, &space, item, after, None, restarted).await
 }
 
 fn resume_arguments(after: i64) -> Vec<std::ffi::OsString> {

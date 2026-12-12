@@ -200,6 +200,27 @@ impl Coordination {
         self.await_reply(thread.id, after).await
     }
 
+    /// The thread whose key is `key`, which `caller` reads, once a post
+    /// answers the post `after`, or it is resolved, wherever a new opener
+    /// numbered it since: a wait that names its thread's key, as one that
+    /// reconnects after a restart does.
+    pub async fn await_post_of(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        key: i64,
+        after: i64,
+    ) -> Result<Thread> {
+        let thread = (self.store)
+            .read_log(move |read| records::by_id(read, key))
+            .await?
+            .context("the thread is gone")?;
+        if !self.reads(daemon, caller, &thread).await? {
+            return Err(self.unread_thread(daemon, caller, &thread).await?);
+        }
+        self.await_reply(key, after).await
+    }
+
     /// The thread whose key is `key` once a post answers the post `after`,
     /// or it is resolved. The key follows the thread wherever a new opener
     /// numbers it, and the number it leaves another thread may take.

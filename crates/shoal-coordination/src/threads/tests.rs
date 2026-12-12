@@ -425,11 +425,8 @@ async fn a_wait_follows_its_thread_past_a_new_opener_and_its_old_number() {
     assert_eq!(next.number, thread.number);
     send(fixture, &child, &next, "Another question").await;
     send(fixture, &caller(&below), &moved, "8080").await;
-    let replied = fixture
-        .coordination
-        .await_reply(thread.id, after)
-        .await
-        .unwrap();
+    let awaited = (fixture.coordination).await_post_of(&**fixture, &child, thread.id, after);
+    let replied = awaited.await.unwrap();
     assert_eq!(replied.id, thread.id);
     assert_eq!(replied.number, moved.number);
 

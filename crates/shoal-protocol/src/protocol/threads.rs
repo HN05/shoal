@@ -163,11 +163,14 @@ pub enum ThreadMethod {
         edits: Vec<crate::edits::EditNumber>,
     },
     /// Long-lived: the thread `item` of `space` once the other side of the
-    /// post `after` posts, or it is resolved.
+    /// post `after` posts, or it is resolved. With its `key`, the thread of
+    /// that key, wherever a new opener numbered it since.
     AwaitPost {
         space: SpaceSelector,
         item: u32,
         after: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<i64>,
     },
 }
 

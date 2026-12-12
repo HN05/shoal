@@ -28,14 +28,28 @@ pub(super) async fn handle(
         Routed::Thread(method) => method,
     };
     Ok(Answer::Body(match method {
-        ThreadMethod::AwaitPost { space, item, after } => {
+        ThreadMethod::AwaitPost {
+            space,
+            item,
+            after,
+            key,
+        } => {
             let (manager, caller) = (manager.clone(), caller.clone());
             return Ok(Answer::wait(async move {
-                let awaited = manager
-                    .coordination
-                    .await_post(&*manager, &caller, &space, item, after);
-                let awaited = awaited.await?;
-                Ok(Body::SpaceThread(Box::new(awaited)))
+                let coordination = &manager.coordination;
+                let awaited = match key {
+                    Some(key) => {
+                        coordination
+                            .await_post_of(&*manager, &caller, key, after)
+                            .await
+                    }
+                    None => {
+                        let awaited =
+                            coordination.await_post(&*manager, &caller, &space, item, after);
+                        awaited.await
+                    }
+                };
+                Ok(Body::SpaceThread(Box::new(awaited?)))
             }));
         }
         ThreadMethod::OpenThread {

@@ -294,7 +294,7 @@ const REQUESTS: &[&str] = &[
     r#"{"answered_offer":{"thread":4,"from":"fix"}}"#,
     r#"{"link_thread":{"space":"fix","thread":{"space_number":2,"item":6,"number":"2.6"}}}"#,
     r#"{"unlink_thread":{"space":"fix","thread":{"space_number":2,"item":6,"number":"2.6"}}}"#,
-    r#"{"await_post":{"space":"fix","item":6,"after":12}}"#,
+    r#"{"await_post":{"space":"fix","item":6,"after":12,"key":40}}"#,
     r#"{"switch_thread":{"space":"fix","thread":4}}"#,
     r#"{"current_thread":{"space":"fix"}}"#,
     r#"{"add_edits":{"thread":4,"edits":[12,{"space_number":3,"item":2,"number":"3.2"}]}}"#,

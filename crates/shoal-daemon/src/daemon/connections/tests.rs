@@ -81,6 +81,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         space: SpaceSelector::id(&workspace.id),
         item: question.number.item,
         after: question.posts[0].id,
+        key: None,
     };
     let mut waiting = send(socket, await_answer()).await;
     bounded(async {

@@ -104,9 +104,9 @@ impl Asks for FromDaemon {
 
     fn await_post(&self, thread: &Thread, after: i64) -> BoxFuture<'_, Result<Thread>> {
         let space = SpaceSelector::id(&thread.space_id);
-        let item = thread.number.item;
+        let (item, key) = (thread.number.item, Some(thread.id));
         Box::pin(async move {
-            crate::client::threads::await_post(&self.paths, &space, item, after, false).await
+            crate::client::threads::await_post(&self.paths, &space, item, after, key, false).await
         })
     }
 
