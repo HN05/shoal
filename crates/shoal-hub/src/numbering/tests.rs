@@ -1,7 +1,7 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::numbering::Numbering;
 
-use super::{keep_spares, may_renumber, next, spend, take_for_pool};
+use super::{from_spares, keep_spares, next, spend, take_for_pool};
 
 #[test]
 fn a_number_sent_to_the_pool_is_taken_from_the_spares_before_the_answer() {
@@ -84,24 +84,21 @@ fn a_returned_space_s_number_stays_held_after_its_record_goes() {
 }
 
 #[test]
-fn only_a_number_taken_above_the_spares_may_change_once_the_hub_lists_it() {
+fn only_a_spare_is_a_number_the_hub_keeps_for_a_space_here() {
     let mut db = crate::test_support::with_machines(&["desk"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     assert!(
-        !may_renumber(&tx.state(), 1.into()),
-        "a machine that numbers its spaces itself keeps its numbers"
+        !from_spares(&tx.state(), 1.into()),
+        "before its first answer, the hub keeps no number for this machine"
     );
     let numbering = Numbering {
         spares: vec![4.into()],
         ..Numbering::default()
     };
     keep_spares(&tx, &numbering).unwrap();
+    assert!(from_spares(&tx.state(), 4.into()), "the hub keeps 4 for it");
     assert!(
-        !may_renumber(&tx.state(), 4.into()),
-        "the hub keeps 4 for it"
-    );
-    assert!(
-        may_renumber(&tx.state(), 5.into()),
+        !from_spares(&tx.state(), 5.into()),
         "another machine may hold 5"
     );
 }

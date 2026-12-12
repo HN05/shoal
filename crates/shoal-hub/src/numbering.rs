@@ -14,7 +14,7 @@ use shoal_protocol::{
 use shoal_selectors::Selector;
 use shoal_store::{Key, Read, State, Write};
 
-use crate::{Hub, daemon::Daemon, daemon::Records, log};
+use crate::{Hub, daemon::Daemon, daemon::Records, log, reports::LISTED_WAIT};
 
 shoal_store::stored_record! {
     /// That this machine numbers its spaces from the hub's sequence.
@@ -164,23 +164,49 @@ impl Hub {
     }
 
     /// The number this machine's space `id`, which took `number` here,
-    /// keeps across the hub: the one it has now, which an answer of the hub
-    /// may have given it. Where the hub may still give it another, that is
-    /// the one it has once this machine took the hub's answer to a report
-    /// of it. `number` should the space be gone.
+    /// keeps across the hub: the one it has once the hub answered a report
+    /// of it without giving it another, or once [`LISTED_WAIT`] passes.
+    /// `number` should the space be gone.
     pub async fn kept_number(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         number: SpaceNumber,
     ) -> Result<SpaceNumber> {
-        let unsettled = self.reaches_other_machines(daemon)
-            && !self.reported.took_space(id)
-            && may_renumber(&self.store.state(), number);
-        if unsettled {
-            self.listed(id).await;
+        let settled = self.settled_number(daemon, id, number);
+        match tokio::time::timeout(LISTED_WAIT, settled).await {
+            Ok(settled) => settled,
+            Err(_) => Ok(self.number_here(id).await?.unwrap_or(number)),
         }
-        Ok(self.number_here(id).await?.unwrap_or(number))
+    }
+
+    /// The number the space `id`, which took `number` here, has once it
+    /// holds the one the hub keeps for it. A space here holding the number
+    /// an answer gave it keeps it from taking it, so the space waits for a
+    /// later answer.
+    async fn settled_number(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        number: SpaceNumber,
+    ) -> Result<SpaceNumber> {
+        let Some(mut number) = self.number_here(id).await? else {
+            return Ok(number);
+        };
+        while self.reaches_other_machines(daemon)
+            && !self.reported.settled(id, number)
+            && !from_spares(&self.store.state(), number)
+        {
+            let listed = self.listed(id).await;
+            let Some(now) = self.number_here(id).await? else {
+                break;
+            };
+            number = now;
+            if !listed {
+                break;
+            }
+        }
+        Ok(number)
     }
 
     /// The number the space `id` has here, if it is here.
@@ -250,13 +276,13 @@ pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     }
 }
 
-/// Whether the hub may give a space here that holds `number` another once
-/// it lists the space: this machine numbers from the hub's sequence, and
-/// took `number` above the spares the hub keeps for it, which another
-/// machine's space may hold.
-fn may_renumber(state: &State, number: SpaceNumber) -> bool {
+/// Whether `number` is one of the spares the hub keeps for this machine,
+/// which the hub gives a space here that takes it. It may give a space
+/// here that holds any other number another, as before its first answer
+/// or above the spares.
+fn from_spares(state: &State, number: SpaceNumber) -> bool {
     let spare = Key::new(number.get().to_string());
-    numbered_by_hub(state) && state.get::<SpareKind>(&spare).is_none()
+    state.get::<SpareKind>(&spare).is_some()
 }
 
 fn numbered_by_hub(state: &State) -> bool {

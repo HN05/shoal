@@ -72,7 +72,8 @@ async fn a_space_is_listed_only_once_the_hub_took_its_report() {
     let report = async {
         tokio::task::yield_now().await;
         let read = hub.reported.begin();
-        hub.reported.took(read, HashSet::from([id.clone()]));
+        hub.reported
+            .took(read, HashSet::from([id.clone()]), Renumbered::new());
     };
     let (listed, ()) = tokio::join!(hub.listed(&id), report);
     assert!(listed);
@@ -88,7 +89,8 @@ async fn a_report_read_before_the_wait_does_not_list_the_space() {
     let hub = crate::stand_in::hub(&root, Config::default()).await;
     let id = SpaceId::from("parent".to_owned());
     let read = hub.reported.begin();
-    hub.reported.took(read, HashSet::from([id.clone()]));
+    hub.reported
+        .took(read, HashSet::from([id.clone()]), Renumbered::new());
     tokio::time::pause();
     assert!(!hub.listed(&id).await);
 }
@@ -206,4 +208,27 @@ async fn while_reporting<T>(
     tokio::time::timeout(crate::stand_in::HANG, waiting)
         .await
         .expect("the wait outlasted the hang guard")
+}
+
+#[test]
+fn a_space_settles_once_an_answer_lists_it_without_another_number() {
+    let (space, other) = (SpaceId::from("space"), SpaceId::from("other"));
+    let taken = |listed: &[&SpaceId], renumbered: &[(&SpaceId, u32)]| Taken {
+        read: 1,
+        spaces: listed.iter().map(|id| (*id).clone()).collect(),
+        renumbered: (renumbered.iter())
+            .map(|(id, number)| ((*id).clone(), SpaceNumber::new(*number)))
+            .collect(),
+    };
+    let number = SpaceNumber::new(1);
+    assert!(!taken(&[&other], &[]).settles(&space, number), "not listed");
+    assert!(taken(&[&space], &[(&other, 7)]).settles(&space, number));
+    assert!(
+        !taken(&[&space], &[(&space, 7)]).settles(&space, number),
+        "a space here kept it from taking 7"
+    );
+    assert!(
+        taken(&[&space], &[(&space, 1)]).settles(&space, number),
+        "it took the number the answer gave it"
+    );
 }

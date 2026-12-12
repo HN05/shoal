@@ -311,19 +311,24 @@ async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservat
     Ok(())
 }
 
-/// The numbers a stand-in for the hub answers `report` with: none spare,
-/// and 100 above its own for each space numbered below 100, as the hub
-/// renumbers a space whose number another machine's space held first.
-fn renumbering_answer(report: Report) -> Numbering {
+/// The spaces `report` lists, each with its number.
+fn listed_in(report: Report) -> impl Iterator<Item = (SpaceId, SpaceNumber)> {
     let (Report::Whole(summaries)
     | Report::Changes {
         changed: summaries, ..
     }) = report;
-    let renumbered = (summaries.into_iter())
-        .filter(|summary| summary.number.get() < 100)
-        .map(|summary| Renumbering {
-            number: SpaceNumber::new(summary.number.get() + 100),
-            space: summary.id,
+    (summaries.into_iter()).map(|summary| (summary.id, summary.number))
+}
+
+/// The numbers a stand-in for the hub answers `report` with: 100 above its
+/// own for each space numbered below 100, as the hub renumbers a space
+/// whose number another machine's space held first.
+fn above_100(report: Report) -> Numbering {
+    let renumbered = listed_in(report)
+        .filter(|(_, number)| number.get() < 100)
+        .map(|(space, number)| Renumbering {
+            space,
+            number: SpaceNumber::new(number.get() + 100),
         })
         .collect();
     Numbering {
@@ -332,27 +337,26 @@ fn renumbering_answer(report: Report) -> Numbering {
     }
 }
 
-/// Join `manager`'s daemon, without a spare, to a stand-in for the hub
-/// that answers each report as [`renumbering_answer`] does, and report to
-/// it until the returned task is aborted. The link lasts as long as the
+/// Join `manager`'s daemon to a stand-in for the hub that answers each
+/// report with the numbers `answer` gives. The link lasts as long as the
 /// returned [`Linked`].
-async fn join_renumbering_hub(manager: &Arc<Manager>) -> (Linked, JoinHandle<()>) {
-    // A member without a spare numbers a space above its highest.
-    (manager.store)
-        .write(|tx| keep_spares(tx, &Numbering::default()))
-        .await
-        .unwrap();
-    let answer = |call| match call {
-        Call::Report { report, .. } => Reply::Reported(renumbering_answer(report)),
+async fn join_renumbering_hub(
+    manager: &Manager,
+    answer: impl Fn(Report) -> Numbering + Send + Sync + 'static,
+) -> Linked {
+    let answer = move |call| match call {
+        Call::Report { report, .. } => Reply::Reported(answer(report)),
         Call::Directory => Reply::Directory(Default::default()),
         _ => Reply::Left,
     };
-    let link = join_stand_in(&manager.hub, "desk", answer).await;
-    let reporting = tokio::spawn({
-        let (manager, calls) = (manager.clone(), link.opener.clone());
-        async move { keep_reporting(&manager.hub, &*manager, &calls).await }
-    });
-    (link, reporting)
+    join_stand_in(&manager.hub, "desk", answer).await
+}
+
+/// Report `manager`'s spaces over `link` until the returned task is
+/// aborted.
+fn report_over(manager: &Arc<Manager>, link: &Linked) -> JoinHandle<()> {
+    let (manager, calls) = (manager.clone(), link.opener.clone());
+    tokio::spawn(async move { keep_reporting(&manager.hub, &*manager, &calls).await })
 }
 
 #[tokio::test]
@@ -366,7 +370,8 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
     .await;
     let repo = register(&manager, &root, "repo").await;
     let blocker = create(&manager, &repo, "blocker").await;
-    let (_link, reporting) = join_renumbering_hub(&manager).await;
+    let link = join_renumbering_hub(&manager, above_100).await;
+    let reporting = report_over(&manager, &link);
 
     let launch = Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -399,7 +404,8 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
 async fn a_space_the_hub_renumbered_before_its_start_answers_keeps_the_new_number() {
     let (root, manager) = test_support::manager().await;
     let repo = register(&manager, &root, "repo").await;
-    let (_link, reporting) = join_renumbering_hub(&manager).await;
+    let link = join_renumbering_hub(&manager, above_100).await;
+    let reporting = report_over(&manager, &link);
     let space = create(&manager, &repo, "space").await;
     let listed = manager.hub.listed(&space.id).await;
 
@@ -411,4 +417,59 @@ async fn a_space_the_hub_renumbered_before_its_start_answers_keeps_the_new_numbe
 
     assert!(listed, "the stand-in took a report of the space");
     assert_eq!(kept.get(), space.number.get() + 100);
+}
+
+#[tokio::test]
+async fn a_space_numbered_before_the_first_answer_keeps_the_number_the_hub_gives_it() {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let link = join_renumbering_hub(&manager, above_100).await;
+    let space = create(&manager, &repo, "space").await;
+    let reporting = report_over(&manager, &link);
+
+    let kept = (manager.hub)
+        .kept_number(&*manager, &space.id, space.number)
+        .await
+        .unwrap();
+    reporting.abort();
+
+    assert_eq!(kept.get(), space.number.get() + 100);
+}
+
+#[tokio::test]
+async fn a_space_whose_new_number_a_space_here_holds_waits_for_another() {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let space = create(&manager, &repo, "space").await;
+    let holder = create(&manager, &repo, "holder").await;
+    // The hub repeats the space's new number in each answer, as it keeps
+    // it for the space: the number the holder took here, in more answers
+    // than one wait for a report sees, then 101.
+    let answers = std::sync::atomic::AtomicUsize::new(0);
+    let (id, taken) = (space.id.clone(), holder.number);
+    let answer = move |_: Report| {
+        let answered = answers.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let number = if answered < 3 {
+            taken
+        } else {
+            SpaceNumber::new(101)
+        };
+        Numbering {
+            renumbered: vec![Renumbering {
+                space: id.clone(),
+                number,
+            }],
+            ..Numbering::default()
+        }
+    };
+    let link = join_renumbering_hub(&manager, answer).await;
+    let reporting = report_over(&manager, &link);
+
+    let kept = (manager.hub)
+        .kept_number(&*manager, &space.id, space.number)
+        .await
+        .unwrap();
+    reporting.abort();
+
+    assert_eq!(kept.get(), 101);
 }
