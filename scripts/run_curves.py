@@ -21,32 +21,14 @@ the exact arguments of `shoal run -- …`, which come last:
 `docs/design/queue.md`, under Curves, says what a curve holds.
 """
 import argparse
-import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
+from store_copy import copy_store
+
 ROOT = Path(__file__).resolve().parent.parent
 COPY = ROOT / "target" / "curves" / "state.db"
-
-
-def copy_store(store, copy):
-    """Copy the SQLite database *store* into *copy*, consistently even while
-    a daemon writes it, without changing it. *store* must be another file
-    than *copy*, which the copy replaces."""
-    if Path(store).resolve() == Path(copy).resolve():
-        raise ValueError(f"{store} is the copy itself; pass the store it copied")
-    copy.parent.mkdir(parents=True, exist_ok=True)
-    copy.unlink(missing_ok=True)
-    source = sqlite3.connect(f"{Path(store).resolve().as_uri()}?mode=ro", uri=True)
-    try:
-        target = sqlite3.connect(copy)
-        try:
-            source.backup(target)
-        finally:
-            target.close()
-    finally:
-        source.close()
 
 
 def curves_command(copy, options):
