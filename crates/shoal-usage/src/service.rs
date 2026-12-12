@@ -34,6 +34,7 @@ use crate::{
     positions::{self, Position, Stage},
     reading::{Counted, Response},
     source::Source,
+    summaries::{self, Caught},
 };
 
 pub struct Meter {
@@ -130,6 +131,7 @@ impl Meter {
 
     pub async fn run(&self, daemon: &dyn Daemon) {
         self.serve();
+        self.summarize().await;
         match daemon.spaces().present_spaces().await {
             Ok(spaces) => (spaces.into_iter()).for_each(|space| self.ask(space, Cause::Started)),
             Err(error) => log!("usage: spaces to read not listed: {error:#}"),
@@ -138,6 +140,21 @@ impl Meter {
         loop {
             self.read_asked(daemon, &mut readings).await;
             self.arrived.notified().await;
+        }
+    }
+
+    /// Count the records the summaries do not count yet, a page in each
+    /// write, so that a long history holds the store for no long write.
+    async fn summarize(&self) {
+        loop {
+            match self.store.write(summaries::catch_up_page).await {
+                Ok(Caught::Up) => return,
+                Ok(Caught::Behind) => {}
+                Err(error) => {
+                    log!("usage: summaries not brought up to date: {error:#}");
+                    return;
+                }
+            }
         }
     }
 
@@ -369,6 +386,7 @@ impl Meter {
         let follow_ups = (self.store)
             .write(move |tx| {
                 entries::append(tx, &position.space, &made)?;
+                summaries::catch_up(tx)?;
                 positions::record(tx, position)?;
                 let judged = gained.map(|gained| drift::record(tx, gained, found));
                 Ok(judged.transpose()?.unwrap_or_default())

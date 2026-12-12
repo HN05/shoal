@@ -19,6 +19,7 @@ mod source;
 mod specs;
 #[cfg(test)]
 mod stand_in;
+mod summaries;
 mod turns;
 
 pub use entries::{Made, append};

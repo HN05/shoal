@@ -5,8 +5,10 @@ use shoal_store::log::{self, EntryClass, Query, Sequence};
 
 use super::*;
 use crate::{
+    entries::Made,
     record::{Agent, Usage},
     stand_in::Fixture,
+    summaries::{Group, Summary, SummaryKind, counted},
 };
 
 fn line(record: &Value) -> String {
@@ -498,4 +500,67 @@ async fn a_restart_judges_only_what_the_session_gained_since_its_last_reading() 
         .await;
     let alerts = users_alerts(&fixture);
     assert_eq!(alerts.len(), 1, "{alerts:?}");
+}
+
+type Summaries = std::collections::BTreeMap<Group, Summary>;
+
+/// The summaries the store holds, and those its usage records make at once.
+async fn summaries(fixture: &Fixture) -> (Summaries, Summaries) {
+    let query = Query {
+        class: Some(EntryClass::Usage),
+        ..Query::after(Sequence::START, 1_000)
+    };
+    let entries = (fixture.store)
+        .read_log(move |db| log::entries(db, &query))
+        .await
+        .unwrap();
+    let made: Vec<Made> = (entries.into_iter())
+        .map(|entry| Made {
+            at: entry.header.at,
+            usage: entry.body.unwrap().decode().unwrap(),
+        })
+        .collect();
+    let by_group = |summary: &Summary| (summary.group.clone(), summary.clone());
+    let state = fixture.store.state();
+    let kept = state.all::<SummaryKind>().map(by_group).collect();
+    let recorded = counted(|_| None, &made).iter().map(by_group).collect();
+    (kept, recorded)
+}
+
+#[tokio::test]
+async fn each_reading_brings_the_summaries_up_to_date() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    let transcript = fixture.transcript("c1");
+    let mut readings = Readings::default();
+    for (id, block_number) in [("m1", 1), ("m2", 3)] {
+        append(&transcript, &(prompt() + &block(id, block_number)));
+        end_turn(&fixture, &mut readings, &space, "e1").await;
+        let (kept, recorded) = summaries(&fixture).await;
+        assert_eq!(kept, recorded);
+    }
+    let (kept, _) = summaries(&fixture).await;
+    let responses: u64 = kept.values().map(|summary| summary.responses).sum();
+    assert_eq!(responses, 2);
+}
+
+#[tokio::test]
+async fn a_start_counts_the_records_the_summaries_do_not() {
+    let fixture = Fixture::new().await;
+    let made: Vec<Made> = (crate::record::tests::samples().into_iter())
+        .map(|usage| Made {
+            at: UnixTime::from_seconds(1_797_001_200),
+            usage,
+        })
+        .collect();
+    let space = SpaceId::from("space");
+    (fixture.store)
+        .write(move |tx| entries::append(tx, &space, &made))
+        .await
+        .unwrap();
+    fixture.meter.summarize().await;
+    let (kept, recorded) = summaries(&fixture).await;
+    assert!(!kept.is_empty());
+    assert_eq!(kept, recorded);
 }

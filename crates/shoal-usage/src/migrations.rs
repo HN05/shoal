@@ -3,17 +3,26 @@
 //! readings.
 use shoal_store::schema::{ABSENT_AT_FLOOR, Migration, Schema};
 
-use crate::{drift::DriftKind, positions::PositionKind};
+use crate::{
+    drift::DriftKind,
+    positions::PositionKind,
+    summaries::{CountedKind, SummaryKind},
+};
 
 pub static SCHEMA: Schema = Schema {
     name: "usage",
     package: "crates/shoal-usage",
-    version: 2,
+    version: 3,
     floor: ABSENT_AT_FLOOR,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[PositionKind::INFO, DriftKind::INFO],
+    kinds: &[
+        PositionKind::INFO,
+        DriftKind::INFO,
+        SummaryKind::INFO,
+        CountedKind::INFO,
+    ],
     table_references: &[],
 };
 
@@ -24,6 +33,7 @@ const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (2, include_str!("migrations/0002_drifts.sql"), None),
+    (3, include_str!("migrations/0003_summaries.sql"), None),
 ];
 
 #[cfg(test)]
