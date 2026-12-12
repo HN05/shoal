@@ -86,6 +86,16 @@ the local socket.
 - The daemon also closes the connection once the device or its client is
   revoked, as [Revocation](devices.md#revocation) says.
 
+### The spec
+
+`crates/shoal-gateway/specs/connections.qnt` models one relayed connection
+across the gateway and the daemon: the request on its way, the app's newer
+tokens and another device's, the renewals and their answers, expiry,
+revocation and hang-ups. Its invariants keep an open connection within its
+latest token's lifetime and one of its own device's tokens, close a revoked
+device's, and let a renewal end the relay only for a token the daemon does
+not accept.
+
 ## Origins
 
 The token endpoint and the relay allow the origins of approved clients, and
