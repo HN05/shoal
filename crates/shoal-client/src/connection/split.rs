@@ -2,38 +2,32 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use shoal_protocol::protocol::{self, Body, Method, Request};
-use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, BufReader, ReadHalf, WriteHalf};
+use tokio::{
+    io::{AsyncBufRead, BufReader},
+    net::unix::{OwnedReadHalf, OwnedWriteHalf},
+};
 
-use super::{Daemon, DaemonWait, Stream, answered, connect, reply, request_to};
+use super::{Daemon, DaemonWait, answered, connect, reply, request_to};
 use crate::clock::timeout;
 
-/// [`open_buffered`] with the stream split, so a task can own the receive
+/// [`open_buffered`] with the socket split, so a task can own the receive
 /// half. `limit` bounds the daemon's silence before each frame of its reply.
+/// Dropping the send half shuts the socket for writing, which the daemon
+/// reads as the end, even while a task holds the receive half.
 pub(crate) async fn open_split(
     daemon: &impl Daemon,
     method: impl Into<Method>,
     limit: Duration,
-) -> Result<(BufReader<ReadHalf<Stream>>, WriteHalf<Stream>, Body)> {
-    open_split_by(daemon, method, limit, |stream| Ok(stream.into_split())).await
-}
-
-/// [`open_split`] into the halves `split` makes of the stream.
-pub(crate) async fn open_split_by<R, W>(
-    daemon: &impl Daemon,
-    method: impl Into<Method>,
-    limit: Duration,
-    split: impl Fn(Stream) -> Result<(R, W)>,
-) -> Result<(BufReader<R>, W, Body)>
-where
-    R: AsyncRead + Unpin,
-    W: AsyncWrite + Unpin,
-{
+) -> Result<(BufReader<OwnedReadHalf>, OwnedWriteHalf, Body)> {
     let request = request_to(daemon, method);
     let mut waiting = DaemonWait::default();
     loop {
         let mut reached = None;
         let sent = async {
-            let (reader, mut writer) = split(connect(daemon.endpoint()).await?)?;
+            let (reader, mut writer) = connect(daemon.endpoint())
+                .await?
+                .into_socket()?
+                .into_split();
             reached = waiting.reached(daemon.endpoint());
             protocol::write(&mut writer, &request).await?;
             let mut reader = BufReader::new(reader);

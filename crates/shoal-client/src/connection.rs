@@ -43,7 +43,7 @@ pub(crate) use local::connect_socket;
 #[cfg(not(target_arch = "wasm32"))]
 pub use local::{CommandPaths, Connector};
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use split::{open_split, open_split_by};
+pub(crate) use split::open_split;
 pub(crate) use stream::connect;
 pub use stream::{Endpoint, Stream};
 
