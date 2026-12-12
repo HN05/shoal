@@ -14,7 +14,10 @@ use shoal_forge::ci::{
     run_action::{JobRerun, RunActionRequests},
     runner::{RunnerRequests, reported_run},
 };
-use shoal_forge_types::{items::reference::ItemRef, numbers::JobId};
+use shoal_forge_types::{
+    items::reference::ItemRef,
+    numbers::{JobId, RunId},
+};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
@@ -51,14 +54,18 @@ const TELL_LIMIT: Duration = Duration::from_secs(10);
 /// A job a runner runs, as its forge names it.
 struct TakenJob {
     run: ItemRef,
+    /// The forge's ID of its run.
+    run_id: RunId,
     id: JobId,
     name: String,
 }
 
 impl TakenJob {
-    /// Whether this is `job`: the job of its run and name.
+    /// Whether this is `job`: the job of its run and name. The run is the
+    /// one the forge listed `job` in, which a claim that could not read the
+    /// run its runner took keeps.
     fn is(&self, job: &QueuedJob) -> bool {
-        self.run == job.run.url && self.name == job.job.name
+        self.run_id == job.job.run && self.name == job.job.name
     }
 }
 
@@ -347,6 +354,7 @@ impl Runner {
         let Some(runner) = job.runner_id else {
             return Ok(TakenJob {
                 run,
+                run_id,
                 id: job.job.job.id,
                 name: job.job.job.name.clone(),
             });
@@ -357,6 +365,7 @@ impl Runner {
             .context("the forge names no job its runner took")?;
         Ok(TakenJob {
             run,
+            run_id,
             id: taken.id,
             name: taken.name,
         })

@@ -103,6 +103,7 @@ fn taken() -> TakenJob {
         run: "https://forge.example/team/repo/actions/runs/7"
             .parse()
             .unwrap(),
+        run_id: RunId::new(7),
         id: JobId::new(3),
         name: "rust".to_owned(),
     }
@@ -146,6 +147,27 @@ async fn a_stop_of_another_job_than_the_claimed_one_tells_the_hub_nothing() {
 
     (fixture.runner)
         .tell_lower_bound(&*fixture.daemon, &claimed(Some(12 << 30)), &other)
+        .await;
+
+    assert!(fixture.recorded.bounds.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_stop_of_a_job_of_another_run_tells_the_hub_nothing() {
+    let fixture = Fixture::new("").await;
+    let other = TakenJob {
+        run: "https://forge.example/team/repo/actions/runs/8"
+            .parse()
+            .unwrap(),
+        run_id: RunId::new(8),
+        ..taken()
+    };
+    // As a claim that could not read the run its runner took records it.
+    let mut unread = claimed(Some(12 << 30));
+    unread.job.run.url = other.run.clone();
+
+    (fixture.runner)
+        .tell_lower_bound(&*fixture.daemon, &unread, &other)
         .await;
 
     assert!(fixture.recorded.bounds.lock().unwrap().is_empty());

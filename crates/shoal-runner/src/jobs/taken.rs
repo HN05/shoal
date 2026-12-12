@@ -109,11 +109,13 @@ impl Runner {
             Err(error) => error,
         };
         let url = forge.run_page(run)?;
+        // The bound is the claimed job's, of another run.
         let record = QueuedJob {
             run: JobRun {
                 url,
                 ..job.job.run.clone()
             },
+            lower_bound: None,
             ..job.job.clone()
         };
         self.record_taken_job(&job.id, &record).await?;
