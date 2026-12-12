@@ -147,3 +147,21 @@ async fn a_running_job_s_volumes_are_recorded_before_its_runner_can_delete_its_c
     assert_eq!(removed, [Runtime::removal(&space)]);
     assert_eq!(records::get(&runner.store.state(), &space), None);
 }
+
+#[tokio::test]
+async fn a_stop_records_what_a_job_s_containers_hold_before_it_signals() {
+    let runtime = Runtime::default();
+    let fixture = fixture(&runtime).await;
+    let runner = &fixture.runner;
+    let job = fixture
+        .record_claim("claimed", &docker_job(), None, None)
+        .await;
+    let space = job.workspace_id.clone();
+    runner.record_container_job(&space, DOCKER).await.unwrap();
+    *runtime.spaces.lock().unwrap() = vec![space.clone()];
+
+    (runner.record_stopping_job_containers(&*fixture.daemon, &job)).await;
+
+    let recorded = records::get(&runner.store.state(), &space).unwrap();
+    assert_eq!(recorded.removal, Some(Runtime::removal(&space)));
+}

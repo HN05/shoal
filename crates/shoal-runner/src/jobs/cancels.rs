@@ -60,6 +60,7 @@ impl Runner {
         if !running.unwrap_or(true) {
             return true;
         }
+        self.record_stopping_job_containers(daemon, &job).await;
         if let Err(error) = self.cancel_for_stop(&job, cause).await {
             self.notify_cancel_failed(&job, &error).await;
         }
@@ -72,6 +73,7 @@ impl Runner {
     /// such as a step's command, cancels nothing.
     pub async fn cancel_job_for_signal(
         &self,
+        daemon: &dyn Daemon,
         caller: &Caller,
         signal: SessionSignal,
     ) -> Result<()> {
@@ -86,6 +88,7 @@ impl Runner {
         if !runner {
             return Ok(());
         }
+        self.record_stopping_job_containers(daemon, &job).await;
         let cancelled = (self.cancel_job_to_rerun(&job, JobStop::Signal(signal))).await;
         if let Err(error) = cancelled {
             self.notify_cancel_failed(&job, &error).await;

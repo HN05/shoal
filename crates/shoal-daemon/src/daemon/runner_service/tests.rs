@@ -1244,13 +1244,13 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         ..wrapper.clone()
     };
     (manager.runner)
-        .cancel_job_for_signal(&step, SessionSignal::Terminate)
+        .cancel_job_for_signal(&**manager, &step, SessionSignal::Terminate)
         .await
         .unwrap();
     assert!(!cancelled_alone(&fixture));
 
     (manager.runner)
-        .cancel_job_for_signal(&wrapper, SessionSignal::Terminate)
+        .cancel_job_for_signal(&**manager, &wrapper, SessionSignal::Terminate)
         .await
         .unwrap();
     assert!(cancelled_alone(&fixture));
