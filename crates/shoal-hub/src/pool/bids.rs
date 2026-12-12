@@ -16,52 +16,28 @@ use super::decide::{self, Followed, Standing};
 use super::records;
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
 use waiting::{Waiting, waiting};
+use window::{Window, won_or_lost};
 
 #[derive(Default)]
 pub(crate) struct Bids(Mutex<HashMap<SpaceId, Window>>);
-
-struct Window {
-    opened: Instant,
-    bids: Vec<Pending>,
-}
-
-struct Pending {
-    bid: Bid,
-    revision: u64,
-    /// None once its call answered pending.
-    sender: Option<oneshot::Sender<BidOutcome>>,
-}
-
-impl Window {
-    /// Take the bid of `machine` out, answering it lost where its call
-    /// still waits; whether no bid is left.
-    fn withdraw(&mut self, machine: &MemberId) -> bool {
-        let (withdrawn, kept): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.bids).into_iter())
-            .partition(|pending| &pending.bid.machine == machine);
-        self.bids = kept;
-        for sender in withdrawn.into_iter().filter_map(|pending| pending.sender) {
-            let _ = sender.send(BidOutcome::Lost);
-        }
-        self.bids.is_empty()
-    }
-}
 
 impl Hub {
     /// A bid waits at most [`WINDOW`] for its answer: past that, while the
     /// window stays open, as for a warmer seed, its call answers pending and
     /// the bid stays in the window.
+    /// The bid came on `link`, none for the hub's own.
     pub(crate) async fn record_bid(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
         revision: u64,
-        bid: Bid,
+        (bid, link): (Bid, Option<u64>),
     ) -> Result<BidOutcome> {
         if let Some(settled) = self.settled_bid(&bid.machine, space).await? {
             return Ok(settled);
         }
         let machine = bid.machine.clone();
-        let (mut outcome, opened) = self.join_window(space, revision, bid).await;
+        let (mut outcome, opened) = self.join_window(space, revision, (bid, link)).await;
         let answer_by = Instant::now() + WINDOW;
         let dropped = || anyhow!("the hub dropped the bid for space {space}");
         while let Some(closes) = self.arbitrate_bids(daemon, space, opened.elapsed()).await? {
@@ -117,21 +93,11 @@ impl Hub {
         &self,
         space: &SpaceId,
         revision: u64,
-        bid: Bid,
+        (bid, link): (Bid, Option<u64>),
     ) -> (oneshot::Receiver<BidOutcome>, Instant) {
-        let (sender, outcome) = oneshot::channel();
         let mut windows = self.bids.0.lock().await;
-        let window = (windows.entry(space.clone())).or_insert_with(|| Window {
-            opened: Instant::now(),
-            bids: Vec::new(),
-        });
-        window.bids.retain(|kept| kept.bid.machine != bid.machine);
-        window.bids.push(Pending {
-            bid,
-            revision,
-            sender: Some(sender),
-        });
-        (outcome, window.opened)
+        let window = (windows.entry(space.clone())).or_insert_with(Window::opened_now);
+        (window.join(bid, revision, link), window.opened)
     }
 
     /// Take the bid of `machine` out of the window of `space`, as when the
@@ -145,13 +111,13 @@ impl Hub {
         }
     }
 
-    /// Withdraw every kept bid of `machine`, whose link ended. Its call
-    /// went with the link, and its next look at the pool may drop the
-    /// claim, so a kept bid must not count again once it reconnects; a
-    /// claim it keeps bids anew.
-    pub(crate) async fn withdraw_bids_of(&self, machine: &MemberId) {
+    /// Withdraw every kept bid of `machine` that came on `link`, which
+    /// ended. Its call went with the link, and its next look at the pool may
+    /// drop the claim, so such a bid must not count again once the machine
+    /// reconnects; a claim it keeps bids anew, on its new link.
+    pub(crate) async fn withdraw_link_bids(&self, machine: &MemberId, link: u64) {
         let mut windows = self.bids.0.lock().await;
-        windows.retain(|_, window| !window.withdraw(machine));
+        windows.retain(|_, window| !window.withdraw_link(machine, link));
     }
 
     /// The answer to the bid of `machine` for `space` whose call stops
@@ -167,10 +133,8 @@ impl Hub {
         if let Ok(answered) = outcome.try_recv() {
             return answered;
         }
-        let window = windows.get_mut(space);
-        let bids = window.into_iter().flat_map(|window| window.bids.iter_mut());
-        for pending in bids.filter(|pending| &pending.bid.machine == machine) {
-            pending.sender = None;
+        if let Some(window) = windows.get_mut(space) {
+            window.unanswered(machine);
         }
         BidOutcome::Pending
     }
@@ -197,17 +161,15 @@ impl Hub {
             return Ok(None);
         };
         let revision = entry.task.blocker_revision();
-        reject_ineligible(window, revision, followed.as_ref());
-        if window.bids.is_empty() {
+        if reject_ineligible(window, revision, followed.as_ref()) {
             windows.remove(space);
             return Ok(None);
         }
-        let bids: Vec<Bid> = window
-            .bids
-            .iter()
-            .map(|pending| pending.bid.clone())
-            .collect();
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
+        let Some(window) = windows.get(space) else {
+            return Ok(None);
+        };
+        let bids = window.bids();
         let arbitration = match entry.task.job() {
             None => arbitrate(&snapshot, &bids, scarce, elapsed),
             Some(_) => {
@@ -299,39 +261,20 @@ fn answer(
     winner: Option<&MemberId>,
     task: Option<shoal_protocol::hub::pool::PooledTask>,
 ) {
-    let mut task = task;
-    for Pending { bid, sender, .. } in window.into_iter().flat_map(|window| window.bids) {
-        let outcome = match winner == Some(&bid.machine) {
-            true => won_or_lost(task.take()),
-            false => BidOutcome::Lost,
-        };
-        // A bidder that stopped waiting asks again, and its grant stands.
-        if let Some(sender) = sender {
-            let _ = sender.send(outcome);
-        }
+    if let Some(window) = window {
+        window.answer(winner, task);
     }
 }
 
-fn reject_ineligible(window: &mut Window, revision: u64, followed: Option<&Followed>) {
-    let (kept, lost): (Vec<_>, Vec<_>) =
-        (std::mem::take(&mut window.bids).into_iter()).partition(|pending| {
-            pending.revision == revision && decide::runs_following(followed, &pending.bid.machine)
-        });
-    window.bids = kept;
-    for sender in lost.into_iter().filter_map(|pending| pending.sender) {
-        let _ = sender.send(BidOutcome::Lost);
-    }
-}
-
-fn won_or_lost(task: Option<shoal_protocol::hub::pool::PooledTask>) -> BidOutcome {
-    match task {
-        Some(task) => BidOutcome::Won {
-            task: Box::new(task),
-        },
-        None => BidOutcome::Lost,
-    }
+/// Lose each bid of `window` made under an older blocker `revision`, or
+/// from a machine that may not run its start by the space it follows, as
+/// `followed` says that space stands; whether no bid is left.
+fn reject_ineligible(window: &mut Window, revision: u64, followed: Option<&Followed>) -> bool {
+    window.withdraw_older(revision);
+    window.withdraw_where(|bid, _| !decide::runs_following(followed, &bid.machine))
 }
 
 #[cfg(test)]
 mod tests;
 mod waiting;
+mod window;

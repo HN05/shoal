@@ -156,7 +156,9 @@ impl Hub {
                 displaces,
                 seed_delay,
             };
-            return self.record_bid(daemon, space, blocker_revision, bid).await;
+            return self
+                .record_bid(daemon, space, blocker_revision, (bid, None))
+                .await;
         }
         let call = Call::Bid {
             blocker_revision,

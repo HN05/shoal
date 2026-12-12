@@ -207,7 +207,8 @@ impl Hub {
                     displaces,
                     seed_delay,
                 };
-                let bid = self.record_bid(&**daemon, &space, blocker_revision, bid);
+                let link = self.links.serving(&member.id, calls);
+                let bid = self.record_bid(&**daemon, &space, blocker_revision, (bid, link));
                 Reply::Bid(bid.await?)
             }
             Call::FollowPool => {

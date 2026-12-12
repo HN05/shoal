@@ -368,13 +368,13 @@ impl Hub {
         let end = session::serve(served, &calls, &self.slow_record, answer, stopped).await;
         let link = self.registered_link(&registration);
         drop(registration);
+        self.withdraw_link_bids(&member.id, link.token).await;
         self.record_link_end(&member.id, link).await;
         self.member_seen(&member.id, &version).await;
         let unlinked = || !self.links.connected().contains(&member.id);
         if unlinked() {
             self.poll_relay.leave_while(&member.id, unlinked);
             self.limit_relay.forget_while(&member.id, unlinked);
-            self.withdraw_bids_of(&member.id).await;
             self.hear_link_end(&**daemon, &member.id, &end).await;
         }
         match end {
