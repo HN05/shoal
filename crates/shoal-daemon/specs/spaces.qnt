@@ -435,11 +435,15 @@ module spaces {
 
   // `shoal setup` runs from ready, failed or a waiting preparation, with no other execution
   // recorded there (`SetupWorkspace`, `ExecutionKindExt::reserve`).
-  def maySetUp(m: str, s: str): bool = and {
+  def acceptsSetup(m: str, s: str): bool = and {
     not(isChat(s)),
     at(m, s) == Ready or at(m, s) == Failed
-      or at(m, s) == Preparing(AwaitingBlockers) and st.prepStopped.get(s)
-        and not(st.baseWaits.get(s)),
+      or at(m, s) == Preparing(AwaitingBlockers) and st.prepStopped.get(s),
+  }
+
+  def maySetUp(m: str, s: str): bool = and {
+    acceptsSetup(m, s),
+    at(m, s) != Preparing(AwaitingBlockers) or not(st.baseWaits.get(s)),
     not(hasExecution(s)),
   }
 
@@ -450,9 +454,13 @@ module spaces {
 
   // A stop, reconcile, return to a checkpoint or update reserves a ready
   // or failed worktree, and returns it to that state (reservation.rs).
-  action reserve(m: str, s: str): bool = all {
+  def mayReserve(m: str, s: str): bool = and {
     not(isChat(s)),
     at(m, s) == Ready or at(m, s) == Failed,
+  }
+
+  action reserve(m: str, s: str): bool = all {
+    mayReserve(m, s),
     st' = { ...st, presence: setPresence(m, s, Busy({ returnsToFailed: at(m, s) == Failed })) },
   }
 
@@ -473,18 +481,26 @@ module spaces {
 
   // `shoal rm` takes a ready or failed space, or a workspace whose setup
   // never started.
-  action remove(m: str, s: str): bool = all {
+  def mayRemove(m: str, s: str): bool = and {
     Set(Ready, Failed, Preparing(AwaitingBlockers)).contains(at(m, s)),
+  }
+
+  action remove(m: str, s: str): bool = all {
+    mayRemove(m, s),
     st' = startRemoval(m, s, Manual),
   }
 
   // Completion cleanup checks only the space's own claims
   // (`cleanup_completed`), not those of the spaces below.
-  action cleanupDue(m: str, s: str): bool = all {
+  def cleanupEligible(m: str, s: str): bool = and {
     isHome(m, s),
     at(m, s) == Ready,
     st.work.get(s) == Done(true),
     not(ownKept(s)),
+  }
+
+  action cleanupDue(m: str, s: str): bool = all {
+    cleanupEligible(m, s),
     st' = startRemoval(m, s, Completed),
   }
 
@@ -629,8 +645,10 @@ module spaces {
   // parent takes it, and else at the top level. The model leaves out
   // scoped callers, whom a missing parent refuses. Its agents resume
   // unless `--no-resume`.
+  def removedHere(m: str, s: str): bool = at(m, s) == Removed
+
   action restore(m: str, s: str, resume: bool): bool = all {
-    at(m, s) == Removed,
+    removedHere(m, s),
     gone(s),
     st' = { ...st,
       presence: setPresence(m, s, Restoring),
@@ -695,11 +713,13 @@ module spaces {
   // ---- Moves between joined machines, which the hub settles
 
   // The model moves only a top-level space with nothing below it.
+  def moveSource(m: str, s: str): bool = at(m, s) == Ready
+
   action moveStarts(s: str, src: str, dst: str): bool = all {
     src != dst,
     not(attached(s)),
     below(s).forall(c => gone(c)),
-    at(src, s) == Ready,
+    moveSource(src, s),
     st.agentAt.get(s) == src,
     canOpen(at(dst, s)),
     st' = { ...st,
@@ -944,12 +964,16 @@ module spaces {
   // limit or an API error sleeps until Shoal retries it. `decide`:
   // `StopAsked` while `Running` sends the idle stop, and the agent it saves
   // for its wrapper to restore enters `Waiting`.
-  action sleeps(s: str, reason: SleepReason): bool = all {
+  def maySleep(s: str, reason: SleepReason): bool = and {
     or {
       agentOf(s) == Idle and (reason == SleptIdle or reason == MakingRoom),
       reason == SleptBlocked and maySleepBlocked(s),
       agentOf(s) == Working and reason == TurnRetry,
     },
+  }
+
+  action sleeps(s: str, reason: SleepReason): bool = all {
+    maySleep(s, reason),
     st' = { ...st,
       agent: setAgent(s, Asleep(reason)),
       wrapperWaits: st.wrapperWaits.set(s, true),
@@ -1025,7 +1049,7 @@ module spaces {
 
   // `decide`: `StopAsked` sends the stop request while `Running`, and
   // cancels the restore while `Waiting`.
-  action userStops(s: str): bool = all {
+  def mayStop(s: str): bool = and {
     takesStop(s),
     or {
       runs(agentOf(s)),
@@ -1039,6 +1063,10 @@ module spaces {
       // (`cancel_launches_while_preparation_waits`).
       home(s) == Preparing(AwaitingBlockers),
     },
+  }
+
+  action userStops(s: str): bool = all {
+    mayStop(s),
     st' = { ...st,
       // A manual stop keeps the agent's record as a last session whether or
       // not the work is done (`keep_stopped_as_last_sessions`).
@@ -1126,8 +1154,12 @@ module spaces {
   }
 
   // `decide`: `StopAsked` while `Running` sends the restart's stop.
-  action restartBegins(s: str): bool = all {
+  def mayRestart(s: str): bool = and {
     Set(Working, Waiting, Idle).contains(agentOf(s)),
+  }
+
+  action restartBegins(s: str): bool = all {
+    mayRestart(s),
     st' = { ...st, agent: setAgent(s, Restarting) },
   }
 
@@ -1323,10 +1355,13 @@ module spaces {
     },
   }
 
-  // Its undo takes the same space (`DoneSpace`, `decide::undone`).
-  action undoDone(s: str): bool = all {
+  def mayUndoDone(s: str): bool = and {
     takesCompletionAnywhere(s),
     isDone(st.work.get(s)),
+  }
+
+  action undoDone(s: str): bool = all {
+    mayUndoDone(s),
     st' = withdrawCompletion(s),
   }
 

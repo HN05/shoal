@@ -139,7 +139,10 @@ impl TargetCheck {
             return Verdict::Lacking(Some(task.refusal(space.number)));
         }
         if matches!(self, Self::SetupWorkspace | Self::SettledWorkspace)
-            && matches!(space.space_state.presence, crate::space_state::Presence::Moving { .. })
+            && matches!(
+                space.space_state.presence,
+                crate::space_state::Presence::Moving { .. }
+            )
         {
             return Verdict::Refused(anyhow::anyhow!("space {space} is moving"));
         }

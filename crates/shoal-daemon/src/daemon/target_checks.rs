@@ -59,3 +59,6 @@ impl Checked for Operation {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

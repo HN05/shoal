@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from affected_packages import changed_paths
 from spec_traces import spec_of, stale
+import space_guards
 
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
 INVARIANTS = re.compile(r"^\s*val\s+invariants\b", re.MULTILINE)
@@ -68,6 +69,8 @@ def selected(changed, files):
     *changed* is None or holds a check input."""
     if changed is None or any(path in CHECK_INPUTS for path in changed):
         return sorted(files)
+    if "scripts/space_guards.py" in changed or str(space_guards.CASES) in changed:
+        changed = [*changed, space_guards.SPEC]
     changed = set(changed) | {spec_of(path) for path in changed}
     return sorted(path for path in files if reads(path, files) & changed)
 
@@ -80,6 +83,8 @@ def commands(path, text):
         planned.append(["quint", "test", path])
     if INVARIANTS.search(text):
         planned.append(["quint", "run", path, "--invariant", "invariants", *SIMULATION])
+    if path == space_guards.SPEC:
+        planned.append([sys.executable, "scripts/space_guards.py", "--check"])
     return planned
 
 
