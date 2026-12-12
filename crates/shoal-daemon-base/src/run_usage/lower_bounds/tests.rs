@@ -93,6 +93,30 @@ fn a_lower_bound_counts_as_a_stop_here_at_it_would() {
 }
 
 #[test]
+fn a_job_no_runs_here_estimate_counts_at_its_bound() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+
+    let memory = expected(db, Some(12 * GIB)).map(|estimate| estimate.memory);
+
+    assert_eq!(memory, Some(12 * GIB));
+    assert_eq!(expected(db, None), None);
+}
+
+#[test]
+fn a_job_its_own_stops_alone_bound_counts_at_the_higher_floor() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, [stopped(1, 16 * GIB)]);
+
+    let memory = |bound| expected(db, Some(bound)).map(|estimate| estimate.memory);
+
+    assert_eq!(memory(12 * GIB), Some(16 * GIB));
+    assert_eq!(memory(20 * GIB), Some(20 * GIB));
+    assert_eq!(expected(db, None), None);
+}
+
+#[test]
 fn a_lower_bound_its_own_stops_pass_adds_nothing() {
     let mut db = database();
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();

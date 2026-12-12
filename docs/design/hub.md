@@ -1775,6 +1775,8 @@ name, waiting ungranted, gives the job the bound, which the offers then
 carry. Every machine's admission counts the bound as the latest run of the
 job's key, as such a stop there would count, so a machine bids for the rerun
 only where the raised estimate fits, the stopping machine included. A machine
+whose runs make up no margin yet counts the job at the higher of the bound
+and the floor its own stops set. A machine
 that wins the job keeps the bound with it, and a stop there sends it on. A
 hub that does not hear the stop within a few seconds leaves the rerun to the
 machines' own estimates, and the stop goes on.

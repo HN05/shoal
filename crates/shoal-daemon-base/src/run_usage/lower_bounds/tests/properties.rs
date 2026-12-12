@@ -26,27 +26,31 @@ proptest! {
     #![proptest_config(config())]
 
     #[test]
-    fn a_carried_bound_estimates_as_a_stop_here_at_it(
+    fn a_carried_bound_estimates_as_a_stop_here_at_it_or_at_itself(
         peaks in peaks(),
         bound in 1..96 * GIB,
     ) {
         let carried = job_estimate(&history(&peaks, &[]), &job(Some(bound)));
         let stopped_here = history(&peaks, &[bound]).expected(&RunKey::ci_job(&job(None)));
-        prop_assert_eq!(carried, stopped_here);
+        // Where no runs here make up a margin, the bound alone counts.
+        let at_bound = carried.filter(|_| stopped_here.is_none()).map(|estimate| estimate.memory);
+        prop_assert!(at_bound.is_none_or(|memory| memory == bound), "{carried:?}");
+        prop_assert_eq!(carried.filter(|_| stopped_here.is_some()), stopped_here);
     }
 
     #[test]
-    fn a_bound_no_higher_than_the_jobs_own_floor_adds_nothing(
+    fn a_bound_no_higher_than_the_jobs_own_floor_counts_as_that_floor(
         peaks in peaks(),
         stop in 1..96 * GIB,
         below in 0..96 * GIB,
     ) {
         let runs = history(&peaks, &[stop]);
         let bound = stop.saturating_sub(below).max(1);
-        prop_assert_eq!(
-            job_estimate(&runs, &job(Some(bound))),
-            job_estimate(&runs, &job(None))
-        );
+        let carried = job_estimate(&runs, &job(Some(bound)));
+        let own = job_estimate(&runs, &job(None));
+        // Where no runs here make up a margin, the job counts at its floor.
+        let expected = own.or(Some(at_bound(stop)));
+        prop_assert_eq!(carried, expected);
     }
 
     #[test]

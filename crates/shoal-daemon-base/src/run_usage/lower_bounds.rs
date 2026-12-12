@@ -1,5 +1,8 @@
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{model::QueuedJob, runs::Estimate};
+use shoal_protocol::{
+    model::QueuedJob,
+    runs::{Estimate, EstimateSource},
+};
 use shoal_store::State;
 
 use super::{
@@ -12,7 +15,8 @@ use super::{
 /// [`super::expected_memory`] says, with the lower bound `job` carries as
 /// the latest of its runs: a run that reached it before protection stopped
 /// it, as such a stop here would count. A bound no higher than the one its
-/// own runs set adds nothing.
+/// own runs set adds nothing. A job no runs here estimate counts at the
+/// higher of its bound and its own floor.
 pub fn expected_job_memory(
     state: &State,
     repository: &RepositoryId,
@@ -22,10 +26,28 @@ pub fn expected_job_memory(
 }
 
 /// What a run of `job` is expected to use, from `runs`, as
-/// [`expected_job_memory`] says.
+/// [`expected_job_memory`] says. Where no runs here make up a margin, a job
+/// that carries a bound counts at its floor alone, the higher of that bound
+/// and the floor its own stops set, so it starts only where that fits.
 pub(super) fn job_estimate<R: Runs + ?Sized>(runs: &R, job: &QueuedJob) -> Option<Estimate> {
     let key = RunKey::ci_job(job);
-    estimates::estimate(&bounded(runs, &key, job.lower_bound), &key)
+    let runs = bounded(runs, &key, job.lower_bound);
+    let estimate = estimates::estimate(&runs, &key);
+    estimate.or_else(|| {
+        job.lower_bound?;
+        let floor = key_history(&runs, &key, Measure::Memory).floor()?;
+        Some(at_bound(floor as u64))
+    })
+}
+
+/// An estimate of `bound` bytes, which no runs here made up.
+fn at_bound(bound: u64) -> Estimate {
+    Estimate {
+        memory: bound,
+        source: EstimateSource::Own,
+        margin: None,
+        duration: None,
+    }
 }
 
 /// The bytes a run of the CI job `job` in `repository` needs at least once
