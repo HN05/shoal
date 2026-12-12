@@ -23,3 +23,21 @@ async fn a_caller_lists_the_threads_of_every_space_it_reads() {
         assert!(!allowed(&manager, NARROW, list()).await);
     }
 }
+
+#[test]
+fn a_post_that_names_its_thread_s_key_is_no_reviewer_s_write() {
+    let post = |expected| ThreadMethod::Post {
+        thread: shoal_protocol::threads::ThreadNumber::Own(2),
+        post: Box::new(shoal_protocol::threads::NewPost {
+            text: "Which one?".into(),
+            ..Default::default()
+        }),
+        attachments: Vec::new(),
+        code: Vec::new(),
+        edits: Vec::new(),
+        expected,
+        from: None,
+    };
+    assert!(super::writes_review(&post(None)));
+    assert!(!super::writes_review(&post(Some(40))));
+}

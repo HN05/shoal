@@ -374,7 +374,8 @@ async fn reviewer_writes(
 
 /// Whether `method` has the shape of a reviewer's write: a thread without a
 /// kind or space, which opens a finding, or a post of text alone, which may
-/// reopen one.
+/// reopen one. A post that names the key of its thread means that thread,
+/// whatever finding its number would name.
 fn writes_review(method: &ThreadMethod) -> bool {
     let opens = matches!(
         method,
@@ -387,7 +388,7 @@ fn writes_review(method: &ThreadMethod) -> bool {
     );
     let posts = matches!(
         method,
-        ThreadMethod::Post { attachments, code, edits, from: None, .. }
+        ThreadMethod::Post { attachments, code, edits, from: None, expected: None, .. }
             if attachments.is_empty() && code.is_empty() && edits.is_empty()
     );
     opens || posts
