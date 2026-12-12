@@ -1024,6 +1024,36 @@ fn a_local_conflict_is_reported_again_only_once_its_files_change() {
 }
 
 #[test]
+fn local_merge_checks_report_changed_failures_and_failures_after_success() {
+    let mut previous = Snapshot::default();
+    let mut now = UnixTime::from_seconds(1000);
+    for (error, report, elapsed) in [
+        (Some("timeout"), true, Duration::ZERO),
+        (Some("timeout"), false, FAILURE_REPORT_INTERVAL * 2),
+        (Some("permission denied"), true, Duration::ZERO),
+        (None, false, Duration::ZERO),
+        (Some("permission denied"), true, Duration::ZERO),
+    ] {
+        now = now + elapsed;
+        let mut next = Snapshot::merge_check(match error {
+            Some(message) => Err(anyhow::anyhow!(message)),
+            None => Ok(MergeCheck {
+                head: "h1".into(),
+                base: "m1".into(),
+                conflict: None,
+            }),
+        });
+        next.normalize(&previous, now);
+        let updates = previous.changes(&next, "branch");
+        assert_eq!(updates.len(), usize::from(report), "{error:?}: {updates:?}");
+        if report {
+            assert_eq!(updates[0].kind, UpdateKind::LookupFailed);
+        }
+        previous = next;
+    }
+}
+
+#[test]
 fn a_failed_local_check_keeps_the_conflict_it_reported() {
     let check = |head: &str, base: &str| {
         Snapshot::merge_check(Ok(MergeCheck {

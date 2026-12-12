@@ -487,7 +487,11 @@ A failed read of a linked item keeps the item's last snapshot and reports
 that reports it. A watch of an item named on the command line still fails, so a
 mistyped item does not wait silently.
 
-A source's lookup failure reaches the agent once per outage, since each repeat
+A local merge check reports a failure when the previous check succeeded or
+reported a different error. The first check also reports any failure. A long
+gap between checks gives no evidence of recovery.
+
+A forge source's lookup failure reaches the agent once per outage, since each repeat
 would start an idle agent's turn with nothing new. An outage varies its error,
 as a request that times out becomes a host that does not resolve, and passes
 between polls, so the error a failure names does not count. It reaches the

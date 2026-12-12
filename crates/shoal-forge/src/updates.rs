@@ -201,7 +201,7 @@ impl Snapshot {
             emit(kind, message, None);
         }
         for (source, error) in &next.errors {
-            if self.failure_recovered(next, source) {
+            if self.should_report_failure(next, source, error) {
                 emit(
                     UpdateKind::LookupFailed,
                     format!("{source} lookup failed: {error}"),
@@ -463,7 +463,10 @@ impl Snapshot {
         }
     }
 
-    fn failure_recovered(&self, next: &Self, source: &str) -> bool {
+    fn should_report_failure(&self, next: &Self, source: &str, error: &str) -> bool {
+        if next.kind == Some(SnapshotKind::Branch) {
+            return self.errors.get(source).map(String::as_str) != Some(error);
+        }
         match (self.reported.get(source), next.reported.get(source)) {
             (Some(last), Some(now)) => now.duration_since(*last) >= FAILURE_REPORT_INTERVAL,
             (last, _) => last.is_none(),
