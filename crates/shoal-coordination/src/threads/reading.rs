@@ -74,6 +74,20 @@ impl Coordination {
             .store
             .read_log(move |read| records::of_space(read, space.as_ref(), kept))
             .await?;
+        self.listed(daemon, caller, threads, for_user).await
+    }
+
+    /// `threads`, oldest first, as a listing shows them to `caller`: those
+    /// that wait for the user alone when `for_user`, without a pending
+    /// review's comments it does not read, the newest that fit one
+    /// response, with their code followed.
+    pub async fn listed(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        threads: Vec<Thread>,
+        for_user: bool,
+    ) -> Result<Listing> {
         let mut listed = Vec::new();
         for thread in threads {
             if (!for_user || thread.waits_for_user())

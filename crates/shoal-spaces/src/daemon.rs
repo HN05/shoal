@@ -1633,4 +1633,20 @@ pub trait Daemon: Send + Sync {
     fn leases(&self) -> &dyn Leases;
     fn demos(&self) -> &dyn Demos;
     fn usage(&self) -> &dyn Usage;
+
+    /// The spaces for which `caller` answers yes to `question`, as
+    /// listings show them: as the daemon's view holds them, or as the
+    /// store records them for a daemon without one.
+    fn shown_spaces<'a>(
+        &'a self,
+        caller: &'a Caller,
+        question: Question,
+    ) -> BoxFuture<'a, Result<Vec<Space>>> {
+        Box::pin(async move {
+            let daemon = self.coordination_daemon();
+            self.coordination()
+                .visible_spaces(daemon, caller, question)
+                .await
+        })
+    }
 }

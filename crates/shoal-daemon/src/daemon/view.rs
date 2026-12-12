@@ -26,6 +26,7 @@ use subjects::Subjects;
 mod agents;
 mod derive;
 mod links;
+mod listings;
 mod subjects;
 
 #[cfg(test)]

@@ -66,7 +66,7 @@ request that changes state finishes, so a hangup never leaves it half done.
 
 ### Subscriptions
 
-Subscriptions read one shared view of protocol records. A
+Subscriptions and listings read one shared view of protocol records. A
 stored change costs work in proportion to what it changed, done once for
 every subscriber.
 
@@ -150,6 +150,15 @@ A daemon restart closes a subscription. `shoal_client` then subscribes
 again and reports the new snapshot as a resync.
 [Follow changes](../reference/apps.md#follow-changes) says what a
 subscription follows.
+
+#### Listings
+
+`shoal list` and the thread listings read the view. The store's thread
+publishes a batch before the write's caller hears its result, and the view
+applies every published batch before a read. A listing thus never misses a
+write that committed before it, and waits on no revision. Listings add the
+in-memory values they show beside the records, such as workspace usage,
+coordinator turn states and runner jobs.
 
 ### Names and errors
 

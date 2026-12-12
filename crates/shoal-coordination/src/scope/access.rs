@@ -701,7 +701,7 @@ fn reached_through<'a>(
 
 /// Order `spaces` with the space `own` first, then the spaces below it, then
 /// the rest, each part in its order before.
-fn own_subtree_first(spaces: &mut [Space], own: &SpaceId) {
+pub fn own_subtree_first(spaces: &mut [Space], own: &SpaceId) {
     let parents: HashMap<SpaceId, SpaceId> = (spaces.iter())
         .filter_map(|space| Some((space.id.clone(), space.parent.as_ref()?.id.clone())))
         .collect();

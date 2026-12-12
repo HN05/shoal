@@ -125,6 +125,14 @@ impl shoal_spaces::daemon::Daemon for Manager {
         self
     }
 
+    fn shown_spaces<'a>(
+        &'a self,
+        caller: &'a crate::daemon::scope::Caller,
+        question: shoal_daemon_base::callers::reach::Question,
+    ) -> futures_util::future::BoxFuture<'a, anyhow::Result<Vec<crate::model::Space>>> {
+        Box::pin(Manager::shown_spaces(self, caller, question))
+    }
+
     fn claims(&self) -> &dyn shoal_spaces::daemon::Claims {
         self
     }

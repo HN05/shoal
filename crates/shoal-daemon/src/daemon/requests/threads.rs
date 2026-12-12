@@ -156,12 +156,13 @@ pub(super) async fn handle(
             space,
             state,
             for_user,
-        } => Body::SpaceThreads(
-            manager
+        } => {
+            let threads = manager.shown_threads(space.as_ref(), state).await?;
+            let listed = manager
                 .coordination
-                .threads(&**manager, caller, space.as_ref(), state, for_user)
-                .await?,
-        ),
+                .listed(&**manager, caller, threads, for_user);
+            Body::SpaceThreads(listed.await?)
+        }
         ThreadMethod::ShowThread { thread: number } => thread(
             manager
                 .coordination

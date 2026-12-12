@@ -77,3 +77,25 @@ async fn a_renamed_space_derives_the_threads_that_name_it_again() {
     let thread_key = (RecordKind::Thread, thread.number.thread().to_string());
     assert!(keys.contains(&thread_key), "{keys:?}");
 }
+
+#[tokio::test]
+async fn a_listing_holds_a_space_created_before_it_that_the_caller_controls() {
+    use crate::daemon::scope::Caller;
+    use shoal_daemon_base::callers::reach::Question;
+
+    let (_temp, manager) = test_support::manager().await;
+    let own = test_support::chat(&manager, "own", "chat", None, None).await;
+    let child = test_support::chat(&manager, "child", "chat", None, Some(&own.id)).await;
+    let stranger = test_support::chat(&manager, "stranger", "chat", None, None).await;
+    let listed = async |caller: &Caller| -> Vec<_> {
+        let spaces = manager
+            .shown_spaces(caller, Question::Control)
+            .await
+            .unwrap();
+        spaces.into_iter().map(|space| space.id).collect()
+    };
+    let everyone = listed(Caller::root()).await;
+    assert!(everyone.contains(&stranger.id), "{everyone:?}");
+    let scoped = listed(&Caller::of_space(own.id.clone())).await;
+    assert_eq!(scoped, [own.id, child.id]);
+}

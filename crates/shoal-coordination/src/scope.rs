@@ -4,6 +4,7 @@
 mod access;
 mod reach;
 
+pub use access::own_subtree_first;
 pub use reach::{unreached, unreached_worktree};
 pub mod tokens;
 
