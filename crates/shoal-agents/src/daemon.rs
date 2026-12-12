@@ -945,7 +945,7 @@ pub trait PoolRecords: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     /// The ID of the space `selector` names, while it exists.
-    fn selected_space(&self, db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>>;
+    fn selected_space(&self, state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>>;
 
     fn parent_ids(&self, state: &State) -> std::collections::HashMap<SpaceId, SpaceId>;
 

@@ -5,7 +5,7 @@ use crate::model::EventCause;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::path::Path;
 
 use crate::refusal::{Reason, Refusal};
@@ -62,11 +62,7 @@ impl Spaces {
         }
         let repository_id = workspace.repository_id().clone();
         let base = match base {
-            Some(base) => Some(
-                self.store
-                    .read(move |db| base_workspace(db, &repository_id, &base))
-                    .await?,
-            ),
+            Some(base) => Some(base_workspace(&self.store.state(), &repository_id, &base)?),
             None => None,
         };
         // The PR sweep restacks under a claim on the items of a base and the
@@ -193,18 +189,18 @@ fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Resul
 }
 
 /// By number or ID, else by branch.
-fn base_workspace(db: &Read<'_>, repository_id: &RepositoryId, selector: &str) -> Result<SpaceId> {
+fn base_workspace(state: &State, repository_id: &RepositoryId, selector: &str) -> Result<SpaceId> {
     let selected = match SpaceSelector::parse(selector) {
-        Ok(selector) => crate::spaces::selected(db, &selector)?,
+        Ok(selector) => crate::spaces::selected(state, &selector)?,
         Err(_) => None,
     };
     if let Some(id) = selected
-        && shoal_store::spaces::is_workspace(db.state(), &id)
+        && shoal_store::spaces::is_workspace(state, &id)
     {
-        ensure_base(db.state(), repository_id, &id, selector)?;
+        ensure_base(state, repository_id, &id, selector)?;
         return Ok(id);
     }
-    Ok(owner(db.state(), repository_id, &selector.into())
+    Ok(owner(state, repository_id, &selector.into())
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("unknown workspace: {selector}")))?)
 }
 

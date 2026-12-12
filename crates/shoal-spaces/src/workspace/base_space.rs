@@ -3,7 +3,7 @@ use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::BranchName;
-use shoal_store::Read;
+use shoal_store::State;
 
 use super::creation::{WorkspaceSource, start_on_space_branch};
 use super::stack;
@@ -132,11 +132,7 @@ impl Spaces {
         let Ok(selector) = SpaceSelector::parse(base) else {
             return Ok(NamedBase::Ref(base.to_owned()));
         };
-        let (repository, shown) = (repository.clone(), base.to_owned());
-        self.store
-            .read(move |db| base_space(db, &repository, &selector, &shown))
-            .await
-            .map(NamedBase::Space)
+        base_space(&self.store.state(), repository, &selector, base).map(NamedBase::Space)
     }
 
     pub async fn base_branch_of(&self, space: &SpaceId) -> Result<BaseBranch> {
@@ -230,14 +226,14 @@ impl Spaces {
 
 /// The space `selector` selects in `repository`, which `shown` names.
 fn base_space(
-    db: &Read<'_>,
+    state: &State,
     repository: &RepositoryId,
     selector: &SpaceSelector,
     shown: &str,
 ) -> Result<SpaceId> {
     let unknown = || Refusal::new(Reason::NotFound, format!("no space {shown} to build on"));
-    let id = crate::spaces::selected(db, selector)?.ok_or_else(unknown)?;
-    let facts = shoal_store::spaces::facts(db.state(), &id).ok_or_else(unknown)?;
+    let id = crate::spaces::selected(state, selector)?.ok_or_else(unknown)?;
+    let facts = shoal_store::spaces::facts(state, &id).ok_or_else(unknown)?;
     if facts.repository.as_ref() != Some(repository) {
         bail!("base space {shown} belongs to another repository");
     }

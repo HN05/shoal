@@ -94,7 +94,7 @@ fn space(
     repository: Option<&RepositoryId>,
     selector: &str,
 ) -> Result<(BlockerKind, String)> {
-    let (kind, target) = selected(db, records, entry, repository, selector)?;
+    let (kind, target) = selected(db.state(), records, entry, repository, selector)?;
     if kind == BlockerKind::Space {
         let moving = records.spaces().moving_spaces(db.state());
         crate::moving::ensure_waitable(db, &moving, &SpaceId::from(target.clone()))?;
@@ -107,23 +107,23 @@ fn space(
 /// own blockers are. A launch that already opened its workspace stands for
 /// that workspace.
 fn selected(
-    db: &Read<'_>,
+    state: &State,
     records: &dyn Records,
     entry: Option<&QueueEntryId>,
     repository: Option<&RepositoryId>,
     selector: &str,
 ) -> Result<(BlockerKind, String)> {
     let selected = match SpaceSelector::parse(selector) {
-        Ok(selector) => records.spaces().selected_space(db, &selector)?,
+        Ok(selector) => records.spaces().selected_space(state, &selector)?,
         Err(_) => None,
     };
     if let Some(id) = selected
-        && space_of(db.state(), &id, repository)
+        && space_of(state, &id, repository)
     {
         return Ok((BlockerKind::Space, id.into()));
     }
     let selected_id = QueueEntryId::from(selector.to_owned());
-    let launch = shoal_store::agent_queue::get(db.state(), &selected_id).filter(|launch| {
+    let launch = shoal_store::agent_queue::get(state, &selected_id).filter(|launch| {
         launch.kind() == QueueKind::Launch
             && entry != Some(&launch.id)
             && repository.is_none_or(|repository| launch.repository_id.as_ref() == Some(repository))

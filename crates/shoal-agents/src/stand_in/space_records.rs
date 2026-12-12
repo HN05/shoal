@@ -12,11 +12,11 @@ use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
 
 impl SpaceRecords for Recorded {
-    fn selected_space(&self, db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+    fn selected_space(&self, state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         let Some(id) = selector.given_id() else {
             return Ok(None);
         };
-        let exists = shoal_store::spaces::exists(db.state(), id);
+        let exists = shoal_store::spaces::exists(state, id);
         Ok(exists.then(|| id.to_owned()))
     }
 

@@ -14,8 +14,8 @@ use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 impl SpaceRecords for AgentRecords {
-    fn selected_space(&self, db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
-        spaces::selected(db, selector)
+    fn selected_space(&self, state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+        spaces::selected(state, selector)
     }
 
     fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId> {

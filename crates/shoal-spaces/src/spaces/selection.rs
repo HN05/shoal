@@ -24,19 +24,14 @@ use shoal_protocol::{
 impl Spaces {
     /// Running or stopped.
     pub async fn space(&self, selector: &SpaceSelector) -> Result<Space> {
-        let owned = selector.clone();
-        let found = self.store.read(move |db| selected(db, &owned)).await?;
+        let found = selected(&self.store.state(), selector)?;
         self.selected_space(selector, found).await
     }
 
     /// The space `selector` names, a task's included, for a request that
     /// only reads it.
     pub async fn space_with_task(&self, selector: &SpaceSelector) -> Result<Space> {
-        let owned = selector.clone();
-        let found = self
-            .store
-            .read(move |db| selected_with_task(db, &owned))
-            .await?;
+        let found = selected_with_task(&self.store.state(), selector);
         self.selected_space(selector, found).await
     }
 
@@ -62,8 +57,7 @@ impl Spaces {
 
     /// The ID of the space here that `selector` names, if any.
     pub async fn held_space_id(&self, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
-        let owned = selector.clone();
-        self.store.read(move |db| selected(db, &owned)).await
+        selected(&self.store.state(), selector)
     }
 
     /// Another joined machine may have it. A space selected by the ID of a
@@ -196,8 +190,8 @@ fn removed(removal: &EventDetails) -> String {
 /// The ID of the space `selector` names, while it exists. It never names
 /// a built-in space, and refuses a task's space, which only a request that
 /// reads it takes, through [`selected_with_task`].
-pub fn selected(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
-    match found(db.state(), selector) {
+pub fn selected(state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+    match found(state, selector) {
         Some(Found {
             number,
             task: Some(task),
@@ -208,8 +202,8 @@ pub fn selected(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceI
 }
 
 /// The ID of the space `selector` names, a task's included.
-pub fn selected_with_task(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
-    Ok(found(db.state(), selector).map(|found| found.id))
+pub fn selected_with_task(state: &State, selector: &SpaceSelector) -> Option<SpaceId> {
+    found(state, selector).map(|found| found.id)
 }
 
 /// A space a selector names, with its task.
