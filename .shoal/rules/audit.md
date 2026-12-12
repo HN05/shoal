@@ -8,10 +8,10 @@ subsystem.
 
 ## Rules to read
 
-Read `AGENTS.md`, `docs/design/overview.md` and the steps under What to check
-in [`.review/review.md`](../../.review/review.md). Before you audit a
-subsystem, read its file in `docs/design/`, and consult `docs/reference/` for
-what its commands do.
+Read `AGENTS.md`, `docs/design/overview.md` and the
+[review checklist](../../.review/review.md#check-the-change).
+Before auditing a subsystem, read its design in `docs/design/` and the
+relevant command descriptions in `docs/reference/`.
 
 ## Read-only inspection
 
@@ -52,11 +52,12 @@ Issues, and state it as that section says.
 
 ## Bugs and security
 
-Prioritize the realistic failures that step 3 of review.md's What to check
-names. Follow lifecycle transitions, restart recovery, cancellation and failure
-paths across daemon, persistence, execution wrapper and CLI boundaries, and
-check each against the design file that decides it. Judge scope as a
-cooperative access rule, not a boundary against hostile same-user processes.
+Prioritize realistic failures under **Behavior and ownership** in the
+[review checklist](../../.review/review.md#check-the-change).
+Trace lifecycle transitions, restarts, cancellations and failures across
+the daemon, store, execution wrapper and CLI. Compare each path with the
+subsystem's design. Scope assumes cooperation between processes running
+as the same user.
 
 ## Maintainability
 
