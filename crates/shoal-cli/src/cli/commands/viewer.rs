@@ -159,7 +159,7 @@ async fn view_from(
     again: Again,
 ) -> Result<Ended> {
     let mut ended = Termination::watch()?;
-    let mut raw = RawTerminal::enter(&ctx.env)?;
+    let mut raw = RawTerminal::enter()?;
     let attached = tokio::select! {
         attached = keep_attached(ctx, followed, machine, again) => attached?,
         signal = ended.signalled() => bail!("stopped by {signal}"),
@@ -183,7 +183,7 @@ async fn keep_attached(
         following::follow(&ctx.paths, followed, machine.to_owned(), again);
     loop {
         let frame = tokio::select! {
-            event = events.recv() => match shown.show(event)? {
+            event = events.recv() => match shown.show(event, &ctx.env)? {
                 Some(ended) => return Ok(ended),
                 None => continue,
             },
@@ -229,12 +229,15 @@ impl<'a> Shown<'a> {
         }
     }
 
-    fn show(&mut self, event: Option<Event>) -> Result<Option<Ended>> {
+    fn show(&mut self, event: Option<Event>, env: &Environment) -> Result<Option<Ended>> {
         let Some(event) = event else {
             bail!("stopped following machine {}", self.machine);
         };
         match event {
-            Event::Attached => self.link = Link::Attached,
+            Event::Attached => {
+                terminal::prepare_for_session(env)?;
+                self.link = Link::Attached;
+            }
             Event::Screen(bytes) => show_bytes(&bytes)?,
             Event::Chosen(session) => self.resume.chosen(session.place),
             Event::Conversation => self.resume.register(View::Conversation),
