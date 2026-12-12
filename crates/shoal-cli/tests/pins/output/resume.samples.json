@@ -426,6 +426,7 @@
         },
         "removed": {
           "cause": "removed",
+          "disposable": true,
           "expires_at": 1795900000,
           "launch": {
             "assignment_blockers": [

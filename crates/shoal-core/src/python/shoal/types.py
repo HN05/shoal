@@ -6154,6 +6154,7 @@ class RemovedSpace:
     priority: Optional[Priority] = _runtime.field(absent=None)
     root_dir: Optional[str] = _runtime.field(absent=None)
     worktree: Optional[KeptWorktree] = _runtime.field(absent=None)
+    disposable: Optional[bool] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)

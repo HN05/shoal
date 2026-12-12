@@ -4462,6 +4462,9 @@
         "cause": {
           "$ref": "#/$defs/EventCause"
         },
+        "disposable": {
+          "type": "boolean"
+        },
         "expires_at": {
           "$ref": "#/$defs/UnixTime"
         },

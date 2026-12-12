@@ -486,6 +486,7 @@ impl Spaces {
                 (new, plan),
                 CreationOptions {
                     skip_setup: kept.setup_skipped,
+                    disposable: removed.disposable,
                     ..Default::default()
                 },
             )

@@ -86,8 +86,7 @@ fn restored_record(removed: &RemovedSpace, workdir: Workdir) -> Space {
         started_at: crate::time::UnixTime::now(),
         tmp_dir: None,
         completion: None,
-        // A disposable space keeps no removal record to restore.
-        disposable: false,
+        disposable: removed.disposable,
         hidden: false,
         instead: Default::default(),
         coordinator_state: None,
