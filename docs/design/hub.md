@@ -1959,14 +1959,20 @@ shows what it read. The stages, in order:
    waiting on a faster one: the wait can outlast what the speed saves. A
    light start needs no slot, so this stage ranks every machine alike for
    it.
-8. A heavy start prefers the machine fastest at its repository, and a light
+8. Work that starts from its repository's seed, a CI job or a start whose
+   mode makes a new worktree without copying one, goes first where its
+   [seed delay](#capacity-reports) is shortest, in steps of a minute, and
+   last where the machine cannot tell it. A machine where the work starts
+   from no seed ranks as one whose seed is current. A seed build costs more
+   than speed or spare memory save, so this stage comes before them.
+9. A heavy start prefers the machine fastest at its repository, and a light
    start, among machines with as much room, the slowest, which keeps the
    fast machines free. A machine without a speed there ranks as an average
    one, not a slow one. Speeds rank in steps of a factor of 1.25 from the
    average, so a machine less than 1.25 times faster or slower ranks as
    average, and the noise of medians leaves a heavy start's choice to room.
-9. A heavy start goes where the most memory is spare, then where the least
-   heavy work waits.
+10. A heavy start goes where the most memory is spare, then where the least
+    heavy work waits.
 
 `balanced` never clones a repository onto a machine; that stays with
 `--machine`.

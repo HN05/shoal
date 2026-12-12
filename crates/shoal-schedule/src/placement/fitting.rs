@@ -4,7 +4,9 @@ use shoal_protocol::{
     config::modes::ModeName,
     placement::{
         SkippedBy,
-        snapshot::{AgentStart, Capacity, Fit, Launches, Machine, Mode, Request, Weight},
+        snapshot::{
+            AgentStart, CallerOnly, Capacity, Fit, Launches, Machine, Mode, Request, Weight,
+        },
     },
 };
 
@@ -15,6 +17,10 @@ pub struct Fitting<'a> {
     /// The origin of the repository it starts in there; none where its mode
     /// starts without one, so that repository's work is not its own.
     pub origin: Option<&'a str>,
+    /// Whether it starts from that repository's seed there: a CI job, or a
+    /// start whose mode makes a new worktree there and copies no other
+    /// worktree's files.
+    pub seeded: bool,
 }
 
 /// The mode a start takes under a machine's settings.
@@ -42,6 +48,15 @@ impl Chosen<'_> {
         match self {
             Self::Mode(mode) => fit.admits(mode),
             Self::Several(_) => true,
+        }
+    }
+
+    /// Whether it makes a new worktree in a repository, as any of several
+    /// may.
+    fn makes_worktree(&self) -> bool {
+        match self {
+            Self::Mode(mode) => mode.worktree && mode.repository,
+            Self::Several(modes) => (modes.iter()).any(|mode| mode.worktree && mode.repository),
         }
     }
 
@@ -112,6 +127,7 @@ fn registered_fitting<'a>(
             Ok(Fitting {
                 weight: Weight::Heavy,
                 origin: request.origin.as_deref(),
+                seeded: true,
             })
         }
     }
@@ -148,9 +164,11 @@ fn agent_fitting<'a>(
     if weight == Weight::Heavy && capacity.max_heavy_agents == Some(0) {
         return Err(SkippedBy::NoHeavyAgents);
     }
+    let copies = request.caller_only.contains(&CallerOnly::Worktree);
     Ok(Fitting {
         weight,
         origin: origin.filter(|_| in_repository),
+        seeded: in_repository && chosen.makes_worktree() && !copies,
     })
 }
 

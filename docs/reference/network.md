@@ -776,12 +776,16 @@ it rank equal:
    10%. Below 10%, it ranks as usual.
 7. A heavy start goes to a machine that would start it now: one whose
    admission would start more heavy agents than wait there.
-8. A heavy start goes to the machine fastest at its repository, and a light
+8. A CI job, or a start that makes a new worktree without copying one, goes
+   to the machine whose seed holds its default branch's tip soonest, in
+   steps of a minute. A machine that cannot tell its `seed_delay` ranks
+   last.
+9. A heavy start goes to the machine fastest at its repository, and a light
    start, among machines with as much room, to the slowest, in steps of a
    factor of 1.25 from the average. A machine without a speed, or less than
    1.25 times faster or slower than average, ranks as an average one.
-9. A heavy start goes to the machine with the most spare memory, then to the
-   one where the least heavy work waits.
+10. A heavy start goes to the machine with the most spare memory, then to
+    the one where the least heavy work waits.
 
 `shoal start` names the machine with the policy's reason before it reports
 the start or attaches your terminal. Under `balanced`, the reason is the first rule that put it

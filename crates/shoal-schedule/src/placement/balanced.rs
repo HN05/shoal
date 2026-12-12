@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 
 use shoal_protocol::placement::{
     Placed, Placement, Reason, Skipped,
-    snapshot::{Capacity, DEMAND_WINDOW, Lifetime, Machine, Request, Snapshot, Weight},
+    snapshot::{Capacity, DEMAND_WINDOW, Lifetime, Machine, Request, SeedDelay, Snapshot, Weight},
 };
 
 use super::{
@@ -63,6 +63,7 @@ struct Rank<'a> {
     light_room: RoomKey,
     exclusive_demand: u64,
     waits: bool,
+    seed: SeedKey,
     speed: i32,
     heavy_room: RoomKey,
     name: &'a str,
@@ -88,6 +89,7 @@ fn rank<'a>(
     let caller = caller(request, machine);
     let exclusive_demand = exclusive_demand(fitting.origin, machine);
     let waits = waits(weight, machine);
+    let seed = seed(fitting, machine);
     let speed = speed(fitting, machine);
     let (light_room, heavy_room) = room_by_weight(weight, room);
     let rank = Rank {
@@ -98,6 +100,7 @@ fn rank<'a>(
         light_room: light_room.0,
         exclusive_demand: exclusive_demand.0,
         waits: waits.0,
+        seed: seed.0,
         speed: speed.0,
         heavy_room: heavy_room.0,
         name: &machine.name,
@@ -110,6 +113,7 @@ fn rank<'a>(
         light_room.1,
         exclusive_demand.1,
         waits.1,
+        seed.1,
         speed.1,
         heavy_room.1,
     ];
@@ -209,6 +213,34 @@ fn waits(weight: Weight, machine: &Machine) -> Stage<bool> {
         weight == Weight::Heavy && !admits_now(weight, machine),
         None,
     )
+}
+
+/// How a machine ranks by its seed: an unknown delay last, then by whole
+/// [`SEED_DELAY_STEP`](shoal_protocol::placement::snapshot::SEED_DELAY_STEP)s.
+type SeedKey = (bool, u64);
+
+/// Work that starts from its repository's seed goes first where that seed
+/// holds the default branch's tip soonest, since elsewhere it waits for a
+/// seed build or builds without one.
+fn seed(fitting: Fitting<'_>, machine: &Machine) -> Stage<SeedKey> {
+    (seed_key(seed_delay(fitting, machine)), None)
+}
+
+/// The rank of a seed `delay`, none where it is unknown.
+fn seed_key(delay: Option<SeedDelay>) -> SeedKey {
+    (delay.is_none(), delay.map_or(0, SeedDelay::steps))
+}
+
+/// How long the work of `fitting` waits on `machine` for its seed: none
+/// where the machine cannot tell, and nothing where the work starts from
+/// no seed.
+fn seed_delay(fitting: Fitting<'_>, machine: &Machine) -> Option<SeedDelay> {
+    if !fitting.seeded {
+        return Some(SeedDelay::CURRENT);
+    }
+    let capacity = machine.capacity.as_ref()?;
+    let registered = capacity.registered(fitting.origin?)?;
+    registered.seed_delay
 }
 
 /// Whether `machine` may go dark soon, so it takes no lasting work.
