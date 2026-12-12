@@ -284,8 +284,9 @@ free below the warning threshold, plus what idle agents and `shoal run`
 commands hold, since those give it back. It keeps free a margin for memory
 outside Shoal, such as your browser, to grow by: about as much as it grew
 over fifteen minutes on nine occasions in ten over the last day. A one-off
-spike, such as a single build you run outside Shoal, counts only while it
-lasts and does not widen the margin. Shoal learns it on Linux where
+spike that peaks within fifteen minutes, such as a short build you run
+outside Shoal, counts only while it lasts and does not widen the margin; a
+slower climb can. Shoal learns it on Linux where
 `memory_limit` sets a limit, as it does by default. It takes running work and
 waiting entries in [rank order](#queue-order), running work first within one priority
 and tier:
