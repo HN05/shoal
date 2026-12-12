@@ -46,7 +46,7 @@ def replay_command(copy, options):
 
 
 def parse(argv):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("store", help="the machine's state.db, or a copy of it")
     parser.add_argument("--memory-gib", type=int, required=True,
                         help="the memory below the warning threshold the machine's work may use")

@@ -338,7 +338,7 @@ def print_costliest(rows, git):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("mode", choices=["suite", "tests"])
     parser.add_argument("--binary", action="append",
                         help="only this binary, such as `workspaces` or `shoal (bin)`; repeatable")

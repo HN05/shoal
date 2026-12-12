@@ -113,7 +113,7 @@ def replay_fresh(spec, package, count):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     corpus_command = commands.add_parser(
         "corpus", help="write the traces of the corpus' seeds anew, and of each --seed")

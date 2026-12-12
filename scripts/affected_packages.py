@@ -185,7 +185,7 @@ def changed_paths(base, cwd=None, env=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("base", help="the commit the branch is compared with, such as origin/main")
     parser.add_argument("--nextest-filter", action="store_true",
                         help="print the nextest filterset of the tests to run instead")

@@ -172,7 +172,7 @@ def status(pid):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--pid", type=int, help="the daemon's process ID")
     source.add_argument("--state-dir", default=Path.home() / ".local/state/shoal",

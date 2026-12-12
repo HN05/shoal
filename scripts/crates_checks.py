@@ -126,7 +126,7 @@ def changes(base):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("base", nargs="?", help="the commit the change is compared with")
     parser.add_argument("--pull-request", action="store_true",
                         help="choose the steps for a PR rather than a push to main")

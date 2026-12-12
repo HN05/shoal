@@ -102,7 +102,7 @@ def check(path, text):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base", default="",
                         help="the commit a PR's branch is compared with; empty checks every spec")
     arguments = parser.parse_args()

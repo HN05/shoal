@@ -52,7 +52,7 @@ def train(files: list[Path], output: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--samples", type=Path,
                         help="keep the samples in this directory instead of a temporary one")
     parser.add_argument("--reuse", action="store_true",
