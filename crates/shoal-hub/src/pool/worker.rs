@@ -29,6 +29,10 @@ impl Hub {
     /// or a member of one: every [`LOOK_EVERY`], and at once when the hub's
     /// pool changed or this machine's admission picked a pooled start.
     pub(crate) async fn keep_tending_pool(&self, daemon: &Arc<dyn Daemon>) {
+        let found = claims::bidding(&self.store.state()).into_iter();
+        self.maybe_kept
+            .found(found.map(|claimed| claimed.space))
+            .await;
         let mut failing = None;
         loop {
             match self.tend_pool(&**daemon).await {
@@ -130,8 +134,6 @@ impl Hub {
         if bidding.is_empty() {
             return Ok(());
         }
-        let found = bidding.iter().map(|claimed| claimed.space.clone());
-        self.maybe_kept.find(found).await;
         let capacity = daemon.queue().queue_room().await?;
         let bids = (bidding.iter()).map(|claimed| {
             let seed_delay = (claimed.repository.as_ref())
