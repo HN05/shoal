@@ -428,7 +428,7 @@ async fn nothing_builds_on_a_workspace_that_becomes_a_chat() {
         format!("{refused:#}").contains("becomes a chat"),
         "{refused:#}"
     );
-    assert!(created.base_workspace.is_none());
+    assert!(created.base_worktree.is_none());
 }
 
 #[tokio::test]

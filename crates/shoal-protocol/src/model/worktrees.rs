@@ -26,6 +26,39 @@ impl WorktreeRef {
     }
 }
 
+/// A worktree another names, such as the base a worktree builds on, with
+/// the spaces that write it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WrittenWorktree {
+    #[serde(flatten)]
+    pub worktree: WorktreeRef,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub writers: Vec<Writer>,
+}
+
+impl WrittenWorktree {
+    /// The space that commands about it act through until they take a
+    /// worktree: the first that writes it.
+    pub fn writer(&self) -> Option<&Writer> {
+        self.writers.first()
+    }
+
+    /// Its number, branch and writers, as text for people names it:
+    /// `3 on fix-login, written by s12 fix-login`.
+    pub fn described(&self) -> String {
+        let worktree = &self.worktree;
+        let on = match &worktree.branch {
+            Some(branch) => format!("{} on {branch}", worktree.number),
+            None => worktree.number.to_string(),
+        };
+        let writers: Vec<String> = self.writers.iter().map(Writer::label).collect();
+        match writers.is_empty() {
+            true => on,
+            false => format!("{on}, written by {}", writers.join(", ")),
+        }
+    }
+}
+
 shoal_states::states!(
     /// What a space may do in a worktree it has access to: read its files,
     /// or also change them and act there.
@@ -93,3 +126,6 @@ impl Writer {
         crate::space_names::label(self.number, &self.name)
     }
 }
+
+#[cfg(test)]
+mod tests;

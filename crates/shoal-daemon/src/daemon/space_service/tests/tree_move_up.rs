@@ -76,10 +76,7 @@ async fn a_space_moves_below_its_grandparent_and_its_branch_past_its_old_base() 
         leaf.parent.as_ref().map(|parent| &parent.id),
         Some(&root.id)
     );
-    assert_eq!(
-        leaf.base_workspace.as_ref().map(|base| &base.id),
-        Some(&root.id)
-    );
+    assert_eq!(leaf.base_writer().map(|base| &base.id), Some(&root.id));
     // Without a linked item, its agent hears of the rebase as a message.
     let messages = manager
         .agents

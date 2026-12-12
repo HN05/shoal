@@ -109,7 +109,7 @@ impl Spaces {
             "parent": space.parent,
             "head": space.worktree().map(|worktree| &worktree.head),
             "base": space.worktree().and_then(|worktree| worktree.checkout.base()),
-            "base_workspace": space.to_workspace().and_then(|workspace| workspace.base_workspace.clone()),
+            "base_worktree": space.to_workspace().and_then(|workspace| workspace.base_worktree.clone()),
             "threads": threads,
             "queued": queued,
         }))

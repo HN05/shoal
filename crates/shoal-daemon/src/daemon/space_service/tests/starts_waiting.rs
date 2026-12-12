@@ -146,7 +146,7 @@ async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_b
     let ui = read(&manager, &ui).await;
     assert_eq!(ui.preparation_waits, None);
     // The blocker only held the start, which builds on none of its work.
-    assert_eq!(ui.base_workspace, None);
+    assert_eq!(ui.base_worktree, None);
     let selector = SpaceSelector::id(&ui.id);
     let created = manager
         .spaces
@@ -674,7 +674,7 @@ async fn a_start_on_a_base_space_waits_for_its_branch_then_stacks_on_it() {
         .await
         .unwrap();
     assert!(created.path.join("api").exists());
-    let base = created.base_workspace.as_ref().map(|base| &base.id);
+    let base = created.base_writer().map(|base| &base.id);
     assert_eq!(base, Some(&api.id));
 }
 

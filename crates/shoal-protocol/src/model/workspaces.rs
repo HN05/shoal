@@ -1,4 +1,6 @@
-use super::{QueuedJob, Space, SpaceLinks, SpaceRepository, Workdir, WorktreeRef};
+use super::{
+    QueuedJob, Space, SpaceLinks, SpaceRepository, Workdir, WorktreeRef, Writer, WrittenWorktree,
+};
 use crate::space_names::SpaceName;
 use crate::space_state::{SpaceSnapshot, SpaceState};
 use crate::state::WorkspaceState;
@@ -34,12 +36,14 @@ pub struct Worktree {
     pub setup_skipped: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preparation_waits: Option<PreparationWait>,
-    #[serde(default)]
-    pub base_workspace: Option<WorkspaceRef>,
+    /// The worktree whose branch this one builds on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_worktree: Option<WrittenWorktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builds_on: Option<crate::forge::numbers::PullNumber>,
+    /// The worktrees that build on this one's branch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub stacked_workspaces: Vec<WorkspaceRef>,
+    pub stacked_worktrees: Vec<WrittenWorktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<WorkspaceUsage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,6 +58,20 @@ pub fn keyed_as(id: &SpaceId) -> WorktreeId {
 }
 
 impl Worktree {
+    /// The space that commands about the worktree this one builds on act
+    /// through, while it builds on one.
+    pub fn base_writer(&self) -> Option<&Writer> {
+        self.base_worktree.as_ref()?.writer()
+    }
+
+    /// For each worktree built on this one, the space that commands about
+    /// it act through.
+    pub fn stacked_writers(&self) -> impl Iterator<Item = &Writer> {
+        self.stacked_worktrees
+            .iter()
+            .filter_map(WrittenWorktree::writer)
+    }
+
     /// The reference other records give to it.
     pub fn reference(&self) -> WorktreeRef {
         WorktreeRef {
@@ -368,9 +386,9 @@ impl Workspace {
             latest_review: None,
             setup_skipped: false,
             preparation_waits: None,
-            base_workspace: None,
+            base_worktree: None,
             builds_on: None,
-            stacked_workspaces: Vec::new(),
+            stacked_worktrees: Vec::new(),
             usage: None,
             job: None,
         };

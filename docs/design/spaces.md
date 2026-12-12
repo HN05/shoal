@@ -896,12 +896,15 @@ failure that a later run fixed is not offered.
 
 ## Stacks
 
-A stacked workspace records the workspace whose branch it builds on. Shoal
+A stacked worktree records the worktree whose branch it builds on. Shoal
 infers it when the creation base names another workspace's branch, locally or
-on a remote. Stacks thus span workspaces on any forge.
+on a remote. Stacks thus span workspaces on any forge. Commands that change a
+stack still name workspaces, and act on the worktree each works in.
 
-The base is local metadata, not a link. Removing the base workspace moves its
-stacked workspaces down to its own base, and journals the change.
+The base is local metadata, not a link. When the base worktree goes, the
+worktrees stacked on it move down to its own base, and each move is journaled
+for the space working in it. A base worktree that another space holds stays,
+and so does its stack.
 
 The PR sweep does the same once every watched PR of the base merges and
 covers its HEAD, before cleanup can remove it. It also retargets the stacked

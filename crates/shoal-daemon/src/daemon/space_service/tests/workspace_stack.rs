@@ -80,7 +80,7 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
     }
 
     let stacked = set(upper, Some("lower")).await.unwrap();
-    assert_eq!(stacked.base_workspace, Some(reference(lower)));
+    assert_eq!(stacked.base_writer().map(|base| &base.id), Some(&lower.id));
     for (workspace, base) in [
         (upper, Some(lower.id.as_str())),
         (lower, Some("upper")),
@@ -94,7 +94,7 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
             workspace.name
         );
     }
-    assert_eq!(set(upper, None).await.unwrap().base_workspace, None);
+    assert_eq!(set(upper, None).await.unwrap().base_worktree, None);
     assert!(set(foreign, None).await.is_err());
 
     let events = manager.space_events(None, 100).await.unwrap();
@@ -126,7 +126,7 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
     // A base is also named by its space's number.
     let number = Selector::from(lower.number).to_string();
     let stacked = set(upper, Some(&number)).await.unwrap();
-    assert_eq!(stacked.base_workspace, Some(reference(lower)));
+    assert_eq!(stacked.base_writer().map(|base| &base.id), Some(&lower.id));
 }
 
 #[tokio::test]
@@ -159,9 +159,9 @@ async fn a_base_change_waits_while_the_pr_sweep_claims_the_base() {
         _ = manager.claims.refused.notified() => {}
     }
     let unstacked = manager.spaces.workspace_by_id(&upper.id).await.unwrap();
-    assert_eq!(unstacked.base_workspace, None);
+    assert_eq!(unstacked.base_worktree, None);
     sweep.release().await.unwrap();
 
     let stacked = stacking.await.unwrap();
-    assert_eq!(stacked.base_workspace, Some(reference(&lower)));
+    assert_eq!(stacked.base_writer().map(|base| &base.id), Some(&lower.id));
 }

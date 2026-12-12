@@ -217,10 +217,8 @@ async fn new_pull(
             .trim()
             .to_owned(),
     };
-    let base_branch = workspace
-        .base_workspace
-        .as_ref()
-        .and_then(|base| base.branch.clone());
+    let base_branch =
+        (workspace.base_worktree.as_ref()).and_then(|base| base.worktree.branch.clone());
     let base = match (options.base, base_branch) {
         (Some(base), _) => base,
         (None, Some(branch)) => branch,

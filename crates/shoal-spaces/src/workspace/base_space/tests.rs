@@ -111,10 +111,7 @@ mod start_on {
 
     async fn base_of(manager: &Fixture, id: &SpaceId) -> Option<SpaceId> {
         let workspace = manager.spaces.workspace_by_id(id).await.unwrap();
-        workspace
-            .base_workspace
-            .as_ref()
-            .map(|base| base.id.clone())
+        workspace.base_writer().map(|base| base.id.clone())
     }
 
     #[tokio::test]

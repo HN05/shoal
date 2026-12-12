@@ -64,18 +64,10 @@ impl Manager {
         {
             return Ok(true);
         }
-        for stacked in &listed.stacked_workspaces {
-            let Some(stacked) = self
-                .spaces
-                .find_space(&stacked.id)
-                .await?
-                .and_then(|space| space.into_workspace().ok())
-            else {
-                continue;
-            };
+        for stacked in &listed.stacked_worktrees {
             if self
                 .file_access
-                .sweep_skips(&self.notifications, &stacked.path)
+                .sweep_skips(&self.notifications, &stacked.worktree.path)
                 .await
             {
                 return Ok(true);
@@ -88,8 +80,7 @@ impl Manager {
     /// workspaces stacked on it, while it is ready. One that had a workspace
     /// stacked on it since the listing waits for the next sweep.
     async fn claim_for_pr_sweep(&self, listed: &Workspace) -> Result<Option<(Workspace, Claim)>> {
-        let locked = |id: &SpaceId| listed.stacked_workspaces.iter().any(|held| held.id == *id);
-        let stacked = listed.stacked_workspaces.iter().map(|stacked| &stacked.id);
+        let stacked = listed.stacked_writers().map(|stacked| &stacked.id);
         let guard = self.claims.space_items(stacked.chain([&listed.id])).await?;
         let Some(workspace) = self
             .spaces
@@ -99,10 +90,8 @@ impl Manager {
         else {
             return Ok(None);
         };
-        let unchanged = workspace
-            .stacked_workspaces
-            .iter()
-            .all(|stacked| locked(&stacked.id));
+        let unchanged = (workspace.stacked_worktrees.iter())
+            .all(|stacked| listed.stacked_worktrees.contains(stacked));
         let ready = workspace.state == crate::state::WorkspaceState::Ready;
         Ok((ready && unchanged).then_some((workspace, guard)))
     }

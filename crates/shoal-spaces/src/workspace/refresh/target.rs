@@ -235,7 +235,9 @@ async fn branch_target(
     if let Some((remote, reference)) = git::repo::upstream(repo, &git::local_ref(branch)).await? {
         return Ok(Target::Upstream { remote, reference });
     }
-    if let Some(base) = (workspace.base_workspace.as_ref()).and_then(|base| base.branch.clone()) {
+    if let Some(base) =
+        (workspace.base_worktree.as_ref()).and_then(|base| base.worktree.branch.clone())
+    {
         return Ok(Target::Base(base.into()));
     }
     let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await;

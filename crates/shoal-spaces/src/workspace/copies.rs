@@ -722,8 +722,8 @@ fn live_source(workspace: Workspace, head: CommitId, files: SourceFiles) -> Sour
         base_branch: (workspace
             .repository
             .worktree
-            .base_workspace
-            .and_then(|base| base.branch)),
+            .base_worktree
+            .and_then(|base| base.worktree.branch)),
         head,
         files,
     }

@@ -14,7 +14,7 @@ pub fn title(header: &Header, columns: usize) -> Line<'static> {
     Line::from(vec![title, Span::styled(number, theme::dim())])
 }
 
-/// The branch of the thread's worktree, with the workspace it builds on.
+/// The branch of the thread's worktree, with the worktree it builds on.
 pub fn branch(toolbar: &Toolbar) -> Option<String> {
     toolbar.branch.as_ref().map(|branch| match &toolbar.base {
         Some(base) => format!("{branch} ← {base}"),

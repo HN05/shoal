@@ -820,12 +820,12 @@ the source branch is checked out.
 
 ## Stacked workspaces
 
-A stacked change is a chain of workspaces, each on a branch built on the one
+A stacked change is a chain of worktrees, each on a branch built on the one
 below. A `--base` that names another workspace, or its branch, locally or on
-a remote, records that workspace as the new workspace's base workspace.
+a remote, records that workspace's worktree as the new worktree's base.
 
 ```sh
-shoal branch base                        # Show the current workspace's base workspace
+shoal branch base                        # Show the current workspace's base worktree
 shoal branch base set feature-a          # Record it by workspace number, ID or branch
 shoal branch base clear                  # Remove it
 shoal branch base set feature-a --workspace 4
@@ -833,12 +833,14 @@ shoal branch base set feature-a --workspace 4
 
 The base must be another workspace of the same repository and must not make a
 cycle. Setting the current base, or clearing none, fails. Scoped callers set
-their own workspace's base. `status` shows both directions. `list --json` and
-`status --json` give `base_workspace` (`id`, `name` and `branch`, or null) and
-`stacked_workspaces`.
+their own workspace's base. `status` shows both directions, each worktree by
+its number and branch with the spaces that write it, as in `Base worktree: 3
+on fix-login, written by s12 fix-login`. `list --json` and `status --json`
+give `base_worktree` (`id`, `number`, `path`, `branch` and `writers`) and
+`stacked_worktrees`.
 
-Removing a base workspace moves the workspaces stacked on it to its own base
-workspace, or to none. So does the merge of every watched PR of a base
+Removing the last space that holds a base worktree moves the worktrees
+stacked on it to its own base, or to none. So does the merge of every watched PR of a base
 workspace, with its HEAD among the merged commits. Then the daemon also
 retargets the stacked workspaces' linked PRs that still target the head branch
 of one of its merged PRs, which need not be its own branch, to the branch that

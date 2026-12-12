@@ -76,4 +76,4 @@ pub use workspaces::{
     PreparationWait, Refreshed, StartingCommit, Workspace, WorkspaceRef, WorkspaceUsage, Worktree,
     keyed_as, no_branch,
 };
-pub use worktrees::{Access, WorktreeAccess, WorktreeRef, Writer};
+pub use worktrees::{Access, WorktreeAccess, WorktreeRef, Writer, WrittenWorktree};

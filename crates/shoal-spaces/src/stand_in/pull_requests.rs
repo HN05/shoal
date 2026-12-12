@@ -7,7 +7,7 @@ use shoal_forge_types::ForgeRepo;
 use shoal_forge_types::items::action::Action;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{ReviewMark, Space, WorkspaceRef};
+use shoal_protocol::model::{ReviewMark, Space};
 
 use crate::config::Effective;
 use crate::daemon::{PullRequests, Restack};
@@ -50,7 +50,7 @@ impl PullRequests for Recorded {
 
     fn restack<'a>(
         &'a self,
-        stacked: &'a WorkspaceRef,
+        stacked: &'a SpaceId,
         restack: &'a Restack<'_>,
     ) -> BoxFuture<'a, Result<()>> {
         PullRequests::restack(&Absent, stacked, restack)
@@ -108,7 +108,7 @@ impl PullRequests for Unopened {
         Box::pin(async {})
     }
 
-    fn restack<'a>(&'a self, _: &'a WorkspaceRef, _: &'a Restack<'_>) -> BoxFuture<'a, Result<()>> {
+    fn restack<'a>(&'a self, _: &'a SpaceId, _: &'a Restack<'_>) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
 }

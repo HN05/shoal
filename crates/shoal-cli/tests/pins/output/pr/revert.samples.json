@@ -99,10 +99,18 @@
           "ref": "ref 0"
         }
       },
-      "base_workspace": {
+      "base_worktree": {
         "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "name": "fix-login"
+        "number": 90,
+        "path": "/work/fix-login",
+        "writers": [
+          {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+            "name": "fix-login",
+            "number": 190
+          }
+        ]
       },
       "checkout": {
         "base": {
@@ -149,7 +157,7 @@
         "index": "index 0",
         "starting_checkpoint": 3,
         "workspace": {
-          "branch": null,
+          "branch": "fix-login",
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
           "name": "fix-login"
         }
@@ -496,10 +504,18 @@
           "ref": "ref 0"
         }
       },
-      "base_workspace": {
+      "base_worktree": {
         "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "name": "fix-login"
+        "number": 91,
+        "path": "/work/fix-login",
+        "writers": [
+          {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+            "name": "fix-login",
+            "number": 191
+          }
+        ]
       },
       "checkout": {
         "base": {
@@ -942,7 +958,6 @@
           }
         }
       ],
-      "base_workspace": null,
       "branch": "fix-login",
       "builds_on": 7,
       "checkout": {
@@ -985,11 +1000,23 @@
           "blocked": true
         }
       },
-      "stacked_workspaces": [
+      "stacked_worktrees": [
         {
-          "branch": null,
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-          "name": "laptop"
+          "number": 92,
+          "path": "/work/laptop",
+          "writers": [
+            {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+              "name": "laptop",
+              "number": 192
+            }
+          ]
+        },
+        {
+          "id": "5d0f0c1e-7b9e-4c55-a6f1-0b9e3c4d5e6f",
+          "number": 9,
+          "path": "/work/tidy"
         }
       ],
       "started_at": 1795900120,
@@ -1056,7 +1083,6 @@
       "at": {
         "commit": "4083579493ce993013b9bfcee66789b25d020efb"
       },
-      "base_workspace": null,
       "checkout": {
         "git_dir": "/home/user/src/repo-6/git_dir",
         "state": "pending"
@@ -1241,7 +1267,6 @@
           "pr": 11
         }
       },
-      "base_workspace": null,
       "checkout": {
         "state": "pending"
       },
@@ -1395,7 +1420,6 @@
           "reason": "memory"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -1478,7 +1502,6 @@
           "whole_machine": true
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -1598,7 +1621,6 @@
           "until": 1795900000
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -1708,7 +1730,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -1799,7 +1820,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -1890,7 +1910,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -1978,7 +1997,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2094,7 +2112,6 @@
           "kills": 1
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2160,7 +2177,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2236,7 +2252,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2302,7 +2317,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2372,7 +2386,6 @@
           "kills": 1
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2439,7 +2452,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2510,7 +2522,6 @@
           "until": 1795900000
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2576,7 +2587,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2647,7 +2657,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2713,7 +2722,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2784,7 +2792,6 @@
           "until": 1795900000
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2851,7 +2858,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2921,7 +2927,6 @@
           "kills": 1
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -2987,7 +2992,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3059,7 +3063,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3125,7 +3128,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3195,7 +3197,6 @@
           "kills": 1
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3264,7 +3265,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3337,7 +3337,6 @@
           "until": 1795900000
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3405,7 +3404,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3476,7 +3474,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3543,7 +3540,6 @@
           "reason": "repository_limit"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3614,7 +3610,6 @@
           "until": 1795900000
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3682,7 +3677,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3754,7 +3748,6 @@
           "kills": 1
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3848,7 +3841,6 @@
           "reason": "permits"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -3966,7 +3958,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -4074,7 +4065,6 @@
           "reason": "disk"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -4202,7 +4192,6 @@
           "reason": "hub"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -4354,7 +4343,6 @@
           "kills": 1
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -4459,7 +4447,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -4562,7 +4549,6 @@
           "until": 1795900000
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -4923,7 +4909,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5008,7 +4993,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5085,7 +5069,6 @@
           "reason": "recovery"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5151,7 +5134,6 @@
           "reason": "unestimated"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5217,7 +5199,6 @@
           "reason": "pressure"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5284,7 +5265,6 @@
           "reason": "reading"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5351,7 +5331,6 @@
           "reason": "reading"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5417,7 +5396,6 @@
           "reason": "behind_unestimated"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5486,7 +5464,6 @@
           "reason": "booked"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5556,7 +5533,6 @@
           "whole_machine": true
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5624,7 +5600,6 @@
           "reason": "booked"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5692,7 +5667,6 @@
           "reason": "behind_booking"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5758,7 +5732,6 @@
           "reason": "behind_booking"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"
@@ -5824,7 +5797,6 @@
           "reason": "behind_build"
         }
       },
-      "base_workspace": null,
       "branch": "fix-login",
       "checkout": {
         "state": "pending"

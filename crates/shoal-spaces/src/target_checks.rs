@@ -142,7 +142,7 @@ impl TargetCheck {
             Self::DoneSpace => done_space(space),
             Self::HeldSpace => present(!space.holds.is_empty()),
             Self::MarkedSpace => present(!space.review.is_empty()),
-            Self::StackedWorkspace => workspace(space, |w| present(w.base_workspace.is_some())),
+            Self::StackedWorkspace => workspace(space, |w| present(w.base_worktree.is_some())),
             Self::SessionSpace => present(facts.sessions.contains(&space.id)),
             Self::DirectorySpace => present(facts.directories.contains(&space.id)),
         }

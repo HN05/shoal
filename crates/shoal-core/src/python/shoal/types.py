@@ -379,8 +379,8 @@ class Base:
 
 @dataclass(frozen=True)
 class Bases:
-    base_workspace: Optional[WorkspaceRef]
-    stacked_workspaces: List[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree]
+    stacked_worktrees: List[WrittenWorktree]
 
 
 @dataclass(frozen=True)
@@ -637,9 +637,9 @@ class ChildAt:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
@@ -684,9 +684,9 @@ class ChildBranch:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
@@ -1203,9 +1203,9 @@ class ConvertedAt:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
@@ -1251,9 +1251,9 @@ class ConvertedBranch:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
@@ -3621,9 +3621,9 @@ class ListedSpaceAt:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
@@ -3670,9 +3670,9 @@ class ListedSpaceBranch:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
@@ -6570,9 +6570,9 @@ class Space2At:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
@@ -6618,9 +6618,9 @@ class Space2Branch:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
@@ -6697,9 +6697,9 @@ class SpaceAt:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
@@ -6744,9 +6744,9 @@ class SpaceBranch:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
@@ -7367,9 +7367,9 @@ class WithWorktreeAt:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     at: StartingCommit
@@ -7388,9 +7388,9 @@ class WithWorktreeBranch:
     latest_review: Optional[ReviewStatus] = _runtime.field(absent=None)
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
-    base_workspace: Optional[WorkspaceRef]
+    base_worktree: Optional[WrittenWorktree] = _runtime.field(absent=None)
     builds_on: Optional[int] = _runtime.field(absent=None)
-    stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
+    stacked_worktrees: Optional[List[WrittenWorktree]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
@@ -7577,6 +7577,15 @@ class Written:
     path: str
     bytes: int
     content_type: Optional[str]
+
+
+@dataclass(frozen=True)
+class WrittenWorktree:
+    id: WorktreeId
+    number: WorktreeNumber
+    path: str
+    branch: Optional[BranchName] = _runtime.field(absent=None)
+    writers: Optional[List[Writer]] = _runtime.field(absent=None)
 
 
 Access = Literal["read", "write"]

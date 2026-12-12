@@ -10,7 +10,7 @@ use shoal_store::{Key, State, Write};
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
-    model::{Access, SpaceRef, WorktreeAccess, WorktreeRef, Writer},
+    model::{Access, SpaceRef, WorktreeAccess, WorktreeRef, Writer, WrittenWorktree},
     notifications::AlertKind,
 };
 
@@ -240,6 +240,16 @@ fn end_reads(tx: &Write<'_>, worktree: &WorktreeId, owner: &SpaceId) -> Result<F
             ))
         }),
     )
+}
+
+/// The worktree `id`, with the spaces that write it, while it exists here.
+pub fn written(state: &State, id: &WorktreeId) -> Option<WrittenWorktree> {
+    let worktree = worktrees(state, std::slice::from_ref(id)).pop()?;
+    let ids = space_ids(state, id, Access::Write);
+    Some(WrittenWorktree {
+        worktree,
+        writers: writers(state, ids.iter()),
+    })
 }
 
 /// The worktrees of `ids` that exist here.

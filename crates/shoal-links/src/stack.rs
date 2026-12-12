@@ -14,7 +14,7 @@ use shoal_forge_types::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::pr::RegistrationKind,
-    model::{EventCause, Workspace, WorkspaceRef},
+    model::{EventCause, Workspace, WrittenWorktree},
 };
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
@@ -42,7 +42,7 @@ impl Links {
         let RegistrationKind::Watch { urls, .. } = registration else {
             return Ok(None);
         };
-        if base.stacked_workspaces.is_empty() {
+        if base.stacked_worktrees.is_empty() {
             return Ok(None);
         }
         // Its HEAD and remote authorize forge writes for other workspaces.
@@ -84,9 +84,9 @@ impl Links {
             .await?
             .repository
             .worktree
-            .stacked_workspaces;
-        let held = |id: &SpaceId| base.stacked_workspaces.iter().any(|held| held.id == *id);
-        if !stacked.iter().all(|stacked| held(&stacked.id)) {
+            .stacked_worktrees;
+        let held = |stacked: &WrittenWorktree| base.stacked_worktrees.contains(stacked);
+        if !stacked.iter().all(held) {
             return Ok(Some(anyhow::anyhow!(
                 "a workspace was stacked on it during the sweep"
             )));
@@ -97,12 +97,14 @@ impl Links {
             merged_heads: &merged_heads,
             target: &target,
             onto: Onto::Remote,
-            new_base: base.base_workspace.as_ref().map(|base| base.id.clone()),
+            new_base: (base.base_worktree.as_ref())
+                .and_then(WrittenWorktree::writer)
+                .map(|writer| writer.id.clone()),
             cause: EventCause::Pr,
             account: &self.forges.user_account(),
         };
-        for stacked in stacked {
-            self.restack(daemon, &stacked, &restack).await?;
+        for stacked in stacked.iter().filter_map(WrittenWorktree::writer) {
+            self.restack(daemon, &stacked.id, &restack).await?;
         }
         Ok(None)
     }
@@ -138,7 +140,7 @@ impl Links {
     pub async fn restack(
         &self,
         daemon: &dyn Daemon,
-        stacked: &WorkspaceRef,
+        stacked: &SpaceId,
         restack: &Restack<'_>,
     ) -> Result<()> {
         let Restack {
@@ -148,7 +150,7 @@ impl Links {
             target,
             ..
         } = *restack;
-        let workspace = daemon.spaces().workspace_by_id(&stacked.id).await?;
+        let workspace = daemon.spaces().workspace_by_id(stacked).await?;
         self.verify_checked(daemon, &workspace).await?;
         let items = crate::linked::assigned_items(&self.store.state(), &workspace.id, None)?;
         let mut updates = Vec::new();

@@ -14,7 +14,7 @@ use crate::{
         text::Text,
         ui::{self, Acting, Fallback},
     },
-    model::{Located, RefWorktree, SpaceRef, Workspace, WorkspaceRef},
+    model::{Located, RefWorktree, SpaceRef, Workspace, WorkspaceRef, WrittenWorktree},
     refusal::{Reason, Refusal},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -94,13 +94,13 @@ async fn show<C: Prints<Bases>>(
         }
     };
     let value = Bases {
-        base_workspace: workspace.base_workspace.clone(),
-        stacked_workspaces: workspace.stacked_workspaces.clone(),
+        base_worktree: workspace.base_worktree.clone(),
+        stacked_worktrees: workspace.stacked_worktrees.clone(),
     };
     ctx.show(value, |_| {
         let mut text = Text::default();
-        if workspace.base_workspace.is_none() {
-            writeln!(text, "No base workspace");
+        if workspace.base_worktree.is_none() {
+            writeln!(text, "No base worktree");
         }
         render(&mut text, &workspace);
         out!("{}", text.into_string());
@@ -157,12 +157,14 @@ async fn pick(ctx: &Context, selector: &SpaceSelector) -> Result<String> {
 }
 
 pub(super) fn render(out: &mut Text, workspace: &Workspace) {
-    if let Some(base) = &workspace.base_workspace {
-        writeln!(out, "Base workspace: {}", describe(base));
+    if let Some(base) = &workspace.base_worktree {
+        writeln!(out, "Base worktree: {}", base.described());
     }
-    if !workspace.stacked_workspaces.is_empty() {
-        let stacked: Vec<_> = workspace.stacked_workspaces.iter().map(describe).collect();
-        writeln!(out, "Stacked workspaces: {}", stacked.join(", "));
+    if !workspace.stacked_worktrees.is_empty() {
+        let stacked: Vec<_> = (workspace.stacked_worktrees.iter())
+            .map(WrittenWorktree::described)
+            .collect();
+        writeln!(out, "Stacked worktrees: {}", stacked.join("; "));
     }
 }
 

@@ -250,11 +250,11 @@ async fn start_branch_retains_head(
     git::status::retains(&workspace.path, &[reference], "HEAD", tree).await
 }
 
-/// The branch the workspace builds on: its base workspace's branch,
+/// The branch the workspace builds on: its base worktree's branch,
 /// otherwise the local branch its recorded base names; never its own.
 fn start_branch(workspace: &Workspace) -> Option<&str> {
-    let branch = match &workspace.base_workspace {
-        Some(base) => base.branch.as_ref().map(BranchName::as_str)?,
+    let branch = match &workspace.base_worktree {
+        Some(base) => base.worktree.branch.as_ref().map(BranchName::as_str)?,
         None => workspace
             .checkout
             .base_ref()?

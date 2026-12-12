@@ -173,10 +173,10 @@ impl Spaces {
             "the user holds workspace {}; release the hold first",
             workspace.name
         );
-        if let Some(stacked) = workspace.stacked_workspaces.first() {
+        if let Some(stacked) = workspace.stacked_worktrees.first() {
             bail!(
-                "workspace {} builds on the branch of {}; it keeps its worktree while another builds on it",
-                stacked.name,
+                "worktree {} builds on the branch of {}; it keeps its worktree while another builds on it",
+                stacked.described(),
                 workspace.name
             );
         }

@@ -19,7 +19,7 @@ use shoal_protocol::state::SpaceOperationKind;
 
 use crate::{
     git,
-    model::{Workspace, WorkspaceRef},
+    model::{Workspace, WorkspaceRef, WrittenWorktree},
     {events::SpaceEvent, store},
 };
 
@@ -259,15 +259,17 @@ fn ensure_base(
 }
 
 pub(super) fn load(state: &State, workspace: &mut Workspace) {
-    let base = shoal_store::spaces::base_workspace(state, &workspace.id);
-    workspace.base_workspace = base.and_then(|base| workspace_ref(state, &base));
-    let stacked = shoal_store::spaces::stacked_on(state, &workspace.repository.worktree.id);
-    let mut stacked: Vec<WorkspaceRef> = (stacked.into_iter())
-        .filter_map(|stacked| shoal_store::spaces::worker(state, stacked))
-        .filter_map(|stacked| workspace_ref(state, &stacked.id))
+    let worktree = &workspace.repository.worktree;
+    let row = shoal_store::spaces::worktree_row(state, &worktree.id);
+    let base = row.and_then(|row| row.base_worktree_id.as_ref());
+    let base = base.and_then(|base| crate::accesses::records::written(state, base));
+    let stacked = shoal_store::spaces::stacked_on(state, &worktree.id).into_iter();
+    let mut stacked: Vec<WrittenWorktree> = stacked
+        .filter_map(|stacked| crate::accesses::records::written(state, &stacked.id))
         .collect();
-    stacked.sort_by(|a, b| a.name.cmp(&b.name));
-    workspace.stacked_workspaces = stacked;
+    stacked.sort_by_key(|stacked| stacked.worktree.number);
+    workspace.repository.worktree.base_worktree = base;
+    workspace.repository.worktree.stacked_worktrees = stacked;
 }
 
 /// The workspace `id` as another names it, while it exists.

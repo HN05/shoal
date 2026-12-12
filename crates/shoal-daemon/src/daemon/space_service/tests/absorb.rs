@@ -183,7 +183,7 @@ async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records
         leaf.parent.as_ref().map(|above| &above.id),
         Some(&parent.id)
     );
-    let base = leaf.base_workspace.as_ref().map(|base| &base.id);
+    let base = leaf.base_writer().map(|base| &base.id);
     assert_eq!(
         base,
         Some(&parent.id),
@@ -442,7 +442,7 @@ async fn a_child_the_taking_branch_builds_on_goes_onto_what_the_absorbed_one_bui
         .unwrap();
 
     let leaf = manager.spaces.workspace_by_id(&leaf.id).await.unwrap();
-    assert_eq!(leaf.base_workspace, None, "onto the default branch");
+    assert_eq!(leaf.base_worktree, None, "onto the default branch");
     // The taker builds on it and holds the absorbed work, which it keeps.
     let told = manager
         .agents
@@ -455,7 +455,7 @@ async fn a_child_the_taking_branch_builds_on_goes_onto_what_the_absorbed_one_bui
         .any(|message| message.message.contains("git rebase"));
     assert!(!rebases, "{told:?}");
     let taker = manager.spaces.workspace_by_id(&taker.id).await.unwrap();
-    let base = taker.base_workspace.as_ref().map(|base| &base.id);
+    let base = taker.base_writer().map(|base| &base.id);
     assert_eq!(base, Some(&leaf.id));
 }
 
@@ -482,7 +482,7 @@ async fn an_absorber_built_on_the_absorbed_branch_takes_its_base_instead() {
         .unwrap();
 
     let taker = manager.spaces.workspace_by_id(&taker.id).await.unwrap();
-    assert_eq!(taker.base_workspace, None, "never its own base");
+    assert_eq!(taker.base_worktree, None, "never its own base");
     // Its branch has the absorbed work, which a rebase past it would drop.
     let told = manager
         .agents
@@ -592,7 +592,7 @@ async fn a_workspace_built_on_the_absorbed_branch_elsewhere_follows_its_work() {
         .unwrap();
 
     let sibling = manager.spaces.workspace_by_id(&sibling.id).await.unwrap();
-    let base = sibling.base_workspace.as_ref().map(|base| &base.id);
+    let base = sibling.base_writer().map(|base| &base.id);
     assert_eq!(base, Some(&parent.id));
     assert_eq!(sibling.parent.map(|above| above.id), Some(parent.id));
 }

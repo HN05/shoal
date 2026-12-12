@@ -1279,10 +1279,18 @@
           "pr": 6
         }
       },
-      "base_workspace": {
+      "base_worktree": {
         "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-        "name": "fix-login"
+        "number": 75,
+        "path": "/work/fix-login",
+        "writers": [
+          {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "name": "fix-login",
+            "number": 175
+          }
+        ]
       },
       "checkout": {
         "base": {
@@ -1306,7 +1314,7 @@
         "index": "index 3",
         "starting_checkpoint": 6,
         "workspace": {
-          "branch": null,
+          "branch": "fix-login",
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
           "name": "fix-login"
         }
@@ -3175,10 +3183,17 @@
           "pr": 6
         }
       },
-      "base_workspace": {
-        "branch": null,
+      "base_worktree": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-        "name": "fix-login"
+        "number": 76,
+        "path": "/work/fix-login",
+        "writers": [
+          {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "name": "fix-login",
+            "number": 176
+          }
+        ]
       },
       "checkout": {
         "base": {
@@ -3980,7 +3995,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "main",
       "builds_on": 7,
       "checkout": {
@@ -4039,11 +4053,23 @@
           "blocked": false
         }
       },
-      "stacked_workspaces": [
+      "stacked_worktrees": [
         {
-          "branch": null,
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-          "name": "laptop"
+          "number": 77,
+          "path": "/work/laptop",
+          "writers": [
+            {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+              "name": "laptop",
+              "number": 177
+            }
+          ]
+        },
+        {
+          "id": "5d0f0c1e-7b9e-4c55-a6f1-0b9e3c4d5e6f",
+          "number": 9,
+          "path": "/work/tidy"
         }
       ],
       "started_at": 1795900120,
@@ -4074,7 +4100,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "main",
       "builds_on": 7,
       "checkout": {
@@ -4132,11 +4157,18 @@
           "blocked": false
         }
       },
-      "stacked_workspaces": [
+      "stacked_worktrees": [
         {
-          "branch": null,
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-          "name": "laptop"
+          "number": 78,
+          "path": "/work/laptop",
+          "writers": [
+            {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+              "name": "laptop",
+              "number": 178
+            }
+          ]
         }
       ],
       "started_at": 1795900120,
@@ -4167,7 +4199,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "main",
       "builds_on": 7,
       "checkout": {
@@ -4225,11 +4256,18 @@
           "blocked": false
         }
       },
-      "stacked_workspaces": [
+      "stacked_worktrees": [
         {
-          "branch": null,
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-          "name": "laptop"
+          "number": 79,
+          "path": "/work/laptop",
+          "writers": [
+            {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+              "name": "laptop",
+              "number": 179
+            }
+          ]
         }
       ],
       "started_at": 1795900120,
@@ -4257,7 +4295,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "main",
       "builds_on": 7,
       "checkout": {
@@ -4315,11 +4352,18 @@
           "blocked": false
         }
       },
-      "stacked_workspaces": [
+      "stacked_worktrees": [
         {
-          "branch": null,
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-          "name": "laptop"
+          "number": 80,
+          "path": "/work/laptop",
+          "writers": [
+            {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+              "name": "laptop",
+              "number": 180
+            }
+          ]
         }
       ],
       "started_at": 1795900120,
@@ -4345,7 +4389,6 @@
         },
         "readings": true
       },
-      "base_workspace": null,
       "branch": "main",
       "builds_on": 7,
       "checkout": {
@@ -4402,11 +4445,18 @@
           "blocked": false
         }
       },
-      "stacked_workspaces": [
+      "stacked_worktrees": [
         {
-          "branch": null,
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-          "name": "laptop"
+          "number": 81,
+          "path": "/work/laptop",
+          "writers": [
+            {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+              "name": "laptop",
+              "number": 181
+            }
+          ]
         }
       ],
       "started_at": 1795900120,
@@ -4466,7 +4516,6 @@
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
       },
-      "base_workspace": null,
       "checkout": {
         "git_dir": "/home/user/src/repo-3/git_dir",
         "state": "pending"
@@ -4617,7 +4666,6 @@
           "ref": "ref 5"
         }
       },
-      "base_workspace": null,
       "checkout": {
         "base": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -4758,7 +4806,6 @@
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
       },
-      "base_workspace": null,
       "checkout": {
         "base": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -5002,7 +5049,6 @@
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
       },
-      "base_workspace": null,
       "checkout": {
         "base": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -5114,7 +5160,6 @@
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
       },
-      "base_workspace": null,
       "checkout": {
         "base": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -5224,7 +5269,6 @@
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
       },
-      "base_workspace": null,
       "checkout": {
         "base": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"

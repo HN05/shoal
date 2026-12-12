@@ -335,11 +335,11 @@ impl Spaces {
         // Its record stays, as a chat's, so nothing may build on its branch,
         // which goes with the worktree, whenever that began.
         if removal.converts()
-            && let Some(stacked) = check.workspace.stacked_workspaces.first()
+            && let Some(stacked) = check.workspace.stacked_worktrees.first()
         {
             bail!(
-                "workspace {} builds on its branch; retaining workspace",
-                stacked.name
+                "worktree {} builds on its branch; retaining workspace",
+                stacked.described()
             );
         }
         Ok(check)
