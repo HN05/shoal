@@ -11,12 +11,14 @@ use crate::forge::items::reference::ItemInput;
 use crate::model::KeptLaunch;
 use crate::model::QueueAdmission;
 use crate::model::QueueEntry;
+use crate::model::QueueRequest;
+use crate::model::QueuedStart;
+use crate::model::RepositoryPart;
 use crate::model::Space;
 use crate::model::Workspace;
 use crate::protocol::operations::LaunchIssue;
 use crate::protocol::operations::LaunchRequest;
 use crate::protocol::operations::QueuedLaunch;
-use crate::start_plan::queued_agent_request;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -91,3 +93,23 @@ fn assigned_issue(workspace: &Workspace) -> Option<LaunchIssue> {
     let labels = Vec::new();
     Some(LaunchIssue { url, title, labels })
 }
+
+pub fn queued_agent_request<P: RepositoryPart>(
+    space: &Space<P>,
+    mut launch: QueuedLaunch,
+    pr: Option<ItemInput>,
+    inherited: &crate::env::Environment,
+) -> QueueRequest {
+    let detached = || crate::terminal::detached_start_environment(None, inherited);
+    let env = (launch.env.take()).unwrap_or_else(detached);
+    QueueRequest {
+        name: space.name.clone(),
+        start: QueuedStart { launch, pr },
+        env,
+        space: SpaceSelector::id(&space.id),
+        blockers: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

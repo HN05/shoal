@@ -11,7 +11,7 @@ use shoal_ids::execution_ids::ExecutionId;
 
 use shoal_core::{
     agents, ai, caches, config, env, execution, fsutil, hooks, installed, paths, process, refusal,
-    shoal_dirs, start_plan, terminal, tmp_dirs, workers,
+    shoal_dirs, terminal, tmp_dirs, workers,
 };
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, gates::Gates, log,

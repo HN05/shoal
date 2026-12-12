@@ -20,8 +20,6 @@ mod daemon;
 
 #[cfg(test)]
 use shoal_core::reviews;
-#[cfg(test)]
-use shoal_core::start_plan;
 #[cfg(any(test, feature = "test-support"))]
 use shoal_core::test_support;
 #[cfg(test)]

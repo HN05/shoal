@@ -4,14 +4,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::{
-    model::{QueueRequest, QueuedStart},
-    protocol::{
-        CreationOptions, PullHead,
-        operations::{QueuedLaunch, WorkspaceStart},
-    },
+    protocol::{CreationOptions, PullHead, operations::WorkspaceStart},
     terminal::PlaceName,
 };
-use shoal_protocol::space_names::SpaceSelector;
 
 mod place;
 pub use place::open_place;
@@ -116,23 +111,6 @@ impl Creation {
             pr,
             files,
         })
-    }
-}
-
-pub fn queued_agent_request<P: crate::model::RepositoryPart>(
-    space: &crate::model::Space<P>,
-    mut launch: QueuedLaunch,
-    pr: Option<crate::forge::items::reference::ItemInput>,
-    inherited: &crate::env::Environment,
-) -> QueueRequest {
-    let detached = || crate::terminal::detached_start_environment(None, inherited);
-    let env = (launch.env.take()).unwrap_or_else(detached);
-    QueueRequest {
-        name: space.name.clone(),
-        start: QueuedStart { launch, pr },
-        env,
-        space: SpaceSelector::id(&space.id),
-        blockers: Vec::new(),
     }
 }
 
