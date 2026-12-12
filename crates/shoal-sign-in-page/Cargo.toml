@@ -1,0 +1,24 @@
+[package]
+name = "shoal-sign-in-page"
+version = "0.1.0"
+description = "A page that signs in through a gateway with shoal-client, to try the browser's side by hand"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[package.metadata.shoal]
+wasm32 = true
+
+[lints]
+workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+shoal-client.workspace = true
+shoal-protocol.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "HtmlInputElement", "Location", "MessageEvent", "Navigator", "Storage", "Window"] }

@@ -15,6 +15,7 @@ use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest as _};
 use super::*;
 
 mod client;
+mod page;
 mod provider;
 
 const ORIGIN: &str = "https://quay.example.com";
