@@ -331,7 +331,7 @@ impl Machine {
     /// protection may then stop.
     fn outside_changes_beside_work(&self) -> bool {
         let running = (self.work.iter()).any(|work| matches!(work.state, State::Running { .. }));
-        running && self.outside.changes_from(self.now)
+        running && self.outside.unread()
     }
 
     /// One admission pass, then `step` of simulated time.

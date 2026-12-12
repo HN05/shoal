@@ -331,6 +331,26 @@ fn outside_growth_after_the_last_start_still_stops_an_agent() {
 }
 
 #[test]
+fn outside_growth_between_two_steps_still_stops_an_agent() {
+    let agent = Arrival {
+        estimate: Some(10 * GIB),
+        peak: 10 * GIB,
+        ..launch("agent", 0)
+    };
+    let recording = Recording {
+        outside: Outside {
+            before: Vec::new(),
+            growth: vec![(at(0), 0), (at(1801), 8 * GIB)],
+        },
+        ..recording(16, vec![agent])
+    };
+
+    let report = replay(&recording, minutes(60), Estimates::Recorded);
+
+    assert!(report.protection.stops() >= 1, "{}", report.render());
+}
+
+#[test]
 fn a_job_beside_steady_outside_memory_runs_whole() {
     let recording = job_beside(outside(6, 6, |_| 0));
 
