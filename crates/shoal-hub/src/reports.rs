@@ -5,7 +5,10 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_ids::{
+    member_ids::MemberId,
+    space_ids::{SpaceId, SpaceNumber},
+};
 use shoal_protocol::{
     hub::{
         directory::{RegisteredRepository, Report, SpaceSummary},
@@ -46,7 +49,7 @@ pub(crate) const QUIET: Duration = Duration::from_secs(5 * 60);
 
 pub(crate) const RETRY: Duration = Duration::from_secs(30);
 
-const LISTED_WAIT: Duration = Duration::from_secs(30);
+pub(crate) const LISTED_WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub(crate) struct Reported {
@@ -59,6 +62,20 @@ pub(crate) struct Reported {
 struct Taken {
     read: u64,
     spaces: HashSet<SpaceId>,
+    renumbered: Renumbered,
+}
+
+/// The number the hub's answer to a report gave each space it renumbers.
+type Renumbered = HashMap<SpaceId, SpaceNumber>;
+
+impl Taken {
+    /// Whether the space `id`, which holds `number` here, holds the number
+    /// the hub keeps for it: the report listed it, and the answer gave it
+    /// no other.
+    fn settles(&self, id: &SpaceId, number: SpaceNumber) -> bool {
+        let given = self.renumbered.get(id);
+        self.spaces.contains(id) && given.is_none_or(|given| *given == number)
+    }
 }
 
 impl Reported {
@@ -68,20 +85,24 @@ impl Reported {
 
     /// A report another
     /// link began before it changes nothing.
-    fn took(&self, read: u64, spaces: HashSet<SpaceId>) {
+    fn took(&self, read: u64, spaces: HashSet<SpaceId>, renumbered: Renumbered) {
         self.taken.send_if_modified(|taken| {
             let newer = read > taken.read;
             if newer {
-                *taken = Taken { read, spaces };
+                *taken = Taken {
+                    read,
+                    spaces,
+                    renumbered,
+                };
             }
             newer
         });
     }
 
-    /// Whether the last report the hub took listed the space `id`, so this
-    /// machine took the hub's answer to it.
-    pub(crate) fn took_space(&self, id: &SpaceId) -> bool {
-        self.taken.borrow().spaces.contains(id)
+    /// Whether the space `id`, which holds `number` here, holds the number
+    /// the hub keeps for it, as of the last report the hub took.
+    pub(crate) fn settled(&self, id: &SpaceId, number: SpaceNumber) -> bool {
+        self.taken.borrow().settles(id, number)
     }
 
     fn ask(&self) -> u64 {
@@ -133,8 +154,8 @@ impl Hub {
             let mut medians = None;
             let report = (Report::Whole(whole), unsent(&mut measured, &mut medians));
             let holds = (held.clone(), Some(registered.clone()));
-            let answered = self.report(daemon, sink, report, (holds, None)).await?;
-            self.reported.took(read, sent.keys().cloned().collect());
+            let (answered, renumbered) = self.report(daemon, sink, report, (holds, None)).await?;
+            (self.reported).took(read, sent.keys().cloned().collect(), renumbered);
             anyhow::Ok((sent, held, registered, medians, answered))
         };
         let (mut sent, mut held, mut registered, mut medians, mut answered) =
@@ -181,8 +202,9 @@ impl Hub {
                     });
                     let report = (changes, unsent(&mut measured, &mut medians));
                     let holds = ((holds.clone(), repositories), Some(answered));
-                    answered = self.report(daemon, sink, report, holds).await?;
-                    (self.reported).took(read, current.keys().cloned().collect());
+                    let renumbered;
+                    (answered, renumbered) = self.report(daemon, sink, report, holds).await?;
+                    (self.reported).took(read, current.keys().cloned().collect(), renumbered);
                     reported = Instant::now();
                 }
                 anyhow::Ok((current, holds, registrations))
@@ -276,7 +298,7 @@ impl Hub {
             (Held, Option<Vec<RegisteredRepository>>),
             Option<Revision>,
         ),
-    ) -> Result<Revision> {
+    ) -> Result<(Revision, Renumbered)> {
         let Measured {
             capacity,
             medians,
@@ -311,8 +333,11 @@ impl Hub {
             }
         };
         let answered = numbering.answered_in;
+        let renumbered = (numbering.renumbered.iter())
+            .map(|renumbering| (renumbering.space.clone(), renumbering.number))
+            .collect();
         self.take_numbering(daemon, numbering).await?;
-        Ok(answered)
+        Ok((answered, renumbered))
     }
 
     async fn tell_unreported(&self, sink: &Sink<'_>, unreported: Unreported) {
