@@ -93,9 +93,19 @@ impl Preparing {
     /// Start its agent at once once the preparation lets it, regardless of
     /// the limits, as admission already gave it its slot. Its caller
     /// authorized the start before.
-    pub fn admit_at_once(&mut self) {
+    fn admit_at_once(&mut self) {
         if let Some(agent) = &mut self.agent {
             agent.now = true;
+        }
+    }
+
+    /// As the start of a pooled space this machine claimed: its claim held
+    /// a slot for it from its bid, so its agent starts in that slot at once
+    /// once its preparation lets it. One that its blockers hold again waits
+    /// for them, as any launch does.
+    pub fn admit_claimed(&mut self) {
+        if self.blockers.is_empty() {
+            self.admit_at_once();
         }
     }
 
@@ -190,3 +200,6 @@ impl Spaces {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests;
