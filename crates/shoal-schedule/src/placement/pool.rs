@@ -71,18 +71,18 @@ pub enum Arbitration {
 /// reported, where `scarcity` joined machines fit it and its window opened
 /// `elapsed` ago. It grants at once the only machine that fits the start,
 /// or the best bid where no ranked machine yet to bid could beat it; once
-/// the window [closes](closes), the best bid. Otherwise it judges only [the
-/// bids of machines the snapshot holds](bids_in).
+/// the window [closes](closes), the best bid. It judges only [the bids of
+/// machines the snapshot holds](bids_in).
 pub fn arbitrate(
     snapshot: &Snapshot,
     bids: &[Bid],
     scarcity: u32,
     elapsed: Duration,
 ) -> Arbitration {
+    let bids = &bids_in(snapshot, bids);
     if let Some(bid) = granted_at_once(bids, scarcity) {
         return Arbitration::Grant(bid.machine.clone());
     }
-    let bids = &bids_in(snapshot, bids);
     let snapshot = with_bids(snapshot, bids);
     let closes = closes(&snapshot, bids);
     let placement = Balanced.place(&snapshot);
@@ -110,11 +110,11 @@ pub fn arbitrate_job(
     (scarcity, elapsed): (u32, Duration),
     policy: Policy,
 ) -> Arbitration {
+    let bids = &bids_in(snapshot, bids);
     let first = (policy == Policy::Local).then(|| bids.first()).flatten();
     if let Some(bid) = granted_at_once(bids, scarcity).or(first) {
         return Arbitration::Grant(bid.machine.clone());
     }
-    let bids = &bids_in(snapshot, bids);
     let snapshot = with_bids(snapshot, bids);
     let closes = closes(&snapshot, bids);
     let every_one_bid = bids.len() >= usize::try_from(scarcity).unwrap_or(usize::MAX);
