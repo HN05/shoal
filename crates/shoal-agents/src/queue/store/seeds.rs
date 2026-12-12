@@ -107,7 +107,7 @@ fn queue_entry_as(tx: &Write<'_>, entry: &QueueEntry, queued: StoredQueued) -> R
         QueueKind::Job => {
             let job = entry.job.as_ref().context("a job's entry names its job")?;
             Starts::Job {
-                job: StoredJob::of(job),
+                job: Box::new(StoredJob::of(job)),
                 handle: job.job.handle.clone(),
             }
         }

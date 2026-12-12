@@ -40,7 +40,7 @@ pub fn queue(tx: &Write<'_>, repository: &RepositoryId, job: &QueuedJob, space: 
         number: record::next_number(tx),
         state: EntryState::Queued,
         starts: Starts::Job {
-            job: StoredJob::of(job),
+            job: Box::new(StoredJob::of(job)),
             handle: job.job.handle.clone(),
         },
         repository_id: Some(repository.clone()),

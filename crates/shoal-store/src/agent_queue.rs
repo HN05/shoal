@@ -155,7 +155,7 @@ pub enum Starts {
     },
     /// A CI job, whose handle tells one attempt from another.
     Job {
-        job: StoredJob,
+        job: Box<StoredJob>,
         handle: String,
     },
 }
@@ -189,7 +189,7 @@ impl StoredQueueEntry {
     /// The job a job's entry runs.
     pub fn queued_job(&self) -> Option<QueuedJob> {
         match &self.starts {
-            Starts::Job { job, handle } => Some(job.clone().into_job(handle.clone())),
+            Starts::Job { job, handle } => Some(job.as_ref().clone().into_job(handle.clone())),
             Starts::Launch | Starts::Restore { .. } => None,
         }
     }
