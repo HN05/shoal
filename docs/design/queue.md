@@ -206,7 +206,8 @@ leaves at its reading plus its margin. Shoal's agents free nothing by its
 waiting, but outside memory may, and a build that does not fit beside it would
 be stopped once it grows. No running build's end frees outside memory, so
 such a build books no start, and a smaller build behind it that fits starts.
-The build retries on each pass.
+The build retries on each pass. A CI job the hub granted this machine is
+checked before its claim, so one that does not fit displaces no running work.
 
 ## The target set
 
