@@ -132,7 +132,6 @@ static SCHEMA: Schema = Schema {
     rebuilds: &[],
     generated: "",
     kinds: &[],
-    table_references: &[],
 };
 
 #[test]

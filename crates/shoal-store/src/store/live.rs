@@ -1,6 +1,5 @@
 //! The live state a store publishes, with what its writes need of it: the
-//! kinds it knows, the boundary between them and the tables, and the
-//! bytes the log has taken since the last snapshot.
+//! kinds it knows and the bytes the log has taken since the last snapshot.
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
@@ -10,7 +9,6 @@ use arc_swap::ArcSwap;
 use tokio::sync::Notify;
 
 use crate::batches::{Batch, Batches};
-use crate::boundary::Boundary;
 use crate::kinds::KindInfo;
 use crate::log::Sequence;
 use crate::schema::Schema;
@@ -25,7 +23,6 @@ pub(crate) const SNAPSHOT_FLOOR: u64 = 1 << 20;
 pub(crate) struct Live {
     state: ArcSwap<State>,
     kinds: Vec<&'static dyn KindInfo>,
-    pub boundary: Boundary,
     /// The bytes the state entries since the last snapshot take.
     tail: AtomicU64,
     /// The last snapshot.
@@ -42,7 +39,6 @@ impl Live {
     pub fn new(schemas: &[&'static Schema], state: State, snapshot: Taken, tail: u64) -> Self {
         let kinds = kinds_of(schemas);
         Self {
-            boundary: Boundary::of(schemas, &kinds),
             state: ArcSwap::from_pointee(state),
             kinds,
             tail: AtomicU64::new(tail),

@@ -25,7 +25,6 @@ pub static SCHEMA: Schema = Schema {
         SummaryKind::INFO,
         CountedKind::INFO,
     ],
-    table_references: &[],
 };
 
 const MIGRATIONS: &[Migration] = &[

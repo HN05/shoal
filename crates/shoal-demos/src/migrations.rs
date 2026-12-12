@@ -20,7 +20,6 @@ pub static SCHEMA: Schema = Schema {
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[DemoKind::INFO, StartKind::INFO, ViewerKind::INFO],
-    table_references: &[],
 };
 
 // Append schema changes in version order, each in

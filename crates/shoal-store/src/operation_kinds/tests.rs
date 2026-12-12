@@ -4,13 +4,17 @@ use serde_json::json;
 use shoal_protocol::state::QueueState;
 
 use super::*;
-use crate::test_kinds::{HostOperations, QueuedHosts, SCHEMAS};
+use crate::test_kinds::{Host, HostOperations, HostWriter, QueuedHosts, SCHEMAS};
 use crate::test_support::{migrated_with, write_with};
 
 /// A database with the tests' kinds and two hosts.
 fn database() -> Result<Connection> {
-    let db = migrated_with(SCHEMAS)?;
-    db.execute_batch("INSERT INTO hosts VALUES ('a'), ('b');")?;
+    let mut db = migrated_with(SCHEMAS)?;
+    let tx = write_with(&mut db, SCHEMAS)?;
+    for id in ["a", "b"] {
+        tx.put(&HostWriter, Host { id: id.into() });
+    }
+    tx.commit()?;
     Ok(db)
 }
 
@@ -107,7 +111,7 @@ fn a_rewritten_record_reads_back_and_an_operation_goes_with_its_subject() -> Res
     );
     tx.commit()?;
     let tx = write_with(&mut db, SCHEMAS)?;
-    tx.execute("DELETE FROM hosts WHERE id='a'", [])?;
+    tx.remove(&HostWriter, &Key::new("a"));
     tx.commit()?;
     let tx = write_with(&mut db, SCHEMAS)?;
     assert!(all::<HostOperations>(&tx.state()).is_empty());

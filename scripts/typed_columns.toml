@@ -4,3 +4,4 @@
 
 [columns]
 schema_versions = ["version"]
+removed_spaces = ["repository_id"]

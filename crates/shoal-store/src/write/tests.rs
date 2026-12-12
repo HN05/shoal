@@ -4,8 +4,8 @@ use tempfile::TempDir;
 use super::*;
 use crate::log::{EntryClass, Query, Sequence};
 use crate::test_kinds::{
-    Child, ChildWriter, Children, Guard, GuardWriter, Note, NoteWriter, Notes, Pin, PinWriter,
-    Pins, SCHEMAS, Step,
+    Child, ChildWriter, Children, Guard, GuardWriter, Host, HostWriter, Note, NoteWriter, Notes,
+    Pin, PinWriter, Pins, SCHEMAS, Step,
 };
 use crate::{Store, test_support::unsynced_store_with};
 
@@ -107,19 +107,11 @@ async fn a_write_reads_its_own_changes_and_a_write_that_changes_nothing_appends_
 }
 
 #[tokio::test]
-async fn a_reference_to_a_missing_record_or_row_is_refused() -> Result<()> {
+async fn a_reference_to_a_missing_record_is_refused() -> Result<()> {
     let (_dir, store) = store().await?;
     let orphan = write(&store, |tx| tx.put(&ChildWriter, child("c", "missing"))).await;
     let error = format!("{:#}", orphan.unwrap_err());
     assert!(error.contains("notes missing"), "{error}");
-    let hosted = Note {
-        host: Some("h".into()),
-        ..Note::new("a")
-    };
-    let unhosted = write(&store, move |tx| tx.put(&NoteWriter, hosted)).await;
-    let error = format!("{:#}", unhosted.unwrap_err());
-    assert!(error.contains("hosts.id h"), "{error}");
-    assert!(notes(&store).is_empty());
     Ok(())
 }
 
@@ -237,61 +229,6 @@ async fn a_refusing_referrer_keeps_its_record_until_it_goes_first() -> Result<()
 }
 
 #[tokio::test]
-async fn a_deleted_row_cascades_to_the_records_that_refer_to_it() -> Result<()> {
-    let (_dir, store) = store().await?;
-    let hosted = Note {
-        host: Some("h".into()),
-        ..Note::new("a")
-    };
-    store
-        .write(move |tx| {
-            tx.execute("INSERT INTO hosts(id) VALUES ('h')", [])?;
-            tx.put(&NoteWriter, hosted);
-            tx.put(&ChildWriter, child("c", "a"));
-            Ok(())
-        })
-        .await?;
-    (store.write(|tx| Ok(tx.execute("DELETE FROM hosts", [])?))).await?;
-    let state = store.state();
-    assert_eq!(state.all::<Notes>().count(), 0);
-    assert_eq!(state.all::<Children>().count(), 0);
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_row_that_refers_to_a_record_is_checked_and_goes_or_refuses_with_it() -> Result<()> {
-    let (_dir, store) = store().await?;
-    let dangling = store.write(|tx| Ok(tx.execute("INSERT INTO marks VALUES ('m','x')", [])?));
-    let error = format!("{:#}", dangling.await.unwrap_err());
-    assert!(error.contains("notes x"), "{error}");
-    store
-        .write(|tx| {
-            tx.put(&NoteWriter, Note::new("a"));
-            tx.put(&NoteWriter, Note::new("b"));
-            tx.execute("INSERT INTO marks VALUES ('m','a')", [])?;
-            tx.execute("INSERT INTO holds VALUES ('h','b')", [])?;
-            Ok(())
-        })
-        .await?;
-    write(&store, |tx| {
-        tx.remove(&NoteWriter, &Key::from("a"));
-    })
-    .await?;
-    let marks: i64 = (store
-        .read(|db| Ok(db.query_row("SELECT count(*) FROM marks", [], |r| r.get(0))?)))
-    .await?;
-    assert_eq!(marks, 0);
-    let held = write(&store, |tx| {
-        tx.remove(&NoteWriter, &Key::from("b"));
-    })
-    .await;
-    let error = format!("{:#}", held.unwrap_err());
-    assert!(error.contains("holds"), "{error}");
-    assert_eq!(notes(&store), ["b"]);
-    Ok(())
-}
-
-#[tokio::test]
 async fn an_index_finds_the_records_it_maps_a_key_to() -> Result<()> {
     let (_dir, store) = store().await?;
     write(&store, |tx| {
@@ -323,58 +260,6 @@ async fn a_test_connection_refuses_a_kind_core_lacks() -> Result<()> {
 }
 
 #[tokio::test]
-async fn a_row_that_refers_to_a_record_removed_in_its_own_write_goes_with_it() -> Result<()> {
-    let (_dir, store) = store().await?;
-    write(&store, |tx| tx.put(&NoteWriter, Note::new("a"))).await?;
-    store
-        .write(|tx| {
-            tx.execute("INSERT INTO marks VALUES ('m','a')", [])?;
-            tx.remove(&NoteWriter, &Key::from("a"));
-            Ok(())
-        })
-        .await?;
-    let marks: i64 = (store
-        .read(|db| Ok(db.query_row("SELECT count(*) FROM marks", [], |r| r.get(0))?)))
-    .await?;
-    assert_eq!(marks, 0);
-    assert!(notes(&store).is_empty());
-    Ok(())
-}
-
-/// The marks a read's tables hold, with whether its records hold the note
-/// each names.
-fn marked(read: &Read<'_>) -> Result<Vec<(String, bool)>> {
-    let mut statement = read.prepare("SELECT note FROM marks ORDER BY note")?;
-    let notes = statement.query_map([], |row| row.get::<_, String>(0))?;
-    let notes = notes.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((notes.into_iter())
-        .map(|note| {
-            let held = read
-                .state()
-                .get::<Notes>(&Key::new(note.as_str()))
-                .is_some();
-            (note, held)
-        })
-        .collect())
-}
-
-#[tokio::test]
-async fn a_read_sees_its_tables_and_records_at_one_commit() -> Result<()> {
-    let (_dir, store) = store().await?;
-    let within = store
-        .write(|tx| {
-            tx.put(&NoteWriter, Note::new("a"));
-            tx.execute("INSERT INTO marks VALUES ('m','a')", [])?;
-            marked(&tx.read())
-        })
-        .await?;
-    assert_eq!(within, [("a".to_owned(), true)]);
-    let committed = store.read(marked).await?;
-    assert_eq!(committed, [("a".to_owned(), true)]);
-    Ok(())
-}
-
-#[tokio::test]
 async fn a_removal_clears_the_references_that_clear_and_keeps_their_records() -> Result<()> {
     let (_dir, store) = store().await?;
     let pin = Pin {
@@ -382,15 +267,12 @@ async fn a_removal_clears_the_references_that_clear_and_keeps_their_records() ->
         note: Some("a".into()),
         host: Some("h".into()),
     };
-    store
-        .write(move |tx| {
-            tx.execute("INSERT INTO hosts(id) VALUES ('h')", [])?;
-            tx.put(&NoteWriter, Note::new("a"));
-            tx.put(&PinWriter, pin);
-            tx.execute("INSERT INTO tags VALUES ('t','a')", [])?;
-            Ok(())
-        })
-        .await?;
+    write(&store, move |tx| {
+        tx.put(&HostWriter, Host { id: "h".into() });
+        tx.put(&NoteWriter, Note::new("a"));
+        tx.put(&PinWriter, pin);
+    })
+    .await?;
     write(&store, |tx| {
         tx.remove(&NoteWriter, &Key::from("a"));
     })
@@ -402,10 +284,10 @@ async fn a_removal_clears_the_references_that_clear_and_keeps_their_records() ->
         host: Some("h".into()),
     };
     assert_eq!(pinned(&store), Some(cleared.clone()));
-    let tagged: Option<String> =
-        (store.read(|db| Ok(db.query_row("SELECT note FROM tags", [], |r| r.get(0))?))).await?;
-    assert_eq!(tagged, None);
-    (store.write(|tx| Ok(tx.execute("DELETE FROM hosts", [])?))).await?;
+    write(&store, |tx| {
+        tx.remove(&HostWriter, &Key::from("h"));
+    })
+    .await?;
     let unhosted = Pin {
         host: None,
         ..cleared

@@ -40,7 +40,6 @@ pub static SCHEMA: Schema = Schema {
         LookupKind::INFO,
         LinkOperations::INFO,
     ],
-    table_references: &[],
 };
 
 /// The schemas beside core that the stores of the subsystem's tests keep.

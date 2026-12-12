@@ -11,7 +11,6 @@ pub(crate) mod migrate;
 pub(crate) mod records;
 pub(crate) mod versions;
 
-pub use crate::boundary::TableReference;
 pub use fields::{EACH, FieldChange, FieldEdit, LOG};
 pub use records::RecordEdit;
 
@@ -97,9 +96,6 @@ pub struct Schema {
     pub generated: &'static str,
     /// The kinds of the records it holds in memory.
     pub kinds: &'static [&'static dyn KindInfo],
-    /// The columns of its tables that refer to records of kinds, as their
-    /// foreign keys would.
-    pub table_references: &'static [TableReference],
 }
 
 /// The version of the state that a build keeping `schemas` writes: the sum

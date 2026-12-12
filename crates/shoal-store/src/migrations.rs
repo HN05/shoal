@@ -8,12 +8,9 @@ use crate::agent_states::AgentStateKind;
 use crate::applied_reports::AppliedKind;
 use crate::executions::RecordedExecutionKind;
 use crate::journal::bound::ReachedKind;
-use crate::kinds::OnRemove::Cascade;
 use crate::parent_records::ParentKind;
-use crate::repositories::{RepositoryKind, table_reference};
-use crate::schema::{
-    EACH, FieldChange, FieldEdit, LOG, Migration, RecordEdit, Schema, Step, TableReference,
-};
+use crate::repositories::RepositoryKind;
+use crate::schema::{EACH, FieldChange, FieldEdit, LOG, Migration, RecordEdit, Schema, Step};
 use crate::turn_retries::TurnRetryKind;
 
 mod journal_in_log;
@@ -55,7 +52,6 @@ pub static CORE: Schema = Schema {
         crate::thread_numbers::ThreadNumberKind::INFO,
         crate::number_holds::NumberHoldKind::INFO,
     ],
-    table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
@@ -318,13 +314,6 @@ pub(super) const MIGRATIONS: &[Migration] = &[
 fn insert_usage_dictionary(db: &rusqlite::Connection) -> anyhow::Result<()> {
     crate::log::dictionaries::insert_shipped_of(db, &[crate::log::EntryClass::Usage])
 }
-
-/// The columns of core's tables that name a repository's or a space's
-/// record.
-const TABLE_REFERENCES: &[TableReference] = &[
-    table_reference("removed_spaces", "repository_id", Cascade),
-    table_reference("spaces", "repository_id", Cascade),
-];
 
 /// The firing a trigger's launch names, which a launch kept before then
 /// takes from its trigger's name.

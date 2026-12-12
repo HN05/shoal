@@ -1,7 +1,7 @@
 //! What a write's commit does with its record changes before SQLite
-//! commits: it removes or refuses what refers to each removed record and
-//! table row, checks every invariant the kinds declare, and appends the
-//! changes to the log, as `docs/design/daemon.md` says under Invariants.
+//! commits: it removes or refuses what refers to each removed record,
+//! checks every invariant the kinds declare, and appends the changes to
+//! the log, as `docs/design/daemon.md` says under Invariants.
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -9,8 +9,7 @@ use rusqlite::Connection;
 use shoal_protocol::time::UnixTime;
 
 use super::overlay::{Overlay, Removed};
-use crate::boundary::{self, Deleted};
-use crate::kinds::{Key, OnRemove, Target};
+use crate::kinds::{Key, OnRemove};
 use crate::log::{self, Sequence};
 use crate::state::State;
 use crate::store::Live;
@@ -30,8 +29,8 @@ pub(super) fn settle(
     mut overlay: Overlay,
     live: &Live,
 ) -> Result<Option<Committed>> {
-    let deleted = cascade(tx, &mut overlay, live)?;
-    check(tx, &overlay, live, &deleted)?;
+    cascade(tx, &mut overlay)?;
+    check(&overlay, live)?;
     let base = overlay.base.clone();
     let touched = std::mem::take(&mut overlay.touched);
     let state = overlay.into_state();
@@ -48,48 +47,33 @@ pub(super) fn settle(
     }))
 }
 
-/// Remove what the cascades of each removed record and deleted table row
-/// remove, until no removal remains unsettled, and return the deleted
-/// table rows.
-fn cascade(tx: &Connection, overlay: &mut Overlay, live: &Live) -> Result<Vec<Deleted>> {
-    let mut deleted = Vec::new();
+/// Remove what the cascades of each removed record remove, until no
+/// removal remains unsettled.
+fn cascade(tx: &Connection, overlay: &mut Overlay) -> Result<()> {
     loop {
-        let rows = boundary::take_deleted(tx, &live.boundary)?;
         let removals = std::mem::take(&mut overlay.unsettled);
-        if rows.is_empty() && removals.is_empty() {
-            return Ok(deleted);
-        }
-        for row in &rows {
-            remove_referrers(overlay, row.target(), &row.key);
+        if removals.is_empty() {
+            return Ok(());
         }
         for removed in removals {
-            settle_removal(tx, overlay, live, &removed)?;
+            settle_removal(tx, overlay, &removed)?;
         }
-        deleted.extend(rows);
     }
 }
 
-/// Remove what refers to `removed` with a cascade, the rows of tables
-/// that do included, and journal its removal.
-fn settle_removal(
-    tx: &Connection,
-    overlay: &mut Overlay,
-    live: &Live,
-    removed: &Removed,
-) -> Result<()> {
-    let target = Target::Kind(removed.info.name());
-    remove_referrers(overlay, target, &removed.key);
-    live.boundary
-        .settle_referring_rows(tx, removed.info.name(), &removed.key)?;
+/// Remove what refers to `removed` with a cascade, and journal its
+/// removal.
+fn settle_removal(tx: &Connection, overlay: &mut Overlay, removed: &Removed) -> Result<()> {
+    remove_referrers(overlay, removed.info.name(), &removed.key);
     if let Some((space, event)) = removed.info.removal_event(&removed.record) {
         crate::journal::record_in(tx, overlay.state(), &space, event)?;
     }
     Ok(())
 }
 
-/// Remove each record whose cascading reference names `key` of `target`,
-/// and clear each reference that clears instead.
-fn remove_referrers(overlay: &mut Overlay, target: Target, key: &Key) {
+/// Remove each record whose cascading reference names `key` of the kind
+/// `target`, and clear each reference that clears instead.
+fn remove_referrers(overlay: &mut Overlay, target: &str, key: &Key) {
     for (info, _, children) in referrers(overlay.state(), target, key, OnRemove::Cascade) {
         for child in children {
             overlay.remove(info, &child);
@@ -108,10 +92,11 @@ fn remove_referrers(overlay: &mut Overlay, target: Target, key: &Key) {
 }
 
 /// The records of each kind whose reference, at its position among the
-/// kind's references, names `key` of `target` and does `on_remove`.
+/// kind's references, names `key` of the kind `target` and does
+/// `on_remove`.
 fn referrers(
     state: &State,
-    target: Target,
+    target: &str,
     key: &Key,
     on_remove: OnRemove,
 ) -> Vec<(&'static dyn crate::kinds::KindInfo, usize, Vec<Key>)> {
@@ -132,13 +117,13 @@ fn referrers(
 
 /// Refuse the changes when a record they leave breaks an invariant of its
 /// kind, or a removal leaves something that refused it.
-fn check(tx: &Connection, overlay: &Overlay, live: &Live, deleted: &[Deleted]) -> Result<()> {
+fn check(overlay: &Overlay, live: &Live) -> Result<()> {
     if let Some(undeclared) = overlay.undeclared.first() {
         bail!("{undeclared}");
     }
     let state = overlay.state();
     for (kind, key) in &overlay.touched {
-        check_record(tx, state, live, kind, key)?;
+        check_record(state, live, kind, key)?;
     }
     for (kind, key) in &overlay.removed {
         if state
@@ -147,28 +132,14 @@ fn check(tx: &Connection, overlay: &Overlay, live: &Live, deleted: &[Deleted]) -
         {
             continue;
         }
-        refuse_referrers(state, Target::Kind(kind), key)?;
-        live.boundary.refuse_referring_rows(tx, kind, key)?;
-    }
-    for row in deleted {
-        if !boundary::row_exists(tx, row.table, row.column, &row.key)? {
-            refuse_referrers(state, row.target(), &row.key)?;
-        }
-    }
-    for (reference, key) in boundary::take_referenced(tx, &live.boundary)? {
-        let kind = reference.kind;
-        let exists = (state.kind(kind)).is_some_and(|records| records.get(&key).is_some());
-        // A cascade may have deleted the row since it took the reference.
-        if !exists && boundary::row_exists(tx, reference.table, reference.column, &key)? {
-            bail!("a row refers to the {kind} {key}, which does not exist");
-        }
+        refuse_referrers(state, kind, key)?;
     }
     Ok(())
 }
 
-/// Refuse a removal of `key` of `target` that a remaining record's
-/// reference refuses.
-fn refuse_referrers(state: &State, target: Target, key: &Key) -> Result<()> {
+/// Refuse a removal of `key` of the kind `target` that a remaining
+/// record's reference refuses.
+fn refuse_referrers(state: &State, target: &str, key: &Key) -> Result<()> {
     if let Some((info, _, children)) = referrers(state, target, key, OnRemove::Refuse).first() {
         bail!(
             "{target} {key} cannot go while the {} {} refers to it",
@@ -181,7 +152,7 @@ fn refuse_referrers(state: &State, target: Target, key: &Key) -> Result<()> {
 
 /// Check the references and unique indexes of the record `key` of
 /// `kind`, while the changes leave it.
-fn check_record(tx: &Connection, state: &State, live: &Live, kind: &str, key: &Key) -> Result<()> {
+fn check_record(state: &State, live: &Live, kind: &str, key: &Key) -> Result<()> {
     let Some(records) = state.kind(kind) else {
         return Ok(());
     };
@@ -199,10 +170,7 @@ fn check_record(tx: &Connection, state: &State, live: &Live, kind: &str, key: &K
     let keys = info.keys(record);
     for (reference, target) in info.referring().iter().zip(&keys.references) {
         let Some(target) = target else { continue };
-        let exists = match reference.target {
-            Target::Kind(named) => (state.kind(named)).is_some_and(|r| r.get(target).is_some()),
-            Target::Table { table, column } => boundary::row_exists(tx, table, column, target)?,
-        };
+        let exists = (state.kind(reference.target)).is_some_and(|r| r.get(target).is_some());
         if !exists {
             bail!(
                 "the {kind} {key} refers by {} to {} {target}, which does not exist",

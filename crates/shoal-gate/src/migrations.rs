@@ -13,7 +13,6 @@ pub static SCHEMA: Schema = Schema {
     rebuilds: &[2],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[SessionKind::INFO, VerdictKind::INFO],
-    table_references: &[],
 };
 
 const MIGRATIONS: &[Migration] = &[

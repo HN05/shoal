@@ -11,7 +11,6 @@ pub static SCHEMA: Schema = Schema {
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[ClientKind::INFO, DeviceKind::INFO, AccessKind::INFO],
-    table_references: &[],
 };
 
 const MIGRATIONS: &[Migration] = &[(1, include_str!("migrations/0001_devices.sql"), None)];

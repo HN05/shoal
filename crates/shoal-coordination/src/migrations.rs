@@ -48,7 +48,6 @@ pub static SCHEMA: Schema = Schema {
         RequestKind::INFO,
         SettlingKind::INFO,
     ],
-    table_references: &[],
 };
 
 /// The schemas beside core that the stores of the subsystem's tests keep.

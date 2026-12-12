@@ -34,7 +34,6 @@ pub static SCHEMA: Schema = Schema {
         NumberingKind::INFO,
         UnconfirmedKind::INFO,
     ],
-    table_references: &[],
 };
 
 /// The schemas beside core that the stores of the crate's tests keep.

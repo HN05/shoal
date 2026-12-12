@@ -86,7 +86,6 @@ pub static SCHEMA: Schema = Schema {
         HubMemberKind::INFO,
         HubRolloutKind::INFO,
     ],
-    table_references: &[],
 };
 
 #[cfg(test)]

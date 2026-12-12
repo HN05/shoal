@@ -1,5 +1,5 @@
-//! The registered repositories, which core keeps since the tables of other
-//! schemas refer to them, and which `shoal-repositories` alone writes.
+//! The registered repositories, which core keeps since other schemas'
+//! records refer to them, and which `shoal-repositories` alone writes.
 use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
@@ -7,8 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_protocol::model::Repository;
 
-use crate::kinds::{Index, Kind, Lifecycle, OnRemove};
-use crate::schema::TableReference;
+use crate::kinds::{Index, Lifecycle};
 use crate::{Key, State};
 use RepositoryState::{Moving, Registered, Removing};
 use shoal_protocol::subscriptions::changes::Affected;
@@ -158,21 +157,6 @@ impl From<&StoredRepository> for Repository {
             contribution: stored.contribution,
             shared_url: stored.shared_url.clone(),
         }
-    }
-}
-
-/// The `column` of `table` that names a repository's record, as its
-/// foreign key did, with what removing the repository does to the row.
-pub const fn table_reference(
-    table: &'static str,
-    column: &'static str,
-    on_remove: OnRemove,
-) -> TableReference {
-    TableReference {
-        table,
-        column,
-        kind: <RepositoryKind as Kind>::NAME,
-        on_remove,
     }
 }
 

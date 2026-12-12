@@ -145,7 +145,6 @@ static LATER: crate::Schema = crate::Schema {
     rebuilds: &[],
     generated: "CREATE TABLE later_notes(id INTEGER PRIMARY KEY);",
     kinds: &[],
-    table_references: &[],
 };
 
 #[test]

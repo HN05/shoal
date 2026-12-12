@@ -23,8 +23,8 @@ pub(crate) use commit::Committed;
 /// An immediate transaction, which only the store begins. A function that
 /// writes takes it, so it cannot run inside
 /// [`Store::read`](crate::Store::read). It derefs to the connection for
-/// the tables that have not moved into records, and
-/// [`Write::state`] reads the records as the transaction leaves them.
+/// the change log, and [`Write::state`] reads the records as the
+/// transaction leaves them.
 pub struct Write<'c> {
     tx: Transaction<'c>,
     overlay: RefCell<Overlay>,
@@ -43,9 +43,7 @@ impl<'c> Write<'c> {
 
     /// A transaction over `live`'s state, which its commit publishes.
     pub(crate) fn begin_live(db: &'c mut Connection, live: Arc<Live>) -> Result<Self> {
-        live.boundary.install(db)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        crate::boundary::clear(&tx)?;
         let overlay = RefCell::new(Overlay::new(live.state()));
         let made = CommitFlag::default();
         Ok(Self {
@@ -64,8 +62,8 @@ impl<'c> Write<'c> {
         self.overlay.borrow().state().clone()
     }
 
-    /// The tables and records as this transaction leaves them so far, for a
-    /// function that reads both.
+    /// The change log and the records as this transaction leaves them so
+    /// far, for a function that reads both.
     pub fn read(&self) -> Read<'_> {
         Read::new(&self.tx, self.state())
     }

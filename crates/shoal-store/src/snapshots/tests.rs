@@ -224,7 +224,6 @@ static UPGRADES_V1: Schema = Schema {
     rebuilds: &[],
     generated: "",
     kinds: &[&Info::<ItemsV1>::NEW],
-    table_references: &[],
 };
 
 static V1: crate::Schemas = &[&UPGRADES_V1];

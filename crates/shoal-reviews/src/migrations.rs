@@ -19,7 +19,6 @@ pub static SCHEMA: Schema = Schema {
     rebuilds: &[5, 6],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[InfluencesKind::INFO, ReviewKind::INFO, ReopenKind::INFO],
-    table_references: &[],
 };
 
 // Append schema changes in version order, each in

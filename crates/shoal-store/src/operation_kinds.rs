@@ -310,8 +310,8 @@ impl Subject for String {
 /// `Name(Subject, Kind, Value) kind name;`: a type `Name` that stands for
 /// it, what its operations work on, the closed set of their kinds and the
 /// record, one enum by kind, that each holds. `subjects` names what a
-/// subject is, as `table(table, column)` for a row of a table or
-/// `kind(Kind)` for a record of a kind; an operation goes with its subject.
+/// subject is, as `kind(Kind)` for a record of a kind; an operation goes
+/// with its subject.
 /// Each operation's claim refers to its row of `claims`, whose release
 /// clears it.
 ///
@@ -423,14 +423,6 @@ macro_rules! operations_kind {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __operation_subjects {
-    (table($table:literal, $column:literal)) => {
-        $crate::kinds::Reference::table(
-            "subject",
-            ($table, $column),
-            |operation| Some($crate::Key::new(operation.subject.to_string())),
-            $crate::kinds::OnRemove::Cascade,
-        )
-    };
     (kind($kind:path)) => {
         $crate::kinds::Reference::kind::<$kind>(
             "subject",

@@ -68,30 +68,11 @@ pub enum OnRemove {
     Clear,
 }
 
-/// What a reference names: a record of a kind, or a row of a table that
-/// has not moved into the store's records.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Target {
-    Kind(&'static str),
-    Table {
-        table: &'static str,
-        column: &'static str,
-    },
-}
-
-impl fmt::Display for Target {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Kind(kind) => write!(f, "{kind}"),
-            Self::Table { table, column } => write!(f, "{table}.{column}"),
-        }
-    }
-}
-
 /// A field of a record of kind `R` that names another record.
 pub struct Reference<R> {
     pub name: &'static str,
-    pub target: Target,
+    /// The kind of the record it names.
+    pub target: &'static str,
     pub removal: Removal<R>,
     /// The key of the record it names, none when it names none.
     pub key: fn(&R) -> Option<Key>,
@@ -126,18 +107,7 @@ impl<R> Reference<R> {
         key: fn(&R) -> Option<Key>,
         on_remove: OnRemove,
     ) -> Self {
-        Self::new(name, Target::Kind(K::NAME), key, on_remove)
-    }
-
-    /// A reference to the row of `table` whose `column` holds the key,
-    /// whose deletion refuses or cascades as `on_remove` says.
-    pub const fn table(
-        name: &'static str,
-        (table, column): (&'static str, &'static str),
-        key: fn(&R) -> Option<Key>,
-        on_remove: OnRemove,
-    ) -> Self {
-        Self::new(name, Target::Table { table, column }, key, on_remove)
+        Self::new(name, K::NAME, key, on_remove)
     }
 
     /// A reference to a record of the kind `K`, which its removal clears
@@ -147,23 +117,12 @@ impl<R> Reference<R> {
         key: fn(&R) -> Option<Key>,
         clear: fn(&R) -> R,
     ) -> Self {
-        Self::clearing(name, Target::Kind(K::NAME), key, clear)
-    }
-
-    /// A reference to the row of `table` whose `column` holds the key,
-    /// which the row's deletion clears as `clear` does.
-    pub const fn table_cleared(
-        name: &'static str,
-        (table, column): (&'static str, &'static str),
-        key: fn(&R) -> Option<Key>,
-        clear: fn(&R) -> R,
-    ) -> Self {
-        Self::clearing(name, Target::Table { table, column }, key, clear)
+        Self::clearing(name, K::NAME, key, clear)
     }
 
     const fn new(
         name: &'static str,
-        target: Target,
+        target: &'static str,
         key: fn(&R) -> Option<Key>,
         on_remove: OnRemove,
     ) -> Self {
@@ -182,7 +141,7 @@ impl<R> Reference<R> {
 
     const fn clearing(
         name: &'static str,
-        target: Target,
+        target: &'static str,
         key: fn(&R) -> Option<Key>,
         clear: fn(&R) -> R,
     ) -> Self {
@@ -296,7 +255,7 @@ pub struct Keys {
 #[derive(Debug, Clone, Copy)]
 pub struct Referring {
     pub name: &'static str,
-    pub target: Target,
+    pub target: &'static str,
     pub on_remove: OnRemove,
 }
 

@@ -6,7 +6,6 @@ pub mod agent_states;
 pub mod among;
 pub mod applied_reports;
 mod batches;
-mod boundary;
 pub mod claims;
 pub mod end_causes;
 pub mod executions;

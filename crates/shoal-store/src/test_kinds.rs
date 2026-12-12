@@ -1,20 +1,17 @@
-//! Record kinds and tables the store's own tests declare, which exercise
-//! every invariant a kind declares and both directions of the boundary.
+//! Record kinds the store's own tests declare, which exercise every
+//! invariant a kind declares.
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::state::QueueState;
 
-use crate::boundary::TableReference;
 use crate::kinds::{Index, Info, Key, Kind, KindInfo, Lifecycle, OnRemove, Reference, Writer};
 use crate::schema::Schema;
 
 /// The schemas a store of the tests' kinds keeps beside core.
 pub(crate) static SCHEMAS: crate::Schemas = &[&TEST];
 
-/// The tests' schema: the tables `hosts`, which notes, pins and host
-/// operations refer to, and `marks`, `holds` and `tags`, which refer to
-/// notes.
+/// The tests' schema.
 pub(crate) static TEST: Schema = Schema {
     name: "test",
     package: "crates/shoal-store",
@@ -22,39 +19,48 @@ pub(crate) static TEST: Schema = Schema {
     floor: 1,
     migrations: &[],
     rebuilds: &[],
-    generated: "CREATE TABLE hosts(id TEXT PRIMARY KEY);
-        CREATE TABLE marks(id TEXT PRIMARY KEY, note TEXT NOT NULL);
-        CREATE TABLE holds(id TEXT PRIMARY KEY, note TEXT NOT NULL);
-        CREATE TABLE tags(id TEXT PRIMARY KEY, note TEXT);",
-    kinds: &[NOTES, CHILDREN, GUARDS, PINS, HostOperations::INFO],
-    table_references: &[
-        TableReference {
-            table: "marks",
-            column: "note",
-            kind: "notes",
-            on_remove: OnRemove::Cascade,
-        },
-        TableReference {
-            table: "holds",
-            column: "note",
-            kind: "notes",
-            on_remove: OnRemove::Refuse,
-        },
-        TableReference {
-            table: "tags",
-            column: "note",
-            kind: "notes",
-            on_remove: OnRemove::Clear,
-        },
-    ],
+    generated: "",
+    kinds: &[HOSTS, NOTES, CHILDREN, GUARDS, PINS, HostOperations::INFO],
 };
 
+const HOSTS: &dyn KindInfo = &Info::<Hosts>::NEW;
 const NOTES: &dyn KindInfo = &Info::<Notes>::NEW;
 const CHILDREN: &dyn KindInfo = &Info::<Children>::NEW;
 const GUARDS: &dyn KindInfo = &Info::<Guards>::NEW;
 const PINS: &dyn KindInfo = &Info::<Pins>::NEW;
 
-/// A note, which a host row may hold, with a unique tag and a lifecycle.
+/// A host, which notes, pins and host operations refer to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Host {
+    pub id: String,
+}
+
+pub(crate) enum Hosts {}
+pub(crate) struct HostWriter;
+
+impl Writer for HostWriter {
+    type Kind = Hosts;
+}
+
+impl Kind for Hosts {
+    type Record = Host;
+    type Writer = HostWriter;
+    const NAME: &'static str = "hosts";
+
+    fn info() -> &'static dyn KindInfo {
+        HOSTS
+    }
+
+    fn schema() -> &'static Schema {
+        &TEST
+    }
+
+    fn key(host: &Host) -> Key {
+        Key::new(host.id.as_str())
+    }
+}
+
+/// A note, which a host may hold, with a unique tag and a lifecycle.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Note {
     pub id: String,
@@ -111,9 +117,8 @@ impl Kind for Notes {
     type Record = Note;
     type Writer = NoteWriter;
     const NAME: &'static str = "notes";
-    const REFERENCES: &'static [Reference<Note>] = &[Reference::table(
+    const REFERENCES: &'static [Reference<Note>] = &[Reference::kind::<Hosts>(
         "host",
-        ("hosts", "id"),
         |note| note.host.as_deref().map(Key::from),
         OnRemove::Cascade,
     )];
@@ -250,9 +255,8 @@ impl Kind for Pins {
                 ..pin.clone()
             },
         ),
-        Reference::table_cleared(
+        Reference::kind_cleared::<Hosts>(
             "host",
-            ("hosts", "id"),
             |pin| pin.host.as_deref().map(Key::from),
             |pin| Pin {
                 host: None,
@@ -277,7 +281,7 @@ impl Kind for Pins {
 crate::operations_kind! {
     /// Operations on hosts, of the kinds a queue entry's states name.
     pub(crate) HostOperations(String, QueueState, serde_json::Value) kind host_operations;
-    subjects = table("hosts", "id");
+    subjects = kind(Hosts);
     schema = TEST;
     writer = HostOperationWriter;
 }
