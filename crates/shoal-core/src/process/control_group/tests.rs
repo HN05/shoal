@@ -35,6 +35,11 @@ fn a_group_without_its_cache_leaves_out_all_of_it_but_shared_memory() {
     // Of 20000 bytes filed as cache, 5000 are shared memory.
     let shared = "file 20000\nshmem 5000\ninactive_file 7000\nactive_file 8000\n";
     assert_eq!(uncached_from("100000\n", shared).unwrap(), 100000 - 15000);
+    let slab = format!("{shared}slab_reclaimable 3000\nslab_unreclaimable 1000\n");
+    assert_eq!(
+        uncached_from("100000\n", &slab).unwrap(),
+        100000 - 15000 - 3000
+    );
     assert!(uncached_from(current, "anon 133021696\n").is_err());
 }
 

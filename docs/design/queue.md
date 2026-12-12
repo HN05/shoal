@@ -164,9 +164,10 @@ its growth.
 The overload monitor reads it each sample, as the machine's RAM in use less
 what the work slice holds, which exists only under a memory limit on Linux.
 Both count RAM as the kernel's `MemAvailable` does. The slice's own reading
-counts what its processes swapped out and its active page cache, which
-`MemAvailable` counts free, so neither counts here: otherwise a build's cache,
-freed after it ends, would read as outside growth. Shoal's work outside the
+counts what its processes swapped out, its page cache and its reclaimable
+kernel caches. Swap holds no RAM and `MemAvailable` counts the caches free, so
+none of them counts here: otherwise a build's cache, freed after it ends,
+would read as outside growth. Shoal's work outside the
 slice counts as outside memory, since its samples count a shared page once per
 process and would read the work as larger than it is. Without the slice, as on
 macOS, outside memory counts at what it reads.
