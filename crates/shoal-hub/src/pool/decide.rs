@@ -226,7 +226,7 @@ pub(super) fn scarcity(task: &PooledTask, joined: &[Machine], labels: &Labels) -
 }
 
 /// The machine's room decides nothing: its admission does.
-fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
+pub(super) fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
     let polled = |job: &QueuedJob| {
         (task.request.origin.as_deref())
             .is_some_and(|origin| labels.cover(&machine.id, origin, &job.job.labels))

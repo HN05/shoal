@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{Arbitration, Bid, arbitrate, arbitrate_job, pools, scarcity};
+use super::{Arbitration, Bid, WINDOW, arbitrate, arbitrate_job, pools, scarcity};
 use shoal_protocol::placement::{
     Policy,
     snapshot::{
@@ -150,6 +150,16 @@ fn granted(machine: &str) -> Arbitration {
     Arbitration::Grant(machine.into())
 }
 
+/// How long after the window opened a bid comes while it is open, and once
+/// it has closed without a warmer seed to wait for.
+const OPEN: Duration = Duration::ZERO;
+const CLOSED: Duration = WINDOW;
+
+/// Waiting for the usual window to close.
+fn waits() -> Arbitration {
+    Arbitration::Wait { closes: WINDOW }
+}
+
 #[test]
 fn scarcity_counts_the_machines_that_registered_what_the_task_needs() {
     let machines = vec![
@@ -172,7 +182,7 @@ fn scarcity_counts_a_machine_that_admits_nothing_now() {
 fn the_only_machine_that_fits_is_granted_at_once() {
     let mac = machine("mac", 0, 2);
     let snapshot = snapshot(true, Lifetime::Lasting, vec![mac.clone()]);
-    assert_eq!(arbitrate(&snapshot, &[bid(&mac)], 1, false), granted("mac"));
+    assert_eq!(arbitrate(&snapshot, &[bid(&mac)], 1, OPEN), granted("mac"));
 }
 
 #[test]
@@ -181,7 +191,7 @@ fn the_best_ranked_machine_is_granted_at_once() {
     let desk = with_memory(machine("desk", 1, 0), 2);
     let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk]);
     assert_eq!(
-        arbitrate(&snapshot, &[bid(&server)], 2, false),
+        arbitrate(&snapshot, &[bid(&server)], 2, OPEN),
         granted("server")
     );
 }
@@ -195,8 +205,8 @@ fn a_bid_waits_for_a_better_ranked_machine_until_the_window_closes() {
     let machines = vec![server, desk.clone(), laptop.clone()];
     let snapshot = snapshot(true, Lifetime::Lasting, machines);
     let bids = [bid(&laptop), bid(&desk)];
-    assert_eq!(arbitrate(&snapshot, &bids, 3, false), Arbitration::Wait);
-    assert_eq!(arbitrate(&snapshot, &bids, 3, true), granted("desk"));
+    assert_eq!(arbitrate(&snapshot, &bids, 3, OPEN), waits());
+    assert_eq!(arbitrate(&snapshot, &bids, 3, CLOSED), granted("desk"));
 }
 
 #[test]
@@ -206,7 +216,7 @@ fn a_bidder_starts_the_task_whatever_waits_there() {
     let server = with_memory(machine("server", 1, 4), 4);
     let desk = with_memory(machine("desk", 1, 0), 2);
     let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk]);
-    let ranked = arbitrate(&snapshot, &[bid(&server)], 2, false);
+    let ranked = arbitrate(&snapshot, &[bid(&server)], 2, OPEN);
     assert_eq!(ranked, granted("server"));
 }
 
@@ -216,7 +226,7 @@ fn a_bidder_in_free_room_is_granted_over_a_better_ranked_one_that_must_displace(
     let desk = with_memory(machine("desk", 1, 0), 2);
     let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
     let bids = [displacing(&server), bid(&desk)];
-    assert_eq!(arbitrate(&snapshot, &bids, 2, false), granted("desk"));
+    assert_eq!(arbitrate(&snapshot, &bids, 2, OPEN), granted("desk"));
 }
 
 #[test]
@@ -226,7 +236,7 @@ fn free_room_goes_ahead_of_the_preference_for_an_always_on_machine() {
     laptop.always_on = false;
     let snapshot = snapshot(true, Lifetime::Lasting, vec![desk.clone(), laptop.clone()]);
     let bids = [displacing(&desk), bid(&laptop)];
-    assert_eq!(arbitrate(&snapshot, &bids, 2, true), granted("laptop"));
+    assert_eq!(arbitrate(&snapshot, &bids, 2, CLOSED), granted("laptop"));
 }
 
 #[test]
@@ -236,8 +246,8 @@ fn a_bid_that_must_displace_waits_for_the_window_to_close() {
     let desk = with_memory(machine("desk", 1, 0), 2);
     let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk]);
     let bids = [displacing(&server)];
-    assert_eq!(arbitrate(&snapshot, &bids, 2, false), Arbitration::Wait);
-    assert_eq!(arbitrate(&snapshot, &bids, 2, true), granted("server"));
+    assert_eq!(arbitrate(&snapshot, &bids, 2, OPEN), waits());
+    assert_eq!(arbitrate(&snapshot, &bids, 2, CLOSED), granted("server"));
 }
 
 #[test]
@@ -246,7 +256,7 @@ fn a_bid_that_must_displace_is_granted_at_once_when_every_machine_has_bid() {
     let desk = with_memory(machine("desk", 1, 0), 2);
     let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
     let bids = [displacing(&server), displacing(&desk)];
-    assert_eq!(arbitrate(&snapshot, &bids, 2, false), granted("server"));
+    assert_eq!(arbitrate(&snapshot, &bids, 2, OPEN), granted("server"));
 }
 
 #[test]
@@ -255,17 +265,17 @@ fn of_bids_that_must_displace_the_best_ranked_is_granted() {
     let desk = with_memory(machine("desk", 1, 0), 2);
     let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
     let bids = [displacing(&desk), displacing(&server)];
-    assert_eq!(arbitrate(&snapshot, &bids, 2, true), granted("server"));
+    assert_eq!(arbitrate(&snapshot, &bids, 2, CLOSED), granted("server"));
 }
 
 #[test]
 fn no_bid_grants_nothing() {
     let snapshot = snapshot(true, Lifetime::Lasting, vec![machine("server", 1, 0)]);
-    assert_eq!(arbitrate(&snapshot, &[], 1, true), Arbitration::Wait);
-    let job = (1, true);
+    assert_eq!(arbitrate(&snapshot, &[], 1, CLOSED), waits());
+    let job = (1, CLOSED);
     assert_eq!(
         arbitrate_job(&snapshot, &[], job, Policy::Balanced),
-        Arbitration::Wait
+        waits()
     );
 }
 
@@ -281,7 +291,7 @@ fn job(machines: Vec<Machine>) -> Snapshot {
 fn a_job_the_only_fitting_machine_bids_for_is_granted_at_once() {
     let mac = machine("mac", 0, 2);
     let snapshot = job(vec![mac.clone(), machine("server", 2, 0)]);
-    let open = (1, false);
+    let open = (1, OPEN);
     assert_eq!(
         arbitrate_job(&snapshot, &[displacing(&mac)], open, Policy::Balanced),
         granted("mac")
@@ -297,12 +307,9 @@ fn a_job_several_machines_fit_is_granted_once_the_window_closes() {
     let snapshot = job(vec![server.clone(), desk.clone()]);
     let bids = [bid(&server)];
     let policy = Policy::Balanced;
+    assert_eq!(arbitrate_job(&snapshot, &bids, (2, OPEN), policy), waits());
     assert_eq!(
-        arbitrate_job(&snapshot, &bids, (2, false), policy),
-        Arbitration::Wait
-    );
-    assert_eq!(
-        arbitrate_job(&snapshot, &bids, (2, true), policy),
+        arbitrate_job(&snapshot, &bids, (2, CLOSED), policy),
         granted("server")
     );
 }
@@ -313,7 +320,7 @@ fn a_job_is_granted_at_once_when_every_machine_that_fits_has_bid() {
     let desk = with_memory(machine("desk", 1, 0), 2);
     let snapshot = job(vec![server.clone(), desk.clone()]);
     let bids = [bid(&desk), bid(&server)];
-    let open = (2, false);
+    let open = (2, OPEN);
     assert_eq!(
         arbitrate_job(&snapshot, &bids, open, Policy::Balanced),
         granted("server")
@@ -327,7 +334,7 @@ fn a_job_goes_to_a_bidder_in_free_room_then_to_an_intermittent_one() {
     let mut laptop = with_memory(machine("laptop", 1, 0), 2);
     laptop.always_on = false;
     let snapshot = job(vec![server.clone(), desk.clone(), laptop.clone()]);
-    let closed = (3, true);
+    let closed = (3, CLOSED);
     let policy = Policy::Balanced;
     let free_room = [displacing(&server), bid(&desk)];
     assert_eq!(
@@ -348,7 +355,7 @@ fn under_local_placement_the_first_bid_for_a_job_wins_at_once() {
     let snapshot = job(vec![server.clone(), desk.clone()]);
     let bids = [bid(&desk), bid(&server)];
     assert_eq!(
-        arbitrate_job(&snapshot, &bids, (2, false), Policy::Local),
+        arbitrate_job(&snapshot, &bids, (2, OPEN), Policy::Local),
         granted("desk")
     );
 }
@@ -375,14 +382,14 @@ fn bidders_rank_by_what_they_last_registered() {
     let jobs = job(vec![server.clone(), laptop.clone()]);
     let bids = [queue_bid(&server), queue_bid(&laptop)];
     assert_eq!(
-        arbitrate_job(&jobs, &bids, (2, true), Policy::Balanced),
+        arbitrate_job(&jobs, &bids, (2, CLOSED), Policy::Balanced),
         granted("laptop")
     );
     // Lasting work goes to no machine at risk, which its bid does not say.
     let (server, desk) = (at_risk(server), with_memory(machine("desk", 1, 0), 2));
     let start = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
     let bids = [queue_bid(&server), queue_bid(&desk)];
-    assert_eq!(arbitrate(&start, &bids, 2, true), granted("desk"));
+    assert_eq!(arbitrate(&start, &bids, 2, CLOSED), granted("desk"));
 }
 
 /// `machine`, whose seed of the repository is `seconds` from current.
@@ -390,6 +397,85 @@ fn seeded(mut machine: Machine, seconds: u64) -> Machine {
     let delay = SeedDelay::new(Duration::from_secs(seconds));
     machine.capacity.as_mut().unwrap().repositories[0].seed_delay = Some(delay);
     machine
+}
+
+fn waits_for(seconds: u64) -> Arbitration {
+    Arbitration::Wait {
+        closes: Duration::from_secs(seconds),
+    }
+}
+
+#[test]
+fn the_window_waits_for_a_warmer_seed_as_long_as_the_best_bidders_seed_delay() {
+    let warm = seeded(machine("warm", 1, 0), 0);
+    let cold = seeded(machine("cold", 1, 0), 300);
+    let colder = seeded(machine("colder", 1, 0), 900);
+    let start = snapshot(
+        true,
+        Lifetime::Lasting,
+        vec![warm.clone(), cold.clone(), colder.clone()],
+    );
+    let bids = [bid(&colder), bid(&cold)];
+    assert_eq!(arbitrate(&start, &bids, 3, CLOSED), waits_for(300));
+    assert_eq!(
+        arbitrate(&start, &bids, 3, Duration::from_secs(300)),
+        granted("cold")
+    );
+    // Once the warmer machine bids, it wins at once.
+    let bids = [bid(&colder), bid(&cold), bid(&warm)];
+    assert_eq!(arbitrate(&start, &bids, 3, OPEN), granted("warm"));
+}
+
+#[test]
+fn the_window_waits_for_no_warmer_seed_of_a_full_machine() {
+    let full = seeded(machine("full", 0, 0), 0);
+    let cold = seeded(machine("cold", 1, 0), 300);
+    let start = snapshot(true, Lifetime::Lasting, vec![full, cold.clone()]);
+    assert_eq!(arbitrate(&start, &[bid(&cold)], 2, OPEN), granted("cold"));
+}
+
+#[test]
+fn a_bidder_that_cannot_tell_its_seed_delay_extends_nothing() {
+    let warm = seeded(machine("warm", 1, 0), 0);
+    let unknown = machine("unknown", 1, 0);
+    let start = snapshot(true, Lifetime::Lasting, vec![warm, unknown.clone()]);
+    let bids = [bid(&unknown)];
+    assert_eq!(arbitrate(&start, &bids, 2, OPEN), waits());
+    assert_eq!(arbitrate(&start, &bids, 2, CLOSED), granted("unknown"));
+}
+
+#[test]
+fn a_seed_less_than_a_step_warmer_extends_nothing() {
+    let warm = seeded(machine("warm", 1, 0), 0);
+    let nearly = seeded(machine("nearly", 1, 0), 59);
+    let start = snapshot(true, Lifetime::Lasting, vec![warm, nearly.clone()]);
+    assert_eq!(
+        arbitrate(&start, &[bid(&nearly)], 2, CLOSED),
+        granted("nearly")
+    );
+}
+
+#[test]
+fn a_start_from_no_seed_waits_for_no_warmer_one() {
+    let warm = seeded(machine("warm", 1, 0), 0);
+    let cold = seeded(machine("cold", 1, 0), 300);
+    let light = snapshot(false, Lifetime::Lasting, vec![warm, cold.clone()]);
+    assert_eq!(arbitrate(&light, &[bid(&cold)], 2, CLOSED), granted("cold"));
+}
+
+#[test]
+fn a_jobs_window_waits_for_a_warmer_seed_as_long_as_the_best_bidders_seed_delay() {
+    let warm = seeded(machine("warm", 1, 0), 0);
+    let cold = seeded(machine("cold", 1, 0), 120);
+    let jobs = job(vec![warm, cold.clone()]);
+    let bids = [bid(&cold)];
+    let policy = Policy::Balanced;
+    assert_eq!(
+        arbitrate_job(&jobs, &bids, (2, CLOSED), policy),
+        waits_for(120)
+    );
+    let waited = (2, Duration::from_secs(120));
+    assert_eq!(arbitrate_job(&jobs, &bids, waited, policy), granted("cold"));
 }
 
 #[test]
@@ -413,5 +499,5 @@ fn a_bidder_ranks_by_the_seed_delay_it_bid_with() {
             ..bid(&caught_up)
         },
     ];
-    assert_eq!(arbitrate(&start, &bids, 2, false), granted("caught"));
+    assert_eq!(arbitrate(&start, &bids, 2, OPEN), granted("caught"));
 }

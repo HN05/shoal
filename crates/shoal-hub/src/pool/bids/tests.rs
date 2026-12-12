@@ -14,7 +14,7 @@ fn arbitration_drops_only_bids_for_older_blockers() {
             Pending {
                 bid,
                 revision,
-                sender,
+                sender: Some(sender),
             },
             result,
         )
@@ -22,7 +22,7 @@ fn arbitration_drops_only_bids_for_older_blockers() {
     let (old, mut lost) = pending("old", 1);
     let (new, _answer) = pending("new", 2);
     let mut window = Window {
-        closes: Instant::now(),
+        opened: Instant::now(),
         bids: vec![old, new],
     };
     reject_ineligible(&mut window, 2, None);

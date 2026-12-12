@@ -217,7 +217,7 @@ fn waits(weight: Weight, machine: &Machine) -> Stage<bool> {
 
 /// How a machine ranks by its seed: an unknown delay last, then by whole
 /// [`SEED_DELAY_STEP`](shoal_protocol::placement::snapshot::SEED_DELAY_STEP)s.
-type SeedKey = (bool, u64);
+pub(super) type SeedKey = (bool, u64);
 
 /// Work that starts from its repository's seed goes first where that seed
 /// holds the default branch's tip soonest, since elsewhere it waits for a
@@ -226,15 +226,29 @@ fn seed(fitting: Fitting<'_>, machine: &Machine) -> Stage<SeedKey> {
     (seed_key(seed_delay(fitting, machine)), None)
 }
 
+/// How long `machine` keeps the work of `request` waiting for its seed by
+/// what it last reported: none where it cannot tell or the work does not
+/// fit it.
+pub(super) fn seed_delay_on(request: &Request, machine: &Machine) -> Option<SeedDelay> {
+    let fitting = request.fitting_on(machine).ok()?;
+    seed_delay(fitting, machine)
+}
+
+/// Whether `machine` fits the work of `request` and has room for it, by
+/// what it last reported.
+pub(super) fn has_room(request: &Request, machine: &Machine) -> bool {
+    (request.weight_on(machine)).is_ok_and(|weight| room(weight, machine).is_some())
+}
+
 /// The rank of a seed `delay`, none where it is unknown.
-fn seed_key(delay: Option<SeedDelay>) -> SeedKey {
+pub(super) fn seed_key(delay: Option<SeedDelay>) -> SeedKey {
     (delay.is_none(), delay.map_or(0, SeedDelay::steps))
 }
 
 /// How long the work of `fitting` waits on `machine` for its seed: none
 /// where the machine cannot tell, and nothing where the work starts from
 /// no seed.
-fn seed_delay(fitting: Fitting<'_>, machine: &Machine) -> Option<SeedDelay> {
+pub(super) fn seed_delay(fitting: Fitting<'_>, machine: &Machine) -> Option<SeedDelay> {
     if !fitting.seeded {
         return Some(SeedDelay::CURRENT);
     }

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 
 use anyhow::{Result, anyhow};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -6,7 +6,7 @@ use shoal_protocol::{
     hub::pool::{BidOutcome, PoolEntry},
     placement::snapshot::Snapshot,
 };
-use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, arbitrate_job};
+use shoal_schedule::placement::pool::{Arbitration, Bid, WINDOW, arbitrate, arbitrate_job};
 use tokio::{
     sync::{Mutex, oneshot},
     time::Instant,
@@ -15,26 +15,27 @@ use tokio::{
 use super::decide::{self, Followed};
 use super::records;
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
-
-/// Long enough for the machines that read the same
-/// offer to bid, short beside how long a start or a job takes.
-pub(crate) const WINDOW: Duration = Duration::from_secs(2);
+use waiting::{Waiting, waiting};
 
 #[derive(Default)]
 pub(crate) struct Bids(Mutex<HashMap<SpaceId, Window>>);
 
 struct Window {
-    closes: Instant,
+    opened: Instant,
     bids: Vec<Pending>,
 }
 
 struct Pending {
     bid: Bid,
     revision: u64,
-    sender: oneshot::Sender<BidOutcome>,
+    /// None once its call answered pending.
+    sender: Option<oneshot::Sender<BidOutcome>>,
 }
 
 impl Hub {
+    /// A bid waits at most [`WINDOW`] for its answer: past that, while the
+    /// window stays open, as for a warmer seed, its call answers pending and
+    /// the bid stays in the window.
     pub(crate) async fn record_bid(
         &self,
         daemon: &dyn Daemon,
@@ -45,14 +46,20 @@ impl Hub {
         if let Some(standing) = self.standing_bid(&bid.machine, space).await? {
             return Ok(standing);
         }
-        let (outcome, closes) = self.join_window(space, revision, bid).await;
-        let mut outcome = outcome;
-        self.arbitrate_bids(daemon, space, false).await?;
-        if let Ok(answered) = tokio::time::timeout_at(closes, &mut outcome).await {
-            return answered.map_err(|_| anyhow!("the hub dropped the bid for space {space}"));
+        let machine = bid.machine.clone();
+        let (mut outcome, opened) = self.join_window(space, revision, bid).await;
+        let answer_by = Instant::now() + WINDOW;
+        let dropped = || anyhow!("the hub dropped the bid for space {space}");
+        while let Some(closes) = self.arbitrate_bids(daemon, space, opened.elapsed()).await? {
+            let wait = waiting(opened + closes, answer_by, Instant::now());
+            if let Ok(answered) = tokio::time::timeout_at(wait.until(), &mut outcome).await {
+                return answered.map_err(|_| dropped());
+            }
+            if let Waiting::Pending(_) = wait {
+                return Ok(self.keep_pending(space, &machine, outcome).await);
+            }
         }
-        self.arbitrate_bids(daemon, space, true).await?;
-        (outcome.await).map_err(|_| anyhow!("the hub dropped the bid for space {space}"))
+        (outcome.await).map_err(|_| dropped())
     }
 
     async fn standing_bid(
@@ -94,41 +101,64 @@ impl Hub {
         let (sender, outcome) = oneshot::channel();
         let mut windows = self.bids.0.lock().await;
         let window = (windows.entry(space.clone())).or_insert_with(|| Window {
-            closes: Instant::now() + WINDOW,
+            opened: Instant::now(),
             bids: Vec::new(),
         });
         window.bids.retain(|kept| kept.bid.machine != bid.machine);
         window.bids.push(Pending {
             bid,
             revision,
-            sender,
+            sender: Some(sender),
         });
-        (outcome, window.closes)
+        (outcome, window.opened)
     }
 
+    /// The answer to the bid of `machine` for `space` whose call stops
+    /// waiting while the window stays open: its outcome where the window
+    /// answered it meanwhile, else pending, keeping the bid in the window.
+    async fn keep_pending(
+        &self,
+        space: &SpaceId,
+        machine: &MemberId,
+        mut outcome: oneshot::Receiver<BidOutcome>,
+    ) -> BidOutcome {
+        let mut windows = self.bids.0.lock().await;
+        if let Ok(answered) = outcome.try_recv() {
+            return answered;
+        }
+        let window = windows.get_mut(space);
+        let bids = window.into_iter().flat_map(|window| window.bids.iter_mut());
+        for pending in bids.filter(|pending| &pending.bid.machine == machine) {
+            pending.sender = None;
+        }
+        BidOutcome::Pending
+    }
+
+    /// Returns how long after it opened the window closes while it stays
+    /// open, none once it was answered.
     async fn arbitrate_bids(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
-        closed: bool,
-    ) -> Result<()> {
+        elapsed: std::time::Duration,
+    ) -> Result<Option<std::time::Duration>> {
         let mut windows = self.bids.0.lock().await;
         if !windows.contains_key(space) {
-            return Ok(());
+            return Ok(None);
         }
         let Some(entry) = self.pool_entry(space).await? else {
             answer(windows.remove(space), None, None);
-            return Ok(());
+            return Ok(None);
         };
         let followed = self.followed_space(daemon, &entry).await?;
         let Some(window) = windows.get_mut(space) else {
-            return Ok(());
+            return Ok(None);
         };
         let revision = entry.task.blocker_revision();
         reject_ineligible(window, revision, followed.as_ref());
         if window.bids.is_empty() {
             windows.remove(space);
-            return Ok(());
+            return Ok(None);
         }
         let bids: Vec<Bid> = window
             .bids
@@ -137,14 +167,15 @@ impl Hub {
             .collect();
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
         let arbitration = match entry.task.job() {
-            None => arbitrate(&snapshot, &bids, scarce, closed),
+            None => arbitrate(&snapshot, &bids, scarce, elapsed),
             Some(_) => {
                 let policy = self.config.current().machine.hub.placement;
-                arbitrate_job(&snapshot, &bids, (scarce, closed), policy)
+                arbitrate_job(&snapshot, &bids, (scarce, elapsed), policy)
             }
         };
-        let Arbitration::Grant(winner) = arbitration else {
-            return Ok(());
+        let winner = match arbitration {
+            Arbitration::Wait { closes } => return Ok(Some(closes)),
+            Arbitration::Grant(winner) => winner,
         };
         let task = self.grant_pooled(space, &winner, revision).await?;
         if task.is_some() {
@@ -154,7 +185,7 @@ impl Hub {
             );
         }
         answer(windows.remove(space), Some(&winner), task);
-        Ok(())
+        Ok(None)
     }
 
     async fn bid_snapshot(
@@ -166,11 +197,14 @@ impl Hub {
         let request = &entry.task.request;
         let origin = request.origin.as_deref();
         let joined = self.last_reported(&members, origin);
+        let labels = self.runner_labels.current();
+        let connected = placed_machines(members.iter(), origin).into_iter();
         let snapshot = Snapshot {
             request: request.clone(),
-            machines: placed_machines(members.iter(), origin),
+            machines: connected
+                .filter(|machine| decide::takes(&entry.task, machine, &labels))
+                .collect(),
         };
-        let labels = self.runner_labels.current();
         Ok((snapshot, decide::scarcity(&entry.task, &joined, &labels)))
     }
 
@@ -230,7 +264,9 @@ fn answer(
             false => BidOutcome::Lost,
         };
         // A bidder that stopped waiting asks again, and its grant stands.
-        let _ = sender.send(outcome);
+        if let Some(sender) = sender {
+            let _ = sender.send(outcome);
+        }
     }
 }
 
@@ -240,7 +276,7 @@ fn reject_ineligible(window: &mut Window, revision: u64, followed: Option<&Follo
             pending.revision == revision && decide::runs_following(followed, &pending.bid.machine)
         });
     window.bids = kept;
-    for Pending { sender, .. } in lost {
+    for sender in lost.into_iter().filter_map(|pending| pending.sender) {
         let _ = sender.send(BidOutcome::Lost);
     }
 }
@@ -256,3 +292,4 @@ fn won_or_lost(task: Option<shoal_protocol::hub::pool::PooledTask>) -> BidOutcom
 
 #[cfg(test)]
 mod tests;
+mod waiting;
