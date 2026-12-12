@@ -9,8 +9,10 @@ use anyhow::{Context, Result};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::SpaceEvent;
+use shoal_protocol::subscriptions::changes::Affected;
 
 use crate::schema::Schema;
+use crate::state::State;
 
 /// A record as live state holds it, whatever its kind.
 #[doc(hidden)]
@@ -246,6 +248,17 @@ pub trait Kind: Sized + 'static {
         Vec::new()
     }
 
+    /// What a put or a removal of the record affects among the protocol
+    /// records, read from `state` as the change leaves it or as it was
+    /// before: the records of the space the record belongs to, unless the
+    /// kind says otherwise.
+    fn affects(_state: &State, record: &Self::Record) -> Vec<Affected> {
+        Self::space(record)
+            .map(Affected::Space)
+            .into_iter()
+            .collect()
+    }
+
     /// The event the journal records of the record's removal, whether a
     /// writer or a cascade removes it.
     fn removal_event(_record: &Self::Record) -> Option<(SpaceId, SpaceEvent)> {
@@ -331,6 +344,9 @@ pub trait KindInfo: Send + Sync + 'static {
 
     #[doc(hidden)]
     fn built_in(&self) -> Vec<Stored>;
+
+    #[doc(hidden)]
+    fn affects(&self, state: &State, record: &Stored) -> Vec<Affected>;
 
     #[doc(hidden)]
     fn removal_event(&self, record: &Stored) -> Option<(SpaceId, SpaceEvent)>;
@@ -434,6 +450,10 @@ impl<K: Kind> KindInfo for Info<K> {
         (K::built_in().into_iter())
             .map(|record| Arc::new(record) as Stored)
             .collect()
+    }
+
+    fn affects(&self, state: &State, record: &Stored) -> Vec<Affected> {
+        K::affects(state, typed::<K>(record))
     }
 
     fn removal_event(&self, record: &Stored) -> Option<(SpaceId, SpaceEvent)> {

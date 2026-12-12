@@ -7,6 +7,7 @@ use shoal_ids::space_ids::SpaceNumber;
 
 use crate::kinds::Index;
 use crate::{Key, State};
+use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
     /// A thread's number, under the thread's ID.
@@ -16,6 +17,10 @@ crate::stored_record! {
 
         fn key(thread: &ThreadNumber) -> Key {
             key(thread.id)
+        }
+
+        fn affects(_state: &State, thread: &ThreadNumber) -> Vec<Affected> {
+            vec![Affected::Thread(thread.id)]
         }
     }
     schema = crate::CORE;

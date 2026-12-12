@@ -17,10 +17,11 @@ use shoal_protocol::model::{Base, Checkout, Head, MadeFor, StartingCommit};
 use shoal_protocol::state::WorkspaceState;
 use shoal_refs::CommitId;
 
-use crate::Key;
 use crate::kinds::{Index, Lifecycle, OnRemove, Reference};
 use crate::repositories::RepositoryKind;
 use crate::rows::StoredMadeFor;
+use crate::{Key, State};
+use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
     /// What a workspace's row keeps beside its columns.
@@ -45,6 +46,11 @@ crate::stored_record! {
 
         fn key(workspace: &WorkspaceRow) -> Key {
             Key::new(workspace.id.as_str())
+        }
+
+        fn affects(_state: &State, workspace: &WorkspaceRow) -> Vec<Affected> {
+            let base = workspace.base_workspace_id.clone().map(Affected::Space);
+            [Affected::Worktree(workspace.id.clone())].into_iter().chain(base).collect()
         }
     }
     schema = crate::CORE;

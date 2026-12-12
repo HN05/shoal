@@ -15,12 +15,13 @@ use std::path::PathBuf;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::SpaceTask;
 
-use crate::Key;
 use crate::kinds::{Index, OnRemove, Reference};
 use crate::records::Json;
 use crate::repositories::RepositoryKind;
 use crate::schema::TableReference;
 use crate::workspace_records::WorkspaceKind;
+use crate::{Key, State};
+use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
     /// What a space's row keeps beside its keys and where it runs.
@@ -50,6 +51,13 @@ crate::stored_record! {
                 built_in(SpaceId::ROOT, Some(SpaceNumber::default()), "user", "root"),
                 built_in(SpaceId::SYSTEM, None, "system", "system"),
             ]
+        }
+
+        fn affects(state: &State, space: &SpaceRow) -> Vec<Affected> {
+            let family = crate::tree::children(state, &space.id).into_iter();
+            let parent = crate::parent_records::link(state, &space.id).map(|link| link.parent_id.clone());
+            let family = family.chain(parent).map(Affected::Space);
+            [Affected::Members(space.id.clone())].into_iter().chain(family).collect()
         }
     }
     schema = crate::CORE;

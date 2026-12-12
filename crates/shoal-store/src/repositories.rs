@@ -11,6 +11,7 @@ use crate::kinds::{Index, Kind, Lifecycle, OnRemove};
 use crate::schema::TableReference;
 use crate::{Key, State};
 use RepositoryState::{Moving, Registered, Removing};
+use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
     /// A registered repository.
@@ -30,6 +31,13 @@ crate::stored_record! {
 
         fn key(repository: &StoredRepository) -> Key {
             Key::new(repository.id.as_str())
+        }
+
+        fn affects(state: &State, repository: &StoredRepository) -> Vec<Affected> {
+            let key = Key::new(repository.id.as_str());
+            let spaces = state.find::<crate::space_records::SpaceKind>(&crate::space_records::BY_REPOSITORY, &key);
+            let spaces = spaces.map(|space| Affected::Space(space.id.clone()));
+            [Affected::Repository(repository.id.clone())].into_iter().chain(spaces).collect()
         }
     }
     schema = crate::CORE;

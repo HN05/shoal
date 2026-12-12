@@ -6,6 +6,7 @@ use shoal_protocol::space_names::SpaceName;
 
 use crate::kinds::{Index, OnRemove, Reference};
 use crate::{Key, State};
+use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
     /// A space's link to its parent, which goes with the space. The parent
@@ -25,6 +26,10 @@ crate::stored_record! {
 
         fn built_in() -> Vec<ParentLink> {
             vec![ParentLink::top_level(SpaceId::system())]
+        }
+
+        fn affects(_state: &State, link: &ParentLink) -> Vec<Affected> {
+            vec![Affected::Space(link.space_id.clone()), Affected::Space(link.parent_id.clone())]
         }
     }
     schema = crate::CORE;

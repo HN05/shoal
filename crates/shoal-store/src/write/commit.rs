@@ -15,10 +15,11 @@ use crate::log::{self, Sequence};
 use crate::state::State;
 use crate::store::Live;
 
-/// The state a commit publishes, with the bytes of the state entries it
-/// appended.
+/// The state a commit publishes, with the records it changed and the
+/// bytes of the state entries it appended.
 pub(crate) struct Committed {
     pub state: State,
+    pub changed: Vec<(&'static str, Key)>,
     pub bytes: u64,
 }
 
@@ -34,13 +35,17 @@ pub(super) fn settle(
     let base = overlay.base.clone();
     let touched = std::mem::take(&mut overlay.touched);
     let state = overlay.into_state();
-    let Some((sequence, bytes)) = append(tx, &base, &state, touched)? else {
+    let Some(appended) = append(tx, &base, &state, touched)? else {
         return Ok(None);
     };
-    let state = state.at(sequence);
+    let state = state.at(appended.last);
     #[cfg(any(test, feature = "test-support"))]
     crate::state::checks::after_commit(tx, &state, live)?;
-    Ok(Some(Committed { state, bytes }))
+    Ok(Some(Committed {
+        state,
+        changed: appended.changed,
+        bytes: appended.bytes,
+    }))
 }
 
 /// Remove what the cascades of each removed record and deleted table row
@@ -220,19 +225,27 @@ fn check_record(tx: &Connection, state: &State, live: &Live, kind: &str, key: &K
     Ok(())
 }
 
+/// The state entries a commit appended: the records they change, the last
+/// entry's sequence number and the bytes their bodies take.
+struct Appended {
+    changed: Vec<(&'static str, Key)>,
+    last: Sequence,
+    bytes: u64,
+}
+
 /// Append a state entry for each record of `touched` that `state` changes
-/// from `base`, with the journal event of each put whose kind names one,
-/// and return the last entry's sequence number with the bytes their bodies
-/// take; none when they change nothing.
+/// from `base`, with the journal event of each put whose kind names one;
+/// none when they change nothing.
 fn append(
     tx: &Connection,
     base: &State,
     state: &State,
     touched: std::collections::BTreeSet<(&'static str, Key)>,
-) -> Result<Option<(Sequence, u64)>> {
+) -> Result<Option<Appended>> {
     let at = UnixTime::now();
     let mut last = None;
     let mut bytes = 0;
+    let mut changed = Vec::new();
     for (kind, key) in touched {
         let before = base.kind(kind).and_then(|records| records.get(&key));
         let records = state.kind(kind).expect("a touched kind is in the state");
@@ -262,6 +275,11 @@ fn append(
         let appended = log::append_state(tx, at, space.as_ref(), kind, key.as_str(), change)?;
         bytes += appended.bytes;
         last = Some(appended.sequence);
+        changed.push((kind, key));
     }
-    Ok(last.map(|last| (last, bytes)))
+    Ok(last.map(|last| Appended {
+        changed,
+        last,
+        bytes,
+    }))
 }

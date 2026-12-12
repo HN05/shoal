@@ -245,6 +245,26 @@ impl Store {
         }
     }
 
+    /// Run once on one of the store's read-only connections, as
+    /// [`Self::read_log`] does, over the records of `state`, which the
+    /// caller took from an earlier commit: for a read of records that a
+    /// version the caller holds must answer, and of history beside them,
+    /// whose entries never change.
+    #[track_caller]
+    pub fn read_history_at<T: Send + 'static>(
+        &self,
+        state: Arc<State>,
+        operation: impl FnOnce(&Read<'_>) -> Result<T> + Send + 'static,
+    ) -> impl Future<Output = Result<T>> + Send + '_ {
+        let caller = Location::caller();
+        async move {
+            let read = move |db: &Connection| operation(&Read::new(db, state.as_ref().clone()));
+            let (result, timing) = self.readers.run(read).await?;
+            count(caller, timing);
+            result
+        }
+    }
+
     /// Give the pages that deletions freed back to the file system, as the
     /// store's incremental auto-vacuum keeps them for, in writes of at most
     /// [`FREED_PER_WRITE`] pages, so other operations run between them.
@@ -274,6 +294,13 @@ impl Store {
     /// [`Self::write_unannounced`] makes.
     pub fn watch_changes(&self) -> watch::Receiver<()> {
         self.worker.changed.subscribe()
+    }
+
+    /// Each later commit's batch of changed records, in commit order. A
+    /// receiver that falls behind misses the oldest ones, and learns so
+    /// from its next receive.
+    pub fn batches(&self) -> tokio::sync::broadcast::Receiver<std::sync::Arc<crate::Batch>> {
+        self.live.batches.subscribe()
     }
 
     /// The sequence number of the log's last committed entry, which the

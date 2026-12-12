@@ -273,6 +273,39 @@ pub fn transition<L: OperationLifecycle>(
     Ok(Transition::Moved)
 }
 
+/// What an operation works on, as a change of one shows among the protocol
+/// records: an operation on a space, such as an agent's restart, shows in
+/// the space's state.
+pub trait Subject {
+    fn affects(&self) -> Vec<shoal_protocol::subscriptions::changes::Affected>;
+}
+
+impl Subject for shoal_ids::space_ids::SpaceId {
+    fn affects(&self) -> Vec<shoal_protocol::subscriptions::changes::Affected> {
+        vec![shoal_protocol::subscriptions::changes::Affected::Space(
+            self.clone(),
+        )]
+    }
+}
+
+impl Subject for shoal_ids::repository_ids::RepositoryId {
+    fn affects(&self) -> Vec<shoal_protocol::subscriptions::changes::Affected> {
+        Vec::new()
+    }
+}
+
+impl Subject for shoal_ids::member_ids::MemberId {
+    fn affects(&self) -> Vec<shoal_protocol::subscriptions::changes::Affected> {
+        Vec::new()
+    }
+}
+
+impl Subject for String {
+    fn affects(&self) -> Vec<shoal_protocol::subscriptions::changes::Affected> {
+        Vec::new()
+    }
+}
+
 /// Declare a subsystem's operations kind, as
 /// `Name(Subject, Kind, Value) kind name;`: a type `Name` that stands for
 /// it, what its operations work on, the closed set of their kinds and the
@@ -314,6 +347,13 @@ macro_rules! operations_kind {
 
                 fn key(operation: &Self::Record) -> $crate::Key {
                     $crate::operation_kinds::key(operation.id)
+                }
+
+                fn affects(
+                    _state: &$crate::State,
+                    operation: &Self::Record,
+                ) -> Vec<$crate::__private::Affected> {
+                    $crate::operation_kinds::Subject::affects(&operation.subject)
                 }
             }
             schema = $schema;

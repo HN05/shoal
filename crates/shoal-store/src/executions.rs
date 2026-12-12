@@ -235,6 +235,15 @@ pub struct AgentExecution {
 }
 
 impl AgentExecution {
+    /// The agent `recorded` runs, if it runs one.
+    fn of(recorded: &RecordedExecution) -> Option<Self> {
+        Some(Self {
+            agent: recorded.details.agent.clone()?,
+            state: recorded.state,
+            started: recorded.details.child.is_some(),
+        })
+    }
+
     /// How much the execution says about its space's agent: one that
     /// runs, then one not known to, then a wrapper without one.
     fn weight(&self) -> u8 {
@@ -250,13 +259,8 @@ impl AgentExecution {
 pub fn agent_executions(state: &State) -> HashMap<SpaceId, AgentExecution> {
     let mut agents: HashMap<SpaceId, AgentExecution> = HashMap::new();
     for recorded in all(state) {
-        let Some(agent) = recorded.details.agent.clone() else {
+        let Some(execution) = AgentExecution::of(recorded) else {
             continue;
-        };
-        let execution = AgentExecution {
-            agent,
-            state: recorded.state,
-            started: recorded.details.child.is_some(),
         };
         match agents.get(&recorded.space_id) {
             Some(known) if known.weight() >= execution.weight() => {}
@@ -266,6 +270,18 @@ pub fn agent_executions(state: &State) -> HashMap<SpaceId, AgentExecution> {
         }
     }
     agents
+}
+
+/// The agent execution saying most about the agent of the space `id`, the
+/// first recorded of those that say as much.
+pub fn agent_execution(state: &State, id: &SpaceId) -> Option<AgentExecution> {
+    let executions = of_space(state, id)
+        .into_iter()
+        .filter_map(AgentExecution::of);
+    executions.fold(None, |known, execution| match known {
+        Some(known) if known.weight() >= execution.weight() => Some(known),
+        _ => Some(execution),
+    })
 }
 
 /// The executions of the spaces `among` covers.

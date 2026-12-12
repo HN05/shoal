@@ -5,6 +5,7 @@ pub mod agent_queue;
 pub mod agent_states;
 pub mod among;
 pub mod applied_reports;
+mod batches;
 mod boundary;
 pub mod claims;
 pub mod end_causes;
@@ -48,6 +49,7 @@ pub mod turn_retries;
 pub mod workspace_records;
 mod write;
 
+pub use batches::{Batch, affected};
 pub use executions::{
     AgentExecution, ExecutionWriter, RecordedExecution, RecordedExecutionKind, StoredExecution,
     agent_executions, agent_wrappers, all_executions, execution_spaces, executions,
@@ -71,4 +73,5 @@ pub use write::{CommitFlag, Write};
 #[doc(hidden)]
 pub mod __private {
     pub use anyhow;
+    pub use shoal_protocol::subscriptions::changes::Affected;
 }

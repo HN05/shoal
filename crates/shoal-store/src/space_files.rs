@@ -15,8 +15,9 @@ use shoal_protocol::integrations::IntegrationKind;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::time::UnixTime;
 
-use crate::Key;
 use crate::kinds::Index;
+use crate::{Key, State};
+use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
     /// What an attached file's row keeps beside its keys, home and path.
@@ -50,6 +51,10 @@ crate::stored_record! {
 
         fn space(file: &SpaceFileRow) -> Option<SpaceId> {
             Some(file.space_id.clone())
+        }
+
+        fn affects(_state: &State, file: &SpaceFileRow) -> Vec<Affected> {
+            vec![Affected::Space(file.space_id.clone()), Affected::File(file.path.clone())]
         }
     }
     schema = crate::CORE;

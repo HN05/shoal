@@ -9,6 +9,7 @@ use std::sync::{
 use arc_swap::ArcSwap;
 use tokio::sync::Notify;
 
+use crate::batches::{Batch, Batches};
 use crate::boundary::Boundary;
 use crate::kinds::KindInfo;
 use crate::log::Sequence;
@@ -32,6 +33,7 @@ pub(crate) struct Live {
     /// Wakes the task that takes snapshots once the tail outgrows the last
     /// one.
     pub due: Arc<Notify>,
+    pub batches: Batches,
 }
 
 impl Live {
@@ -46,6 +48,7 @@ impl Live {
             tail: AtomicU64::new(tail),
             snapshot: Mutex::new(snapshot),
             due: Arc::new(Notify::new()),
+            batches: Batches::new(),
         }
     }
 
@@ -88,10 +91,14 @@ impl Live {
         self.kinds.iter().any(|info| info.name() == kind)
     }
 
-    /// Publish the state a commit left, once SQLite committed it, and wake
-    /// the snapshot task when the tail outgrew the last snapshot.
+    /// Publish the state a commit left, once SQLite committed it, with the
+    /// records it changed, and wake the snapshot task when the tail outgrew
+    /// the last snapshot.
     pub fn publish(&self, committed: Committed) {
-        self.state.store(Arc::new(committed.state));
+        let state = Arc::new(committed.state);
+        self.state.store(state.clone());
+        let changed = committed.changed;
+        self.batches.publish(Batch { state, changed });
         let tail = self.tail.fetch_add(committed.bytes, Ordering::Relaxed) + committed.bytes;
         let snapshot = self.snapshot.lock().unwrap().bytes;
         if tail > snapshot.max(SNAPSHOT_FLOOR) {
