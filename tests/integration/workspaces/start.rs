@@ -358,6 +358,34 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
     assert!(!path.join("blocked-on").exists());
 }
 
+/// A workspace created without an agent copies one still preparing once
+/// that one is prepared, as `create` says while it waits.
+#[test]
+fn a_copy_created_without_an_agent_waits_for_its_source_to_prepare() {
+    let fixture = Fixture::with_config(Some("[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
+    fixture.add("blocker");
+    let blocker = fixture.id("blocker");
+    let repo = fixture.repo.to_str().unwrap();
+    let held = ["--agent", "waiter", "--add-blocker", &blocker];
+    let started = fixture.run(&[&["start", repo, "--branch", "source"][..], &held].concat());
+    assert!(started.status.success(), "{}", printed(&started));
+    let source = fixture.id("source");
+    let created = fixture.run(&["create", "1", "--copy", &source, "--branch", "copied"]);
+    let said = printed(&created).to_string();
+    assert!(
+        said.contains("waits for the preparation of source"),
+        "{said}"
+    );
+    let copy = fixture.id("copied");
+    let waiting = &fixture.ok(&["status", &copy])["workspace"];
+    assert_eq!(waiting["preparation_waits"]["for"], "copy", "{waiting}");
+    fixture.ok(&["done", &blocker]);
+    wait_until("the copy's worktree", || {
+        fixture.ok(&["status", &copy])["workspace"]["state"] == "ready"
+    });
+}
+
 #[test]
 fn add_starts_agents_only_after_creation_and_preserves_workspace_on_exit() {
     let fixture = Fixture::with_config(Some(
