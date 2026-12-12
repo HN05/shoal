@@ -153,6 +153,15 @@ impl Hub {
         }
     }
 
+    /// Withdraw every kept bid of `machine`, whose link ended. Its call
+    /// went with the link, and its next look at the pool may drop the
+    /// claim, so a kept bid must not count again once it reconnects; a
+    /// claim it keeps bids anew.
+    pub(crate) async fn withdraw_bids_of(&self, machine: &MemberId) {
+        let mut windows = self.bids.0.lock().await;
+        windows.retain(|_, window| !window.withdraw(machine));
+    }
+
     /// The answer to the bid of `machine` for `space` whose call stops
     /// waiting while the window stays open: its outcome where the window
     /// answered it meanwhile, else pending, keeping the bid in the window.

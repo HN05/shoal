@@ -84,3 +84,31 @@ async fn bids_kept_pending_on_a_stopped_start_win_nothing_once_it_resumes() {
         "the resumed start takes bids: {settled:?}"
     );
 }
+
+#[tokio::test]
+async fn a_machine_whose_link_ends_keeps_no_bid() {
+    let root = tempfile::tempdir().unwrap();
+    let config = Config::from_toml("[machine.hub]\nenabled = true\n").unwrap();
+    let hub = stand_in::hub(&root, config).await;
+    let (shared, alone): (SpaceId, SpaceId) =
+        ("shared".to_owned().into(), "alone".to_owned().into());
+    let window = |machines: &[&str]| Window {
+        opened: Instant::now(),
+        bids: machines
+            .iter()
+            .map(|machine| (bid(machine), None))
+            .collect(),
+    };
+    {
+        let mut windows = hub.bids.0.lock().await;
+        windows.insert(shared.clone(), window(&["desk", "laptop"]));
+        windows.insert(alone.clone(), window(&["desk"]));
+    }
+    hub.withdraw_bids_of(&"desk".to_owned().into()).await;
+    let laptop: MemberId = "laptop".to_owned().into();
+    assert_eq!(kept(&hub, &shared).await, [laptop]);
+    assert!(
+        !hub.bids.0.lock().await.contains_key(&alone),
+        "an emptied window closes"
+    );
+}
