@@ -58,8 +58,9 @@ other control characters.
 
 `--all` sends to every agent the sender's scope reaches. `--repo` sends to
 every agent of the repository it names, such as `r12` or `r.` for the
-current one. Without a value, `--repo` takes a scoped caller's own space's
-repository, or else one you pick.
+current one. Without a value, `--repo` takes the repository of a scoped
+caller's own space, or of the checkout or worktree you run it in, else one you
+pick.
 
 `--all` and `--repo` reach every space but the sender's own and those being
 removed, a workspace or a chat, whose agent:

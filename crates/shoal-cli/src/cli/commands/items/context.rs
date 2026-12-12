@@ -249,9 +249,9 @@ async fn acts_in_checkouts(ctx: &Context) -> Result<bool> {
     Ok(!ctx.inherits_scope() || in_chat_outside_repositories(ctx).await?)
 }
 
-/// The chat this runs in, which a chat in a workspace's worktree is, else
-/// the workspace the current directory is in, else the registered checkout
-/// the current directory is in.
+/// The chat this runs in, else a scoped caller's own workspace, else the
+/// repository of the registered checkout or worktree the user's terminal
+/// runs in, which names no space.
 pub(in crate::cli::commands) async fn current_context(
     ctx: &Context,
 ) -> Result<Option<ItemContext>> {
@@ -266,8 +266,8 @@ pub(in crate::cli::commands) async fn current_context(
         Err(error) => return Err(error),
     }
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    let checkout = super::super::issues::current_checkout(&repos).await?;
-    Ok(checkout.map(|repo| ItemContext::Checkout(repo.id.clone())))
+    let repository = super::super::issues::current_repository_id(ctx, &repos).await?;
+    Ok(repository.map(ItemContext::Checkout))
 }
 
 pub(in crate::cli::commands) async fn named_repository(

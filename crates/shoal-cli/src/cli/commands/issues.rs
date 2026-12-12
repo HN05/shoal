@@ -20,14 +20,15 @@ use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) const REPO_OR_URL: &str = "pass --repo <repository> or a forge URL";
 
-/// The repository of a scoped caller's own space, otherwise one chosen
-/// interactively; `hint` names the explicit alternative.
+/// The repository of a scoped caller's own space, or of the checkout or
+/// worktree the user's terminal runs in, otherwise one chosen interactively;
+/// `hint` names the explicit alternative.
 pub(super) async fn current_repository(
     ctx: &Context,
     repos: Vec<Repository>,
     hint: &str,
 ) -> Result<RepositoryId> {
-    if let Some(id) = ui::own_repository(ctx).await? {
+    if let Some(id) = current_repository_id(ctx, &repos).await? {
         return Ok(id);
     }
     ensure!(
@@ -38,9 +39,23 @@ pub(super) async fn current_repository(
     Ok(picked.into())
 }
 
-pub(super) async fn current_checkout(repos: &[Repository]) -> Result<Option<&Repository>> {
-    let root = current_root().await?;
-    Ok(repos.iter().find(|repo| Some(&repo.path) == root.as_ref()))
+/// The repository a command needing only one acts in without being told:
+/// a scoped caller's own space's, else that of the checkout or worktree
+/// the user's terminal runs in.
+pub(super) async fn current_repository_id(
+    ctx: &Context,
+    repos: &[Repository],
+) -> Result<Option<RepositoryId>> {
+    if ctx.paths.is_scoped() {
+        return ui::own_repository(ctx).await;
+    }
+    let Some(root) = current_root().await? else {
+        return Ok(None);
+    };
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
+        .await?
+        .into_workspaces();
+    Ok(repository::at_root(&root, repos, &workspaces).cloned())
 }
 
 async fn current_root() -> Result<Option<std::path::PathBuf>> {
