@@ -1,5 +1,6 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
+    io,
     pin::Pin,
     rc::Rc,
     task::{Context, Poll},
@@ -58,8 +59,15 @@ impl Web {
 struct BrowserSocket {
     socket: WebSocket,
     received: mpsc::UnboundedReceiver<Result<Vec<u8>>>,
+    /// The bytes received and not yet read.
+    queued: Rc<Cell<usize>>,
     _handlers: Handlers,
 }
+
+/// The most bytes received and not yet read. A browser's WebSocket cannot
+/// hold back what arrives, so a connection whose reader falls this far
+/// behind closes rather than fill the page's memory.
+const MOST_QUEUED: usize = 16 * 1024 * 1024;
 
 struct Handlers {
     _message: Closure<dyn FnMut(MessageEvent)>,
@@ -76,8 +84,9 @@ impl BrowserSocket {
         let sender = Rc::new(RefCell::new(Some(sender)));
         let (opened, opening) = oneshot::channel::<Result<()>>();
         let opened = Rc::new(RefCell::new(Some(opened)));
+        let queued = Rc::new(Cell::new(0));
         let handlers = Handlers {
-            _message: on_message(&socket, sender.clone()),
+            _message: on_message(&socket, sender.clone(), queued.clone()),
             _close: on_close(&socket, sender),
             _open: on_open(&socket, opened.clone()),
             _error: on_error(&socket, opened),
@@ -87,6 +96,7 @@ impl BrowserSocket {
         let opened = Self {
             socket,
             received,
+            queued,
             _handlers: handlers,
         };
         opening
@@ -99,14 +109,37 @@ impl BrowserSocket {
 type Received = Rc<RefCell<Option<mpsc::UnboundedSender<Result<Vec<u8>>>>>>;
 type Opened = Rc<RefCell<Option<oneshot::Sender<Result<()>>>>>;
 
-fn on_message(socket: &WebSocket, received: Received) -> Closure<dyn FnMut(MessageEvent)> {
+/// Pass each binary message to `received`, counting its bytes in `queued`;
+/// end the connection with an error once the reader falls
+/// [`MOST_QUEUED`] bytes behind.
+fn on_message(
+    socket: &WebSocket,
+    received: Received,
+    queued: Rc<Cell<usize>>,
+) -> Closure<dyn FnMut(MessageEvent)> {
+    let closing = socket.clone();
     let handler = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
         let Ok(bytes) = event.data().dyn_into::<ArrayBuffer>() else {
             return;
         };
-        if let Some(sender) = received.borrow().as_ref() {
-            let _ = sender.send(Ok(Uint8Array::new(&bytes).to_vec()));
+        let bytes = Uint8Array::new(&bytes).to_vec();
+        let mut received = received.borrow_mut();
+        let Some(sender) = received.as_ref() else {
+            return;
+        };
+        let total = queued.get() + bytes.len();
+        if total > MOST_QUEUED {
+            let behind = io::Error::new(
+                io::ErrorKind::ConnectionReset,
+                "the app fell too far behind in reading the gateway's relay",
+            );
+            let _ = sender.send(Err(behind.into()));
+            received.take();
+            let _ = closing.close();
+            return;
         }
+        queued.set(total);
+        let _ = sender.send(Ok(bytes));
     });
     socket.set_onmessage(Some(handler.as_ref().unchecked_ref()));
     handler
@@ -144,7 +177,12 @@ impl Stream for BrowserSocket {
     type Item = Result<Vec<u8>>;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        self.received.poll_recv(cx)
+        let next = self.received.poll_recv(cx);
+        if let Poll::Ready(Some(Ok(bytes))) = &next {
+            self.queued
+                .set(self.queued.get().saturating_sub(bytes.len()));
+        }
+        next
     }
 }
 
