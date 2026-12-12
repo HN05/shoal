@@ -15,7 +15,7 @@ use shoal_protocol::{
 
 use super::{
     claims::{self, Claimed, Step},
-    decide::{self, Grants, LOOK_EVERY, Record, RecordJob, Settle, SettleJob},
+    decide::{self, AfterBid, Grants, Heard, LOOK_EVERY, Record, RecordJob, Settle, SettleJob},
 };
 use crate::{Hub, daemon::Daemon, log};
 
@@ -110,6 +110,8 @@ impl Hub {
         if bidding.is_empty() {
             return Ok(());
         }
+        let found = bidding.iter().map(|claimed| claimed.space.clone());
+        self.maybe_kept.find(found).await;
         let capacity = daemon.queue().queue_room().await?;
         let bids = (bidding.iter()).map(|claimed| {
             let seed_delay = (claimed.repository.as_ref())
@@ -134,27 +136,15 @@ impl Hub {
         space: &SpaceId,
         outcome: Result<BidOutcome>,
     ) -> Result<()> {
-        match outcome {
-            Ok(BidOutcome::Won { task }) => {
+        let heard = heard_of(space, outcome);
+        let may_keep = self.maybe_kept.note(space, decide::keeps(&heard)).await;
+        match decide::after_bid(heard, may_keep) {
+            AfterBid::Record(task) => {
                 log!("hub: this machine won the pooled start of space {space}");
                 self.record_granted(daemon, &task).await
             }
-            Ok(BidOutcome::Lost) => self.drop_bid(daemon, space).await,
-            // The claim keeps its room, and the next pass bids again.
-            Ok(BidOutcome::Pending) => Ok(()),
-            // The hub holds no grant of a bid it never heard.
-            Err(error) if crate::session::never_heard(&error) => {
-                log!(
-                    "hub: the bid for the pooled start of space {space} never reached the hub: {error:#}"
-                );
-                self.drop_bid(daemon, space).await
-            }
-            // The hub may have granted it, so the claim keeps its slot and
-            // the next pass asks again how the bid stands.
-            Err(error) => {
-                log!("hub: the bid for the pooled start of space {space} failed: {error:#}");
-                Ok(())
-            }
+            AfterBid::Drop => self.drop_bid(daemon, space).await,
+            AfterBid::Keep => Ok(()),
         }
     }
 
@@ -518,4 +508,24 @@ async fn runs_granted_job(daemon: &dyn Daemon, task: &PooledTask) -> Result<bool
 enum Ran {
     Started,
     Refused(anyhow::Error),
+}
+
+/// What this machine heard of its bid for the pooled start of `space` from
+/// the call's `outcome`, logging a call that failed.
+fn heard_of(space: &SpaceId, outcome: Result<BidOutcome>) -> Heard {
+    match outcome {
+        Ok(BidOutcome::Won { task }) => Heard::Won(task),
+        Ok(BidOutcome::Lost) => Heard::Lost,
+        Ok(BidOutcome::Pending) => Heard::Pending,
+        Err(error) if crate::session::never_heard(&error) => {
+            log!(
+                "hub: the bid for the pooled start of space {space} never reached the hub: {error:#}"
+            );
+            Heard::Unsent
+        }
+        Err(error) => {
+            log!("hub: the bid for the pooled start of space {space} failed: {error:#}");
+            Heard::Unanswered
+        }
+    }
 }

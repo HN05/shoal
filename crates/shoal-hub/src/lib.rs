@@ -156,6 +156,7 @@ pub struct Hub {
     offered: pool::offers::Offered,
     pool_changes: pool::offers::Changes,
     bids: pool::bids::Bids,
+    maybe_kept: pool::maybe_kept::MaybeKept,
     rollouts: rollouts::Rollouts,
     runner_labels: pool::RunnerLabels,
 }
@@ -223,6 +224,7 @@ impl Hub {
             offered: Default::default(),
             pool_changes: Default::default(),
             bids: Default::default(),
+            maybe_kept: Default::default(),
             rollouts: Default::default(),
             runner_labels: Default::default(),
         }

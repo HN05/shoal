@@ -68,12 +68,21 @@ module pool {
     grantedEver: Set[str],
     // The link each machine is on, counting the links it opened.
     link: str -> int,
+    // The hub withdrew the bids of each machine's links below this one, as
+    // it saw them end.
+    endSeen: str -> int,
     // The link each machine's latest bid call went on, while the hub has
     // yet to handle it.
     calling: str -> int,
     // The link the start's bid window keeps each machine's bid from
     // (`bids::Window`), which outlives the call that brought it.
     bidOn: str -> int,
+    // Whether each machine's bid call waits for its outcome.
+    waiting: str -> bool,
+    // Whether each machine knows the hub may keep a bid of its claim: one
+    // it answered pending, or whose answer never came (`MaybeKept`).
+    mayKeep: str -> bool,
+    toldLost: str -> bool,
     lapsed: str -> bool,
     waitingHere: Set[str],
     startedNow: bool,
@@ -116,8 +125,12 @@ module pool {
     freeBid: MACHINES.mapBy(_ => false),
     grantedEver: Set(),
     link: MACHINES.mapBy(_ => 0),
+    endSeen: MACHINES.mapBy(_ => 0),
     calling: MACHINES.mapBy(_ => NO_LINK),
     bidOn: MACHINES.mapBy(_ => NO_LINK),
+    waiting: MACHINES.mapBy(_ => false),
+    mayKeep: MACHINES.mapBy(_ => false),
+    toldLost: MACHINES.mapBy(_ => false),
     lapsed: MACHINES.mapBy(_ => false),
     waitingHere: Set(),
     startedNow: false,
@@ -329,15 +342,29 @@ module pool {
     },
   }
 
-  // Models `withdraw_link_bids`: the hub withdraws the bids that came on
-  // the link, and a bid call still on its way comes from a link no longer
-  // open.
-  action dropLink(m: str): bool = all {
+  // The machine finds its link dropped. A bid call waiting on it either
+  // never `left` the machine, which the hub never hears, or went without
+  // an answer, so the hub may yet keep its bid.
+  action dropLink(m: str, left: bool): bool = all {
+    val cut = st.waiting.get(m) and st.calling.get(m) == st.link.get(m)
     st' = { ...st,
       report: st.report.set(m, NoReport),
       heard: st.heard.set(m, UNHEARD),
       link: st.link.set(m, st.link.get(m) + 1),
-      bidOn: if (st.bidOn.get(m) == st.link.get(m)) st.bidOn.set(m, NO_LINK) else st.bidOn,
+      waiting: st.waiting.set(m, false),
+      calling: if (cut and not(left)) st.calling.set(m, NO_LINK) else st.calling,
+      mayKeep: if (cut and left) st.mayKeep.set(m, true) else st.mayKeep,
+    },
+  }
+
+  // Models `withdraw_link_bids`: the hub sees the machine's links end,
+  // which may come after the machine found them dropped.
+  action hubEndsLink(m: str): bool = all {
+    st.endSeen.get(m) < st.link.get(m),
+    val stale = keepsBid(st, m) and st.bidOn.get(m) < st.link.get(m)
+    st' = { ...st,
+      endSeen: st.endSeen.set(m, st.link.get(m)),
+      bidOn: if (stale) st.bidOn.set(m, NO_LINK) else st.bidOn,
     },
   }
 
@@ -376,40 +403,57 @@ module pool {
       bidRevision: st.bidRevision.set(m, st.blockerRevision),
       freeBid: st.freeBid.set(m, not(runs(st, m))),
       calling: st.calling.set(m, st.link.get(m)),
+      waiting: st.waiting.set(m, true),
+      mayKeep: st.mayKeep.set(m, false),
+      toldLost: st.toldLost.set(m, false),
     },
   }
 
-  // Models `settle_bids` after a pending answer.
+  // Models `settle_bids` after a pending answer or a failed call.
   action rebid(m: str): bool = all {
     st.step.get(m) == Bidding,
+    not(st.waiting.get(m)),
+    not(st.toldLost.get(m)),
     st.calling.get(m) == NO_LINK,
     not(grantedTo(m)),
-    st' = { ...st, calling: st.calling.set(m, st.link.get(m)) },
+    st' = { ...st,
+      calling: st.calling.set(m, st.link.get(m)),
+      waiting: st.waiting.set(m, true),
+    },
   }
 
-  // Models `record_bid`: a call its link outlived joins no window
-  // (`join_window`); else the window keeps the bid of a waiting start made
-  // under its blocker revision, and any other bid ends, withdrawing the
-  // machine's kept bid (`settled_bid`, `reject_ineligible`).
-  action keepBid(m: str): bool = all {
+  // Models `record_bid`: a call from a link the hub saw end joins no
+  // window (`join_window`); else the window keeps the bid of a waiting
+  // start made under its blocker revision, and any other bid ends,
+  // withdrawing the machine's kept bid (`settled_bid`,
+  // `reject_ineligible`). The machine hears the answer only where it still
+  // waits on that link and the answer is `answered`.
+  action keepBid(m: str, answered: bool): bool = all {
     st.calling.get(m) != NO_LINK,
-    val open = st.calling.get(m) == st.link.get(m)
+    val open = st.calling.get(m) >= st.endSeen.get(m)
     val kept = if (not(open)) st.bidOn.get(m)
-      else if (st.row == Waiting and st.bidRevision.get(m) == st.blockerRevision) st.link.get(m)
+      else if (st.row == Waiting and st.bidRevision.get(m) == st.blockerRevision) st.calling.get(m)
       else NO_LINK
+    val listening = st.waiting.get(m) and st.calling.get(m) == st.link.get(m)
+    val hears = listening and answered and open
     st' = { ...st,
       calling: st.calling.set(m, NO_LINK),
       bidOn: st.bidOn.set(m, kept),
+      waiting: if (listening) st.waiting.set(m, false) else st.waiting,
+      mayKeep: if (not(listening)) st.mayKeep
+        else st.mayKeep.set(m, not(hears) or kept != NO_LINK),
+      toldLost: if (hears and kept == NO_LINK and not(grantedTo(m))) st.toldLost.set(m, true)
+        else st.toldLost,
     },
   }
 
-  // A claim drops once the hub keeps no bid of it and no call of it can
-  // still join a window.
+  // Models `decide::after_bid`: a claim drops once the hub told it its bid
+  // lost, or once its call never left and no earlier bid of it may stand.
   action dropBid(m: str): bool = all {
     st.step.get(m) == Bidding,
     not(grantedTo(m)),
-    not(keepsBid(st, m)),
-    st.calling.get(m) == NO_LINK or st.calling.get(m) != st.link.get(m),
+    not(st.waiting.get(m)),
+    st.toldLost.get(m) or not(st.mayKeep.get(m)),
     st' = { ...st, step: st.step.set(m, NoClaim), freeBid: st.freeBid.set(m, false) },
   }
 
@@ -639,7 +683,8 @@ module pool {
       sourceClaimed(m),
       bid(m),
       rebid(m),
-      keepBid(m),
+      keepBid(m, answered),
+      hubEndsLink(m),
       grant(m),
       startNow(m),
       dropBid(m),
@@ -651,7 +696,7 @@ module pool {
       readSpaces(m),
       restore(m),
       takeReport(m, answered),
-      dropLink(m),
+      dropLink(m, answered),
       forgetRemoval(m),
       recordClaim(m),
       runStart(m, answered),
@@ -778,10 +823,10 @@ module pool {
       .expect(not(mayBid(st, "m1")))
       .then(clearBlockers("m1"))
       .expect(not(currentBid(st, "m1")))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(dropBid("m1"))
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .expect(grantsCurrent and not(inPool(st)))
 
@@ -792,7 +837,7 @@ module pool {
       .expect(st.row == Stopped)
       .then(resumeStopped)
       .then(bid("m2"))
-      .then(keepBid("m2"))
+      .then(keepBid("m2", true))
       .then(grant("m2"))
       .expect(grantsCurrent)
 
@@ -802,7 +847,7 @@ module pool {
       .then(clearBlockers("m2"))
       .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
       .then(bid("m2"))
-      .then(keepBid("m2"))
+      .then(keepBid("m2", true))
       .then(grant("m2"))
       .expect(st.row == Granted("m2"))
 
@@ -812,14 +857,14 @@ module pool {
       .then(sourceClaimed("m2"))
       .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
       .then(bid("m2"))
-      .then(keepBid("m2"))
+      .then(keepBid("m2", true))
       .then(grant("m2"))
       .expect(st.row == Granted("m2"))
 
   run aBlockedClaimWaitsForTheSlotItReleasedTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
@@ -836,7 +881,7 @@ module pool {
   run aClaimedStartRunsWhereItIsClaimedTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
@@ -851,7 +896,7 @@ module pool {
       .then(stop)
       .then(resumeStopped)
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .expect(st.row == Granted("m1"))
 
@@ -859,7 +904,7 @@ module pool {
     initFree
       .then(bid("m1"))
       .then(stop)
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(dropBid("m1"))
       .expect(st.row == Stopped and st.step.get("m1") == NoClaim)
 
@@ -877,7 +922,7 @@ module pool {
   run aRefusedStartTakesItsAssigneeOffTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(refuse("m1"))
@@ -886,7 +931,7 @@ module pool {
   run aCancelledLaunchStaysCancelledTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
@@ -900,7 +945,7 @@ module pool {
   run aKeptSpaceIsNotRecordedAgainTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", false))
@@ -912,7 +957,7 @@ module pool {
   run aSpaceRemovedBeforeItsFirstListingReleasesItsNumberTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
@@ -933,7 +978,7 @@ module pool {
   run aReportWrittenBeforeTheConfirmationKeepsTheNumberTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(readHeld("m1"))
@@ -951,7 +996,7 @@ module pool {
   run aSpaceRemovedAndRestoredWhileAReportIsWrittenKeepsItsNumberTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(readHeld("m1"))
@@ -975,7 +1020,7 @@ module pool {
   run aWonStartPreparesInTheSlotItsBidHeldTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
@@ -992,9 +1037,11 @@ module pool {
       .then(bid("m1"))
       .then(bid("m2"))
       .expect(runs(st, "m1") and not(st.freeBid.get("m1")) and st.freeBid.get("m2"))
-      .then(keepBid("m1"))
-      .then(keepBid("m2"))
+      .then(keepBid("m1", true))
+      .then(keepBid("m2", true))
       .then(grant("m2"))
+      .then(rebid("m1"))
+      .then(keepBid("m1", true))
       .then(dropBid("m1"))
       .expect(runs(st, "m1") and not(st.displaced.get("m1")))
 
@@ -1002,7 +1049,7 @@ module pool {
     initFree
       .then(localStart("m1"))
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
@@ -1016,9 +1063,11 @@ module pool {
     initFree
       .then(bid("m1"))
       .then(bid("m2"))
-      .then(keepBid("m1"))
-      .then(keepBid("m2"))
+      .then(keepBid("m1", true))
+      .then(keepBid("m2", true))
       .then(grant("m2"))
+      .then(rebid("m1"))
+      .then(keepBid("m1", true))
       .then(dropBid("m1"))
       .then(localStart("m1"))
       .expect(used(st, "m1") == 1 and st.step.get("m1") == NoClaim)
@@ -1026,9 +1075,9 @@ module pool {
   run aPendingBidWinsFromItsWindowTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(rebid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .expect(keepsBid(st, "m1") and st.step.get("m1") == Bidding)
       .then(grant("m1"))
       .expect(st.row == Granted("m1") and not(keepsBid(st, "m1")))
@@ -1036,27 +1085,47 @@ module pool {
   run anEndedLinkWithdrawsItsBidTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
-      .then(dropLink("m1"))
-      .expect(not(keepsBid(st, "m1")))
-      .then(dropBid("m1"))
-      .expect(st.step.get("m1") == NoClaim)
+      .then(keepBid("m1", true))
+      .then(dropLink("m1", false))
+      .then(hubEndsLink("m1"))
+      .expect(not(keepsBid(st, "m1")) and st.step.get("m1") == Bidding)
+      .then(rebid("m1"))
+      .then(keepBid("m1", true))
+      .expect(st.bidOn.get("m1") == 1)
 
   run aCallFromAnEndedLinkJoinsNoWindowTest =
     initFree
       .then(bid("m1"))
-      .then(dropLink("m1"))
+      .then(dropLink("m1", true))
+      .then(hubEndsLink("m1"))
+      .then(keepBid("m1", true))
+      .expect(not(keepsBid(st, "m1")) and st.step.get("m1") == Bidding)
+
+  // The hub may see the link end after the machine's next call never left.
+  run aPendingBidHoldsItsClaimThroughACallThatNeverLeftTest =
+    initFree
+      .then(bid("m1"))
+      .then(keepBid("m1", true))
+      .then(dropLink("m1", false))
+      .then(rebid("m1"))
+      .then(dropLink("m1", false))
+      .expect(keepsBid(st, "m1") and st.mayKeep.get("m1"))
+      .then(dropBid("m1").fail())
+
+  run aBidThatNeverLeftDropsItsClaimTest =
+    initFree
+      .then(bid("m1"))
+      .then(dropLink("m1", false))
       .then(dropBid("m1"))
-      .then(keepBid("m1"))
-      .expect(not(keepsBid(st, "m1")) and st.step.get("m1") == NoClaim)
+      .expect(st.step.get("m1") == NoClaim)
 
   run aStoppedStartKeepsNoBidOnceItResumesTest =
     initFree
       .then(bid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(stop)
       .then(rebid("m1"))
-      .then(keepBid("m1"))
+      .then(keepBid("m1", true))
       .then(dropBid("m1"))
       .then(resumeStopped)
       .expect(st.row == Waiting and not(keepsBid(st, "m1")) and st.step.get("m1") == NoClaim)
