@@ -219,24 +219,25 @@ impl Agents {
         Ok(elsewhere)
     }
 
-    /// `blockers` without the spaces that neither this machine nor the
-    /// hub's directory lists, which were removed while a pooled start
-    /// waited for them, and clear as removed work does.
-    pub async fn without_removed_spaces(
+    /// The `blockers` the pooled start of `pooled`, which this machine
+    /// claimed, still waits for, as admission judged them for its bid.
+    pub async fn claimed_blockers(
         &self,
         daemon: &dyn Daemon,
         repository: Option<&RepositoryId>,
+        pooled: &SpaceId,
         blockers: Vec<Blocker>,
     ) -> Result<Vec<Blocker>> {
-        let removed: HashSet<String> = (self.unheld_listings(daemon, repository, &blockers))
-            .await?
-            .into_iter()
-            .filter(|(_, listed, _)| listed.is_none())
-            .map(|(named, _, _)| named)
-            .collect();
-        Ok((blockers.into_iter())
-            .filter(|blocker| !matches!(blocker, Blocker::Space(named) if removed.contains(named)))
-            .collect())
+        let (directory, entry) = (Directory::new(daemon), super::pooled::entry_id(pooled));
+        let mut left = Vec::new();
+        for blocker in blockers {
+            let claimed = (repository, &entry);
+            let progress = (self.pooled_progress(daemon, &directory, claimed, &blocker)).await?;
+            if let Progress::Waiting(_) = progress {
+                left.push(blocker);
+            }
+        }
+        Ok(left)
     }
 
     /// Each space `blockers` name that this machine does not hold, with the
@@ -546,27 +547,42 @@ impl Agents {
         let directory = Directory::new(daemon);
         let mut readiness = HashMap::new();
         for offer in offers.iter().filter(|offer| !offer.blockers.is_empty()) {
-            let mut progress = Vec::new();
+            let (entry, mut progress) = (offer.entry_id(), Vec::new());
             for blocker in &offer.blockers {
-                let recorded = (self.offered_blocker(&directory, offer, blocker)).await?;
-                let cleared = (offer.entry_id(), (recorded.kind, recorded.target.clone()));
-                progress.push(match self.agent_queue.forge_cleared(&cleared) {
-                    true => Progress::Complete,
-                    false => self.progress(daemon, &directory, &recorded).await?,
-                });
+                let pooled = (offer.repository.as_ref(), &entry);
+                progress.push((self.pooled_progress(daemon, &directory, pooled, blocker)).await?);
             }
-            readiness.insert(offer.entry_id(), readiness_of(progress));
+            readiness.insert(entry, readiness_of(progress));
         }
         Ok(readiness)
     }
 
-    /// `blocker` of the pooled start `offer` as a launch here records it,
-    /// with a space by its ID, here or as the directory lists it. A space
-    /// found nowhere keeps its selector, which then names no space left.
-    async fn offered_blocker(
+    /// The progress of `blocker` of the pooled start `entry` in
+    /// `repository`: complete where a lookup here found its forge item
+    /// cleared for that start, else as a launch here would judge it.
+    async fn pooled_progress(
+        &self,
+        daemon: &dyn Daemon,
+        directory: &Directory<'_>,
+        (repository, entry): (Option<&RepositoryId>, &QueueEntryId),
+        blocker: &Blocker,
+    ) -> Result<Progress> {
+        let recorded = (self.pooled_blocker(directory, repository, blocker)).await?;
+        let cleared = (entry.clone(), (recorded.kind, recorded.target.clone()));
+        match self.agent_queue.forge_cleared(&cleared) {
+            true => Ok(Progress::Complete),
+            false => self.progress(daemon, directory, &recorded).await,
+        }
+    }
+
+    /// `blocker` of a pooled start in `repository` as a launch here records
+    /// it, with a space by its ID, here or as the directory lists it. A
+    /// space found nowhere keeps its selector, which then names no space
+    /// left.
+    async fn pooled_blocker(
         &self,
         directory: &Directory<'_>,
-        offer: &PooledOffer,
+        repository: Option<&RepositoryId>,
         blocker: &Blocker,
     ) -> Result<Recorded> {
         let (kind, target) = match forge_target(blocker) {
@@ -577,7 +593,7 @@ impl Agents {
             ),
         };
         Ok(Recorded {
-            repository: offer.repository.clone(),
+            repository: repository.cloned(),
             kind,
             target,
         })

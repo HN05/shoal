@@ -141,8 +141,9 @@ impl Spaces {
 
     /// The `named` blockers `launch` waits for, refused where they name
     /// work a launch in `repository`, or in none, could not wait for. The
-    /// machine that claims a pooled start leaves out the spaces removed
-    /// while it waited in the pool, which clear as removed work does.
+    /// machine that claims a pooled start leaves out those its admission
+    /// found cleared, such as the spaces removed while it waited in the
+    /// pool.
     async fn waited_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -154,8 +155,8 @@ impl Spaces {
             return Ok(named);
         }
         let queue = daemon.queue();
-        let named = match launch.pooled {
-            Some(_) => queue.without_removed_spaces(repository, named).await?,
+        let named = match &launch.pooled {
+            Some(pooled) => (queue.claimed_blockers(repository, &pooled.id, named)).await?,
             None => named,
         };
         queue.check_blockers(repository, named.clone()).await?;

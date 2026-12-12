@@ -611,11 +611,12 @@ pub trait Queue: Send + Sync {
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// `blockers` without the spaces no machine lists any longer, which
-    /// were removed while a pooled start waited for them.
-    fn without_removed_spaces<'a>(
+    /// The `blockers` the pooled start of `pooled`, which this machine
+    /// claimed, still waits for, as admission judged them for its bid.
+    fn claimed_blockers<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,
+        pooled: &'a SpaceId,
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>>;
 

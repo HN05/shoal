@@ -1278,10 +1278,13 @@ Admission judges them as it does its own entries' blockers. Its forge
 items go into the machine's blocker poll, which keeps in memory those it
 found cleared, since no record of the start here holds them to forget. It
 keeps each for the starts that waited for it then, so an item that reopens
-still holds a start or launch that names it later. A
-claim then records the start's launch with its blockers, and those found
-cleared no longer hold it. It leaves out a space no machine lists any
-longer, since removed work clears.
+still holds a start or launch that names it later.
+
+A claim records the start's launch with the blockers that still hold it as
+admission judges them: without the forge items found cleared for it, and
+the spaces done or removed, since removed work clears. Its agent starts at
+once in the slot its claim holds, unless a blocker holds it again, which it
+then waits for as any launch does.
 
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the
