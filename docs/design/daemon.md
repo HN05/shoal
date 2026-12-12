@@ -928,7 +928,10 @@ its schema, the store opens as an upgrade:
    record edits of each later migration of its schema, which a
    `Step::Records` declares: renames and drops of fields, renames of their
    values, and Rust that rewrites what fields cannot.
-3. It writes the result as a new snapshot.
+3. It makes the records of each new kind that a migration derives from the
+   other kinds' records, once those edits ran, so the derivation reads them
+   in this release's shapes.
+4. It writes the result as a new snapshot.
 
 Only then does the release decode records into its types, so no release
 decodes another's record shapes. A migration that moves a table into a kind

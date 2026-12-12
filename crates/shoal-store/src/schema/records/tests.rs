@@ -145,3 +145,22 @@ fn a_kind_takes_the_edits_of_its_own_after_its_snapshot_version() {
     assert_eq!(kinds(Some(1)), ["notes"]);
     assert!(kinds(Some(2)).is_empty());
 }
+
+fn counted(sources: &Sources<'_>) -> Result<Vec<(Key, serde_json::Value)>> {
+    let notes = sources.records("notes")?;
+    let count = serde_json::json!({ "notes": notes.len(), "first": notes[0]["text"] });
+    Ok(vec![(Key::new("all"), count)])
+}
+
+#[test]
+fn a_derivation_makes_its_kind_from_the_records_of_others() -> Result<()> {
+    let note = rmp_serde::to_vec_named(&serde_json::json!({ "text": "Hello" }))?;
+    let mut records = BTreeMap::from([(
+        "notes".to_owned(),
+        BTreeMap::from([(Key::new("a"), note.clone()), (Key::new("b"), note)]),
+    )]);
+    derive_all(&mut records, &[("counts", counted)])?;
+    let made: serde_json::Value = rmp_serde::from_slice(&records["counts"][&Key::new("all")])?;
+    assert_eq!(made, serde_json::json!({ "notes": 2, "first": "Hello" }));
+    Ok(())
+}

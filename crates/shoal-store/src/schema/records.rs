@@ -27,12 +27,40 @@ pub enum RecordEdit {
         kind: &'static str,
         rewrite: fn(&mut Value) -> Result<()>,
     },
+    /// Rust that makes the records of a new kind from the records of the
+    /// kinds the upgrade migrated before it.
+    Derive { kind: &'static str, derive: Derive },
+}
+
+/// What a [`RecordEdit::Derive`] runs: the key and JSON of each record it
+/// makes.
+pub type Derive = fn(&Sources<'_>) -> Result<Vec<(Key, serde_json::Value)>>;
+
+/// The records an upgrade migrated, which a [`Derive`] reads.
+pub struct Sources<'a> {
+    records: &'a BTreeMap<String, BTreeMap<Key, Vec<u8>>>,
+}
+
+impl Sources<'_> {
+    /// The JSON of each record of `kind`, in key order.
+    pub fn records(&self, kind: &str) -> Result<Vec<serde_json::Value>> {
+        let Some(records) = self.records.get(kind) else {
+            return Ok(Vec::new());
+        };
+        (records.iter())
+            .map(|(key, body)| {
+                rmp_serde::from_slice(body).with_context(|| format!("decode {kind} {key}"))
+            })
+            .collect()
+    }
 }
 
 impl RecordEdit {
     fn kind(&self) -> &'static str {
         match self {
-            Self::Field { kind, .. } | Self::Rewrite { kind, .. } => kind,
+            Self::Field { kind, .. } | Self::Rewrite { kind, .. } | Self::Derive { kind, .. } => {
+                kind
+            }
         }
     }
 
@@ -48,6 +76,7 @@ impl RecordEdit {
                 Ok(())
             }
             Self::Rewrite { rewrite, .. } => rewrite(record),
+            Self::Derive { .. } => Ok(()),
         }
     }
 }
@@ -55,21 +84,46 @@ impl RecordEdit {
 /// Migrate the records of each of `kinds` in `kept` through the record
 /// edits of its schema after the version the snapshot holds, or through
 /// all of them for a kind the snapshot lacks, and say whether any edit
-/// ran.
+/// ran. A kind's derivations run once every kind's other edits did, so
+/// they read the others' records in this build's shapes.
 pub(crate) fn migrate(kept: &mut Kept, kinds: &[&'static dyn KindInfo]) -> Result<bool> {
     let mut migrated = false;
+    let mut derivations = Vec::new();
     for info in kinds {
         let after = kept.versions.get(info.name()).copied();
         let edits = edits_after(info.schema(), info.name(), after);
         if edits.is_empty() {
             continue;
         }
+        derivations.extend(edits.iter().filter_map(|edit| match edit {
+            RecordEdit::Derive { kind, derive } => Some((*kind, *derive)),
+            _ => None,
+        }));
         if let Some(records) = kept.records.get_mut(info.name()) {
             migrate_records(records, &edits).with_context(|| format!("migrate {}", info.name()))?;
         }
         migrated = true;
     }
+    derive_all(&mut kept.records, &derivations)?;
     Ok(migrated)
+}
+
+/// Add to `records` those each of `derivations` makes of its kind.
+fn derive_all(
+    records: &mut BTreeMap<String, BTreeMap<Key, Vec<u8>>>,
+    derivations: &[(&'static str, Derive)],
+) -> Result<()> {
+    for (kind, derive) in derivations {
+        let sources = Sources { records };
+        let derived = derive(&sources).with_context(|| format!("derive {kind}"))?;
+        let made = records.entry((*kind).to_owned()).or_default();
+        for (key, record) in derived {
+            let body =
+                rmp_serde::to_vec_named(&record).with_context(|| format!("encode {kind} {key}"))?;
+            made.insert(key, body);
+        }
+    }
+    Ok(())
 }
 
 /// The edits of `kind` in `schema`'s migrations after `after`, in order.
