@@ -280,6 +280,40 @@ pub(super) fn scarcity(task: &PooledTask, joined: &[Machine], labels: &Labels) -
     taking.count().try_into().unwrap_or(u32::MAX)
 }
 
+/// How a machine's bid for a pooled task stands before it joins the bids'
+/// window, by the task's entry in the pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Standing {
+    /// The hub granted the task to the bidder, which wins it again.
+    Granted,
+    /// The task left the pool, another machine has it, or `shoal stop`
+    /// keeps it from every claim.
+    Lost,
+    /// The task waits for the window to grant it.
+    Open,
+}
+
+/// How the bid of `machine` stands on the task of `entry`, none where the
+/// task left the pool.
+pub(super) fn standing(entry: Option<&PoolEntry>, machine: &MemberId) -> Standing {
+    let Some(entry) = entry else {
+        return Standing::Lost;
+    };
+    match &entry.grant {
+        Some(grant) if &grant.machine == machine => Standing::Granted,
+        Some(_) => Standing::Lost,
+        None if !takes_bids(entry) => Standing::Lost,
+        None => Standing::Open,
+    }
+}
+
+/// Whether the task of `entry` takes bids: not while `shoal stop` keeps it
+/// from every claim, so its bidders free the room they hold for it rather
+/// than wait out its window.
+pub(super) fn takes_bids(entry: &PoolEntry) -> bool {
+    !entry.stopped
+}
+
 /// Whether `machine` takes `task` by what it registered: a start it fits,
 /// or a CI job of a repository whose runner `labels` say it polls for the
 /// job's labels. Its room decides nothing: its admission does.

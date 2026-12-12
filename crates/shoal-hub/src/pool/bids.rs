@@ -16,7 +16,10 @@ use tokio::{
     time::Instant,
 };
 
-use super::{decide, records};
+use super::{
+    decide::{self, Standing},
+    records,
+};
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
 use waiting::{Waiting, waiting};
 
@@ -65,7 +68,8 @@ impl Hub {
 
     /// How a bid of `machine` for `space` stands before it joins a window:
     /// won where the hub granted it the task, lost where another machine
-    /// has it or it left the pool, and none while it waits ungranted.
+    /// has it, it left the pool or it is stopped, and none while it waits
+    /// ungranted.
     async fn standing_bid(
         &self,
         machine: &MemberId,
@@ -75,16 +79,14 @@ impl Hub {
         let now = UnixTime::now();
         (self.store)
             .write(move |tx| {
-                let Some(entry) = records::entry_of(&tx.state(), &space) else {
-                    return Ok(Some(BidOutcome::Lost));
-                };
-                match entry.grant {
-                    None => Ok(None),
-                    Some(grant) if grant.machine == machine => {
+                let entry = records::entry_of(&tx.state(), &space);
+                match decide::standing(entry.as_ref(), &machine) {
+                    Standing::Open => Ok(None),
+                    Standing::Lost => Ok(Some(BidOutcome::Lost)),
+                    Standing::Granted => {
                         let task = records::claim(tx, &space, &machine, now)?;
                         Ok(Some(won_or_lost(task)))
                     }
-                    Some(_) => Ok(Some(BidOutcome::Lost)),
                 }
             })
             .await
@@ -134,7 +136,8 @@ impl Hub {
 
     /// Grant the task of `space` to the bidder the arbitration picks, once
     /// its window, which opened `elapsed` ago, closes or at once where it
-    /// may, and answer every bid of the window. Returns how long after it
+    /// may, and answer every bid of the window, each lost where the task left
+    /// the pool or takes no bids. Returns how long after it
     /// opened the window closes while it stays open, none once it was
     /// answered.
     async fn arbitrate_bids(
@@ -148,7 +151,8 @@ impl Hub {
             return Ok(None);
         };
         let bids: Vec<Bid> = window.bids.iter().map(|(bid, _)| bid.clone()).collect();
-        let Some(entry) = self.pool_entry(space).await? else {
+        let entry = self.pool_entry(space).await?;
+        let Some(entry) = entry.filter(decide::takes_bids) else {
             answer(windows.remove(space), None, None);
             return Ok(None);
         };

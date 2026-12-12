@@ -6,8 +6,8 @@ use shoal_protocol::{
 };
 
 use super::{
-    RecordJob, Settle, SettleJob, admits, forgotten_without_hub, offers, record_job, replayed_by,
-    settle, settle_job, started_now, starting_machine,
+    RecordJob, Settle, SettleJob, Standing, admits, forgotten_without_hub, offers, record_job,
+    replayed_by, settle, settle_job, standing, started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -479,4 +479,26 @@ fn a_job_started_now_fails_while_its_entry_waits_or_where_it_stands_nowhere() {
     assert_eq!(waits.to_string(), "blocked");
     let gone = started_now(Ok(()), (false, ClaimedJob::Gone)).unwrap_err();
     assert!(gone.to_string().contains("did not queue"), "{gone}");
+}
+
+#[test]
+fn a_bid_stands_open_only_on_a_waiting_task_that_takes_bids() {
+    let desk = "desk".to_owned().into();
+    let laptop = "laptop".to_owned().into();
+    let waiting = entry("waiting", false);
+    assert_eq!(standing(Some(&waiting), &desk), Standing::Open);
+    let granted = entry("granted", true);
+    assert_eq!(standing(Some(&granted), &desk), Standing::Granted);
+    assert_eq!(standing(Some(&granted), &laptop), Standing::Lost);
+    assert_eq!(standing(None, &desk), Standing::Lost);
+}
+
+#[test]
+fn a_bid_on_a_stopped_task_loses() {
+    let stopped = PoolEntry {
+        stopped: true,
+        ..entry("stopped", false)
+    };
+    let desk = "desk".to_owned().into();
+    assert_eq!(standing(Some(&stopped), &desk), Standing::Lost);
 }
