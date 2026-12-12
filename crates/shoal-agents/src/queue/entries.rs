@@ -11,7 +11,7 @@ use rusqlite::{OptionalExtension, params};
 use super::{
     blockers,
     dispatch::Start,
-    entry_waits,
+    entry_waits::{self, Blockers},
     state::{MeasuredKind, OneShotWork, WaitingOneShot},
     store::{
         Awaits, ENTRY_COLUMNS, Launch, LaunchRequest, ensure_recordable, entry, insert_launch,
@@ -248,14 +248,18 @@ impl Agents {
         let mut readiness = self.blocker_readiness(daemon).await?;
         let waking = self.restores_waiting_for_updates().await?;
         for entry in &mut entries {
+            let mut blockers = Blockers::None;
             if let Some(blockers::Readiness::Waiting(blocked_by)) = readiness.remove(&entry.id) {
                 entry.blockers = blocked_by;
+                blockers = Blockers::OfEntry;
             }
             if let Some(blocked_by) = self.blocked_restore(daemon, entry).await? {
                 entry.blockers = blocked_by;
+                blockers = Blockers::OfSpace;
             }
             if entry.state == QueueState::Queued {
-                entry.wait = Some(self.listed_wait(entry, waking.contains(&entry.id)));
+                let waits_for_update = waking.contains(&entry.id);
+                entry.wait = Some(self.listed_wait(entry, blockers, waits_for_update));
                 if let Some(estimate) = job_estimate(daemon, entry).await? {
                     entry.estimate = Some(estimate);
                 }
@@ -279,11 +283,16 @@ impl Agents {
         }))
     }
 
-    /// What the waiting `entry`, whose blockers are read, waits for: an
+    /// What the waiting `entry`, whose `blockers` are read, waits for: an
     /// entry no pass saw yet waits for an update where it `waits_for_update`.
-    fn listed_wait(&self, entry: &QueueEntry, waits_for_update: bool) -> EntryWait {
+    fn listed_wait(
+        &self,
+        entry: &QueueEntry,
+        blockers: Blockers,
+        waits_for_update: bool,
+    ) -> EntryWait {
         let seen = self.agent_queue.entry_wait(&entry.id);
-        entry_waits::listed_wait(!entry.blockers.is_empty(), seen, waits_for_update)
+        entry_waits::listed_wait(blockers, seen, waits_for_update)
     }
 
     /// Entries, the starting ones first and then the waiting ones in rank

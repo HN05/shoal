@@ -40,15 +40,36 @@ fn a_pass_gives_each_waiting_entry_one_state() {
 }
 
 #[test]
-fn blockers_decide_the_listed_state_whatever_the_pass_saw() {
+fn an_entrys_own_blockers_decide_the_listed_state_whatever_the_pass_saw() {
     let seen = Some(held(HeldBy::Disk));
-    assert_eq!(listed_wait(true, seen, true), EntryWait::Blocked);
+    assert_eq!(
+        listed_wait(Blockers::OfEntry, seen, true),
+        EntryWait::Blocked
+    );
+}
+
+/// A message may wake a restore past its space's blockers, which the pass
+/// then holds for room like any other.
+#[test]
+fn a_hold_the_pass_named_stands_while_the_space_stays_blocked() {
+    let seen = held(HeldBy::MaxHeavyAgents);
+    let listed = listed_wait(Blockers::OfSpace, Some(seen.clone()), false);
+    assert_eq!(listed, seen);
+    let waiting = Some(EntryWait::WaitsForUpdate);
+    assert_eq!(
+        listed_wait(Blockers::OfSpace, waiting, false),
+        EntryWait::Blocked
+    );
+    assert_eq!(
+        listed_wait(Blockers::OfEntry, Some(seen), false),
+        EntryWait::Blocked
+    );
 }
 
 #[test]
 fn an_entry_whose_blockers_cleared_since_the_pass_is_next() {
     let seen = Some(EntryWait::Blocked);
-    assert_eq!(listed_wait(false, seen, false), EntryWait::Next);
+    assert_eq!(listed_wait(Blockers::None, seen, false), EntryWait::Next);
 }
 
 #[test]
@@ -56,9 +77,9 @@ fn the_listing_keeps_what_the_pass_saw_over_the_stopped_agent() {
     // The pass saw an update come for the asleep agent, which now waits
     // for a slot rather than for the update.
     let seen = held(HeldBy::MaxHeavyAgents);
-    assert_eq!(listed_wait(false, Some(seen.clone()), true), seen);
+    assert_eq!(listed_wait(Blockers::None, Some(seen.clone()), true), seen);
     assert_eq!(
-        listed_wait(false, Some(EntryWait::Next), true),
+        listed_wait(Blockers::None, Some(EntryWait::Next), true),
         EntryWait::Next
     );
 }
@@ -66,15 +87,24 @@ fn the_listing_keeps_what_the_pass_saw_over_the_stopped_agent() {
 #[test]
 fn a_resumed_agent_waits_for_no_update_the_pass_saw_it_wait_for() {
     let seen = Some(EntryWait::WaitsForUpdate);
-    assert_eq!(listed_wait(false, seen.clone(), false), EntryWait::Next);
-    assert_eq!(listed_wait(false, seen, true), EntryWait::WaitsForUpdate);
+    assert_eq!(
+        listed_wait(Blockers::None, seen.clone(), false),
+        EntryWait::Next
+    );
+    assert_eq!(
+        listed_wait(Blockers::None, seen, true),
+        EntryWait::WaitsForUpdate
+    );
 }
 
 /// An entry that arrived after the last pass still shows a state.
 #[test]
 fn an_entry_no_pass_saw_is_next_unless_it_waits_for_an_update() {
-    assert_eq!(listed_wait(false, None, false), EntryWait::Next);
-    assert_eq!(listed_wait(false, None, true), EntryWait::WaitsForUpdate);
+    assert_eq!(listed_wait(Blockers::None, None, false), EntryWait::Next);
+    assert_eq!(
+        listed_wait(Blockers::None, None, true),
+        EntryWait::WaitsForUpdate
+    );
 }
 
 #[test]

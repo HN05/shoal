@@ -1026,8 +1026,10 @@ entry next. A restore that waits for the recovery interval's healthy
 readings is held by them, since admission alone holds it back.
 
 The listing reads the blockers again, since they clear between passes, and
-takes the rest from the last pass. An entry that arrived since that pass is
-next, unless it is the restore of an agent that stopped idle.
+takes the rest from the last pass. A restore whose space's blockers stopped
+it keeps a hold the pass named, since a message wakes it past them. An entry
+that arrived since that pass is next, unless it is the restore of an agent
+that stopped idle.
 
 Memory past a level, low disk or a missing reading holds every heavy start
 at once. Each entry's own reason then only repeats the machine's, and hides

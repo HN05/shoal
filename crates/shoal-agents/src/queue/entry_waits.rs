@@ -85,16 +85,41 @@ pub fn held_for_memory<'a>(waits: impl Iterator<Item = &'a EntryWait>) -> usize 
         .count()
 }
 
-/// What a waiting entry waits for as the queue lists it: its `blockers`
-/// while any remain, else what the last pass `seen` it wait for. A start
-/// is next once what the pass saw no longer holds: its blockers cleared, or
-/// its agent no longer `waits_for_update`, being no longer asleep. An entry
-/// no pass saw yet waits for an update where its agent sleeps, and is
-/// otherwise next.
-pub fn listed_wait(blocked: bool, seen: Option<EntryWait>, waits_for_update: bool) -> EntryWait {
-    if blocked {
-        return EntryWait::Blocked;
+/// What blocks a waiting entry as the queue lists it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blockers {
+    None,
+    /// What blocks the space of a restore its space's blockers stopped,
+    /// which a message may wake past while they remain.
+    OfSpace,
+    /// The entry's own blockers, which keep it from every pass.
+    OfEntry,
+}
+
+/// What a waiting entry waits for as the queue lists it: its own
+/// `blockers` while any remain, else what the last pass `seen` it wait for.
+/// A hold the pass named stands while its space stays blocked, since the
+/// pass admits a woken restore whatever blocks its space; otherwise a
+/// blocked space keeps it blocked. A start is next once what the pass saw
+/// no longer holds: its blockers cleared, or its agent no longer
+/// `waits_for_update`, being no longer asleep. An entry no pass saw yet
+/// waits for an update where its agent sleeps, and is otherwise next.
+pub fn listed_wait(
+    blockers: Blockers,
+    seen: Option<EntryWait>,
+    waits_for_update: bool,
+) -> EntryWait {
+    match (blockers, seen) {
+        (Blockers::OfEntry, _) => EntryWait::Blocked,
+        (_, Some(held @ EntryWait::Held { .. })) => held,
+        (Blockers::OfSpace, _) => EntryWait::Blocked,
+        (Blockers::None, seen) => unblocked_wait(seen, waits_for_update),
     }
+}
+
+/// What an entry without blockers waits for, from what the last pass
+/// `seen` and whether its agent `waits_for_update`.
+fn unblocked_wait(seen: Option<EntryWait>, waits_for_update: bool) -> EntryWait {
     match seen {
         Some(EntryWait::Blocked) => EntryWait::Next,
         Some(EntryWait::WaitsForUpdate) if !waits_for_update => EntryWait::Next,
