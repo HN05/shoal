@@ -7,8 +7,10 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_forge_types::PullRequest;
+use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::ci::run_view::RunFilter;
+use shoal_forge_types::ci::run_view::RunJob;
 use shoal_forge_types::items::item::Item;
 use shoal_forge_types::items::link::ItemKind as ForgeKind;
 use shoal_forge_types::items::list::{Search, StateFilter};
@@ -95,6 +97,8 @@ fn found_machine(member: Member) -> FoundMachine {
         number: member.number,
         name: member.name,
         online: member.connected,
+        memory_free: (member.capacity.as_ref()).and_then(|capacity| capacity.memory_free),
+        paused: (member.capacity.as_ref()).is_some_and(|capacity| capacity.paused.is_some()),
     }
 }
 
@@ -472,6 +476,33 @@ impl Forge for Manager {
             (self.links)
                 .view_ci_run(self, &checkout(id), input, caller)
                 .await
+        })
+    }
+
+    fn run_jobs<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<RunJob>>> {
+        Box::pin(async move {
+            let input = ItemInput::Number(number);
+            (self.links)
+                .ci_run_jobs(self, &checkout(id), input, caller)
+                .await
+        })
+    }
+
+    fn pr_status<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrStatus>> {
+        Box::pin(async move {
+            let context = ItemContext::Checkout(id.clone());
+            let item = ItemInput::Number(number);
+            (self.links).pr_status(self, &context, &item, caller).await
         })
     }
 }

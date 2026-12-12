@@ -10,7 +10,11 @@ use futures_util::future::{BoxFuture, FutureExt as _};
 use serde_json::json;
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::PullRequest;
+use shoal_forge_types::activity::status::{CheckResult, PrStatus, ReviewState};
+use shoal_forge_types::ci::JobState;
+use shoal_forge_types::ci::check_state::CheckState;
 use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::ci::run_view::RunJob;
 use shoal_forge_types::items::item::Item;
 use shoal_forge_types::items::link::{ItemKind as ForgeKind, LinkKind};
 use shoal_forge_types::items::list::StateFilter;
@@ -84,6 +88,8 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         state: None,
         status,
         links: Vec::new(),
+        chat: false,
+        blockers: Vec::new(),
         reported: None,
     }
 }
@@ -94,6 +100,8 @@ fn machine(id: &str, number: u32, online: bool) -> FoundMachine {
         number: MemberNumber::new(number),
         name: id.into(),
         online,
+        memory_free: None,
+        paused: false,
     }
 }
 
@@ -606,5 +614,56 @@ impl Forge for StandIn {
                 .ok_or_else(|| anyhow::anyhow!("no run {number}")),
         )
         .boxed()
+    }
+
+    /// Each run's job `test` ends as the run does, and its job `lint`
+    /// passes.
+    fn run_jobs<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<RunJob>>> {
+        async move {
+            let run = self.run(caller, id, number).await?;
+            let job = |id: u64, name: &str, state| {
+                serde_json::from_value(json!({ "id": id, "name": name, "state": state })).unwrap()
+            };
+            Ok(vec![
+                job(1, "test", run.state),
+                job(2, "lint", JobState::Finished),
+            ])
+        }
+        .boxed()
+    }
+
+    /// A PR's checks are its runs, each named for its workflow, and PR 42
+    /// waits for changes its review requested.
+    fn pr_status<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrStatus>> {
+        let found = (self.items.iter()).find(|item| item.number == number && item.pr.is_some());
+        let status = found.map(|item| {
+            let ran = |run: &&Run| run.pull.map(|pull| pull.get()) == Some(number);
+            let checks = (self.runs.iter().filter(ran))
+                .map(|run| CheckResult {
+                    name: run.workflow.clone().unwrap_or_default(),
+                    result: match run.state {
+                        JobState::Failed => CheckState::Failure,
+                        JobState::Finished => CheckState::Success,
+                        _ => CheckState::InProgress,
+                    },
+                })
+                .collect();
+            PrStatus {
+                checks,
+                review: (number == 42).then_some(ReviewState::ChangesRequested),
+                ..PrStatus::new(item.url.clone(), Some(item.state))
+            }
+        });
+        std::future::ready(status.ok_or_else(|| anyhow::anyhow!("no PR {number}"))).boxed()
     }
 }

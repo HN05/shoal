@@ -5,6 +5,7 @@ use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::hub::directory::{HubView, Listed, ListedRepository, RepositoryOrigin};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::{ItemRole, Relation, Repository, Space};
+use shoal_protocol::progress::{Progress, RecordedBlocker};
 use shoal_resolver::daemon::{FoundRepository, RegisteredRepository, Reported, SpaceFacts};
 
 /// A space of this machine, which runs on `machine` and whose repository is
@@ -31,6 +32,8 @@ pub(super) fn here(
         state: Some(space.space_state.clone()),
         status: ListStatus::of(space),
         links,
+        chat: space.worktree().is_none(),
+        blockers: blockers(space.progress.as_ref()),
         reported: None,
     }
 }
@@ -72,11 +75,18 @@ pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> S
         state: space.space_state.clone(),
         status: space.status,
         links,
+        chat: space.worktree.is_none(),
+        blockers: blockers(space.progress.as_ref()),
         reported: Some(Reported {
             threads: space.threads.clone(),
             approvals: space.approvals.clone(),
         }),
     }
+}
+
+fn blockers(progress: Option<&Progress>) -> Vec<RecordedBlocker> {
+    let all = progress.into_iter().flat_map(Progress::all_blockers);
+    all.map(|(_, blocker)| blocker.clone()).collect()
 }
 
 /// The number the hub gave the repository of `origin`.

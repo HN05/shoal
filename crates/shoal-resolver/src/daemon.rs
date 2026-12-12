@@ -4,7 +4,9 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::PullRequest;
+use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::ci::run_view::RunJob;
 use shoal_forge_types::items::item::Item;
 use shoal_forge_types::items::{
     link::{ItemKind as ForgeKind, LinkKind},
@@ -20,6 +22,7 @@ use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
+use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_state::SpaceState;
 use shoal_protocol::threads::Thread;
@@ -54,6 +57,10 @@ pub struct SpaceFacts {
     pub state: Option<SpaceState>,
     pub status: ListStatus,
     pub links: Vec<(Relation, ItemRef)>,
+    /// Whether it is a chat, which has no worktree.
+    pub chat: bool,
+    /// What its progress records as blocking it or one of its steps.
+    pub blockers: Vec<RecordedBlocker>,
     /// None for this machine's spaces, whose threads and approval requests
     /// it reads itself.
     pub reported: Option<Reported>,
@@ -83,6 +90,9 @@ pub struct FoundMachine {
     pub number: MemberNumber,
     pub name: String,
     pub online: bool,
+    /// The bytes of memory new work may use, where it reported them.
+    pub memory_free: Option<u64>,
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,4 +238,19 @@ pub trait Forge: Send + Sync {
         id: &'a RepositoryId,
         number: u64,
     ) -> BoxFuture<'a, Result<Run>>;
+
+    fn run_jobs<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<RunJob>>>;
+
+    /// The state, checks and review of the PR `number`.
+    fn pr_status<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrStatus>>;
 }
