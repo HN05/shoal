@@ -1069,11 +1069,17 @@ impl Agents {
     }
 }
 
-/// The space each launch among `queued` starts its agent in, and each job
-/// runs in, by entry ID.
+/// The space each launch among `queued` starts its agent in, each restore
+/// restores an agent in and each job runs in, by entry ID. A space handed
+/// over here restores its agents, which rank the slot its claim won.
 fn entry_spaces(queued: &[QueuedRow]) -> HashMap<QueueEntryId, SpaceId> {
     (queued.iter())
-        .filter(|row| matches!(row.kind, QueueKind::Launch | QueueKind::Job))
+        .filter(|row| {
+            matches!(
+                row.kind,
+                QueueKind::Launch | QueueKind::Restore | QueueKind::Job
+            )
+        })
         .filter_map(|row| Some((row.id.clone(), row.workspace.clone()?)))
         .collect()
 }

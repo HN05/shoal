@@ -2111,3 +2111,38 @@ fn a_won_job_above_the_machine_claims_what_its_work_may_use() {
 
     assert_eq!(displaced(&pass), [Giving::Run("large".into())]);
 }
+
+/// The launch or restore that a won hand-over's import queues takes the
+/// slot its claim holds without charging its memory again, and waits as a
+/// won start does while memory is under pressure.
+#[test]
+fn a_won_hand_over_s_agent_takes_its_claimed_slot_and_honors_pressure() {
+    let restore = Work::Restore {
+        holds_slot: false,
+        wake: Wake::Slot,
+        by_user: false,
+    };
+    // A carried launch queues again as a failed setup's does.
+    for carried in [Work::Launch { at_once: false }, restore] {
+        let mut queue = waiting(&[("other", "a"), ("won", "a")]);
+        queue[1].work = carried;
+        let mut limits = dynamic(free(10 * GIB));
+        limits.won.push(won_start("won", queue[1].band));
+        let occupied = [RepositoryId::from("a")];
+        assert_eq!(
+            admit(&occupied, &queue, &limits, false),
+            ["won"],
+            "{carried:?}"
+        );
+        // The claim reserved the only agent's memory the machine had.
+        limits.room = free(0);
+        assert_eq!(
+            admit(&occupied, &queue, &limits, false),
+            ["won"],
+            "{carried:?}"
+        );
+        limits.room = capacity::Room::Held(HeldBy::Pressure);
+        let started = admit(&occupied, &queue, &limits, false);
+        assert!(started.is_empty(), "{carried:?}: {started:?}");
+    }
+}

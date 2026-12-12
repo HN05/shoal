@@ -28,6 +28,9 @@ module pool {
 
   type State = {
     row: Row,
+    // The row is a space's that left its machine (Hand-over): no caller
+    // sent it, and its winner imports the space rather than records it.
+    handover: bool,
     blocked: bool,
     blockerRevision: int,
     bidRevision: str -> int,
@@ -59,6 +62,8 @@ module pool {
     cancelled: bool,
     // Models `give_up_grant`.
     refused: bool,
+    // The space handed over stayed on the machine it left, and its row went.
+    stayed: bool,
     ended: bool,
     endedUnrecorded: bool,
     moved: bool,
@@ -86,18 +91,21 @@ module pool {
     lapsed: str -> bool,
     waitingHere: Set[str],
     startedNow: bool,
+    // Models `pool::imports`: the space is there, its agents not yet queued.
+    importing: str -> bool,
   }
 
   var st: State
 
-  def entering(blocked: bool, source: Source): State = {
+  def entering(blocked: bool, source: Source, handover: bool): State = {
     row: Waiting,
+    handover: handover,
     blocked: blocked,
     blockerRevision: 0,
     bidRevision: MACHINES.mapBy(_ => UNHEARD),
     clearedOn: Set(),
     source: source,
-    receipts: Set(CALLER),
+    receipts: if (handover) Set() else Set(CALLER),
     keptFor: NONE,
     claimFor: NONE,
     claimedIn: 0,
@@ -112,11 +120,12 @@ module pool {
     launch: MACHINES.mapBy(_ => NoLaunch),
     paused: MACHINES.mapBy(_ => false),
     kept: MACHINES.mapBy(_ => false),
-    assigned: true,
-    owners: Set(HUB),
-    callerSending: true,
+    assigned: not(handover),
+    owners: if (handover) Set() else Set(HUB),
+    callerSending: not(handover),
     cancelled: false,
     refused: false,
+    stayed: false,
     ended: false,
     endedUnrecorded: false,
     moved: false,
@@ -134,15 +143,21 @@ module pool {
     lapsed: MACHINES.mapBy(_ => false),
     waitingHere: Set(),
     startedNow: false,
+    importing: MACHINES.mapBy(_ => false),
   }
 
-  action init = {
-    nondet blocked = Set(true, false).oneOf()
-    nondet source = Set(NoSource, SourcePooled, SourceOn("m1")).oneOf()
-    st' = entering(blocked, source)
+  action init = any {
+    {
+      nondet blocked = Set(true, false).oneOf()
+      nondet source = Set(NoSource, SourcePooled, SourceOn("m1")).oneOf()
+      st' = entering(blocked, source, false)
+    },
+    initHandover,
   }
 
-  action initWith(blocked: bool, source: Source): bool = st' = entering(blocked, source)
+  action initWith(blocked: bool, source: Source): bool = st' = entering(blocked, source, false)
+
+  action initHandover = st' = entering(false, NoSource, true)
 
   action initFree = initWith(false, NoSource)
 
@@ -260,12 +275,14 @@ module pool {
   }
 
   action cancel = all {
+    not(st.handover),
     inPool(st),
     st' = { ...unassignedOn(st, HUB), row: NoRow, cancelled: true },
   }
 
   // Models `commands::Command::Stop`.
   action stop = all {
+    not(st.handover),
     st.row == Waiting,
     st' = { ...st, row: Stopped },
   }
@@ -276,15 +293,22 @@ module pool {
   }
 
   // Models `records::claim`.
-  def granted(s: State, m: str): State = { ...s,
-    row: Granted(m),
-    // The window answers every bid: the winner's wins, the rest lose.
-    bidOn: MACHINES.mapBy(_ => NO_LINK),
-    grantedEver: s.grantedEver.union(Set(m)),
-    claimFor: m,
-    claimedIn: s.revision + 1,
-    revision: s.revision + 1,
-  }
+  // A hand-over's grant takes no directory claim: its import does.
+  def granted(s: State, m: str): State =
+    if (s.handover) { ...s,
+      row: Granted(m),
+      // The window answers every bid: the winner's wins, the rest lose.
+      bidOn: MACHINES.mapBy(_ => NO_LINK),
+      grantedEver: s.grantedEver.union(Set(m)),
+    }
+    else { ...s,
+      row: Granted(m),
+      bidOn: MACHINES.mapBy(_ => NO_LINK),
+      grantedEver: s.grantedEver.union(Set(m)),
+      claimFor: m,
+      claimedIn: s.revision + 1,
+      revision: s.revision + 1,
+    }
 
   def currentBid(s: State, m: str): bool = and {
     s.step.get(m) == Bidding,
@@ -302,6 +326,7 @@ module pool {
 
   // Models `start_pooled_now`.
   action startNow(m: str): bool = all {
+    not(st.handover),
     st.row == Waiting,
     copiesOn(st, m),
     st' = { ...granted(st, m), startedNow: true },
@@ -493,6 +518,7 @@ module pool {
 
   // Models `Record::Run`.
   action runStart(m: str, whole: bool): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     not(st.space.get(m)),
@@ -504,6 +530,7 @@ module pool {
 
   // Models `Record::Again`, `kept_here`, `claimed_space_unsettled`.
   action runAgain(m: str): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     st.space.get(m),
@@ -514,6 +541,7 @@ module pool {
 
   // Models `keep_cut_off`.
   action keepCutOff(m: str): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     st.space.get(m),
@@ -534,6 +562,7 @@ module pool {
   }
 
   action recordRecorded(m: str): bool = all {
+    not(st.handover),
     st.step.get(m) == Claimed,
     st.space.get(m),
     st.launch.get(m) != NoLaunch,
@@ -549,6 +578,7 @@ module pool {
 
   // Models `give_up_grant`.
   action refuse(m: str): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     not(st.space.get(m)),
@@ -578,6 +608,7 @@ module pool {
   }
 
   action endHere(m: str): bool = all {
+    not(st.importing.get(m)),
     st.space.get(m),
     st.launch.get(m) != Admitted,
     val removes = st.launch.get(m) != Queued
@@ -593,6 +624,7 @@ module pool {
   }
 
   action startAgain(m: str): bool = all {
+    not(st.importing.get(m)),
     st.space.get(m),
     st.launch.get(m) == NoLaunch,
     st' = { ...assignedOn(st, m),
@@ -644,6 +676,7 @@ module pool {
 
   // Models `Settle::Forget`.
   action forgetCutOff(m: str): bool = all {
+    not(st.handover),
     st.step.get(m) == Claimed,
     not(grantedTo(m)),
     not(st.space.get(m)) or st.launch.get(m) == NoLaunch,
@@ -652,14 +685,67 @@ module pool {
 
   // Models `Settle::Settled`.
   action settleConfirm(m: str): bool = all {
+    not(st.handover),
     settles(m),
     not(st.space.get(m)) or tookOn(st, m),
     st' = confirmed(st, m, st.space.get(m)),
   }
 
   action settleForget(m: str): bool = all {
+    not(st.handover),
     settles(m),
     not(grantedTo(m)),
+    st' = { ...st, step: st.step.set(m, NoClaim) },
+  }
+
+  // Models `continue_here`: the import records the space before its setup.
+  // `importing` stands for the workspace that stays preparing, whichever
+  // daemon run started the import, until the import queues its agents.
+  action importHandedOver(m: str): bool = all {
+    st.handover,
+    grantedTo(m),
+    st.step.get(m) == Claimed,
+    not(st.space.get(m)),
+    st' = { ...st, space: st.space.set(m, true), importing: st.importing.set(m, true) },
+  }
+
+  // The import's restore queues the agent, which admission then starts in
+  // the claim's slot; the claim keeps the slot until it starts.
+  action queueHandedOver(m: str): bool = all {
+    st.importing.get(m),
+    st' = { ...st, launch: st.launch.set(m, Queued), importing: st.importing.set(m, false) },
+  }
+
+  // The winner's answer or its report that lists the space ends the
+  // hand-over, in the write that takes the row out of the pool.
+  action handedOverArrives(m: str): bool = all {
+    st.handover,
+    grantedTo(m),
+    st.space.get(m),
+    st' = { ...st, row: NoRow },
+  }
+
+  // Its machine came back before a machine won it, or the winner did not
+  // import it.
+  action handedOverStays = all {
+    st.handover,
+    match st.row {
+      | Waiting => true
+      | Granted(g) => not(st.space.get(g))
+      | _ => false
+    },
+    st' = { ...st, row: NoRow, stayed: true },
+  }
+
+  // Models `settle_handover`: no grant and no import keep the claim, and
+  // the agent left its waiting launch. A restart keeps `importing`, as
+  // `arrival` reads it from the space's record.
+  action settleHandover(m: str): bool = all {
+    st.handover,
+    st.step.get(m) == Claimed,
+    not(grantedTo(m)),
+    not(st.importing.get(m)),
+    st.launch.get(m) != Queued,
     st' = { ...st, step: st.step.set(m, NoClaim) },
   }
 
@@ -717,7 +803,12 @@ module pool {
       keepCutOff(m),
       startAgain(m),
       moveAway(m),
+      importHandedOver(m),
+      queueHandedOver(m),
+      handedOverArrives(m),
+      settleHandover(m),
     },
+    handedOverStays,
   }
 
 
@@ -739,15 +830,21 @@ module pool {
     MACHINES.forall(m => not(st.space.get(m))),
   }
 
-  val neverLost = (st.cancelled or st.refused or st.ended or st.moved) or or {
+  val neverLost = (st.cancelled or st.refused or st.stayed or st.ended or st.moved) or or {
     st.row != NoRow,
     MACHINES.exists(m => st.step.get(m) != NoClaim or st.space.get(m)),
   }
 
-  val assignedWhileOn = and {
+  val assignedWhileOn = not(st.handover) implies and {
     inPool(st) implies st.assigned,
     MACHINES.forall(m => (st.space.get(m) and st.launch.get(m) != NoLaunch) implies st.assigned),
   }
+
+  // A space handed over starts its agent in the slot its winner's claim
+  // holds, though a report may end the grant while the import runs.
+  val handedOverStartsInItsSlot = st.handover implies MACHINES.forall(m =>
+    ((st.importing.get(m) or st.launch.get(m) == Queued) and not(st.lapsed.get(m)))
+      implies startHolds(st, m))
 
   val assigneeOwned = st.assigned implies st.owners.size() > 0
 
@@ -812,6 +909,7 @@ module pool {
     assigneeOwned,
     leftReleases,
     handedOver,
+    handedOverStartsInItsSlot,
   }
 
 
@@ -1129,4 +1227,57 @@ module pool {
       .then(dropBid("m1"))
       .then(resumeStopped)
       .expect(st.row == Waiting and not(keepsBid(st, "m1")) and st.step.get("m1") == NoClaim)
+
+  run aHandedOverSpaceStartsInItsWinnersSlotTest =
+    initHandover
+      .then(bid("m1"))
+      .then(keepBid("m1", true))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(importHandedOver("m1"))
+      .then(queueHandedOver("m1"))
+      .then(admit("m1"))
+      .then(handedOverArrives("m1"))
+      .then(settleHandover("m1"))
+      .expect(st.launch.get("m1") == Admitted and st.row == NoRow
+        and st.step.get("m1") == NoClaim and invariants)
+
+  run aHandedOverSpaceDisplacesTheWinnersOwnWorkTest =
+    initHandover
+      .then(localStart("m1"))
+      .then(bid("m1"))
+      .then(keepBid("m1", true))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(importHandedOver("m1"))
+      .then(queueHandedOver("m1"))
+      .then(makeRoom("m1"))
+      .then(admit("m1"))
+      .expect(st.launch.get("m1") == Admitted and st.displaced.get("m1") and invariants)
+
+  // A report that ends the grant mid-import leaves the claim its slot.
+  run aReportDuringTheImportKeepsTheSlotTest =
+    initHandover
+      .then(bid("m1"))
+      .then(keepBid("m1", true))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(importHandedOver("m1"))
+      .then(handedOverArrives("m1"))
+      .expect(st.step.get("m1") == Claimed and invariants)
+      .then(settleHandover("m1"))
+      .fail()
+
+  run aHandedOverSpaceThatStaysLeavesThePoolTest =
+    initHandover
+      .then(bid("m1"))
+      .then(handedOverStays)
+      .then(keepBid("m1", true))
+      .then(dropBid("m1"))
+      .expect(st.row == NoRow and st.step.get("m1") == NoClaim and invariants)
+
+  run aHandedOverSpaceTakesNoCancelTest =
+    initHandover
+      .then(cancel)
+      .fail()
 }

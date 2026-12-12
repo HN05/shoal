@@ -10,12 +10,17 @@ use shoal_protocol::{
         routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
     launches::PooledSpace,
+    model::Space,
     protocol::{LaunchMethod, Method, Operation},
+    state::WorkspaceState,
 };
 
 use super::{
     claims::{self, Claimed, Step, Work},
-    decide::{self, AfterBid, Grants, Heard, LOOK_EVERY, Record, RecordJob, Settle, SettleJob},
+    decide::{
+        self, AfterBid, Arrival, Grants, Heard, LOOK_EVERY, Record, RecordJob, Settle,
+        SettleHandover, SettleJob,
+    },
 };
 use crate::{Hub, daemon::Daemon, log};
 
@@ -208,22 +213,29 @@ impl Hub {
         Ok(())
     }
 
-    /// Forget this machine's claim of a space handed over once the hub no
-    /// longer `grants` it, which frees the agent's slot it held: the hub
-    /// recorded that the space continues here, by when its agent started
-    /// in the slot, or that it does not.
+    /// Settle this machine's claim of a space handed over once the hub no
+    /// longer `grants` it and no import here has yet to queue its agents:
+    /// start the space's waiting agents in its slot where the space is
+    /// here, then forget the claim, which frees the slot.
     async fn settle_handover(
         &self,
         daemon: &dyn Daemon,
         claimed: &Claimed,
         grants: &Grants,
     ) -> Result<()> {
-        if decide::keeps_handover(claimed.step, grants.hold(&claimed.space)) {
-            return Ok(());
+        let space = &claimed.space;
+        let importing = self.imports.runs(space);
+        let arrival = arrival(daemon.spaces().find_space(space).await?.as_ref());
+        let granted = grants.hold(space);
+        match decide::settle_handover(claimed.step, granted, (importing, arrival)) {
+            SettleHandover::Keep => Ok(()),
+            SettleHandover::Start => self.start_won_here(daemon, space).await,
+            SettleHandover::Forget => {
+                self.forget_claim(space).await?;
+                daemon.queue().wake_admission();
+                Ok(())
+            }
         }
-        self.forget_claim(&claimed.space).await?;
-        daemon.queue().wake_admission();
-        Ok(())
     }
 
     async fn apply_settle(
@@ -568,5 +580,18 @@ fn heard_of(space: &SpaceId, outcome: Result<BidOutcome>) -> Heard {
             log!("hub: the bid for the pooled start of space {space} failed: {error:#}");
             Heard::Unanswered
         }
+    }
+}
+
+/// Where `space`, the space of a claim of a space handed over, stands here.
+/// An import that a restart cut off from this daemon run goes on setting
+/// its workspace up, then queues its agents.
+fn arrival(space: Option<&Space>) -> Arrival {
+    let Some(space) = space else {
+        return Arrival::Absent;
+    };
+    match space.worktree() {
+        Some(worktree) if worktree.state == WorkspaceState::Preparing => Arrival::Preparing,
+        _ => Arrival::Prepared,
     }
 }

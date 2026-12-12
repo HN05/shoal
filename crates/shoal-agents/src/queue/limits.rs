@@ -589,6 +589,8 @@ impl<'a> AdmissionPass<'a> {
                 wake: Wake::Update { due: false },
                 ..
             } => None,
+            // A won hand-over's claim holds the slot its restore takes over.
+            Work::Restore { .. } if self.admission.won.contains(&entry.id) => Some(1),
             Work::Restore { .. } if !self.recovered => None,
             Work::Restore { holds_slot, .. } => Some(usize::from(holds_slot)),
             Work::Job { .. } | Work::PooledJob { .. } | Work::Measured { .. } => None,
@@ -600,7 +602,7 @@ impl<'a> AdmissionPass<'a> {
     /// that waits ranked above it, a count, memory and the rooms. One the
     /// hub `won` for this machine claimed its memory already.
     fn agent_fit(&mut self, entry: &Waiting, own: usize, won: bool) -> Result<bool, Unfit> {
-        if won && matches!(entry.work, Work::Launch { at_once: true }) {
+        if starts_in_won_slot(entry.work, won) {
             self.rooms.fits_agent_without_more_memory()?;
             return Ok(false);
         }
@@ -1445,5 +1447,14 @@ impl Agents {
 }
 
 mod rooms;
+
+/// Whether `work`, which the hub `won` for this machine, starts in the
+/// slot its claim holds, its memory claimed already: a pooled start's
+/// launch, or the launch or restore an import of a space handed over
+/// queued.
+fn starts_in_won_slot(work: Work, won: bool) -> bool {
+    won && matches!(work, Work::Launch { .. } | Work::Restore { .. })
+}
+
 #[cfg(test)]
 mod tests;

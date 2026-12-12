@@ -558,3 +558,53 @@ async fn manual_sleep_after_selection_holds_both_automatic_and_explicit_restores
     assert_eq!(entries[0].state, QueueState::Queued, "{entries:?}");
     Ok(())
 }
+
+fn row(id: &str, kind: QueueKind, workspace: &str) -> QueuedRow {
+    QueuedRow {
+        id: id.to_owned().into(),
+        repository: None,
+        kind,
+        execution: None,
+        workspace: Some(SpaceId::from(workspace.to_owned())),
+        started_here: true,
+        automatic: false,
+        by_user: false,
+        job: None,
+        mode: None,
+        agent: "claude".into(),
+        model: None,
+        moving: false,
+        blocked: false,
+        at_once: false,
+        queued_at: UnixTime::from_seconds(0),
+    }
+}
+
+/// A space handed over here waits with its restore, whose band its won
+/// claim ranks by, so admission makes room for it.
+#[test]
+fn a_won_hand_over_ranks_with_its_spaces_restore() {
+    let urgent = Band::Ranked {
+        priority: shoal_protocol::priority::Priority::URGENT,
+        tier: shoal_protocol::rank::Tier::Started,
+    };
+    let restore = row("restore", QueueKind::Restore, "handed");
+    let spaced = entry_spaces(&[restore]);
+    let restore = Waiting {
+        band: urgent,
+        ..waiting(
+            "restore",
+            Work::Restore {
+                holds_slot: false,
+                wake: Wake::Recovery { keeps_slot: false },
+                by_user: false,
+            },
+        )
+    };
+    let work = WaitingWork {
+        spaced: waiting_in_spaces(spaced, std::slice::from_ref(&restore)),
+        ..WaitingWork::default()
+    };
+    let won = work.won(&[claim_slot(Some("handed"))], &[]);
+    assert_eq!(won, [won_start("pooled-handed", urgent)]);
+}

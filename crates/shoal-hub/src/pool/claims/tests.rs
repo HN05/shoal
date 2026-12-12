@@ -4,7 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::{
     Claimed, Step, Work, all, bid, bidding, claim, forget, forget_without_hub, grant, recording,
-    set, start_unsettled, step_of,
+    set, start_unsettled, step_of, win_handover,
 };
 
 pub(super) fn claims() -> Vec<Claimed> {
@@ -194,4 +194,23 @@ fn a_grant_moves_a_bid_on_and_holds_room_for_the_granted_work() {
             ("start".to_owned(), Work::Start),
         ]
     );
+}
+
+/// A machine the hub asks to continue a space it bid for records its claim
+/// won before it imports, whatever its bid's answer said so far; a machine
+/// that never bid records none.
+#[test]
+fn a_hand_over_s_import_records_its_bid_won() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let space = pooled_task("handed", 7, "laptop", (None, 10)).space;
+    bid(&tx, (&space, None), 0, Work::Start, false);
+    win_handover(&tx, &space);
+    let claimed: Vec<_> = (all(&tx.state()).iter())
+        .map(|claimed| (claimed.step, claimed.work))
+        .collect();
+    assert_eq!(claimed, [(Step::Claimed, Work::Handover)]);
+    let unbid = pooled_task("unbid", 8, "laptop", (None, 10)).space;
+    win_handover(&tx, &unbid);
+    assert_eq!(step_of(&tx.state(), &unbid), None);
 }

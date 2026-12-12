@@ -100,12 +100,47 @@ pub(super) fn forgotten_without_hub(step: Step, work: Work) -> bool {
     step == Step::Bidding || matches!(work, Work::Job { .. } | Work::Handover)
 }
 
-/// Whether a machine keeps its claim at `step` of a space handed over,
-/// whose agent's slot it holds: while it bids, and while the hub `granted`
-/// it the space, until the hub recorded that the space continues here, by
-/// when its agent started in the slot, or that it does not.
-pub(super) fn keeps_handover(step: Step, granted: bool) -> bool {
-    step == Step::Bidding || granted
+/// What a machine does about its claim of a space handed over, whose
+/// agent's slot it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SettleHandover {
+    /// Nothing: it bids, the hub grants it the space, or its import has
+    /// yet to queue the space's agents, which then start in the slot.
+    Keep,
+    /// Start the space's waiting agents in the slot, then forget the claim:
+    /// the hub ended the grant, and the space is here and prepared, which
+    /// an import an earlier run carried out may have left with its agents
+    /// waiting.
+    Start,
+    /// Forget the claim: the space did not come here.
+    Forget,
+}
+
+/// Where the space of a claim of a space handed over stands on this
+/// machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Arrival {
+    Absent,
+    /// Recorded here, its workspace still set up, after which its import
+    /// queues its agents, whichever daemon run started it.
+    Preparing,
+    Prepared,
+}
+
+/// What to do about a claim at `step` of a space handed over, which the
+/// hub `granted` this machine or not, which this daemon run is `importing`
+/// or not, and whose space stands here as `arrival` says.
+pub(super) fn settle_handover(
+    step: Step,
+    granted: bool,
+    (importing, arrival): (bool, Arrival),
+) -> SettleHandover {
+    match arrival {
+        _ if step == Step::Bidding || granted || importing => SettleHandover::Keep,
+        Arrival::Preparing => SettleHandover::Keep,
+        Arrival::Prepared => SettleHandover::Start,
+        Arrival::Absent => SettleHandover::Forget,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

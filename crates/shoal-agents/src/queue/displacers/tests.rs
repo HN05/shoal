@@ -90,6 +90,7 @@ fn offer(space: &str, job: Option<shoal_protocol::model::QueuedJob>) -> PooledOf
     PooledOffer {
         blocker_revision: 0,
         number: Default::default(),
+        rank: None,
         space: space.to_owned().into(),
         name: space.into(),
         repository: None,

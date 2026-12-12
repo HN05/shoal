@@ -1730,6 +1730,13 @@ or its space releases both. The daemon clears the immediate start on the
 queue entry, including on restart, and keeps the assignment and blockers.
 Once the dependency clears, the launch waits for normal admission.
 
+A space handed over that waits in the pool ranks with the priority, own tier
+and creation time it had on the machine it left, so work that was finishing
+there does not go behind new work here. Once it wins, its claim takes the
+band of the restores or the launch the import queues, as a won start's takes
+its launch's, and admission makes that room before the agents start in the
+slot its claim held.
+
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the
 heavy work waiting there gates no bid.

@@ -27,6 +27,7 @@ async fn offer_blocked(
         .push(PooledOffer {
             blocker_revision: 0,
             number: Default::default(),
+            rank: None,
             space: space.to_owned().into(),
             name: space.into(),
             repository: Some(repository),
@@ -151,6 +152,7 @@ async fn a_pooled_job_of_a_repository_this_machine_lacks_holds_back_no_local_wor
         .push(PooledOffer {
             blocker_revision: 0,
             number: Default::default(),
+            rank: None,
             space: "unregistered".to_owned().into(),
             name: "unregistered".into(),
             repository: None,
@@ -393,4 +395,48 @@ async fn a_poll_between_bid_and_claim_keeps_what_was_found_cleared_for_it() {
         .await
         .unwrap();
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// Claim the start of `space`, which the hub granted this machine.
+fn won(fixture: &Fixture, space: &shoal_ids::space_ids::SpaceId) {
+    fixture
+        .recorded
+        .pool_claims
+        .lock()
+        .unwrap()
+        .push(PoolClaim {
+            space: space.clone(),
+            repository: None,
+            step: ClaimStep::Claimed,
+            work: ClaimedWork::Start,
+        });
+}
+
+#[tokio::test]
+async fn a_won_hand_over_starts_its_agent_in_the_slot_its_claim_holds() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    assert!(admitted(&add(&fixture, "first").await));
+    let handed = add(&fixture, "handed").await;
+    assert!(!admitted(&handed), "the one slot is taken");
+    let entry = handed.entry.unwrap();
+    let space = entry.space_id.clone().unwrap();
+    won(&fixture, &space);
+    (fixture.agents.start_won(&*fixture.daemon, &space))
+        .await
+        .unwrap();
+    assert!(started(&entry.id));
+}
+
+#[tokio::test]
+async fn a_space_this_machine_won_no_claim_of_waits_its_turn() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    assert!(admitted(&add(&fixture, "first").await));
+    let waiting = add(&fixture, "waiting").await.entry.unwrap();
+    let space = waiting.space_id.clone().unwrap();
+    (fixture.agents.start_won(&*fixture.daemon, &space))
+        .await
+        .unwrap();
+    assert!(!started(&waiting.id));
 }

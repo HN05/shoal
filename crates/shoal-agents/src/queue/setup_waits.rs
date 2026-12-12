@@ -171,7 +171,7 @@ fn released_at_once(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> {
 }
 
 /// Whether this machine won the pooled start of `workspace` from the hub.
-fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool {
+pub(super) fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool {
     (records.pool().pool_claims(state).iter()).any(|claim| claim.space == *workspace && claim.won())
 }
 

@@ -173,6 +173,23 @@ pub(super) fn step_of(state: &State, space: &SpaceId) -> Option<Step> {
     claimed(state, space).map(|claimed| claimed.step)
 }
 
+pub(super) fn work_of(state: &State, space: &SpaceId) -> Option<Work> {
+    claimed(state, space).map(|claimed| claimed.work)
+}
+
+/// Record this machine's claim of `space`, if it records one, as a won
+/// hand-over's, whatever its bid's answer said so far.
+pub(super) fn win_handover(tx: &Write<'_>, space: &SpaceId) {
+    if let Some(kept) = claimed(&tx.state(), space) {
+        let won = Claimed {
+            step: Step::Claimed,
+            work: Work::Handover,
+            ..kept
+        };
+        tx.put(&PoolClaimWriter::new(), won);
+    }
+}
+
 pub(super) fn start_unsettled(state: &State, space: &SpaceId) -> bool {
     claimed(state, space)
         .is_some_and(|claimed| claimed.work.is_start() && claimed.step == Step::Claimed)

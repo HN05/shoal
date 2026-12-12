@@ -388,6 +388,11 @@ pub trait Queue: Send + Sync {
 
     /// An admission that started already stays as it is.
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>>;
+
+    /// Admit the waiting agents of `space`, whose hand-over this machine won
+    /// from the hub's pool, into the slot its claim holds, as far as
+    /// admission's holds allow. Returns whether none still waits.
+    fn start_won<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// The seeds this machine keeps of its repositories.

@@ -46,9 +46,11 @@ impl Manager {
             let mode = self
                 .offered_mode(&task, repository.map(|found| &found.id))
                 .await;
+            let rank = task.handover().map(|(_, rank)| *rank);
             pooled.push(PooledOffer {
                 blocker_revision: task.blocker_revision(),
                 number: task.number,
+                rank,
                 space: task.space,
                 name: task.name.to_string(),
                 repository: repository.map(|repository| repository.id.clone()),

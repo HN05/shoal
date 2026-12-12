@@ -47,6 +47,7 @@ mod upstream;
 pub mod waits;
 pub mod wake;
 pub mod weight;
+pub mod won;
 pub mod worker;
 
 pub use blockers::Readiness;

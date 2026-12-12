@@ -1320,9 +1320,14 @@ beside its own entries, with that rank, as it weighs a pooled start, and the
 machine it left is offered none. A machine whose admission picks the row
 claims an agent's slot for it and bids, as for any pooled task. The grant
 records, in the same write, that the hub continues the space on the winner,
-which then imports it as the steps below say. The row stays until the hand-over
-ends, whether the winner has the space or not, and the winner's claim holds
-its slot until then.
+which then imports it as the steps below say. Once imported, its agents
+start in the slot the claim held, after admission made room for it, without
+waiting in that machine's queue again. The row stays until the hand-over
+ends, whether the winner has the space or not. The winner's claim holds its
+slot until its import ended and the space's agents started in it, though
+its report that lists the space may end the hand-over first. A restart of
+the winner's daemon keeps the slot while the imported workspace is still
+set up, since the import goes on and queues its agents after that.
 
 The machine that hands over reads the placement and says it leaves the space
 there. Only then does the chosen machine import the package and queue its
@@ -2042,8 +2047,10 @@ the hub.
 
 A grant of a space handed over records nothing on its winner, which keeps
 only its claim: the hub continues the space there, as
-[Hand-over](#hand-over) says. The winner forgets the claim once the hub no
-longer grants it the space, as once its agents started there.
+[Hand-over](#hand-over) says. The winner forgets the claim once its agents
+started there, and also once the hub no longer grants it the space and no
+import of it runs: the claim of a space that is there then starts its
+waiting agents first, as after a restart cut the import's start off.
 
 #### A stopped job's lower bound
 
@@ -2089,7 +2096,9 @@ cancel or a claim took the start out.
 caller's receipt, each claimer's bid and steps, the heavy slot its claim
 shares with the machine's own work, crashes and lost answers among them,
 and the claim and number the hub keeps for the space against reports the
-hub takes late, as [the spec](states.md#the-spec) describes for specs. In
+hub takes late, as [the spec](states.md#the-spec) describes for specs. It
+models a space handed over too, whose winner imports it and starts its agent
+in the slot its claim held. In
 the spec, only a won claim displaces the machine's own work.
 
 With no hub, or a hub that does not answer, a start goes on on the caller's

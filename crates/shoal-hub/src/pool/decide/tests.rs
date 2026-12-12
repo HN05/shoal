@@ -12,9 +12,10 @@ use shoal_protocol::{
 };
 
 use super::{
-    AfterBid, Followed, Heard, RecordJob, Settle, SettleJob, Standing, admits, after_bid, followed,
-    following_machine, forgotten_without_hub, keeps, keeps_handover, offers, record_job,
-    replayed_by, runs_following, settle, settle_job, standing, started_now, starting_machine,
+    AfterBid, Arrival, Followed, Heard, RecordJob, Settle, SettleHandover, SettleJob, Standing,
+    admits, after_bid, followed, following_machine, forgotten_without_hub, keeps, offers,
+    record_job, replayed_by, runs_following, settle, settle_handover, settle_job, standing,
+    started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -86,10 +87,32 @@ fn a_machine_in_no_hub_forgets_its_claims_of_spaces_handed_over() {
 }
 
 #[test]
-fn a_claim_of_a_space_handed_over_stays_while_the_hub_grants_it() {
-    assert!(keeps_handover(Step::Bidding, false));
-    assert!(keeps_handover(Step::Claimed, true));
-    assert!(!keeps_handover(Step::Claimed, false));
+fn a_claim_of_a_space_handed_over_stays_while_the_hub_grants_or_its_import_runs() {
+    let keep = SettleHandover::Keep;
+    let absent = (false, Arrival::Absent);
+    assert_eq!(settle_handover(Step::Bidding, false, absent), keep);
+    assert_eq!(settle_handover(Step::Claimed, true, absent), keep);
+    let importing = (true, Arrival::Prepared);
+    assert_eq!(settle_handover(Step::Claimed, false, importing), keep);
+}
+
+/// An import that a restart cut off from this daemon run sets the space up
+/// before it queues the space's agents, which then start in the slot.
+#[test]
+fn a_claim_of_a_space_still_set_up_here_stays_after_a_restart() {
+    let preparing = (false, Arrival::Preparing);
+    let settled = settle_handover(Step::Claimed, false, preparing);
+    assert_eq!(settled, SettleHandover::Keep);
+}
+
+/// Once neither the grant nor an import keeps it, a claim whose space is
+/// here starts the space's agents in its slot, and any other goes.
+#[test]
+fn a_claim_of_a_space_handed_over_starts_its_agents_once_nothing_keeps_it() {
+    let start = settle_handover(Step::Claimed, false, (false, Arrival::Prepared));
+    assert_eq!(start, SettleHandover::Start);
+    let gone = settle_handover(Step::Claimed, false, (false, Arrival::Absent));
+    assert_eq!(gone, SettleHandover::Forget);
 }
 
 fn machine(id: &str, registered: bool) -> Machine {

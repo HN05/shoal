@@ -64,10 +64,8 @@ impl Hub {
                 departure,
                 claimed,
             } => {
-                daemon
-                    .packages()
-                    .continue_handed_over(&space, &from, (departure, claimed))
-                    .await?;
+                let continued = (from.as_str(), departure, claimed);
+                self.continue_here(daemon, &space, continued).await?;
                 Ok(Reply::Delivered)
             }
             Call::RecordGrants { start_job } => {

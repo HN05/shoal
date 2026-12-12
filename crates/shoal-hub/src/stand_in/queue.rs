@@ -27,6 +27,10 @@ impl Queue for Idle {
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move { anyhow::bail!("the queue holds no entry {entry}") })
     }
+
+    fn start_won<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(true) })
+    }
 }
 
 pub(super) struct Measured(pub tokio::sync::watch::Sender<usize>);
@@ -52,5 +56,9 @@ impl Queue for Measured {
 
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
         Idle.start_now(entry)
+    }
+
+    fn start_won<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Idle.start_won(space)
     }
 }

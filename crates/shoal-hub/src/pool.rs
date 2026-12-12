@@ -30,6 +30,7 @@ pub(crate) mod bids;
 pub(crate) mod claims;
 mod commands;
 mod decide;
+pub(crate) mod imports;
 mod jobs;
 pub(crate) mod maybe_kept;
 pub(crate) mod offers;

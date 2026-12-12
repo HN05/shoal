@@ -7,9 +7,10 @@ use std::collections::HashSet;
 use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    config::modes::ModeName, priority::Priority, progress::Blocker, time::UnixTime,
+    config::modes::ModeName, priority::Priority, progress::Blocker, rank::CarriedRank,
+    time::UnixTime,
 };
-use shoal_schedule::snapshot::{Entry, Work};
+use shoal_schedule::snapshot::{Entry, Space, Steps, Work};
 
 use super::ranking::entries::{Conflicting, job_work};
 use crate::{capacity::JobCost, model::QueuedJob};
@@ -37,6 +38,9 @@ pub struct PooledOffer {
     /// The mode its start's agent starts in, which weighs it as a launch's
     /// does; none for a CI job or the default mode.
     pub mode: Option<ModeName>,
+    /// The rank the work of a space handed over had on the machine it
+    /// left; none for any other task.
+    pub rank: Option<CarriedRank>,
 }
 
 impl PooledOffer {
@@ -44,6 +48,22 @@ impl PooledOffer {
     /// machine's own takes.
     pub fn entry_id(&self) -> QueueEntryId {
         entry_id(&self.space)
+    }
+
+    /// The space a hand-over's offer carries, as the queue's policy ranks
+    /// it: with the priority, own tier and creation its machine ranked it
+    /// by, so it keeps its place among the work here.
+    pub fn carried_space(&self) -> Option<(SpaceId, Space)> {
+        let rank = self.rank?;
+        let space = Space {
+            label: self.name.clone(),
+            priority: rank.priority,
+            tier: rank.tier,
+            steps: Steps::default(),
+            created_at: rank.created_at,
+            awaits_seed: false,
+        };
+        Some((self.space.clone(), space))
     }
 
     /// Its entry as the queue's policy ranks it, arriving `arrival`th: the
