@@ -134,8 +134,7 @@ pub fn chat(db: &Write<'_>, chat: &Space) -> Result<SpaceNumber> {
     Ok(number)
 }
 
-/// Record a chat `id`, named by its ID, with nothing besides its row in
-/// `spaces`, for a test whose rows in other tables name it.
+/// Record a top-level chat named by its ID for a test whose records name it.
 pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     let row = SpaceRow {
         id: id.clone(),
@@ -259,6 +258,12 @@ pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
 /// journal makes of a link.
 pub fn link(db: &Write<'_>, link: crate::parent_records::ParentLink) {
     db.put(&crate::parent_records::ParentWriter::new(), link);
+}
+
+#[cfg(test)]
+pub(crate) fn remove_parent_link(db: &Write<'_>, child: &SpaceId) {
+    let key = Key::new(child.as_str());
+    db.remove(&crate::parent_records::ParentWriter::new(), &key);
 }
 
 fn put_space(db: &Write<'_>, row: SpaceRow) {

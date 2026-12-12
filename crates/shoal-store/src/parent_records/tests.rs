@@ -21,16 +21,15 @@ fn a_space_without_a_link_cannot_commit() -> anyhow::Result<()> {
     use crate::test_support::{migrated, seeded, seeds, write};
     let mut db = migrated()?;
     let space = SpaceId::from("work");
-    let key = Key::new(space.as_str());
     let tx = write(&mut db)?;
     seeds::bare_space(&tx, &space)?;
-    tx.remove(&ParentWriter::new(), &key);
+    seeds::remove_parent_link(&tx, &space);
     let error = tx.commit().unwrap_err().to_string();
     assert!(error.contains("space_parents"), "{error}");
 
     seeded(&mut db, |tx| seeds::bare_space(tx, &space))?;
     let tx = write(&mut db)?;
-    tx.remove(&ParentWriter::new(), &key);
+    seeds::remove_parent_link(&tx, &space);
     let error = tx.commit().unwrap_err().to_string();
     assert!(error.contains("cannot go"), "{error}");
     Ok(())
