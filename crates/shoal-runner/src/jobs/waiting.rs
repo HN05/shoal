@@ -95,7 +95,8 @@ impl Runner {
         // of which an earlier poll reported some.
         let unknown = (waiting.into_iter()).filter(|job| !known.contains(&job.handle));
         let unknown =
-            (self.hold_back_jobs(repository, (labels, runtime), unknown.collect())).await?;
+            (self.hold_back_jobs((repository, &forge), (labels, runtime), unknown.collect()))
+                .await?;
         let (reported, new): (Vec<WaitingJob>, Vec<WaitingJob>) = (unknown.into_iter())
             .partition(|job| self.jobs.reported.knows(&repository.id, &job.handle));
         let fresh = (self.read_new_jobs(daemon, (repository, &forge), new)).await?;

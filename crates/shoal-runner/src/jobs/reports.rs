@@ -180,10 +180,7 @@ impl Runner {
         Ok(JobReport {
             repository,
             polled_after: None,
-            labels: RunnerLabels {
-                names: labels_as_matched(poll.forge, &poll.labels.names),
-                workspace_containers: poll.labels.workspace_containers,
-            },
+            labels: runner_labels_as_matched(poll.forge, poll.labels),
             listed: poll.listed.iter().cloned().collect(),
             jobs,
             claimed: Vec::new(),
@@ -239,6 +236,21 @@ fn local_job(
     }))
 }
 
+/// `labels` with their names as `forge` matches them against a job's.
+pub(super) fn runner_labels_as_matched(forge: &ForgeRepo, labels: &RunnerLabels) -> RunnerLabels {
+    RunnerLabels {
+        names: labels_as_matched(forge, &labels.names),
+        workspace_containers: labels.workspace_containers,
+    }
+}
+
+/// Whether a runner that takes jobs on `labels` takes one that runs on
+/// `job`, compared as `forge` matches them, such as GitHub whatever their
+/// case.
+pub(super) fn takes_as_matched(forge: &ForgeRepo, labels: &RunnerLabels, job: &[String]) -> bool {
+    runner_labels_as_matched(forge, labels).take(&labels_as_matched(forge, job))
+}
+
 /// `labels` as `forge` matches runner labels against a job's, so the hub,
 /// which knows no forge, compares them as the forge does.
 pub(super) fn labels_as_matched(forge: &ForgeRepo, labels: &[String]) -> Vec<String> {
@@ -247,3 +259,6 @@ pub(super) fn labels_as_matched(forge: &ForgeRepo, labels: &[String]) -> Vec<Str
         .map(|label| forge.runner_label(label))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

@@ -10,7 +10,7 @@ use shoal_protocol::{
     state::QueueState,
 };
 
-use super::{host_labels, reports::labels_as_matched};
+use super::{host_labels, reports::takes_as_matched};
 use crate::{Runner, daemon::Daemon};
 
 /// Where a job this machine claimed from the pool stands here.
@@ -63,9 +63,8 @@ impl Runner {
         // Compared as the forge matches them, as the reports keep them.
         let forge = self.forges.forge(&registration.forge_repository).await?;
         let runtime = self.job_runtime(daemon, &forge).await;
-        let mut labels = host_labels(&settings.runner.labels, runtime.as_ref());
-        labels.names = labels_as_matched(&forge, &labels.names);
-        if !labels.take(&labels_as_matched(&forge, &job.job.labels)) {
+        let labels = host_labels(&settings.runner.labels, runtime.as_ref());
+        if !takes_as_matched(&forge, &labels, &job.job.labels) {
             return Ok(false);
         }
         let state = self.store.state();

@@ -6,7 +6,7 @@ use shoal_daemon_base::{
     alerts::{About, NewAlert},
     containers::JobRuntime,
 };
-use shoal_forge_types::ci::runner::WaitingJob;
+use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
 use shoal_protocol::{
     alerts::AlertKind,
     model::{Repository, RunnerLabels},
@@ -15,21 +15,22 @@ use shoal_protocol::{
 use super::{
     backend::{NoWorkspaceContainers, workspace_containers},
     lock,
+    reports::takes_as_matched,
 };
 use crate::Runner;
 
 impl Runner {
-    /// Pass over each job of `waiting` that the runner, which takes jobs on
-    /// `labels` beside `runtime`, does not run, and tell the user why.
-    /// Returns the jobs it runs.
+    /// Pass over each job of `waiting` on `forge` that the runner, which
+    /// takes jobs on `labels` beside `runtime`, does not run, and tell the
+    /// user why. Returns the jobs it runs.
     pub(super) async fn hold_back_jobs(
         &self,
-        repository: &Repository,
+        (repository, forge): (&Repository, &ForgeRepo),
         (labels, runtime): (&RunnerLabels, Option<&JobRuntime>),
         waiting: Vec<WaitingJob>,
     ) -> Result<Vec<WaitingJob>> {
         let (taken, held): (Vec<_>, Vec<_>) =
-            (waiting.into_iter()).partition(|job| labels.take(&job.labels));
+            (waiting.into_iter()).partition(|job| takes_as_matched(forge, labels, &job.labels));
         if held.is_empty() {
             return Ok(taken);
         }
