@@ -195,7 +195,7 @@ async fn offer_with_closed_issue(fixture: &Fixture, space: &str) {
     let daemon = &*fixture.daemon;
     let waited = fixture.agents.pooled_forge_blockers(daemon).await.unwrap();
     let target = (crate::state::BlockerKind::Issue, ISSUE.to_owned());
-    let targets: Vec<_> = waited.iter().map(|(_, target)| target).collect();
+    let targets: Vec<_> = waited.targets().collect();
     assert_eq!(targets, [&target]);
     let lookups = Lookups::from([(target, Lookup::Cleared("closed".into()))]);
     fixture.agents.keep_pooled_forge_cleared(&waited, &lookups);
@@ -307,4 +307,31 @@ async fn admission_bids_for_a_light_pooled_start_beside_full_limits() {
     }
     dispatch(&fixture).await;
     assert_eq!(bids(&fixture), ["light"]);
+}
+
+/// The hub offers a start no more once this machine bids for it, so a poll
+/// before its claim is recorded keeps what was found cleared for it.
+#[tokio::test]
+async fn a_poll_between_bid_and_claim_keeps_what_was_found_cleared_for_it() {
+    use shoal_daemon_base::blockers::Lookups;
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    offer_with_closed_issue(&fixture, "pooled").await;
+    dispatch(&fixture).await;
+    assert_eq!(bids(&fixture), ["pooled"]);
+    fixture.recorded.pool_offers.lock().unwrap().clear();
+    let daemon = &*fixture.daemon;
+    let waits = fixture.agents.pooled_forge_blockers(daemon).await.unwrap();
+    fixture
+        .agents
+        .keep_pooled_forge_cleared(&waits, &Lookups::new());
+    let url: shoal_forge_types::items::reference::ItemRef = ISSUE.parse().unwrap();
+    let blockers = vec![shoal_protocol::progress::Blocker::from(url)];
+    let repository = Some(fixture.repository().await.id);
+    let pooled = SpaceId::from("pooled".to_owned());
+    let left = (fixture.agents)
+        .claimed_blockers(daemon, repository.as_ref(), &pooled, blockers)
+        .await
+        .unwrap();
+    assert!(left.is_empty(), "{left:?}");
 }
