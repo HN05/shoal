@@ -123,8 +123,17 @@ impl Provider {
         self.answer(request, "userinfo").await
     }
 
+    /// The provider's endpoints, discovered once, refused once this
+    /// caller waited [`ANSWER_TIMEOUT`] for them: sign-ins that queue
+    /// behind a stalled discovery would each wait for the one before.
     async fn endpoints(&self) -> Result<&Endpoints> {
-        self.endpoints.get_or_try_init(|| self.discover()).await
+        let discovered = self.endpoints.get_or_try_init(|| self.discover());
+        (tokio::time::timeout(ANSWER_TIMEOUT, discovered).await).map_err(|_| {
+            anyhow::anyhow!(
+                "the provider's discovery did not answer within {}s",
+                ANSWER_TIMEOUT.as_secs()
+            )
+        })?
     }
 
     /// The endpoints the issuer's discovery document names, refused when it

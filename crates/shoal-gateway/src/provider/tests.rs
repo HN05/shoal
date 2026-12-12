@@ -18,19 +18,44 @@ async fn stalled() -> String {
     format!("http://{address}")
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_provider_that_never_answers_is_given_up_on() {
+/// The gateway's client of a provider that never answers.
+async fn of_stalled() -> Provider {
     let settings = gateway::Provider {
         issuer: stalled().await.parse().unwrap(),
         client_id: "shoal".into(),
         client_secret: "secret".to_owned().into(),
     };
     let http = shoal_http::Client::new(&shoal_http::Proxies::from_variables(|_| None)).unwrap();
-    let provider = Provider::new(http, settings);
+    Provider::new(http, settings)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_provider_that_never_answers_is_given_up_on() {
+    let provider = of_stalled().await;
 
     let started = provider.authorization_url("http://gateway/callback", "state", "challenge");
     let refused = tokio::time::timeout(ANSWER_TIMEOUT * 10, started).await;
 
     let error = refused.expect("the provider was given up on").unwrap_err();
     assert!(format!("{error:#}").contains("did not answer"), "{error:#}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn sign_ins_that_wait_on_one_stalled_discovery_give_up_together() {
+    let provider = of_stalled().await;
+    let started = (0..4).map(|n| {
+        let state = format!("state-{n}");
+        let provider = &provider;
+        async move {
+            let url = provider.authorization_url("http://gateway/callback", &state, "challenge");
+            url.await
+        }
+    });
+
+    let refused = tokio::time::timeout(ANSWER_TIMEOUT * 2, futures_util::future::join_all(started));
+
+    let refused = refused
+        .await
+        .expect("every sign-in gave up within one timeout");
+    assert!(refused.iter().all(Result::is_err), "{refused:?}");
 }
