@@ -72,8 +72,8 @@ async fn a_space_moves_below_another_with_the_spaces_below_it() {
         .unwrap();
 
     assert!(moved.changed);
-    assert_eq!(moved.from.map(|from| from.id), Some(root.id));
-    assert_eq!(moved.to.map(|to| to.id), Some(other.id.clone()));
+    assert_eq!(moved.from.id, root.id);
+    assert_eq!(moved.to.id, other.id);
     assert_eq!(parent_of(&manager, &middle.id).await, Some(other.id));
     assert_eq!(parent_of(&manager, &leaf.id).await, Some(middle.id));
 }
@@ -88,7 +88,7 @@ async fn space_0_as_the_parent_makes_the_space_top_level() {
         .await
         .unwrap();
 
-    assert_eq!(moved.to.unwrap().id, SpaceId::root());
+    assert_eq!(moved.to.id, SpaceId::root());
     assert_eq!(parent_of(&manager, &middle.id).await, Some(SpaceId::root()));
 }
 
@@ -369,7 +369,7 @@ async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
         .await
         .unwrap();
 
-    assert_eq!(moved.to, Some(far.clone()));
+    assert_eq!(moved.to, far);
     let link = link.expect("the space links its parent elsewhere");
     assert_eq!(link.parent_id, far.id);
     assert_eq!(link.elsewhere.map(|listed| listed.name), Some(far.name));

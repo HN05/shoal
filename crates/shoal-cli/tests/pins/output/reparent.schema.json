@@ -56,27 +56,13 @@
       "type": "boolean"
     },
     "from": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceRef"
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "$ref": "#/$defs/SpaceRef"
     },
     "space": {
       "$ref": "#/$defs/SpaceRef"
     },
     "to": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceRef"
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "$ref": "#/$defs/SpaceRef"
     }
   },
   "required": [

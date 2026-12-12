@@ -14,8 +14,8 @@ fn named(name: &str) -> SpaceRef {
 fn a_move_names_the_old_and_the_new_place() {
     let moved = Reparented {
         space: named("child"),
-        from: Some(named("lead")),
-        to: None,
+        from: named("lead"),
+        to: SpaceRef::root(),
         changed: true,
     };
 
@@ -28,8 +28,8 @@ fn a_move_names_the_old_and_the_new_place() {
 fn a_space_already_in_place_says_so() {
     let stayed = Reparented {
         space: named("child"),
-        from: Some(named("lead")),
-        to: Some(named("lead")),
+        from: named("lead"),
+        to: named("lead"),
         changed: false,
     };
 

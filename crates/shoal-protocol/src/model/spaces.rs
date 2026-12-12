@@ -149,6 +149,14 @@ impl SpaceRef {
         }
     }
 
+    pub fn place_below(&self) -> String {
+        if self.id.is_root() {
+            "the top level".to_owned()
+        } else {
+            format!("below {}", self.name)
+        }
+    }
+
     pub fn branch(&self) -> Option<&BranchName> {
         self.worktree.as_ref()?.branch.as_ref()
     }
@@ -200,12 +208,11 @@ pub struct RenamedSpace {
     pub previous_name: SpaceName,
 }
 
-/// A parent of none stands for the top level.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reparented {
     pub space: SpaceRef,
-    pub from: Option<SpaceRef>,
-    pub to: Option<SpaceRef>,
+    pub from: SpaceRef,
+    pub to: SpaceRef,
     pub changed: bool,
 }
 

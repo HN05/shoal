@@ -95,8 +95,9 @@ fn reparent(
     let reparented = Reparented {
         space: shoal_store::tree::space_ref_of(&tx.state(), id)
             .ok_or_else(|| anyhow::anyhow!("space {id} no longer exists"))?,
-        from: Some(from.unwrap_or_else(|| named_by_id(placement.current))),
-        to: shoal_store::parent_records::named_parent(&tx.state(), id),
+        from: from.unwrap_or_else(|| named_by_id(placement.current)),
+        to: shoal_store::parent_records::named_parent(&tx.state(), id)
+            .unwrap_or_else(|| named_by_id(placement.wanted)),
         changed: change == Change::Reparent,
     };
     let follow_ups = report::follow_ups(&reparented, by);

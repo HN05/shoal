@@ -5636,8 +5636,8 @@ class Reopened:
 @dataclass(frozen=True)
 class Reparented:
     space: SpaceRef
-    from_: Optional[SpaceRef] = _runtime.field(json="from")
-    to: Optional[SpaceRef]
+    from_: SpaceRef = _runtime.field(json="from")
+    to: SpaceRef
     changed: bool
 
 

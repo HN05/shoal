@@ -6,7 +6,7 @@ use crate::cli::{
     leaf::{Effect, LeafCommand},
     ui,
 };
-use shoal_protocol::model::{Reparented, SpaceRef};
+use shoal_protocol::model::Reparented;
 
 impl LeafCommand for ReparentArgs {
     const PATH: &'static [&'static str] = &["reparent"];
@@ -29,21 +29,16 @@ pub(in crate::cli::commands) async fn reparent(
 
 fn moved_line(moved: &Reparented) -> String {
     let name = &moved.space.name;
-    match (moved.changed, &moved.to) {
-        (true, to) => format!(
+    if moved.changed {
+        format!(
             "Moved {name} and the spaces below it from {} to {}",
-            place(moved.from.as_ref()),
-            place(to.as_ref())
-        ),
-        (false, Some(parent)) => format!("{name} is below {} already", parent.name),
-        (false, None) => format!("{name} is top-level already"),
-    }
-}
-
-fn place(parent: Option<&SpaceRef>) -> String {
-    match parent {
-        Some(parent) => format!("below {}", parent.name),
-        None => "the top level".to_owned(),
+            moved.from.place_below(),
+            moved.to.place_below()
+        )
+    } else if moved.to.id.is_root() {
+        format!("{name} is top-level already")
+    } else {
+        format!("{name} is below {} already", moved.to.name)
     }
 }
 

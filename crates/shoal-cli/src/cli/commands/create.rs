@@ -296,7 +296,9 @@ fn report(ctx: &CommandContext<CreateArgs>, child: &Workspace) -> Result<()> {
 }
 
 pub(super) fn render(out: &mut Text, parent: &Option<SpaceRef>, children: &[SpaceRef]) {
-    if let Some(parent) = parent {
+    if let Some(parent) = parent
+        && !parent.id.is_root()
+    {
         writeln!(
             out,
             "Parent space:  {}",

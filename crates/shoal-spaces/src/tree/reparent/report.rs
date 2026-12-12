@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::{FollowUp, FollowUps};
-use crate::model::{Reparented, SpaceRef};
+use crate::model::Reparented;
 use crate::notifications::AlertKind;
 use futures_util::future::join_all;
 use shoal_daemon_base::alerts::{About, NewAlert};
@@ -63,10 +63,8 @@ impl Spaces {
         let coordination = daemon.coordination();
         let mut parties = Vec::new();
         for parent in [&reparented.from, &reparented.to] {
-            let from = parent
-                .as_ref()
-                .map_or_else(SpaceId::root, |parent| parent.id.clone());
-            match (coordination.party_from(daemon.coordination_daemon(), &from)).await {
+            let from = &parent.id;
+            match (coordination.party_from(daemon.coordination_daemon(), from)).await {
                 Ok(party) => parties.push(party),
                 Err(error) => crate::log!("coordinator above {from} not found: {error:#}"),
             }
@@ -117,20 +115,12 @@ fn told_parties(parties: Vec<Receiver>, by: &SpaceId) -> Vec<Receiver> {
     told
 }
 
-/// Where a space is: below its parent, or at the top level.
-fn place(parent: Option<&SpaceRef>) -> String {
-    match parent {
-        Some(parent) if !parent.id.is_root() => format!("below {}", parent.name),
-        _ => "the top level".to_owned(),
-    }
-}
-
 fn told_coordinator(reparented: &Reparented) -> String {
     format!(
         "Shoal moved {} and the spaces below it from {} to {}.",
         reparented.space.name,
-        place(reparented.from.as_ref()),
-        place(reparented.to.as_ref()),
+        reparented.from.place_below(),
+        reparented.to.place_below(),
     )
 }
 
@@ -138,8 +128,8 @@ fn told_space(reparented: &Reparented) -> String {
     format!(
         "Shoal moved this space and the spaces below it from {} to {}. What it sends up \
          now goes to the spaces above it there.",
-        place(reparented.from.as_ref()),
-        place(reparented.to.as_ref()),
+        reparented.from.place_below(),
+        reparented.to.place_below(),
     )
 }
 

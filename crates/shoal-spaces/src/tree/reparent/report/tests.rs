@@ -15,8 +15,8 @@ fn named(name: &str) -> SpaceRef {
 fn moved(changed: bool) -> Reparented {
     Reparented {
         space: named("child"),
-        from: Some(named("lead")),
-        to: None,
+        from: named("lead"),
+        to: SpaceRef::root(),
         changed,
     }
 }
