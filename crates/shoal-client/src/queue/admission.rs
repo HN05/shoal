@@ -13,7 +13,7 @@ const ADMISSION_REPLY: Duration = Duration::from_secs(60);
 
 pub struct CommandAdmission {
     frames: tokio::sync::mpsc::Receiver<Result<AdmissionFrame>>,
-    writer: tokio::io::WriteHalf<crate::connection::Stream>,
+    writer: tokio::net::unix::OwnedWriteHalf,
 }
 
 impl CommandAdmission {
@@ -55,7 +55,7 @@ impl CommandAdmission {
 }
 
 fn admission_frames(
-    mut reader: tokio::io::BufReader<tokio::io::ReadHalf<crate::connection::Stream>>,
+    mut reader: tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>,
 ) -> tokio::sync::mpsc::Receiver<Result<AdmissionFrame>> {
     let (sender, receiver) = tokio::sync::mpsc::channel(4);
     tokio::spawn(async move {
