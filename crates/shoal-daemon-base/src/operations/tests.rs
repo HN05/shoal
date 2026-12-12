@@ -198,7 +198,7 @@ fn a_reservation_counts_as_running_until_dropped() {
     let id = reserved.id().to_owned();
     assert!(operations.runs(&id));
     assert!(operations.runs_in(&space));
-    assert!(operations.working_in().contains(&space));
+    assert_eq!(operations.working_in(), [space].into());
     drop(reserved);
     assert!(operations.get(&id).is_none());
 }
