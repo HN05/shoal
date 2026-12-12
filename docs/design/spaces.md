@@ -282,11 +282,10 @@ the caller reads for a command that only reads, and those it controls for
 any other. The inbox, and the activity of the spaces below that reaches a
 coordinator, stay with the spaces it controls.
 
-The CLI resolves a scoped command, a workspace's or a chat's, to the workspace
-below whose directory it runs in, else to its own space. A chat's agent that
-changes into a workspace it opened thus acts on that workspace, as a
-workspace's agent acts on its child. Agent hooks always report for the agent's
-own space.
+The CLI resolves a scoped command without a target, a workspace's or a
+chat's, to its own space, whatever directory it runs in. An agent names a
+space below, such as a child it opened, by its selector. Agent hooks always
+report for the agent's own space.
 
 [Scope](permissions.md#scope) says what a scope allows.
 

@@ -42,11 +42,11 @@ the child on it.
 Inside a space, `shoal create` creates a child of it and records the parent.
 Outside a space, it creates a top-level workspace.
 
-The parent is the space `--parent` names, else the current one, a workspace or
-a chat. `--parent 0` names space 0, which makes a top-level workspace where
-your scope reaches it. In a chat, the current space is the workspace below the
-chat that contains the current directory, else the chat itself. So a chat in a
-workspace's worktree creates below itself.
+The parent is the space `--parent` names, such as `--parent .` for the
+workspace you are in, else the space the command runs for, a workspace or a
+chat. `--parent 0` names space 0, which makes a top-level workspace where
+your scope reaches it. The directory a command runs in never picks the
+parent, so a chat in a workspace's worktree creates below itself.
 
 A child goes in its parent's repository. A child in another repository is
 refused. A child of a chat without a repository goes in the repository it

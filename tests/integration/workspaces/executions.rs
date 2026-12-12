@@ -223,6 +223,8 @@ fn execution_preserves_pipes_exit_code_environment_and_current_workspace() {
         .current_dir(path.join("nested"))
         .args([
             "run",
+            "-w",
+            ".",
             "--",
             "sh",
             "-c",
@@ -352,7 +354,7 @@ fn stop_and_manual_removal_terminate_connected_executions() {
         let output = fixture
             .command()
             .current_dir(workspace["path"].as_str().unwrap())
-            .args(["--json", operation])
+            .args(["--json", operation, "."])
             .args((operation == "rm").then_some("--wait"))
             .output()
             .unwrap();

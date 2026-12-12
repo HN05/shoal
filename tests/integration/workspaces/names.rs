@@ -3,7 +3,7 @@ use super::recovery::{OWNER_MARKER, recovery_report, repaired_workspaces};
 use super::*;
 
 #[test]
-fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
+fn workspace_rename_takes_dot_and_enforces_execution_scope() {
     let mut fixture = Fixture::new();
     let workspace = fixture.add("original");
     fixture.add("other");
@@ -44,7 +44,7 @@ fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
     let output = fixture
         .command()
         .current_dir(path)
-        .args(["--json", "branch", "rename", "by-directory"])
+        .args(["--json", "branch", "rename", ".", "by-dot"])
         .output()
         .unwrap();
     assert!(

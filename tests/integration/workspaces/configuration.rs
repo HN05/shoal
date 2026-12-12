@@ -20,7 +20,7 @@ fn config_show_reports_effective_values_and_their_layers() {
     let checkout = fixture
         .command()
         .current_dir(&fixture.repo)
-        .args(["--json", "config", "show"])
+        .args(["--json", "config", "show", "--repo", "r."])
         .output()
         .unwrap();
     assert!(checkout.status.success());

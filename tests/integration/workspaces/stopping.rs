@@ -587,7 +587,7 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
     let output = fixture
         .command()
         .current_dir(path)
-        .args(["--json", "stop"])
+        .args(["--json", "stop", "."])
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));

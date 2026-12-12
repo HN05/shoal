@@ -329,7 +329,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
 }
 
 #[test]
-fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
+fn workspace_context_adapters_take_the_scope_or_dot_and_never_the_directory_alone() {
     let fixture = Fixture::new();
     let own = fixture.add("context-own");
     let other = fixture.add("context-other");
@@ -381,13 +381,23 @@ fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
             command
         }
     };
+    // The user's terminal names the workspace it is in with `.`; a scoped
+    // caller acts on its own wherever its directory is.
     for (cwd, scoped) in [
         (nested.as_path(), false),
         (alias.as_path(), false),
         (fixture.root.path(), true),
         (other_path, true),
     ] {
-        for args in [vec!["--json", "run"], vec!["--json", "config", "show"]] {
+        let here: &[&str] = if scoped { &[] } else { &["."] };
+        for args in [
+            [
+                &["--json", "run"][..],
+                if scoped { &[] } else { &["-w", "."] },
+            ]
+            .concat(),
+            [&["--json", "config", "show"][..], here].concat(),
+        ] {
             let output = command(cwd, scoped, false).args(&args).output().unwrap();
             assert!(output.status.success(), "{args:?}: {}", printed(&output));
             let text = String::from_utf8(output.stdout).unwrap();
@@ -395,7 +405,7 @@ fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
             assert!(!text.contains("other-only"), "{text}");
         }
         let output = command(cwd, scoped, false)
-            .args(["--json", "status"])
+            .args([&["--json", "status"][..], here].concat())
             .output()
             .unwrap();
         assert!(output.status.success(), "{}", printed(&output));
@@ -425,7 +435,8 @@ fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
     }
     let output = command(&nested, false, false).arg("cd").output().unwrap();
     assert!(!output.status.success());
-    let output = command(fixture.root.path(), false, false)
+    // Without `.`, the directory selects nothing on the user's terminal.
+    let output = command(&nested, false, false)
         .args(["--json", "run"])
         .output()
         .unwrap();
@@ -435,11 +446,17 @@ fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
         "{}",
         printed(&output)
     );
-    let output = command(fixture.root.path(), false, false)
+    let output = command(&nested, false, false)
         .args(["config", "show"])
         .output()
         .unwrap();
     assert!(!output.status.success());
+    let output = command(&nested, false, false)
+        .args(["--json", "status"])
+        .output()
+        .unwrap();
+    let status: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(status.get("workspace").is_none(), "{status}");
 }
 
 #[test]
@@ -511,7 +528,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
 
     let output = fixture
         .command()
-        .args(["--json", "status"])
+        .args(["--json", "status", "."])
         .current_dir(path)
         .output()
         .unwrap();
@@ -664,7 +681,7 @@ fn status_keeps_shared_state_when_the_worktree_is_missing() {
 }
 
 #[test]
-fn workspace_targets_precede_directory_and_picker_fallback() {
+fn workspace_targets_and_dot_precede_the_picker_and_the_directory_selects_none() {
     let fixture = Fixture::new();
     let own = fixture.add("selection-own");
     let other = fixture.add("selection-other");
@@ -681,10 +698,11 @@ fn workspace_targets_precede_directory_and_picker_fallback() {
     for action in [&["status"][..], &["stop"]] {
         let pick = other["id"].as_str().unwrap();
         for (cwd, explicit, json, expected, picker) in [
-            (nested.as_path(), None, false, &own, false),
-            (nested.as_path(), None, true, &own, false),
+            (nested.as_path(), Some("."), false, &own, false),
+            (nested.as_path(), Some("."), true, &own, false),
             (nested.as_path(), other["id"].as_str(), false, &other, false),
             (nested.as_path(), other["id"].as_str(), true, &other, false),
+            (nested.as_path(), None, false, &other, true),
             (fixture.root.path(), None, false, &other, true),
         ] {
             let (_master, slave) = pty::open();
@@ -765,14 +783,15 @@ fn status_without_a_target_outside_a_space_shows_shoal() {
 }
 
 #[test]
-fn log_without_a_space_shows_the_space_here_else_shoal_s() {
+fn log_shows_the_space_dot_names_else_shoal_s() {
     let fixture = Fixture::new();
     let here = PathBuf::from(fixture.add("here")["path"].as_str().unwrap());
     fixture.add("elsewhere");
-    let log = |cwd: &Path| -> Vec<Value> {
+    let log = |cwd: &Path, space: &[&str]| -> Vec<Value> {
         let output = fixture
             .command()
             .args(["--json", "log", "--limit", "1000"])
+            .args(space)
             .current_dir(cwd)
             .output()
             .unwrap();
@@ -783,24 +802,26 @@ fn log_without_a_space_shows_the_space_here_else_shoal_s() {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
     };
-    let inside = log(&here);
+    let inside = log(&here, &["."]);
     assert!(!inside.is_empty());
     assert!(
         inside.iter().all(|entry| entry["name"] == "here"),
         "{inside:?}"
     );
-    let outside = log(fixture.root.path());
-    let names: std::collections::BTreeSet<_> = outside
-        .iter()
-        .filter_map(|entry| entry["name"].as_str())
-        .collect();
-    assert_eq!(names, ["elsewhere", "here"].into(), "{outside:?}");
-    assert!(
-        outside
+    // Without `.`, the directory selects no space.
+    for outside in [log(fixture.root.path(), &[]), log(&here, &[])] {
+        let names: std::collections::BTreeSet<_> = outside
             .iter()
-            .any(|entry| entry["type"] == "shoal" && entry["kind"] == "daemon_started"),
-        "{outside:?}"
-    );
+            .filter_map(|entry| entry["name"].as_str())
+            .collect();
+        assert_eq!(names, ["elsewhere", "here"].into(), "{outside:?}");
+        assert!(
+            outside
+                .iter()
+                .any(|entry| entry["type"] == "shoal" && entry["kind"] == "daemon_started"),
+            "{outside:?}"
+        );
+    }
 }
 
 #[test]
@@ -948,9 +969,9 @@ fn shell_function_navigates_after_add_and_away_after_rm(shell: &str) {
     let script = r#"
 set -e
 . "$INTEGRATION"
-# The ID of the workspace this shell is in, which commands select it by.
+# The ID of the workspace this shell is in, which `.` names.
 here() {
-  shoal --json status | python3 -c 'import json,sys; print(json.load(sys.stdin)["workspace"]["id"])'
+  shoal --json status . | python3 -c 'import json,sys; print(json.load(sys.stdin)["workspace"]["id"])'
 }
 cd "$REPO"
 shoal create "$REPO" --branch navigate
@@ -975,7 +996,7 @@ else
   test "$?" -eq 7
 fi
 printf 'keep me' > untracked
-if shoal rm; then
+if shoal rm .; then
   exit 1
 fi
 test "${PWD##*/}" = navigate
@@ -983,11 +1004,11 @@ test -f untracked
 rm untracked
 mkdir nested
 cd nested
-shoal rm --wait
+shoal rm --wait .
 test "$PWD" = "$shoal_repo_dir"
 shoal cd -
 test "${PWD##*/}" = other
-shoal rm --wait
+shoal rm --wait .
 test "$PWD" = "$shoal_repo_dir"
 if shoal cd -; then
   exit 1
@@ -997,18 +1018,18 @@ shoal create "$REPO" --branch acknowledged
 test "${PWD##*/}" = acknowledged
 acknowledged=$(here)
 printf 'retained' > untracked
-shoal done
+shoal done .
 test "${PWD##*/}" = acknowledged
-shoal done --undo
+shoal done --undo .
 rm untracked
-shoal done
+shoal done .
 until ! shoal status "$acknowledged" >/dev/null 2>&1; do sleep 0.1; done
 _shoal_recover_directory
 test "$PWD" = "$shoal_repo_dir"
 shoal create "$REPO" --branch held
 held=$(here)
 shoal acquire hold --space "$held" --name review
-shoal done --cleanup
+shoal done --cleanup .
 test "${PWD##*/}" = held
 shoal release hold --space "$held" --name review
 until ! shoal status "$held" >/dev/null 2>&1; do sleep 0.1; done
@@ -1017,11 +1038,11 @@ test "$PWD" = "$shoal_repo_dir"
 shoal create "$REPO" --branch completed
 completed=$(here)
 printf 'keep me' > untracked
-shoal done --cleanup
+shoal done --cleanup .
 test "${PWD##*/}" = completed
-shoal done --undo
+shoal done --undo .
 rm untracked
-shoal done --cleanup
+shoal done --cleanup .
 until ! shoal status "$completed" >/dev/null 2>&1; do sleep 0.1; done
 _shoal_recover_directory
 test "$PWD" = "$shoal_repo_dir"
@@ -1472,10 +1493,11 @@ esac
     assert!(!fixture.root.path().join("picker-input").exists());
     assert!(transcript.contains("Which database?"), "{transcript}");
 
+    // The worktree it opens in narrows nothing: the directory never picks.
     let path = Path::new(asker["path"].as_str().unwrap());
     fixture.interactive_command(fixture.command().current_dir(path).env("PICK", ""), "");
     let args = read("picker-args");
-    assert!(args.contains("--query\n'asker\n"), "{args}");
+    assert!(!args.contains("--query"), "{args}");
 
     let (output, transcript, args, rows) = open("thread:", "Postgres\n");
     assert!(!args.contains("--query"), "{args}");

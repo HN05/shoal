@@ -359,7 +359,7 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
     let overview = fixture
         .command()
         .current_dir(path)
-        .args(["--json", "leases", "port"])
+        .args(["--json", "leases", "port", "-s", "."])
         .output()
         .unwrap();
     assert!(overview.status.success());
@@ -372,7 +372,7 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
     let catalog = fixture
         .command()
         .current_dir(path)
-        .args(["--json", "catalog", "port"])
+        .args(["--json", "catalog", "port", "-w", "."])
         .output()
         .unwrap();
     assert!(catalog.status.success());
@@ -956,7 +956,7 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
     let output = fixture
         .command()
         .current_dir(second_path)
-        .args(["--json", "leases", "resource"])
+        .args(["--json", "leases", "resource", "-s", "."])
         .output()
         .unwrap();
     assert!(output.status.success());

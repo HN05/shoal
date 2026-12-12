@@ -671,7 +671,7 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
     let result = fixture
         .command()
         .current_dir(path)
-        .args(["--json", "watch", "pr"])
+        .args(["--json", "watch", "pr", "-s", "."])
         .output()
         .unwrap();
     assert!(

@@ -505,7 +505,7 @@ fn claude_app_opens_a_new_session_link_for_the_workspace() {
     let output = fixture
         .command()
         .current_dir(path)
-        .args(["open", "--app", "claude"])
+        .args(["open", ".", "--app", "claude"])
         .env("PATH", fixture.restricted_path(&bin))
         .output()
         .unwrap();
@@ -568,14 +568,12 @@ fn start_in_forwards_arguments_without_starting_real_agents() {
             "shortcut\n--version\nhello with spaces\n"
         );
     }
-    for target in [Some(workspace["id"].as_str().unwrap()), None] {
+    for target in [workspace["id"].as_str().unwrap(), "."] {
         let mut command = fixture.command();
         command
             .current_dir(workspace["path"].as_str().unwrap())
-            .args(["start", "--wait", "--here", "--agent", "claude", "--in"]);
-        if let Some(target) = target {
-            command.arg(target);
-        }
+            .args(["start", "--wait", "--here", "--agent", "claude", "--in"])
+            .arg(target);
         let output = command
             .env("PATH", fixture.restricted_path(&bin))
             .output()
@@ -1144,7 +1142,7 @@ fn open_hands_workspaces_to_desktop_apps_without_cli_flags_or_execution_records(
             if explicit {
                 command.arg(fixture.id("desktop"));
             } else {
-                command.current_dir(path);
+                command.current_dir(path).arg(".");
             }
             let output = command
                 .args(["--", "--example", "literal spaces; $(false)"])
@@ -1799,7 +1797,7 @@ fn codex_launches_trust_checkout_shared_repository_directory_and_external_worksp
     let config = home.join(".codex/config.toml");
     let id = fixture.id("trusted");
     for args in [
-        &["start", "--in", "--here", "--agent", "codex"][..],
+        &["start", "--in", ".", "--here", "--agent", "codex"][..],
         &[
             "start",
             "--in",

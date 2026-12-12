@@ -2385,10 +2385,11 @@ fn branch_only_commands_refuse_a_workspace_at_a_commit() {
             .output()
             .unwrap()
     };
+    // `.` names the workspace the user's terminal is in.
     for args in [
-        &["pr", "open"][..],
-        &["merge"],
-        &["branch", "rename", "renamed"],
+        &["pr", "open", "-w", "."][..],
+        &["merge", "-s", "."],
+        &["branch", "rename", ".", "renamed"],
     ] {
         let output = run(args);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -2401,11 +2402,14 @@ fn branch_only_commands_refuse_a_workspace_at_a_commit() {
     let head = git(&path, &["rev-parse", "HEAD"]).trim().to_owned();
     let diffed = fixture.run(&["diff", &fixture.id(&name)]);
     assert!(diffed.status.success(), "{}", printed(&diffed));
-    for args in [&["run", "--", "git", "rev-parse", "HEAD"][..], &["ready"]] {
+    for args in [
+        &["run", "-w", ".", "--", "git", "rev-parse", "HEAD"][..],
+        &["ready", "-s", "."],
+    ] {
         let output = run(args);
         assert!(output.status.success(), "{args:?}: {}", printed(&output));
     }
-    let completion = fixture.ok_from(fixture.command().current_dir(&path), &["done"]);
+    let completion = fixture.ok_from(fixture.command().current_dir(&path), &["done", "."]);
     assert_eq!(completion["head"], head, "{completion}");
 }
 
@@ -2480,18 +2484,20 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
 }
 
 #[test]
-fn create_inside_a_workspace_makes_a_child_and_reopens_it() {
+fn create_with_dot_as_parent_makes_a_child_and_reopens_it() {
     let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
     let parent = fixture.add("parent");
     let path = PathBuf::from(parent["path"].as_str().unwrap());
-    let create = || {
+    let create = |args: &[&str]| {
         let mut command = fixture.command();
         command.current_dir(&path);
-        fixture.ok_from(&mut command, &["create", "--branch", "child"])
+        fixture.ok_from(&mut command, args)
     };
 
-    let child = create();
-    let again = create();
+    let child = create(&["create", "--branch", "child", "--parent", "."]);
+    // A named parent keeps a creation out of an existing branch's
+    // workspace, so the branch reopens without one.
+    let again = create(&["create", "r.", "--branch", "child"]);
 
     assert_eq!(child["parent"]["id"], parent["id"], "{child}");
     assert_eq!(again["id"], child["id"], "{again}");

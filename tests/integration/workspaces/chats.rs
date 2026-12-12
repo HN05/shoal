@@ -302,7 +302,7 @@ fn chat_created(fixture: &Fixture) -> Value {
 }
 
 #[test]
-fn a_chats_commands_act_on_the_workspace_below_it_whose_directory_they_run_in() {
+fn a_chats_commands_act_on_the_chat_whatever_directory_they_run_in() {
     let fixture = Fixture::new();
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     let output = fixture
@@ -349,16 +349,17 @@ fn a_chats_commands_act_on_the_workspace_below_it_whose_directory_they_run_in() 
         serde_json::from_slice::<Value>(&output.stdout).unwrap()["id"].clone()
     };
 
-    let renamed = rename_in(&opened["path"], "Child work");
-    assert_eq!(renamed, opened["id"]);
-    let renamed = rename_in(&deeper["path"], "Nested work");
-    assert_eq!(renamed, deeper["id"]);
-    let renamed = rename_in(&other["path"], "replanning");
-    assert_eq!(renamed, chat.as_str());
-    assert_eq!(
-        fixture.ok(&["status", other["id"].as_str().unwrap()])["workspace"]["name"],
-        "other"
-    );
+    for (directory, name) in [
+        (&opened["path"], "Child work"),
+        (&deeper["path"], "Nested work"),
+        (&other["path"], "replanning"),
+    ] {
+        assert_eq!(rename_in(directory, name), chat.as_str());
+    }
+    for (workspace, name) in [(&opened, "opened"), (&deeper, "deeper"), (&other, "other")] {
+        let status = fixture.ok(&["status", workspace["id"].as_str().unwrap()]);
+        assert_eq!(status["workspace"]["name"], name);
+    }
     for agent in [&mut agent, &mut nested_agent] {
         agent.kill().unwrap();
         agent.wait().unwrap();
@@ -2312,7 +2313,7 @@ fn attach_returns_to_chats_by_name() {
 }
 
 #[test]
-fn chat_rename_renames_the_named_current_or_picked_chat() {
+fn chat_rename_renames_the_named_own_or_picked_chat() {
     let fixture = Fixture::new();
     let home = fixture.root.path();
     let other = repository_with(home, "other", &[("tracked", "committed\n")]);
@@ -2354,12 +2355,11 @@ fn chat_rename_renames_the_named_current_or_picked_chat() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 
-    let output = fixture
-        .command()
-        .current_dir(&other)
-        .args(["rename", "calm"])
-        .output()
-        .unwrap();
+    // A checkout's directory names no chat: a bare rename there is refused
+    // without a terminal, and the chat is named instead.
+    let bare = |args: &[&str]| fixture.command().current_dir(&other).args(args).output();
+    assert!(!bare(&["rename", "calm"]).unwrap().status.success());
+    let output = bare(&["rename", &ids[2], "calm"]).unwrap();
     assert!(output.status.success(), "{}", printed(&output));
     let output = fixture
         .command()

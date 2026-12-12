@@ -44,7 +44,7 @@ fn diff_excludes_new_main_commits_before_and_after_rebase_and_uses_git_configura
         let output = fixture
             .command()
             .current_dir(path)
-            .args(["diff"])
+            .args(["diff", "."])
             .output()
             .unwrap();
         assert!(

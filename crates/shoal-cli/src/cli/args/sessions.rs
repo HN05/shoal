@@ -87,8 +87,8 @@ pub enum SessionsCommand {
     /// Terminal agents and chats run in sessions of a terminal host, such as
     /// zmx sessions, that keep running after their terminal closes or
     /// detaches. Without a target, attaches the
-    /// current workspace's session, else the current checkout's only running
-    /// chat, else offers a picker. An agent that sleeps or is stopped wakes
+    /// session of the space the command runs for, else offers a picker; `.`
+    /// names the workspace you are in. An agent that sleeps or is stopped wakes
     /// at once, whatever the agent limits, and attaches once it runs.
     Attach(AttachArgs),
     /// Open a demo an agent started, or start, list and stop demos.

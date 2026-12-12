@@ -897,7 +897,7 @@ fn import_on_the_exporting_machine_continues_the_session_unless_told_not_to() {
         let output = fixture
             .command()
             .current_dir(path)
-            .args(["resume", "--focus"])
+            .args(["resume", ".", "--focus"])
             .stdin(Stdio::null())
             .output()
             .unwrap();
@@ -1022,7 +1022,7 @@ fn export_carries_session_files_that_import_puts_back() {
     let output = fixture
         .command()
         .current_dir(path)
-        .args(["resume", "--focus"])
+        .args(["resume", ".", "--focus"])
         .stdin(Stdio::null())
         .output()
         .unwrap();

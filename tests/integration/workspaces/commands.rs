@@ -15,7 +15,7 @@ fn configured_commands_preserve_arguments_scope_and_exit_status() {
     let mut child = fixture
         .command()
         .current_dir(path)
-        .args(["run", "check", "--", "two words", "--flag"])
+        .args(["run", "check", "-w", ".", "--", "two words", "--flag"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -134,7 +134,7 @@ fn run_lists_command_layers_and_executes_names_that_collide_with_built_ins() {
     let output = fixture
         .command()
         .current_dir(path)
-        .args(["--json", "run"])
+        .args(["--json", "run", "-w", "."])
         .output()
         .unwrap();
     assert!(
