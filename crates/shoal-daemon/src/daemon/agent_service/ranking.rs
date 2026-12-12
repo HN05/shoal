@@ -4,12 +4,13 @@ use crate::{
     config::Effective,
     daemon::{Manager, approvals::Target},
 };
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Ranking;
 use shoal_agents::queue::{pooled::PooledOffer, state::WaitingOneShot};
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::rank::CarriedRank;
 use shoal_schedule::snapshot::Snapshot;
 use shoal_store::{Read, State};
 use std::collections::{HashMap, hash_map};
@@ -45,6 +46,30 @@ impl Manager {
         spaces::prioritize(&mut snapshot.spaces, priorities);
         areas::place(&mut snapshot, areas, &settings);
         Ok(snapshot)
+    }
+
+    /// The rank the work of `space` carries to another machine, as this
+    /// machine's queue ranks the space: its priority, its own tier and when
+    /// it was created.
+    pub(crate) async fn carried_rank(&self, space: &SpaceId) -> Result<CarriedRank> {
+        let id = space.clone();
+        let (mut ranked, labelled) = (self.store)
+            .read(move |tx| {
+                let mut labelled = spaces::labelled(tx)?;
+                labelled.retain(|labelled| labelled.id == id);
+                Ok((spaces::ranked(tx)?, labelled))
+            })
+            .await?;
+        let repositories = labelled.iter().map(|space| space.repository.clone());
+        let settings = self.settings_of(repositories.collect()).await;
+        spaces::prioritize(&mut ranked, spaces::label_priorities(labelled, &settings));
+        let ranked =
+            (ranked.remove(space)).with_context(|| format!("no space {space} ranks here"))?;
+        Ok(CarriedRank {
+            priority: ranked.priority,
+            tier: ranked.tier,
+            created_at: ranked.created_at,
+        })
     }
 
     /// The settings of each of `repositories`, none for one whose settings

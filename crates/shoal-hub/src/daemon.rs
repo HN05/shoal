@@ -358,7 +358,7 @@ pub trait Packages: Send + Sync {
         &'a self,
         space: &'a Space,
         packaged: &'a RemovedSpace,
-    ) -> BoxFuture<'a, Result<shoal_protocol::placement::snapshot::Request>>;
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::PackageStart>>;
 
     /// Once this machine `claimed` the space already, this answers once the
     /// space is prepared here.

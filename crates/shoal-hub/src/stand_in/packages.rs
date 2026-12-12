@@ -5,9 +5,8 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::packages::Departure,
+    hub::packages::{Departure, PackageStart},
     model::{RemovedSpace, Space},
-    placement::snapshot::Request,
 };
 
 use crate::daemon::Packages;
@@ -39,7 +38,7 @@ impl Packages for ContinuesNone {
         &'a self,
         space: &'a Space,
         packaged: &'a RemovedSpace,
-    ) -> BoxFuture<'a, Result<Request>> {
+    ) -> BoxFuture<'a, Result<PackageStart>> {
         Absent.package_start(space, packaged)
     }
 

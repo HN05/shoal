@@ -32,7 +32,7 @@ impl Hub {
         daemon: &dyn Daemon,
         own: &MemberId,
         space: &Space,
-    ) -> Result<shoal_protocol::placement::snapshot::Request> {
+    ) -> Result<shoal_protocol::hub::packages::PackageStart> {
         // Taken before the package, so a copy that changes after it differs.
         let state = daemon.packages().package_state(space).await?;
         let kept = self.build_own_package(daemon, own, space);
@@ -44,7 +44,7 @@ impl Hub {
         daemon: &dyn Daemon,
         own: &MemberId,
         space: &Space,
-    ) -> Result<shoal_protocol::placement::snapshot::Request> {
+    ) -> Result<shoal_protocol::hub::packages::PackageStart> {
         let incoming = self.incoming_package_directory().await?;
         let file = incoming.path().join("package.shoal");
         let built_at = UnixTime::now();
