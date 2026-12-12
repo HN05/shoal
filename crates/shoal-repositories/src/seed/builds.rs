@@ -29,6 +29,8 @@ use self::decide::Refresh;
 use super::{
     Layout, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
+    container::StepContainer,
+    image::{Fetch, SeedImage},
     starts::decide as decide_start,
     state::{Build as SeedBuild, SeedSlot},
     steps::{BuildMemory, Built, SeedStopped, StepFailure, StepIdentity, run_build},
@@ -49,14 +51,18 @@ pub(super) struct Plan {
     branch: BranchName,
     pub(super) settings: Settings,
     caches: BTreeMap<String, shoal_core::config::repo::Cache>,
+    /// The image the build runs in, none for a build on the host.
+    pub(super) image: Option<SeedImage>,
 }
 
 impl Plan {
-    /// The seed `settings` describe, or `None` when they configure none.
+    /// The seed `settings` describe, built in `image` or on the host, or
+    /// `None` when they configure none.
     pub(super) async fn new(
         repo: &Repository,
         layout: &Layout,
         settings: &Effective,
+        image: Option<SeedImage>,
     ) -> Result<Option<Self>> {
         let seed = &settings.setup.seed;
         let presets = settings.setup.presets.as_deref().unwrap_or_default();
@@ -64,9 +70,16 @@ impl Plan {
             return Ok(None);
         };
         let branch = default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await?;
+        let mut values = settings.env.clone();
+        if image.is_some() {
+            values.extend(shoal_core::presets::container_environment(
+                presets,
+                &settings.env,
+            ));
+        }
         // Builds see the workspaces' [env], so their outputs stay reusable.
         let environment = shoal_core::env::render_seed_environment(
-            &settings.env,
+            &values,
             &layout.worktree(),
             branch.as_str(),
             repo.display_name(),
@@ -78,10 +91,11 @@ impl Plan {
                 paths: build::outputs(seed, presets),
                 tracks_env: build::tracks_env(seed, presets),
                 environment,
-                image: None,
+                image: image.as_ref().map(|image| image.id.clone()),
             },
             caches: settings.caches.clone(),
             branch,
+            image,
         }))
     }
 }
@@ -175,7 +189,10 @@ impl Repositories {
 
     async fn refresh_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
         let layout = Layout::of(repo);
-        let Some(plan) = self.seed_plan(repo, &layout).await? else {
+        let Some(plan) = self
+            .seed_plan(daemon, repo, &layout, Fetch::Refresh)
+            .await?
+        else {
             return self.discard_seed(repo, &layout).await;
         };
         // Only whether to wait for an admission: the admitted build reads
@@ -231,7 +248,7 @@ impl Repositories {
         };
         // A repository that no longer configures a seed loses it at the
         // next refresh.
-        let Some(plan) = self.seed_plan(repo, layout).await? else {
+        let Some(plan) = (self.seed_plan(daemon, repo, layout, Fetch::Refresh)).await? else {
             return Ok(());
         };
         let Some(build) = self.wanted_build(repo, layout, &plan).await? else {
@@ -239,7 +256,7 @@ impl Repositories {
         };
         let admitted = (&*slot, &*admission);
         let result = self
-            .build_seed(repo, layout, (&plan, &build), admitted)
+            .build_seed(daemon, repo, layout, (&plan, &build), admitted)
             .await;
         self.record_build(daemon, repo, build, result).await
     }
@@ -286,14 +303,18 @@ impl Repositories {
         }
     }
 
-    /// The repository's seed settings, or `None` when it configures no seed.
+    /// The repository's seed settings, its image read after `fetch`, or
+    /// `None` when it configures no seed.
     pub(super) async fn seed_plan(
         &self,
+        daemon: &dyn Daemon,
         repo: &Repository,
         layout: &Layout,
+        fetch: Fetch,
     ) -> Result<Option<Plan>> {
         let settings = self.repository_settings(&repo.id).await?;
-        Plan::new(repo, layout, &settings).await
+        let image = (self.seed_image(daemon, &repo.id, &settings, fetch)).await?;
+        Plan::new(repo, layout, &settings, image).await
     }
 
     /// Delete the seed of a repository that no longer configures one.
@@ -314,9 +335,11 @@ impl Repositories {
     /// next build's estimate and freeze the outputs. Returns how its soft
     /// steps failed. The caller holds `slot`'s gate. Repository removal
     /// cancels the build and waits for it to return, and protection's stop
-    /// fails it with [`SeedStopped`].
+    /// fails it with [`SeedStopped`]. A build in an image runs its steps
+    /// in a container through `daemon`'s runtime.
     async fn build_seed(
         &self,
+        daemon: &dyn Daemon,
         repo: &Repository,
         layout: &Layout,
         (plan, build): (&Plan, &SeedBuild),
@@ -329,16 +352,32 @@ impl Repositories {
             check_out_seed(repo, layout, tip).await?;
         }
         // Under the gate, which keeps cache emptying out until the build ends.
-        shoal_core::caches::directories(repo, &plan.caches)?;
+        let caches = shoal_core::caches::directories(repo, &plan.caches)?;
         let previous = previous_build(layout, tip).await?;
-        log!("seed build for {} at {tip}", repo.path.display());
+        match &plan.image {
+            Some(image) => log!(
+                "seed build for {} at {tip} in {}",
+                repo.path.display(),
+                image.name
+            ),
+            None => log!("seed build for {} at {tip}", repo.path.display()),
+        }
         let identity =
             StepIdentity::prepare(&self.paths, admission.scope_token(), &layout.worktree()).await?;
+        let container = match &plan.image {
+            Some(image) => {
+                let worktree = layout.worktree();
+                let mounts = caches.into_values();
+                let containers = daemon.containers();
+                Some(StepContainer::prepare(image, &repo.id, &worktree, mounts, containers).await?)
+            }
+            None => None,
+        };
         let built = measured_build(
             (plan, self.config.inherited()),
             previous.as_ref(),
             layout,
-            (slot, &identity),
+            (slot, &identity, container.as_ref()),
             admission,
         )
         .await?;
@@ -451,7 +490,7 @@ impl Repositories {
         if layout.has_spare() || !self.seed_headroom(daemon, &layout) {
             return Ok(());
         }
-        let Some(plan) = self.seed_plan(&repo, &layout).await? else {
+        let Some(plan) = (self.seed_plan(daemon, &repo, &layout, Fetch::Local)).await? else {
             return Ok(());
         };
         if decide_start::differences(&plan.settings, &snapshot.settings).is_empty() {
@@ -485,15 +524,15 @@ impl Repositories {
 }
 
 /// Run the build `plan` describes in `layout`'s worktree, after `previous`,
-/// until `slot`'s cancel, its steps acting as `identity` says, and keep
-/// what it used for the next build's estimate through `admission`: cut
-/// short when it was cancelled or protection stopped it. The daemon, which
-/// inherited `inherited`, runs it.
+/// until `slot`'s cancel, its steps acting as `identity` says, in
+/// `container` for a build in an image, and keep what it used for the next
+/// build's estimate through `admission`: cut short when it was cancelled or
+/// protection stopped it. The daemon, which inherited `inherited`, runs it.
 async fn measured_build(
     (plan, inherited): (&Plan, &shoal_core::env::Environment),
     previous: Option<&Previous>,
     layout: &Layout,
-    (slot, identity): (&SeedSlot, &StepIdentity<'_>),
+    (slot, identity, container): (&SeedSlot, &StepIdentity<'_>, Option<&StepContainer<'_>>),
     admission: &dyn SeedAdmission,
 ) -> Result<Built> {
     let memory = BuildMemory::new(admission);
@@ -504,7 +543,7 @@ async fn measured_build(
         previous,
         paths,
         (slot.cancelled(), identity),
-        &memory,
+        (&memory, container),
     )
     .await;
     let cut_short =

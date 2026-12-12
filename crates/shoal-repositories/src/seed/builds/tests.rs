@@ -336,6 +336,26 @@ async fn new_workspaces_take_the_spare_which_is_then_refilled() {
 }
 
 #[tokio::test]
+async fn a_job_in_its_workspace_s_containers_starts_without_a_seed_built_on_the_host() {
+    let fixture = Fixture::new().await;
+    let script = "#!/bin/sh\nmkdir -p out\necho built > out/built\n";
+    let (_, repo) = seeded(&fixture, script).await;
+    refresh(&fixture).await;
+    let layout = Layout::of(&repo);
+    if !native_cloning(layout.root()) {
+        return assert_clone_refused(&fixture, &layout).await;
+    }
+    let workspace = fixture.record_workspace(&repo, "ci", None).await;
+    fixture.recorded.run_job_in_containers(&workspace.id);
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    (repositories.apply_seed(daemon, &repo, &workspace, &settings.unwrap())).await;
+    assert!(!workspace.path.join("out").exists());
+    let on_host = start(&fixture, &repo, "feature").await;
+    assert!(on_host.path.join("out/built").exists());
+}
+
+#[tokio::test]
 async fn repository_removal_cancels_a_running_build() {
     let fixture = Fixture::supplying(stand_in::unused).await;
     let script = "#!/bin/sh\ntouch started\nexec sleep 600\n";

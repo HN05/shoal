@@ -1,0 +1,125 @@
+//! The container a seed build in an image runs each step in, as a
+//! `[shoal, docker]` job's steps run: the seed worktree, the repository's
+//! Git directory and its caches mounted at their host paths, so the outputs
+//! and the paths they record are those a job's workspace sees.
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Result, bail};
+use shoal_core::process::usage::TreeUsage;
+use shoal_ids::repository_ids::RepositoryId;
+
+use super::image::SeedImage;
+use crate::daemon::Containers;
+
+/// The container a seed build's steps run in, one at a time under one name.
+pub(super) struct StepContainer<'a> {
+    image: &'a SeedImage,
+    name: String,
+    /// The directories of the host it mounts, each at its host path.
+    mounts: Vec<PathBuf>,
+    containers: &'a dyn Containers,
+}
+
+impl<'a> StepContainer<'a> {
+    /// The container the steps of the seed of `repository` run in, in
+    /// `image`, through `containers`. It mounts the seed `worktree`, the
+    /// repository's Git directory and `caches`.
+    pub(super) async fn prepare(
+        image: &'a SeedImage,
+        repository: &RepositoryId,
+        worktree: &Path,
+        caches: impl IntoIterator<Item = PathBuf>,
+        containers: &'a dyn Containers,
+    ) -> Result<Self> {
+        let git = shoal_git::common_dir(worktree).await?;
+        let mut mounts = vec![worktree.to_owned(), git];
+        mounts.extend(caches);
+        Ok(Self {
+            image,
+            name: format!("shoal-seed-{repository}"),
+            mounts,
+            containers,
+        })
+    }
+
+    /// `argv` as the runtime's CLI runs it in this container, in
+    /// `worktree`, with the variables of `environment` taken from the CLI's
+    /// own environment.
+    pub(super) fn argv(
+        &self,
+        argv: &[OsString],
+        worktree: &Path,
+        environment: &BTreeMap<String, OsString>,
+    ) -> Result<Vec<OsString>> {
+        run_argv(
+            self.image,
+            &self.name,
+            (&self.mounts, worktree),
+            environment.keys().map(String::as_str),
+            argv,
+        )
+    }
+
+    /// What the running step's container holds and has used, or nothing
+    /// while it does not run or the runtime does not say.
+    pub(super) async fn usage(&self) -> Option<TreeUsage> {
+        let docker_host = &self.image.runtime.docker_host;
+        let usage = self.containers.container_usage(docker_host, &self.name);
+        usage.await.ok().flatten()
+    }
+
+    /// Remove the step's container, which outlives the CLI that a stop or
+    /// a deadline kills, and one a crash left.
+    pub(super) async fn remove(&self) -> Result<()> {
+        let docker_host = &self.image.runtime.docker_host;
+        self.containers
+            .remove_container(docker_host, &self.name)
+            .await
+    }
+}
+
+/// `argv` as the CLI of `image`'s runtime runs it in a container of the
+/// image named `name`, removed once it exits, mounting `mounts` each at its
+/// host path, in `worktree`, with the variables `names` from the CLI's own
+/// environment, so no value shows on its command line.
+fn run_argv<'a>(
+    image: &SeedImage,
+    name: &str,
+    (mounts, worktree): (&[PathBuf], &Path),
+    names: impl Iterator<Item = &'a str>,
+    argv: &[OsString],
+) -> Result<Vec<OsString>> {
+    let mut run: Vec<OsString> = (image.runtime.cli_argv().into_iter())
+        .map(OsString::from)
+        .collect();
+    run.extend(["run", "--rm", "--pull=never", "--name", name].map(OsString::from));
+    for path in mounts {
+        let path = mount_path(path)?;
+        run.extend(["--volume".into(), format!("{path}:{path}").into()]);
+    }
+    run.extend(["--workdir".into(), worktree.into()]);
+    for name in names.filter(|name| *name != shoal_core::env::PATH_PREFIX) {
+        run.extend(["--env".into(), name.into()]);
+    }
+    run.push(image.id.clone().into());
+    run.extend(argv.iter().cloned());
+    Ok(run)
+}
+
+/// `path` as a `--volume` takes it, which separates its fields by colons.
+fn mount_path(path: &Path) -> Result<&str> {
+    match path.to_str() {
+        Some(text) if !text.contains(':') => Ok(text),
+        _ => bail!(
+            "a seed build's container cannot mount {}, whose path is not UTF-8 or holds a colon",
+            path.display()
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests;

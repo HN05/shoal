@@ -232,8 +232,9 @@ then start without clippy's outputs. The seed builds again only once the
 default branch or its settings change.
 
 The seed first runs `cargo clean`, which deletes every output, when its
-toolchain, as `rustc -vV` reports it in the seed worktree, changed since the
-snapshot's build, or the snapshot is missing.
+toolchain, as `rustc -vV` reports it in the seed worktree, or its
+[image](#build-in-an-image) changed since the snapshot's build, or the
+snapshot is missing.
 
 Otherwise it first runs `cargo clean --workspace` when any of these holds:
 
@@ -336,6 +337,30 @@ no agent secrets. It has a two-hour limit. It writes each command's output to
 `.seed/build.log`, after a `$` line that names the command. When a command
 exits, Shoal stops anything it left running in its process group.
 
+### Build in an image
+
+[`[setup.seed] image`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
+runs the seed build in that container image, for the repository's
+[`[shoal, docker]` jobs](ci.md). It applies on a machine whose runner runs
+those jobs: Linux with a rootless Docker or Podman, and the repository's
+runner turned on. Elsewhere the seed builds on the host.
+
+Each command runs in a container of the image, through the runtime's CLI,
+with the mounts such a job gets: the seed worktree, the repository's Git
+directory and its shared caches, each at its host path, and the build's
+`[env]`. Its output goes to `.seed/build.log` as on the host. A command cut
+short removes its container.
+
+The build pulls the image when the runtime lacks it, and again every hour,
+so a tag pushed again rebuilds the seed. The snapshot records the image's ID.
+A build in an image of another ID, or after one on the host, runs a full
+`cargo clean` first, as a toolchain update does.
+
+A seed built in an image serves only `[shoal, docker]` jobs whose image's ID
+is the snapshot's. Workspaces on the host, agents' and `shoal` jobs' alike,
+start without it. When a job's image differs from the one
+`[setup.seed] image` names, Shoal tells you once for each pair of names.
+
 ### Snapshots
 
 A successful build freezes the outputs as a copy-on-write snapshot: APFS clones
@@ -350,7 +375,8 @@ with reflinks.
 ### New workspaces
 
 A new worktree clones the snapshot's paths before setup when its own seed
-settings match the snapshot's: the build commands, the paths and `tracks_env`.
+settings match the snapshot's: the build commands, the paths, `tracks_env`
+and the [image](#build-in-an-image) it builds in, none on the host.
 Its `[env]` must match too, unless
 [`tracks_env`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
 is `true`. The seed itself still rebuilds after any `[env]` change.

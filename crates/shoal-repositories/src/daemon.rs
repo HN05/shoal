@@ -8,7 +8,9 @@ use std::{
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_core::process::usage::TreeUsage;
 use shoal_core::shoal_dirs::ShoalDir;
+use shoal_daemon_base::containers::JobRuntime;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::root_moves::{OutsideChat, Running};
 use shoal_daemon_base::run_usage::RunUsage;
@@ -34,12 +36,14 @@ pub trait Daemon: Send + Sync {
     fn followers(&self) -> &dyn Followers;
     fn gate(&self) -> &dyn Gate;
     fn runner(&self) -> &dyn Runner;
+    fn job_workspaces(&self) -> &dyn JobWorkspaces;
     fn links(&self) -> &dyn Links;
     fn imported_sessions(&self) -> &dyn ImportedSessions;
     fn space_files(&self) -> &dyn SpaceFiles;
     fn agents(&self) -> &dyn Agents;
     fn branches(&self) -> &dyn Branches;
     fn host(&self) -> &dyn Host;
+    fn containers(&self) -> &dyn Containers;
     fn queue(&self) -> &dyn Queue;
     fn coordinators(&self) -> &dyn Coordinators;
 }
@@ -148,6 +152,14 @@ pub trait Runner: Send + Sync {
     fn delete_runner_of_removed<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>>;
 }
 
+/// The CI runner's job workspaces, which may run their steps in an image.
+#[interface]
+pub trait JobWorkspaces: Send + Sync {
+    /// Whether the CI job the workspace `id` was made for runs its steps in
+    /// the workspace's containers, as a `[shoal, docker]` job does.
+    fn job_in_workspace_containers(&self, id: &SpaceId) -> bool;
+}
+
 /// The links' proposals, which keep files in a repository's directory.
 #[interface]
 pub trait Links: Send + Sync {
@@ -223,6 +235,44 @@ pub trait Host: Send + Sync {
     /// warning thresholds, so a seed's spare adds no load to a strained
     /// host. A failed reading defers it.
     fn clear_of_overload(&self, paths: &[&Path]) -> bool;
+}
+
+/// The container runtime that runs CI jobs, which runs seed builds in an
+/// image too.
+#[interface]
+pub trait Containers: Send + Sync {
+    /// The runtime that runs CI jobs' containers on this machine, if any.
+    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>>;
+
+    /// The ID of `image` as `runtime` has it, or none while it lacks it.
+    fn image_id<'a>(
+        &'a self,
+        runtime: &'a JobRuntime,
+        image: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>>>;
+
+    /// Pull `image` through `runtime`.
+    fn pull_image<'a>(
+        &'a self,
+        runtime: &'a JobRuntime,
+        image: &'a str,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// What the container `name` on the API at `docker_host` holds and has
+    /// used, or nothing while it does not run.
+    fn container_usage<'a>(
+        &'a self,
+        docker_host: &'a str,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<Option<TreeUsage>>>;
+
+    /// Remove the container `name` on the API at `docker_host`, whether it
+    /// runs or has gone.
+    fn remove_container<'a>(
+        &'a self,
+        docker_host: &'a str,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The agent queue, which admits seed builds beside agents.

@@ -25,6 +25,21 @@ fn preset_job_variables_give_way_to_configured_ones() {
 }
 
 #[test]
+fn work_in_containers_shares_one_cargo_home_unless_configured() {
+    let none = BTreeMap::new();
+    assert_eq!(
+        container_environment(&[Preset::Go, Preset::Cargo], &none),
+        BTreeMap::from([(
+            "CARGO_HOME".to_owned(),
+            format!("{{cache.{CARGO_HOME_CACHE}}}")
+        )])
+    );
+    assert!(!environment(&[Preset::Cargo], BTreeMap::new()).contains_key("CARGO_HOME"));
+    let configured = BTreeMap::from([("CARGO_HOME".to_owned(), "/cargo".to_owned())]);
+    assert!(container_environment(&[Preset::Cargo], &configured).is_empty());
+}
+
+#[test]
 fn the_xcode_preset_keeps_its_files_in_a_shared_cache() {
     let root = tempfile::tempdir().unwrap();
     prepare_cache("xcode", root.path()).unwrap();

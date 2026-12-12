@@ -21,10 +21,10 @@ use shoal_store::test_support::seeds;
 use crate::{
     Repositories,
     daemon::{
-        Agents, AlertRecords, ApprovalRecords, Branches, Daemon, Followers, Gate, Host,
-        ImportedSessions, Imports, JobRecords, LeaseRecords, Links, OutsideChats, Queue,
-        QueueRecords, Records, Removals, Runner, SpaceFiles, SpaceRecords, Spaces, TriggerRecords,
-        Worktrees,
+        Agents, AlertRecords, ApprovalRecords, Branches, Containers, Daemon, Followers, Gate, Host,
+        ImportedSessions, Imports, JobRecords, JobWorkspaces, LeaseRecords, Links, OutsideChats,
+        Queue, QueueRecords, Records, Removals, Runner, SpaceFiles, SpaceRecords, Spaces,
+        TriggerRecords, Worktrees,
     },
 };
 
@@ -37,6 +37,7 @@ mod host;
 mod imported_sessions;
 mod imports;
 mod job_records;
+mod job_workspaces;
 mod lease_records;
 mod links;
 mod outside_chats;
@@ -255,6 +256,8 @@ impl Worktree {
 pub(crate) struct Recorded {
     spaces: Arc<Mutex<Vec<Space>>>,
     strained: Arc<AtomicBool>,
+    /// The workspaces whose CI job runs in their containers.
+    container_jobs: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) seed_builds: SeedBuilds,
 }
 
@@ -269,12 +272,14 @@ pub(crate) struct Supplied {
     pub(crate) followers: Box<dyn Followers>,
     pub(crate) gate: Box<dyn Gate>,
     pub(crate) runner: Box<dyn Runner>,
+    pub(crate) job_workspaces: Box<dyn JobWorkspaces>,
     pub(crate) links: Box<dyn Links>,
     pub(crate) imported_sessions: Box<dyn ImportedSessions>,
     pub(crate) space_files: Box<dyn SpaceFiles>,
     pub(crate) agents: Box<dyn Agents>,
     pub(crate) branches: Box<dyn Branches>,
     pub(crate) host: Box<dyn Host>,
+    pub(crate) containers: Box<dyn Containers>,
     pub(crate) queue: Box<dyn Queue>,
     pub(crate) coordinators: Box<dyn Coordinators>,
     pub(crate) space_records: Box<dyn SpaceRecords>,
@@ -299,12 +304,14 @@ impl Supplied {
             followers: Box::new(Absent),
             gate: Box::new(Absent),
             runner: Box::new(Absent),
+            job_workspaces: Box::new(recorded.clone()),
             links: Box::new(Absent),
             imported_sessions: Box::new(Absent),
             space_files: Box::new(Absent),
             agents: Box::new(Absent),
             branches: Box::new(Absent),
             host: Box::new(recorded.clone()),
+            containers: Box::new(Absent),
             queue: Box::new(recorded.clone()),
             coordinators: Box::new(Absent),
             space_records: Box::new(space_records::Stored),
@@ -381,6 +388,10 @@ impl Daemon for Supplied {
         &*self.runner
     }
 
+    fn job_workspaces(&self) -> &dyn JobWorkspaces {
+        &*self.job_workspaces
+    }
+
     fn links(&self) -> &dyn Links {
         &*self.links
     }
@@ -403,6 +414,10 @@ impl Daemon for Supplied {
 
     fn host(&self) -> &dyn Host {
         &*self.host
+    }
+
+    fn containers(&self) -> &dyn Containers {
+        &*self.containers
     }
 
     fn queue(&self) -> &dyn Queue {

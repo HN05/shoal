@@ -6,6 +6,8 @@ use shoal_states::states;
 use crate::config::repo::{Cache, CacheScope};
 
 pub(crate) const CARGO_CACHE: &str = "preset.cargo";
+/// The `CARGO_HOME` that work in a workspace's containers shares.
+pub const CARGO_HOME_CACHE: &str = "preset.cargo-home";
 pub(crate) const XCODE_FILES_CACHE: &str = "preset.xcode-files";
 pub const XCODE_CACHE: &str = "preset.xcode";
 /// The preset caches that hold only a preset's own files, which emptying
@@ -182,6 +184,18 @@ impl Preset {
         }
     }
 
+    /// Variables the preset gives work in a workspace's containers, a
+    /// `[shoal, docker]` job and a seed build in an image, rendered like
+    /// `[env]`. Cargo's fingerprints of dependencies record their sources'
+    /// absolute paths, so that work shares one `CARGO_HOME` at one path,
+    /// with its download lock. A workspace on the host keeps its own.
+    fn container_environment(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Cargo => &[("CARGO_HOME", "{cache.preset.cargo-home}")],
+            _ => &[],
+        }
+    }
+
     pub(crate) fn mcp_servers(self) -> &'static [(&'static str, &'static [&'static str])] {
         match self {
             Self::Xcode => &[("xcode", &["xcrun", "mcpbridge"])],
@@ -193,7 +207,7 @@ impl Preset {
     /// cache names cannot contain a dot, so only the preset prepares them.
     fn caches(self) -> &'static [&'static str] {
         match self {
-            Self::Cargo => &[CARGO_CACHE],
+            Self::Cargo => &[CARGO_CACHE, CARGO_HOME_CACHE],
             Self::Xcode => &[XCODE_FILES_CACHE, XCODE_CACHE],
             Self::Zig => &["preset.zig"],
             _ => &[],
@@ -237,6 +251,20 @@ pub fn job_environment(
     presets
         .iter()
         .flat_map(|preset| preset.job_environment())
+        .filter(|(name, _)| !env.contains_key(*name))
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+/// The variables `presets` give work in a workspace's containers where
+/// `env` does not set them, unrendered.
+pub fn container_environment(
+    presets: &[Preset],
+    env: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    presets
+        .iter()
+        .flat_map(|preset| preset.container_environment())
         .filter(|(name, _)| !env.contains_key(*name))
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect()

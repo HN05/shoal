@@ -247,9 +247,9 @@ Docker and Podman both list `rootless` among the security options their info
 reports.
 
 Only Linux runs such a job for now. On a Mac, bind mounts through Docker
-Desktop's VM make a large build tree slow. Until seeds build in an image, the
-job starts from the host's seed, whose outputs the image's toolchain may
-rebuild.
+Desktop's VM make a large build tree slow. The job starts from the seed
+built in its image, as [Seeds in an image](repositories.md#seeds-in-an-image)
+says, and without a seed otherwise.
 
 ### Shoal finds a job's containers by their labels
 

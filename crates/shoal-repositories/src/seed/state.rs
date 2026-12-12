@@ -23,6 +23,8 @@ pub struct Seeds {
     stopped: Mutex<std::collections::HashSet<RepositoryId>>,
     /// Woken when a snapshot needs a spare.
     spares: tokio::sync::Notify,
+    /// When a refresh last pulled the image of each repository's seed.
+    pulled: Mutex<HashMap<RepositoryId, std::time::Instant>>,
 }
 
 impl Seeds {
@@ -52,6 +54,19 @@ impl Seeds {
     /// when it asked since the last wait.
     pub async fn spare_wanted(&self) {
         self.spares.notified().await;
+    }
+
+    /// Whether a refresh of the repository's seed pulls its image again.
+    pub(crate) fn pull_due(&self, repository_id: &RepositoryId) -> bool {
+        let pulled = self.pulled.lock().expect("seed pulls lock");
+        let last = pulled.get(repository_id).copied();
+        super::image::pull_due(last, std::time::Instant::now())
+    }
+
+    /// Remember that a refresh pulled the image of the repository's seed now.
+    pub(crate) fn record_pull(&self, repository_id: &RepositoryId) {
+        let mut pulled = self.pulled.lock().expect("seed pulls lock");
+        pulled.insert(repository_id.to_owned(), std::time::Instant::now());
     }
 
     /// Whether protection stopped the repository's last build.

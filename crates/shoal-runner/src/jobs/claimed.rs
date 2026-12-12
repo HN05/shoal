@@ -31,6 +31,13 @@ impl Runner {
         Ok(claims(&self.store.state()))
     }
 
+    /// Whether the job claimed in the workspace `id` runs its steps in the
+    /// workspace's containers, as a `[shoal, docker]` job does.
+    pub fn job_in_workspace_containers(&self, id: &SpaceId) -> bool {
+        let claims = claims(&self.store.state());
+        in_workspace_containers(&claims, id)
+    }
+
     /// Record `execution` as the one running the claimed job `id`'s
     /// runner, and when it launched.
     pub async fn record_job_execution(
@@ -59,7 +66,14 @@ impl Runner {
     }
 }
 
-/// The jobs the runner claimed, in the order it claimed them.
+/// Whether the one of `claims` in the workspace `id` runs its steps in the
+/// workspace's containers.
+fn in_workspace_containers(claims: &[ClaimedJob], id: &SpaceId) -> bool {
+    (claims.iter())
+        .find(|claim| claim.workspace_id == *id)
+        .is_some_and(|claim| shoal_protocol::model::in_workspace_containers(&claim.job.job.labels))
+}
+
 /// Whether one of `claims` runs its runner in the execution `id`.
 pub(super) fn runs_in(claims: &[ClaimedJob], id: &ExecutionId) -> bool {
     claims

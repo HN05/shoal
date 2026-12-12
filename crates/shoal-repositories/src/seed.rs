@@ -23,6 +23,8 @@ use shoal_core::{
 
 pub mod build;
 pub mod builds;
+mod container;
+mod image;
 mod starts;
 pub mod state;
 mod steps;
