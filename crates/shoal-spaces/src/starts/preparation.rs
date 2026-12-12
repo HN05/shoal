@@ -33,8 +33,7 @@ impl Spaces {
             let waiting = admission.map_or(0, |admission| admission.waiting);
             return Ok((space, Started::Queued { waiting }));
         };
-        let waits_for_base = self.pending_base_space(&workspace.id).await?.is_some();
-        let may_wait = preparing.may_wait(&workspace) || waits_for_base;
+        let may_wait = preparing.may_wait(&workspace) || self.waits_for_space(&workspace).await?;
         let Preparing {
             pr, waiting, env, ..
         } = preparing;
@@ -56,6 +55,15 @@ impl Spaces {
         }
         let reused = recorded.reused;
         Ok((workspace.into(), Started::Preparing { operation, reused }))
+    }
+
+    /// Whether the preparation of `workspace` waits for another space,
+    /// whatever its agent waits for: the branch of its base space, or the
+    /// preparation of the workspace it copies.
+    async fn waits_for_space(&self, workspace: &Workspace) -> Result<bool> {
+        let id = &workspace.id;
+        Ok(self.pending_base_space(id).await?.is_some()
+            || self.unprepared_copy_source(id).await?.is_some())
     }
 
     /// Skipped while it `may_wait` and what it waits for holds it. Returns
