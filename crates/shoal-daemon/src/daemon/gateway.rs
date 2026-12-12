@@ -126,6 +126,9 @@ pub(super) async fn until_closed(
     reads_only: bool,
     answering: impl Future<Output = Result<()>>,
 ) -> Result<()> {
+    // Boxed, so the layers that watch the device hold no copy of an answer
+    // as large as a removal's.
+    let answering = Box::pin(answering);
     let answering = async { Some(answering.await) };
     (while_present(manager, present, reads_only, answering).await).unwrap_or(Ok(()))
 }
@@ -174,6 +177,7 @@ pub(super) async fn while_present<T>(
     reads_only: bool,
     answering: impl Future<Output = Option<T>>,
 ) -> Option<T> {
+    let answering = Box::pin(answering);
     let Some((device, closer)) = device else {
         return answering.await;
     };
