@@ -1,0 +1,314 @@
+use shoal_daemon_base::run_usage::RecordedJobCost;
+use shoal_protocol::runs::{EstimateSource, Margin};
+
+use super::*;
+
+const GIB: u64 = 1 << 30;
+
+/// A build of `name` whose jobs cost a GiB each, granted `granted`
+/// tokens, all of them held, holding what its jobs cost.
+fn build(name: &str, granted: u32) -> (QueueEntryId, Controlled) {
+    let build = Controlled {
+        per_job: PerJob {
+            job_cost: GIB,
+            margin: 0,
+            at_least: 0,
+        },
+        granted,
+        reported: Tokens {
+            circulating: granted,
+            idle: 0,
+        },
+        young_tokens: 0,
+        using: u64::from(granted + 1) * GIB,
+        ends_in: None,
+    };
+    (id(name), build)
+}
+
+/// A healthy pass's room of `left` bytes, with nothing waiting.
+fn room(left: u64) -> Room {
+    Room {
+        free: Some(left),
+        overcommitted: 0,
+        booking: None,
+        behind_unestimated: false,
+    }
+}
+
+fn id(name: &str) -> QueueEntryId {
+    name.to_owned().into()
+}
+
+#[test]
+fn a_build_gets_no_token_whose_job_does_not_fit() {
+    let builds = [build("a", 2)];
+    assert_eq!(grants(&builds, Memory::Healthy, room(GIB), 15), Vec::new());
+    assert_eq!(
+        grants(&builds, Memory::Healthy, room(GIB + 1), 15),
+        vec![(id("a"), 3)]
+    );
+}
+
+#[test]
+fn tokens_go_to_the_highest_ranked_build_first() {
+    let builds = [build("first", 1), build("second", 1)];
+    let granted = grants(&builds, Memory::Healthy, room(GIB + GIB / 2), 15);
+    assert_eq!(granted, vec![(id("first"), 2)]);
+}
+
+#[test]
+fn a_build_whose_fifo_holds_a_token_gets_no_more() {
+    let mut build = build("a", 2);
+    build.1.reported.idle = 1;
+    assert_eq!(
+        grants(&[build], Memory::Healthy, room(8 * GIB), 15),
+        Vec::new()
+    );
+}
+
+#[test]
+fn a_build_gets_at_most_a_token_for_each_core_beside_its_own_job() {
+    let builds = [build("a", 15)];
+    assert_eq!(
+        grants(&builds, Memory::Healthy, room(64 * GIB), 15),
+        Vec::new()
+    );
+}
+
+#[test]
+fn a_warning_that_begins_halves_every_build_s_tokens() {
+    let builds = [build("a", 7), build("b", 1), build("c", 0)];
+    let warned = Memory::Warning { began: true };
+    let halved = grants(&builds, warned, room(0), 15);
+    assert_eq!(halved, vec![(id("a"), 3), (id("b"), 0)]);
+    let still = Memory::Warning { began: false };
+    assert_eq!(grants(&builds, still, room(64 * GIB), 15), Vec::new());
+}
+
+#[test]
+fn a_deficit_takes_tokens_from_the_lowest_ranked_builds_first() {
+    let builds = [build("first", 4), build("second", 2)];
+    let short = Room {
+        overcommitted: 3 * GIB,
+        ..room(0)
+    };
+    let shed = grants(&builds, Memory::Healthy, short, 15);
+    assert_eq!(shed, vec![(id("second"), 0), (id("first"), 3)]);
+}
+
+#[test]
+fn tokens_yet_to_come_back_cover_a_deficit_first() {
+    let mut shrinking = build("a", 2);
+    shrinking.1.reported.circulating = 4;
+    let short = Room {
+        overcommitted: 3 * GIB,
+        ..room(0)
+    };
+    let shed = grants(&[shrinking], Memory::Healthy, short, 15);
+    assert_eq!(shed, vec![(id("a"), 1)]);
+}
+
+#[test]
+fn a_job_fits_beside_a_booking_only_in_what_it_leaves() {
+    let builds = [build("a", 1)];
+    let booked = |spare| Room {
+        booking: Some(Booking::At {
+            after: Duration::from_secs(600),
+            spare,
+        }),
+        ..room(8 * GIB)
+    };
+    assert_eq!(
+        grants(&builds, Memory::Healthy, booked(GIB / 2), 15),
+        Vec::new()
+    );
+    let beside = grants(&builds, Memory::Healthy, booked(2 * GIB), 15);
+    assert_eq!(beside, vec![(id("a"), 2)]);
+}
+
+#[test]
+fn a_build_that_ends_before_the_booking_grows_past_it() {
+    let mut build = build("a", 1);
+    build.1.ends_in = Some(Duration::from_secs(60));
+    let booked = Room {
+        booking: Some(Booking::At {
+            after: Duration::from_secs(600),
+            spare: 0,
+        }),
+        ..room(8 * GIB)
+    };
+    assert_eq!(
+        grants(&[build], Memory::Healthy, booked, 15),
+        vec![(id("a"), 2)]
+    );
+}
+
+#[test]
+fn no_build_grows_behind_one_waiting_without_an_estimate() {
+    let behind = Room {
+        behind_unestimated: true,
+        ..room(8 * GIB)
+    };
+    assert_eq!(
+        grants(&[build("a", 1)], Memory::Healthy, behind, 15),
+        Vec::new()
+    );
+}
+
+#[test]
+fn a_young_job_counts_at_its_cost_beside_what_the_build_holds() {
+    let (_, mut build) = build("a", 2);
+    build.young_tokens = 1;
+    build.using = 5 * GIB;
+    assert_eq!(build.expected(), 6 * GIB);
+}
+
+/// An estimate of `memory` bytes, `margin` of them for how far its
+/// predictions miss.
+fn estimate(memory: u64, margin: u64) -> Estimate {
+    Estimate {
+        memory,
+        source: EstimateSource::Own,
+        margin: Some(Margin {
+            memory: margin,
+            errors: EstimateSource::Own,
+        }),
+        duration: None,
+    }
+}
+
+#[test]
+fn a_build_counts_its_jobs_at_the_cost_its_runs_recorded() {
+    let jobs = Jobs {
+        job_cost: Some(RecordedJobCost {
+            bytes: 2 * GIB,
+            source: EstimateSource::Own,
+        }),
+        ever_ran_two_jobs: Some(true),
+    };
+    let per_job = PerJob::of(&estimate(20 * GIB, GIB), jobs, 16);
+    assert_eq!(per_job.expected(1, 0, 0), 3 * GIB);
+    assert_eq!(per_job.expected(4, 0, 0), 9 * GIB);
+}
+
+#[test]
+fn a_build_whose_runs_never_took_a_token_counts_at_its_whole_estimate() {
+    let jobs = Jobs {
+        job_cost: Some(RecordedJobCost {
+            bytes: GIB,
+            source: EstimateSource::Own,
+        }),
+        ever_ran_two_jobs: Some(false),
+    };
+    let per_job = PerJob::of(&estimate(6 * GIB, GIB), jobs, 16);
+    assert_eq!(per_job.expected(1, 0, 0), 6 * GIB);
+}
+
+#[test]
+fn without_a_recorded_job_cost_the_estimate_covers_a_job_on_each_core() {
+    let per_job = PerJob::of(&estimate(17 * GIB, GIB), Jobs::default(), 16);
+    assert_eq!(per_job.expected(1, 0, 0), 17 * GIB);
+    assert_eq!(per_job.expected(16, 0, 0), 17 * GIB);
+    // So its tokens need no room until they pass the cores.
+    let mut build = build("a", 3);
+    build.1.per_job = per_job;
+    assert_eq!(
+        grants(&[build], Memory::Healthy, room(0), 15),
+        vec![(id("a"), 4)]
+    );
+}
+
+fn running_builds() -> impl proptest::strategy::Strategy<Value = Vec<(QueueEntryId, Controlled)>> {
+    use proptest::prelude::*;
+    let build = (
+        0..16u32,
+        0..4u32,
+        0..3u32,
+        0..4u32,
+        0..24u64,
+        1..4u64,
+        any::<bool>(),
+    );
+    let build = build.prop_map(
+        |(granted, beyond, idle, young, using, cost, whole)| Controlled {
+            per_job: PerJob {
+                job_cost: cost * GIB,
+                margin: GIB / 2,
+                at_least: if whole { 12 * GIB } else { 0 },
+            },
+            granted,
+            reported: Tokens {
+                circulating: granted + beyond,
+                idle: idle.min(granted + beyond),
+            },
+            young_tokens: young,
+            using: using * GIB,
+            ends_in: None,
+        },
+    );
+    proptest::collection::vec(build, 0..6).prop_map(|builds| {
+        (0..)
+            .zip(builds)
+            .map(|(n, build)| (id(&format!("b{n}")), build))
+            .collect()
+    })
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn granted_jobs_fit_the_room_and_the_cap(
+        builds in running_builds(),
+        free in 0..64u64,
+        cap in 0..16u32,
+    ) {
+        let granted = grants(&builds, Memory::Healthy, room(free * GIB), cap);
+        let mut cost = 0;
+        for (id, tokens) in &granted {
+            let (_, build) = builds.iter().find(|(build, _)| build == id).unwrap();
+            proptest::prop_assert_eq!(*tokens, build.granted + 1);
+            proptest::prop_assert!(*tokens <= cap, "{tokens} past {cap}");
+            proptest::prop_assert!(build.would_run_more(), "{id} had idle tokens");
+            cost += build.cost_of_one_more();
+        }
+        proptest::prop_assert!(cost <= free * GIB, "{cost} granted of {free} GiB");
+    }
+
+    #[test]
+    fn a_skipped_build_ranks_below_none_that_got_a_costlier_job(
+        builds in running_builds(),
+        free in 0..64u64,
+    ) {
+        let granted = grants(&builds, Memory::Healthy, room(free * GIB), 15);
+        let got = |id: &QueueEntryId| granted.iter().any(|(granted, _)| granted == id);
+        for (rank, (skipped, build)) in builds.iter().enumerate() {
+            if got(skipped) || !build.would_run_more() || build.granted >= 15 {
+                continue;
+            }
+            let below = &builds[rank + 1..];
+            let costlier = below.iter().find(|(id, lower)| {
+                got(id) && lower.cost_of_one_more() >= build.cost_of_one_more()
+            });
+            proptest::prop_assert!(costlier.is_none(), "{costlier:?} passed {skipped}");
+        }
+    }
+
+    #[test]
+    fn a_warning_that_begins_halves_and_an_overcommit_only_cuts(
+        builds in running_builds(),
+        overcommitted in 1..32u64,
+    ) {
+        let began = grants(&builds, Memory::Warning { began: true }, room(0), 15);
+        for (id, tokens) in &began {
+            let (_, build) = builds.iter().find(|(build, _)| build == id).unwrap();
+            proptest::prop_assert_eq!(*tokens, build.granted / 2);
+        }
+        let over = Room { overcommitted: overcommitted * GIB, ..room(64 * GIB) };
+        for (id, tokens) in grants(&builds, Memory::Healthy, over, 15) {
+            let (_, build) = builds.iter().find(|(build, _)| *build == id).unwrap();
+            proptest::prop_assert!(tokens < build.granted, "{id} rose to {tokens}");
+        }
+    }
+}
