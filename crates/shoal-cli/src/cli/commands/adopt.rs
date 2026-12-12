@@ -38,7 +38,7 @@ pub(in crate::cli::commands) async fn adopt(
         return reclaim(ctx, workspace).await;
     }
     let repository = match repository {
-        Some(repository) => ui::repository_selector(repository)?,
+        Some(repository) => ui::named_repository(ctx, repository).await?,
         None => worktree_repository(ctx, &path).await?.into(),
     };
     let workspace = crate::client::workspaces::adopt(&ctx.paths, repository, path, copy).await?;
@@ -89,7 +89,7 @@ async fn ensure_recorded_repository(
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let selected = repository::select(
         &repositories,
-        ui::repository_selector(selector.to_owned())?,
+        ui::named_repository(ctx, selector.to_owned()).await?,
         &crate::cli::checkouts::origins(),
     )
     .await?;

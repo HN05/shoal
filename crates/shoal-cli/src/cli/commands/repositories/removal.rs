@@ -54,7 +54,10 @@ async fn targets(ctx: &Context, named: Option<String>, machines: Machines) -> Re
         not_here,
         machines,
     } = match named {
-        Some(named) => named_here(&here, named, machines).await?,
+        Some(named) => {
+            let named = ui::current_repository(ctx, named).await?;
+            named_here(&here, named, machines).await?
+        }
         None => match chosen(ctx, &here).await? {
             Chosen::Named(named) => named_here(&here, named, machines).await?,
             Chosen::Elsewhere(other) => picked(&here, other, machines).await,

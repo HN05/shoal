@@ -88,7 +88,7 @@ pub async fn current_base(ctx: &Context, base: Option<String>) -> Result<Option<
 
 /// `repository`, by the ID of the current repository where it names it,
 /// such as `r.`.
-async fn current_repository(ctx: &Context, repository: String) -> Result<String> {
+pub async fn current_repository(ctx: &Context, repository: String) -> Result<String> {
     Ok(match Current::parse(&repository) {
         Some(_) => named_repository(ctx, repository).await?.value().to_owned(),
         None => repository,

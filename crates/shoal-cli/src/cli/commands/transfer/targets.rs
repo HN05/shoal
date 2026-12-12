@@ -67,7 +67,7 @@ async fn repository_spaces(ctx: &Context, repository: String) -> Result<Vec<Spac
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let repo = crate::repository::select(
         &repositories,
-        ui::repository_selector(repository)?,
+        ui::named_repository(ctx, repository).await?,
         &crate::cli::checkouts::origins(),
     )
     .await?;
