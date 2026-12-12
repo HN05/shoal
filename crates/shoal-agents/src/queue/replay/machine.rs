@@ -221,6 +221,7 @@ impl Work {
             WaitKind::Review => limits::Work::OneShot { after_stop },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
                 expected: self.estimate,
+                whole: self.estimate,
                 runs_for: self.runs_for(),
                 after_stop,
             },

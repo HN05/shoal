@@ -9,6 +9,7 @@ fn an_unnamed_wait_is_the_update_or_readings_it_waits_for_else_other() {
     };
     let stopped = Work::Measured {
         expected: Some(0),
+        whole: Some(0),
         runs_for: None,
         after_stop: true,
     };
