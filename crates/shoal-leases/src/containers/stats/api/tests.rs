@@ -306,3 +306,22 @@ async fn a_socket_that_accepts_but_never_answers_is_unreachable() {
     let engine = Engine::reachable(ContainerRuntime::Podman, &podman_on(&socket)).await;
     assert!(engine.is_none());
 }
+
+#[tokio::test]
+async fn a_seed_step_s_container_is_read_by_its_name() {
+    let step = sample(2_000_000_000, 300);
+    let engine = StandIn::serve(&[(
+        "/containers/shoal-seed-r1/stats?stream=false&one-shot=true",
+        200,
+        &step,
+    )]);
+    let engine = engine.engine().await;
+    let read = tree_usage(&engine, "shoal-seed-r1").await.unwrap().unwrap();
+    assert_eq!(
+        (read.memory, read.cpu),
+        (300, Duration::from_secs(2)),
+        "{read:?}"
+    );
+    let gone = tree_usage(&engine, "shoal-seed-r2").await.unwrap();
+    assert!(gone.is_none(), "{gone:?}");
+}

@@ -4,16 +4,18 @@ use crate::containers::engine::Engine;
 
 const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 
-/// None off Linux, where the runtime runs its containers in a VM, and where
-/// the cgroup does not say.
-pub(super) async fn cgroup_swap(engine: &Engine, id: &str) -> Option<u64> {
+/// `container` is an ID or a name. None off Linux, where the runtime runs its
+/// containers in a VM, and where the cgroup does not say.
+pub(super) async fn cgroup_swap(engine: &Engine, container: &str) -> Option<u64> {
     if !cfg!(target_os = "linux") {
         return None;
     }
-    let inspected: Inspected = engine.get(&format!("/containers/{id}/json")).await.ok()??;
+    let path = format!("/containers/{container}/json");
+    let inspected: Inspected = engine.get(&path).await.ok()??;
     let pid = inspected.state.pid.filter(|pid| *pid > 0)?;
     let cgroups = tokio::fs::read_to_string(format!("/proc/{pid}/cgroup")).await;
-    let cgroup = container_cgroup(&cgroups.ok()?, id)?.to_owned();
+    // The cgroup path names the container by its ID, never by its name.
+    let cgroup = container_cgroup(&cgroups.ok()?, &inspected.id)?.to_owned();
     let swap = format!("{CGROUP_ROOT}{cgroup}/memory.swap.current");
     tokio::fs::read_to_string(swap)
         .await
@@ -38,6 +40,8 @@ fn container_cgroup<'a>(cgroups: &'a str, id: &str) -> Option<&'a str> {
 
 #[derive(Deserialize)]
 struct Inspected {
+    #[serde(rename = "Id")]
+    id: String,
     #[serde(rename = "State")]
     state: State,
 }
