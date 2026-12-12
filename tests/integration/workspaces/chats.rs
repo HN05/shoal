@@ -2543,3 +2543,33 @@ fn a_chats_bare_config_commands_read_its_repository() {
     agent.kill().unwrap();
     agent.wait().unwrap();
 }
+
+#[test]
+fn a_chat_converts_onto_the_space_the_user_names_with_s_dot() {
+    let fixture = Fixture::new();
+    let lower = fixture.add("lower");
+    let (mut agent, chat) = start_test_chat(&fixture, "planning");
+    let output = (fixture.command())
+        .current_dir(lower["path"].as_str().unwrap())
+        .args([
+            "--json",
+            "convert",
+            "workspace",
+            "stacked",
+            "--skip-setup",
+            "--base",
+            "s.",
+            "--space",
+        ])
+        .arg(&chat)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", printed(&output));
+    let status = fixture.ok(&["status", &chat]);
+    assert_eq!(
+        status["workspace"]["base_workspace"]["name"], "lower",
+        "{status}"
+    );
+    agent.kill().unwrap();
+    agent.wait().unwrap();
+}

@@ -47,10 +47,11 @@ pub(super) async fn to_workspace(
     mode: Option<ModeName>,
     agent: AgentChange,
 ) -> Result<i32> {
-    // A supplied branch fails before the space picker opens.
+    // A supplied branch or base fails before the space picker opens.
     if let Some(branch) = &branch.branch {
         shoal_refs::check_branch_name(branch)?;
     }
+    let base = ui::current_base(ctx, branch.base.clone()).await?;
     let converting = to_workspace_request(mode.clone(), agent.clone());
     let space = ui::maybe_space_of(ctx, space).await?;
     let chat = ui::select_space(ctx, space, own_space(ctx, &converting)).await?;
@@ -68,7 +69,7 @@ pub(super) async fn to_workspace(
         branch: name.clone(),
         issue: issue.as_ref().map(|issue| issue.url.clone().into()),
         claim,
-        base: branch.base.clone(),
+        base: base.clone(),
         // The workspace keeps the chat's name.
         options: CreationOptions {
             skip_setup: branch.skip_setup,
