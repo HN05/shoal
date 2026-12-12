@@ -154,8 +154,24 @@ fn low_disk_names_what_is_free_before_memory() {
         &reading(95, None),
         &settings,
     );
-    let warning = settings.warning.disk_free_bytes();
-    assert_eq!(held, Some(HoldCause::Disk { free, warning }));
+    let opens = settings.warning.disk_free_bytes();
+    assert_eq!(held, Some(HoldCause::Disk { free, opens }));
+}
+
+/// Disk reads healthy only at or above the stop space too, which a
+/// configuration may set above the warning's.
+#[test]
+fn a_disk_hold_opens_at_the_higher_of_the_warning_and_stop_space() {
+    let mut settings = Overload::default();
+    settings.disk.stop_free_gib = (settings.warning.disk_free_bytes() >> 30) + 2;
+    let free = settings.warning.disk_free_bytes() + GIB;
+    let held = machine_hold(
+        sample(MemoryState::Healthy, Some(free)),
+        &reading(10, None),
+        &settings,
+    );
+    let opens = settings.disk.stop_free_bytes();
+    assert_eq!(held, Some(HoldCause::Disk { free, opens }));
 }
 
 #[test]

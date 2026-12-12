@@ -96,8 +96,8 @@ pub enum HoldCause {
         stop: MemoryLevel,
     },
     /// The filesystem with the least space has `free` bytes, below the
-    /// `warning` bytes at which admission opens again.
-    Disk { free: u64, warning: u64 },
+    /// `opens` bytes at which admission opens again.
+    Disk { free: u64, opens: u64 },
     /// A memory or disk reading is missing.
     Reading,
 }

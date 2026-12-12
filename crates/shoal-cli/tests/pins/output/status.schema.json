@@ -3904,7 +3904,7 @@
               "minimum": 0,
               "type": "integer"
             },
-            "warning": {
+            "opens": {
               "format": "uint64",
               "minimum": 0,
               "type": "integer"
@@ -3913,7 +3913,7 @@
           "required": [
             "cause",
             "free",
-            "warning"
+            "opens"
           ],
           "type": "object"
         },

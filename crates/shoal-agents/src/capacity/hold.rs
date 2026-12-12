@@ -15,10 +15,8 @@ pub fn machine_hold(
         return Some(HoldCause::Reading);
     };
     if disk(Some(free), settings) != Disk::Healthy {
-        return Some(HoldCause::Disk {
-            free,
-            warning: settings.warning.disk_free_bytes(),
-        });
+        let opens = (settings.warning.disk_free_bytes()).max(settings.disk.stop_free_bytes());
+        return Some(HoldCause::Disk { free, opens });
     }
     match (sample.memory, memory) {
         (MemoryState::Healthy, _) => None,

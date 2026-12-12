@@ -26,7 +26,7 @@ fn held(held_by: HeldBy, machine: Option<HoldCause>) -> Option<EntryWait> {
 
 const DISK: HoldCause = HoldCause::Disk {
     free: 1 << 30,
-    warning: 2 << 30,
+    opens: 2 << 30,
 };
 
 #[test]

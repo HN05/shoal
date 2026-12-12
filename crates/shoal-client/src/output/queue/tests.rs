@@ -268,7 +268,7 @@ fn a_memory_hold_names_every_tasks_stall_past_its_level() {
 fn a_disk_hold_names_what_is_free_and_where_it_opens() {
     let disk = HoldCause::Disk {
         free: 3 << 30,
-        warning: 10 << 30,
+        opens: 10 << 30,
     };
     assert_eq!(
         machine_hold_label(&disk, 2),

@@ -2288,7 +2288,7 @@ class HeldSim:
 class HoldCauseDisk:
     cause: Literal["disk"]
     free: int
-    warning: int
+    opens: int
 
 
 @dataclass(frozen=True)

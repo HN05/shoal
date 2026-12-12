@@ -69,10 +69,10 @@ fn hold_cause_label(cause: &HoldCause) -> String {
                 opens.used_percent, stop.used_percent
             )
         }
-        HoldCause::Disk { free, warning } => format!(
+        HoldCause::Disk { free, opens } => format!(
             "{} disk free (opens at {})",
             size_label(*free),
-            size_label(*warning)
+            size_label(*opens)
         ),
         HoldCause::Reading => "a memory or disk reading is missing".into(),
     }

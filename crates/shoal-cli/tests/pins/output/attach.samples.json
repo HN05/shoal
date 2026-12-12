@@ -1165,7 +1165,7 @@
       "machine": {
         "cause": "disk",
         "free": 3221225472,
-        "warning": 10737418240
+        "opens": 10737418240
       },
       "state": "held"
     }

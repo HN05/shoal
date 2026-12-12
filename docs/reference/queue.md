@@ -722,7 +722,7 @@ Each `entry` gives:
     names, and `stop` the `used_percent` and `stall_percent` at which work
     stops,
   - `disk`, with the `free` bytes of the filesystem with the least, and the
-    `warning` bytes at which admission opens again,
+    `opens` bytes at which admission opens again,
   - `reading`, while a memory or disk reading is missing;
 - for a waiting entry, its `rank`, with its `priority` and `tier`. For each it
   took from other work, `priority_from` or `tier_from` gives that work's space
