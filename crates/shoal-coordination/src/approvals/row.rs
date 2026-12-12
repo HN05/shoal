@@ -2,7 +2,6 @@
 //! its repository owns keeps in core, where the numbering of spaces reads
 //! it.
 use anyhow::{Context, Result, bail};
-use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
@@ -12,6 +11,7 @@ use shoal_ids::{
 use shoal_protocol::subscriptions::changes::Affected;
 use shoal_protocol::{approvals::GateState, config::repo::Lifetime, space_names::SpaceName};
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
+use shoal_store::number_holds::{self, NumberHold, NumberHoldWriter};
 use shoal_store::repositories::RepositoryKind;
 use shoal_store::transitions::Transition;
 use shoal_store::{Key, Read, State, Write, kind_ids};
@@ -604,7 +604,7 @@ pub fn insert(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     let order = kind_ids::next(tx, &RequestWriter::new());
     let stored = StoredRequest::of(request, order);
     if let Some(repository) = &stored.repository_id {
-        hold_number(tx, &stored.key, repository, stored.number)?;
+        hold_number(tx, &stored.key, repository, stored.number);
     }
     tx.put(&RequestWriter::new(), stored);
     Ok(())
@@ -680,7 +680,7 @@ pub(super) fn transition(
 /// number.
 pub(crate) fn remove(tx: &Write<'_>, key: &str) -> Result<()> {
     if tx.remove(&RequestWriter::new(), &Key::new(key)) {
-        tx.execute("DELETE FROM space_number_holds WHERE request_id=?1", [key])?;
+        tx.remove(&NumberHoldWriter::new(), &Key::new(key));
     }
     Ok(())
 }
@@ -689,11 +689,9 @@ pub(crate) fn remove(tx: &Write<'_>, key: &str) -> Result<()> {
 /// `space`, its hold included.
 pub(crate) fn renumber(tx: &Write<'_>, key: &str, space: SpaceNumber) -> Result<()> {
     let stored = recorded(tx, key)?;
-    if stored.repository_id.is_some() {
-        tx.execute(
-            "UPDATE space_number_holds SET number=?2 WHERE request_id=?1",
-            params![key, space],
-        )?;
+    if let Some(hold) = number_holds::hold(&tx.state(), key).cloned() {
+        let number = space;
+        tx.put(&NumberHoldWriter::new(), NumberHold { number, ..hold });
     }
     let number = ItemNumber {
         space,
@@ -706,17 +704,13 @@ pub(crate) fn renumber(tx: &Write<'_>, key: &str, space: SpaceNumber) -> Result<
 /// Keep the number of the space that proposed the request `key`, which
 /// the repository `repository` owns, from another space while the request
 /// lasts.
-fn hold_number(
-    tx: &Write<'_>,
-    key: &str,
-    repository: &RepositoryId,
-    number: ItemNumber,
-) -> Result<()> {
-    tx.execute(
-        "INSERT INTO space_number_holds(request_id,repository_id,number) VALUES (?1,?2,?3)",
-        params![key, repository, number.space],
-    )?;
-    Ok(())
+fn hold_number(tx: &Write<'_>, key: &str, repository: &RepositoryId, number: ItemNumber) {
+    let hold = NumberHold {
+        request_id: key.to_owned(),
+        repository_id: repository.clone(),
+        number: number.space,
+    };
+    tx.put(&NumberHoldWriter::new(), hold);
 }
 
 #[cfg(test)]

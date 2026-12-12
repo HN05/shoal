@@ -521,3 +521,23 @@ pub(super) fn move_thread_numbers(db: &Connection) -> Result<()> {
     }
     Ok(())
 }
+
+/// Each number a request holds, before its table goes.
+pub(super) fn move_number_holds(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT request_id,repository_id,number FROM space_number_holds")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let request: String = row.get(0)?;
+        let hold = Map::from_iter([
+            ("request_id".to_owned(), Value::from(request.as_str())),
+            (
+                "repository_id".to_owned(),
+                Value::from(row.get::<_, String>(1)?),
+            ),
+            ("number".to_owned(), Value::from(row.get::<_, i64>(2)?)),
+        ]);
+        put_moved(db, "space_number_holds", &Key::new(request), None, &hold)?;
+    }
+    Ok(())
+}

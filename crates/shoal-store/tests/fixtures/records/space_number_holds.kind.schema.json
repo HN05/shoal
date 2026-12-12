@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "number": {
+      "$ref": "#/$defs/SpaceNumber"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "request_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "repository_id",
+    "number"
+  ],
+  "title": "NumberHold",
+  "type": "object"
+}

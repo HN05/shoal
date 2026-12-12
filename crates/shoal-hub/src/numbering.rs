@@ -10,7 +10,7 @@ use shoal_protocol::{
     space_names::SpaceName,
 };
 use shoal_selectors::Selector;
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 
 use crate::{Hub, daemon::Daemon, daemon::Records, log, reports::LISTED_WAIT};
 
@@ -230,14 +230,13 @@ pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     if let Some(kept) = take_kept(tx, id)? {
         return Ok(Some(kept));
     }
-    let read = tx.read();
-    if !numbered_by_hub(read.state()) {
+    let state = tx.state();
+    if !numbered_by_hub(&state) {
         return Ok(None);
     }
-    match free_spare(&read)? {
-        Some(spare) => Ok(Some(spare)),
-        None => above_highest(&read).map(Some),
-    }
+    Ok(Some(
+        free_spare(&state).unwrap_or_else(|| above_highest(&state)),
+    ))
 }
 
 /// The hub may renumber a space holding any other number, as one taken
@@ -253,32 +252,22 @@ fn numbered_by_hub(state: &State) -> bool {
         .is_some()
 }
 
-fn free_spare(read: &Read<'_>) -> Result<Option<SpaceNumber>> {
-    let spares = read.state().all::<SpareKind>().map(|spare| spare.number);
+fn free_spare(state: &State) -> Option<SpaceNumber> {
+    let spares = state.all::<SpareKind>().map(|spare| spare.number);
     let mut spares: Vec<SpaceNumber> = spares.collect();
     spares.sort_unstable();
-    for spare in spares {
-        if !held(read, spare)? {
-            return Ok(Some(spare));
-        }
-    }
-    Ok(None)
+    spares.into_iter().find(|spare| !held(state, *spare))
 }
 
-fn above_highest(read: &Read<'_>) -> Result<SpaceNumber> {
-    let requested: Option<SpaceNumber> =
-        read.query_row("SELECT MAX(number) FROM space_number_holds", [], |row| {
-            row.get(0)
-        })?;
-    let here = shoal_store::spaces::numbers_held(read.state())
-        .into_iter()
-        .max();
+fn above_highest(state: &State) -> SpaceNumber {
+    let requested = shoal_store::number_holds::held(state).max();
+    let here = shoal_store::spaces::numbers_held(state).into_iter().max();
     let highest = requested.max(here);
     // A number spent on a pooled start counts as held here, since the
     // answer that tells this machine the hub took it may not have come.
-    let spent = read.state().all::<SpentKind>().map(|spent| spent.number);
+    let spent = state.all::<SpentKind>().map(|spent| spent.number);
     let highest = highest.into_iter().chain(spent).max();
-    Ok(SpaceNumber::new(highest.map_or(0, SpaceNumber::get) + 1))
+    SpaceNumber::new(highest.map_or(0, SpaceNumber::get) + 1)
 }
 
 fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) {
@@ -291,7 +280,7 @@ fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) {
 
 fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     match remove_kept(tx, id) {
-        Some(number) if !held(&tx.read(), number)? => Ok(Some(number)),
+        Some(number) if !held(&tx.state(), number) => Ok(Some(number)),
         _ => Ok(None),
     }
 }
@@ -372,7 +361,7 @@ fn renumber(
         }
         // The hub gives no number this machine reports it holds, so a space
         // recorded here since its last report holds this one.
-        if held(&tx.read(), *number)? {
+        if held(&tx.state(), *number) {
             log!(
                 "hub: space {space} keeps {from} while a space here holds {number}",
                 from = Selector::from(from),
@@ -400,7 +389,7 @@ fn renumber_reserved(
     for moved in reserved {
         // As for a space, a number recorded here since the last report
         // keeps the reservation where it is until the hub gives another.
-        if held(&tx.read(), moved.to)? {
+        if held(&tx.state(), moved.to) {
             log!(
                 "hub: {} stays reserved while {} is held here",
                 Selector::from(moved.from),
@@ -419,13 +408,9 @@ fn renumber_reserved(
     Ok(done)
 }
 
-fn held(db: &Read<'_>, number: SpaceNumber) -> Result<bool> {
-    let request = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM space_number_holds WHERE number=?1)",
-        [number],
-        |row| row.get(0),
-    )?;
-    Ok(request || shoal_store::spaces::holds_number(db.state(), number))
+fn held(state: &State, number: SpaceNumber) -> bool {
+    shoal_store::number_holds::holds(state, number)
+        || shoal_store::spaces::holds_number(state, number)
 }
 
 pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {

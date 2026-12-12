@@ -11,7 +11,6 @@ shoal-agents = [
 ]
 shoal-coordination = [
     "access_requests",
-    "space_number_holds",
     # Unread: core migration 483 moved its rows into records, and core drops
     # it once the floor passes that (#5137).
     "threads",
@@ -74,6 +73,7 @@ AgentQueueWriter = "shoal-agents"
 AgentStateWriter = "shoal-agents"
 ClaimsWriter = "shoal-daemon-base"
 ExecutionWriter = "shoal-agents"
+NumberHoldWriter = "shoal-coordination"
 ParentWriter = "shoal-spaces"
 RegisteredRepositoryWriter = "shoal-repositories"
 RemovedFilesWriter = "shoal-spaces"

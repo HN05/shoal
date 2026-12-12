@@ -5047,7 +5047,6 @@ dependencies = [
  "anyhow",
  "backon",
  "futures-util",
- "rusqlite",
  "rustix",
  "serde",
  "serde_json",

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{
     execution_ids::ExecutionId,
     space_ids::{SpaceId, SpaceNumber},
@@ -139,7 +139,7 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     let row = SpaceRow {
         id: id.clone(),
         repository_id: None,
-        number: Some(crate::spaces::free_number(&db.read())?),
+        number: Some(crate::spaces::free_number(&db.state())),
         narrowing: Default::default(),
         root_dir: None,
         worktree: None,
@@ -179,7 +179,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
     space: &Space<P>,
     root_dir: Option<&Path>,
 ) -> Result<SpaceNumber> {
-    let number = crate::spaces::free_number(&db.read())?;
+    let number = crate::spaces::free_number(&db.state());
     let row = SpaceRow {
         id: space.id.clone(),
         repository_id: space.repository.repository_id().cloned(),
@@ -278,17 +278,13 @@ fn put_space(db: &Write<'_>, row: SpaceRow) {
 
 /// Have the request `request` of the repository `repository`, as a proposed
 /// issue of a removed space, keep the space's number `number`.
-pub fn number_hold(
-    db: &Connection,
-    request: &str,
-    repository: &str,
-    number: SpaceNumber,
-) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_number_holds(request_id,repository_id,number) VALUES (?1,?2,?3)",
-        params![request, repository, number],
-    )?;
-    Ok(())
+pub fn number_hold(db: &Write<'_>, request: &str, repository: &str, number: SpaceNumber) {
+    let hold = crate::number_holds::NumberHold {
+        request_id: request.to_owned(),
+        repository_id: shoal_ids::repository_ids::RepositoryId::from(repository),
+        number,
+    };
+    db.put(&crate::number_holds::NumberHoldWriter::new(), hold);
 }
 
 /// Record a file named `name` that the user attached to the space `space`

@@ -67,7 +67,7 @@ fn new_number(
     }
     match numbers.next_space_number(tx, space.id)? {
         Some(number) => Ok(number),
-        None => shoal_store::spaces::free_number(&tx.read()),
+        None => Ok(shoal_store::spaces::free_number(&tx.state())),
     }
 }
 

@@ -15,7 +15,7 @@ use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
 use crate::space_records::{BY_NUMBER, BY_REPOSITORY, BY_WORKTREE, SpaceKind, SpaceRow};
 use crate::workspace_records::{BY_BASE, BY_PATH, WorkspaceKind, WorkspaceRow};
-use crate::{Key, Read, State};
+use crate::{Key, State};
 
 /// What a space records of its worktree and workspace lifecycle.
 #[derive(Clone, Debug)]
@@ -276,13 +276,9 @@ pub fn number(state: &State, id: &SpaceId) -> Option<SpaceNumber> {
 
 /// The smallest number that no space here holds, nor a request that
 /// outlived the space that made it.
-pub fn free_number(db: &Read<'_>) -> Result<SpaceNumber> {
-    let mut held = db
-        .prepare("SELECT number FROM space_number_holds")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    held.extend(numbers_held(db.state()));
-    Ok(SpaceNumber::smallest_free(held))
+pub fn free_number(state: &State) -> SpaceNumber {
+    let held = crate::number_holds::held(state).chain(numbers_held(state));
+    SpaceNumber::smallest_free(held)
 }
 
 /// The smallest number that no worktree here holds.

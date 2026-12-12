@@ -263,12 +263,6 @@ CREATE TABLE "spaces" (
     CHECK(root_dir IS NULL OR repository_id IS NULL)
 );
 
-CREATE TABLE "space_number_holds" (
-    request_id TEXT PRIMARY KEY,
-    repository_id TEXT NOT NULL,
-    number INTEGER NOT NULL
-);
-
 CREATE TABLE "dictionaries" (
     id INTEGER PRIMARY KEY,
     class TEXT NOT NULL CHECK(class IN ('state','journal','edit','usage')),
@@ -388,8 +382,6 @@ CREATE INDEX removed_spaces_expiry ON removed_spaces(expires_at);
 
 CREATE INDEX spaces_repository ON spaces(repository_id);
 
-CREATE INDEX space_number_holds_number ON space_number_holds(number);
-
 CREATE UNIQUE INDEX workspaces_worktree_number ON workspaces(worktree_number);
 
 CREATE INDEX log_blocks_by_space ON log_blocks(space, last_sequence);
@@ -410,10 +402,6 @@ CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle
 CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
-
-CREATE VIEW space_numbers AS
-    SELECT number FROM spaces WHERE number IS NOT NULL
-    UNION ALL SELECT number FROM space_number_holds;
 
 INSERT INTO "journal_pruned" VALUES (0);
 

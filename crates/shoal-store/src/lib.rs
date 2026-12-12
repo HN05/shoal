@@ -19,6 +19,7 @@ pub mod lifecycle;
 pub mod log;
 mod migrations;
 pub mod narrowings;
+pub mod number_holds;
 pub mod operation_kinds;
 pub mod operations;
 pub mod origins;

@@ -53,12 +53,13 @@ pub static CORE: Schema = Schema {
         crate::space_files::RemovedFilesKind::INFO,
         crate::removed_spaces::RemovedSpaceKind::INFO,
         crate::thread_numbers::ThreadNumberKind::INFO,
+        crate::number_holds::NumberHoldKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 485;
+pub const SCHEMA_VERSION: i64 = 486;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -295,6 +296,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             "worktree_id",
         )])),
     ),
+    (
+        486,
+        include_str!("migrations/0486_number_hold_records.sql"),
+        Some(Step::Before(records::move_number_holds)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -307,7 +313,6 @@ fn insert_usage_dictionary(db: &rusqlite::Connection) -> anyhow::Result<()> {
 /// record.
 const TABLE_REFERENCES: &[TableReference] = &[
     table_reference("removed_spaces", "repository_id", Cascade),
-    table_reference("space_number_holds", "repository_id", Cascade),
     table_reference("spaces", "repository_id", Cascade),
 ];
 

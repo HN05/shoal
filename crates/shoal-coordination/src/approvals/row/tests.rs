@@ -83,17 +83,10 @@ async fn a_request_its_repository_owns_names_its_space_as_the_proposer() -> Resu
             let owner = (record.space_id.clone(), record.proposer_id.clone());
             assert_eq!(owner, (None, Some("owner".into())));
             assert_eq!(stored(tx, &request)?, serde_json::to_value(&request)?);
-            let held: u32 = tx.query_row(
-                "SELECT number FROM space_number_holds WHERE request_id='hold'",
-                [],
-                |row| row.get(0),
-            )?;
-            assert_eq!(held, 1, "the request holds its space's number");
+            let held = number_holds::hold(&tx.state(), "hold").map(|hold| hold.number);
+            assert_eq!(held, Some(1.into()), "the request holds its space's number");
             remove(tx, "hold")?;
-            let holds: u32 =
-                tx.query_row("SELECT count(*) FROM space_number_holds", [], |row| {
-                    row.get(0)
-                })?;
+            let holds = number_holds::held(&tx.state()).count();
             assert_eq!(holds, 0, "the hold goes with the request");
             Ok(())
         })

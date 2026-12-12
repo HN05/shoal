@@ -693,10 +693,10 @@ fn a_reserved_number_moves_only_a_removed_spaces_proposals() -> Result<()> {
         numbers,
         [("of-gone".into(), 4), ("of-live".into(), live.get())]
     );
-    let held: Vec<u32> = db
-        .prepare("SELECT number FROM space_number_holds ORDER BY request_id")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let state = db.state();
+    let held: Vec<u32> = (shoal_store::number_holds::held(&state))
+        .map(shoal_ids::space_ids::SpaceNumber::get)
+        .collect();
     assert_eq!(held, [4, live.get()], "each hold follows its request");
     Ok(())
 }

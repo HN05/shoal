@@ -2,7 +2,7 @@
 //! it.
 use shoal_daemon_base::callers::reach::Question;
 use shoal_store::{Read, State, Write};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -669,11 +669,9 @@ impl SpaceRecords for HubRecords {
 
     fn reserved_numbers(&self, db: &Read<'_>) -> Result<Vec<SpaceNumber>> {
         let held = shoal_store::spaces::numbers_held(db.state());
-        let mut statement =
-            db.prepare("SELECT DISTINCT number FROM space_number_holds ORDER BY number")?;
-        let numbers = statement.query_map([], |row| row.get(0))?;
-        let numbers = numbers.collect::<rusqlite::Result<Vec<SpaceNumber>>>()?;
-        Ok((numbers.into_iter())
+        let requested: BTreeSet<SpaceNumber> =
+            shoal_store::number_holds::held(db.state()).collect();
+        Ok((requested.into_iter())
             .filter(|number| !held.contains(number))
             .collect())
     }

@@ -25,9 +25,9 @@ fn a_new_space_skips_the_number_a_removed_space_s_proposal_keeps() -> Result<()>
     let db = write(&mut db)?;
     let live = seeds::ready_workspace(&db, "repo", "topic", "topic")?;
     let proposer = SpaceNumber::new(live.number.get() + 1);
-    seeds::number_hold(&db, "proposal", "repo", proposer)?;
+    seeds::number_hold(&db, "proposal", "repo", proposer);
     assert_eq!(
-        free_number(&db.read())?,
+        free_number(&db.state()),
         SpaceNumber::new(proposer.get() + 1)
     );
     Ok(())
