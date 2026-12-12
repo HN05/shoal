@@ -271,6 +271,12 @@ fn interrupted(error: &anyhow::Error) -> bool {
     })
 }
 
+/// Whether `error` is the failure of a check its directory's stall ended or
+/// skipped, which only time fixes and the daemon reports to the user.
+pub fn stalled_check(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<TimedOut>().is_some()
+}
+
 /// The failure of a check its directory's stall ended or skipped, which the
 /// daemon reports to the user on its own.
 #[derive(Debug)]

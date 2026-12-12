@@ -183,3 +183,24 @@ async fn the_daemon_alerts_once_while_a_directory_stays_stalled() {
     assert_eq!(alert.kind, AlertKind::AccessStalled);
     assert_eq!(access.stalls().len(), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn only_a_check_a_stall_ended_or_skipped_counts_as_stalled() {
+    let access = FileAccess::default();
+    let interrupted = async { Err::<(), _>(anyhow!("git: {INTERRUPTED}")) };
+    let failed = async { Err::<(), _>(anyhow!("fatal: not a git repository")) };
+    let other = Path::new("/elsewhere/repo/feature");
+    let checks = [
+        (access.check(Path::new(WORKSPACE), never()).await.0, true),
+        (access.check(Path::new(WORKSPACE), never()).await.0, true),
+        (
+            access.check(Path::new("/b/repo/x"), interrupted).await.0,
+            true,
+        ),
+        (access.check(other, failed).await.0, false),
+    ];
+    for (result, stalled) in checks {
+        let error = result.unwrap_err().context("merge check of feature");
+        assert_eq!(stalled_check(&error), stalled, "{error:#}");
+    }
+}

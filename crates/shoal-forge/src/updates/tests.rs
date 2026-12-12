@@ -1077,6 +1077,22 @@ fn a_failed_local_check_keeps_the_conflict_it_reported() {
 }
 
 #[test]
+fn a_put_off_local_check_reports_nothing_and_keeps_what_was_seen() {
+    let now = UnixTime::from_seconds(1000);
+    let mut seen = Snapshot::merge_check(Ok(MergeCheck {
+        head: "h1".into(),
+        base: "m1".into(),
+        conflict: Some("Conflicts with main: a.rs".into()),
+    }));
+    seen.normalize(&Snapshot::default(), now);
+    let mut put_off = Snapshot::merge_check_put_off();
+    put_off.normalize(&seen, now);
+    assert!(seen.changes(&put_off, "branch").is_empty());
+    assert_eq!(put_off.head_conflict(), seen.head_conflict());
+    assert!(put_off.errors().next().is_none());
+}
+
+#[test]
 fn a_pr_merged_at_its_head_only() {
     let merged_at = |state, head: &str| {
         let mut snapshot = rest_snapshot("aaaa", false, &[]);

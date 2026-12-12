@@ -1,5 +1,6 @@
 //! What a workspace branch's local merge checks report to its watch.
 use anyhow::Result;
+use shoal_daemon_base::file_access::stalled_check;
 use shoal_forge::updates::{MergeCheck, Snapshot};
 use shoal_forge_types::{
     items::{
@@ -38,13 +39,16 @@ pub fn branch_report(items: &[ItemRef]) -> BranchReport {
 }
 
 /// A workspace branch's local merge check as `report` keeps it, observed
-/// like PR mergeability.
+/// like PR mergeability. A check its files' stall ended reports nothing.
 pub fn branch_conflicts(check: Result<ConflictCheck>, report: BranchReport) -> Snapshot {
-    Snapshot::merge_check(check.map(|check| MergeCheck {
-        conflict: conflict_message(&check, report),
-        head: check.head,
-        base: check.target_commit,
-    }))
+    match check {
+        Err(error) if stalled_check(&error) => Snapshot::merge_check_put_off(),
+        check => Snapshot::merge_check(check.map(|check| MergeCheck {
+            conflict: conflict_message(&check, report),
+            head: check.head,
+            base: check.target_commit,
+        })),
+    }
 }
 
 /// The conflicts `report` keeps of the check, naming the first paths of

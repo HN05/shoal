@@ -514,7 +514,8 @@ the source has not failed for 10 minutes and fails again. `shoal status` and
 `shoal view` show the current error.
 
 A forge's [rate limit](issues.md#rate-limits-and-retries) makes polls wait
-instead of reporting lookup failures.
+instead of reporting lookup failures. So does a branch check whose files
+stall, which the daemon reports to the user instead.
 
 ## Unlink items
 

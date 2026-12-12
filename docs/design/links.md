@@ -522,6 +522,12 @@ A forge's rate limit makes polls wait instead of reporting lookup failures, and
 the user gets one alert. A lookup failure would ask an agent to act on what only
 time fixes.
 
+A branch check whose worktree's directory
+[stalls](repositories.md#stalled-directories) reports nothing either: the last
+observation stands, and the daemon tells the user of the stall. Heavy memory
+pressure can stall checks for hours, and each failure would wake an idle agent
+with nothing to do.
+
 ## Cursors
 
 ### A cursor per item

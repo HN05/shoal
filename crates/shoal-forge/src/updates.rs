@@ -164,6 +164,16 @@ impl Snapshot {
         snapshot
     }
 
+    /// A local merge check that could not run, as while its files stall:
+    /// the previous observation stands and no source failed, since only
+    /// time fixes it and the daemon tells the user.
+    pub fn merge_check_put_off() -> Self {
+        Self {
+            unread: true,
+            ..Self::of(SnapshotKind::Branch, None)
+        }
+    }
+
     pub fn changes(&self, next: &Self, url: &str) -> Vec<Update> {
         let mut updates = Vec::new();
         let mut emit = |kind, message, check| {
