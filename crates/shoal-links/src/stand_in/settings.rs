@@ -2,7 +2,6 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::Effective;
-use shoal_daemon_base::Absent;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::{Space, Workspace};
 
@@ -37,6 +36,6 @@ impl Settings for StandIn {
         &'a self,
         workspace: &'a Workspace,
     ) -> BoxFuture<'a, Result<Effective>> {
-        Absent.workspace_settings(workspace)
+        self.repository_settings(workspace.repository_id())
     }
 }

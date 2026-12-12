@@ -72,6 +72,23 @@ belongs to no PR, and a run can outlive its PR's watch.
 
 A PR's runs are not linked for it, since its checks already cover them.
 
+### Opening a workspace PR
+
+Before the worker pushes, the daemon verifies the worktree and recorded
+branch, checks that the workspace accepts links and checks push permission.
+A remote branch already at HEAD needs no push approval. The review gate for
+HEAD, required labels and `pr_open` permission apply only to new PRs.
+When one of those rules would refuse, the daemon looks for an open PR from
+the mapped branch in the push repository. A match allows linking. A failed
+lookup stops the push. Otherwise the original refusal stands.
+
+The check records nothing. After the worker pushes or holds the push for
+approval, the daemon claims the workspace's items, repeats the common
+checks and looks up the PR afresh. It checks the new PR rules only if the
+lookup finds no match. A held push goes into the new PR proposal or gets
+its own approval request after linking an existing PR. When only the PR
+needs approval, the worker pushes before the daemon records the proposal.
+
 ## Chats' links
 
 A chat holds links as a workspace does. The link records name the space, a

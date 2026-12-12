@@ -1,4 +1,3 @@
-//! The user as every caller.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{callers::Caller, permitted_actions::Action};
@@ -8,7 +7,6 @@ use shoal_protocol::config::permissions::{PermissionKey, Permissions as Held, Pe
 use super::StandIn;
 use crate::daemon::Permissions;
 
-/// Every caller acts as the user, whose every action goes ahead.
 impl Permissions for StandIn {
     fn authorize_action<'a>(&'a self, _: &'a Caller, _: Action) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
@@ -23,7 +21,11 @@ impl Permissions for StandIn {
         _: &'a Caller,
         _: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Held>> {
-        Box::pin(async { Ok(Held::of_mode(PermissionsConfig::ROOT)) })
+        Box::pin(async {
+            Ok(Held::of_mode(
+                self.permissions.unwrap_or(PermissionsConfig::ROOT),
+            ))
+        })
     }
 
     fn refuse_denied<'a>(

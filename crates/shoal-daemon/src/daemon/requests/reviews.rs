@@ -50,13 +50,6 @@ pub(super) async fn handle(
                 Ok(Body::ReviewId(reviews.wait(&*manager, id).await?.id))
             }));
         }
-        ReviewMethod::CheckPrGate { workspace } => {
-            manager
-                .links
-                .check_pr_review_gate(&**manager, &workspace, caller)
-                .await?;
-            return Ok(Answer::Body(Body::Ok));
-        }
         ReviewMethod::SubmitReview {
             workspace,
             approve,
@@ -176,7 +169,6 @@ impl Checked for ReviewMethod {
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. }
             | Self::VouchReview { .. } => Some(TargetCheck::Space),
         }
     }
@@ -202,7 +194,6 @@ impl Scoped for ReviewMethod {
                 *workspace = Some(SpaceSelector::id(&manager.reviews.workspace_of(*id).await?));
                 workspace.as_mut()
             }
-            ReviewMethod::CheckPrGate { workspace } => Some(workspace),
             ReviewMethod::RequestReview { request } => match &mut request.target {
                 RequestTarget::Space { space } => Some(space),
                 // A PR is read in its context's space, which the caller
@@ -237,7 +228,6 @@ impl Scoped for ReviewMethod {
             | ReviewMethod::PendingReviews
             | ReviewMethod::SubmitReview { .. }
             | ReviewMethod::CancelReview { .. }
-            | ReviewMethod::CheckPrGate { .. }
             | ReviewMethod::VouchReview { .. } => Question::Control,
         }
     }

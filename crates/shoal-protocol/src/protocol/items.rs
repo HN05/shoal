@@ -50,6 +50,10 @@ pub enum ItemMethod {
         repository: Option<RepositoryId>,
         timeout_secs: Option<u64>,
     },
+    CheckOpenPull {
+        workspace: SpaceSelector,
+        labels: Vec<String>,
+    },
     OpenPull {
         workspace: SpaceSelector,
         options: crate::forge::items::create::PullOptions,
@@ -300,6 +304,7 @@ impl ItemMethod {
             | Self::RelinkSpace { .. }
             | Self::UnlinkItems { .. }
             | Self::SetPr { .. }
+            | Self::CheckOpenPull { .. }
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
@@ -345,6 +350,7 @@ impl ItemMethod {
             | Self::SetPr { .. }
             | Self::PrWait { .. }
             | Self::WatchItems { .. }
+            | Self::CheckOpenPull { .. }
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
@@ -358,7 +364,8 @@ impl ItemMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListItems { .. }
+            Self::CheckOpenPull { .. }
+            | Self::ListItems { .. }
             | Self::Labels { .. }
             | Self::Reviewers { .. }
             | Self::Capabilities { .. }
@@ -396,6 +403,7 @@ impl ItemMethod {
             Self::LinkItem { .. }
             | Self::UnlinkItems { .. }
             | Self::SetPr { .. }
+            | Self::CheckOpenPull { .. }
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
             | Self::OpenIssue { .. }
@@ -429,9 +437,9 @@ impl ItemMethod {
             | Self::SetPr { space, .. }
             | Self::WatchItems { space, .. }
             | Self::RevertPull { space, .. } => Some(Target::Space(space)),
-            Self::PrWait { workspace, .. } | Self::OpenPull { workspace, .. } => {
-                Some(Target::Space(workspace))
-            }
+            Self::CheckOpenPull { workspace, .. }
+            | Self::PrWait { workspace, .. }
+            | Self::OpenPull { workspace, .. } => Some(Target::Space(workspace)),
             Self::OpenIssue { target, .. }
             | Self::EditIssueBlockers { target, .. }
             | Self::MergeWarning { target, .. }

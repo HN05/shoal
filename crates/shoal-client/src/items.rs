@@ -125,6 +125,16 @@ pub fn seconds_left(deadline: Option<Instant>) -> Option<u64> {
     Some((left.as_secs() + u64::from(left.subsec_nanos() > 0)).max(1))
 }
 
+pub async fn check_open_pull(
+    daemon: &impl Daemon,
+    workspace: SpaceSelector,
+    labels: Vec<String>,
+) -> Result<bool> {
+    let push: shoal_protocol::links::BranchPush =
+        request(daemon, ItemMethod::CheckOpenPull { workspace, labels }).await?;
+    Ok(push.held)
+}
+
 /// Open the PR of `workspace`'s branch with `options`; `push_held` says
 /// the `push` permission held the branch's push back for approval.
 pub fn open_pull(

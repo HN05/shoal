@@ -182,16 +182,22 @@ Each change records an `item_changed` [space event](log.md#space-events).
 ### Open a PR
 
 `shoal pr open` first checks the workspace's worktree identity, and that the
-worktree is on its recorded branch. It then pushes the branch, without forcing,
+worktree is on its recorded branch. Before pushing, Shoal checks that the
+workspace accepts links and that the push can proceed or wait for approval.
+If review, required labels or `pr_open` permission would block a new PR,
+Shoal proceeds only if it finds an open PR for the push destination.
+
+Unless the push needs approval, Shoal pushes the branch without forcing
 to its push remote: `branch.<name>.pushRemote`, else `remote.pushDefault`, else
 `origin`. It pushes it under the name that remote's `push` refspecs map it to,
 else under its own, as plain `git push` does. The push sets the branch's
 upstream. It runs as a tracked command with your Git configuration and hooks,
 and prints its output on stderr.
 
-The daemon then links the open PR whose head is the branch the push updated, in
-the repository the push remote names. Without one, it opens a PR in the `origin` repository and
-links it.
+The daemon then repeats the checks and looks up the PR again. It links an
+existing PR or opens or proposes a new PR in the `origin` repository.
+If conditions change or the forge fails after a push, Shoal leaves the
+pushed branch on the remote.
 
 A push remote on the same forge host other than `origin` is a fork, and the PR
 comes from it. GitLab merge requests from a fork are refused.

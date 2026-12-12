@@ -25,8 +25,12 @@ pub(super) async fn push_and_open(
     let paths = caller.paths;
     let workspace = crate::client::workspaces::verify(paths, workspace, true).await?;
     workspace.require_branch("shoal pr open")?;
-    crate::client::reviews::check_pr_gate(paths, SpaceSelector::id(&workspace.id)).await?;
-    let held = crate::client::approvals::push_held(paths, SpaceSelector::id(&workspace.id)).await?;
+    let held = crate::client::items::check_open_pull(
+        paths,
+        SpaceSelector::id(&workspace.id),
+        options.labels.clone(),
+    )
+    .await?;
     if !held {
         reporter.step(Step::PushStarted).await?;
         push(caller, &workspace).await?;
@@ -60,3 +64,6 @@ async fn push(caller: Caller<'_>, workspace: &Workspace) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

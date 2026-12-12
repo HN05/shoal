@@ -27,17 +27,16 @@ impl Reviews for StandIn {
         Box::pin(async { Ok(None) })
     }
 
-    fn pr_review_required(&self, settings: &Effective, caller: &Caller) -> bool {
-        Absent.pr_review_required(settings, caller)
-    }
-
     fn require_pr_review<'a>(
         &'a self,
-        workspace: &'a Workspace,
+        _: &'a Workspace,
         head: &'a CommitId,
-        caller: &'a Caller,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
-        Absent.require_pr_review(workspace, head, caller)
+        Box::pin(async move {
+            anyhow::ensure!(!self.review_required, "review required for {head}");
+            Ok(())
+        })
     }
 
     fn head_status<'a>(

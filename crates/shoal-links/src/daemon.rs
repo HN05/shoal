@@ -401,9 +401,6 @@ pub trait Reviews: Send + Sync {
     /// workspace owns, whose reviews are the PR's; none without one.
     fn pull_reviewer<'a>(&'a self, url: &'a ItemRef) -> BoxFuture<'a, Result<Option<Workspace>>>;
 
-    /// Whether `settings` require a review of a new PR from `caller`.
-    fn pr_review_required(&self, settings: &Effective, caller: &Caller) -> bool;
-
     /// Refuse a new PR of `workspace` at `head` from `caller` until a
     /// finished review covers it with every finding resolved.
     fn require_pr_review<'a>(

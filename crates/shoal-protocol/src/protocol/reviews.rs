@@ -65,9 +65,6 @@ pub enum ReviewMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ReviewId>,
     },
-    /// Refuse `shoal pr open` of a new PR before it pushes when the
-    /// workspace's review gate would hold the caller.
-    CheckPrGate { workspace: SpaceSelector },
     /// The user vouches for review `id` over the influences on its
     /// reviewer so far, or withdraws that with `undo`. The daemon fills in
     /// its workspace.
@@ -90,7 +87,6 @@ impl ReviewMethod {
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. }
             | Self::VouchReview { .. } => Lifetime::Reply,
         }
     }
@@ -110,7 +106,6 @@ impl ReviewMethod {
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. }
             | Self::VouchReview { .. } => false,
         }
     }
@@ -120,8 +115,7 @@ impl ReviewMethod {
             Self::PendingReviews
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. } => true,
+            | Self::AwaitReview { .. } => true,
             Self::RequestReview { .. }
             | Self::SubmitReview { .. }
             | Self::CancelReview { .. }
@@ -140,7 +134,6 @@ impl ReviewMethod {
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. }
             | Self::VouchReview { .. } => Forwarding::Online,
             Self::AwaitReview { .. } => Forwarding::Streamed,
             // Without a target, it goes only where the caller's machine
@@ -151,8 +144,7 @@ impl ReviewMethod {
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::CheckPrGate { workspace }
-            | Self::RequestReview {
+            Self::RequestReview {
                 request:
                     crate::reviews::ReviewRequest {
                         target: crate::reviews::RequestTarget::Space { space: workspace },

@@ -39,9 +39,6 @@ pub enum ApprovalMethod {
         space: SpaceSelector,
         number: ApprovalNumber,
     },
-    BranchPush {
-        workspace: SpaceSelector,
-    },
     RequestPush {
         workspace: SpaceSelector,
         push: crate::approvals::PushSpecification,
@@ -96,7 +93,6 @@ impl ApprovalMethod {
             Self::DecideApproval { .. }
             | Self::EscalateApproval { .. }
             | Self::WithdrawApproval { .. }
-            | Self::BranchPush { .. }
             | Self::RequestPush { .. }
             | Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
@@ -108,9 +104,7 @@ impl ApprovalMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListApprovals { .. } | Self::ShowApproval { .. } | Self::BranchPush { .. } => {
-                true
-            }
+            Self::ListApprovals { .. } | Self::ShowApproval { .. } => true,
             Self::DecideApproval { .. }
             | Self::EscalateApproval { .. }
             | Self::WithdrawApproval { .. }
@@ -135,7 +129,6 @@ impl ApprovalMethod {
             | Self::ShowApproval { .. }
             | Self::EscalateApproval { .. }
             | Self::WithdrawApproval { .. }
-            | Self::BranchPush { .. }
             | Self::RequestPush { .. } => Forwarding::Online,
             Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
@@ -153,9 +146,7 @@ impl ApprovalMethod {
             Self::ListApprovals { space: Some(space) } | Self::WithdrawApproval { space, .. } => {
                 Some(Target::Space(space))
             }
-            Self::BranchPush { workspace } | Self::RequestPush { workspace, .. } => {
-                Some(Target::Space(workspace))
-            }
+            Self::RequestPush { workspace, .. } => Some(Target::Space(workspace)),
             Self::ListApprovals { space: None }
             | Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }

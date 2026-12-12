@@ -29,13 +29,49 @@ use crate::pull_head::{PullHead, ensure_branch_head, pull_head};
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Link the open PR of the workspace's branch, or open one as its agent
-    /// account and link it; only a removal that starts meanwhile leaves it
-    /// unlinked. A workspace process's new PR is recorded for the user's
-    /// approval instead when its `pr_open` permission says so, or when
-    /// `push_held` says the `push` permission held back the branch's push,
-    /// which approving it runs first; a held push to an open PR is recorded
-    /// on its own.
+    pub async fn check_open_pull(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        labels: &[String],
+        caller: &Caller,
+    ) -> Result<bool> {
+        let workspace = daemon.spaces().workspace(selector).await?;
+        let check = self.pull_checks(daemon, &workspace, caller).await?;
+        check
+            .before_push(daemon, &workspace, labels, caller)
+            .await?;
+        Ok(check.held)
+    }
+
+    async fn pull_checks(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        caller: &Caller,
+    ) -> Result<PullChecks> {
+        let branch = workspace.require_branch("shoal pr open")?;
+        daemon.spaces().verify_worktree(workspace).await?;
+        let head = shoal_daemon_base::workspace_heads::current_head(workspace).await?;
+        anyhow::ensure!(
+            workspace.state.accepts_links(),
+            "workspace cannot accept a PR in its current state"
+        );
+        let held = self.branch_push_held(daemon, workspace, caller).await?;
+        let settings = daemon.settings().workspace_settings(workspace).await?;
+        let (forge, account) = self.workspace_forge_account(workspace).await?;
+        let pushed = pull_head(&workspace.path, branch, &forge).await?;
+        Ok(PullChecks {
+            head,
+            held,
+            forge,
+            account,
+            pushed,
+            required: settings.pr.required_labels.clone(),
+            draft: settings.pr.draft,
+        })
+    }
+
     pub async fn open_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -48,29 +84,26 @@ impl Links {
         // Cleanup claims the workspace's items, so it cannot remove the
         // workspace between opening the PR and linking it.
         let (workspace, _claim) = self.claim_workspace_items(daemon, selector).await?;
-        let branch = workspace.require_branch("shoal pr open")?.clone();
-        daemon.spaces().verify_worktree(&workspace).await?;
-        let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;
-        let push = match push_held {
-            true => Some(
-                self.held_push(daemon, &workspace, &proposer, caller)
-                    .await?,
-            ),
-            false => None,
-        };
-        anyhow::ensure!(
-            workspace.state.accepts_links(),
-            "workspace cannot accept a PR in its current state"
-        );
-        let settings = daemon.settings().workspace_settings(&workspace).await?;
-        let required = &settings.pr.required_labels;
-        let (forge, account) = self.workspace_forge_account(&workspace).await?;
-        let pushed = pull_head(&workspace.path, &branch, &forge).await?;
-        let existing = forge
-            .open_pull_for(&account, &pushed.branch, pushed.repository.as_deref())
+        let check = self.pull_checks(daemon, &workspace, caller).await?;
+        let plan = check
+            .plan(daemon, &workspace, &options.labels, push_held, caller)
             .await?;
-        let (item, body, unfinished) = match existing {
-            Some(number) => {
+        let push = if push_held {
+            Some(crate::pushes::branch_push(&workspace, proposer.agent.clone()).await?)
+        } else {
+            None
+        };
+        let PullChecks {
+            head,
+            forge,
+            account,
+            pushed,
+            required,
+            draft,
+            ..
+        } = check;
+        let (item, body, unfinished) = match plan {
+            PullPlan::Link(number) => {
                 let item = forge.read(&account, ItemKind::Pr, number).await?.item;
                 // The PR is linked now; approving the push updates it.
                 if let Some(push) = push {
@@ -81,22 +114,9 @@ impl Links {
                 }
                 (item, None, None)
             }
-            None => {
-                daemon
-                    .reviews()
-                    .require_pr_review(&workspace, &head, caller)
-                    .await?;
-                conventions::require(&forge, &account, ItemKind::Pr, required, &options.labels)
-                    .await?;
-                let draft = settings.pr.draft;
+            PullPlan::New { propose } => {
                 let pull = new_pull(&workspace, pushed, &forge, &account, options, draft).await?;
-                // A PR whose branch is not pushed cannot open before the
-                // push is approved, which then opens it too. The permission
-                // is asked first, so that a `pr_open` of `deny` refuses even
-                // that PR.
-                let proposes =
-                    self.proposes_pull(daemon, &workspace, caller).await? || push.is_some();
-                if proposes {
+                if propose {
                     forge.check_uploads(&account, &pull.attachments).await?;
                     self.ensure_workspace_not_pushing(&workspace).await?;
                     let proposed = self
@@ -132,7 +152,7 @@ impl Links {
             &workspace.path,
             &item,
             body.as_deref(),
-            required,
+            &required,
         )
         .await;
         Ok(OpenOutcome::opened(Opened {
@@ -147,38 +167,101 @@ impl Links {
             blockers: Vec::new(),
         }))
     }
+}
 
-    /// Whether `caller`'s `shoal pr open` would open a new PR that its
-    /// review gate refuses; checked before anything is pushed.
-    pub async fn check_pr_review_gate(
-        self: &Arc<Self>,
+struct PullChecks {
+    head: shoal_refs::CommitId,
+    held: bool,
+    forge: ForgeRepo,
+    account: Account,
+    pushed: PullHead,
+    required: Vec<String>,
+    draft: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PullPlan {
+    Link(u64),
+    New { propose: bool },
+}
+
+impl PullChecks {
+    async fn plan(
+        &self,
         daemon: &dyn Daemon,
-        selector: &SpaceSelector,
+        workspace: &Workspace,
+        labels: &[String],
+        push_held: bool,
+        caller: &Caller,
+    ) -> Result<PullPlan> {
+        anyhow::ensure!(
+            self.held == push_held,
+            "the push requirement changed; run shoal pr open again"
+        );
+        if let Some(number) = self.existing().await? {
+            return Ok(PullPlan::Link(number));
+        }
+        let permission = self
+            .new_pull_permission(daemon, workspace, labels, caller)
+            .await?;
+        Ok(PullPlan::New {
+            propose: permission != Opening::Direct || self.held,
+        })
+    }
+
+    async fn existing(&self) -> Result<Option<u64>> {
+        self.forge
+            .open_pull_for(
+                &self.account,
+                &self.pushed.branch,
+                self.pushed.repository.as_deref(),
+            )
+            .await
+    }
+
+    async fn before_push(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        labels: &[String],
         caller: &Caller,
     ) -> Result<()> {
-        let workspace = daemon.spaces().workspace(selector).await?;
-        let Some(branch) = workspace.branch().cloned() else {
-            return Ok(());
-        };
-        let settings = daemon.settings().workspace_settings(&workspace).await?;
-        if !daemon.reviews().pr_review_required(&settings, caller) {
-            return Ok(());
+        if let Err(refusal) = self
+            .new_pull_permission(daemon, workspace, labels, caller)
+            .await
+            && self.existing().await?.is_none()
+        {
+            return Err(refusal);
         }
-        let (forge, account) = self.workspace_forge_account(&workspace).await?;
-        let pushed = pull_head(&workspace.path, &branch, &forge).await?;
-        let existing = forge
-            .open_pull_for(&account, &pushed.branch, pushed.repository.as_deref())
+        Ok(())
+    }
+
+    async fn new_pull_permission(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        labels: &[String],
+        caller: &Caller,
+    ) -> Result<Opening> {
+        daemon
+            .reviews()
+            .require_pr_review(workspace, &self.head, caller)
             .await?;
-        match existing {
-            Some(_) => Ok(()),
-            None => {
-                let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;
-                daemon
-                    .reviews()
-                    .require_pr_review(&workspace, &head, caller)
-                    .await
-            }
-        }
+        conventions::require(
+            &self.forge,
+            &self.account,
+            ItemKind::Pr,
+            &self.required,
+            labels,
+        )
+        .await?;
+        let permissions = daemon
+            .permissions()
+            .caller_permissions(caller, Some(workspace.repository_id()))
+            .await?;
+        permissions
+            .pr_open
+            .opening(PermissionKey::PrOpen, "open PRs")
     }
 }
 
@@ -247,21 +330,5 @@ async fn new_pull(
     })
 }
 
-impl Links {
-    /// Whether `caller`'s `pr_open` permission has it propose the new PR of
-    /// `workspace` instead of opening it, refusing the PR where it denies
-    /// that.
-    async fn proposes_pull(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        caller: &Caller,
-    ) -> Result<bool> {
-        let permissions = daemon
-            .permissions()
-            .caller_permissions(caller, Some(workspace.repository_id()))
-            .await?;
-        let opening = (permissions.pr_open).opening(PermissionKey::PrOpen, "open PRs")?;
-        Ok(opening != Opening::Direct)
-    }
-}
+#[cfg(test)]
+mod tests;

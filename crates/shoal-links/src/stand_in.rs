@@ -108,6 +108,8 @@ pub async fn record(store: &Store, workspace: &Workspace) {
 /// requested.
 #[derive(Default)]
 pub struct StandIn {
+    pub permissions: Option<shoal_protocol::config::permissions::PermissionsConfig>,
+    pub review_required: bool,
     /// The workspaces requests come from.
     pub workspaces: Vec<Workspace>,
     /// The chats requests come from.

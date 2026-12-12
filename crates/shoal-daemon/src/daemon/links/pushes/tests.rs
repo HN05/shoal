@@ -458,10 +458,9 @@ async fn deny_refuses_scoped_pushes_and_lets_the_user_push() {
         .links
         .request_push(&*manager, &selected, push.clone(), &caller);
     assert!(requested.await.is_err());
-    let selected = SpaceSelector::id(&workspace.id);
     let held = manager
         .links
-        .branch_push_held(&*manager, &selected, &caller);
+        .branch_push_held(&*manager, &workspace, &caller);
     assert!(held.await.is_err());
     let outcome = manager
         .links
@@ -477,7 +476,7 @@ async fn deny_refuses_scoped_pushes_and_lets_the_user_push() {
     assert!(
         !manager
             .links
-            .branch_push_held(&*manager, &SpaceSelector::id(&workspace.id), Caller::root())
+            .branch_push_held(&*manager, &workspace, Caller::root())
             .await
             .unwrap()
     );

@@ -16,7 +16,6 @@ use super::super::{
 use crate::protocol::{ApprovalMethod, Body};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::approvals::{ApprovalNumber, Reached};
-use shoal_protocol::links::BranchPush;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
@@ -68,12 +67,6 @@ pub(super) async fn handle(
                     .await?,
             ))
         }
-        ApprovalMethod::BranchPush { workspace } => Body::BranchPush(BranchPush {
-            held: manager
-                .links
-                .branch_push_held(&**manager, &workspace, caller)
-                .await?,
-        }),
         ApprovalMethod::RequestPush { workspace, push } => Body::Push(
             manager
                 .links
@@ -184,9 +177,7 @@ async fn shown_reached(manager: &Manager, reached: &Reached) -> Result<String> {
 impl Checked for ApprovalMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::WithdrawApproval { .. } | Self::BranchPush { .. } | Self::RequestPush { .. } => {
-                Some(TargetCheck::Space)
-            }
+            Self::WithdrawApproval { .. } | Self::RequestPush { .. } => Some(TargetCheck::Space),
             Self::ListApprovals { .. }
             | Self::ShowApproval { .. }
             | Self::DecideApproval { .. }
@@ -228,8 +219,7 @@ impl Scoped for ApprovalMethod {
                     .await?,
             ),
             ApprovalMethod::WithdrawApproval { space, .. } => Some(space),
-            ApprovalMethod::BranchPush { workspace }
-            | ApprovalMethod::RequestPush { workspace, .. } => Some(workspace),
+            ApprovalMethod::RequestPush { workspace, .. } => Some(workspace),
             // The caller's own permission decides it, for a space it may
             // not reach yet.
             ApprovalMethod::AuthorizeAction { .. }

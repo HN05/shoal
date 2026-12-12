@@ -67,10 +67,6 @@ impl Reviews for Manager {
         Box::pin(self.reviews.pull_reviewer(self, url))
     }
 
-    fn pr_review_required(&self, settings: &Effective, caller: &Caller) -> bool {
-        required::Gate::Pr.holds(settings, caller)
-    }
-
     fn require_pr_review<'a>(
         &'a self,
         workspace: &'a Workspace,

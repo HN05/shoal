@@ -2,7 +2,7 @@ use shoal_protocol::reviews::{Review, ReviewId, ReviewRequest};
 
 use anyhow::{Context, Result};
 
-use crate::connection::{Daemon, Sendable, await_reply, pages, request};
+use crate::connection::{Daemon, Sendable, await_reply, pages};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     protocol::{ReviewMethod, ReviewPiece},
@@ -88,12 +88,6 @@ pub async fn await_ended(
         id,
     };
     ReviewId::try_from(await_reply(daemon, method, false).await?)
-}
-
-/// Refuse a PR for `workspace` that `[review] require_for_pr` holds back
-/// until a finished review covers HEAD.
-pub async fn check_pr_gate(daemon: &impl Daemon, workspace: SpaceSelector) -> Result<()> {
-    request(daemon, ReviewMethod::CheckPrGate { workspace }).await
 }
 
 /// A review request built before it is sent. Its answer, a review or a

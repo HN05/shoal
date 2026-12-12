@@ -28,7 +28,7 @@ use shoal_refs::CommitId;
 
 use crate::{
     Links,
-    actions::{Proposer, proposer},
+    actions::proposer,
     daemon::{Daemon, ProposalKind},
     proposals::proposal,
     pull_head::pushed_branch,
@@ -51,15 +51,14 @@ impl Links {
     pub async fn branch_push_held(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
-        selector: &SpaceSelector,
+        workspace: &Workspace,
         caller: &Caller,
     ) -> Result<bool> {
-        let workspace = daemon.spaces().workspace(selector).await?;
-        let pushes = self.caller_pushes(daemon, &workspace, caller).await?;
+        let pushes = self.caller_pushes(daemon, workspace, caller).await?;
         if pushes.value == Pushes::Direct {
             return Ok(false);
         }
-        let push = branch_push(&workspace, None).await?;
+        let push = branch_push(workspace, None).await?;
         let destination = push.short_destination().into();
         let pushed = git::pushed_commit(&workspace.path, &push.remote, &destination).await?;
         if pushed.as_ref().map(CommitId::as_str) == push.commit.as_ref().map(CommitId::as_str) {
@@ -83,26 +82,6 @@ impl Links {
             .caller_permissions(caller, Some(workspace.repository_id()))
             .await?;
         Ok(permissions.push)
-    }
-
-    /// The push of the workspace's branch that `shoal pr open` from
-    /// `caller` left to approval, which its `push` permission must still
-    /// hold back.
-    pub async fn held_push(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        proposer: &Proposer,
-        caller: &Caller,
-    ) -> Result<PushSpecification> {
-        anyhow::ensure!(
-            matches!(
-                self.caller_pushes(daemon, workspace, caller).await?.value,
-                Pushes::Propose | Pushes::Gate
-            ),
-            "the push permission no longer holds back this push; run shoal pr open again"
-        );
-        branch_push(workspace, proposer.agent.clone()).await
     }
 
     /// Let `push` from the workspace go ahead, or record it for the user's

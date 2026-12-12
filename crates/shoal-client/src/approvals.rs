@@ -11,9 +11,7 @@ use anyhow::Result;
 use crate::connection::{Daemon, request};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    config::permissions::PermissionKey,
-    links::{BranchPush, PushOutcome},
-    protocol::ApprovalMethod,
+    config::permissions::PermissionKey, links::PushOutcome, protocol::ApprovalMethod,
 };
 
 pub async fn list(
@@ -109,11 +107,6 @@ pub async fn authorize_reach(
 ) -> Result<Option<shoal_protocol::scope_tokens::ScopeToken>> {
     let method = ApprovalMethod::AuthorizeReach { action, asking };
     request(daemon, method).await
-}
-
-pub async fn push_held(daemon: &impl Daemon, workspace: SpaceSelector) -> Result<bool> {
-    let BranchPush { held } = request(daemon, ApprovalMethod::BranchPush { workspace }).await?;
-    Ok(held)
 }
 
 pub async fn request_push(

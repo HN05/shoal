@@ -208,6 +208,14 @@ pub(super) async fn handle(
                     .await?,
             )
         }
+        ItemMethod::CheckOpenPull { workspace, labels } => {
+            Body::BranchPush(shoal_protocol::links::BranchPush {
+                held: manager
+                    .links
+                    .check_open_pull(&**manager, &workspace, &labels, caller)
+                    .await?,
+            })
+        }
         ItemMethod::OpenPull {
             workspace,
             options,
@@ -337,7 +345,9 @@ impl Checked for ItemMethod {
             Self::LinkItem { .. } | Self::RelinkSpace { .. } | Self::UnlinkItems { .. } => {
                 Some(TargetCheck::LinkingSpace)
             }
-            Self::OpenPull { .. } => Some(TargetCheck::LinkingWorkspace),
+            Self::CheckOpenPull { .. } | Self::OpenPull { .. } => {
+                Some(TargetCheck::LinkingWorkspace)
+            }
         }
     }
 }
@@ -472,6 +482,7 @@ impl Scoped for ItemMethod {
                 space: workspace, ..
             }
             | ItemMethod::PrWait { workspace, .. }
+            | ItemMethod::CheckOpenPull { workspace, .. }
             | ItemMethod::OpenPull { workspace, .. }
             | ItemMethod::RevertPull {
                 space: workspace, ..
@@ -502,6 +513,7 @@ impl Scoped for ItemMethod {
             | ItemMethod::SetPr { .. }
             | ItemMethod::PrWait { .. }
             | ItemMethod::WatchItems { .. }
+            | ItemMethod::CheckOpenPull { .. }
             | ItemMethod::OpenPull { .. }
             | ItemMethod::RevertPull { .. }
             | ItemMethod::OpenIssue { .. }
