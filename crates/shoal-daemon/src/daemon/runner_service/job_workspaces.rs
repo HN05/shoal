@@ -7,6 +7,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{resources::ResourceRequest, space_names::SpaceSelector};
 use shoal_refs::CommitId;
 use shoal_runner::daemon::{Leases, RecordedJobWorkspace, Workspaces};
+use std::{collections::BTreeMap, path::PathBuf};
 
 use crate::{
     daemon::{Manager, allocation::Allocation, workspace::commits},
@@ -22,6 +23,20 @@ impl Workspaces for Manager {
         reference: Option<&'a str>,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.move_job_workspace(self, id, commit, reference))
+    }
+
+    fn workspace_environment<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<BTreeMap<String, String>>> {
+        Box::pin(async move {
+            let selector = SpaceSelector::id(id);
+            self.spaces.space_environment(self, &selector).await
+        })
+    }
+
+    fn workspace_directories<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<PathBuf>>> {
+        Box::pin(self.spaces.workspace_directories(self, id))
     }
 
     fn remove_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {

@@ -121,3 +121,37 @@ async fn the_sweep_deletes_temporary_directories_without_a_record() {
     assert!(kept.is_dir());
     assert!(chat.tmp_dir.unwrap().is_dir());
 }
+
+#[tokio::test]
+async fn a_workspace_s_directories_are_its_worktree_caches_and_tmpdir() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "feature".into(), None, None, None)
+        .await
+        .unwrap();
+    std::fs::write(
+        workspace.path.join(".shoal.toml"),
+        "[caches.go]\nscope = 'shared'\n",
+    )
+    .unwrap();
+    let repo = manager.repositories.repository(&repo.id).await.unwrap();
+    let go = shoal_core::config::repo::Cache {
+        scope: shoal_core::config::repo::CacheScope::Shared,
+    };
+    let configured = std::collections::BTreeMap::from([("go".to_owned(), go)]);
+    let cache = shoal_core::caches::locate(&repo, &configured)["go"].clone();
+
+    let directories = manager
+        .spaces
+        .workspace_directories(&*manager, &workspace.id)
+        .await
+        .unwrap();
+    let tmp_dir = repo.workspaces_dir.join(".tmp").join(&workspace.id);
+    assert_eq!(directories, [workspace.path.clone(), cache, tmp_dir]);
+}

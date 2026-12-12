@@ -356,10 +356,12 @@ changes:
   serves its API on this machine, on Linux and macOS alike.
 
 The forge gives the runner a job whose labels are all among these, such as
-`runs-on: [shoal, linux]`. Only a Linux machine whose container runtime runs
-rootless takes a job with `runs-on: [shoal, docker]`. Another machine leaves
-it to other runners, and a `runner_failed` alert says why once. A job that asks only for `linux` or `macos` may run
-on Shoal's runner or on any other runner with that label.
+`runs-on: [shoal, linux]`. A job with `runs-on: [shoal, docker]` runs in a
+Shoal workspace with its steps in the job's image, as [workspace container
+jobs](#workspace-container-jobs) says. Only a Linux machine whose container
+runtime runs rootless takes it. Another machine leaves it to other runners,
+and a `runner_failed` alert says why once. A job that asks only for `linux` or
+`macos` may run on Shoal's runner or on any other runner with that label.
 
 ### Jobs in the queue
 
@@ -481,8 +483,9 @@ only what its commit changed.
 
 On Forgejo, the runner is `forgejo-runner one-job --handle <handle>`. A job
 whose labels include `docker` runs with each label on the Docker backend, as
-[container jobs](#container-jobs) says, and every other job with each label on
-the host backend.
+[container jobs](#container-jobs) and
+[workspace container jobs](#workspace-container-jobs) say, and every other job
+with each label on the host backend.
 
 On GitHub, the runner is a just-in-time runner for the labels. It runs from a
 copy of the installation in the job's directory under the state directory,
@@ -558,6 +561,48 @@ answer.
 
 The job still runs in a workspace of its own, which its containers do not
 reach.
+
+### Workspace container jobs
+
+A job with `runs-on: [shoal, docker]` runs in a Shoal workspace started from
+the [seed build](setup.md#seed-builds), as a `shoal` job does, with its steps
+in its `container:` image, else in `runner.default_image`. The image needs
+only its toolchain and `/bin/sh`. Until seeds build in an image, the job
+starts from the host's seed, whose outputs the image's toolchain may rebuild.
+
+Shoal mounts the workspace, the repository's shared caches and the job's
+`TMPDIR` into every container of the job, each at its host path. The steps
+and the `env` context get the variables a `shoal` job's steps get, such as
+`SHOAL_WORKSPACE_PATH`, `[env]` and `CARGO_INCREMENTAL=1` from the Cargo
+preset, so `{cache.NAME}` and the presets' wrappers work unchanged. A
+preset's `PATH` prefix stays out. The containers get no other mount, no scope
+token and no runtime socket. A workspace or cache whose path holds a colon
+cannot be mounted, and its job fails to start.
+
+Only Linux runs such a job, and only with a rootless Docker or Podman, which
+maps the container's root to you. An image that expects root works, and the
+files the job writes are yours, so Shoal removes the workspace as any other.
+A step that runs as another user of the image writes files that are not
+yours.
+
+The workflow holds what is Shoal's: the workspace as its working directory,
+and no checkout step.
+
+```yaml
+jobs:
+  rust:
+    runs-on: [shoal, docker]
+    container:
+      image: rust:1
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
+    steps:
+      - run: cargo test --locked
+```
+
+Its containers carry the labels, count in the usage and go at the job's end
+as [container jobs](#container-jobs) says.
 
 ### Where a job shows
 

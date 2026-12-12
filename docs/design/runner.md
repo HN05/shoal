@@ -183,9 +183,10 @@ registers `shoal`, its host's system and architecture, and `docker` where the
 host runs containers, as the [reference](../reference/ci.md#labels) lists. A
 workflow asks for a Shoal workspace with `shoal`, for a platform with the
 plain names any other runner of that platform shares, and for containers with
-`docker`, as it does of any Forgejo Docker runner. Config replaces the list,
-with placeholders for the host's system and architecture, so one config serves
-every host.
+`docker`, as it does of any Forgejo Docker runner. `[shoal, docker]` asks for
+both: a Shoal workspace whose steps run in the job's image. Config replaces
+the list, with placeholders for the host's system and architecture, so one
+config serves every host.
 
 A host runs containers where a runtime serves its API there: forgejo-runner
 starts them only through the API. A Mac registers `docker` too, since Docker
@@ -195,7 +196,8 @@ Desktop and Podman run Linux images there.
 
 Shoal reads each waiting job's `runs-on` labels already, so it picks the
 backend per job: containers for a job that asks for `docker`, the host for
-every other. It passes forgejo-runner each label on that backend alone, so the
+every other. Containers reach the job's workspace only where the job asks for
+`shoal` too. It passes forgejo-runner each label on that backend alone, so the
 runner cannot pick another for the job. A container job runs in its
 `container:` image, else in the configured default, whose Node the JavaScript
 actions need.
@@ -216,6 +218,37 @@ the runtime, which is root on the host under rootful Docker and the user's
 account under a rootless runtime. Containers started through it would also
 escape the job's accounting and its stops. A job that builds images or starts
 containers of its own therefore fails here.
+
+### A workspace's steps can run in the job's image
+
+A job with `runs-on: [shoal, docker]` runs in a Shoal workspace started from
+the seed, as a `shoal` job does, with its steps in the job's `container:`
+image. So a repository builds in its own toolchain's image and keeps the
+seed's head start. The image needs only its toolchain and `/bin/sh`, which
+the Cargo preset's wrappers run in. The workflow holds what is Shoal's: its
+working directory is `SHOAL_WORKSPACE_PATH`, and it has no checkout step.
+
+Shoal mounts the workspace, the repository's shared caches and the job's
+`TMPDIR` into the job's containers, each at its host path. So `{cache.NAME}`,
+`[env]` and the presets' wrappers name the same paths inside as outside. The
+steps get the variables a `shoal` job's steps get, through the runner's
+configuration, since no container inherits the runner's own environment. The
+`PATH` prefix a preset sets stays out, since it prefixes the host's `PATH`.
+
+Only a rootless runtime runs such a job. Its user namespace maps the
+container's root to the user, so an image that expects root works, and every
+file the job writes in the workspace is the user's, which Shoal removes with
+the workspace as any other. Running the container as the user with `--user`
+would break images that expect root, and handing files back after each job
+would need a root helper. A machine whose runtime runs as root therefore
+takes no such job: it passes the job over, and tells the user why once.
+Docker and Podman both list `rootless` among the security options their info
+reports.
+
+Only Linux runs such a job for now. On a Mac, bind mounts through Docker
+Desktop's VM make a large build tree slow. Until seeds build in an image, the
+job starts from the host's seed, whose outputs the image's toolchain may
+rebuild.
 
 ### Shoal finds a job's containers by their labels
 
@@ -381,9 +414,10 @@ its worktree is still pending.
 
 Each job runs as a tracked execution in a disposable workspace at its commit.
 The workspace goes once the forge's runner exits. A container job gets one
-too, which its containers never reach. A job on the host runs at low CPU
-priority, so a build takes only the cores agents and the user leave idle. A
-container job's containers run at the priority their runtime gives them.
+too, which its containers reach only for a `[shoal, docker]` job. A job on the
+host runs at low CPU priority, so a build takes only the cores agents and the
+user leave idle. A container job's containers run at the priority their
+runtime gives them.
 
 The workspace sits below [the system space](spaces.md#the-system-space), as
 the machine's own work. Its steps run a PR's code, a fork's included, so the

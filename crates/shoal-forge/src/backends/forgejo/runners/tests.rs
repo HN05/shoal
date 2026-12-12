@@ -219,6 +219,8 @@ fn a_container_job_runs_every_label_in_the_image_without_shoal_s_variables_or_th
             ("shoal.space".into(), "s1".into()),
             ("shoal.daemon".into(), "/state dir".into()),
         ],
+        mounts: Vec::new(),
+        env: Vec::new(),
     };
     let launch = JobLaunch {
         runner: Some(&runner),
@@ -267,4 +269,58 @@ fn a_container_job_runs_every_label_in_the_image_without_shoal_s_variables_or_th
     );
     assert!(config.contains("  valid_volumes: []\n"), "{config}");
     assert!(config.contains("  docker_host: \"-\"\n"), "{config}");
+}
+
+#[test]
+fn a_workspace_s_container_job_mounts_its_directories_and_gets_its_variables() {
+    let runner = RegisteredRunner {
+        id: RunnerId::new(4),
+        uuid: "u".into(),
+        token: "t".into(),
+    };
+    let labels = ["shoal", "docker"].map(str::to_owned);
+    let job = job();
+    let containers = JobContainers {
+        image: "rust:1".into(),
+        docker_host: "unix:///run/user/1000/docker.sock".into(),
+        labels: vec![("shoal.space".into(), "s1".into())],
+        mounts: vec!["/work/ci rust".into(), "/caches/[cargo]".into()],
+        env: vec![("SHOAL_WORKSPACE_PATH".into(), "/work/ci rust".into())],
+    };
+    let launch = JobLaunch {
+        runner: Some(&runner),
+        program: Path::new("/bin/forgejo-runner"),
+        name: "shoal-host-1",
+        work_dir: Path::new("/work"),
+        workspace: Path::new("/work/ci rust"),
+        labels: &labels,
+        job: &job,
+        backend: JobBackend::Container(&containers),
+    };
+    let command = job_command(&repo(), &launch).unwrap();
+    let config = &command.files[1].1;
+    assert!(
+        config.contains("  envs:\n    \"SHOAL_WORKSPACE_PATH\": \"/work/ci rust\"\nhost:"),
+        "{config}"
+    );
+    assert!(
+        config.contains(
+            "  options: \"--label 'shoal.space=s1' --volume '/work/ci rust:/work/ci rust' \
+             --volume '/caches/[cargo]:/caches/[cargo]'\"\n"
+        ),
+        "{config}"
+    );
+    assert!(
+        config.contains(
+            "  valid_volumes:\n    - \"/work/ci rust\"\n    - \"/caches/\\\\[cargo\\\\]\"\n"
+        ),
+        "{config}"
+    );
+    assert!(config.contains("  docker_host: \"-\"\n"), "{config}");
+}
+
+#[test]
+fn a_container_mounts_no_path_with_a_colon() {
+    let refused = mount_path(Path::new("/work/a:b")).unwrap_err();
+    assert!(format!("{refused:#}").contains("colon"), "{refused:#}");
 }

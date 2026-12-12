@@ -1,6 +1,11 @@
 //! Claiming the jobs admission admitted: each runs the forge's runner in a
 //! workspace of its own.
-use std::{collections::BTreeMap, io::Write as _, os::unix::fs::OpenOptionsExt as _, path::Path};
+use std::{
+    collections::BTreeMap,
+    io::Write as _,
+    os::unix::fs::OpenOptionsExt as _,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use shoal_core::{
@@ -22,7 +27,7 @@ use shoal_protocol::{
     state::{QueueKind, QueueState},
 };
 
-use super::backend::{Backend, job_backend};
+use super::backend::{Backend, Reach, job_backend};
 use super::claimed::records;
 use super::{ClaimedJob, Registration, host_labels};
 use crate::{
@@ -230,7 +235,7 @@ impl Runner {
         if let Some(runner) = command.runner {
             self.record_job_runner(&claim.entry.id, runner).await?;
         }
-        if let Backend::Container { docker_host } = &backend {
+        if let Backend::Container { docker_host, .. } = &backend {
             (self.record_container_job(&claim.workspace.id, docker_host)).await?;
         }
         {
@@ -295,8 +300,9 @@ impl Runner {
         let backend = job_backend(&job.job.labels, std::env::consts::OS, runtime)?;
         let command = match &backend {
             Backend::Host => self.host_job_command(daemon, claim, job, &labels).await,
-            Backend::Container { docker_host } => {
-                let containers = self.job_containers(claim, docker_host.clone());
+            Backend::Container { docker_host, reach } => {
+                let containers =
+                    (self.job_containers(daemon, claim, docker_host.clone(), *reach)).await?;
                 let backend = JobBackend::Container(&containers);
                 self.forge_job_command(claim, job, &labels, backend).await
             }
@@ -322,14 +328,27 @@ impl Runner {
     }
 
     /// The containers of `claim`'s job on the runtime at `docker_host`,
-    /// labelled with the job's space as this daemon's.
-    fn job_containers(&self, claim: &Claimed<'_>, docker_host: String) -> JobContainers {
+    /// labelled with the job's space as this daemon's, with what `reach`
+    /// gives them of the job's workspace.
+    async fn job_containers(
+        &self,
+        daemon: &dyn Daemon,
+        claim: &Claimed<'_>,
+        docker_host: String,
+        reach: Reach,
+    ) -> Result<JobContainers> {
         let owner = ContainerOwner::of_state(&self.paths.state);
-        JobContainers {
+        let (mounts, env) = match reach {
+            Reach::Nothing => (Vec::new(), Vec::new()),
+            Reach::Workspace => workspace_reach(daemon, claim.workspace).await?,
+        };
+        Ok(JobContainers {
             image: claim.runner.default_image.clone(),
             docker_host,
             labels: owner.job_labels(&claim.workspace.id),
-        }
+            mounts,
+            env,
+        })
     }
 
     async fn forge_job_command(
@@ -431,6 +450,28 @@ async fn discard_job_workspace(daemon: &dyn Daemon, id: &SpaceId) {
     if let Err(error) = daemon.workspaces().remove_job_workspace(id).await {
         log!("runner: {error:#}");
     }
+}
+
+/// What a job's containers get of its `workspace`: the directories of the
+/// host it uses, and the variables a host job's steps get, which reach no
+/// container through the runner's own environment. The `PATH` prefix goes,
+/// since it prefixes the host's `PATH`.
+async fn workspace_reach(
+    daemon: &dyn Daemon,
+    workspace: &Workspace,
+) -> Result<(Vec<PathBuf>, Vec<(String, String)>)> {
+    let mounts = daemon
+        .workspaces()
+        .workspace_directories(&workspace.id)
+        .await?;
+    let mut env = daemon
+        .workspaces()
+        .workspace_environment(&workspace.id)
+        .await?;
+    env.remove(env::PATH_PREFIX);
+    env.extend(job_env(workspace));
+    env.extend(preset_job_environment(daemon, workspace).await?);
+    Ok((mounts, env.into_iter().collect()))
 }
 
 /// The variables the presets of the job workspace `workspace` give its job

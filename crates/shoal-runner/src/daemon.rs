@@ -2,7 +2,7 @@
 //! interface per capability of the subsystem that provides it.
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::{State, Write};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -296,6 +296,17 @@ pub trait Workspaces: Send + Sync {
         commit: &'a CommitId,
         reference: Option<&'a str>,
     ) -> BoxFuture<'a, Result<()>>;
+
+    /// The variables the processes of the workspace `id` get, as an
+    /// external caller's do: its `[env]`, its `TMPDIR` and its worktree's.
+    fn workspace_environment<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<BTreeMap<String, String>>>;
+
+    /// The directories of the host the processes of the workspace `id` use:
+    /// its worktree, its repository's caches and its temporary directory.
+    fn workspace_directories<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<PathBuf>>>;
 
     /// Remove the job workspace `id` whatever it holds; its claim goes with
     /// it.

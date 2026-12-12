@@ -13,9 +13,10 @@ fn runtime(mode: RuntimeMode) -> Option<JobRuntime> {
     })
 }
 
-fn container() -> Backend {
+fn container(reach: Reach) -> Backend {
     Backend::Container {
         docker_host: DOCKER_HOST.into(),
+        reach,
     }
 }
 
@@ -24,7 +25,7 @@ fn a_job_that_asks_for_docker_runs_in_the_runtime_s_containers() {
     let rootful = runtime(RuntimeMode::Rootful);
     assert_eq!(
         job_backend(&labels(&["docker"]), "macos", rootful.clone()).unwrap(),
-        container()
+        container(Reach::Nothing)
     );
     assert_eq!(
         job_backend(&labels(&["shoal", "linux"]), "linux", rootful).unwrap(),
@@ -42,11 +43,11 @@ fn a_container_job_without_a_runtime_is_refused() {
 }
 
 #[test]
-fn a_workspace_s_containers_run_under_a_rootless_runtime_on_linux() {
+fn a_workspace_s_containers_reach_it_under_a_rootless_runtime_on_linux() {
     let job = labels(&["shoal", "docker"]);
     assert_eq!(
         job_backend(&job, "linux", runtime(RuntimeMode::Rootless)).unwrap(),
-        container()
+        container(Reach::Workspace)
     );
     let refused = job_backend(&job, "linux", runtime(RuntimeMode::Rootful)).unwrap_err();
     assert!(format!("{refused:#}").contains("as root"), "{refused:#}");

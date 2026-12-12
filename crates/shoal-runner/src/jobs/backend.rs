@@ -14,7 +14,19 @@ use crate::{Runner, daemon::Daemon};
 pub(super) enum Backend {
     Host,
     /// In containers of the runtime whose API `docker_host` names.
-    Container { docker_host: String },
+    Container {
+        docker_host: String,
+        reach: Reach,
+    },
+}
+
+/// What of the host a job's containers reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reach {
+    /// Nothing: the job runs as on any other Docker runner.
+    Nothing,
+    /// The job's workspace, its repository's caches and its `TMPDIR`.
+    Workspace,
 }
 
 /// Why this machine runs no job in a workspace's containers.
@@ -68,15 +80,19 @@ pub(super) fn job_backend(
     if !labels.iter().any(|label| label == CONTAINER_LABEL) {
         return Ok(Backend::Host);
     }
-    if in_workspace_containers(labels) {
+    let reach = if in_workspace_containers(labels) {
         workspace_containers(os, runtime.as_ref())
             .context("the job runs in a workspace's containers")?;
-    }
+        Reach::Workspace
+    } else {
+        Reach::Nothing
+    };
     let runtime = runtime.context(
         "the job runs in containers, and no container runtime serves its API on this machine",
     )?;
     Ok(Backend::Container {
         docker_host: runtime.docker_host,
+        reach,
     })
 }
 

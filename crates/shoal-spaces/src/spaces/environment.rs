@@ -8,8 +8,9 @@ use crate::{
     store,
 };
 use anyhow::{Context, Result};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use std::{collections::BTreeMap, ffi::OsString};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
 impl Spaces {
     /// The space, the state directory, its temporary directory and its
@@ -36,15 +37,7 @@ impl Spaces {
         let _guard = self.gates.lock_git(workspace.repository_id()).await;
         let workspace = self.workspace_by_id(&workspace.id).await?;
         self.verify_worktree(daemon, &workspace).await?;
-        let settings = daemon
-            .settings()
-            .workspace_settings(&workspace)
-            .await?
-            .into_settings();
-        let repository = daemon
-            .repositories()
-            .repository(crate::repository::Selector::from(workspace.repository_id()))
-            .await?;
+        let (settings, repository) = workspace_settings(daemon, &workspace).await?;
         let caches = crate::caches::directories(&repository, &settings.caches)?;
         let tmp_dir = shoal_core::tmp_dirs::directory(&repository, &workspace.id)?;
         let configured = settings.env;
@@ -73,6 +66,23 @@ impl Spaces {
             .await
     }
 
+    /// The directories of the host the workspace `id`'s processes use: its
+    /// worktree, its repository's caches and its temporary directory.
+    pub async fn workspace_directories(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Vec<PathBuf>> {
+        let workspace = self.workspace_by_id(id).await?;
+        let (settings, repository) = workspace_settings(daemon, &workspace).await?;
+        let caches = crate::caches::directories(&repository, &settings.caches)?;
+        let tmp_dir = shoal_core::tmp_dirs::directory(&repository, &workspace.id)?;
+        let mut directories = vec![workspace.path.clone()];
+        directories.extend(caches.into_values());
+        directories.push(tmp_dir);
+        Ok(directories)
+    }
+
     async fn chat_environment(
         &self,
         daemon: &dyn Daemon,
@@ -83,6 +93,23 @@ impl Spaces {
         values.extend(env::chat_environment(&id, &self.paths));
         Ok(values)
     }
+}
+
+/// The settings of `workspace` and its repository.
+async fn workspace_settings(
+    daemon: &dyn Daemon,
+    workspace: &Workspace,
+) -> Result<(shoal_core::config::repo::Settings, crate::model::Repository)> {
+    let settings = daemon
+        .settings()
+        .workspace_settings(workspace)
+        .await?
+        .into_settings();
+    let repository = daemon
+        .repositories()
+        .repository(crate::repository::Selector::from(workspace.repository_id()))
+        .await?;
+    Ok((settings, repository))
 }
 
 /// Refuses a value that is not UTF-8.

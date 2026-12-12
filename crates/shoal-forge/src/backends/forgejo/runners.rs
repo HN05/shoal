@@ -6,7 +6,7 @@ use shoal_forge_types::{
 };
 use std::{ffi::OsString, path::Path};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
 use super::Forgejo;
@@ -249,19 +249,20 @@ fn backend_argv(argv: Vec<OsString>, backend: &JobBackend<'_>) -> Vec<OsString> 
 const ENV_PROGRAM: &str = "/usr/bin/env";
 
 /// The runner's configuration: its files in `work`, and what `backend`
-/// gives the job. A host job's steps and `env` context get its variables
-/// through `runner.envs`. A container job gets none, and its containers
-/// carry its labels, mount no volume of the host and reach no runtime.
+/// gives the job. Its steps and `env` context get the backend's variables
+/// through `runner.envs`. A container job's containers carry its labels,
+/// mount only its directories of the host and reach no runtime.
 fn runner_config(work: &Path, backend: &JobBackend<'_>) -> Result<String> {
     let work = work
         .to_str()
         .context("the job's work directory is not UTF-8")?;
-    let envs: String = match backend {
-        JobBackend::Host { env } => (env.iter())
-            .map(|(name, value)| format!("    {}: {}\n", yaml_scalar(name), yaml_scalar(value)))
-            .collect(),
-        JobBackend::Container(_) => String::new(),
+    let env = match backend {
+        JobBackend::Host { env } => env,
+        JobBackend::Container(containers) => containers.env.as_slice(),
     };
+    let envs: String = (env.iter())
+        .map(|(name, value)| format!("    {}: {}\n", yaml_scalar(name), yaml_scalar(value)))
+        .collect();
     let mut config = format!(
         "log:\n  level: info\nrunner:\n  file: {}\n  capacity: 1\n  envs:\n{envs}host:\n  workdir_parent: {}\n",
         yaml_scalar(&format!("{work}/.runner")),
@@ -274,19 +275,61 @@ fn runner_config(work: &Path, backend: &JobBackend<'_>) -> Result<String> {
 }
 
 /// The `container` section for `containers`: a network of the job's own,
-/// its labels on every container, no volume of the host, and `-` for the
-/// host, which mounts the runtime's socket in no container.
+/// its labels on every container, its mounts of the host and no other, and
+/// `-` for the host, which mounts the runtime's socket in no container.
 fn container_section(containers: &JobContainers) -> Result<String> {
-    let options: Vec<String> = (containers.labels.iter())
-        .map(|(name, value)| {
-            let label = format!("{name}={value}");
-            Ok(format!("--label {}", shlex::try_quote(&label)?))
+    let labels = (containers.labels.iter()).map(|(name, value)| {
+        let label = format!("{name}={value}");
+        Ok(format!("--label {}", shlex::try_quote(&label)?))
+    });
+    let mounts = (containers.mounts.iter()).map(|path| {
+        let path = mount_path(path)?;
+        Ok(format!(
+            "--volume {}",
+            shlex::try_quote(&format!("{path}:{path}"))?
+        ))
+    });
+    let options: Vec<String> = labels.chain(mounts).collect::<Result<_>>()?;
+    // forgejo-runner drops a mount that no entry here matches, as a glob.
+    let valid: Vec<String> = (containers.mounts.iter())
+        .map(|path| {
+            Ok(format!(
+                "\n    - {}",
+                yaml_scalar(&glob_literal(mount_path(path)?))
+            ))
         })
         .collect::<Result<_>>()?;
+    let valid = if valid.is_empty() {
+        " []".to_owned()
+    } else {
+        valid.concat()
+    };
     Ok(format!(
-        "container:\n  network: \"\"\n  privileged: false\n  options: {}\n  valid_volumes: []\n  docker_host: \"-\"\n",
+        "container:\n  network: \"\"\n  privileged: false\n  options: {}\n  valid_volumes:{valid}\n  docker_host: \"-\"\n",
         yaml_scalar(&options.join(" ")),
     ))
+}
+
+/// `path` as a `--volume` takes it, which separates its fields by colons.
+fn mount_path(path: &Path) -> Result<&str> {
+    let text = (path.to_str()).with_context(|| format!("{} is not UTF-8", path.display()))?;
+    ensure!(
+        !text.contains(':'),
+        "a job's container cannot mount {text}, whose path holds a colon"
+    );
+    Ok(text)
+}
+
+/// `text` as a glob that matches it alone.
+fn glob_literal(text: &str) -> String {
+    let mut glob = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '*' | '?' | '[' | ']' | '{' | '}' | '\\') {
+            glob.push('\\');
+        }
+        glob.push(c);
+    }
+    glob
 }
 
 /// `text` as a YAML scalar: JSON strings are YAML scalars, quoted however

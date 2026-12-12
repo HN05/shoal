@@ -148,7 +148,8 @@ pub enum JobBackend<'a> {
     /// On the host, in the job's workspace, each step and the workflow's
     /// `env` context with `env`.
     Host { env: &'a [(String, String)] },
-    /// In containers, which get nothing of Shoal's but their labels.
+    /// In containers, which get their labels and what `mounts` and `env`
+    /// give them.
     Container(&'a JobContainers),
 }
 
@@ -162,6 +163,11 @@ pub struct JobContainers {
     pub docker_host: String,
     /// The labels every container of the job carries.
     pub labels: Vec<(String, String)>,
+    /// The directories of the host every container mounts, each at its
+    /// host path.
+    pub mounts: Vec<PathBuf>,
+    /// The variables each step and the workflow's `env` context get.
+    pub env: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
