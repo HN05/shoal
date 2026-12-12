@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           packages=all
           if [ -n "$PR_BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$PR_BASE" | paste -sd ' ')
+            packages=$(python3 scripts/affected_packages.py "$PR_BASE" | paste -sd ' ' -)
           fi
           echo "affected packages: ${packages:-none}"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
