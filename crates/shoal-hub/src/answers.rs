@@ -4,6 +4,7 @@ use shoal_protocol::hub::{
     dark::Clocks,
     link::{Call, Reply},
     pairing::Pairing,
+    pool::BidOutcome,
 };
 
 use std::sync::Arc;
@@ -207,8 +208,13 @@ impl Hub {
                     displaces,
                     seed_delay,
                 };
-                let link = self.links.serving(&member.id, calls);
-                let bid = self.record_bid(&**daemon, &space, blocker_revision, (bid, link));
+                // A call its link outlived goes unheard, and the link's end
+                // withdrew what came on it.
+                let Some(link) = self.links.serving(&member.id, calls) else {
+                    return Ok(Reply::Bid(BidOutcome::Lost));
+                };
+                let bid = (bid, Some(link));
+                let bid = self.record_bid(&**daemon, &space, blocker_revision, bid);
                 Reply::Bid(bid.await?)
             }
             Call::FollowPool => {
