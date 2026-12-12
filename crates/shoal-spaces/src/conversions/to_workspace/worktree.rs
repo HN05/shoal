@@ -105,7 +105,7 @@ impl Spaces {
         base: Option<String>,
     ) -> Result<WorkspaceSource> {
         if !self.branch_exists(repo, branch).await? {
-            return Ok(WorkspaceSource::New { base, parent: None });
+            return Ok(WorkspaceSource::New { base });
         }
         match self
             .open_target(daemon, repo, branch, Default::default())

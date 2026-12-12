@@ -105,9 +105,7 @@ impl Spaces {
         let Some(workspace) = self.reopened_branch_owner(daemon, placement).await? else {
             return Ok(());
         };
-        let Some(parent) = self.parent_space_id(daemon, parent).await? else {
-            return Ok(());
-        };
+        let parent = self.parent_space_id(daemon, parent).await?;
         ensure!(
             !self.within_subtree(&workspace.id, &parent).await?,
             "workspace {} ({}) already links issue {}, and the creation would reopen it below itself; pass --branch to create a new workspace for the issue",

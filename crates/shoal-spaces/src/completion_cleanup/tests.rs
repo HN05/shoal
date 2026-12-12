@@ -687,7 +687,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
             name: name.into(),
             agent: "claude".into(),
             origin: None,
-            parent: Some(above),
+            parent: above,
         };
         let chat = manager
             .spaces
@@ -767,7 +767,7 @@ async fn a_worker_opened_outside_its_done_chat_after_the_sweep_chose_it_stays() 
             "worker".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();
@@ -795,7 +795,7 @@ async fn a_worker_opened_outside_its_done_chat_after_the_sweep_chose_it_stays() 
     // The user opens it outside the chat before the removal reserves it.
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, None)
+        .assign_parent(&*manager, &worker.id, SpaceId::root())
         .await
         .unwrap();
     manager
@@ -827,7 +827,7 @@ async fn a_removal_under_a_done_chat_keeps_the_chats_workspaces_below_it() {
             "root".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();
@@ -869,7 +869,7 @@ async fn a_removal_under_a_done_chat_keeps_the_chats_workspaces_below_it() {
     let held = manager.spaces.completed_owners.reserve(&chat.id).unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &root.id, None)
+        .assign_parent(&*manager, &root.id, SpaceId::root())
         .await
         .unwrap_err();
     // ...and the removal takes that hold itself, so another one waits.
@@ -886,7 +886,7 @@ async fn a_removal_under_a_done_chat_keeps_the_chats_workspaces_below_it() {
     drop(held);
     manager
         .spaces
-        .assign_parent(&*manager, &root.id, None)
+        .assign_parent(&*manager, &root.id, SpaceId::root())
         .await
         .unwrap();
 }

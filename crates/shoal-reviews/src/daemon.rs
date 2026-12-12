@@ -99,10 +99,10 @@ pub trait ReviewerSpaces: Send + Sync {
 }
 
 /// A new reviewer's workspace: in `repository`, below the space `parent`,
-/// none for a top-level one, at `commit`, named `name`.
+/// at `commit`, named `name`.
 pub struct NewReviewer {
     pub repository: RepositoryId,
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
     pub commit: CommitId,
     pub name: SpaceName,
 }

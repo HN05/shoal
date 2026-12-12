@@ -49,7 +49,7 @@ async fn chat(
         agent: "claude".into(),
         mode: "orchestrate".into(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let repository = repository.map(|repository| repository.id.clone().into());
     let chat = manager

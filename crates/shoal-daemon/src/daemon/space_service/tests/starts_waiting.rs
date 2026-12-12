@@ -79,7 +79,7 @@ fn opening_and_preparing<'a>(
         start,
         base,
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let preparing = Preparing {
         issue: None,
@@ -437,7 +437,7 @@ async fn a_stopped_start_without_an_agent_stays_stopped_once_disk_allows() {
         start: WorkspaceStart::Name("ui".into()),
         base: None,
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let preparing = Preparing {
         issue: None,
@@ -511,7 +511,7 @@ async fn start_copy(
             git_profile,
             ..Default::default()
         },
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let preparing = Preparing {
         issue: None,
@@ -583,7 +583,7 @@ async fn a_start_waiting_for_no_such_space_records_nothing() {
         start: WorkspaceStart::Name("ui".into()),
         base: None,
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let preparing = Preparing {
         issue: None,

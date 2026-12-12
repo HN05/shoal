@@ -361,7 +361,7 @@ async fn the_file_events_of_a_chat_without_a_repository_name_none() {
         agent: "claude".into(),
         mode: "orchestrate".into(),
         origin: None,
-        parent: None,
+        parent: SpaceId::root(),
     };
     let chat = manager
         .spaces

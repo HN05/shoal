@@ -28,7 +28,7 @@ pub struct Opening<'a> {
     pub start: WorkspaceStart,
     pub base: Option<String>,
     pub new: NewWorkspace<'a>,
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
 }
 
 /// On the new branch `name` from `base`, or a copy of `copy`, on `name` or a
@@ -64,7 +64,7 @@ impl Spaces {
             }
             Worktree::Child(mut child) => {
                 child.options.name = new.name;
-                let parent = new.parent.context("a child names its parent")?;
+                let parent = new.parent;
                 let workspace = self
                     .record_child(daemon, &parent, &repository, child)
                     .await?;
@@ -97,7 +97,7 @@ impl Spaces {
         ensure!(base.is_none(), "a copy starts from its source, not a base");
         let new = NewWorkspace {
             options,
-            parent: Some(parent.clone()),
+            parent: parent.clone(),
             ..Default::default()
         };
         let repository = Selector::from(repository.clone());
@@ -115,7 +115,7 @@ impl Spaces {
         Opening {
             start, base, new, ..
         }: Opening<'_>,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
         caller: &Caller,
     ) -> Result<OpenedWorkspace> {
         let placed = base.is_some() || new.path.is_some() || new.git_profile.is_some();
@@ -187,7 +187,7 @@ impl Spaces {
             }
             WorkspaceStart::Workspace(workspace) => {
                 ensure!(
-                    !placed && parent.is_none(),
+                    !placed && parent.is_root(),
                     "an existing workspace takes no base, path, Git profile or parent"
                 );
                 let repository = daemon.repositories().repository(repository).await?;

@@ -89,7 +89,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: Space,
         workplace: Workplace,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
         priority: Option<shoal_protocol::priority::Priority>,
         place: Option<crate::sessions::Origin>,
     ) -> Result<Space> {
@@ -98,8 +98,7 @@ impl Spaces {
             "Shoal is stopping work for a shutdown or a daemon stop; start the chat once it is over"
         );
         let below = (
-            self.parent_link(daemon, parent.unwrap_or_else(SpaceId::root))
-                .await?,
+            self.parent_link(daemon, parent).await?,
             self.space_removals.clone(),
         );
         let records = self.records.clone();
@@ -265,7 +264,7 @@ pub struct NewSpaceRecord {
     /// gives.
     pub narrowing: crate::config::permissions::PermissionsConfig,
     pub origin: Option<crate::sessions::Origin>,
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
     pub priority: Option<shoal_protocol::priority::Priority>,
     /// Whether its removal keeps nothing for `shoal restore`.
     pub disposable: bool,

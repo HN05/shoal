@@ -686,7 +686,7 @@ impl StandIn {
             mode: crate::model::chat_mode(),
             narrowing: Default::default(),
             origin: None,
-            parent: None,
+            parent: SpaceId::root(),
         };
         let chat = (self
             .spaces
@@ -939,6 +939,6 @@ fn new_chat(
         mode,
         narrowing: Default::default(),
         origin: None,
-        parent: parent.cloned(),
+        parent: SpaceId::or_root(parent),
     }
 }

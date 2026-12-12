@@ -270,7 +270,7 @@ async fn chat_with_workspace(manager: &Fixture) -> (crate::model::Space, Workspa
             "opened".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();

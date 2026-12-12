@@ -26,10 +26,7 @@ async fn removal_waits_for_queued_workspace_creation() {
                 &creating_repo,
                 "racing".into(),
                 "racing".into(),
-                WorkspaceSource::New {
-                    base: None,
-                    parent: None,
-                },
+                WorkspaceSource::New { base: None },
                 Default::default(),
                 git,
             )
@@ -130,7 +127,7 @@ async fn removal_takes_a_child_being_prepared_below_a_parent_listed_first() {
         .unwrap();
     let new = crate::daemon::workspace::NewWorkspace {
         pending: true,
-        parent: Some(parent.id.clone()),
+        parent: parent.id.clone(),
         ..Default::default()
     };
     let child = manager
@@ -169,7 +166,7 @@ async fn removal_takes_a_chat_in_the_checkout_with_the_workspace_below_it() {
         .await
         .unwrap();
     let below_chat = crate::daemon::workspace::NewWorkspace {
-        parent: Some(chat.id.clone()),
+        parent: chat.id.clone(),
         ..Default::default()
     };
     let child = manager

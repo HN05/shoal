@@ -60,7 +60,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         home: &Home<'_>,
         issue: Option<&StartIssue>,
-        parent: Option<&SpaceId>,
+        parent: &SpaceId,
     ) -> Result<()> {
         let Some(issue) = issue else {
             return Ok(());
@@ -70,7 +70,7 @@ impl Spaces {
         }
         (daemon
             .links()
-            .check_new_issue_claim(&issue.url, parent, issue.claim))
+            .check_new_issue_claim(&issue.url, Some(parent), issue.claim))
         .await
     }
 

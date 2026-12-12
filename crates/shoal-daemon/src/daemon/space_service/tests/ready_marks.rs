@@ -826,7 +826,7 @@ async fn a_chats_ready_mark_reaches_the_agent_above_it() {
     git(&checkout, &["remote", "add", "origin", &github.remote()]);
     manager
         .spaces
-        .assign_parent(&*manager, &chat.id, Some(coordinator.id.clone()))
+        .assign_parent(&*manager, &chat.id, coordinator.id.clone())
         .await
         .unwrap();
     for id in [&coordinator.id, &chat.id] {

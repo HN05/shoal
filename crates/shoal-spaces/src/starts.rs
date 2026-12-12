@@ -49,10 +49,9 @@ pub struct SpaceStart<'a> {
     pub unplaceable: Option<String>,
 }
 
-#[derive(Default)]
 pub struct NewSpace {
     pub name: Option<SpaceName>,
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
     pub priority: Option<Priority>,
     /// Whether its removal keeps nothing for `shoal restore`.
     pub disposable: bool,
@@ -61,6 +60,19 @@ pub struct NewSpace {
     pub pooled: Option<PooledSpace>,
     /// The spaces whose worktrees it reads from its start.
     pub reads: Vec<SpaceSelector>,
+}
+
+impl Default for NewSpace {
+    fn default() -> Self {
+        Self {
+            name: None,
+            parent: SpaceId::root(),
+            priority: None,
+            disposable: false,
+            pooled: None,
+            reads: Vec::new(),
+        }
+    }
 }
 
 /// As the start left it, with its agent's queue entry, what linking its
@@ -117,7 +129,7 @@ impl Spaces {
         } = start;
         let repository = home.repository.clone();
         let mut preparing = self
-            .resolve_start_agent(&**daemon, &home, new.parent.as_ref(), preparing)
+            .resolve_start_agent(&**daemon, &home, &new.parent, preparing)
             .await?;
         if let (Some(_), Some(refusal)) = (&preparing.agent, unplaceable) {
             bail!("{refusal}");
@@ -131,7 +143,7 @@ impl Spaces {
         // A pooled start settled its issue's claim where it was first
         // recorded, under the ID every machine records it with again.
         if new.pooled.is_none() {
-            let parent = new.parent.as_ref();
+            let parent = &new.parent;
             (self.check_start_claim(&**daemon, &home, issue.as_ref(), parent)).await?;
         }
         // A pooled start's claim held a slot for it from its bid, so its
@@ -247,7 +259,7 @@ impl Spaces {
         let issue = (self.read_start_issue(&**daemon, &repo, &preparing)).await?;
         let new = NewSpace {
             name: opening.new.options.name.take(),
-            parent: opening.parent.take(),
+            parent: opening.parent.clone(),
             priority: opening.new.options.priority,
             disposable: opening.new.options.disposable,
             pooled: None,
@@ -284,7 +296,7 @@ impl Spaces {
         let issue = (self.read_start_issue(&**daemon, &repo, &preparing)).await?;
         let new = NewSpace {
             name: child.options.name.take(),
-            parent: Some(parent.id),
+            parent: parent.id,
             priority: child.options.priority,
             disposable: child.options.disposable,
             pooled: None,

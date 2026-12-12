@@ -123,7 +123,7 @@ async fn a_workspace_whose_creation_fails_stays_below_the_chat_that_opened_it() 
             "broken".into(),
             Some("does-not-exist".into()),
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap_err();
@@ -149,7 +149,7 @@ fn new_chat(
         name: name.into(),
         agent: "claude".into(),
         origin: None,
-        parent: parent.cloned(),
+        parent: shoal_ids::space_ids::SpaceId::or_root(parent),
     }
 }
 
@@ -168,7 +168,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
             "late".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap_err();
@@ -177,7 +177,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
         .create_commit_workspace(
             &*manager,
             repo.id.clone().into(),
-            (Some(chat.id.clone()), crate::scope::Caller::root()),
+            (chat.id.clone(), crate::scope::Caller::root()),
             crate::protocol::CommitStart::Revision(None),
             Default::default(),
         )

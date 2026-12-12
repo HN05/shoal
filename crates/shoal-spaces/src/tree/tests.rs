@@ -587,7 +587,7 @@ async fn a_workspace_keeps_the_parent_its_creation_recorded_on_another_machine()
         .unwrap();
     (manager
         .spaces
-        .assign_parent(&*manager, &workspace.id, Some(elsewhere.clone())))
+        .assign_parent(&*manager, &workspace.id, elsewhere.clone()))
     .await
     .unwrap();
     let id = workspace.id.clone();
@@ -659,7 +659,7 @@ async fn worked(
             name.into(),
             None,
             Default::default(),
-            parent.cloned(),
+            shoal_ids::space_ids::SpaceId::or_root(parent),
         )
         .await
         .unwrap();
@@ -767,7 +767,7 @@ async fn a_chat_without_a_repository_takes_children_in_every_repository() {
             "foreign".into(),
             None,
             Default::default(),
-            Some(first.id.clone()),
+            first.id.clone(),
         )
         .await;
     assert!(foreign.is_err());
@@ -780,7 +780,7 @@ async fn a_chat_without_a_repository_takes_children_in_every_repository() {
         agent: "claude".into(),
         mode: "orchestrate".into(),
         origin: None,
-        parent: Some(first.id.clone()),
+        parent: first.id.clone(),
     };
     let refused = manager
         .spaces

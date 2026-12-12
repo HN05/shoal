@@ -155,7 +155,7 @@ async fn a_reader_adds_the_files_of_a_workspace_it_reads() {
         mode: "chat".into(),
         narrowing: Default::default(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let within = SpaceSelector::id(&workspace.id);
     let chat = manager

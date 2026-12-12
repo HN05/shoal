@@ -113,7 +113,7 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
 
     manager
         .spaces
-        .assign_parent(&*manager, &workspace.id, Some(ending.id.clone()))
+        .assign_parent(&*manager, &workspace.id, ending.id.clone())
         .await
         .unwrap();
     assert_eq!(
@@ -129,7 +129,7 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
     // An unknown chat gives the workspace to the user rather than failing.
     manager
         .spaces
-        .assign_parent(&*manager, &workspace.id, Some("gone".into()))
+        .assign_parent(&*manager, &workspace.id, "gone".into())
         .await
         .unwrap();
     assert_eq!(
@@ -140,11 +140,11 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
             .unwrap()
             .parent
             .map(|parent| parent.id),
-        None
+        Some(shoal_ids::space_ids::SpaceId::root())
     );
     manager
         .spaces
-        .assign_parent(&*manager, &workspace.id, Some(ending.id.clone()))
+        .assign_parent(&*manager, &workspace.id, ending.id.clone())
         .await
         .unwrap();
 
@@ -185,7 +185,7 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
             format!("{} stopping", EventKind::Created),
             format!("{} running", EventKind::Created),
             format!("worker {:?}", Some(&ending.id)),
-            "worker None".to_owned(),
+            format!("worker {:?}", Some(&shoal_ids::space_ids::SpaceId::root())),
             format!("worker {:?}", Some(&ending.id)),
         ]
     );
@@ -532,7 +532,7 @@ async fn removing_a_chat_removes_the_workspaces_below_it_first_and_stops_its_age
             "opened".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();
@@ -747,7 +747,7 @@ async fn a_chat_s_log_shows_a_removal_that_failed() {
             "opened".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();

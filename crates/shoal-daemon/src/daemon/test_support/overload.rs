@@ -188,7 +188,7 @@ pub async fn chat_fixture(
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
         origin: None,
-        parent: None,
+        parent: SpaceId::root(),
         priority: None,
     };
     let chat =

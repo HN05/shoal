@@ -333,7 +333,7 @@ impl Spaces {
             PendingSource::New { base, files } => {
                 let base = read_base(base)?;
                 let files = carried_files(base.as_deref(), files)?;
-                Creation::Branch(WorkspaceSource::New { base, parent: None }, files)
+                Creation::Branch(WorkspaceSource::New { base }, files)
             }
             PendingSource::Existing { branch, base } => Creation::Branch(
                 WorkspaceSource::Existing {

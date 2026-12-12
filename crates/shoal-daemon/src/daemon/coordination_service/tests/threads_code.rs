@@ -159,7 +159,7 @@ async fn a_reader_points_at_code_in_a_worktree_it_reads() {
         mode: "chat".into(),
         narrowing: Default::default(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let beside = shoal_protocol::space_names::SpaceSelector::id(&tree.beside.id);
     let repository = Some(tree.beside.repository_id().clone().into());

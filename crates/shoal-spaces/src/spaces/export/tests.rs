@@ -111,7 +111,7 @@ async fn working_below(
             name.into(),
             None,
             Default::default(),
-            Some(parent.clone()),
+            parent.clone(),
         )
         .await
         .unwrap();

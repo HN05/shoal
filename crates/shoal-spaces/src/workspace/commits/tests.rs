@@ -26,7 +26,7 @@ async fn create(
         .create_commit_workspace(
             &**manager,
             repo.into(),
-            (parent.cloned(), Caller::root()),
+            (SpaceId::or_root(parent), Caller::root()),
             start,
             Default::default(),
         )
@@ -774,7 +774,7 @@ async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
         async move {
             let url = "https://forge.example/team/repo/pulls/4".parse().unwrap();
             let new = crate::workspace::NewWorkspace {
-                parent: chat,
+                parent: chat.unwrap_or_else(SpaceId::root),
                 ..Default::default()
             };
             let opened = (manager.spaces).open_pull_head(
@@ -828,7 +828,7 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
         base: None,
     };
     let new = crate::workspace::NewWorkspace {
-        parent: Some(chat.id.clone()),
+        parent: chat.id.clone(),
         ..Default::default()
     };
     let url = "https://forge.example/team/other/pulls/3".parse().unwrap();

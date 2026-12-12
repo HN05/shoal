@@ -143,7 +143,7 @@ pub async fn given_chat(
         mode: mode.into(),
         narrowing: given,
         origin: None,
-        parent: parent.cloned(),
+        parent: SpaceId::or_root(parent),
     };
     let repository = repository.map(|repository| repository.id.clone().into());
     let chat = manager
@@ -310,7 +310,7 @@ pub async fn workspace_below(
     mode: Option<crate::config::modes::ModeName>,
 ) -> crate::model::Workspace {
     let new = crate::daemon::workspace::NewWorkspace {
-        parent: Some(parent.clone()),
+        parent: parent.clone(),
         ..Default::default()
     };
     let workspace = manager

@@ -123,7 +123,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         home: &Home<'_>,
-        parent: Option<&shoal_ids::space_ids::SpaceId>,
+        parent: &shoal_ids::space_ids::SpaceId,
         preparing: Preparing<LaunchRequest>,
     ) -> Result<Preparing> {
         (preparing.resolved(self.config.inherited(), async || {

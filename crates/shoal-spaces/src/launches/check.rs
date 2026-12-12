@@ -166,7 +166,7 @@ impl Spaces {
             .await?;
         let parent = self.parent_space_id(daemon, parent.as_ref()).await?;
         let repository = repository.map(Into::into);
-        (self.ensure_parent_takes(daemon, repository.as_ref(), parent.as_ref())).await
+        (self.ensure_parent_takes(daemon, repository.as_ref(), &parent)).await
     }
 
     /// As far as the launch names or implies one without a picker: the

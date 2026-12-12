@@ -450,7 +450,9 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
             agent: "claude".into(),
             mode: crate::model::chat_mode(),
             origin: None,
-            parent: below.then(|| parent.id.clone()),
+            parent: below
+                .then(|| parent.id.clone())
+                .unwrap_or_else(SpaceId::root),
         };
         let repository = Some(parent.repository_id().clone().into());
         let chat = manager

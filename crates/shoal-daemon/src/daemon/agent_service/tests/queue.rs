@@ -1054,7 +1054,7 @@ async fn a_start_gives_its_queue_entry_the_workspace_it_reopens() {
         start: WorkspaceStart::Workspace(SpaceSelector::id(&child.id)),
         base: None,
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let preparing = Preparing {
         issue: None,

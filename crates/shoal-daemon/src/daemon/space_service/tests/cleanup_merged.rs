@@ -136,7 +136,7 @@ async fn a_space_below_keeps_a_merged_workspace_until_it_goes() {
             "child".into(),
             None,
             Default::default(),
-            Some(f.workspace.id.clone()),
+            f.workspace.id.clone(),
         )
         .await
         .unwrap();

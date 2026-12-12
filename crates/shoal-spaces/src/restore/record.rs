@@ -16,7 +16,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
         warnings: &mut Vec<String>,
     ) -> Result<()> {
         match removed.worktree {
@@ -30,7 +30,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
     ) -> Result<()> {
         let repository = (removed.repository_id.clone()).map(crate::repository::Selector::from);
         let root_dir = kept_root_dir(removed)?;

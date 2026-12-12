@@ -36,14 +36,14 @@ use shoal_store::Write;
 use shoal_store::transitions::Transition;
 use shoal_store::workspace_records::StoredBase;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct NewWorkspace<'a> {
     pub git_profile: Option<&'a str>,
     pub path: Option<std::path::PathBuf>,
     pub options: CreationOptions,
     /// The space it goes below, a chat or a workspace. It is recorded with
     /// the workspace, so one whose creation fails is still below it.
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
     /// The chat it replaces, taking its ID, number, name and place in the
     /// tree, instead of going below `parent`.
     pub converts: Option<Box<dyn ReplacedChat>>,
@@ -63,6 +63,23 @@ pub struct NewWorkspace<'a> {
     /// The commit that keeps the unsaved files the new branch starts with,
     /// as a copy another joined machine carried here does.
     pub files: Option<CommitId>,
+}
+
+impl Default for NewWorkspace<'_> {
+    fn default() -> Self {
+        Self {
+            git_profile: None,
+            path: None,
+            options: CreationOptions::default(),
+            parent: SpaceId::root(),
+            converts: None,
+            exact_branch: false,
+            id: None,
+            number: None,
+            pending: false,
+            files: None,
+        }
+    }
 }
 
 /// The chat a new workspace replaces, taking its ID, number, name and place
@@ -88,7 +105,6 @@ pub(super) struct Configured {
 pub enum WorkspaceSource {
     New {
         base: Option<String>,
-        parent: Option<SpaceId>,
     },
     /// A restore opens it at its removal checkpoint and writes the unsaved
     /// files the checkpoint keeps into it.
@@ -132,7 +148,7 @@ impl Spaces {
             &repo,
             name,
             branch,
-            WorkspaceSource::New { base, parent: None },
+            WorkspaceSource::New { base },
             new,
             git,
         )
@@ -218,7 +234,7 @@ impl Spaces {
             git_profile,
             path,
             options,
-            parent: below,
+            parent,
             converts,
             exact_branch: _,
             id,
@@ -243,11 +259,6 @@ impl Spaces {
                 }
             }
         };
-        let parent = match &source {
-            WorkspaceSource::New { parent, .. } => parent.clone(),
-            WorkspaceSource::Existing { .. } => None,
-        }
-        .or(below);
         let chosen = path.is_none();
         let path = self.new_workspace_path(daemon, repo, &name, path).await?;
         let name = match &options.name {
@@ -272,10 +283,7 @@ impl Spaces {
             .map(|converting| converting.mode().clone());
         let placement = match converts {
             Some(converting) => Placement::Replacing(converting),
-            None => Placement::Below(
-                self.parent_link(daemon, parent.unwrap_or_else(SpaceId::root))
-                    .await?,
-            ),
+            None => Placement::Below(self.parent_link(daemon, parent).await?),
         };
         let record = Inserted {
             placement,

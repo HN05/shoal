@@ -140,7 +140,7 @@ async fn a_chats_failed_launch_keeps_the_chat() {
         mode: "chat".into(),
         narrowing: Default::default(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
         priority: None,
     };
     let chat =
@@ -238,7 +238,7 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
         mode: "chat".into(),
         narrowing: Default::default(),
         origin: None,
-        parent: Some(parent.id.clone()),
+        parent: parent.id.clone(),
         priority: None,
     };
     let child =

@@ -377,9 +377,9 @@ impl Spaces {
         removed: &RemovedSpace,
         caller: &Caller,
         warnings: &mut Vec<String>,
-    ) -> Result<Option<SpaceId>> {
+    ) -> Result<SpaceId> {
         let Some(parent) = removed.parent.clone() else {
-            return Ok(None);
+            return Ok(SpaceId::root());
         };
         let (repository, space) = (removed.repository_id.clone(), removed.space_id.clone());
         let elsewhere = self.find_space(&parent.id).await?.is_none()
@@ -399,7 +399,7 @@ impl Spaces {
             }
         };
         match taken {
-            Ok(()) => Ok(Some(parent.id)),
+            Ok(()) => Ok(parent.id),
             Err(error) if !caller.restores_at_top_level() => Err(error.context(format!(
                 "{} goes below {} only, which cannot take it",
                 removed.name, parent.name
@@ -410,7 +410,7 @@ impl Spaces {
                      {error:#}; `shoal reparent` moves it below another space",
                     removed.name, parent.name, parent.id
                 ));
-                Ok(None)
+                Ok(SpaceId::root())
             }
         }
     }

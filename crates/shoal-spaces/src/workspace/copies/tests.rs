@@ -749,7 +749,7 @@ async fn a_copy_of_a_renamed_workspace_at_a_commit_branches_from_its_commit() {
         .create_commit_workspace(
             &*f.manager,
             (f.source.repository_id()).into(),
-            (None, Caller::root()),
+            (shoal_ids::space_ids::SpaceId::root(), Caller::root()),
             crate::protocol::CommitStart::Revision(None),
             Default::default(),
         )

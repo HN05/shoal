@@ -240,7 +240,7 @@ async fn a_workspace_made_for_a_branch_moves_to_its_tip_and_one_at_a_tag_stays()
             .create_commit_workspace(
                 &*f.manager,
                 (&f.repo.id).into(),
-                (None, Caller::root()),
+                (SpaceId::root(), Caller::root()),
                 start,
                 Default::default(),
             )

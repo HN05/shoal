@@ -73,7 +73,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         home: &Home<'_>,
-        parent: Option<&SpaceId>,
+        parent: &SpaceId,
     ) -> Result<Effective> {
         let repository = home.repository.as_ref();
         match &home.worktree {
@@ -87,7 +87,7 @@ impl Spaces {
                 }
             }
             Some(Worktree::Child(_)) => {
-                let parent = self.space_by_id(parent.context("a child names its parent")?);
+                let parent = self.space_by_id(parent);
                 return (daemon
                     .settings()
                     .space_settings_with_templates(&parent.await?, repository))
@@ -179,7 +179,7 @@ impl Spaces {
     ) -> Result<Space> {
         let agent = agent.context("a space without a worktree starts with an agent")?;
         let repository = repository.map(Selector::from);
-        (self.ensure_parent_takes(daemon, repository.as_ref(), parent.as_ref())).await?;
+        (self.ensure_parent_takes(daemon, repository.as_ref(), &parent)).await?;
         let new = NewSpaceRecord {
             name: name.context("a space without a worktree is named")?,
             agent: agent.agent.clone(),

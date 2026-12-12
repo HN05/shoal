@@ -369,7 +369,7 @@ async fn a_chat_receives_the_activity_of_the_workspaces_below_it_without_an_agen
             "worker".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();
@@ -451,7 +451,7 @@ async fn a_chat_without_a_repository_waits_for_the_activity_below_it() {
             "below".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();
@@ -501,7 +501,7 @@ async fn chat_above_linked_workspace(manager: &Arc<Manager>, root: &std::path::P
             "below".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();

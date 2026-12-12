@@ -164,7 +164,7 @@ async fn a_recorded_chats_agent_queues_as_a_workspaces_does() {
         mode: "pair".into(),
         narrowing: Default::default(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
         priority: None,
     };
     let chat =

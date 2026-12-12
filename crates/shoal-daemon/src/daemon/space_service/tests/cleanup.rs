@@ -91,7 +91,7 @@ async fn chat_with_workspace(
             "opened".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();

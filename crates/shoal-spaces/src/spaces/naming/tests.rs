@@ -82,7 +82,7 @@ async fn a_request_cannot_create_a_space_under_a_name_no_one_could_set() {
             name: name.to_owned().into(),
             agent: "claude".into(),
             origin: None,
-            parent: None,
+            parent: shoal_ids::space_ids::SpaceId::root(),
         };
         let recorded = (manager.spaces).record_space_without_worktree(
             &*manager,

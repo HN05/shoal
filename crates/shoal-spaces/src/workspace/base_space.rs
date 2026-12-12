@@ -73,12 +73,12 @@ impl Spaces {
             return Ok((source, None));
         };
         Ok(match source {
-            WorkspaceSource::New { parent, .. } if pending => {
-                (WorkspaceSource::New { base: None, parent }, Some(space))
+            WorkspaceSource::New { .. } if pending => {
+                (WorkspaceSource::New { base: None }, Some(space))
             }
-            WorkspaceSource::New { parent, .. } => {
+            WorkspaceSource::New { .. } => {
                 let base = Some(self.branch_now(&space).await?.to_string());
-                (WorkspaceSource::New { base, parent }, None)
+                (WorkspaceSource::New { base }, None)
             }
             WorkspaceSource::Existing {
                 branch,

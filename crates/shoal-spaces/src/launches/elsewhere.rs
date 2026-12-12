@@ -424,8 +424,12 @@ impl Spaces {
         // it.
         let parent = (launch.parent.as_ref()).and_then(SpaceSelector::given_id);
         let selector = (&repository.id).into();
-        self.ensure_parent_takes(daemon, Some(&selector), parent)
-            .await?;
+        self.ensure_parent_takes(
+            daemon,
+            Some(&selector),
+            &shoal_ids::space_ids::SpaceId::or_root(parent),
+        )
+        .await?;
         let origin = shoal_git::origins().source_url(&repository.source).await?;
         let origin = origin.with_context(|| {
             format!(

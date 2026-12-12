@@ -20,13 +20,13 @@ use crate::{
 
 impl Spaces {
     /// Create a reviewer's workspace named `name` at `commit` of
-    /// `repository`, below `parent`, none for a top-level one. The daemon
+    /// `repository`, below `parent`. The daemon
     /// creates it for the request that passed its own checks.
     pub async fn create_reviewer_workspace(
         &self,
         daemon: &dyn Daemon,
         repository: &RepositoryId,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
         commit: &CommitId,
         name: SpaceName,
     ) -> Result<Workspace> {

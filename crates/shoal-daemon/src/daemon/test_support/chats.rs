@@ -26,7 +26,7 @@ impl Manager {
             agent,
             mode: crate::model::chat_mode(),
             origin: origin.clone(),
-            parent: None,
+            parent: shoal_ids::space_ids::SpaceId::root(),
         };
         let chat = self
             .spaces
@@ -55,7 +55,7 @@ impl Manager {
             agent,
             mode: crate::model::chat_mode(),
             origin: origin.clone(),
-            parent: None,
+            parent: shoal_ids::space_ids::SpaceId::root(),
         };
         let repository = Some(workspace.repository_id().into());
         let mut chat = (self

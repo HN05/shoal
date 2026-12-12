@@ -34,7 +34,7 @@ async fn chat_and_worker(
         .unwrap();
     manager
         .spaces
-        .assign_parent(&**manager, &worker.id, Some(chat.id.clone()))
+        .assign_parent(&**manager, &worker.id, chat.id.clone())
         .await
         .unwrap();
     (chat, worker)
@@ -366,7 +366,7 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, Some(chat.id.clone()))
+        .assign_parent(&*manager, &worker.id, chat.id.clone())
         .await
         .unwrap();
     manager
@@ -547,7 +547,7 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, Some(chat.id.clone()))
+        .assign_parent(&*manager, &worker.id, chat.id.clone())
         .await
         .unwrap();
     manager
@@ -595,7 +595,7 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
     // chat is removed.
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, None)
+        .assign_parent(&*manager, &worker.id, shoal_ids::space_ids::SpaceId::root())
         .await
         .unwrap();
     manager
@@ -652,7 +652,7 @@ async fn an_ended_chat_hands_over_the_files_sent_with_its_events_where_they_move
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, Some(chat.id.clone()))
+        .assign_parent(&*manager, &worker.id, chat.id.clone())
         .await
         .unwrap();
     manager
@@ -729,7 +729,7 @@ async fn an_ended_chat_hands_over_the_files_sent_with_its_events_where_they_move
     manager.agents.end_executions(&*manager, &chat.id).await;
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, None)
+        .assign_parent(&*manager, &worker.id, shoal_ids::space_ids::SpaceId::root())
         .await
         .unwrap();
     manager
@@ -776,7 +776,7 @@ async fn same_named_spaces_reach_their_own_coordinators() {
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &other.id, Some(other_chat.id.clone()))
+        .assign_parent(&*manager, &other.id, other_chat.id.clone())
         .await
         .unwrap();
     // Both take the same name, which identifies neither.
@@ -833,7 +833,7 @@ async fn same_named_siblings_send_the_same_message_apart() {
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &sibling.id, Some(chat.id.clone()))
+        .assign_parent(&*manager, &sibling.id, chat.id.clone())
         .await
         .unwrap();
     for workspace in [&worker, &sibling] {

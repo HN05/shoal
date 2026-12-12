@@ -639,7 +639,7 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
         agent: "claude".into(),
         mode: "orchestrate".into(),
         origin: None,
-        parent: None,
+        parent: SpaceId::root(),
     };
     let chat = manager
         .spaces
@@ -728,7 +728,7 @@ async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_
         agent: "claude".into(),
         mode: "orchestrate".into(),
         origin: None,
-        parent: None,
+        parent: SpaceId::root(),
     };
     let chat = manager
         .spaces

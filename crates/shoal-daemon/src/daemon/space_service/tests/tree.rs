@@ -1468,7 +1468,7 @@ async fn a_stopped_chat_leaves_its_workspaces_requests_to_the_user() {
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, Some(chat.id.clone()))
+        .assign_parent(&*manager, &worker.id, chat.id.clone())
         .await
         .unwrap();
     manager
@@ -1547,7 +1547,7 @@ async fn a_chat_whose_agent_stops_gives_the_requests_it_decides_back_to_the_user
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &worker.id, Some(chat.id.clone()))
+        .assign_parent(&*manager, &worker.id, chat.id.clone())
         .await
         .unwrap();
     manager
@@ -1645,7 +1645,7 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
         .unwrap();
     manager
         .spaces
-        .assign_parent(&*manager, &root.id, Some(chat.id.clone()))
+        .assign_parent(&*manager, &root.id, chat.id.clone())
         .await
         .unwrap();
     let child = manager

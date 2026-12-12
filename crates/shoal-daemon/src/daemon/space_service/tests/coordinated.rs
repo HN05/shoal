@@ -212,7 +212,7 @@ async fn idle_cleanup_keeps_a_child_without_an_agent_while_its_chat_runs() {
             "child".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();
@@ -243,7 +243,7 @@ async fn idle_cleanup_keeps_a_child_while_its_chat_becomes_a_workspace() {
             "child".into(),
             None,
             Default::default(),
-            Some(chat.id.clone()),
+            chat.id.clone(),
         )
         .await
         .unwrap();

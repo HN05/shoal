@@ -191,7 +191,7 @@ impl Spaces {
         place: CopyPlace,
         new: NewWorkspace<'_>,
     ) -> Result<Workspace> {
-        self.ensure_parent_repository(daemon, &repository, new.parent.as_ref())
+        self.ensure_parent_repository(daemon, &repository, &new.parent)
             .await?;
         let (repo, git) = daemon.repositories().lock_repository(repository).await?;
         let check = if new.pending {
@@ -482,9 +482,7 @@ impl Spaces {
         record.disposable = new.options.disposable;
         let id = source.workspace_id.clone();
         let pending = PendingWorktree::copy(id, source.checkpoint(), new.git_profile);
-        let parent = self
-            .parent_link(daemon, new.parent.clone().unwrap_or_else(SpaceId::root))
-            .await?;
+        let parent = self.parent_link(daemon, new.parent.clone()).await?;
         self.insert_workspace(record, base_branch, parent, Some(pending), chosen)
             .await
     }

@@ -39,11 +39,9 @@ impl Spaces {
             &repo,
             name,
             branch,
-            super::creation::WorkspaceSource::New {
-                base,
-                parent: Some(parent.id),
-            },
+            super::creation::WorkspaceSource::New { base },
             NewWorkspace {
+                parent: parent.id,
                 options,
                 ..Default::default()
             },
@@ -78,19 +76,17 @@ impl Spaces {
         Ok((parent, repository))
     }
 
-    /// Makes it top-level, below space 0, when `parent` is none or gone. A
+    /// Makes it top-level, below space 0, when `parent` is gone. A
     /// workspace split from another stays below it.
     pub async fn assign_parent(
         &self,
         daemon: &dyn Daemon,
         workspace: &SpaceId,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
     ) -> Result<()> {
         let workspace = workspace.to_owned();
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
-        let parent = self
-            .parent_link(daemon, parent.unwrap_or_else(SpaceId::root))
-            .await?;
+        let parent = self.parent_link(daemon, parent).await?;
         self.store
             .write(move |tx| assign(tx, &workspace, &parent, &held))
             .await
@@ -109,10 +105,10 @@ impl Spaces {
         branch: &str,
         base: Option<String>,
         new: NewWorkspace<'_>,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
         caller: &Caller,
     ) -> Result<OpenedWorkspace> {
-        self.ensure_parent_repository(daemon, &repository, parent.as_ref())
+        self.ensure_parent_repository(daemon, &repository, &parent)
             .await?;
         let new = NewWorkspace {
             parent: parent.clone(),
@@ -155,9 +151,9 @@ impl Spaces {
         name: String,
         base: Option<String>,
         new: NewWorkspace<'_>,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
     ) -> Result<Workspace> {
-        self.ensure_parent_repository(daemon, &repository, parent.as_ref())
+        self.ensure_parent_repository(daemon, &repository, &parent)
             .await?;
         let new = NewWorkspace {
             parent: parent.clone(),
@@ -175,7 +171,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         repository: &crate::repository::Selector,
-        parent: Option<&SpaceId>,
+        parent: &SpaceId,
     ) -> Result<()> {
         self.ensure_parent_takes(daemon, Some(repository), parent)
             .await
@@ -187,11 +183,11 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         repository: Option<&crate::repository::Selector>,
-        parent: Option<&SpaceId>,
+        parent: &SpaceId,
     ) -> Result<()> {
-        let Some(parent) = parent.cloned() else {
+        if parent.is_root() {
             return Ok(());
-        };
+        }
         let repository = match repository {
             Some(repository) => Some(
                 daemon
@@ -202,30 +198,27 @@ impl Spaces {
             ),
             None => None,
         };
-        if self.find_space(&parent).await?.is_none()
-            && daemon.hub().space_elsewhere(&parent).await.is_some()
+        if self.find_space(parent).await?.is_none()
+            && daemon.hub().space_elsewhere(parent).await.is_some()
         {
             let repository = repository.as_ref();
             return daemon
                 .hub()
-                .ensure_parent_elsewhere(None, repository, &parent)
+                .ensure_parent_elsewhere(None, repository, parent)
                 .await;
         }
-        crate::tree::ready_parent(&self.store.state(), repository.as_ref(), &parent)?;
+        crate::tree::ready_parent(&self.store.state(), repository.as_ref(), parent)?;
         Ok(())
     }
 
-    /// The parent a new space's record names: one here, else one another
-    /// joined machine runs, as the hub lists it. Below space 0 a space is
-    /// top-level, and its record names none.
     pub async fn parent_space_id(
         &self,
         daemon: &dyn Daemon,
         selector: Option<&SpaceSelector>,
-    ) -> Result<Option<SpaceId>> {
+    ) -> Result<SpaceId> {
         match selector {
-            Some(selector) => Ok(self.parent_id(daemon, selector).await?.unless_root()),
-            None => Ok(None),
+            Some(selector) => self.parent_id(daemon, selector).await,
+            None => Ok(SpaceId::root()),
         }
     }
 
@@ -265,7 +258,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &SpaceSelector,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
     ) -> Result<Workspace> {
         let id = self.workspace(workspace).await?.id;
         self.assign_parent(daemon, &id, parent).await?;

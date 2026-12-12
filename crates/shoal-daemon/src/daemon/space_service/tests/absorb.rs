@@ -509,7 +509,7 @@ async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
         .create_commit_workspace(
             &*manager,
             parent.repository_id().into(),
-            (Some(parent.id.clone()), Caller::root()),
+            (parent.id.clone(), Caller::root()),
             shoal_protocol::protocol::CommitStart::Revision(None),
             Default::default(),
         )

@@ -392,8 +392,12 @@ impl Spaces {
         };
         let parent = (launch.parent.as_ref()).and_then(SpaceSelector::given_id);
         let selector = id.into();
-        self.ensure_parent_takes(daemon, Some(&selector), parent)
-            .await
+        self.ensure_parent_takes(
+            daemon,
+            Some(&selector),
+            &shoal_ids::space_ids::SpaceId::or_root(parent),
+        )
+        .await
     }
 
     /// The repository by the URL of its origin, with the config it tracks

@@ -23,7 +23,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
         warnings: &mut Vec<String>,
     ) -> Result<()> {
         let new = NewRecord {

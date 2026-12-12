@@ -285,7 +285,7 @@ fn placed_home(
         start,
         base,
         new,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let home = Home {
         repository,

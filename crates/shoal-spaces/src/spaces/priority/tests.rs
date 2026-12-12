@@ -24,7 +24,7 @@ async fn a_workspace_at_a_commit_records_the_priority_it_is_given() {
         .create_commit_workspace(
             &*manager,
             (&repo.id).into(),
-            (None, Caller::root()),
+            (shoal_ids::space_ids::SpaceId::root(), Caller::root()),
             CommitStart::Revision(None),
             options,
         )
@@ -48,7 +48,7 @@ async fn a_chat_started_with_a_priority_records_it() {
         mode: "chat".into(),
         narrowing: Default::default(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let chat = manager
         .spaces
@@ -101,7 +101,7 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
         "child".into(),
         None,
         Default::default(),
-        Some(top.id.clone()),
+        top.id.clone(),
     );
     let child = child.await.unwrap();
     let master = manager.chat("master", "orchestrate", None, None).await;

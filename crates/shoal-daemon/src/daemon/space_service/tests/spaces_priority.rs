@@ -42,7 +42,7 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
             options: options.clone(),
             ..Default::default()
         },
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let started = manager
         .spaces
@@ -140,7 +140,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
             },
             ..Default::default()
         },
-        parent: Some(parent.id.clone()),
+        parent: parent.id.clone(),
     };
     let child = manager
         .spaces

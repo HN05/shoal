@@ -126,7 +126,7 @@ impl Fixture {
         let created = (self.manager).spaces.create_commit_workspace(
             &*self.manager,
             repository,
-            (None, Caller::root()),
+            (shoal_ids::space_ids::SpaceId::root(), Caller::root()),
             start,
             Default::default(),
         );

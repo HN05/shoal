@@ -48,7 +48,7 @@ async fn start(
         start: WorkspaceStart::Name(name.into()),
         base: Some(base.into()),
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     start_opening(manager, repository, opening).await
 }
@@ -126,7 +126,7 @@ async fn a_start_at_a_prs_head_leaves_its_worktree_to_its_preparation() {
             },
             ..Default::default()
         },
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let started = start_opening(&manager, &repository, opening).await;
     let workspace = *started.workspace;
@@ -263,7 +263,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         mode: "chat".into(),
         narrowing: Default::default(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let chat = manager
         .spaces
@@ -404,7 +404,9 @@ async fn a_scoped_start_reopening_a_workspace_keeps_what_its_agent_was_given() {
             .create_workspace(&repository.id, name.into(), Some("HEAD".into()), None, None)
             .await
             .unwrap();
-        let parent = parent.map(|parent| parent.id.clone());
+        let parent = parent
+            .map(|parent| parent.id.clone())
+            .unwrap_or_else(shoal_ids::space_ids::SpaceId::root);
         manager
             .spaces
             .assign_parent(&*manager, &workspace.id, parent)
@@ -424,7 +426,7 @@ async fn a_scoped_start_reopening_a_workspace_keeps_what_its_agent_was_given() {
         start: WorkspaceStart::Branch("reopened".into()),
         base: None,
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     // Leaving `push` out would give it the space above's `direct`.
     let agent = LaunchRequest {

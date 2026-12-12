@@ -856,7 +856,7 @@ async fn with_master() -> Result<(
         agent: "claude".into(),
         mode: "orchestrate".into(),
         origin: None,
-        parent: None,
+        parent: SpaceId::root(),
     };
     let chat = manager
         .spaces

@@ -149,7 +149,7 @@ async fn a_refused_start_records_no_space() {
         start: WorkspaceStart::Name("7-bug".into()),
         base: None,
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let preparing = Preparing {
         issue: Some("7".parse().unwrap()),

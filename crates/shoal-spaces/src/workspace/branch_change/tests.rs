@@ -40,7 +40,7 @@ async fn pr_workspace(manager: &Fixture) -> anyhow::Result<Workspace> {
         .create_commit_workspace(
             &**manager,
             (&repo.id).into(),
-            (None, Caller::root()),
+            (shoal_ids::space_ids::SpaceId::root(), Caller::root()),
             start,
             Default::default(),
         )

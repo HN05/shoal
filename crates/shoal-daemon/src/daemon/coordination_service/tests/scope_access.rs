@@ -696,7 +696,7 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
         mode: "chat".into(),
         narrowing: proposing_both(),
         origin: None,
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let within = SpaceSelector::id(&workspace.id);
     let chat = (manager.spaces.record_space_without_worktree(
@@ -762,7 +762,7 @@ async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope()
         mode: "chat".into(),
         narrowing: proposing_both(),
         origin: None,
-        parent,
+        parent: parent.unwrap_or_else(SpaceId::root),
     };
     let repository = || Some(repo.id.clone().into());
     let lead =

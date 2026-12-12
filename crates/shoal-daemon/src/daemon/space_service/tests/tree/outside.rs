@@ -59,7 +59,7 @@ async fn worked(
             name.into(),
             None,
             Default::default(),
-            parent.cloned(),
+            shoal_ids::space_ids::SpaceId::or_root(parent),
         )
         .await
         .unwrap();

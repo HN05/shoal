@@ -27,7 +27,7 @@ async fn start(
         start: WorkspaceStart::Name(name.into()),
         base: Some(base.into()),
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     start_opening(manager, repository, opening).await
 }
@@ -144,7 +144,7 @@ async fn a_copy_start_leaves_its_worktree_to_its_preparation() {
         },
         base: None,
         new: Default::default(),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
     };
     let started = start_opening(&manager, &repository, opening).await;
     let workspace = *started.workspace;
@@ -298,7 +298,7 @@ async fn a_scoped_start_gives_its_agent_only_permissions_the_caller_holds() {
         start: WorkspaceStart::Name("child".into()),
         base: Some("HEAD".into()),
         new: Default::default(),
-        parent: Some(parent.id.clone()),
+        parent: parent.id.clone(),
     };
     let agent = LaunchRequest {
         narrowing: PermissionsConfig::assigned(&["push=direct".to_owned()]).unwrap(),

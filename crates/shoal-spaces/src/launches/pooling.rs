@@ -208,7 +208,9 @@ impl Spaces {
                 .parent_below(daemon.coordination_daemon(), caller, &mut parent)
                 .await?;
         }
-        self.parent_space_id(daemon, parent.as_ref()).await
+        self.parent_space_id(daemon, parent.as_ref())
+            .await
+            .map(Some)
     }
 
     /// The issue `launch` starts on, with its title, as `caller` reads it

@@ -285,15 +285,15 @@ impl Reviews {
     }
 
     /// Make a reviewer that runs `agent` with `model` for a review of
-    /// `subject`, in a workspace at its commit below `parent`, or at the top
-    /// without one, for the caller to start its agent. The review and its
+    /// `subject`, in a workspace at its commit below `parent`,
+    /// for the caller to start its agent. The review and its
     /// first message follow `terms`.
     async fn start(
         &self,
         daemon: &dyn Daemon,
         subject: &Subject,
         target: &ReviewTarget,
-        parent: Option<SpaceId>,
+        parent: SpaceId,
         (agent, model): (&Agent, &ModelChoice),
         terms: Terms,
     ) -> Result<Requested> {
@@ -486,11 +486,11 @@ async fn is_live(
 /// The space a new reviewer of `subject` goes below: the workspace whose
 /// work it reviews, else for a PR without one the space of a `caller` whose
 /// scope ends there, so the reviewer stays in its scope, or the top.
-fn reviewer_parent(subject: &Subject, caller: &Caller) -> Option<SpaceId> {
+fn reviewer_parent(subject: &Subject, caller: &Caller) -> SpaceId {
     match &subject.reviewed {
-        Some(workspace) => Some(workspace.id.clone()),
-        None if caller.controls_every_space() => None,
-        None => caller.space_id.clone().unless_root(),
+        Some(workspace) => workspace.id.clone(),
+        None if caller.controls_every_space() => SpaceId::root(),
+        None => caller.space_id.clone(),
     }
 }
 

@@ -27,7 +27,7 @@ fn a_reviewer_goes_below_the_work_it_reviews() {
     let scoped = Caller::of_space("chat".into());
     assert_eq!(
         reviewer_parent(&subject(true), &scoped),
-        Some(SpaceId::from("work"))
+        SpaceId::from("work")
     );
 }
 
@@ -36,8 +36,11 @@ fn an_unowned_pr_s_reviewer_stays_in_a_scoped_caller_s_scope() {
     let scoped = Caller::of_space("chat".into());
     assert_eq!(
         reviewer_parent(&subject(false), &scoped),
-        Some(SpaceId::from("chat"))
+        SpaceId::from("chat")
     );
     // The user's goes to the top.
-    assert_eq!(reviewer_parent(&subject(false), Caller::root()), None);
+    assert_eq!(
+        reviewer_parent(&subject(false), Caller::root()),
+        SpaceId::root()
+    );
 }

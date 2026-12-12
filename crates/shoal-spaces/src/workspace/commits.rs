@@ -52,22 +52,20 @@ impl RecordedJobWorkspace {
     }
 }
 
-/// A new ID unless a restore keeps its own. No parent puts it at the top.
-#[derive(Default)]
+/// A new ID unless a restore keeps its own.
 pub struct NewRecord {
     pub id: Option<SpaceId>,
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
 }
 
 impl Spaces {
-    /// Without a parent, a top-level workspace, below space 0. The priority
-    /// is at most the caller's own. Setup runs as for any workspace unless
+    /// The priority is at most the caller's own. Setup runs as for any workspace unless
     /// the caller skips it.
     pub async fn create_commit_workspace(
         &self,
         daemon: &dyn Daemon,
         repository: crate::repository::Selector,
-        (parent, caller): (Option<SpaceId>, &Caller),
+        (parent, caller): (SpaceId, &Caller),
         start: CommitStart,
         options: CreationOptions,
     ) -> Result<Workspace> {
@@ -100,7 +98,7 @@ impl Spaces {
         }
         // Check before resolving the start, which may fetch: a scoped
         // process reaches only its own repository.
-        self.ensure_parent_repository(daemon, &repository, new.parent.as_ref())
+        self.ensure_parent_repository(daemon, &repository, &new.parent)
             .await?;
         let (repo, git) = daemon.repositories().lock_repository(repository).await?;
         self.create_at_start(daemon, &repo, start, new, git).await
@@ -119,7 +117,7 @@ impl Spaces {
         new: NewWorkspace<'_>,
         caller: &Caller,
     ) -> Result<OpenedWorkspace> {
-        self.ensure_parent_repository(daemon, &repository, new.parent.as_ref())
+        self.ensure_parent_repository(daemon, &repository, &new.parent)
             .await?;
         let (repo, git) = daemon.repositories().lock_repository(repository).await?;
         if let Some(workspace) = self.pull_workspace(&repo.id, &url, head.number).await? {
@@ -513,9 +511,7 @@ impl Spaces {
         };
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
-        let parent = self
-            .parent_link(daemon, new.parent.unwrap_or_else(SpaceId::root))
-            .await?;
+        let parent = self.parent_link(daemon, new.parent).await?;
         self.insert_workspace(workspace, None, parent, Some(pending), true)
             .await
     }
