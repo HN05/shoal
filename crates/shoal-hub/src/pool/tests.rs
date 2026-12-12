@@ -176,3 +176,51 @@ fn a_copy_is_granted_to_the_machine_that_claimed_its_source_before_its_first_rep
         "the desk claimed the source"
     );
 }
+
+/// Which of the directory's lists `state` places the space `id` in: on a
+/// machine, in the pool or claimed.
+fn placed(state: &shoal_store::State, id: &str) -> Vec<&'static str> {
+    let directory = crate::directory::directory_in(state, &member("desk"));
+    let lists = [
+        (
+            "spaces",
+            directory
+                .spaces
+                .iter()
+                .any(|listed| listed.space.id.as_str() == id),
+        ),
+        (
+            "pooled",
+            directory
+                .pooled
+                .iter()
+                .any(|listed| listed.space.id.as_str() == id),
+        ),
+        (
+            "claimed",
+            directory
+                .claimed
+                .iter()
+                .any(|claimed| claimed.space.as_str() == id),
+        ),
+    ];
+    (lists.into_iter())
+        .filter_map(|(list, holds)| holds.then_some(list))
+        .collect()
+}
+
+#[test]
+fn the_directory_places_a_pooled_space_at_every_step_to_its_first_report() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let id = task().space;
+    put(&tx, &member("laptop"), &task(), at(10)).unwrap();
+    assert_eq!(placed(&tx.state(), id.as_str()), ["pooled"]);
+    claim(&tx, &id, &member("server"), at(20)).unwrap();
+    assert_eq!(placed(&tx.state(), id.as_str()), ["pooled", "claimed"]);
+    confirm(&tx, &id, &member("server"), true).unwrap();
+    assert_eq!(placed(&tx.state(), id.as_str()), ["claimed"]);
+    let reported = serde_json::json!({"name": "pooled", "status": "queued", "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 30});
+    crate::test_support::record_listed_space(&tx, "server", ("pooled", 7), &reported).unwrap();
+    assert_eq!(placed(&tx.state(), id.as_str()), ["spaces"]);
+}

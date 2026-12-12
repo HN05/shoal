@@ -21,6 +21,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 use shoal_schedule::placement::pool::Bid;
+use shoal_store::State;
 
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
@@ -323,12 +324,12 @@ impl Hub {
         );
         Ok(Told { above, ..told })
     }
+}
 
-    pub(crate) async fn listed_pooled(&self) -> Result<Vec<Listed>> {
-        let own = self.own_member().await?;
-        let entries = self.unrecorded_pool_entries().await?;
-        Ok((entries.iter()).map(|entry| entry.listed(&own)).collect())
-    }
+pub(crate) fn listed_pooled(state: &State, own: &MemberId) -> Vec<Listed> {
+    (records::unrecorded(state).iter())
+        .map(|entry| entry.listed(own))
+        .collect()
 }
 
 fn delivered(reply: Reply) -> Result<()> {

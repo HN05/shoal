@@ -210,26 +210,21 @@ impl Hub {
 
     pub(super) async fn local_directory(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
-        let state = self.store.state();
-        let ((spaces, conflicts), kept) = (records::read(&state), records::kept(&state));
+        let own = self.own_member().await?;
         Ok(Directory {
             machines,
-            spaces,
-            conflicts,
-            kept,
-            pooled: self.listed_pooled().await?,
-            claimed: space_claims::unlisted(&state),
-            ..Directory::default()
+            ..directory_in(&self.store.state(), &own)
         })
     }
 
     pub(super) async fn local_repositories(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
-        let repositories = repositories::read(&self.store.state());
+        let own = self.own_member().await?;
+        let state = self.store.state();
         Ok(Directory {
             machines,
-            repositories,
-            pooled: self.listed_pooled().await?,
+            repositories: repositories::read(&state),
+            pooled: crate::pool::listed_pooled(&state, &own),
             ..Directory::default()
         })
     }
@@ -289,6 +284,21 @@ fn owner_as_seen(
     }
     let owner = records::owner_seen_by(state, id, asker);
     Ok(owner.map(|owner| (owner, records::listed_moved_away(state, id))))
+}
+
+/// Each space it lists on a machine, in the pool or claimed comes from the
+/// one snapshot, so a space that moves from one to another shows in one of
+/// them.
+pub(crate) fn directory_in(state: &State, own: &MemberId) -> Directory {
+    let (spaces, conflicts) = records::read(state);
+    Directory {
+        spaces,
+        conflicts,
+        kept: records::kept(state),
+        pooled: crate::pool::listed_pooled(state, own),
+        claimed: space_claims::unlisted(state),
+        ..Directory::default()
+    }
 }
 
 pub(crate) fn shown(state: &State, id: &SpaceId) -> SpaceSelector {
