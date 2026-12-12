@@ -12,7 +12,8 @@ shoal start --ci 2765                    # Start where a CI run ran
 shoal list                               # Spaces, children below their parent
 shoal inbox                              # What needs you
 shoal status s3                          # One space: state, changes, links, sessions
-shoal status pr12                        # The spaces assigned or that opened pr12
+shoal status pr12                        # pr12's status line
+shoal status i42/s                       # The status lines of the spaces working i42
 shoal status resource devices            # The workspaces that hold a devices lease
 shoal rename 3 "Login retries"           # Name the space in lists and tabs
 shoal rename --request 3                 # Ask its agent to choose the name
@@ -568,11 +569,12 @@ failing syncs. After clearing its scope token it gets none.
 [chat](chats.md) or a task's space, running or stopped, on any machine of the
 hub: the one named, else the current one.
 
-`shoal status <set>` lists a [set](../design/cli.md#sets) of any kind, one
-member per line with its selector: `shoal status m1/s:working`,
-`shoal status r12/pr:failing`. It shows 20 members, newest first, and how many
-there are, with the selector to pass to `--after` for the next page;
-`--limit` sets how many it shows.
+`shoal status <selector>` with a [set](../design/cli.md#sets) of any kind, or
+one entity of another kind than a space, prints one
+[status line](#status-lines) per entity: `shoal status m1/s:working`,
+`shoal status r12/pr:failing`, `shoal status ci2765`. It shows 20 members,
+newest first, and how many there are, with the selector to pass to `--after`
+for the next page; `--limit` sets how many it shows.
 
 Status shows:
 
@@ -616,6 +618,35 @@ assignment state, then commands, leases and Git state. When nothing keeps it,
 A chat's status leaves out what needs a worktree: its branch, changes, setup,
 executions, leases and sync. Any space's status lists the worktrees it reads
 under `Reads`, and a workspace's the spaces that read it under `Readers`.
+
+### Status lines
+
+A status line starts with the entity's selector and name, then says its state
+in a few words, and ends with what needs attention when something does:
+
+| Entity | Line |
+|---|---|
+| space | `s14  Pack old history  working · m1 · pr4652 open, checks passed · blocked by i4622` |
+| machine | `m1  MacBook  online · 3 agents · 12 GiB free` |
+| repository | `r12  shoal  4 spaces · 7 open PRs` |
+| issue | `i4445  Make a change log  open · 3 spaces` |
+| PR | `pr4652  Pack old history  open · checks passed · review pending` |
+| CI run | `ci2765  ci.yml  failed · test, clippy` |
+| thread | `t5  Lease race  request · waiting on s14` |
+| alert | `a7  from s3  unread · Network is back` |
+| approval request | `s3/ap4  push fix-login  pending` |
+
+A space's line names its machine, the PRs it links as assigned or opened and
+what its [progress](progress.md) records as blocking it. A machine counts the
+spaces on it whose agents run and the memory new work may use, and a
+repository counts its spaces and, where this machine reads its forge, its open
+PRs. An issue counts the spaces whose own work it is. A PR's line leaves out
+the checks and review of a PR that is no longer open. A failed CI run names
+its failed jobs.
+
+Only a machine that registers a repository reads its forge, so another
+machine's issue, PR or run says why it has no state on its line instead.
+`--json` gives each line's fields, under the entity's `kind`.
 
 ### Status as JSON
 
@@ -685,11 +716,10 @@ the cache, and `context` gives the context.
 
 ### Find the spaces of an item
 
-`shoal status` with an issue, PR or CI run URL, or with `pr`, `issue` or `ci`
-and a number or URL, finds the spaces whose own work the item is: those it is
-assigned to, then those that opened it. A space that only relates to the item
-is not found. Done spaces are found until they are removed. A number must name
-an item of only one repository among the spaces found; otherwise pass its URL.
+`shoal status` with an issue, PR or CI run URL finds the spaces whose own work
+the item is: those it is assigned to, then those that opened it. A space that
+only relates to the item is not found. Done spaces are found until they are
+removed. `shoal status i42/s` prints the same spaces' status lines.
 
 The lookup searches every machine of the network. While the hub cannot be
 reached, it searches this machine's spaces and warns that it did. Another

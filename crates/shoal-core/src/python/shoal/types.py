@@ -197,6 +197,13 @@ class AlertEvent:
 
 
 @dataclass(frozen=True)
+class AlertLine:
+    from_: Party = _runtime.field(json="from")
+    read: bool
+    message: str
+
+
+@dataclass(frozen=True)
 class AllowedReactions:
     names: List[str]
     accepts_other_names: bool
@@ -216,6 +223,12 @@ class ApprovalEvent:
     number: str
     target: str
     subject: str
+    status: DecisionStatus
+
+
+@dataclass(frozen=True)
+class ApprovalLine:
+    name: str
     status: DecisionStatus
 
 
@@ -392,6 +405,18 @@ class BlockerEvent:
     lookup_failed: Optional[str] = _runtime.field(absent=None)
     step: Optional[str] = _runtime.field(absent=None)
     cleared: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class BlockingEntity:
+    kind: Literal["entity"]
+    selector: Selector
+
+
+@dataclass(frozen=True)
+class BlockingNamed:
+    kind: Literal["named"]
+    name: str
 
 
 @dataclass(frozen=True)
@@ -596,6 +621,22 @@ class Checkpoint:
     files_omitted: bool
     created_at: UnixTime
     expires_at: UnixTime
+
+
+@dataclass(frozen=True)
+class ChecksFailed:
+    state: Literal["failed"]
+    names: List[str]
+
+
+@dataclass(frozen=True)
+class ChecksPassed:
+    state: Literal["passed"]
+
+
+@dataclass(frozen=True)
+class ChecksPending:
+    state: Literal["pending"]
 
 
 @dataclass(frozen=True)
@@ -1805,51 +1846,6 @@ class EndCauseWorkDone:
 
 
 @dataclass(frozen=True)
-class EntityAlert:
-    kind: Literal["alert"]
-    number: int
-
-
-@dataclass(frozen=True)
-class EntityApproval:
-    kind: Literal["approval"]
-    number: ItemNumber
-
-
-@dataclass(frozen=True)
-class EntityItem:
-    kind: Literal["item"]
-    url: ItemRef
-
-
-@dataclass(frozen=True)
-class EntityMachine:
-    kind: Literal["machine"]
-    id: MemberId
-    name: str
-
-
-@dataclass(frozen=True)
-class EntityRepository:
-    kind: Literal["repository"]
-    id: RepositoryId
-    name: str
-
-
-@dataclass(frozen=True)
-class EntitySpace:
-    kind: Literal["space"]
-    id: SpaceId
-    name: SpaceName
-
-
-@dataclass(frozen=True)
-class EntityThread:
-    kind: Literal["thread"]
-    number: ItemNumber
-
-
-@dataclass(frozen=True)
 class Entry:
     key: str
     value: Any
@@ -2498,6 +2494,13 @@ class IssueEdited:
     milestone: Optional[str] = _runtime.field(absent=None)
     pr: Optional[PrSummary] = _runtime.field(absent=None)
     blockers: Optional[IssueBlockers] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class IssueLine:
+    title: str
+    state: ItemState
+    spaces: int
 
 
 @dataclass(frozen=True)
@@ -3516,6 +3519,89 @@ class Leftover:
 
 
 @dataclass(frozen=True)
+class LineAlert:
+    kind: Literal["alert"]
+    from_: Party = _runtime.field(json="from")
+    read: bool
+    message: str
+
+
+@dataclass(frozen=True)
+class LineApproval:
+    kind: Literal["approval"]
+    name: str
+    status: DecisionStatus
+
+
+@dataclass(frozen=True)
+class LineCi:
+    kind: Literal["ci"]
+    workflow: Optional[str] = _runtime.field(absent=None)
+    state: RunState
+    failed_jobs: Optional[List[str]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LineIssue:
+    kind: Literal["issue"]
+    title: str
+    state: ItemState
+    spaces: int
+
+
+@dataclass(frozen=True)
+class LineMachine:
+    kind: Literal["machine"]
+    name: str
+    online: bool
+    agents: int
+    memory_free: Optional[int] = _runtime.field(absent=None)
+    paused: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LinePr:
+    kind: Literal["pr"]
+    title: str
+    state: PrState
+
+
+@dataclass(frozen=True)
+class LineRepository:
+    kind: Literal["repository"]
+    name: str
+    spaces: int
+    open_prs: Optional[int] = _runtime.field(absent=None)
+    more_prs: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LineSpace:
+    kind: Literal["space"]
+    name: SpaceName
+    chat: bool
+    status: ListStatus
+    machine: Optional[Selector] = _runtime.field(absent=None)
+    prs: Optional[List[LinkedPr]] = _runtime.field(absent=None)
+    blockers: Optional[List[Blocking]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LineThread:
+    kind: Literal["thread"]
+    name: str
+    thread: ThreadKind
+    resolved: Optional[OutcomeKind] = _runtime.field(absent=None)
+    waiting_on: Optional[Party] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LineUnread:
+    kind: Literal["unread"]
+    error: str
+
+
+@dataclass(frozen=True)
 class Lines:
     start: int
     end: int
@@ -3533,6 +3619,12 @@ class LinkedItem:
     kind: LinkKind
     url: str
     title: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LinkedPr:
+    selector: Selector
+    state: PrState
 
 
 @dataclass(frozen=True)
@@ -4552,6 +4644,15 @@ class MachineEntry:
 
 
 @dataclass(frozen=True)
+class MachineLine:
+    name: str
+    online: bool
+    agents: int
+    memory_free: Optional[int] = _runtime.field(absent=None)
+    paused: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class MachineStage:
     member: MemberId
     name: str
@@ -4638,14 +4739,6 @@ class Member:
     speeds: Optional[Dict[str, int]] = _runtime.field(absent=None)
     exclusive: Optional[Exclusive] = _runtime.field(absent=None)
     unreported: Optional[Unreported] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
-class Members:
-    members: List[Resolved]
-    total: int
-    next: Optional[Selector] = _runtime.field(absent=None)
-    partial: Optional[List[str]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -4896,6 +4989,28 @@ class Paired:
 
 
 @dataclass(frozen=True)
+class PartyShoal:
+    party: Literal["shoal"]
+
+
+@dataclass(frozen=True)
+class PartySpace:
+    party: Literal["space"]
+    selector: Selector
+
+
+@dataclass(frozen=True)
+class PartyUnnumbered:
+    party: Literal["unnumbered"]
+    name: str
+
+
+@dataclass(frozen=True)
+class PartyUser:
+    party: Literal["user"]
+
+
+@dataclass(frozen=True)
 class Paused:
     since: UnixTime
 
@@ -5114,6 +5229,22 @@ class PrDetails:
     review: Optional[ReviewState2]
     reviewers: Optional[List[str]] = _runtime.field(absent=None)
     auto_merge: Optional[AutoMerge]
+
+
+@dataclass(frozen=True)
+class PrLine:
+    title: str
+    state: PrState
+
+
+@dataclass(frozen=True)
+class PrState:
+    state: Optional[ItemState] = _runtime.field(absent=None)
+    draft: Optional[bool] = _runtime.field(absent=None)
+    checks: Optional[Checks] = _runtime.field(absent=None)
+    review: Optional[ReviewState2] = _runtime.field(absent=None)
+    conflicts: Optional[bool] = _runtime.field(absent=None)
+    error: Optional[str] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -5685,6 +5816,14 @@ class RepositoryElsewhere:
 
 
 @dataclass(frozen=True)
+class RepositoryLine:
+    name: str
+    spaces: int
+    open_prs: Optional[int] = _runtime.field(absent=None)
+    more_prs: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class RepositoryOrigin:
     origin: Optional[str] = _runtime.field(absent=None)
     url: Optional[str] = _runtime.field(absent=None)
@@ -5773,12 +5912,6 @@ class ResolutionWontFix:
     resolved_at: UnixTime
     outcome: Literal["wont-fix"]
     reason: str
-
-
-@dataclass(frozen=True)
-class Resolved:
-    selector: Selector
-    entity: Entity
 
 
 @dataclass(frozen=True)
@@ -6078,6 +6211,13 @@ class RunJob:
     state: JobState
     result: Optional[CheckState] = _runtime.field(absent=None)
     url: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class RunLine:
+    workflow: Optional[str] = _runtime.field(absent=None)
+    state: RunState
+    failed_jobs: Optional[List[str]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -6762,6 +6902,16 @@ class SpaceHold:
 
 
 @dataclass(frozen=True)
+class SpaceLine:
+    name: SpaceName
+    chat: bool
+    status: ListStatus
+    machine: Optional[Selector] = _runtime.field(absent=None)
+    prs: Optional[List[LinkedPr]] = _runtime.field(absent=None)
+    blockers: Optional[List[Blocking]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class SpaceLinks:
     issues: List[LinkedItem]
     prs: List[LinkedItem]
@@ -6922,6 +7072,20 @@ class Status:
     running: bool
     daemon: Optional[DaemonStatus]
     socket: str
+
+
+@dataclass(frozen=True)
+class StatusLine:
+    selector: Selector
+    line: Line
+
+
+@dataclass(frozen=True)
+class StatusLines:
+    lines: List[StatusLine]
+    total: int
+    next: Optional[Selector] = _runtime.field(absent=None)
+    partial: Optional[List[str]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7116,6 +7280,14 @@ class ThreadEvent:
     sender: Optional[str] = _runtime.field(absent=None)
     to: Optional[str] = _runtime.field(absent=None)
     outcome: Optional[OutcomeKind] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ThreadLine:
+    name: str
+    thread: ThreadKind
+    resolved: Optional[OutcomeKind] = _runtime.field(absent=None)
+    waiting_on: Optional[Party] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7690,6 +7862,7 @@ Attacher = Union[AttacherUser, AttacherAgent]
 Author = Union[AuthorReviewer, AuthorUser, AuthorSpace]
 Availability = Literal["always_on", "intermittent"]
 BlockerKind = Literal["space", "launch", "issue", "pr", "ci_run", "setup"]
+Blocking = Union[BlockingEntity, BlockingNamed]
 BranchName = str
 BranchOutcome = Union[
     Literal["deleted", "not_attempted", "retained_checked_out", "retained_failed", "retained"],
@@ -7765,6 +7938,7 @@ CheckState = Literal[
 Checkout = Union[CheckoutPending, CheckoutCreated]
 CheckpointCause = Literal["manual", "agent_stopped", "restore", "removal", "start", "refresh"]
 CheckpointNumber = int
+Checks = Union[ChecksPassed, ChecksPending, ChecksFailed]
 Child = Union[ChildBranch, ChildAt]
 CiActOutcome = Union[CiActed, RunActed]
 CiAction = Literal["rerun", "cancel"]
@@ -7912,15 +8086,6 @@ EndCause = Union[
     EndCauseUnknown,
 ]
 EndingSignal = Literal["SIGHUP", "SIGTERM", "SIGKILL"]
-Entity = Union[
-    EntitySpace,
-    EntityMachine,
-    EntityRepository,
-    EntityAlert,
-    EntityItem,
-    EntityThread,
-    EntityApproval,
-]
 EntryClass = Literal["state", "journal", "edit", "usage"]
 EntryWait = Union[EntryWaitNext, EntryWaitHeld, EntryWaitWaitsForUpdate, EntryWaitBlocked]
 EstimateSource = Literal["own", "family", "repository"]
@@ -8110,6 +8275,18 @@ Last = Literal["seed_build"]
 LaunchSource = Union[LaunchSourceManual, LaunchSourceTrigger]
 Lifetime = Literal["lease", "workspace"]
 Lifetime2 = Literal["lasting", "disposable"]
+Line = Union[
+    LineSpace,
+    LineMachine,
+    LineRepository,
+    LineIssue,
+    LinePr,
+    LineCi,
+    LineThread,
+    LineAlert,
+    LineApproval,
+    LineUnread,
+]
 LinkKind = Literal["issue", "pr", "ci"]
 Linked = Union[Registered, Thread]
 ListStatus = Literal[
@@ -8241,6 +8418,7 @@ OutcomeKind = Literal[
     "closed",
 ]
 PairingCode = str
+Party = Union[PartyUser, PartyShoal, PartySpace, PartyUnnumbered]
 Percent = float
 PermissionKey = Literal[
     "issue_open",
@@ -8334,6 +8512,7 @@ RunOutcome = Literal[
     "duplicate",
     "failed",
 ]
+RunState = Literal["queued", "running", "passed", "failed", "cancelled"]
 Scheme = Literal["http", "https"]
 Scope = str
 SecretAcquired = Union[SecretGrant, NotAcquired]
@@ -8428,7 +8607,7 @@ Start = Union[Started, Queued, StoppedCommands, Resumable]
 Started2 = Union[Started2Preparing, Started2Worker, Started2Queued, Started2Detached]
 Started3 = Union[QueueEntry, Granted]
 StatusView = Union[StatusViewWorkspace, StatusViewChat]
-Statuses = Union[StatusView, List[FoundSpace], Members, ReportedStatus, Status]
+Statuses = Union[StatusView, List[FoundSpace], StatusLines, ReportedStatus, Status]
 StepNumber = int
 Stop2 = Union[StoppedSpaces, StoppedProcesses, Interrupted, SpaceStopped, QueueEntry]
 SubmittedReviewState = Literal["approved", "changes_requested", "commented", "dismissed"]

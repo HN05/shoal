@@ -616,7 +616,6 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     }
 
     for target in [
-        vec!["pr7"],
         vec!["https://forge.example/team/repo/pulls/7/"],
         vec!["resource", "devices"],
         vec!["resource", "signing"],
@@ -627,6 +626,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
         assert_eq!(found[0]["id"], fixture.id("summary").as_str(), "{target:?}");
     }
     for target in [
+        vec!["pr7"],
         vec!["pr8"],
         vec!["i7"],
         vec!["pr", "7"],
@@ -662,6 +662,17 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     assert!(other.status.success(), "{}", printed(&other));
     let other: Value = serde_json::from_slice(&other.stdout).unwrap();
     assert_eq!(other[0]["name"], "summary");
+
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("summary")]);
+    let current_pr = fixture
+        .command()
+        .args(["--json", "status", "pr."])
+        .current_dir(path)
+        .output()
+        .unwrap();
+    assert!(current_pr.status.success(), "{}", printed(&current_pr));
+    let current_pr: Value = serde_json::from_slice(&current_pr.stdout).unwrap();
+    assert_eq!(current_pr["lines"][0]["line"]["kind"], "pr", "{current_pr}");
 
     fs::write(finish, "done").unwrap();
     assert!(execution.wait().unwrap().success());

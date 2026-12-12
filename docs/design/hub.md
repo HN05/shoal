@@ -470,8 +470,8 @@ restore it at once.
 ### Issues across machines
 
 A space's summary carries the issues and PRs it is assigned or opened, each
-with its relation, whether or not its work is done. `shoal status pr12` thus
-finds the spaces of an item on every machine. A claim of an issue on a joined
+with its relation, whether or not its work is done. `shoal status` of an
+item's URL thus finds the spaces of an item on every machine. A claim of an issue on a joined
 machine counts the other machines' workers from the directory: the spaces
 assigned the issue whose work is not done, as
 [Workers of an issue](links.md#workers-of-an-issue) says. Spaces on one

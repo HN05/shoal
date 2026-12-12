@@ -3803,7 +3803,8 @@ fn status_finds_the_chats_that_link_a_pr() {
         &fixture.id("planning"),
     ]);
 
-    let found = fixture.ok(&["status", "pr12"]);
+    let url = format!("{}/pulls/12", fixture.web);
+    let found = fixture.ok(&["status", &url]);
     let found = found.as_array().unwrap();
     assert_eq!(found.len(), 1, "{found:?}");
     let space = fixture.id("planning");

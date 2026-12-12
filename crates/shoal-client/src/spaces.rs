@@ -186,6 +186,21 @@ pub async fn resolve_set(
     Ok(*members)
 }
 
+pub async fn status_lines(
+    daemon: &impl Daemon,
+    selectors: Vec<shoal_selectors::Query>,
+    space: Option<SpaceSelector>,
+    page: shoal_protocol::entities::Page,
+) -> Result<shoal_protocol::status_lines::StatusLines> {
+    let method = SpaceMethod::StatusLines {
+        selectors,
+        space,
+        page,
+    };
+    let lines: Box<shoal_protocol::status_lines::StatusLines> = request(daemon, method).await?;
+    Ok(*lines)
+}
+
 /// What a message selects the space `id` by: its number while a machine of
 /// the hub has it, else its ID, as
 /// [Numbers](../../../docs/design/spaces.md#numbers) says.

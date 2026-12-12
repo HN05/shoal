@@ -351,6 +351,25 @@
       ],
       "type": "object"
     },
+    "AlertLine": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Party"
+        },
+        "message": {
+          "type": "string"
+        },
+        "read": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "from",
+        "read",
+        "message"
+      ],
+      "type": "object"
+    },
     "Allowed": {
       "enum": [
         "deny",
@@ -377,6 +396,21 @@
       },
       "required": [
         "action"
+      ],
+      "type": "object"
+    },
+    "ApprovalLine": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/DecisionStatus"
+        }
+      },
+      "required": [
+        "name",
+        "status"
       ],
       "type": "object"
     },
@@ -635,6 +669,42 @@
         "setup"
       ],
       "type": "string"
+    },
+    "Blocking": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "entity",
+              "type": "string"
+            },
+            "selector": {
+              "$ref": "#/$defs/Selector"
+            }
+          },
+          "required": [
+            "kind",
+            "selector"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "named",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "BranchName": {
       "type": "string"
@@ -934,6 +1004,53 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "Checks": {
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "passed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "pending",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "names": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "state": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "names"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Claim": {
       "oneOf": [
@@ -2874,136 +2991,6 @@
       ],
       "type": "string"
     },
-    "Entity": {
-      "oneOf": [
-        {
-          "properties": {
-            "id": {
-              "$ref": "#/$defs/SpaceId"
-            },
-            "kind": {
-              "const": "space",
-              "type": "string"
-            },
-            "name": {
-              "$ref": "#/$defs/SpaceName"
-            }
-          },
-          "required": [
-            "kind",
-            "id",
-            "name"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "id": {
-              "$ref": "#/$defs/MemberId"
-            },
-            "kind": {
-              "const": "machine",
-              "type": "string"
-            },
-            "name": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "id",
-            "name"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "id": {
-              "$ref": "#/$defs/RepositoryId"
-            },
-            "kind": {
-              "const": "repository",
-              "type": "string"
-            },
-            "name": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "id",
-            "name"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "alert",
-              "type": "string"
-            },
-            "number": {
-              "format": "uint64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "kind",
-            "number"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "item",
-              "type": "string"
-            },
-            "url": {
-              "$ref": "#/$defs/ItemRef"
-            }
-          },
-          "required": [
-            "kind",
-            "url"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "thread",
-              "type": "string"
-            },
-            "number": {
-              "$ref": "#/$defs/ItemNumber"
-            }
-          },
-          "required": [
-            "kind",
-            "number"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "approval",
-              "type": "string"
-            },
-            "number": {
-              "$ref": "#/$defs/ItemNumber"
-            }
-          },
-          "required": [
-            "kind",
-            "number"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "EntryFile": {
       "properties": {
         "added": {
@@ -4177,6 +4164,27 @@
       ],
       "type": "object"
     },
+    "IssueLine": {
+      "properties": {
+        "spaces": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/ItemState"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "state",
+        "spaces"
+      ],
+      "type": "object"
+    },
     "IssueSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -4445,6 +4453,143 @@
       ],
       "type": "string"
     },
+    "Line": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SpaceLine",
+          "properties": {
+            "kind": {
+              "const": "space",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/MachineLine",
+          "properties": {
+            "kind": {
+              "const": "machine",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/RepositoryLine",
+          "properties": {
+            "kind": {
+              "const": "repository",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/IssueLine",
+          "properties": {
+            "kind": {
+              "const": "issue",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/PrLine",
+          "properties": {
+            "kind": {
+              "const": "pr",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/RunLine",
+          "properties": {
+            "kind": {
+              "const": "ci",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ThreadLine",
+          "properties": {
+            "kind": {
+              "const": "thread",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/AlertLine",
+          "properties": {
+            "kind": {
+              "const": "alert",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ApprovalLine",
+          "properties": {
+            "kind": {
+              "const": "approval",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "unread",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "error"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Lines": {
       "properties": {
         "end": {
@@ -4490,6 +4635,21 @@
       "required": [
         "kind",
         "url"
+      ],
+      "type": "object"
+    },
+    "LinkedPr": {
+      "properties": {
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        },
+        "state": {
+          "$ref": "#/$defs/PrState"
+        }
+      },
+      "required": [
+        "selector",
+        "state"
       ],
       "type": "object"
     },
@@ -4760,6 +4920,38 @@
       ],
       "type": "object"
     },
+    "MachineLine": {
+      "properties": {
+        "agents": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "memory_free": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "online",
+        "agents"
+      ],
+      "type": "object"
+    },
     "MadeFor": {
       "oneOf": [
         {
@@ -4952,42 +5144,6 @@
       "format": "uint32",
       "minimum": 0,
       "type": "integer"
-    },
-    "Members": {
-      "properties": {
-        "members": {
-          "items": {
-            "$ref": "#/$defs/Resolved"
-          },
-          "type": "array"
-        },
-        "next": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Selector"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "partial": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "total": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "members",
-        "total"
-      ],
-      "type": "object"
     },
     "Membership": {
       "properties": {
@@ -5466,6 +5622,20 @@
       ],
       "type": "string"
     },
+    "OutcomeKind": {
+      "enum": [
+        "answered",
+        "done",
+        "fixed",
+        "false-positive",
+        "wont-fix",
+        "deferred",
+        "duplicate",
+        "withdrawn",
+        "closed"
+      ],
+      "type": "string"
+    },
     "OwnedItem": {
       "properties": {
         "role": {
@@ -5480,6 +5650,66 @@
         "role"
       ],
       "type": "object"
+    },
+    "Party": {
+      "oneOf": [
+        {
+          "properties": {
+            "party": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "party"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "party": {
+              "const": "shoal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "party"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "party": {
+              "const": "space",
+              "type": "string"
+            },
+            "selector": {
+              "$ref": "#/$defs/Selector"
+            }
+          },
+          "required": [
+            "party",
+            "selector"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "party": {
+              "const": "unnumbered",
+              "type": "string"
+            }
+          },
+          "required": [
+            "party",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Percent": {
       "format": "double",
@@ -6074,6 +6304,68 @@
         "sender",
         "text"
       ],
+      "type": "object"
+    },
+    "PrLine": {
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/PrState"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "state"
+      ],
+      "type": "object"
+    },
+    "PrState": {
+      "properties": {
+        "checks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Checks"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conflicts": {
+          "type": "boolean"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewState2"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "PrStatus": {
@@ -7059,6 +7351,34 @@
     "RepositoryId": {
       "type": "string"
     },
+    "RepositoryLine": {
+      "properties": {
+        "more_prs": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "open_prs": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "spaces": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "spaces"
+      ],
+      "type": "object"
+    },
     "RepositoryOrigin": {
       "properties": {
         "name": {
@@ -7255,21 +7575,6 @@
       "required": [
         "by",
         "resolved_at"
-      ],
-      "type": "object"
-    },
-    "Resolved": {
-      "properties": {
-        "entity": {
-          "$ref": "#/$defs/Entity"
-        },
-        "selector": {
-          "$ref": "#/$defs/Selector"
-        }
-      },
-      "required": [
-        "selector",
-        "entity"
       ],
       "type": "object"
     },
@@ -7545,6 +7850,39 @@
           "type": "object"
         }
       ]
+    },
+    "RunLine": {
+      "properties": {
+        "failed_jobs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/RunState"
+        },
+        "workflow": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "RunState": {
+      "enum": [
+        "queued",
+        "running",
+        "passed",
+        "failed",
+        "cancelled"
+      ],
+      "type": "string"
     },
     "Scope": {
       "type": "string"
@@ -8350,6 +8688,47 @@
     "SpaceId": {
       "type": "string"
     },
+    "SpaceLine": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/Blocking"
+          },
+          "type": "array"
+        },
+        "chat": {
+          "type": "boolean"
+        },
+        "machine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/LinkedPr"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/ListStatus"
+        }
+      },
+      "required": [
+        "name",
+        "chat",
+        "status"
+      ],
+      "type": "object"
+    },
     "SpaceLinks": {
       "properties": {
         "assignees": {
@@ -8545,6 +8924,57 @@
         "running",
         "daemon",
         "socket"
+      ],
+      "type": "object"
+    },
+    "StatusLine": {
+      "properties": {
+        "line": {
+          "$ref": "#/$defs/Line"
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        }
+      },
+      "required": [
+        "selector",
+        "line"
+      ],
+      "type": "object"
+    },
+    "StatusLines": {
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/StatusLine"
+          },
+          "type": "array"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lines",
+        "total"
       ],
       "type": "object"
     },
@@ -8952,6 +9382,41 @@
         "review"
       ],
       "type": "string"
+    },
+    "ThreadLine": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "resolved": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutcomeKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thread": {
+          "$ref": "#/$defs/ThreadKind"
+        },
+        "waiting_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Party"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "thread"
+      ],
+      "type": "object"
     },
     "ThreadSpace": {
       "properties": {
@@ -10005,7 +10470,7 @@
       "type": "array"
     },
     {
-      "$ref": "#/$defs/Members"
+      "$ref": "#/$defs/StatusLines"
     },
     {
       "$ref": "#/$defs/ReportedStatus"
