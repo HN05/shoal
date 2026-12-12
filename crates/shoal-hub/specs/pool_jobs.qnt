@@ -40,6 +40,9 @@ module pool_jobs {
     readAt: str -> int,
     heldAtRead: str -> bool,
     now: str -> bool,
+    // The machines whose bid the job's bid window keeps (`bids::Window`),
+    // which outlives the call that brought it, in the hub's memory.
+    bids: Set[str],
   }
 
   var st: State
@@ -64,6 +67,7 @@ module pool_jobs {
       readAt: MACHINES.mapBy(m => -1),
       heldAtRead: MACHINES.mapBy(m => false),
       now: MACHINES.mapBy(m => false),
+      bids: Set(),
     },
   }
 
@@ -129,7 +133,8 @@ module pool_jobs {
     st.hubUp,
     st.row == Waiting,
     st.step.get(m) == Bidding,
-    st' = { ...st, row: Granted(m), step: st.step.set(m, Claimed) },
+    st.bids.contains(m),
+    st' = { ...st, row: Granted(m), step: st.step.set(m, Claimed), bids: Set() },
   }
 
   // Models `start_pooled_now`.
@@ -143,12 +148,13 @@ module pool_jobs {
       row: Granted(m),
       step: st.step.set(m, Claimed),
       now: st.now.set(m, true),
+      bids: Set(),
     },
   }
 
   action hubGoes = all {
     st.hubUp,
-    st' = { ...st, hubUp: false },
+    st' = { ...st, hubUp: false, bids: Set() },
   }
 
   action hubComes = all {
@@ -213,13 +219,23 @@ module pool_jobs {
     st.step.get(m) == NoClaim,
     st.entry.get(m) == NoEntry,
     hasRoom(m),
-    st' = { ...st, step: st.step.set(m, Bidding) },
+    st' = { ...st, step: st.step.set(m, Bidding), bids: st.bids.union(Set(m)) },
+  }
+
+  // Models `settled_bid` and `arbitrate_bids` answering lost a kept bid
+  // for a job that waits no more, as `m` bids again.
+  action answerLost(m: str): bool = all {
+    st.hubUp,
+    st.row != Waiting,
+    st.bids.contains(m),
+    st' = { ...st, bids: st.bids.exclude(Set(m)) },
   }
 
   // Models `drop_bid`.
   action loseBid(m: str): bool = all {
     st.step.get(m) == Bidding,
     or { not(st.hubUp), st.row != Waiting },
+    not(st.bids.contains(m)),
     st' = { ...st, step: st.step.set(m, NoClaim) },
   }
 
@@ -289,6 +305,8 @@ module pool_jobs {
       row: if (st.row == Recorded(m) or st.row == Granted(m)) Waiting else st.row,
       recordedAt: if (st.row == Recorded(m)) -1 else st.recordedAt,
       step: st.step.set(m, NoClaim),
+      // Models `record_unclaim`, which withdraws the claim's bid.
+      bids: st.bids.exclude(Set(m)),
     },
   }
 
@@ -348,6 +366,7 @@ module pool_jobs {
       forgetUnlisted(m),
       keepClaim(m),
       bid(m),
+      answerLost(m),
       loseBid(m),
       queueWon(m),
       confirm(m),
@@ -389,7 +408,12 @@ module pool_jobs {
   val bidsOnlyByReporters = MACHINES.forall(m =>
     st.step.get(m) == Bidding implies st.reported.get(m))
 
+  // The window keeps a bid only of a machine whose claim still bids, so a
+  // grant never goes to room the machine gave back.
+  val keptBidsClaim = MACHINES.forall(m => st.bids.contains(m) implies st.step.get(m) == Bidding)
+
   val invariants = and {
+    keptBidsClaim,
     startsOnce,
     oneQueue,
     pooledWaitsNowhereElse,
@@ -596,4 +620,18 @@ module pool_jobs {
       .then(launch("m1"))
       .then(runnerTakes("m1"))
       .expect(st.started == Set("m1") and invariants)
+
+  run aBidGivenBackLeavesTheWindowTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(readReport("m2"))
+      .then(reportListed("m2"))
+      .then(bid("m1"))
+      .then(goDark("m1"))
+      .then(release("m1"))
+      .expect(not(st.bids.contains("m1")) and st.step.get("m1") == NoClaim)
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .expect(st.row == Granted("m2") and invariants)
 }
