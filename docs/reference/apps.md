@@ -109,7 +109,7 @@ a new device in and returns a `gateway::Device`, which takes the place of a
 - A `Keeper` loads, keeps and forgets the device's tokens: IndexedDB in a
   browser, the Keychain on Apple platforms. It keeps a device's renewed
   tokens and forgets the device only while it still holds that one, since
-  another instance of the app may have signed in since. It runs each load, keep and forget while no other instance of the
+  another instance of the app may have signed in or out since. It runs each load, keep and forget while no other instance of the
   app does, such as under a Web Lock in a browser. On its next start, the app builds its `Device` from what the
   keeper kept.
 

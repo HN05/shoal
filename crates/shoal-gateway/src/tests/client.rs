@@ -370,3 +370,31 @@ async fn a_gateway_out_of_reach_fails_as_an_unreachable_daemon_does() {
     );
     assert!(device.signed_out().borrow().is_none());
 }
+
+#[tokio::test]
+async fn renewing_one_device_keeps_nothing_once_a_later_one_signed_out() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    let first = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    );
+    let first = first.await.unwrap();
+    let second = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    );
+    second.await.unwrap().sign_out().await.unwrap();
+
+    first.renew().await.unwrap();
+
+    assert_eq!(keychain.kept(), None);
+}

@@ -244,8 +244,9 @@ impl Session {
             Ok(held) => held,
             Err(error) => return Renewal::Failed(error),
         };
-        // Another instance signed another device in, which the keeper keeps.
-        let replaced = held.as_ref().is_some_and(|held| held.device != ours.device);
+        // Another instance signed another device in or out since, which the
+        // keeper keeps.
+        let replaced = !held.as_ref().is_some_and(|held| held.device == ours.device);
         let latest = self.latest(ours, held);
         if latest != *ours && latest.fresh(crate::clock::now()) {
             return Renewal::Adopted(latest);
