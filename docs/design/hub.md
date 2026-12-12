@@ -1723,13 +1723,20 @@ A bid's call waits at most two seconds for its answer. While the window
 stays open past that, the hub keeps the bid and answers that it is pending.
 The bidder keeps its claim and bids again on its next look at the pool, which
 replaces its bid in the window, and learns there whether the window granted
-the task. The hub judges only the bids of connected machines that take the
-task: a kept bid whose machine no longer takes it loses. Once a machine's
-link ends, the bids that came on it are withdrawn, and a bid whose call
-outlived its link joins no window, so neither counts even once the
-machine reconnects; a claim it keeps bids again on its new link. A machine that gives a job's claim back withdraws its bid
-for the job. A start that `shoal stop` stops takes no bids: each of its bids
-loses, and its bidders free the room they hold.
+the task.
+
+A kept bid counts only while its claim holds room for the task. The hub
+judges only the bids of connected machines that take the task, and a kept
+bid whose machine no longer takes it loses. Once a machine's link ends, the
+bids that came on it are withdrawn, and a bid whose call outlived its link
+joins no window, so neither counts once the machine reconnects; a claim it
+keeps bids again on its new link. A machine may find its link gone before
+the hub does, so a bid call that never left it drops its claim only where
+no earlier bid of the claim may stand in a window: none the hub answered
+pending or left unanswered, counting each claim made before the daemon
+started as one that may. A machine that gives a job's claim back withdraws
+its bid for the job. A start that `shoal stop` stops takes no bids: each of
+its bids loses, and its bidders free the room they hold.
 
 A pooled offer raises no machine's seed build; only a won job does, as
 [Waiting commands](queue.md#waiting-commands) says. An idle machine still

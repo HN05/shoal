@@ -203,6 +203,7 @@ pub struct Hub {
     pool_changes: pool::offers::Changes,
     /// As the hub: the bids that wait for its pooled tasks.
     bids: pool::bids::Bids,
+    maybe_kept: pool::maybe_kept::MaybeKept,
     /// As the hub: the steps its rollout's decisions left to run.
     rollouts: rollouts::Rollouts,
     /// As the hub: the labels each machine's runner polls for.
@@ -272,6 +273,7 @@ impl Hub {
             offered: Default::default(),
             pool_changes: Default::default(),
             bids: Default::default(),
+            maybe_kept: Default::default(),
             rollouts: Default::default(),
             runner_labels: Default::default(),
         }

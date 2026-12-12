@@ -33,6 +33,7 @@ pub(crate) mod claims;
 mod commands;
 mod decide;
 mod jobs;
+pub(crate) mod maybe_kept;
 pub(crate) mod offers;
 mod records;
 mod starting;

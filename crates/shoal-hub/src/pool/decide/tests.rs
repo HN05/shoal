@@ -6,8 +6,9 @@ use shoal_protocol::{
 };
 
 use super::{
-    RecordJob, Settle, SettleJob, Standing, admits, forgotten_without_hub, offers, record_job,
-    replayed_by, settle, settle_job, standing, started_now, starting_machine,
+    AfterBid, Heard, RecordJob, Settle, SettleJob, Standing, admits, after_bid,
+    forgotten_without_hub, keeps, offers, record_job, replayed_by, settle, settle_job, standing,
+    started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -501,4 +502,26 @@ fn a_bid_on_a_stopped_task_loses() {
     };
     let desk = "desk".to_owned().into();
     assert_eq!(standing(Some(&stopped), &desk), Standing::Lost);
+}
+
+#[test]
+fn a_bid_that_never_reached_the_hub_drops_its_claim_unless_an_earlier_one_may_stand() {
+    assert!(matches!(after_bid(Heard::Unsent, false), AfterBid::Drop));
+    assert!(matches!(after_bid(Heard::Unsent, true), AfterBid::Keep));
+    assert_eq!(keeps(&Heard::Unsent), None, "the call tells nothing");
+}
+
+#[test]
+fn a_claim_holds_its_room_until_the_hub_answers_its_bid() {
+    for heard in [Heard::Pending, Heard::Unanswered] {
+        assert_eq!(keeps(&heard), Some(true), "{heard:?}");
+        assert!(matches!(after_bid(heard, true), AfterBid::Keep));
+    }
+    assert_eq!(keeps(&Heard::Lost), Some(false));
+    assert!(matches!(after_bid(Heard::Lost, true), AfterBid::Drop));
+    let task = Box::new(entry("won", false).task);
+    assert!(matches!(
+        after_bid(Heard::Won(task), true),
+        AfterBid::Record(_)
+    ));
 }

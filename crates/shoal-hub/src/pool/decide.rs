@@ -280,6 +280,55 @@ pub(super) fn scarcity(task: &PooledTask, joined: &[Machine], labels: &Labels) -
     taking.count().try_into().unwrap_or(u32::MAX)
 }
 
+/// What a machine heard of its bid's call.
+#[derive(Debug)]
+pub(super) enum Heard {
+    Won(Box<PooledTask>),
+    Lost,
+    /// The hub keeps the bid in its window, which stays open.
+    Pending,
+    /// The call never left the machine, so the hub never heard it.
+    Unsent,
+    /// The call went without an answer, so the hub may have kept the bid.
+    Unanswered,
+}
+
+/// What a machine does about its claim once it heard of its bid.
+#[derive(Debug)]
+pub(super) enum AfterBid {
+    /// Record the start or job it won.
+    Record(Box<PooledTask>),
+    /// Drop the claim, freeing its room.
+    Drop,
+    /// Keep the claim, which bids again on the next look at the pool.
+    Keep,
+}
+
+/// Whether, after the machine `heard` of its bid, the hub may keep that bid
+/// in its window, none where the call tells nothing of it.
+pub(super) fn keeps(heard: &Heard) -> Option<bool> {
+    match heard {
+        Heard::Pending | Heard::Unanswered => Some(true),
+        Heard::Won(_) | Heard::Lost => Some(false),
+        Heard::Unsent => None,
+    }
+}
+
+/// What a machine does about its claim once it `heard` of its bid, where
+/// the hub `may_keep` an earlier bid of the claim in its window. A call that
+/// never left proves only that the hub never heard that call: a claim
+/// whose earlier bid it may keep holds its room until the hub answers, so
+/// no grant goes to room the machine released.
+pub(super) fn after_bid(heard: Heard, may_keep: bool) -> AfterBid {
+    match heard {
+        Heard::Won(task) => AfterBid::Record(task),
+        Heard::Lost => AfterBid::Drop,
+        Heard::Pending | Heard::Unanswered => AfterBid::Keep,
+        Heard::Unsent if may_keep => AfterBid::Keep,
+        Heard::Unsent => AfterBid::Drop,
+    }
+}
+
 /// How a machine's bid for a pooled task stands before it joins the bids'
 /// window, by the task's entry in the pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
