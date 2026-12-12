@@ -151,6 +151,7 @@ impl Hub {
     }
 
     async fn drop_claims_without_hub(&self, daemon: &dyn Daemon) -> Result<()> {
+        self.withdraw_own_bids().await;
         let dropped = (self.store)
             .write(|tx| Ok(claims::forget_without_hub(tx)))
             .await?;
