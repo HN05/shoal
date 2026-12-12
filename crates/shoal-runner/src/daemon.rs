@@ -12,7 +12,7 @@ use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::Claim;
-use shoal_daemon_base::containers::{ContainerUsage, JobContainerRemoval};
+use shoal_daemon_base::containers::{ContainerUsage, JobContainerRemoval, JobRuntime};
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
@@ -345,9 +345,9 @@ pub trait Leases: Send + Sync {
 /// `DOCKER_HOST` that names its API.
 #[interface]
 pub trait JobContainers: Send + Sync {
-    /// The `DOCKER_HOST` of the runtime that runs new jobs' containers,
-    /// none where no runtime serves its API on this machine.
-    fn container_host(&self) -> BoxFuture<'_, Option<String>>;
+    /// The runtime that runs new jobs' containers, none where no runtime
+    /// serves its API on this machine.
+    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>>;
 
     /// What removing the containers of the CI job in `space` on the API at
     /// `docker_host` deletes, as it lists them now.

@@ -1,3 +1,4 @@
+use shoal_protocol::model::RunnerLabels;
 use shoal_protocol::{
     hub::pool::{Grant, PoolEntry, PooledWork},
     placement::snapshot::{Capacity, Machine, Registered},
@@ -162,7 +163,10 @@ const ORIGIN: &str = "example.com/owner/repo";
 fn polled(machines: &[(&str, &[&str])]) -> Labels {
     let mut labels = Labels::default();
     for (machine, polled) in machines {
-        let polled = polled.iter().map(|label| (*label).to_owned()).collect();
+        let polled = RunnerLabels {
+            names: polled.iter().map(|label| (*label).to_owned()).collect(),
+            workspace_containers: false,
+        };
         labels.keep(&(*machine).to_owned().into(), ORIGIN, polled);
     }
     labels

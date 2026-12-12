@@ -178,9 +178,10 @@ pub struct JobReport {
     /// the machine has heard one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polled_after: Option<Revision>,
-    /// The labels the poll asked for, so the list holds every waiting job
-    /// whose labels are among them and no other.
-    pub labels: Vec<String>,
+    /// The labels the machine's runner takes jobs on. The poll asked for
+    /// their names, so the list holds every waiting job whose labels are
+    /// among them and no other.
+    pub labels: crate::model::RunnerLabels,
     /// The handle of every job the list holds, including those the machine
     /// passed over and holds nothing more of.
     pub listed: Vec<String>,

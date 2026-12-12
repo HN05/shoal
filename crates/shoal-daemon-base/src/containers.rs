@@ -54,6 +54,24 @@ impl ContainerOwner {
     }
 }
 
+/// The container runtime that runs CI jobs' containers on this machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobRuntime {
+    /// Its API, as `DOCKER_HOST` names it.
+    pub docker_host: String,
+    pub mode: RuntimeMode,
+}
+
+/// Whom a runtime's containers run as on the host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeMode {
+    /// As root, whatever user an image names.
+    Rootful,
+    /// In the user's own namespace, whose root is the user: a file a
+    /// container's root writes in a bind mount is the user's.
+    Rootless,
+}
+
 /// The APIs that CI jobs' containers run on, by each API's `DOCKER_HOST`,
 /// as the usage sample reads them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

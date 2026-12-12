@@ -10,6 +10,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use tokio::net::UnixStream;
 
 use crate::env::Environment;
+use shoal_daemon_base::containers::RuntimeMode;
 use shoal_protocol::containers::ContainerRuntime;
 
 pub(super) mod sockets;
@@ -58,6 +59,21 @@ impl Engine {
     async fn answers(&self) -> bool {
         let ping = tokio::time::timeout(PING_LIMIT, self.request(Method::GET, "/_ping")).await;
         matches!(ping, Ok(Ok((status, _))) if status.is_success())
+    }
+
+    /// Whom the runtime's containers run as, by the security options its
+    /// info lists. One whose info cannot be read counts as rootful.
+    pub(super) async fn mode(&self) -> RuntimeMode {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Info {
+            #[serde(default)]
+            security_options: Option<Vec<String>>,
+        }
+        match self.get::<Info>("/info").await {
+            Ok(Some(info)) => mode_of(&info.security_options.unwrap_or_default()),
+            _ => RuntimeMode::Rootful,
+        }
     }
 
     /// The `DOCKER_HOST` that names this API.
@@ -111,6 +127,19 @@ impl Engine {
     }
 }
 
+/// The mode a runtime runs in by its info's `security_options`, such as
+/// `name=seccomp,profile=builtin`: Docker and Podman both list
+/// `name=rootless` when they run rootless.
+fn mode_of(security_options: &[String]) -> RuntimeMode {
+    let rootless = (security_options.iter())
+        .any(|option| option.split(',').any(|field| field == "name=rootless"));
+    if rootless {
+        RuntimeMode::Rootless
+    } else {
+        RuntimeMode::Rootful
+    }
+}
+
 /// The message of an error answer, which the API sends as
 /// `{"message": "..."}`.
 fn message(body: &[u8]) -> String {
@@ -123,3 +152,6 @@ fn message(body: &[u8]) -> String {
         Err(_) => String::from_utf8_lossy(body).trim().to_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -98,7 +98,7 @@ pub(crate) fn merge(
     for job in kept {
         if listed.contains(job.handle.as_str()) {
             merge.seen.push(job.space.clone());
-        } else if polled_after(report, job.seen_in) && lists(&report.labels, &job.labels) {
+        } else if polled_after(report, job.seen_in) && lists(&report.labels.names, &job.labels) {
             merge.removed.push(job.space.clone());
         }
     }
@@ -134,7 +134,9 @@ fn lost_grants(
     (kept.iter())
         .filter(|job| job.claimer.as_ref() == Some(sender))
         .filter(|job| (job.recorded_in).is_some_and(|revision| polled_after(report, revision)))
-        .filter(|job| listed.contains(job.handle.as_str()) || !lists(&report.labels, &job.labels))
+        .filter(|job| {
+            listed.contains(job.handle.as_str()) || !lists(&report.labels.names, &job.labels)
+        })
         .filter(|job| !held.contains(&job.space))
         .map(|job| job.space.clone())
         .collect()

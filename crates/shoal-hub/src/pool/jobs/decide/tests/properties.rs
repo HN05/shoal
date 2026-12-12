@@ -136,7 +136,7 @@ proptest! {
         for space in &merged.released {
             let job = find(&pool, space);
             prop_assert!(!held.contains(space), "{merged:?}");
-            let could_list = lists(&report.labels, &job.labels);
+            let could_list = lists(&report.labels.names, &job.labels);
             prop_assert!(report.listed.contains(&job.handle) || !could_list);
             prop_assert_eq!(job.claimer.as_ref(), Some(&desk()));
             let recorded = job.recorded_in.unwrap();

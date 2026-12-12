@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::containers::JobContainerRemoval;
+use shoal_daemon_base::containers::{JobContainerRemoval, JobRuntime, RuntimeMode};
 use shoal_ids::space_ids::SpaceId;
 
 use crate::daemon::JobContainers;
@@ -13,7 +13,7 @@ use crate::daemon::JobContainers;
 pub(super) struct NoRuntime;
 
 impl JobContainers for NoRuntime {
-    fn container_host(&self) -> BoxFuture<'_, Option<String>> {
+    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>> {
         Box::pin(async { None })
     }
 
@@ -43,12 +43,24 @@ pub(crate) const DOCKER_HOST: &str = "unix:///run/docker.sock";
 
 /// A Docker that runs a container named after each of `spaces`, with a
 /// volume of the same name, and records each removal. It refuses them
-/// while `refusing`.
-#[derive(Clone, Default)]
+/// while `refusing`. It runs rootless unless `mode` says otherwise.
+#[derive(Clone)]
 pub(crate) struct Runtime {
     pub(crate) spaces: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) removed: Arc<Mutex<Vec<JobContainerRemoval>>>,
     pub(crate) refusing: Arc<Mutex<bool>>,
+    pub(crate) mode: Arc<Mutex<RuntimeMode>>,
+}
+
+impl Default for Runtime {
+    fn default() -> Self {
+        Self {
+            spaces: Arc::default(),
+            removed: Arc::default(),
+            refusing: Arc::default(),
+            mode: Arc::new(Mutex::new(RuntimeMode::Rootless)),
+        }
+    }
 }
 
 impl Runtime {
@@ -63,8 +75,12 @@ impl Runtime {
 }
 
 impl JobContainers for Runtime {
-    fn container_host(&self) -> BoxFuture<'_, Option<String>> {
-        Box::pin(async { Some(DOCKER_HOST.to_owned()) })
+    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>> {
+        let runtime = JobRuntime {
+            docker_host: DOCKER_HOST.to_owned(),
+            mode: *self.mode.lock().unwrap(),
+        };
+        Box::pin(async move { Some(runtime) })
     }
 
     fn job_container_removal<'a>(

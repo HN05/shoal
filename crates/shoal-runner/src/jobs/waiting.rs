@@ -4,6 +4,7 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
+use shoal_daemon_base::containers::JobRuntime;
 use shoal_forge::ci::runner::RunnerRequests;
 use shoal_forge_types::{
     ForgeRepo,
@@ -41,7 +42,7 @@ impl Runner {
     pub async fn refresh_waiting_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         self.jobs.read_waiting_jobs();
         let config = self.config();
-        let container_host = daemon.job_containers().container_host().await;
+        let runtime = daemon.job_containers().job_runtime().await;
         for repository in daemon.repositories().repositories().await? {
             let settings = daemon
                 .settings()
@@ -55,13 +56,12 @@ impl Runner {
             let Some(registration) = self.runner_registration(&repository.id).await? else {
                 continue;
             };
-            let containers = container_host.is_some();
             if let Err(error) = self
                 .refresh_repository_jobs(
                     daemon,
                     &repository,
                     &registration,
-                    (settings.runner.labels.as_slice(), containers),
+                    (settings.runner.labels.as_slice(), runtime.as_ref()),
                 )
                 .await
             {
@@ -77,13 +77,14 @@ impl Runner {
         daemon: &dyn Daemon,
         repository: &Repository,
         registration: &Registration,
-        (configured, containers): (&[String], bool),
+        (configured, runtime): (&[String], Option<&JobRuntime>),
     ) -> Result<()> {
         let forge = self.forges.forge(&registration.forge_repository).await?;
-        let labels = &host_labels(configured, containers && forge.runs_container_jobs());
+        let runtime = runtime.filter(|_| forge.runs_container_jobs());
+        let labels = &host_labels(configured, runtime);
         let account = self.forges.user_account();
         let heard = daemon.hub().pool_revision_heard();
-        let waiting = forge.waiting_jobs(&account, labels).await?;
+        let waiting = forge.waiting_jobs(&account, &labels.names).await?;
         let listed: HashSet<String> = waiting.iter().map(|job| job.handle.clone()).collect();
         let known = self.forget_unlisted(&repository.id, &listed).await?;
         self.jobs.reported.keep_listed(&repository.id, &listed);
@@ -92,8 +93,10 @@ impl Runner {
         }
         // The jobs this machine neither queued, claimed nor passed over,
         // of which an earlier poll reported some.
-        let (reported, new): (Vec<WaitingJob>, Vec<WaitingJob>) = (waiting.into_iter())
-            .filter(|job| !known.contains(&job.handle))
+        let unknown = (waiting.into_iter()).filter(|job| !known.contains(&job.handle));
+        let unknown =
+            (self.hold_back_jobs(repository, (labels, runtime), unknown.collect())).await?;
+        let (reported, new): (Vec<WaitingJob>, Vec<WaitingJob>) = (unknown.into_iter())
             .partition(|job| self.jobs.reported.knows(&repository.id, &job.handle));
         let fresh = (self.read_new_jobs(daemon, (repository, &forge), new)).await?;
         let poll = Poll {

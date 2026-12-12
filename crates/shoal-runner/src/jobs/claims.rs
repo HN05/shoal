@@ -290,9 +290,9 @@ impl Runner {
         claim: &Claimed<'_>,
         job: &QueuedJob,
     ) -> Result<(JobCommand, Backend)> {
-        let host = self.container_host(daemon, claim.forge).await;
-        let labels = host_labels(&claim.runner.labels, host.is_some());
-        let backend = job_backend(&job.job.labels, host)?;
+        let runtime = self.job_runtime(daemon, claim.forge).await;
+        let labels = host_labels(&claim.runner.labels, runtime.as_ref()).names;
+        let backend = job_backend(&job.job.labels, std::env::consts::OS, runtime)?;
         let command = match &backend {
             Backend::Host => self.host_job_command(daemon, claim, job, &labels).await,
             Backend::Container { docker_host } => {

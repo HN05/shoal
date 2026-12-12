@@ -9,6 +9,7 @@ use shoal_protocol::hub::{
     numbering::Revision,
     pool::{JobReport, LocalJob, ReportedJob},
 };
+use shoal_protocol::model::RunnerLabels;
 use shoal_store::Write;
 
 use super::{confirm, merge_report, records, unclaim};
@@ -47,7 +48,10 @@ fn report(after: u64, jobs: Vec<ReportedJob>) -> JobReport {
             name: "repo".into(),
         },
         polled_after: (after > 0).then(|| Revision::new(after)),
-        labels: vec!["shoal".into()],
+        labels: RunnerLabels {
+            names: vec!["shoal".into()],
+            workspace_containers: false,
+        },
         listed: (jobs.iter())
             .map(|reported| reported.job.job.handle.clone())
             .collect(),

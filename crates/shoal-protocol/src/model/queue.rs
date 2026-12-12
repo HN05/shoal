@@ -132,6 +132,32 @@ pub const WORKSPACE_LABEL: &str = "shoal";
 /// they carry.
 pub const CONTAINER_LABEL: &str = "docker";
 
+/// Whether a CI job that runs on `labels` asks for a Shoal workspace with
+/// its steps in containers.
+pub fn in_workspace_containers(labels: &[String]) -> bool {
+    let carries = |wanted: &str| labels.iter().any(|label| label == wanted);
+    carries(WORKSPACE_LABEL) && carries(CONTAINER_LABEL)
+}
+
+/// The labels a runner takes CI jobs on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RunnerLabels {
+    /// The labels it asks the forge for.
+    pub names: Vec<String>,
+    /// Whether it runs the jobs that [`in_workspace_containers`] picks out.
+    pub workspace_containers: bool,
+}
+
+impl RunnerLabels {
+    /// Whether the runner takes a job that runs on `labels`: the forge
+    /// gives it a job whose labels it has, all of them, and Shoal holds
+    /// back one in a workspace's containers from a runner that runs none.
+    pub fn take(&self, labels: &[String]) -> bool {
+        labels.iter().all(|label| self.names.contains(label))
+            && (self.workspace_containers || !in_workspace_containers(labels))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueuedJob {
     pub job: crate::forge::ci::runner::WaitingJob,
@@ -199,3 +225,6 @@ pub struct QueuedPlan {
     pub entry: QueueEntry,
     pub start: QueuedStart,
 }
+
+#[cfg(test)]
+mod tests;

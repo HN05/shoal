@@ -6,30 +6,30 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::model::RunnerLabels as Polled;
 
 /// The labels each machine's runner last polled for, kept as the reports
 /// come.
 #[derive(Default)]
 pub(crate) struct RunnerLabels(Mutex<Labels>);
 
-/// The labels each machine's runner polls for, by machine and by the
+/// The labels each machine's runner takes jobs on, by machine and by the
 /// origin of the repository it polled, in the form the forge matches them.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Labels(HashMap<(MemberId, String), Vec<String>>);
+pub(crate) struct Labels(HashMap<(MemberId, String), Polled>);
 
 impl Labels {
     /// Whether the runner of `machine` takes a job of the repository of
-    /// `origin` that runs on `labels`: the forge gives a runner the jobs
-    /// whose labels it has, all of them. A machine that never reported the
-    /// repository takes none.
+    /// `origin` that runs on `labels`, as [`Polled::take`] says. A machine
+    /// that never reported the repository takes none.
     pub(crate) fn cover(&self, machine: &MemberId, origin: &str, labels: &[String]) -> bool {
         let polled = self.0.get(&(machine.clone(), origin.to_owned()));
-        polled.is_some_and(|polled| super::decide::lists(polled, labels))
+        polled.is_some_and(|polled| polled.take(labels))
     }
 
-    /// Keep `labels` as those the runner of `machine` polls the repository
-    /// of `origin` for.
-    pub(crate) fn keep(&mut self, machine: &MemberId, origin: &str, labels: Vec<String>) {
+    /// Keep `labels` as those the runner of `machine` takes the jobs of the
+    /// repository of `origin` on.
+    pub(crate) fn keep(&mut self, machine: &MemberId, origin: &str, labels: Polled) {
         self.0.insert((machine.clone(), origin.to_owned()), labels);
     }
 }
@@ -37,7 +37,7 @@ impl Labels {
 impl RunnerLabels {
     /// Keep `labels`, which the latest report of `machine` for the
     /// repository of `origin` polled for.
-    pub(crate) fn keep(&self, machine: &MemberId, origin: &str, labels: Vec<String>) {
+    pub(crate) fn keep(&self, machine: &MemberId, origin: &str, labels: Polled) {
         self.lock().keep(machine, origin, labels);
     }
 

@@ -356,7 +356,9 @@ changes:
   serves its API on this machine, on Linux and macOS alike.
 
 The forge gives the runner a job whose labels are all among these, such as
-`runs-on: [shoal, linux]`. A job that asks only for `linux` or `macos` may run
+`runs-on: [shoal, linux]`. Only a Linux machine whose container runtime runs
+rootless takes a job with `runs-on: [shoal, docker]`. Another machine leaves
+it to other runners, and a `runner_failed` alert says why once. A job that asks only for `linux` or `macos` may run
 on Shoal's runner or on any other runner with that label.
 
 ### Jobs in the queue

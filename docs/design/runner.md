@@ -294,8 +294,9 @@ pooled start: through the hub's offers, a bid and the hub's grant, as
 and repository, the labels of that machine's latest report, and offers a job
 to each machine whose labels cover the job's, compared as the forge compares
 them. Reports carry labels in the form the forge compares, as GitHub does
-whatever their case, so the hub compares them as the forge does. A machine
-that never reported a repository gets no offers of its jobs. The offer's
+whatever their case, so the hub compares them as the forge does. A job in a
+workspace's containers goes only to a machine whose report says it runs
+them. A machine that never reported a repository gets no offers of its jobs. The offer's
 scarcity counts the joined machines whose labels cover the job. The machine
 drops the offers only it can judge: a job it passed over, and a job of a
 repository whose runner is off. Its room plays no part in the offer, since

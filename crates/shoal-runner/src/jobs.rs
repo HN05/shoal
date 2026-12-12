@@ -13,7 +13,9 @@ use anyhow::Result;
 use crate::{Runner, log};
 use shoal_core::config::repo::runner_labels;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
+use shoal_daemon_base::containers::JobRuntime;
 use shoal_daemon_base::jobs::JobStop;
+use shoal_protocol::model::RunnerLabels;
 use shoal_store::State;
 
 mod backend;
@@ -23,6 +25,7 @@ mod claims;
 pub(crate) mod containers;
 mod costs;
 mod ends;
+mod held_back;
 mod linked;
 mod listing;
 mod load;
@@ -137,6 +140,8 @@ pub struct Runners {
     waiting_read: Mutex<Option<Instant>>,
     /// The waiting jobs this machine's polls reported to the hub's pool.
     reported: reports::ReportedJobs,
+    /// Why the runner last told the user it left a job to other runners.
+    held_back_told: Mutex<Option<backend::NoWorkspaceContainers>>,
     /// The runs of the running jobs, by queue entry.
     runs: Mutex<HashMap<QueueEntryId, RunCheck>>,
     /// When the runs of the jobs waiting to rerun were last read.
@@ -311,15 +316,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests;
 
-/// The `runs-on` labels the runner registers for `configured` on this machine,
-/// whose architecture takes the name runners use, such as `arm64`, and
-/// which runs `containers` or not.
-fn host_labels(configured: &[String], containers: bool) -> Vec<String> {
+/// The `runs-on` labels the runner takes jobs on for `configured` on this
+/// machine, whose architecture takes the name runners use, such as
+/// `arm64`, and whose container runtime is `runtime`, if any.
+fn host_labels(configured: &[String], runtime: Option<&JobRuntime>) -> RunnerLabels {
+    let os = std::env::consts::OS;
     let arch = match std::env::consts::ARCH {
         "aarch64" => "arm64",
         arch => arch,
     };
-    runner_labels(configured, std::env::consts::OS, arch, containers)
+    RunnerLabels {
+        names: runner_labels(configured, os, arch, runtime.is_some()),
+        workspace_containers: backend::workspace_containers(os, runtime).is_ok(),
+    }
 }
 
 /// Whether the job `entry` is being claimed, read in its reader's

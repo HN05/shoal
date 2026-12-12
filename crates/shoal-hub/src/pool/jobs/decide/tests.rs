@@ -3,6 +3,7 @@ use shoal_protocol::hub::{
     directory::RepositoryOrigin,
     pool::{HeardRevision, JobReport, LocalJob, ReportedJob},
 };
+use shoal_protocol::model::RunnerLabels;
 
 use super::*;
 use crate::pool::jobs::records::RunLinks;
@@ -40,7 +41,10 @@ fn report(after: u64, polled: &[&str], handles: &[&str]) -> JobReport {
             name: "repo".into(),
         },
         polled_after: Some(rev(after)),
-        labels: labels(polled),
+        labels: RunnerLabels {
+            names: labels(polled),
+            workspace_containers: false,
+        },
         listed: handles.iter().map(|handle| (*handle).to_owned()).collect(),
         jobs,
         claimed: Vec::new(),

@@ -7,7 +7,7 @@ use std::{collections::HashMap, time::Duration};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use shoal_daemon_base::containers::{
-    ContainerOwner, JOB_DAEMON_LABEL, JOB_SPACE_LABEL, JobContainerRemoval,
+    ContainerOwner, JOB_DAEMON_LABEL, JOB_SPACE_LABEL, JobContainerRemoval, JobRuntime,
 };
 use shoal_ids::space_ids::SpaceId;
 
@@ -24,11 +24,10 @@ const SHARED_NETWORKS: [&str; 4] = ["bridge", "host", "none", "podman"];
 const JOB_REQUEST_LIMIT: Duration = Duration::from_secs(120);
 
 impl Leases {
-    /// The `DOCKER_HOST` of the runtime that runs CI jobs' containers: the
-    /// machine's runtime, else the first that serves its API here. None
+    /// The runtime that runs CI jobs' containers: the machine's runtime, else the first that serves its API here. None
     /// where no runtime does, since forgejo-runner starts containers only
     /// through the API.
-    pub async fn job_container_host(&self) -> Option<String> {
+    pub async fn job_runtime(&self) -> Option<JobRuntime> {
         let configured = self.config.current().machine.containers.runtime;
         let runtimes = match configured {
             Some(runtime) => vec![runtime],
@@ -36,7 +35,9 @@ impl Leases {
         };
         for runtime in runtimes {
             if let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await {
-                return Some(engine.docker_host());
+                let mode = engine.mode().await;
+                let docker_host = engine.docker_host();
+                return Some(JobRuntime { docker_host, mode });
             }
         }
         None

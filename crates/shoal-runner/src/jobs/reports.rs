@@ -14,7 +14,7 @@ use shoal_protocol::{
         directory::RepositoryOrigin,
         pool::{HeardRevision, JobReport, LocalJob, ReportedJob},
     },
-    model::{QueuedJob, Repository},
+    model::{QueuedJob, Repository, RunnerLabels},
 };
 
 use shoal_forge::ci::runner::RunnerRequests;
@@ -35,8 +35,8 @@ pub(super) struct Poll<'a> {
     /// The pool's latest revision this machine heard before it began to
     /// read the forge's list.
     pub(super) heard: Option<HeardRevision>,
-    /// The labels it asked for.
-    pub(super) labels: &'a [String],
+    /// The labels the runner takes jobs on, whose names it asked for.
+    pub(super) labels: &'a RunnerLabels,
     /// The handles the forge listed.
     pub(super) listed: &'a HashSet<String>,
 }
@@ -180,7 +180,10 @@ impl Runner {
         Ok(JobReport {
             repository,
             polled_after: None,
-            labels: labels_as_matched(poll.forge, poll.labels),
+            labels: RunnerLabels {
+                names: labels_as_matched(poll.forge, &poll.labels.names),
+                workspace_containers: poll.labels.workspace_containers,
+            },
             listed: poll.listed.iter().cloned().collect(),
             jobs,
             claimed: Vec::new(),

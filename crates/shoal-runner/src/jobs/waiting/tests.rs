@@ -78,14 +78,25 @@ async fn waiting_jobs_are_read_every_interval_while_none_could_start() {
 /// the waiting job `h1` of run 1, a push to `main`, with that forge's
 /// server.
 async fn polling_fixture() -> (crate::stand_in::Fixture, shoal_forge::test_support::Server) {
+    let fixture = crate::stand_in::Fixture::new("[runner]\nenabled = true\n").await;
+    serve_jobs(fixture, &["shoal"]).await
+}
+
+/// A fixture whose repository's runner is registered on a forge that lists
+/// the waiting job `h1` of run 1 on `labels`, a push to `main`, with that
+/// forge's server.
+async fn serve_jobs(
+    fixture: crate::stand_in::Fixture,
+    labels: &[&str],
+) -> (crate::stand_in::Fixture, shoal_forge::test_support::Server) {
     use serde_json::json;
     use shoal_forge::test_support::Server;
 
-    let fixture = crate::stand_in::Fixture::new("[runner]\nenabled = true\n").await;
-    let server = Server::start(|request| {
+    let labels: Vec<String> = labels.iter().map(|label| (*label).to_owned()).collect();
+    let server = Server::start(move |request| {
         let line = request.line.as_str();
         let body = if line.starts_with("GET /api/v1/repos/team/repo/actions/runners/jobs?") {
-            json!([{"handle": "h1", "id": 4, "run_id": 1, "name": "rust", "runs_on": ["shoal"], "status": "waiting"}])
+            json!([{"handle": "h1", "id": 4, "run_id": 1, "name": "rust", "runs_on": labels, "status": "waiting"}])
         } else if line == "GET /api/v1/repos/team/repo/actions/runs/1" {
             json!({
                 "id": 1, "index_in_repo": 1, "event": "push", "commit_sha": "abc",
@@ -152,4 +163,33 @@ async fn a_poll_the_hub_does_not_answer_queues_the_jobs_reported_before() {
     hub_answers(&fixture, false);
     fixture.runner.refresh_waiting_jobs(&*daemon).await.unwrap();
     assert_eq!(*fixture.recorded.queued_jobs.lock().unwrap(), ["h1"]);
+}
+
+#[tokio::test]
+async fn a_machine_whose_runtime_runs_as_root_leaves_a_workspace_s_containers_to_others() {
+    use crate::stand_in::containers::Runtime;
+    use shoal_daemon_base::containers::RuntimeMode;
+    use shoal_protocol::alerts::AlertKind;
+
+    let runtime = Runtime::default();
+    *runtime.mode.lock().unwrap() = RuntimeMode::Rootful;
+    let fixture =
+        crate::stand_in::Fixture::supplying("[runner]\nenabled = true\n", move |daemon| {
+            daemon.job_containers = Box::new(runtime);
+        })
+        .await;
+    let (fixture, _server) = serve_jobs(fixture, &["shoal", "docker"]).await;
+    hub_answers(&fixture, false);
+
+    let daemon = fixture.daemon();
+    fixture.runner.refresh_waiting_jobs(&*daemon).await.unwrap();
+    fixture.runner.refresh_waiting_jobs(&*daemon).await.unwrap();
+    assert!(fixture.recorded.queued_jobs.lock().unwrap().is_empty());
+    let state = fixture.runner.store.state();
+    assert!(passed_over::passed(&state, fixture.repository(), "h1"));
+    let alerts = fixture.runner.notifications.list(false, 50).await.unwrap();
+    let told: Vec<_> = (alerts.iter())
+        .filter(|alert| alert.kind == AlertKind::RunnerFailed)
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
 }
