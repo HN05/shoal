@@ -71,7 +71,12 @@ pub async fn sign_in(
         Err(Refused::Failed(error)) => return Err(error.context("exchange the sign-in's code")),
     };
     let kept = Kept::answered(sign_in.gateway, answer, crate::clock::now());
-    keeper.keep(&kept).await?;
+    let mut stored = None;
+    let keeping = async {
+        stored = Some(keeper.keep(&kept).await);
+    };
+    keeper.exclusively(Box::pin(keeping)).await;
+    stored.context("the keeper ran no keep")??;
     Ok(Device(Arc::new(Session::new(web, kept, keeper))))
 }
 

@@ -11,6 +11,7 @@ use shoal_client::{
     gateway::{Browser, Device, Keeper, Kept, SignIn, Web, sign_in},
     platform::Boxed,
 };
+use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::{apps::store::AppScope, devices::Revocation};
 
 use super::*;
@@ -76,17 +77,20 @@ impl Keeper for Keychain {
         })
     }
 
-    fn forget(&self) -> Boxed<'_, Result<()>> {
+    fn forget<'a>(&'a self, device: &'a DeviceId) -> Boxed<'a, Result<()>> {
         Box::pin(async {
-            *self.kept.lock().unwrap() = None;
+            let mut kept = self.kept.lock().unwrap();
+            if kept.as_ref().is_some_and(|kept| kept.device == *device) {
+                *kept = None;
+            }
             Ok(())
         })
     }
 
-    fn exclusively<'a>(&'a self, renewal: Boxed<'a, ()>) -> Boxed<'a, ()> {
+    fn exclusively<'a>(&'a self, work: Boxed<'a, ()>) -> Boxed<'a, ()> {
         Box::pin(async move {
             let _renewing = self.renewing.lock().await;
-            renewal.await;
+            work.await;
         })
     }
 }
@@ -272,4 +276,33 @@ async fn a_device_whose_keeper_failed_renews_with_the_tokens_it_holds() {
 
     assert_eq!(own_entries(&device).await.unwrap(), 0);
     assert!(device.signed_out().borrow().is_none());
+}
+
+#[tokio::test]
+async fn signing_one_device_out_keeps_the_device_another_instance_signed_in() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    let first = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    );
+    let first = first.await.unwrap();
+    let second = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    );
+    second.await.unwrap();
+    let signed_in = keychain.kept().unwrap();
+
+    first.sign_out().await.unwrap();
+
+    assert_eq!(keychain.kept(), Some(signed_in));
 }

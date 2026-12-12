@@ -107,9 +107,10 @@ a new device in and returns a `gateway::Device`, which takes the place of a
   returned to: a popup in a browser, the web authentication session on Apple
   platforms.
 - A `Keeper` loads, keeps and forgets the device's tokens: IndexedDB in a
-  browser, the Keychain on Apple platforms. It also runs each renewal while
-  no other instance of the app renews the device, such as under a Web Lock in
-  a browser. On its next start, the app builds its `Device` from what the
+  browser, the Keychain on Apple platforms. It forgets a device only while
+  it still holds that one, since another instance of the app may have signed
+  in since. It runs each load, keep and forget while no other instance of the
+  app does, such as under a Web Lock in a browser. On its next start, the app builds its `Device` from what the
   keeper kept.
 
 The device renews its tokens on its own. `Device::signed_out` tells the app

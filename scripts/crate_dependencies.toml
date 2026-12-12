@@ -362,7 +362,7 @@ dependencies = [
 
 [shoal-gateway]
 dependencies = ["shoal-client", "shoal-http", "shoal-protocol", "shoal-retry"]
-dev-dependencies = ["shoal-core", "shoal-daemon"]
+dev-dependencies = ["shoal-core", "shoal-daemon", "shoal-ids"]
 
 [shoal-resolver]
 dependencies = [
@@ -450,7 +450,7 @@ dependencies = [
 dependencies = []
 
 [shoal-sign-in-page]
-dependencies = ["shoal-client", "shoal-protocol"]
+dependencies = ["shoal-client", "shoal-ids", "shoal-protocol"]
 
 [shoal-store]
 dependencies = [

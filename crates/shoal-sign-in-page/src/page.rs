@@ -5,6 +5,7 @@ use shoal_client::{
     gateway::{Browser, Device, Keeper, Kept, SignIn, Web, sign_in},
     platform::Boxed,
 };
+use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::apps::store::AppScope;
 use tokio::sync::oneshot;
 use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
@@ -169,15 +170,21 @@ impl Keeper for LocalStorage {
         })
     }
 
-    fn forget(&self) -> Boxed<'_, Result<()>> {
-        Box::pin(async { storage()?.remove_item(KEPT).map_err(js) })
+    fn forget<'a>(&'a self, device: &'a DeviceId) -> Boxed<'a, Result<()>> {
+        Box::pin(async move {
+            let ours = stored()?.is_some_and(|kept| kept.device == *device);
+            if ours {
+                storage()?.remove_item(KEPT).map_err(js)?;
+            }
+            Ok(())
+        })
     }
 
-    fn exclusively<'a>(&'a self, renewal: Boxed<'a, ()>) -> Boxed<'a, ()> {
+    fn exclusively<'a>(&'a self, work: Boxed<'a, ()>) -> Boxed<'a, ()> {
         Box::pin(async move {
             // Without Web Locks, the page renews alone, as one tab does.
             let held = web_lock().await;
-            renewal.await;
+            work.await;
             if let Ok(release) = held {
                 let _ = release.send(());
             }

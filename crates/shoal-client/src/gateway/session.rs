@@ -67,12 +67,14 @@ pub trait Keeper: MaybeSend + MaybeSync {
     fn load(&self) -> Boxed<'_, Result<Option<Kept>>>;
     /// Keep `kept` in place of what was kept before.
     fn keep<'a>(&'a self, kept: &'a Kept) -> Boxed<'a, Result<()>>;
-    /// Forget the device, which signed out or was revoked or removed.
-    fn forget(&self) -> Boxed<'_, Result<()>>;
-    /// Run `renewal` while no other instance of the app renews the same
-    /// device, as a browser's Web Lock holds its tabs apart: a renewal
-    /// token presented twice revokes its device.
-    fn exclusively<'a>(&'a self, renewal: Boxed<'a, ()>) -> Boxed<'a, ()>;
+    /// Forget `device`, which signed out or was revoked or removed, unless
+    /// the keeper holds another device, which another instance of the app
+    /// signed in since.
+    fn forget<'a>(&'a self, device: &'a DeviceId) -> Boxed<'a, Result<()>>;
+    /// Run `work`, which loads, keeps or forgets, while no other instance
+    /// of the app does, as a browser's Web Lock holds its tabs apart: a
+    /// renewal token presented twice revokes its device.
+    fn exclusively<'a>(&'a self, work: Boxed<'a, ()>) -> Boxed<'a, ()>;
 }
 
 /// How a renewal under the keeper's exclusion ended.
@@ -279,11 +281,14 @@ impl Session {
     }
 
     async fn end_locked(&self, tokens: &mut Option<Kept>, reason: String) {
-        if tokens.take().is_none() {
+        let Some(ended) = tokens.take() else {
             return;
-        }
+        };
         // The device is gone whether or not the keeper forgets it.
-        let _ = self.keeper.forget().await;
+        let forgetting = async {
+            let _ = self.keeper.forget(&ended.device).await;
+        };
+        self.keeper.exclusively(Box::pin(forgetting)).await;
         self.signed_out.send_replace(Some(SignedOut { reason }));
     }
 
