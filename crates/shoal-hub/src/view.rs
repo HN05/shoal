@@ -168,6 +168,7 @@ fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
         .chain(reached)
         .collect();
     (directory.conflicts).retain(|conflict| kept.contains(&conflict.space));
+    (directory.claimed).retain(|claimed| reached.contains(&claimed.space));
 }
 
 fn reached_in(directory: &Directory, reached: Option<&HashSet<SpaceId>>) -> HashSet<SpaceId> {

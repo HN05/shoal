@@ -442,6 +442,10 @@ spaces the machine has and the removal records it keeps from one read, so
 a space removed, opened or restored while the machine reads its spaces'
 summaries is in one or the other.
 
+The hub's directory lists each claim of a space that no report lists yet,
+with the number it keeps for the space. So a copy follows its source, and a
+blocker waits for it, while the claiming machine has yet to report it.
+
 A machine may record a claimed space after it wrote a report that the hub
 has yet to take. So each report sends back which answer of the hub the
 machine heard last on the link, and the hub releases only the claims it took

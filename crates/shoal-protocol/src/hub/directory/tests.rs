@@ -36,6 +36,7 @@ fn a_view_larger_than_a_frame_arrives_in_pages_whole() {
             repositories: Vec::new(),
             kept: Vec::new(),
             pooled: Vec::new(),
+            claimed: Vec::new(),
         },
         below_elsewhere: vec![(
             shoal_ids::space_ids::SpaceId::from("here".to_owned()),
@@ -96,6 +97,7 @@ fn a_space_whose_threads_fill_more_than_a_frame_arrives_whole() {
             repositories: Vec::new(),
             kept: Vec::new(),
             pooled: Vec::new(),
+            claimed: Vec::new(),
         },
         below_elsewhere: Vec::new(),
     };
