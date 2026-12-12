@@ -53,9 +53,7 @@ module approvals {
     left: bool,
   }
 
-  // A push's worker: a process of its own, which outlives the daemon that
-  // started it.
-  type Stage = Started | Pushing | Landed | Failed | Ended
+  type Stage = Reserved | Recorded | Started | Pushing | Landed | Failed | Ended
 
   type Worker = { request: int, stage: Stage }
 
@@ -75,13 +73,11 @@ module approvals {
     requests: int -> Request,
     workers: int -> Worker,
     // What the daemon keeps in memory, which a crash forgets: the requests a
-    // command will announce, the gate's allows it will carry out, the workers
-    // of the pushes it knows, and the worker whose approval holds the
-    // space's item claim until the request's record names it.
+    // command will announce, the gate's allows it will carry out, the push
+    // operations it knows, including reservations.
     announcing: Set[int],
     carrying: Set[int],
     pushing: Set[int],
-    recording: Set[int],
   }
 
   val MAX_COMMIT = 2
@@ -118,7 +114,6 @@ module approvals {
     announcing: Set(),
     carrying: Set(),
     pushing: Set(),
-    recording: Set(),
   }
 
   action initWith(kind: Kind, gated: bool, parentAgent: bool, parentDirect: bool): bool =
@@ -149,7 +144,10 @@ module approvals {
 
   // A push request's decision, withdrawal or replacement, and a push's end,
   // wait while an approval holds the space's item claim.
-  pure def claimFree(s: State): bool = s.recording == Set()
+  pure def awaitingLaunch(stage: Stage): bool = stage == Reserved or stage == Recorded
+
+  pure def claimFree(s: State): bool =
+    not(s.workers.keys().exists(w => awaitingLaunch(s.workers.get(w).stage)))
 
   // ---- Changing the state
 
@@ -190,19 +188,14 @@ module approvals {
     change(s, k, { ...r, status: status, left: true, approver: if (status == Approved) by else r.approver })
   }
 
-  // `start_approved_push`: a branch that moved since the request outdates
-  // it; otherwise a worker starts the push and the request stays pending
-  // until its end. The item claim stays held until the record names the
-  // push.
-  pure def pushStarted(s: State, k: int, by: Approver): State =
+  pure def reservePush(s: State, k: int, by: Approver): State =
     if (s.head != s.requests.get(k).commit) retired(s, k)
     else {
       val w = s.workers.keys().size()
       val approved = change(s, k, { ...s.requests.get(k), approver: by })
       { ...approved,
-        workers: s.workers.put(w, { request: k, stage: Started }),
+        workers: s.workers.put(w, { request: k, stage: Reserved }),
         pushing: s.pushing.union(Set(w)),
-        recording: s.recording.union(Set(w)),
       }
     }
 
@@ -212,7 +205,7 @@ module approvals {
   // `decide_approval`: a merge whose branch moved since the request is
   // outdated instead (`ensure_merge_current`), and a push starts.
   pure def approved(s: State, k: int, by: Approver): State =
-    if (s.kind == Push) pushStarted(s, k, by)
+    if (s.kind == Push) reservePush(s, k, by)
     else if (s.kind == Merge and s.head != s.requests.get(k).commit) retired(s, k)
     else decided(s, k, Approved, by)
 
@@ -415,20 +408,35 @@ module approvals {
 
   // ---- The push an approval starts
 
-  // `start_approved_push` records the operation and lets go of the claim.
-  // A push another party's approval started takes its request off the gate
-  // (`start_push`).
+  pure def staged(s: State, w: int, stage: Stage): State =
+    { ...s, workers: s.workers.set(w, { ...s.workers.get(w), stage: stage }) }
+
   action operationRecorded(w: int): bool = all {
-    st.recording.contains(w),
+    st.pushing.contains(w),
+    st.workers.get(w).stage == Reserved,
     val k = st.workers.get(w).request
     val r = st.requests.get(k)
     val gate = if (r.gate == Deciding) Unjudged else r.gate
-    st' = { ...change(st, k, { ...r, operation: w, gate: gate }),
-      recording: st.recording.exclude(Set(w)) },
+    st' = change(staged(st, w, Recorded), k, { ...r, operation: w, gate: gate }),
   }
 
-  pure def staged(s: State, w: int, stage: Stage): State =
-    { ...s, workers: s.workers.set(w, { ...s.workers.get(w), stage: stage }) }
+  action launchFails(w: int): bool = all {
+    st.pushing.contains(w),
+    val worker = st.workers.get(w)
+    val k = worker.request
+    val dropped = { ...staged(st, w, Ended), pushing: st.pushing.exclude(Set(w)) }
+    all {
+      awaitingLaunch(worker.stage),
+      st' = if (worker.stage == Reserved) dropped
+        else change(dropped, k, { ...st.requests.get(k), operation: -1 }),
+    },
+  }
+
+  action launchWorker(w: int): bool = all {
+    st.pushing.contains(w),
+    st.workers.get(w).stage == Recorded,
+    st' = staged(st, w, Started),
+  }
 
   // `push_approved` reports `PushStarted` before it pushes, which a daemon
   // that does not know the operation refuses, ending the worker.
@@ -498,8 +506,12 @@ module approvals {
       val r = forgotten.get(k)
       r.status == Pending and r.gate == Allowed
     })
-    st' = { ...st, requests: forgotten, announcing: Set(), carrying: stranded,
-      pushing: Set(), recording: Set() },
+    val workers = st.workers.keys().mapBy(w => {
+      val worker = st.workers.get(w)
+      if (awaitingLaunch(worker.stage)) { ...worker, stage: Ended } else worker
+    })
+    st' = { ...st, workers: workers, requests: forgotten, announcing: Set(),
+      carrying: stranded, pushing: Set() },
   }
 
   action step = any {
@@ -521,7 +533,8 @@ module approvals {
       any { userDecides(k, approve), parentDecides(k, approve) },
     },
     nondet w = WORKERS.oneOf()
-    any { operationRecorded(w), pushStarts(w), pushLands(w), pushFails(w), pushReports(w) },
+    any { operationRecorded(w), launchFails(w), launchWorker(w),
+      pushStarts(w), pushLands(w), pushFails(w), pushReports(w) },
   }
 
   // ---- Invariants
@@ -576,7 +589,13 @@ module approvals {
   val aPushLeavesTheGate = every(st, r =>
     (r.status == Pending and r.gate == Deciding) implies r.operation == -1)
 
+  val aKnownPushNeedsItsRecord = st.pushing.forall(w => {
+    val worker = st.workers.get(w)
+    worker.stage != Reserved implies st.requests.get(worker.request).operation == w
+  })
+
   val invariants = and {
+    aKnownPushNeedsItsRecord,
     approvalUsedOnce,
     usedAtItsCommit,
     usedOnlyWhenApproved,
@@ -621,6 +640,25 @@ module approvals {
       .expect(st.requests.get(1).status == Outdated and st.requests.get(1).uses == 0
         and pending(st, 2) and invariants)
 
+  run aFailedWriteOrLaunchLeavesThePushPendingTest =
+    initWith(Push, false, false, false)
+      .then(agentAsks)
+      .then(userDecides(0, true))
+      .then(launchFails(0))
+      .expect(mayDecide(st, 0) and st.pushing == Set() and invariants)
+      .then(userDecides(0, true))
+      .then(operationRecorded(1))
+      .then(launchFails(1))
+      .expect(mayDecide(st, 0) and st.requests.get(0).operation == -1 and invariants)
+
+  run aRestartBeforeLaunchDropsTheReservationTest =
+    initWith(Push, false, false, false)
+      .then(agentAsks)
+      .then(userDecides(0, true))
+      .then(operationRecorded(0))
+      .then(daemonRestarts)
+      .expect(st.workers.get(0).stage == Ended and mayDecide(st, 0) and invariants)
+
   // The user approves a push the gate is deciding. The gate's verdict then
   // waits for the claim, and finds a request whose push runs, which it no
   // longer decides.
@@ -633,6 +671,7 @@ module approvals {
       .expect(not(withGate(st, 0)))
       .then(operationRecorded(0))
       .expect(st.requests.get(0).gate == Unjudged and not(withGate(st, 0)))
+      .then(launchWorker(0))
       .then(pushStarts(0))
       .then(pushLands(0))
       .then(pushReports(0))
@@ -646,6 +685,7 @@ module approvals {
       .then(announce(0))
       .then(userDecides(0, true))
       .then(operationRecorded(0))
+      .then(launchWorker(0))
       .then(pushStarts(0))
       .then(pushFails(0))
       .then(pushReports(0))
@@ -671,11 +711,13 @@ module approvals {
       .then(gateAllows(0))
       .then(gateCarriesOut(0))
       .then(operationRecorded(0))
+      .then(launchWorker(0))
       .then(pushStarts(0))
       .then(daemonRestarts)
       .expect(st.carrying == Set(0) and st.requests.get(0).operation == -1)
       .then(gateCarriesOut(0))
       .then(operationRecorded(1))
+      .then(launchWorker(1))
       .then(pushStarts(1))
       .then(pushLands(1))
       .then(pushReports(1))
@@ -690,10 +732,12 @@ module approvals {
       .then(announce(0))
       .then(userDecides(0, true))
       .then(operationRecorded(0))
+      .then(launchWorker(0))
       .then(pushStarts(0))
       .then(daemonRestarts)
       .then(userDecides(0, true))
       .then(operationRecorded(1))
+      .then(launchWorker(1))
       .then(pushFails(0))
       .then(pushReports(0))
       .expect(st.requests.get(0).operation == 1 and runsPush(st, 0))
