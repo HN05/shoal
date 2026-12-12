@@ -35,7 +35,7 @@ fn hub_view(works: &[(&str, &str)]) -> shoal_protocol::hub::directory::HubView {
         .map(|(machine, issue)| {
             serde_json::json!({
                 "machine": machine,
-                "reported_at": 0,
+                "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
                 "id": format!("{machine}-space"),
                 "number": 9,
                 "name": "work",

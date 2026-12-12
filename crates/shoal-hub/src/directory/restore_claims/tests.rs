@@ -20,7 +20,7 @@ fn desk_reports(db: &mut Connection, phase: Option<MovePhase>) {
         ..SpaceSnapshot::chat()
     };
     let space: SpaceSummary =
-        serde_json::from_value(json!({"id": "a", "number": 1, "name": "a", "status": "moving"}))
+        serde_json::from_value(json!({"id": "a", "number": 1, "name": "a", "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "moving"}))
             .unwrap();
     let space = SpaceSummary {
         space_state: Some(SpaceState::of(&snapshot)),

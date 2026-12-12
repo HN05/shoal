@@ -359,7 +359,7 @@ impl Hub {
     /// own agent is refused, since that agent has yet to start.
     pub(crate) async fn past_pool(&self, told: Told) -> Result<Told> {
         let entries = self.unrecorded_pool_entries().await?;
-        let above = decide::above_pool(&entries, &told.above).unwrap_or_else(SpaceId::root);
+        let above = decide::above_pool(&entries, &told.above);
         if above == told.above {
             return Ok(told);
         }

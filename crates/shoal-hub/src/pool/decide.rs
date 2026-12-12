@@ -201,17 +201,17 @@ pub(super) fn unrecorded(entries: Vec<PoolEntry>, listed: &HashSet<SpaceId>) -> 
 
 /// The space that takes what is told up to `above`: `above` itself unless
 /// it waits among `entries`, else the nearest space above it that waits in
-/// none of them; none for space 0.
-pub(super) fn above_pool(entries: &[PoolEntry], above: &SpaceId) -> Option<SpaceId> {
+/// none of them. A cycle sends the message to space 0.
+pub(super) fn above_pool(entries: &[PoolEntry], above: &SpaceId) -> SpaceId {
     let mut above = above.clone();
     // A tree has no more levels than spaces, which bounds a cycle.
     for _ in 0..=entries.len() {
         let Some(entry) = entries.iter().find(|entry| entry.task.space == above) else {
-            return Some(above);
+            return above;
         };
-        above = entry.task.parent.clone()?;
+        above = entry.task.parent.clone();
     }
-    None
+    SpaceId::root()
 }
 
 /// What a machine does to record the start the hub granted it, before it

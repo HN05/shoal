@@ -1204,6 +1204,7 @@
       "name": "Plan",
       "number": 5,
       "own_agent": true,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900120,
       "space_state": {
         "agent": {
@@ -1639,6 +1640,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "repository": {
         "name": "laptop",
@@ -1993,6 +1995,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "resumable": "failed_launch",
       "space_state": {
@@ -3143,6 +3146,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900120,
       "space_state": {
         "agent": {
@@ -3522,6 +3526,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "repository": {
         "name": "laptop",
@@ -3868,6 +3873,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "resumable": "failed_launch",
       "space_state": {
@@ -4418,6 +4424,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900120,
       "space_state": {
         "agent": {
@@ -4573,6 +4580,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -4706,6 +4714,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "space_state": {
         "agent": {
@@ -4875,6 +4884,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900480,
       "space_state": {
         "agent": {
@@ -4962,6 +4972,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900120,
       "space_state": {
         "agent": {
@@ -5065,6 +5076,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -5175,6 +5187,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "space_state": {
         "agent": {
@@ -5267,6 +5280,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900480,
       "space_state": {
         "agent": {
@@ -5419,6 +5433,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -5498,6 +5513,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "space_state": {
         "agent": {
@@ -5525,6 +5541,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900420,
       "space_state": {
         "agent": {
@@ -5546,6 +5563,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900480,
       "space_state": {
         "agent": {
@@ -5572,6 +5590,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900540,
       "space_state": {
         "agent": {
@@ -5597,6 +5616,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900600,
       "space_state": {
         "agent": {
@@ -6189,6 +6209,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6219,6 +6240,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6249,6 +6271,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6279,6 +6302,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6309,6 +6333,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6339,6 +6364,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6369,6 +6395,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6401,6 +6428,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6433,6 +6461,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6465,6 +6494,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6495,6 +6525,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6526,6 +6557,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6556,6 +6588,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6587,6 +6620,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6617,6 +6651,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6647,6 +6682,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6677,6 +6713,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6708,6 +6745,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6738,6 +6776,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6768,6 +6807,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6801,6 +6841,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -6831,6 +6872,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 8,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900300,
       "space_state": {
         "agent": {
@@ -6915,6 +6957,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 108,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900300,
       "space_state": {
         "agent": {
@@ -7054,6 +7097,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -7133,6 +7177,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "space_state": {
         "agent": {
@@ -7160,6 +7205,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900420,
       "space_state": {
         "agent": {
@@ -7181,6 +7227,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900480,
       "space_state": {
         "agent": {
@@ -7207,6 +7254,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900540,
       "space_state": {
         "agent": {
@@ -7232,6 +7280,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900600,
       "space_state": {
         "agent": {
@@ -7314,6 +7363,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -7393,6 +7443,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "space_state": {
         "agent": {
@@ -7420,6 +7471,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900420,
       "space_state": {
         "agent": {
@@ -7441,6 +7493,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900480,
       "space_state": {
         "agent": {
@@ -7467,6 +7520,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900540,
       "space_state": {
         "agent": {
@@ -7492,6 +7546,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900600,
       "space_state": {
         "agent": {
@@ -7574,6 +7629,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 7,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900240,
       "space_state": {
         "agent": {
@@ -7653,6 +7709,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900360,
       "space_state": {
         "agent": {
@@ -7680,6 +7737,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 10,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900420,
       "space_state": {
         "agent": {
@@ -7701,6 +7759,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 11,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900480,
       "space_state": {
         "agent": {
@@ -7727,6 +7786,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 12,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900540,
       "space_state": {
         "agent": {
@@ -7752,6 +7812,7 @@
       "machine": "laptop",
       "name": "laptop",
       "number": 13,
+      "parent": "00000000-0000-0000-0000-000000000000",
       "reported_at": 1795900600,
       "space_state": {
         "agent": {

@@ -11,7 +11,7 @@ fn on(machine: &str, id: &str, parent: Option<&str>) -> Listed {
         "number": 1,
         "name": id,
         "status": "working",
-        "parent": parent,
+        "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
         "reported_at": 0,
     }))
     .unwrap()
@@ -37,7 +37,7 @@ fn every_space_above_one_elsewhere_counts_at_any_depth() {
         on("desktop", "child", Some("root")),
         on("laptop", "grandchild", Some("child")),
     ];
-    assert_eq!(above(spaces), ["child", "root"]);
+    assert_eq!(above(spaces), [SpaceId::ROOT, "child", "root"]);
 }
 
 #[test]
@@ -47,5 +47,5 @@ fn spaces_above_only_this_machine_s_spaces_do_not_count() {
         on("desktop", "child", Some("root")),
         on("laptop", "aside", None),
     ];
-    assert_eq!(above(spaces), Vec::<String>::new());
+    assert_eq!(above(spaces), [SpaceId::ROOT]);
 }

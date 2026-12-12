@@ -30,7 +30,7 @@ fn directory(spaces: &[(&str, Option<&str>, bool)]) -> Directory {
                 "number": 9,
                 "name": id,
                 "status": "working",
-                "parent": parent,
+                "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
                 "items": items,
             })
         })

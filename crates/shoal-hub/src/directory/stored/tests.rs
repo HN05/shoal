@@ -8,7 +8,7 @@ fn a_summary_round_trips_with_its_id_and_number_out_of_its_json() {
         "id": "work",
         "number": 7,
         "name": "work",
-        "status": "working",
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "working",
         "agent": true,
     });
     let space: SpaceSummary = serde_json::from_value(summary.clone()).unwrap();

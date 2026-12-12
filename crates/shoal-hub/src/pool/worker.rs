@@ -265,7 +265,7 @@ impl Hub {
             return Ok(false);
         };
         let mut spaces = directory.tree_spaces();
-        Ok(spaces.any(|listed| listed.space.parent.as_ref() == Some(space)))
+        Ok(spaces.any(|listed| &listed.space.parent == space))
     }
 
     /// Give back to the pool every CI job this machine claimed that waits
@@ -469,7 +469,7 @@ impl Hub {
         message: String,
     ) -> Result<()> {
         let told = Told {
-            above: task.parent.clone().unwrap_or_else(SpaceId::root),
+            above: task.parent.clone(),
             about: Some(ToldAbout {
                 space: task.space.clone(),
                 name: task.name.clone(),

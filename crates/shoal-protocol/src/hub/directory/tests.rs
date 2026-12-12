@@ -21,7 +21,7 @@ fn a_view_larger_than_a_frame_arrives_in_pages_whole() {
                 "number": index,
                 "name": format!("space {index}"),
                 "status": "working",
-                "reported_at": 0,
+                "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
                 "worktree": {},
             }))
             .unwrap()
@@ -83,7 +83,7 @@ fn a_space_whose_threads_fill_more_than_a_frame_arrives_whole() {
         "number": 4,
         "name": "big",
         "status": "needs-input",
-        "reported_at": 0,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         "threads": threads,
     }))
     .unwrap();
@@ -176,7 +176,7 @@ fn lists_and_pickers_show_a_hidden_space_only_when_asked() {
             "number": 1,
             "name": id,
             "status": "working",
-            "reported_at": 0,
+            "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
             "hidden": hidden,
         }))
         .unwrap()

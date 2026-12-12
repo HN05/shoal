@@ -13,7 +13,7 @@ fn view() -> HubView {
             "name": id,
             "status": "working",
             "agent": agent,
-            "reported_at": 0,
+            "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
             "worktree": {},
         })
     };

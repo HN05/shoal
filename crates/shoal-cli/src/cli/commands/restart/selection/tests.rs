@@ -48,7 +48,7 @@ fn listed(name: &str, running: Option<&str>, machine: &Member) -> (Listed, Membe
         "name": name,
         "status": "working",
         "running": running,
-        "reported_at": 0,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         "worktree": {},
     }));
     (listed.unwrap(), machine.clone())

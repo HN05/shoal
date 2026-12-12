@@ -426,7 +426,7 @@ impl Tree {
             .map(|space| Located::Here(Box::new(space.clone())));
         let elsewhere = self.view.iter().flat_map(|view| {
             (view.directory.spaces.iter())
-                .filter(|listed| listed.space.parent.as_ref() == Some(id))
+                .filter(|listed| &listed.space.parent == id)
                 .map(|listed| located_elsewhere(view, listed))
         });
         here.chain(elsewhere).collect()

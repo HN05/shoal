@@ -4571,14 +4571,7 @@
           "type": "boolean"
         },
         "parent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/SpaceId"
         },
         "permissions": {
           "anyOf": [
@@ -4707,6 +4700,7 @@
         "id",
         "number",
         "name",
+        "parent",
         "status",
         "reported_at"
       ],

@@ -8,7 +8,7 @@ fn database() -> Connection {
 }
 
 fn space(id: &str, name: &str) -> SpaceSummary {
-    serde_json::from_value(json!({"id": id, "number": 1, "name": name, "status": "working"}))
+    serde_json::from_value(json!({"id": id, "number": 1, "name": name, "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "working"}))
         .unwrap()
 }
 

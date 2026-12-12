@@ -48,7 +48,7 @@ fn directory() -> Directory {
         "machines": [],
         "spaces": [{
             "machine": "desk", "id": "coordinator", "number": 1, "name": "coordinator",
-            "kind": "chat", "status": "working", "reported_at": 0,
+            "kind": "chat", "status": "working", "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         }],
     }))
     .unwrap()
@@ -57,7 +57,7 @@ fn directory() -> Directory {
 /// The pooled start of a space below `coordinator`.
 fn task() -> PooledTask {
     let mut task = pooled_task("pooled", 7, "laptop", (None, 10));
-    task.parent = Some(SpaceId::from("coordinator".to_owned()));
+    task.parent = SpaceId::from("coordinator".to_owned());
     task
 }
 
@@ -89,7 +89,7 @@ fn entry() -> PoolEntry {
 /// The pooled CI job `h1` of space 8, which runs for `coordinator`.
 fn job() -> PooledTask {
     let mut task = pooled_task("job", 8, "laptop", (None, 10));
-    task.parent = Some(SpaceId::system());
+    task.parent = SpaceId::system();
     task.work = PooledWork::CiJob {
         job: serde_json::from_value(json!({
             "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
@@ -371,7 +371,7 @@ fn a_pooled_space_with_spaces_below_it_is_not_taken_out_alone() {
     };
     // A child that entered the pool after any check before this one.
     let mut child = pooled_task("child", 8, "laptop", (None, 10));
-    child.parent = Some(task().space);
+    child.parent = task().space;
     put(
         &tx,
         &MemberId::from("laptop".to_owned()),

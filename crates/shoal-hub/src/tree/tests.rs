@@ -10,7 +10,7 @@ fn listed(id: &str, parent: Option<&str>) -> Listed {
         "number": 1,
         "name": id,
         "status": "working",
-        "parent": parent,
+        "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
         "reported_at": 0,
     }))
     .unwrap()
@@ -33,7 +33,10 @@ fn the_spaces_above_go_on_through_the_directory_to_the_top() {
         listed("top", None),
         listed("aside", Some("top")),
     ];
-    assert_eq!(chain(spaces, "coordinator"), ["coordinator", "top"]);
+    assert_eq!(
+        chain(spaces, "coordinator"),
+        ["coordinator", "top", SpaceId::ROOT]
+    );
 }
 
 #[test]
@@ -57,7 +60,7 @@ fn on(machine: &str, id: &str, parent: Option<&str>, fields: serde_json::Value) 
         "number": 1,
         "name": id,
         "status": "working",
-        "parent": parent,
+        "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
         "reported_at": 0,
     });
     (listed.as_object_mut().unwrap()).extend(fields.as_object().unwrap().clone());

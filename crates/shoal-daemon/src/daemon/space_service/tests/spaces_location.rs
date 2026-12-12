@@ -14,7 +14,7 @@ fn listed(id: &str, parent: Option<&str>) -> serde_json::Value {
         "number": 1,
         "name": id,
         "status": "working",
-        "parent": parent,
+        "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
         "reported_at": 0,
     })
 }
@@ -23,7 +23,8 @@ fn listed(id: &str, parent: Option<&str>) -> serde_json::Value {
 async fn a_walk_down_the_tree_crosses_between_machines_as_the_tree_does() {
     let daemon = TestDaemon::start().await;
     // This machine's space below the laptop's child, as the hub lists it.
-    let here = daemon.workspace("grandchild").await;
+    let mut here = daemon.workspace("grandchild").await;
+    here.parent = None;
     let view: shoal_protocol::hub::directory::HubView = serde_json::from_value(serde_json::json!({
         "machine": "desk",
         "machines": [],
@@ -98,7 +99,7 @@ async fn an_item_finds_the_space_another_machine_runs_for_it() {
     let manager = &daemon.manager;
     crate::daemon::test_support::configure(manager, "[machine.hub]\nenabled = true\n").await;
     let away = serde_json::json!({
-        "name": "away", "status": "working",
+        "name": "away", "status": "working", "parent": shoal_ids::space_ids::SpaceId::ROOT,
         "items": [{"url": "https://forge.example/team/app/pulls/4537", "role": "opened"}],
     });
     (manager.store)

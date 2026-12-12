@@ -62,3 +62,27 @@ fn claim_fields(record: &mut Value) -> Result<&mut Vec<(Value, Value)>> {
 fn has_field(fields: &[(Value, Value)], name: &str) -> bool {
     (fields.iter()).any(|(key, _)| key.as_str() == Some(name))
 }
+
+pub(super) fn known_parents(tree: &mut Value) -> Result<()> {
+    let Value::Array(spaces) = field(tree, "spaces")? else {
+        bail!("expected an array of spaces in the saved hub tree");
+    };
+    for space in spaces {
+        let parent = field(space, "parent")?;
+        if parent.is_nil() {
+            *parent = Value::from(shoal_ids::space_ids::SpaceId::ROOT);
+        }
+    }
+    Ok(())
+}
+
+fn field<'a>(record: &'a mut Value, name: &str) -> Result<&'a mut Value> {
+    let Value::Map(fields) = record else {
+        bail!("expected a map containing {name} in the saved hub tree");
+    };
+    fields
+        .iter_mut()
+        .find(|(key, _)| key.as_str() == Some(name))
+        .map(|(_, value)| value)
+        .ok_or_else(|| anyhow::anyhow!("missing {name} in the saved hub tree"))
+}

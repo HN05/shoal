@@ -65,7 +65,7 @@ struct KnownSpace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree: Option<RefWorktree>,
     repository: Option<RepositoryOrigin>,
-    parent: Option<SpaceId>,
+    parent: SpaceId,
     machine: MemberId,
     /// What it was doing where that keeps it from taking children, as while
     /// it is prepared or removed, else none, so the tree changes only as

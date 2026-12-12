@@ -40,7 +40,7 @@ async fn pooled(fixture: &Fixture, job: QueuedJob, (space, number): (&str, u32))
         space: space.into(),
         number: number.into(),
         name: "rust".parse().unwrap(),
-        parent: Some(SpaceId::system()),
+        parent: SpaceId::system(),
         repository: None,
         issues: Vec::new(),
         request: Request {

@@ -8,7 +8,7 @@ fn view() -> HubView {
         json!({
             "machine": machine, "id": id, "number": number, "name": id,
             "worktree": worktree.then(|| json!({})),
-            "status": status, "running": running, "reported_at": 0,
+            "status": status, "running": running, "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         })
     };
     serde_json::from_value(json!({
@@ -74,7 +74,7 @@ fn a_selector_finds_a_space_that_waits_in_the_hubs_pool() {
     view.directory.pooled.push(
         serde_json::from_value(json!({
             "machine": "m-hub", "id": "pooled", "number": 7, "name": "pooled",
-            "status": "queued", "pooled": true, "reported_at": 0,
+            "status": "queued", "pooled": true, "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         }))
         .unwrap(),
     );

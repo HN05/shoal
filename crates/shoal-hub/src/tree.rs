@@ -553,21 +553,21 @@ fn capping<'a>(directory: &'a Directory, id: &SpaceId) -> Option<&'a Listed> {
         if !listed.space.pooled {
             return Some(listed);
         }
-        id = listed.space.parent.clone()?;
+        id = listed.space.parent.clone();
     }
     None
 }
 
 /// `first` and the spaces above it in `directory`, nearest first.
 pub(crate) fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {
-    let parents: HashMap<&SpaceId, Option<&SpaceId>> = (directory.tree_spaces())
-        .map(|listed| (&listed.space.id, listed.space.parent.as_ref()))
+    let parents: HashMap<&SpaceId, &SpaceId> = (directory.tree_spaces())
+        .map(|listed| (&listed.space.id, &listed.space.parent))
         .collect();
     let mut chain = vec![first];
     // A tree has no more levels than spaces, which bounds a cycle.
     while chain.len() <= parents.len() {
         let last = chain.last().expect("the chain starts with a space");
-        match parents.get(last).copied().flatten() {
+        match parents.get(last).copied() {
             Some(parent) => chain.push(parent.clone()),
             None => break,
         }

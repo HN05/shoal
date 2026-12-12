@@ -210,7 +210,7 @@ pub fn pooled_task(
         space: space.to_owned().into(),
         number: number.into(),
         name: "pooled".parse().expect("a space name"),
-        parent: None,
+        parent: shoal_ids::space_ids::SpaceId::root(),
         repository: None,
         issues: Vec::new(),
         request: Request {

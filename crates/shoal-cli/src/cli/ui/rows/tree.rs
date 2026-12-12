@@ -103,7 +103,7 @@ impl<'a> Listed<'a> {
             Self::Workspace(workspace) => workspace.parent.as_ref(),
             Self::Chat(chat) => chat.parent.as_ref(),
             Self::Queued(..) => None,
-            Self::Elsewhere(remote) => return remote.space.parent.as_ref(),
+            Self::Elsewhere(remote) => return Some(&remote.space.parent),
         };
         let parent = parent.map(|parent| &parent.id);
         let job = match self {

@@ -133,7 +133,7 @@ fn a_space_its_claimer_reported_is_the_claimer_s_before_it_confirms() {
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     claim(&tx, &task().space, &member("server"), at(20)).unwrap();
     assert_eq!(unrecorded(&tx.state()).len(), 1, "unreported, it is pooled");
-    let reported = serde_json::json!({"name": "pooled", "status": "queued", "reported_at": 30});
+    let reported = serde_json::json!({"name": "pooled", "status": "queued", "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 30});
     crate::test_support::record_listed_space(&tx, "server", ("pooled", 7), &reported).unwrap();
     assert!(unrecorded(&tx.state()).is_empty());
     assert_eq!(entries(&tx.state()).len(), 1, "the hub holds the row");

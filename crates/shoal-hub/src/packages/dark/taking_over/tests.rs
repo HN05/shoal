@@ -21,7 +21,7 @@ fn listed(machine: &str, id: &str, fields: serde_json::Value) -> Listed {
         "number": 1,
         "name": id,
         "status": "inactive",
-        "reported_at": 0,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
     });
     space
         .as_object_mut()

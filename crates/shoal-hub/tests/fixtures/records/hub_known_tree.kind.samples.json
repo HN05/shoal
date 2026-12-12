@@ -35,7 +35,7 @@
         "machine": "desk",
         "name": "other",
         "number": 5,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": {
           "name": "local"
         },
@@ -47,7 +47,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 10,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "working"
       },
@@ -56,7 +56,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 11,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "process-running"
       },
@@ -65,7 +65,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 12,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "parent-working"
       },
@@ -74,7 +74,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 13,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "needs-input"
       },
@@ -83,7 +83,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 14,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "ready"
       },
@@ -92,7 +92,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 15,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "stopped"
       },
@@ -101,7 +101,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 16,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "failed"
       },
@@ -110,7 +110,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 17,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "starting"
       },
@@ -119,7 +119,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 18,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "preparing"
       },
@@ -128,7 +128,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 19,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "restoring"
       },
@@ -137,7 +137,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 20,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "updating"
       },
@@ -146,7 +146,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 21,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "reconciling"
       },
@@ -155,7 +155,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 22,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "stopping"
       },
@@ -164,7 +164,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 23,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "removing"
       },
@@ -173,7 +173,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 24,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "moving"
       },
@@ -182,7 +182,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 25,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "queued"
       },
@@ -191,7 +191,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 26,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "blocked"
       },
@@ -200,7 +200,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 27,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "preparation-blocked"
       },
@@ -209,7 +209,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 28,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "waiting"
       },
@@ -218,7 +218,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 29,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "asleep"
       },
@@ -227,7 +227,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 30,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "inactive"
       },
@@ -236,7 +236,7 @@
         "machine": "laptop",
         "name": "going",
         "number": 31,
-        "parent": null,
+        "parent": "00000000-0000-0000-0000-000000000000",
         "repository": null,
         "unready": "finished"
       }

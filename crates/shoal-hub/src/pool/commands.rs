@@ -372,7 +372,7 @@ pub(super) fn ensure_nothing_below(state: &State, space: &SpaceId, checked: Chec
         Checked::Pool => Vec::new(),
     };
     let below_machines = (listed.iter())
-        .filter(|listed| listed.space.parent.as_ref() == Some(space))
+        .filter(|listed| &listed.space.parent == space)
         .map(|listed| {
             format!(
                 "{} {}",
@@ -382,7 +382,7 @@ pub(super) fn ensure_nothing_below(state: &State, space: &SpaceId, checked: Chec
         });
     let pooled = records::entries(state);
     let below_pool = (pooled.iter())
-        .filter(|entry| entry.task.parent.as_ref() == Some(space))
+        .filter(|entry| &entry.task.parent == space)
         .map(|entry| format!("{} {}", Selector::from(entry.task.number), entry.task.name));
     let below: Vec<String> = below_machines.chain(below_pool).collect();
     if below.is_empty() {
@@ -417,7 +417,7 @@ pub(super) fn ensure_reached(
     let run_spaces = (entry.task.job().into_iter()).flat_map(|job| &job.space_ids);
     let through: Vec<&shoal_ids::space_ids::SpaceId> = match entry.task.job() {
         Some(_) => run_spaces.collect(),
-        None => entry.task.parent.iter().collect(),
+        None => vec![&entry.task.parent],
     };
     let reaches = |root: &shoal_ids::space_ids::SpaceId| {
         root == pooled || (through.iter()).any(|above| reaches_in(directory, root, above))

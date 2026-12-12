@@ -78,7 +78,7 @@ fn directory() -> Directory {
             "number": number,
             "name": id,
             "status": "working",
-            "parent": parent,
+            "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
             "reported_at": 0,
         })
     };

@@ -160,10 +160,10 @@ impl Spaces {
             .pooled_issue(daemon, named, &repository, caller)
             .await?;
         let parent = self.pooled_parent(daemon, &launch, caller).await?;
-        launch.parent = parent.as_ref().map(SpaceSelector::id);
+        launch.parent = Some(SpaceSelector::id(&parent));
         if let Some((url, _)) = &issue {
             (daemon.links())
-                .check_new_issue_claim(url, parent.as_ref(), named.claim)
+                .check_new_issue_claim(url, Some(&parent), named.claim)
                 .await?;
         }
         let title = issue.as_ref().and_then(|(_, title)| title.as_deref());
@@ -201,16 +201,14 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
-    ) -> Result<Option<SpaceId>> {
+    ) -> Result<SpaceId> {
         let mut parent = launch.parent.clone();
         if !caller.controls_every_space() {
             (daemon.coordination())
                 .parent_below(daemon.coordination_daemon(), caller, &mut parent)
                 .await?;
         }
-        self.parent_space_id(daemon, parent.as_ref())
-            .await
-            .map(Some)
+        self.parent_space_id(daemon, parent.as_ref()).await
     }
 
     /// The issue `launch` starts on, with its title, as `caller` reads it

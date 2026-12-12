@@ -65,7 +65,7 @@ pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> S
         id: space.id.clone(),
         number: space.number,
         name: space.name.clone(),
-        parent: space.parent.clone(),
+        parent: Some(space.parent.clone()),
         machine: Some(listed.machine.clone()),
         repository,
         branch: branch.map(|branch| branch.to_string()),

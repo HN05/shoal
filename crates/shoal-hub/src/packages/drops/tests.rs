@@ -33,7 +33,7 @@ fn listed(machine: &str, id: &str, number: u32, fields: serde_json::Value) -> Li
         "number": number,
         "name": id,
         "status": "inactive",
-        "reported_at": 0,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
     });
     space
         .as_object_mut()

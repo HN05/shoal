@@ -287,7 +287,7 @@ fn a_told_event_goes_past_pooled_spaces_to_the_nearest_recorded_one() {
     use shoal_protocol::hub::pool::PoolEntry;
     let pooled = |space: &str, parent: Option<&str>| {
         let mut task = pooled_task(space, 7, "laptop", (None, 10));
-        task.parent = parent.map(|parent| parent.to_owned().into());
+        task.parent = parent.unwrap_or(SpaceId::ROOT).to_owned().into();
         PoolEntry {
             task,
             pooled_at: UnixTime::from_seconds(10),
@@ -301,11 +301,11 @@ fn a_told_event_goes_past_pooled_spaces_to_the_nearest_recorded_one() {
         pooled("c", Some("b")),
         pooled("top", None),
     ];
-    assert_eq!(super::above_pool(&entries, &id("c")), Some(id("a")));
-    assert_eq!(super::above_pool(&entries, &id("a")), Some(id("a")));
+    assert_eq!(super::above_pool(&entries, &id("c")), id("a"));
+    assert_eq!(super::above_pool(&entries, &id("a")), id("a"));
     assert_eq!(
         super::above_pool(&entries, &id("top")),
-        None,
+        SpaceId::root(),
         "space s0 takes it"
     );
 }

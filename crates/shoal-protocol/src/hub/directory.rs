@@ -40,8 +40,7 @@ pub struct SpaceSummary {
     pub task: Option<crate::model::SpaceTask>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeName>,
     pub status: ListStatus,

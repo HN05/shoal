@@ -25,7 +25,8 @@ fn a_workspace_whose_agent_waits_in_the_queue_reports_queued() {
         queued: vec![entry],
         ..around()
     };
-    let summary = summary(Space::from(workspace), None, &around);
+    let summary = summary(Space::from(workspace), SpaceId::root(), None, &around);
+    assert_eq!(summary.parent, SpaceId::root());
     assert_eq!(summary.status, ListStatus::Queued);
 }
 
@@ -43,7 +44,7 @@ fn a_task_space_whose_seed_build_waits_in_the_queue_reports_queued() {
         queued: vec![entry],
         ..around()
     };
-    let summary = summary(task, None, &around);
+    let summary = summary(task, SpaceId::system(), None, &around);
     assert_eq!(summary.status, ListStatus::Queued);
 }
 
@@ -57,7 +58,6 @@ fn around() -> Around {
         queued: Vec::new(),
         threads: Vec::new(),
         approvals: Vec::new(),
-        parents: HashMap::new(),
         agents: HashSet::new(),
         running: HashMap::new(),
     }
@@ -99,12 +99,11 @@ fn a_space_reports_its_parent_on_another_machine_and_its_agent() {
     );
     let elsewhere = SpaceId::from("coordinator-elsewhere".to_owned());
     let around = Around {
-        parents: [(workspace.id.clone(), elsewhere.clone())].into(),
         agents: [workspace.id.clone()].into(),
         ..around()
     };
-    let summary = summary(Space::from(workspace), None, &around);
-    assert_eq!(summary.parent, Some(elsewhere));
+    let summary = summary(Space::from(workspace), elsewhere.clone(), None, &around);
+    assert_eq!(summary.parent, elsewhere);
     assert!(summary.agent);
 }
 
@@ -153,7 +152,7 @@ fn links() -> shoal_protocol::model::SpaceLinks {
 fn a_done_space_reports_its_assigned_and_opened_issues_and_prs_but_works_none() {
     let mut done = workspace("done", true);
     done.links = links();
-    let summary = summary(Space::from(done), None, &around());
+    let summary = summary(Space::from(done), SpaceId::root(), None, &around());
     let items: Vec<(String, ItemRole)> = (summary.items.iter())
         .map(|item| (item.url.to_string(), item.role))
         .collect();
@@ -174,7 +173,7 @@ fn a_done_space_reports_its_assigned_and_opened_issues_and_prs_but_works_none() 
 fn an_open_space_works_only_its_assigned_issues() {
     let mut open = workspace("open", false);
     open.links = links();
-    let summary = summary(Space::from(open), None, &around());
+    let summary = summary(Space::from(open), SpaceId::root(), None, &around());
     let worked: Vec<String> = summary.worked_issues().map(ToString::to_string).collect();
     assert_eq!(worked, ["https://forge.example/team/repo/issues/1"]);
 }
@@ -186,8 +185,8 @@ fn a_space_reports_whether_stop_all_would_stop_it() {
         stoppable: [running.id.clone()].into(),
         ..around()
     };
-    assert!(summary(Space::from(running), None, &around).stoppable);
-    assert!(!summary(Space::from(idle), None, &around).stoppable);
+    assert!(summary(Space::from(running), SpaceId::root(), None, &around).stoppable);
+    assert!(!summary(Space::from(idle), SpaceId::root(), None, &around).stoppable);
 }
 
 #[test]
@@ -199,9 +198,9 @@ fn a_space_reports_whether_its_agent_can_still_report() {
         own: OwnAgents::new([], [saved.id.clone()]),
         ..around()
     };
-    let working = summary(Space::from(working), None, &around);
+    let working = summary(Space::from(working), SpaceId::root(), None, &around);
     assert!(working.works && !working.awaits_activity && !working.own_agent);
-    let saved = summary(Space::from(saved), None, &around);
+    let saved = summary(Space::from(saved), SpaceId::root(), None, &around);
     assert!(!saved.works && saved.awaits_activity && saved.own_agent);
 }
 
@@ -221,7 +220,9 @@ fn a_space_reports_saved_work_before_a_failed_launch_unless_its_assignment_is_do
             .into(),
         ..around()
     };
-    let resumable = |workspace: Workspace| summary(Space::from(workspace), None, &around).resumable;
+    let resumable = |workspace: Workspace| {
+        summary(Space::from(workspace), SpaceId::root(), None, &around).resumable
+    };
     assert_eq!(resumable(saved), Some(Resumable::Saved));
     assert_eq!(resumable(done), Some(Resumable::Done));
     assert_eq!(resumable(failed), Some(Resumable::FailedLaunch));

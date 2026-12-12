@@ -78,7 +78,7 @@ impl Hub {
         approvals.retain(|request| request.status == DecisionStatus::Pending);
         let running = running_agents(daemon.agents().running_agents().await?);
         let records = self.records.clone();
-        let parents = (self.store)
+        let mut parents = (self.store)
             .read(move |db| Ok(records.spaces().parent_ids(db.state())))
             .await?;
         let with_agents = daemon.spaces().with_agents().await?;
@@ -91,7 +91,6 @@ impl Hub {
             queued: daemon.queue_view().visible_queue().await?,
             threads,
             approvals,
-            parents,
             agents: with_agents,
             running,
         };
@@ -100,6 +99,10 @@ impl Hub {
         let mut unfinished = daemon.spaces().unfinished_branches().await?;
         let mut summaries = HashMap::new();
         for space in spaces {
+            // A removal can commit between the listing and the parent read.
+            let Some(parent) = parents.remove(&space.id) else {
+                continue;
+            };
             let repository = (space.repository_id())
                 .and_then(|id| repositories.iter().find(|repository| &repository.id == id));
             let repository = match repository {
@@ -112,7 +115,7 @@ impl Hub {
                 .chat_modes(&space)
                 .await
                 .unwrap_or_default();
-            let mut summary = summary(space, repository, &around);
+            let mut summary = summary(space, parent, repository, &around);
             summary.permissions = permissions;
             summary.chat_modes = chat_modes;
             summary.unsent_since = unsent.get(&summary.id).copied();
@@ -177,7 +180,7 @@ impl Hub {
 /// report on its own, those that await their items' activity, and those with
 /// an agent of their own. It holds the agents queued
 /// to start or whose launch failed, every space's open threads and pending
-/// approval requests, and the space above each, which may run elsewhere.
+/// approval requests.
 /// It holds the spaces with an agent, and the agent that runs in each.
 struct Around {
     saved: HashSet<SpaceId>,
@@ -188,7 +191,6 @@ struct Around {
     queued: Vec<QueueEntry>,
     threads: Vec<Thread>,
     approvals: Vec<ApprovalRequest>,
-    parents: HashMap<SpaceId, SpaceId>,
     agents: HashSet<SpaceId>,
     running: HashMap<SpaceId, Agent>,
 }
@@ -203,10 +205,14 @@ fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
 }
 
 /// The summary of `space`, of `repository`, with what `around` holds of it.
-fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) -> SpaceSummary {
+fn summary(
+    space: Space,
+    parent: SpaceId,
+    repository: Option<RepositoryOrigin>,
+    around: &Around,
+) -> SpaceSummary {
     let worktree = space.space_ref().worktree;
     let (id, number, name) = (space.id.clone(), space.number, space.name.clone());
-    let parent = around.parents.get(&space.id).cloned();
     let agent = around.agents.contains(&space.id);
     let running = around.running.get(&space.id).cloned();
     let (mode, progress, task) = (space.mode.clone(), space.progress.clone(), space.task());

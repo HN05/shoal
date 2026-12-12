@@ -19,7 +19,7 @@ use shoal_ids::space_ids::SpaceId;
 fn pooled(id: &str) -> Listed {
     serde_json::from_value(serde_json::json!({
         "machine": "hub", "id": id, "number": 7, "name": id, "status": "queued",
-        "pooled": true, "parent": null, "reported_at": 0,
+        "pooled": true, "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
     }))
     .unwrap()
 }

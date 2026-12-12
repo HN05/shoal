@@ -39,8 +39,8 @@ fn text(reported: &ReportedStatus, palette: Palette) -> String {
     if let Some(mode) = &space.mode {
         writeln!(out, "Mode:          {mode}");
     }
-    if let Some(parent) = &space.parent {
-        writeln!(out, "Parent:        {parent}");
+    if !space.parent.is_root() {
+        writeln!(out, "Parent:        {}", space.parent);
     }
     progress::render_section(out, space.progress.as_ref(), palette);
     for thread in &space.threads {

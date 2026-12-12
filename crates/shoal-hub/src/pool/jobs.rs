@@ -396,7 +396,7 @@ fn add(
         space,
         number,
         name: SpaceName::derive(&job.job.name, "ci"),
-        parent: Some(SpaceId::system()),
+        parent: SpaceId::system(),
         repository: Some(report.repository.clone()),
         issues: Vec::new(),
         request: crate::placement::job_request(origin.clone(), sender.clone()),

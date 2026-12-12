@@ -24,6 +24,7 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
             "number": 5,
             "name": "going",
             "status": "removing",
+            "parent": SpaceId::ROOT,
             "reported_at": 3,
             "worktree": {},
         }],
@@ -39,10 +40,8 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
     assert_eq!(kept.machines[0].number, 1);
     let child = &kept.spaces[0];
     assert_eq!(child.machine, MemberId::from("laptop".to_owned()));
-    assert_eq!(
-        child.space.parent,
-        Some(SpaceId::from("coordinator".to_owned()))
-    );
+    assert_eq!(child.space.parent, SpaceId::from("coordinator".to_owned()));
+    assert_eq!(kept.spaces[1].space.parent, SpaceId::root());
 }
 
 /// Trees as machines keep them, which take every part of their shape, a
@@ -54,7 +53,7 @@ pub(super) fn trees() -> Vec<Known> {
             "number": index + 10,
             "name": "going",
             "repository": null,
-            "parent": null,
+            "parent": SpaceId::ROOT,
             "machine": "laptop",
             "unready": status,
         })
@@ -75,7 +74,7 @@ pub(super) fn trees() -> Vec<Known> {
         "number": 5,
         "name": "other",
         "repository": {"name": "local"},
-        "parent": null,
+        "parent": SpaceId::ROOT,
         "machine": "desk",
         "unready": null,
         "worktree": {},

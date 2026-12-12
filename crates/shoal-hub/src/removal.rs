@@ -99,7 +99,7 @@ impl Hub {
         let mut above = vec![id.clone()];
         while let Some(parent) = above.pop() {
             for listed in directory.tree_spaces() {
-                let below = listed.space.parent.as_ref() == Some(&parent)
+                let below = listed.space.parent == parent
                     && !found.iter().any(|known| known.space.id == listed.space.id);
                 if below {
                     above.push(listed.space.id.clone());
@@ -125,7 +125,7 @@ impl Hub {
             return Ok(Vec::new());
         };
         Ok((directory.tree_spaces())
-            .filter(|listed| listed.space.parent.as_ref() == Some(id) && listed.away_from(&machine))
+            .filter(|listed| &listed.space.parent == id && listed.away_from(&machine))
             .filter_map(|listed| {
                 let holder = match listed.space.pooled {
                     true => Holder::Pool,

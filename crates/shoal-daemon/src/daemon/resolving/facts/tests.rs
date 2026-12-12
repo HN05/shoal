@@ -9,7 +9,7 @@ fn listed(id: &str, number: u32, machine: &str) -> serde_json::Value {
         "number": number,
         "name": id,
         "status": "queued",
-        "reported_at": 0,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
     })
 }
 

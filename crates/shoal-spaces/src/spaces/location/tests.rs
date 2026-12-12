@@ -176,7 +176,7 @@ async fn a_listing_of_hidden_spaces_adds_the_built_in_spaces_where_the_scope_rea
 fn listed_asking(id: &str) -> serde_json::Value {
     serde_json::json!({
         "machine": "laptop", "id": id, "number": 1, "name": id,
-        "status": "needs-input", "parent": null, "reported_at": 0,
+        "status": "needs-input", "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         "threads": [{
             "id": 1, "space_number": 1, "item": 1, "space_id": id, "space": id,
             "kind": "question", "name": "Which database?", "opener": "space",

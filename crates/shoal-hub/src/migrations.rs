@@ -38,7 +38,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 49,
+    version: 50,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -239,6 +239,14 @@ const MIGRATIONS: &[Migration] = &[
         Some(Step::Records(&[RecordEdit::Rewrite {
             kind: "hub_pool_claims",
             rewrite: kinds::claim_work,
+        }])),
+    ),
+    (
+        50,
+        include_str!("migrations/0050_known_parents.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "hub_known_tree",
+            rewrite: kinds::known_parents,
         }])),
     ),
 ];

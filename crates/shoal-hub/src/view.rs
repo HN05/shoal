@@ -214,7 +214,7 @@ fn retain_by(listed: &mut Vec<Listed>, kept: Vec<bool>) {
 /// Which spaces lie below one of `reached`, through the spaces above them
 /// on any machine or in the hub's pool.
 struct Below<'a> {
-    parents: HashMap<SpaceId, Option<SpaceId>>,
+    parents: HashMap<SpaceId, SpaceId>,
     reached: &'a HashSet<SpaceId>,
 }
 
@@ -231,12 +231,12 @@ impl<'a> Below<'a> {
         if self.reached.contains(&listed.space.id) {
             return true;
         }
-        let mut above = listed.space.parent.as_ref();
+        let mut above = Some(&listed.space.parent);
         // A tree has no more levels than spaces, which bounds a cycle.
         for _ in 0..=self.parents.len() {
             match above {
                 Some(id) if self.reached.contains(id) => return true,
-                Some(id) => above = self.parents.get(id).and_then(Option::as_ref),
+                Some(id) => above = self.parents.get(id),
                 None => return false,
             }
         }

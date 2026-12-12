@@ -221,7 +221,10 @@ fn working(
 ) -> PooledTask {
     let mut task = pooled_task(space, number, "laptop", (None, 10));
     task.issues = vec!["https://forge.example/team/repo/issues/12".parse().unwrap()];
-    task.parent = parent.map(|parent| parent.to_owned().into());
+    task.parent = parent
+        .unwrap_or(shoal_ids::space_ids::SpaceId::ROOT)
+        .to_owned()
+        .into();
     let shoal_protocol::hub::pool::PooledWork::Start { launch, .. } = &mut task.work else {
         panic!("the pooled task is a start");
     };

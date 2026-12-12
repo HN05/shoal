@@ -56,7 +56,7 @@ fn listed(origin: &str, branch: &str, issues: &[&str]) -> Listed {
         .collect();
     serde_json::from_value(serde_json::json!({
         "machine": "desk",
-        "reported_at": 0,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         "id": "s9",
         "number": 9,
         "name": "work",

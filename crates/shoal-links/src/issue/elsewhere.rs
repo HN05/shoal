@@ -117,10 +117,8 @@ impl Links {
         let local = local_parents(&self.store.state());
         let mut parents: HashMap<SpaceId, SpaceId> = local.into_iter().collect();
         parents.extend(
-            (directory.spaces.iter().chain(&directory.pooled)).filter_map(|listed| {
-                let parent = listed.space.parent.clone()?;
-                Some((listed.space.id.clone(), parent))
-            }),
+            (directory.spaces.iter().chain(&directory.pooled))
+                .map(|listed| (listed.space.id.clone(), listed.space.parent.clone())),
         );
         Ok(Tree { parents })
     }

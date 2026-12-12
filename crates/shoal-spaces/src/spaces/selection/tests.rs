@@ -128,7 +128,7 @@ fn another_machine_s_task_space_is_refused_where_its_spaces_are_found() {
             "number": 9,
             "name": "seed build",
             "status": "working",
-            "reported_at": 0,
+            "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
             "task": task,
         }))
         .unwrap()

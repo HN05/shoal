@@ -7,6 +7,7 @@ fn summaries(spaces: &[(&str, &str)]) -> Sent {
         let summary: SpaceSummary = serde_json::from_value(json!({
             "id": id,
             "number": 1,
+            "parent": SpaceId::root(),
             "name": id,
             "status": status,
         }))

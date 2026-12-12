@@ -22,7 +22,7 @@ fn a_space_is_offline_since_its_machine_was_last_seen() {
             "number": 1,
             "name": id,
             "status": "working",
-            "reported_at": 0,
+            "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         })
     };
     let directory: Directory = serde_json::from_value(json!({
@@ -67,7 +67,7 @@ fn a_decider_elsewhere_that_lost_its_agent_or_went_passes_its_requests_on() {
             "name": id,
             "status": "working",
             "agent": agent,
-            "reported_at": 0,
+            "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         })
     };
     let directory: Directory = serde_json::from_value(json!({

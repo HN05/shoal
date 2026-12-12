@@ -29,8 +29,7 @@ pub struct PooledTask {
     pub space: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -327,7 +327,7 @@ struct Tree<'a> {
 impl<'a> Tree<'a> {
     fn of(listed: &'a [Listed]) -> Self {
         let parents = (listed.iter())
-            .filter_map(|listed| Some((&listed.space.id, listed.space.parent.as_ref()?)))
+            .map(|listed| (&listed.space.id, &listed.space.parent))
             .collect();
         let agents = (listed.iter())
             .filter(|listed| listed.space.agent)

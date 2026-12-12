@@ -37,14 +37,7 @@
           "$ref": "#/$defs/SpaceNumber"
         },
         "parent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/SpaceId"
         },
         "repository": {
           "anyOf": [

@@ -17,7 +17,7 @@ fn view() -> HubView {
 fn listed(machine: &str, pooled: bool) -> Listed {
     serde_json::from_value(json!({
         "machine": machine, "id": "space", "number": 7, "name": "space", "status": "working",
-        "reported_at": 0, "pooled": pooled,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0, "pooled": pooled,
     }))
     .unwrap()
 }

@@ -9,7 +9,7 @@ fn listed(id: &str, parent: Option<&str>) -> Listed {
         "number": 1,
         "name": id,
         "status": "working",
-        "parent": parent,
+        "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
         "reported_at": 0,
     }))
     .unwrap()

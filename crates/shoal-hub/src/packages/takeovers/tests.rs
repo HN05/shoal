@@ -138,7 +138,7 @@ async fn the_hub_writes_an_offline_machine_s_package_to_the_machine_that_takes_i
 async fn report_moved_away(hub: &Hub, member: &str, id: &str) {
     use shoal_protocol::hub::directory::{Report, SpaceSummary};
     let space: SpaceSummary = serde_json::from_value(serde_json::json!({
-        "id": id, "number": 1, "name": id, "status": "working",
+        "id": id, "number": 1, "name": id, "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "working",
         "space_state": {
             "presence": {"state": "moving", "phase": "delivered"},
             "agent": {"state": "running", "turn": "idle"}, "work": {"blocked": false}, "retention": [],

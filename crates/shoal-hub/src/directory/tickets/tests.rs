@@ -13,7 +13,7 @@ fn database() -> Connection {
 /// `member`'s report of its one space `id`.
 fn report(db: &mut Connection, member: &str, id: &str) {
     let space = serde_json::from_value(json!({
-        "id": id, "number": 1, "name": "moving", "kind": "chat", "status": "working",
+        "id": id, "number": 1, "name": "moving", "kind": "chat", "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "working",
     }))
     .unwrap();
     let tx = crate::test_support::write(db).unwrap();
@@ -98,7 +98,7 @@ fn a_move_settles_as_kept_while_its_destination_reported_the_space_moved_away() 
         ..SpaceSnapshot::chat()
     };
     let mut moved_away: SpaceSummary = serde_json::from_value(json!({
-        "id": "a", "number": 1, "name": "moving", "kind": "chat", "status": "working",
+        "id": "a", "number": 1, "name": "moving", "kind": "chat", "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "working",
     }))
     .unwrap();
     moved_away.space_state = Some(SpaceState::of(&snapshot));

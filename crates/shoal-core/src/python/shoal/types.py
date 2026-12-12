@@ -3545,7 +3545,7 @@ class Listed:
     repository: Optional[RepositoryOrigin] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     hidden: Optional[bool] = _runtime.field(absent=None)
-    parent: Optional[SpaceId] = _runtime.field(absent=None)
+    parent: SpaceId
     mode: Optional[str] = _runtime.field(absent=None)
     status: ListStatus
     space_state: Optional[SpaceState] = _runtime.field(absent=None)
@@ -3722,7 +3722,7 @@ class ListedSpaceMachine:
     repository: Optional[RepositoryOrigin] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
     hidden: Optional[bool] = _runtime.field(absent=None)
-    parent: Optional[SpaceId] = _runtime.field(absent=None)
+    parent: SpaceId
     mode: Optional[str] = _runtime.field(absent=None)
     status: ListStatus
     space_state: Optional[SpaceState] = _runtime.field(absent=None)

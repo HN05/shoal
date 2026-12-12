@@ -884,7 +884,8 @@ machine without one, or without the repository, decides on its own.
 
 The launch carries:
 
-- its parent, by ID;
+- its parent by ID, including space 0 for a top-level space. Pooled starts
+  and the tree each machine keeps for offline use name the same parent;
 - its repository, by its origin's URL, which that machine registers as a URL
   clone where it has none;
 - its base, as a branch or commit of that origin;

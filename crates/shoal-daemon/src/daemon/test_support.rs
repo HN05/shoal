@@ -369,7 +369,7 @@ pub async fn away_with_worktree_on_offline_machine(
     configure(manager, "[machine.hub]\nenabled = true\n").await;
     let away = serde_json::json!({
         "name": "away", "worktree": worktree.then(|| serde_json::json!({})),
-        "status": "working", "agent": true, "parent": parent,
+        "status": "working", "agent": true, "parent": SpaceId::or_root(parent),
     });
     (manager.store)
         .write(move |tx| {

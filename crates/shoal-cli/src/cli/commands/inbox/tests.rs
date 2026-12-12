@@ -210,7 +210,7 @@ fn another_machines_thread_names_its_machine() {
             "number": 4,
             "name": "port",
             "status": "needs-input",
-            "reported_at": 0,
+            "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
             "threads": [{
                 "id": 1, "space_number": 4, "item": 1, "space_id": "remote", "space": "port",
                 "kind": "question", "name": "Which database?", "opener": "space",

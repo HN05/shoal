@@ -173,7 +173,7 @@ fn listed(machine: &str, id: &str, unsent_since: Option<UnixTime>) -> Listed {
         "number": 1,
         "name": id,
         "status": "inactive",
-        "reported_at": 0,
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
         "unsent_since": unsent_since,
     }))
     .unwrap()

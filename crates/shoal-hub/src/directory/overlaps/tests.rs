@@ -22,7 +22,7 @@ fn listed(machine: &str, id: &str, parent: Option<&str>, issues: &[&str]) -> Lis
         "number": 1,
         "name": id,
         "status": "working",
-        "parent": parent,
+        "parent": parent.unwrap_or(shoal_ids::space_ids::SpaceId::ROOT),
         "items": assigned(issues),
     }))
     .unwrap()

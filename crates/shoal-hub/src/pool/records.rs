@@ -193,19 +193,19 @@ pub(super) fn put(
 /// The spaces above `task`'s space, through pooled starts and the spaces
 /// machines record alike.
 fn line_above(state: &State, task: &PooledTask, entries: &[PoolEntry]) -> HashSet<SpaceId> {
-    let mut parents: HashMap<SpaceId, Option<SpaceId>> = (entries.iter())
+    let mut parents: HashMap<SpaceId, SpaceId> = (entries.iter())
         .map(|entry| (entry.task.space.clone(), entry.task.parent.clone()))
         .collect();
     for listed in crate::directory::listed_spaces(state) {
         parents.insert(listed.space.id, listed.space.parent);
     }
     let mut line = HashSet::new();
-    let mut above = task.parent.clone();
-    while let Some(parent) = above.take() {
+    let mut above = Some(&task.parent);
+    while let Some(parent) = above {
         if !line.insert(parent.clone()) {
             break;
         }
-        above = parents.get(&parent).cloned().flatten();
+        above = parents.get(parent);
     }
     line
 }
