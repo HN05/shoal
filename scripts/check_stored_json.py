@@ -1,15 +1,4 @@
-"""Fail when SQL reads, writes or builds a path inside stored JSON, as
-AGENTS.md, under Daemon code, says.
-
-It reads each package's `.sql` files under `src/` and `tests/`, and the string
-literals of its Rust files there. It leaves out each schema's migrations,
-their tests and fixtures, which read the shapes older releases stored, but
-reads the schema they generate. `json_each` and `json_tree` may read a bound parameter,
-a `journal_append` call takes a `json_object` source, whose keys are its
-table's column names, and a `CHECK (json_valid(column))` on a single bare
-column marks that the column holds JSON. In a Rust literal it reads `->` only
-when the literal holds a keyword of SQL or an operand of SQL follows the
-arrow, since text such as `{name} -> {port}` uses arrows too."""
+"""Fail when SQL reads, writes or builds a path inside stored JSON."""
 import re
 import sys
 from dataclasses import dataclass
@@ -18,12 +7,10 @@ from pathlib import Path
 from affected_packages import Workspace, cargo_metadata
 from rust_source import blank, rust_literals
 
-# A path, relative to the workspace root, that holds a schema's migrations,
-# their tests or their fixtures.
+# Migrations, their tests and fixtures read the shapes older releases
+# stored.
 MIGRATIONS = re.compile(r"crates/[^/]+/(?:src/migrations(?:\.rs|/)|tests/fixtures/)")
-# A schema generated from its migrations, which is read as any other source.
 SCHEMA = re.compile(r"crates/[^/]+/src/migrations/schema\.sql")
-# The core schema, which the store declares.
 CORE_SCHEMA = "crates/shoal-store/src/migrations/schema.sql"
 SOURCE_DIRECTORIES = ("src/", "tests/")
 
@@ -41,20 +28,13 @@ FUNCTIONS = (
     (re.compile(r"\b(jsonb?_(?:each|tree))\s*\((?!\s*(?:\?\d*|[:@$]\w+)\s*\))", re.IGNORECASE),
      ARRAY),
 )
-# Whatever their right operand, such as a path, a label or a column.
 OPERATOR = re.compile(r"(->>?)")
-# A word only SQL puts in a Rust literal.
 SQL_KEYWORD = re.compile(r"\b(?:select|insert|update|delete|from|where|values|join)\b",
                          re.IGNORECASE)
-# What follows an arrow that only SQL writes: a string, a number or a bound
-# parameter.
 SQL_OPERAND = re.compile(r"\s*(?:'|-?\d|\?|[:@$]\w)")
 JOURNAL_SOURCE = re.compile(r"\bjournal_append\s*\(", re.IGNORECASE)
-# The mark of a column that holds JSON, with the function as group 1.
 JSON_MARK = re.compile(r"\bcheck\s*\(\s*(json_valid)\s*\(\s*\w+\s*\)\s*\)", re.IGNORECASE)
 JSON_OBJECT = re.compile(r"json_object(?=\s*\()", re.IGNORECASE)
-# A string, a quoted identifier or a comment, each to the end of the text
-# when it is left open; group `name` is an identifier's word.
 SQL_QUOTED = re.compile(
     r"'(?:[^']|'')*(?:'|$)"
     r"|\"(?:(?P<name>\w+)\"|(?:[^\"]|\"\")*(?:\"|$))"
@@ -76,9 +56,9 @@ class Problem:
 
 
 def executable(sql):
-    """*sql* with its strings and comments blanked, and each quoted
-    identifier that is a word left as that word, since SQLite calls
-    `"json_extract"(...)` as it calls `json_extract(...)`."""
+    """*sql* with its strings and comments blanked, and each quoted identifier
+    that is a word left bare, since SQLite calls `"json_extract"(...)` as it
+    calls `json_extract(...)`."""
     def unquoted(match):
         name = match.group("name") or match.group("backticked") or match.group("bracketed")
         return f" {name} " if name else blank(match.group(0))
@@ -86,8 +66,6 @@ def executable(sql):
 
 
 def call_end(sql, start):
-    """The offset just past the parenthesis that closes the one before
-    *start* in the [`executable`] *sql*, or its end when none does."""
     depth = 1
     for match in re.finditer(r"[()]", sql[start:]):
         depth += 1 if match.group(0) == "(" else -1
@@ -98,8 +76,8 @@ def call_end(sql, start):
 
 def without_journal_sources(sql):
     """The [`executable`] *sql* with the `json_object` that starts each
-    `journal_append` call's source blanked; whatever the source holds is
-    still read."""
+    `journal_append` call's source blanked: its keys are its table's column
+    names. Whatever the source holds is still read."""
     for call in JOURNAL_SOURCE.finditer(sql):
         source = JSON_OBJECT.search(sql, call.end(), call_end(sql, call.end()))
         if source:
@@ -108,17 +86,13 @@ def without_journal_sources(sql):
 
 
 def without_json_marks(sql):
-    """The [`executable`] *sql* with the function of each `CHECK` that marks a
-    column as JSON blanked."""
+    """`CHECK (json_valid(column))` only marks that the column holds JSON."""
     def blanked(mark):
         return mark.group(0).replace(mark.group(1), " " * len(mark.group(1)))
     return JSON_MARK.sub(blanked, sql)
 
 
 def sql_problems(sql, path, line_of, statement=True):
-    """Each refused use in *sql*, at the line `line_of` gives its offset.
-    Unless *sql* is a `statement`, it reads an arrow only as [`operators`]
-    says."""
     code = without_json_marks(without_journal_sources(executable(sql)))
     found = [(match, reason) for pattern, reason in FUNCTIONS for match in pattern.finditer(code)]
     found += [(match, PATHS) for match in operators(code, sql, statement)]
@@ -127,16 +101,16 @@ def sql_problems(sql, path, line_of, statement=True):
 
 
 def operators(code, sql, statement):
-    """The arrows of the [`executable`] *code*, which keeps the offsets of
-    *sql*. Outside a `statement`, an arrow is SQL's when *code* holds a
-    keyword of SQL, when it is `->>`, or when an operand of SQL follows it."""
+    """The arrows of the [`executable`] *code*. Text such as `{name} -> {port}`
+    uses arrows too, so outside a `statement`, an arrow is SQL's when *code*
+    holds a keyword of SQL, when it is `->>`, or when an operand of SQL follows
+    it."""
     keyword = statement or SQL_KEYWORD.search(code)
     return [match for match in OPERATOR.finditer(code)
             if keyword or match.group(1) == "->>" or SQL_OPERAND.match(sql, match.end())]
 
 
 def file_problems(path, text):
-    """Each refused use in the file at *path*, which holds *text*."""
     def line_at(offset):
         return text.count("\n", 0, offset) + 1
     if path.endswith(".sql"):
@@ -147,7 +121,6 @@ def file_problems(path, text):
 
 
 def is_schema(path):
-    """Whether *path* holds a schema generated from its migrations."""
     return SCHEMA.fullmatch(path) is not None
 
 
@@ -156,8 +129,6 @@ def skipped(path):
 
 
 def sources(root, directories):
-    """The workspace-relative path of each Rust and SQL file in `src/` and
-    `tests/` of the package *directories* under *root*."""
     root = Path(root)
     for directory in sorted(set(directories)):
         roots = (directory,) if directory in SOURCE_DIRECTORIES else (
@@ -170,8 +141,6 @@ def sources(root, directories):
 
 
 def problems(root, directories):
-    """Every refused use in the packages whose *directories* lie under
-    *root*, sorted."""
     return sorted(problem for path in sources(root, directories)
                   for problem in file_problems(path, (Path(root) / path).read_text()))
 

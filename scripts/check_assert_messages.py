@@ -1,9 +1,5 @@
 """Fail when an `assert!` whose condition calls `.contains(` passes no
-message, as AGENTS.md, under What a test asserts, says: its failure would
-show the expression without the text it searched.
-
-It reads the Rust files under each package's `src/` and `tests/`, outside
-their comments and string literals."""
+message."""
 import re
 import sys
 from dataclasses import dataclass
@@ -16,11 +12,9 @@ SOURCE_DIRECTORIES = ("src/", "tests/")
 
 REASON = ("searches text without showing it: pass the text as the message, "
           "or `printed(…)` for a command's output")
-# `debug_assert!` and the other macros that end in `assert!` have a word
-# character before it.
+# `\b` leaves out `debug_assert!` and the other macros that end in `assert!`.
 ASSERT = re.compile(r"\bassert!\s*[(\[{]")
 CONTAINS = re.compile(r"\.\s*contains\s*\(")
-# A comma that ends the condition, where the message's format string follows.
 MESSAGE = re.compile(r",\s*\"")
 CLOSING = {"(": ")", "[": "]", "{": "}"}
 
@@ -35,10 +29,8 @@ class Problem:
 
 
 def arguments(text, start):
-    """(top, whole) of the arguments of the macro call in the [`code`] *text*
-    whose opening bracket ends at *start*: *whole* is their text, and *top*
-    the same with each nested bracket's contents blanked, so that what
-    remains is their top level."""
+    """(top, whole) of the arguments of the macro call whose opening bracket
+    ends at *start*; *top* blanks what nested brackets hold."""
     closing = [CLOSING[text[start - 1]]]
     top = []
     for at in range(start, len(text)):
@@ -54,8 +46,6 @@ def arguments(text, start):
 
 
 def file_problems(path, source):
-    """Each `assert!` over `.contains(` without a message in the file at
-    *path*, which holds *source*."""
     text = code(source)
     found = []
     for call in ASSERT.finditer(text):
@@ -66,8 +56,6 @@ def file_problems(path, source):
 
 
 def sources(root, directories):
-    """The workspace-relative path of each Rust file in `src/` and `tests/`
-    of the package *directories* under *root*."""
     root = Path(root)
     for directory in sorted(set(directories)):
         roots = (directory,) if directory in SOURCE_DIRECTORIES else (
@@ -79,8 +67,6 @@ def sources(root, directories):
 
 
 def problems(root, directories):
-    """Every `assert!` without a message in the packages whose *directories*
-    lie under *root*, sorted."""
     return sorted(problem for path in sources(root, directories)
                   for problem in file_problems(path, (Path(root) / path).read_text()))
 

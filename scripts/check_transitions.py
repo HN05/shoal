@@ -1,13 +1,6 @@
 """Fail when SQL writes a lifecycle column outside its declared transition,
 or when a `state`, `status` or `phase` column of the store's schema is
-declared neither as a lifecycle nor as an observation, as
-`docs/design/daemon.md`, under Transactions, says.
-
-A `shoal_store::lifecycle!` invocation declares a lifecycle column, and
-`scripts/state_columns.toml` lists the observations, which the check skips. It
-reads the sources `check_stored_json.py` reads. An `UPDATE`'s `SET`, an
-upsert's `DO UPDATE SET` and a `REPLACE` write a column; a plain `INSERT`
-starts a new row's lifecycle and is accepted."""
+declared neither as a lifecycle nor as an observation."""
 import re
 import sqlite3
 import sys
@@ -20,7 +13,6 @@ from check_stored_json import executable, is_schema, sources
 from rust_source import rust_literals
 
 COLUMNS = Path(__file__).with_name("state_columns.toml")
-# The names of the columns that hold where a row stands.
 STATE_NAMES = ("state", "status", "phase")
 RULE = ("a lifecycle column changes only through its declared transition, and every "
         "`state`, `status` or `phase` column is declared as a lifecycle or an observation; "
@@ -34,7 +26,6 @@ UPDATE = re.compile(r"\bupdate\s+(?:or\s+\w+\s+)?(?:\w+\s*\.\s*)?(\w+)"
 INSERT = re.compile(r"\b(?:(insert\s+or\s+replace|replace)|insert(?:\s+or\s+\w+)?)\s+into\s+"
                     r"(?:\w+\s*\.\s*)?(\w+)\s*(\([^)]*\))?", re.IGNORECASE)
 UPSERT_SET = re.compile(r"\bdo\s+update\s+set\b", re.IGNORECASE)
-# What ends a `SET` clause, or a statement.
 SET_END = re.compile(r"\b(?:from|where|returning|on\s+conflict)\b|;", re.IGNORECASE)
 STATEMENT_END = re.compile(r";")
 
@@ -51,14 +42,11 @@ class Problem:
 
 
 def named(table, column):
-    """The `table.column` that SQLite reads *table* and *column* as,
-    whatever their case."""
+    """SQLite reads *table* and *column* whatever their case."""
     return f"{table}.{column}".lower()
 
 
 def schema_columns(schema):
-    """Each `table.column` of the *schema* whose column holds where a row
-    stands."""
     db = sqlite3.connect(":memory:")
     db.executescript(schema)
     tables = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
@@ -68,7 +56,6 @@ def schema_columns(schema):
 
 
 def declarations(path, text):
-    """(`table.column`, line) of each lifecycle the Rust *text* declares."""
     code = RUST_COMMENT.sub(lambda match: re.sub(r"[^\n]", " ", match.group(0)), text)
     for declaration in DECLARATION.finditer(code):
         column = DECLARED_COLUMN.search(code, declaration.end())
@@ -77,7 +64,6 @@ def declarations(path, text):
 
 
 def depth_zero_pieces(text):
-    """(piece, offset) of *text* split at each comma outside parentheses."""
     depth, start = 0, 0
     for at, character in enumerate(text):
         if character == "(":
@@ -108,8 +94,6 @@ def clause_end(code, start):
 
 
 def assigned(code, start):
-    """(column, offset) of each column the `SET` clause at *start* of the
-    [`executable`] *code* assigns."""
     clause = code[start:clause_end(code, start)]
     for piece, at in depth_zero_pieces(clause):
         target = re.match(r"\s*(?:(\w+)|\(([\w\s,]*)\))\s*=(?!=)", piece)
@@ -121,8 +105,8 @@ def assigned(code, start):
 
 
 def writes(sql):
-    """(`table.column`, offset) of each column the *sql* writes in an
-    existing row."""
+    """(`table.column`, offset) of each column the *sql* writes in an existing
+    row: a plain `INSERT` starts a new row's lifecycle."""
     code = executable(sql)
     for update in UPDATE.finditer(code):
         for column, at in assigned(code, update.end()):
@@ -141,8 +125,6 @@ def writes(sql):
 
 
 def file_writes(path, text):
-    """(`table.column`, line) of each column the file at *path*, which
-    holds *text*, writes in an existing row."""
     def line_at(offset):
         return text.count("\n", 0, offset) + 1
     if path.endswith(".sql"):
@@ -168,9 +150,6 @@ def listing_problems(listed, schema, declared):
 
 
 def problems(root, directories, listing):
-    """Every refused write and undeclared column in the packages whose
-    *directories* lie under *root*, with *listing* the parsed
-    `state_columns.toml`, sorted."""
     root = Path(root)
     texts = {path: (root / path).read_text() for path in sources(root, directories)}
     declared = {column: (path, line) for path, text in texts.items() if path.endswith(".rs")

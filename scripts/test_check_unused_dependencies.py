@@ -6,8 +6,7 @@ import check_unused_dependencies as check
 
 
 def package(name, directory, dependencies, unnamed=()):
-    """A `cargo metadata --no-deps` package at *directory* under the
-    workspace root, with *dependencies* as (name, rename) pairs."""
+    """*dependencies* are (name, rename) pairs."""
     return {
         "name": name,
         "id": f"{name}@0.1.0",

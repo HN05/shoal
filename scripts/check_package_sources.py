@@ -1,10 +1,5 @@
 """Fail when a test binary was built from a file outside its package's
-directory and those of the packages it depends on.
-
-scripts/affected_packages.py names the packages a change affects by the
-directories it touches, so a change to such a file would select none of the
-packages built from it. Cargo's dep-info, beside each binary
-`cargo nextest list` names, lists the files the build read."""
+directory and those of the packages it depends on."""
 import json
 import os
 import re
@@ -16,7 +11,6 @@ from affected_packages import ALL, Workspace, cargo_metadata
 
 
 def dep_info_paths(text):
-    """The files a Make-style dep-info file lists as prerequisites."""
     paths = set()
     for line in text.splitlines():
         if line.startswith("#"):
@@ -30,8 +24,7 @@ def dep_info_paths(text):
 
 def workspace_path(path, root, generated):
     """*path* relative to the workspace *root*, where rustc's own relative
-    paths start, or None for a file outside it or in one of the *generated*
-    build directories."""
+    paths start, or None outside it or in a *generated* build directory."""
     path = os.path.normpath(os.path.join(root, path))
     if os.path.commonpath([path, root]) != root or any(
             os.path.commonpath([path, directory]) == directory for directory in generated):
@@ -53,7 +46,6 @@ def stray_sources(workspace, root, generated, package, dep_info):
 
 
 def test_binaries():
-    """Each test binary's package and path, from `cargo nextest list`."""
     listing = subprocess.run(
         ["cargo", "nextest", "list", "--locked", "--workspace", "--message-format", "json"],
         check=True, stdout=subprocess.PIPE, text=True).stdout

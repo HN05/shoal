@@ -1,10 +1,5 @@
 """Fail when the CLI's production code names what decides a command in the
-daemon's place: config resolution, the store, or `shoal-git`. AGENTS.md,
-under Crates, states the rule.
-
-It reads `shoal-cli`'s Rust sources outside their comments, string literals
-and test code. A file `scripts/cli_decisions.toml` lists is exempt, and an
-entry whose file names none of these fails, so no entry outlives its reads."""
+daemon's place: config resolution, the store, or `shoal-git`."""
 import re
 import sys
 import tomllib
@@ -21,9 +16,8 @@ LISTING = f"scripts/{ALLOWED.name}"
 RULE = ("the CLI decides nothing a daemon request can decide; AGENTS.md, under Crates, "
         "says what it keeps")
 
-# What each kind of read names, in code without comments or strings; the group
-# that matches marks the name. Resolving a `ConfigTarget` goes through
-# `shoal_workers::settings` or the layers `config_layers` fetches.
+# The group that matches marks the name. Resolving a `ConfigTarget` goes
+# through `shoal_workers::settings` or the layers `config_layers` fetches.
 READS = {
     "config resolution": re.compile(
         r"\b(Effective|ConfigLayers|config_layers|Config\s*::\s*load\w*|resolve\s*::\s*Stack"
@@ -77,8 +71,6 @@ def listed(listing):
 
 
 def problems(root, directories, listing):
-    """Every refused read and stale or malformed entry of the *listing* in
-    the package whose *directories* lie under *root*, sorted."""
     entries, found = listed(listing)
     reading = {path: reads for path, text in production_texts(root, directories).items()
                if path.endswith(".rs") and (reads := file_reads(text))}

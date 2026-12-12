@@ -1,13 +1,5 @@
-"""Fail when Rust code uses `libc` where `rustix` offers a safe wrapper:
-every `libc::` path, whether a call, a type or a constant, that
-`scripts/libc_uses.toml` does not list. AGENTS.md, under Code, states the
-rule.
-
-It reads every Rust file of the repository outside `target/` and hidden
-directories, tests included, outside their comments and string literals. It
-refuses a glob import of `libc` and another name for it, which would hide
-what code names through them. An entry of the listing that matches nothing
-fails."""
+"""Fail when Rust code uses a `libc` item that `scripts/libc_uses.toml` does
+not list."""
 import re
 import sys
 import tomllib
@@ -21,12 +13,10 @@ LISTING = f"scripts/{ALLOWED.name}"
 RULE = ("make system calls through `rustix`, and use `libc` only for what `rustix` does not "
         f"offer, as `{LISTING}` lists with the reason; AGENTS.md, under Code, states the rule")
 
-# A `libc::` path, with the item it names or the group of a `use`.
 PATH = re.compile(r"(?<!\w)libc\s*::\s*(?:(?P<item>\w+)|\{(?P<group>[^}]*)\})")
-# What a group names directly, before a `::`, ` as` or `,` of its own.
 GROUP_ITEM = re.compile(r"(?:^|,)\s*(?P<item>\w+)")
-# A glob import of `libc`, or another name for it, which would hide from the
-# check each item code names through it.
+# A glob import of `libc`, or another name for it, hides the items code
+# names through it.
 HIDING = re.compile(r"(?<!\w)libc\s*::\s*(?:\*|\{[^}]*(?:\*|\bself\s+as\b)[^}]*\})"
                     r"|(?<!\w)libc\s+as\s+\w+")
 HIDES = ("imports `libc` as a glob or under another name, which hides the items it uses: "
@@ -46,7 +36,6 @@ class Problem:
 
 @dataclass(frozen=True)
 class Use:
-    """The `libc` *item* that the file at *path* names at *line*."""
     path: str
     item: str
     line: int
@@ -61,7 +50,6 @@ def line_at(stripped, offset):
 
 
 def file_uses(path, stripped):
-    """Each `libc` item the code *stripped* of the file at *path* names."""
     found = []
     for match in PATH.finditer(stripped):
         items = ([match.group("item")] if match.group("item")
@@ -72,14 +60,11 @@ def file_uses(path, stripped):
 
 
 def file_hiding(path, stripped):
-    """A problem for each import in the code *stripped* of the file at
-    *path* that hides the `libc` items it uses."""
     return [Problem(path, line_at(stripped, match.start()), HIDES)
             for match in HIDING.finditer(stripped)]
 
 
 def rust_files(root):
-    """{path relative to *root*: text} of each Rust file under *root*."""
     root = Path(root)
     return {path.relative_to(root).as_posix(): path.read_text()
             for path in sorted(root.rglob("*.rs"))
@@ -99,9 +84,6 @@ def listed(listing):
 
 
 def problems(root, listing):
-    """Every `libc` use under *root* that the *listing* does not accept,
-    every import that hides such uses, and every stale or malformed entry of
-    the *listing*, sorted."""
     kept, found = listed(listing)
     sources = {path: code(text) for path, text in rust_files(root).items()}
     uses = [use for path, stripped in sources.items() for use in file_uses(path, stripped)]

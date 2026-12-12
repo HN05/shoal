@@ -1,13 +1,6 @@
 """Fail when production code keeps process-global state: a static that holds
 what can change, a read of the environment outside the modules that build a
-process's context at startup, or a change to the process's environment.
-AGENTS.md, under Code, states the rule.
-
-It reads each package's Rust sources outside their comments, string
-literals and test code, including the items a `#[cfg]` compiles only for
-tests or test support. Every thread-local and task-local counts as such a
-static. `scripts/process_globals.toml` names what it accepts, and an entry
-that matches nothing fails."""
+process's context at startup, or a change to the process's environment."""
 import re
 import sys
 import tomllib
@@ -24,14 +17,11 @@ RULE = ("a process reads its environment once at startup and passes it down, and
         "holds only a cache whose answer cannot change for its key or a value set once at "
         "startup; AGENTS.md, under Code, states the rule")
 
-# The subjects of the listing's entries that are no static.
 READS_ENVIRONMENT = "env::var"
 CHANGES_ENVIRONMENT = "env::set_var"
 
-# A static, named by group `name`, with its type up to the `=` of its value;
 # `'static` is a lifetime.
 STATIC = re.compile(r"(?<!')\bstatic\s+(?P<mut>mut\s+)?(?:ref\s+)?(?P<name>\w+)\s*:(?P<type>[^=;]*)")
-# What a static's type names that can change once it is set.
 CHANGES = re.compile(r"\b(Mutex|RwLock|Notify|Sender|Atomic\w*|OnceLock|OnceCell|LazyLock"
                      r"|LazyCell|Lazy|Cell|RefCell|Semaphore)\b")
 LOCALS = re.compile(r"\b(?P<kind>thread_local|task_local)\s*!\s*\{")
@@ -41,7 +31,6 @@ ENVIRONMENT = {"var": READS_ENVIRONMENT, "var_os": READS_ENVIRONMENT,
                "set_var": CHANGES_ENVIRONMENT, "remove_var": CHANGES_ENVIRONMENT}
 ENVIRONMENT_CALL = re.compile(r"\benv\s*::\s*(?P<function>" + "|".join(ENVIRONMENT) + r")\b")
 ENVIRONMENT_IMPORT = re.compile(r"\buse\s+std\s*::\s*env\s*::\s*(?:\{(?P<group>[^}]*)\}|(?P<one>\w+))")
-# A `#[cfg]` that compiles the item after it only for tests or test support.
 TEST_ITEM = re.compile(r"#\[cfg\(\s*(?:" + TEST_ONLY + r")\s*\)\]")
 
 
@@ -57,8 +46,6 @@ class Problem:
 
 @dataclass(frozen=True)
 class Found:
-    """What the file at *path* keeps at *line*: a static's name, or one of
-    the environment subjects, with the *reason* it is refused."""
     path: str
     subject: str
     line: int
@@ -70,8 +57,6 @@ class Found:
 
 
 def without_test_items(text, stripped):
-    """*stripped*, the code of the Rust *text*, with each item or statement
-    that a `#[cfg]` compiles only for tests or test support blanked."""
     at = 0
     while match := TEST_ITEM.search(text, at):
         at = match.end()
@@ -107,7 +92,6 @@ def item_end(stripped, at):
 
 
 def file_found(path, text):
-    """What the production Rust *text* of the file at *path* keeps."""
     stripped = without_test_items(text, code(text))
     kept = [*local_statics(stripped), *changing_statics(stripped), *environment_uses(stripped)]
     return [Found(path, subject, stripped.count("\n", 0, at) + 1, reason)
@@ -115,14 +99,10 @@ def file_found(path, text):
 
 
 def local_blocks(stripped):
-    """Each `thread_local!` or `task_local!` of the code *stripped*, with
-    the offset past its block."""
     return [(local, block_end(stripped, local.end())) for local in LOCALS.finditer(stripped)]
 
 
 def local_statics(stripped):
-    """(name, offset, reason) of each thread-local and task-local the code
-    *stripped* declares."""
     for local, end in local_blocks(stripped):
         kind = local.group("kind").replace("_", "-")
         for name in LOCAL_NAME.finditer(stripped, local.end(), end):
@@ -130,8 +110,6 @@ def local_statics(stripped):
 
 
 def changing_statics(stripped):
-    """(name, offset, reason) of each other static of the code *stripped*
-    that is `static mut` or whose type names what can change."""
     locals = [range(local.start(), end) for local, end in local_blocks(stripped)]
     for match in STATIC.finditer(stripped):
         changes = CHANGES.search(match.group("type"))
@@ -144,8 +122,6 @@ def changing_statics(stripped):
 
 
 def environment_uses(stripped):
-    """(subject, offset, reason) of each call of the code *stripped* that
-    reads or changes the environment, and of each import of one."""
     for call in ENVIRONMENT_CALL.finditer(stripped):
         yield environment_use(call.group("function"), call.start())
     for use in ENVIRONMENT_IMPORT.finditer(stripped):
@@ -155,7 +131,6 @@ def environment_uses(stripped):
 
 
 def environment_use(function, at):
-    """(subject, *at*, reason) of a use of `env::`*function*."""
     subject = ENVIRONMENT[function]
     if subject == READS_ENVIRONMENT:
         reason = (f"reads the environment with `env::{function}` outside the startup modules: "
@@ -195,9 +170,6 @@ def listed(listing):
 
 
 def problems(root, directories, listing):
-    """Every refused static and use of the environment, and every stale or
-    malformed entry of the *listing*, in the packages whose *directories*
-    lie under *root*, sorted."""
     entries, found = listed(listing)
     kept = [item for path, text in production_texts(root, directories).items()
             if path.endswith(".rs") for item in file_found(path, text)]

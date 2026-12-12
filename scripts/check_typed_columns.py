@@ -1,17 +1,5 @@
 """Fail when a column of a generated schema is neither a record nor one that
-SQL enforces, as `docs/design/daemon.md`, under Stored JSON, says.
-
-A column passes when it is part of its table's primary key or a foreign key,
-when its schema declares it a reference to a record kind, which the store
-checks as SQLite checks a foreign key, when a `CHECK` or an index names it, the mark `CHECK (json_valid(column))` of
-a record included, or when it holds a lifecycle that
-`shoal_store::lifecycle!` declares or an observation that
-`scripts/state_columns.toml` lists. An index names the columns it keys on and
-those its condition reads, and a `UNIQUE` constraint is an index.
-
-`scripts/typed_columns.toml` lists the columns that break the rule today. Its
-list only shrinks: the check refuses an entry that names no column, or a
-column that passes, and on a PR one that the base's list lacks."""
+SQL enforces."""
 import os
 import re
 import sqlite3
@@ -26,8 +14,8 @@ from check_stored_json import call_end, executable, is_schema, sources
 from check_transitions import COLUMNS as STATE_COLUMNS, declarations, named
 
 TYPED = Path(__file__).with_name("typed_columns.toml")
-# A column a schema's `table_references` declares, through shoal-store's
-# `table_reference` or a `TableReference`, as its table and its column.
+# A column declared through shoal-store's `table_reference` or a
+# `TableReference`, as its table and its column.
 TABLE_REFERENCE = re.compile(
     r'\btable_reference\(\s*"(\w+)"\s*,\s*"(\w+)"'
     r'|\bTableReference\s*\{\s*table:\s*"(\w+)"\s*,\s*column:\s*"(\w+)"')
@@ -37,10 +25,7 @@ RULE = ("a typed column is a key, a foreign key, a lifecycle or observation, or 
         "docs/design/daemon.md, under Stored JSON, says why")
 
 CHECK = re.compile(r"\bcheck\s*\(", re.IGNORECASE)
-# The table an index is on, after which come the columns it keys on and its
-# condition.
 INDEX_ON = re.compile(r"\bon\s+(?:\w+\s*\.\s*)?\w+\s*\(", re.IGNORECASE)
-# A name that is no function's.
 NAME = re.compile(r"\b([A-Za-z_]\w*)\b(?!\s*\()")
 TABLE = re.compile(r"\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?[\"`\[]?(\w+)", re.IGNORECASE)
 
@@ -57,14 +42,12 @@ class Problem:
 
 
 def loaded(schema):
-    """An in-memory database that holds the *schema*."""
     db = sqlite3.connect(":memory:")
     db.executescript(schema)
     return db
 
 
 def table_columns(db):
-    """Each table of *db* with its columns, by their lowercase names."""
     tables = [name for (name,) in db.execute(
         "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
     return {table.lower(): {column.lower() for (column,) in db.execute(
@@ -72,13 +55,10 @@ def table_columns(db):
 
 
 def names_in(sql, columns):
-    """The *columns* that the SQL text *sql* names, outside its strings and
-    comments and other than as a function."""
     return {name.lower() for name in NAME.findall(executable(sql))} & columns
 
 
 def checked(table_sql, columns):
-    """The *columns* that a `CHECK` of the table *table_sql* creates names."""
     code = executable(table_sql)
     found = set()
     for check in CHECK.finditer(code):
@@ -87,8 +67,7 @@ def checked(table_sql, columns):
 
 
 def keyed(db, table, columns):
-    """The *columns* of *table* in *db* that its primary key, a foreign key
-    or an index names."""
+    """An index names the columns it keys on and those its condition reads."""
     found = {column.lower() for (column,) in db.execute(
         "SELECT name FROM pragma_table_info(?) WHERE pk > 0", (table,))}
     found |= {column.lower() for (column,) in db.execute(
@@ -105,8 +84,6 @@ def keyed(db, table, columns):
 
 
 def enforced(db, tables):
-    """Each `table.column` of *tables* in *db* that a key, an index or a
-    `CHECK` names."""
     sql = {table.lower(): text for table, text in db.execute(
         "SELECT name, sql FROM sqlite_schema WHERE type='table'")}
     return {named(table, column) for table, columns in tables.items()
@@ -114,16 +91,13 @@ def enforced(db, tables):
 
 
 def references(text):
-    """Each `table.column` that the Rust *text* declares a reference to a
-    record kind."""
     return {named(match.group(1) or match.group(3), match.group(2) or match.group(4))
             for match in TABLE_REFERENCE.finditer(text)}
 
 
 def declared_references(root, directories):
-    """Each `table.column` that the schema of a package whose *directories*
-    lie under *root* declares in its `src/migrations.rs`, which the sources
-    leave out with the migrations."""
+    """The references the schemas declare in `src/migrations.rs`, which the
+    sources leave out with the migrations."""
     found = set()
     for directory in sorted(set(directories)):
         declaration = Path(root) / directory / "src/migrations.rs"
@@ -133,22 +107,19 @@ def declared_references(root, directories):
 
 
 def table_lines(schema):
-    """The line of the *schema* that creates each table, by its lowercase
-    name."""
     return {match.group(1).lower(): schema.count("\n", 0, match.start()) + 1
             for match in TABLE.finditer(executable(schema))}
 
 
 def listed_columns(listing):
-    """Each `table.column` that the parsed *listing* names."""
     return {named(table, column) for table, columns in listing.get("columns", {}).items()
             for column in columns}
 
 
 def schema_problems(path, schema, accepted, listed):
-    """The problems of the *schema* at *path*: each column that no key,
-    index or `CHECK` names, outside the *accepted* columns and the *listed*
-    ones. With them, the `table.column` of each column it holds."""
+    """(problems, columns) of the *schema* at *path*: each column that no key,
+    index or `CHECK` names outside the *accepted* and *listed* ones, and the
+    `table.column` of each column it holds."""
     db = loaded(schema)
     tables = table_columns(db)
     columns = {named(table, column) for table, names in tables.items() for column in names}
@@ -162,9 +133,6 @@ def schema_problems(path, schema, accepted, listed):
 
 
 def listing_problems(listed, columns, passing, base):
-    """Each of the *listed* columns that names none of the schemas'
-    *columns*, or one of the *passing* ones, or that the *base* list lacks
-    when there is one."""
     found = []
     for column in sorted(listed):
         if column not in columns:
@@ -179,9 +147,6 @@ def listing_problems(listed, columns, passing, base):
 
 
 def problems(root, directories, listing, observations, base=None):
-    """Every refused column and stale entry of the parsed *listing*, in the
-    packages whose *directories* lie under *root*, with the parsed
-    `state_columns.toml` as *observations* and the *base*'s listing, sorted."""
     root = Path(root)
     texts = {path: (root / path).read_text() for path in sources(root, directories)}
     accepted = {column for path, text in texts.items() if path.endswith(".rs")
@@ -203,8 +168,8 @@ def problems(root, directories, listing, observations, base=None):
 
 
 def base_listing():
-    """The list as a PR's base holds it, or `None` outside a PR, or where
-    the base's history or the list is missing."""
+    """The list as a PR's base holds it, or `None` outside a PR, or where the
+    base's history or the list is missing."""
     base = os.environ.get("PR_BASE")
     if not base:
         return None

@@ -1,9 +1,5 @@
 """Fail when a trigger of a generated schema does more than call the
-journal's functions, as `docs/design/daemon.md`, under Journal, says.
-
-Each statement of a trigger's body must be a `SELECT` whose one result is a
-call of a function named `journal_...`, from any rows it reads. Every other
-effect of a change belongs to the Rust operation that makes it."""
+journal's functions."""
 import re
 import sqlite3
 import sys
@@ -16,10 +12,7 @@ SCHEMAS = "crates/*/src/migrations/schema.sql"
 RULE = ("a trigger only records events through the journal's functions; the Rust "
         "operation of the table's owner makes every other effect of a change, as "
         "docs/design/daemon.md, under Journal, says")
-# The body between the trigger's `BEGIN` and its closing `END`.
 BODY = re.compile(r"\bbegin\b(?P<body>.*)\bend\s*$", re.IGNORECASE | re.DOTALL)
-# A statement that records an event: a `SELECT` of one journal call, with
-# group `end` just past the call's opening parenthesis.
 JOURNAL_CALL = re.compile(r"\s*select\s+journal_\w+\s*\((?P<end>)", re.IGNORECASE)
 
 
@@ -34,14 +27,12 @@ class Problem:
 
 
 def triggers(schema):
-    """(name, sql) of each trigger the *schema* text makes."""
     db = sqlite3.connect(":memory:")
     db.executescript(schema)
     return db.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' ORDER BY name")
 
 
 def statements(body):
-    """Each statement of the [`executable`] trigger *body*."""
     depth, start = 0, 0
     for match in re.finditer(r"[();]", body):
         mark = match.group(0)
@@ -69,8 +60,6 @@ def records_only(statement):
 
 
 def trigger_problem(path, schema, name, sql):
-    """The problem of the trigger *name*, whose text is *sql*, in the
-    *schema* text at *path*, or None when it only records events."""
     body = BODY.search(executable(sql))
     if body and all(records_only(statement) for statement in statements(body.group("body"))):
         return None
@@ -79,8 +68,6 @@ def trigger_problem(path, schema, name, sql):
 
 
 def problems(root):
-    """Every trigger of the generated schemas under *root* that does more
-    than call the journal, sorted."""
     found = []
     for path in sorted(Path(root).glob(SCHEMAS)):
         schema = path.read_text()

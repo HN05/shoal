@@ -1,10 +1,5 @@
 """Fail when a workspace package depends on a workspace package that its entry
-in scripts/crate_dependencies.toml does not allow, or when the file's entries
-and the workspace's packages differ.
-
-`cargo metadata --no-deps` lists every dependency a manifest declares,
-optional and target-specific ones among them, so a dependency a feature
-enables counts as any other."""
+in scripts/crate_dependencies.toml does not allow."""
 import sys
 import tomllib
 from pathlib import Path
@@ -16,8 +11,8 @@ ENTRY_KEYS = ("dependencies", "dev-dependencies")
 
 
 def declared_dependencies(metadata):
-    """Each workspace package's dependencies on workspace packages, as sorted
-    (dependency, kind) pairs, where kind is `normal`, `build` or `dev`."""
+    """Each workspace package's sorted (dependency, kind) pairs, where kind is
+    `normal`, `build` or `dev`."""
     members = set(metadata["workspace_members"])
     packages = [package for package in metadata["packages"] if package["id"] in members]
     names = {package["name"] for package in packages}
@@ -28,9 +23,8 @@ def declared_dependencies(metadata):
 
 
 def entry_problems(allowed, packages):
-    """(package, problem) for each of *packages* without an entry in
-    *allowed*, and each entry that names something other than a package or
-    has a key the file does not define."""
+    """(package, problem) for each package without an entry, and each
+    malformed entry."""
     problems = [(package, "has no entry") for package in sorted(set(packages) - set(allowed))]
     for package, entry in sorted(allowed.items()):
         if package not in packages:
@@ -45,7 +39,6 @@ def entry_problems(allowed, packages):
 
 
 def allows(entry, dependency, kind):
-    """Whether *entry* lets its package depend on *dependency* as *kind*."""
     allowed = list(entry.get("dependencies", []))
     if kind == "dev":
         allowed += entry.get("dev-dependencies", [])
@@ -53,8 +46,6 @@ def allows(entry, dependency, kind):
 
 
 def dependency_problems(allowed, declared):
-    """(package, problem) for each dependency in *declared* that the
-    package's entry in *allowed* does not allow."""
     return [(package, f"has a {kind} dependency on `{dependency}`, which its entry does not allow")
             for package, dependencies in sorted(declared.items()) if package in allowed
             for dependency, kind in dependencies

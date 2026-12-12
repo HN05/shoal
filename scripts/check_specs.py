@@ -1,9 +1,5 @@
 """Check the Quint specs a branch changes, directly, through a spec they
-import or through their corpus of traces, or every spec without a base:
-typecheck each, run its tests, simulate it against its `invariants`, and
-check that its corpus is current, the specs in parallel.
-docs/design/states.md describes the specs, and docs/ci.md the job that runs
-this."""
+import or through their corpus of traces, or every spec without a base."""
 import argparse
 import posixpath
 import re
@@ -14,23 +10,19 @@ from concurrent.futures import ThreadPoolExecutor
 from affected_packages import changed_paths
 from spec_traces import spec_of, stale
 
-# A spec's tests are its runs whose names end in `Test`.
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
 INVARIANTS = re.compile(r"^\s*val\s+invariants\b", re.MULTILINE)
 # A trace long enough for a composed spec's operations to end between the
 # failures that interrupt them.
 SIMULATION = ["--max-steps", "80", "--max-samples", "20000"]
-# Quint's strings, comments, words and other characters, strings first so
-# that a comment marker inside a string stays part of it.
+# Strings come first, so that a comment marker inside a string stays part
+# of it.
 TOKEN = re.compile(r'"[^"]*"|//[^\n]*|/\*.*?\*/|\w+|\S', re.DOTALL)
-# What checks every spec when it changes: the workflow pins the CI image and
-# so Quint's version, and these scripts decide what the check runs and
-# how the corpora are written.
+# The workflow pins the CI image and so Quint's version.
 CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py", "scripts/spec_traces.py")
 
 
 def quint_files():
-    """Each Quint file Git tracks or would track, with its text."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.qnt"],
         check=True, stdout=subprocess.PIPE, text=True).stdout
@@ -39,17 +31,14 @@ def quint_files():
 
 
 def imports(path, text):
-    """The repository paths of the files *text*, the Quint file at *path*,
-    imports: each `import ... from "path"`, whatever its arguments and line
-    breaks. The path is relative to the importing file and has no
-    extension."""
+    """The repository paths of the files the Quint file at *path* imports. An
+    import's path is relative to the importing file and has no extension."""
     directory = posixpath.dirname(path)
     return [posixpath.normpath(posixpath.join(directory, f"{target}.qnt"))
             for target in import_sources(text)]
 
 
 def import_sources(text):
-    """The string after the `from` that ends each import of *text*."""
     tokens = [token for token in TOKEN.findall(text) if not token.startswith(("//", "/*"))]
     sources = []
     for start, token in enumerate(tokens):
@@ -65,7 +54,6 @@ def import_sources(text):
 
 
 def reads(path, files):
-    """*path* and every Quint file of *files* it imports, directly or not."""
     read, pending = set(), [path]
     while pending:
         current = pending.pop()
@@ -76,9 +64,8 @@ def reads(path, files):
 
 
 def selected(changed, files):
-    """The paths of *files*, a map of Quint paths to their texts, that read a
-    file of *changed*, or all of them when *changed* is None or holds a
-    check input."""
+    """The paths of *files* that read a file of *changed*, or all of them when
+    *changed* is None or holds a check input."""
     if changed is None or any(path in CHECK_INPUTS for path in changed):
         return sorted(files)
     changed = set(changed) | {spec_of(path) for path in changed}
@@ -86,8 +73,8 @@ def selected(changed, files):
 
 
 def commands(path, text):
-    """The Quint commands that check the spec at *path*, in order. A module
-    that only declares what specs import has neither tests nor invariants."""
+    """A module that only declares what specs import has neither tests nor
+    invariants."""
     planned = [["quint", "typecheck", path]]
     if TESTS.search(text):
         planned.append(["quint", "test", path])
@@ -97,9 +84,8 @@ def commands(path, text):
 
 
 def check(path, text):
-    """Runs *path*'s commands until one fails, and returns whether all
-    passed with what they printed. A violation prints the seed that repeats
-    it."""
+    """(passed, output) of *path*'s commands, run until one fails. A violation
+    prints the seed that repeats it."""
     printed = []
     for command in commands(path, text):
         printed.append(f"$ {' '.join(command)}")

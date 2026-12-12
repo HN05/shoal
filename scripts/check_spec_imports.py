@@ -1,7 +1,6 @@
 """Fail when a Quint file lies outside the `specs/` directory of a workspace
 package, or when a spec imports the spec of a package that its manifest does
-not depend on. docs/design/states.md says why specs follow the crate
-graph."""
+not depend on."""
 import sys
 
 from affected_packages import Workspace, cargo_metadata
@@ -10,7 +9,6 @@ from check_specs import imports, quint_files
 
 
 def spec_owner(workspace, path):
-    """The package whose `specs/` directory holds *path*, or None."""
     owner = workspace.owner(path)
     if owner is None:
         return None
@@ -19,10 +17,8 @@ def spec_owner(workspace, path):
 
 
 def problems(workspace, declared, files):
-    """(path, problem) for each of *files*, a map of each Quint file's path to
-    its text, that lies outside a package's `specs/`, and for each import
-    of a spec whose package the importer's package does not depend on, by
-    the (dependency, kind) pairs *declared* lists for each package."""
+    """(path, problem) for each Quint file outside a package's `specs/`, and
+    each import of a spec whose package the importer's does not depend on."""
     found = []
     for path, text in sorted(files.items()):
         owner = spec_owner(workspace, path)

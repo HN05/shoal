@@ -1,21 +1,7 @@
-"""Fail when SQL writes a store table from a crate other than its owner, or
-when `scripts/table_owners.toml` does not name every table of the schemas
-once, as `docs/design/daemon.md`, under Table owners, says.
-
-It reads the sources `check_stored_json.py` reads, but only production code:
-it skips test files and directories, and the modules a `#[cfg]` compiles only
-for tests or test support. An `INSERT`, `REPLACE`, upsert, `UPDATE` or
-`DELETE` writes the table it names, and a `shoal_store::lifecycle!`
-declaration the table its transition moves. Each counts against the crate
-whose directory holds the file. A trigger writes no table, as
-`check_triggers.py` checks. The listing's exceptions accept a crate's writes
-to a table that break the rule today, and each must still match one.
-
-It also fails when a crate makes the writer of a core record kind that
-another crate owns, which `stored_record!` declares with `writer = pub
-Writer;` and the listing's `[writers]` names. The owner's code, tests
-included, makes it, and so do `shoal-store`'s test-support seeds, through
-which other crates' tests record such kinds."""
+"""Fail when SQL writes a store table from a crate other than its owner, when
+`scripts/table_owners.toml` does not name every table of the schemas once,
+or when a crate makes the writer of a core record kind that another crate
+owns."""
 import re
 import sqlite3
 import sys
@@ -37,20 +23,14 @@ WRITE = re.compile(
     r"\b(?:insert\s+(?:or\s+\w+\s+)?into|replace\s+into|delete\s+from)\s+(?:\w+\s*\.\s*)?(\w+)"
     r"|\bupdate\s+(?:or\s+\w+\s+)?(?:\w+\s*\.\s*)?(\w+)(?:\s+(?:as\s+)?(?!set\b)\w+)?\s+set\b",
     re.IGNORECASE)
-# A file or directory that holds only test code, by its name without `.rs`.
 TEST_NAMES = ("tests", "stand_in", "test_support")
-# A `#[cfg]` that compiles what follows only for tests or test support, then
-# the module it applies to, with any other attributes between: group `name`
-# is the module's name and `body` marks an inline module.
 TEST_ONLY = (r"test|all\(\s*test\b[^\]]*\)|any\(\s*test\s*,\s*feature\s*=\s*\"test-support\"\s*\)"
              r"|feature\s*=\s*\"test-support\"")
 TEST_MODULE = re.compile(
     r"#\[cfg\(\s*(?:" + TEST_ONLY + r")\s*\)\]\s*(?:#\[[^\]]*\]\s*)*"
     r"(?:pub(?:\([\w:\s]+\))?\s+)?mod\s+(?P<name>\w+)\s*(?:;|(?P<body>\{))")
 RUST_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
-# A core record kind's writer that any crate can make, by its name.
 PUBLIC_WRITER = re.compile(r"\bwriter\s*=\s*pub\s+(\w+)\s*;")
-# Where the seeds live that record such kinds for other crates' tests.
 SEEDS = "crates/shoal-store/src/test_support/"
 WRITER_RULE = ("only the crate that owns a record kind writes its records, and other crates' "
                "tests record them through shoal-store's seeds; docs/design/daemon.md, under "
@@ -63,7 +43,6 @@ class Problem:
     line: int
     subject: str
     reason: str
-    # The rule the problem breaks, which its error cites.
     rule: str = RULE
 
     def __str__(self):
@@ -72,8 +51,7 @@ class Problem:
 
 @dataclass(frozen=True)
 class Write:
-    """A write of *table* at *path*:*line* by the crate *writer*, or None
-    when no crate owns that code."""
+    """*writer* is None when no crate owns the code."""
     writer: str | None
     table: str
     path: str
@@ -81,15 +59,12 @@ class Write:
 
 
 def writes(sql):
-    """(table, offset) of each table the *sql* writes, by the name it uses."""
     for match in WRITE.finditer(executable(sql)):
         group = 1 if match.group(1) else 2
         yield match.group(group).lower(), match.start(group)
 
 
 def file_writes(path, text):
-    """(table, line) of each table the file at *path*, which holds *text*,
-    writes."""
     def line_at(offset):
         return text.count("\n", 0, offset) + 1
     if path.endswith(".sql"):
@@ -100,7 +75,6 @@ def file_writes(path, text):
 
 
 def schema_tables(schema):
-    """The tables of the *schema*."""
     db = sqlite3.connect(":memory:")
     db.executescript(schema)
     return {name.lower() for (name,) in db.execute(
@@ -127,7 +101,6 @@ def test_modules(path, text):
 
 
 def block_end(code, at):
-    """The offset past the brace that closes the one that ends at *at*."""
     depth = 1
     for brace in re.finditer(r"[{}]", code[at:]):
         depth += 1 if brace.group(0) == "{" else -1
@@ -138,7 +111,7 @@ def block_end(code, at):
 
 def in_test_code(path, modules):
     """Whether *path* is test code: by its name, or below one of the test
-    *modules* (paths without `.rs`)."""
+    *modules*, paths without `.rs`."""
     parts = Path(path).with_suffix("").parts
     stem = Path(path).with_suffix("").as_posix()
     return any(part in TEST_NAMES for part in parts) or any(
@@ -146,8 +119,8 @@ def in_test_code(path, modules):
 
 
 def production_texts(root, directories):
-    """{path: text} of each production source in the packages whose
-    *directories* lie under *root*, with inline test modules blanked."""
+    """{path: text} of each production source, with inline test modules
+    blanked."""
     root = Path(root)
     texts, modules = {}, []
     for path in sources(root, directories):
@@ -185,21 +158,17 @@ def listing_problems(listing, tables, crates):
 
 
 def crate_writes(workspace, texts):
-    """Each write of the production *texts* outside the schemas."""
     return [Write(workspace.owner(path), table, path, line)
             for path, text in sorted(texts.items()) if not is_schema(path)
             for table, line in file_writes(path, text)]
 
 
 def violations(found, owners):
-    """The *found* writes of a table that a crate other than their writer
-    *owners* own."""
     return [write for write in found if write.writer is not None
             and write.table in owners and owners[write.table] != write.writer]
 
 
 def excepted(write, exceptions):
-    """Whether the *exceptions* of the listing accept the *write*."""
     return write.table in map(str.lower, exceptions.get("crates", {}).get(write.writer, []))
 
 
@@ -210,8 +179,6 @@ def refused(write, owners):
 
 
 def stale_exceptions(exceptions, broken):
-    """Each entry of the listing's *exceptions* that none of the *broken*
-    writes matches."""
     crates = {(write.writer, write.table) for write in broken}
     return [Problem(LISTING, 0, f"{crate}: {table}", "is listed as an exception, but the "
                     "crate writes no such table of another owner: remove its entry")
@@ -220,9 +187,8 @@ def stale_exceptions(exceptions, broken):
 
 
 def made_writers(workspace, path, code, writers):
-    """Each writer of *writers*, {writer: owner}, that the Rust file at
-    *path*, whose *code* has its comments blanked, makes outside its owner
-    and the seeds."""
+    """Each writer of *writers*, {writer: owner}, that the Rust file at *path*
+    makes outside its owner and the seeds."""
     crate = workspace.owner(path)
     for writer, owner in sorted(writers.items()):
         if crate == owner or path.startswith(SEEDS):
@@ -235,10 +201,8 @@ def made_writers(workspace, path, code, writers):
 
 
 def writer_problems(root, every, workspace, writers):
-    """Each writer of *writers*, {writer: owner}, that a crate other than its
-    owner makes in the packages whose directories *every* lie under *root*,
-    each public writer *writers* does not name, and each it names that no
-    kind declares."""
+    """Each writer that a crate other than its owner makes, each public writer
+    *writers* does not name, and each it names that no kind declares."""
     found, declared = [], set()
     for path in sources(root, every):
         if not path.endswith(".rs"):
@@ -263,9 +227,6 @@ def writer_problems(root, every, workspace, writers):
 
 
 def problems(root, directories, listing):
-    """Every refused write, writer made outside its owner, listing mistake
-    and stale exception in the packages whose *directories*, a {crate:
-    directories} map, lie under *root*, sorted."""
     every = [directory for owned in directories.values() for directory in owned]
     texts = production_texts(root, every)
     tables = {table: path for path, text in sorted(texts.items()) if is_schema(path)
