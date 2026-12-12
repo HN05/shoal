@@ -10,12 +10,12 @@ use crate::daemon::Daemon;
 use crate::resolution::{Context, one};
 use shoal_protocol::refusal::{Reason, Refusal};
 
-mod graph;
+pub(crate) mod graph;
 mod pages;
-mod states;
+pub(crate) mod states;
 mod steps;
 
-use graph::{Candidate, Graph};
+pub(crate) use graph::{Candidate, Graph};
 use steps::Stepping;
 
 pub async fn resolve_set(
@@ -25,6 +25,40 @@ pub async fn resolve_set(
     selectors: &[Query],
     page: &Page,
 ) -> Result<Members> {
+    let paged = paged(daemon, caller, context, selectors, page).await?;
+    let reader = &paged.context.reader;
+    let members = (paged.shown.into_iter())
+        .map(|candidate| Resolved {
+            selector: reader.read(candidate.selector),
+            entity: candidate.entity,
+        })
+        .collect();
+    Ok(Members {
+        members,
+        total: paged.total,
+        next: paged.next.map(|next| reader.read(next)),
+        partial: paged.partial,
+    })
+}
+
+/// A page of what selectors name, with the context they resolved in and
+/// the spaces, machines and repositories a set read, if any did.
+pub(crate) struct Paged {
+    pub context: Context,
+    pub graph: Option<Graph>,
+    pub shown: Vec<Candidate>,
+    pub total: usize,
+    pub next: Option<Selector>,
+    pub partial: Vec<String>,
+}
+
+pub(crate) async fn paged(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: Option<&SpaceId>,
+    selectors: &[Query],
+    page: &Page,
+) -> Result<Paged> {
     let context = Context::of(daemon, context).await?;
     let mut graph = None;
     let mut found = Vec::new();
@@ -59,21 +93,17 @@ pub async fn resolve_set(
         ..page.clone()
     };
     let (shown, total, next) = pages::paged(found, &page);
-    let members = (shown.into_iter())
-        .map(|candidate| Resolved {
-            selector: context.reader.read(candidate.selector),
-            entity: candidate.entity,
-        })
-        .collect();
-    Ok(Members {
-        members,
+    Ok(Paged {
+        context,
+        graph,
+        shown,
         total,
-        next: next.map(|next| context.reader.read(next)),
+        next,
         partial,
     })
 }
 
-async fn load(daemon: &dyn Daemon, caller: &Caller) -> Result<Graph> {
+pub(crate) async fn load(daemon: &dyn Daemon, caller: &Caller) -> Result<Graph> {
     let spaces = daemon.spaces().readable(caller).await?;
     let repositories = daemon.repositories().registered().await?;
     let partial = [

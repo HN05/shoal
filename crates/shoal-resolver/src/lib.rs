@@ -3,11 +3,13 @@
 
 mod current;
 pub mod daemon;
+mod lines;
 mod resolution;
 mod sets;
 #[cfg(test)]
 mod stand_in;
 
 pub use current::resolve_current;
+pub use lines::status_lines;
 pub use resolution::resolve;
 pub use sets::resolve_set;

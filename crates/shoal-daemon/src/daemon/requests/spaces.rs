@@ -94,6 +94,21 @@ pub(super) async fn handle(
             );
             Body::Members(Box::new(members.await?))
         }
+        SpaceMethod::StatusLines {
+            selectors,
+            space,
+            page,
+        } => {
+            let context = resolution_context(manager, caller, space.as_ref()).await?;
+            let lines = shoal_resolver::status_lines(
+                &**manager,
+                caller,
+                context.as_ref(),
+                &selectors,
+                &page,
+            );
+            Body::StatusLines(Box::new(lines.await?))
+        }
         SpaceMethod::LocateSpace { space } => Body::LocatedSpace(Box::new(
             manager
                 .spaces
@@ -317,6 +332,7 @@ impl Checked for SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
+            | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
             | Self::WatchSpaceEvents { .. } => None,
         }
@@ -345,7 +361,8 @@ impl Scoped for SpaceMethod {
             // It answers only with what the caller reads.
             SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
-            | SpaceMethod::ResolveSet { .. } => None,
+            | SpaceMethod::ResolveSet { .. }
+            | SpaceMethod::StatusLines { .. } => None,
             // A space comes to read only spaces the caller reads.
             SpaceMethod::ReadWorktrees { space, reads } => {
                 for read in reads {
@@ -389,6 +406,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ResolveSet { .. }
+            | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SpaceSessions { .. }
             | SpaceMethod::FollowSession { .. }
             | SpaceMethod::FollowSessionEvents { .. }
