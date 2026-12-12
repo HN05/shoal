@@ -18,6 +18,15 @@ async fn a_version_is_acted_on_again_only_while_it_is_not_installed() {
 }
 
 #[test]
+fn a_later_refusal_supersedes_the_version_followed_before() {
+    let followed = Followed::default();
+    assert!(followed.take("1.0.0"));
+    assert!(followed.take("1.1.0"));
+    assert!(!followed.latest("1.0.0"), "1.0.0 finished downloading last");
+    assert!(followed.latest("1.1.0"));
+}
+
+#[test]
 fn a_release_older_than_the_state_is_never_installed() {
     assert!(reads_state(380, 380));
     assert!(!reads_state(379, 380));

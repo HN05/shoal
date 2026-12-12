@@ -33,9 +33,13 @@ use crate::{
 /// install.
 const RETRY: Duration = Duration::from_secs(60 * 60);
 
-/// The hub's version this machine last acted on.
+/// The hub's version this machine last acted on, and the follow that
+/// runs, one at a time, since each stages its release in the same place.
 #[derive(Default)]
-pub(super) struct Followed(Mutex<Option<Last>>);
+pub(super) struct Followed {
+    last: Mutex<Option<Last>>,
+    running: tokio::sync::Mutex<()>,
+}
 
 struct Last {
     version: String,
@@ -47,7 +51,7 @@ impl Followed {
     /// Whether to act on `version` now, which it then is not for
     /// [`RETRY`], nor ever again once installed.
     fn take(&self, version: &str) -> bool {
-        let mut last = self.0.lock().unwrap();
+        let mut last = self.last.lock().unwrap();
         let due = match &*last {
             Some(last) if last.version == version => !last.installed && last.at.elapsed() >= RETRY,
             _ => true,
@@ -62,8 +66,14 @@ impl Followed {
         due
     }
 
+    /// Whether `version` is the one this machine last acted on, which no
+    /// later refusal superseded.
+    fn latest(&self, version: &str) -> bool {
+        (self.last.lock().unwrap().as_ref()).is_some_and(|last| last.version == version)
+    }
+
     fn installed(&self, version: &str) {
-        if let Some(last) = &mut *self.0.lock().unwrap()
+        if let Some(last) = &mut *self.last.lock().unwrap()
             && last.version == version
         {
             last.installed = true;
@@ -130,24 +140,31 @@ impl Hub {
     }
 
     /// Follow the hub that refused the link of `member` to its `release`,
-    /// as [`Self::follow_hub`] does, in the background. A download may
-    /// outlast the silence after which the hub counts the machine dark, so
-    /// the link goes on proving its key to the hub meanwhile.
+    /// at most once per [`RETRY`], in the background, after any follow
+    /// before it. A download may outlast the silence after which the hub
+    /// counts the machine dark, so the link goes on proving its key to the
+    /// hub meanwhile.
     pub(super) fn follow_hub_meanwhile(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         member: Option<&MemberId>,
         release: HubRelease,
     ) {
+        // Taken in the order the refusals came, so a follow that waits
+        // knows whether a later refusal superseded it.
+        if !self.member.followed.take(&release.version) {
+            return;
+        }
         let (hub, daemon, member) = (self.clone(), daemon.clone(), member.cloned());
         tokio::spawn(async move {
+            let _running = hub.member.followed.running.lock().await;
             let HubRelease { version, schema } = release;
             (hub.follow_hub(&*daemon, member.as_ref(), &version, schema)).await;
         });
     }
 
     /// Follow the hub that refused the link of `member` to its `version`,
-    /// whose state version is `schema`, at most once per [`RETRY`].
+    /// whose state version is `schema`.
     async fn follow_hub(
         &self,
         daemon: &dyn Daemon,
@@ -155,9 +172,6 @@ impl Hub {
         version: &str,
         schema: i64,
     ) {
-        if !self.member.followed.take(version) {
-            return;
-        }
         let stays = "so this machine stays off the hub until it runs that version";
         let message = match self.way(daemon) {
             _ if !reads_state(schema, self.store.state_version()) => format!(
@@ -250,6 +264,12 @@ impl Hub {
             if !still_follows(joined.as_ref(), member) {
                 log!(
                     "hub: left Shoal {version} uninstalled, since this machine is no longer the member that heard of it"
+                );
+                return Ok(false);
+            }
+            if !self.member.followed.latest(version) {
+                log!(
+                    "hub: left Shoal {version} uninstalled, since the hub refused this machine for another release since"
                 );
                 return Ok(false);
             }
