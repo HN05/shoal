@@ -20,7 +20,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         restack: Option<&Restack<'_>>,
-    ) -> Result<Option<SpaceRef>> {
+    ) -> Result<SpaceRef> {
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
         let moving = id.clone();
         let above = (self.store)
@@ -39,11 +39,12 @@ impl Spaces {
 /// Refuses while a removal `held` reserves the space or either parent: a
 /// removal that listed the spaces below one of them would otherwise miss
 /// it.
-fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<SpaceRef>> {
+fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<SpaceRef> {
     let state = tx.state();
     let parent = super::parent_id(&state, id)?;
     ensure!(!parent.is_root(), "the space is already at the top level");
-    let above = shoal_store::parent_records::parent_id(&state, &parent);
+    let above =
+        shoal_store::parent_records::link(&state, &parent).map(|link| link.parent_id.clone());
     let involved = [Some(id), Some(&parent), above.as_ref()];
     ensure!(
         !super::reserved_by_removal(held, involved.into_iter().flatten()),
@@ -59,7 +60,7 @@ fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<
         .cloned()
         .map_or_else(super::Parent::root, super::Parent::by_id);
     super::set_parent(tx, id, &above)?;
-    super::parent(&tx.read(), id)
+    super::parent(&tx.read(), id)?.ok_or_else(|| anyhow::anyhow!("parent {} disappeared", above.id))
 }
 
 #[cfg(test)]

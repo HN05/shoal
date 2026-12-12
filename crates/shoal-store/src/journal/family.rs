@@ -32,9 +32,9 @@ pub fn leaving(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// Record that the space `id` moved below another parent, once its link,
 /// which named `before`, names another.
-pub fn relinked(db: &Write<'_>, id: &SpaceId, before: Option<&SpaceId>) -> Result<()> {
+pub fn relinked(db: &Write<'_>, id: &SpaceId, before: &SpaceId) -> Result<()> {
     let state = db.state();
-    if parent_id(&state, id).as_ref() == before {
+    if parent_id(&state, id)? == *before {
         return Ok(());
     }
     let parent = named_parent(&state, id);
@@ -50,10 +50,10 @@ fn tell_parent(
     id: &SpaceId,
     of: impl FnOnce(shoal_protocol::model::SpaceRef) -> SpaceEvent,
 ) -> Result<()> {
-    let parent = parent_id(&db.state(), id).filter(|parent| !parent.is_built_in());
-    let Some(parent) = parent else {
+    let parent = parent_id(&db.state(), id)?;
+    if parent.is_built_in() {
         return Ok(());
-    };
+    }
     let Some(child) = crate::tree::space_ref_of(&db.state(), id) else {
         return Ok(());
     };

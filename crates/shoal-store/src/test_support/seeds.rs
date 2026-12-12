@@ -243,7 +243,7 @@ pub fn bare_execution(
 /// Record the space `child` below `parent`, or top-level below space 0,
 /// which the journal records as a move when the space had another.
 pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
-    let before = crate::parent_records::parent_id(&db.state(), child);
+    let before = crate::parent_records::parent_id(&db.state(), child)?;
     link(
         db,
         crate::parent_records::ParentLink {
@@ -252,7 +252,7 @@ pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
             elsewhere: None,
         },
     );
-    crate::journal::relinked(db, child, before.as_ref())
+    crate::journal::relinked(db, child, &before)
 }
 
 /// Record `link` as it is, which journals nothing, for a test of what the

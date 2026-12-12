@@ -325,7 +325,7 @@ pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: &Parent) -> Result<()
     };
     db.put(&ParentWriter::new(), link);
     if let Some(before) = before {
-        shoal_store::journal::relinked(db, space, Some(&before))?;
+        shoal_store::journal::relinked(db, space, &before)?;
     }
     Ok(())
 }

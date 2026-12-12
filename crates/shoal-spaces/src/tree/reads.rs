@@ -32,10 +32,7 @@ pub fn has_own(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
     )
 }
 
-pub fn parent_id(state: &State, id: &SpaceId) -> Result<SpaceId> {
-    parent_records::parent_id(state, id)
-        .ok_or_else(|| anyhow::anyhow!("no parent link for space {id}"))
-}
+pub use shoal_store::parent_records::parent_id;
 
 /// Parents here or elsewhere, by child ID.
 pub fn parent_ids(state: &State) -> HashMap<SpaceId, SpaceId> {
@@ -97,10 +94,8 @@ pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
 
 /// None for space 0 or a parent elsewhere.
 pub fn parent(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    match parent_records::parent_id(db.state(), id) {
-        Some(parent) => Ok(space_ref_of(db.state(), &parent)),
-        None => Ok(None),
-    }
+    Ok(parent_records::link(db.state(), id)
+        .and_then(|link| space_ref_of(db.state(), &link.parent_id)))
 }
 
 /// Nearest first, those at one depth by name.

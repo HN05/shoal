@@ -199,14 +199,10 @@ impl Hub {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<SpaceRef>> {
-        let owned = id.clone();
-        let records = self.records.clone();
-        let parent = (self.store)
-            .read(move |db| Ok(records.spaces().parent_id(db.state(), &owned)))
-            .await?;
-        let Some(parent) = parent else {
+        if id.is_root() {
             return Ok(None);
-        };
+        }
+        let parent = self.records.spaces().parent_id(&self.store.state(), id)?;
         if daemon.spaces().find_space(&parent).await?.is_some() {
             return Ok(None);
         }

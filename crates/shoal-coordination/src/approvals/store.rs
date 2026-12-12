@@ -62,8 +62,7 @@ pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
         };
         row::write(tx, &held)?;
     }
-    let above =
-        shoal_store::parent_records::parent_id(&tx.state(), id).unwrap_or_else(SpaceId::root);
+    let above = shoal_store::parent_records::parent_id(&tx.state(), id)?;
     Ok(Released { above, requests })
 }
 

@@ -58,7 +58,6 @@ fn space(file: &SpaceFileRow) -> Space {
         id: file.space_id.clone(),
         name: file.record.space.to_string(),
         repository_id: file.repository_id.clone(),
-        parent_id: file.parent_id.clone().unless_root(),
         root_dir: file.root_dir.clone(),
     }
 }
@@ -145,16 +144,12 @@ fn home(state: &State, id: &SpaceId) -> Option<Home> {
     let space = shoal_store::spaces::space(state, id)?;
     Some(Home {
         name: space.record.name.clone(),
-        parent_id: parent_or_root(state, id),
+        parent_id: shoal_store::parent_records::link(state, id)?
+            .parent_id
+            .clone(),
         repository_id: space.repository_id.clone(),
         root_dir: space.root_dir.clone(),
     })
-}
-
-/// The parent of the space `id`, which a file records: space 0 for a
-/// top-level space.
-fn parent_or_root(state: &State, id: &SpaceId) -> SpaceId {
-    shoal_store::parent_records::parent_id(state, id).unwrap_or_else(SpaceId::root)
 }
 
 /// Give `file` the new `title`, when there is one.
@@ -287,12 +282,14 @@ pub fn roots(state: &State) -> Vec<String> {
     roots
 }
 
-pub(super) fn gone_space(state: &State, id: &SpaceId) -> Option<Space> {
+pub(super) fn gone_space(state: &State, id: &SpaceId) -> Option<(Space, SpaceId)> {
     if shoal_store::spaces::exists(state, id) {
         return None;
     }
     let files = shoal_store::space_files::files_of(state, id);
-    files.last().map(|file| space(file))
+    files
+        .last()
+        .map(|file| (space(file), file.parent_id.clone()))
 }
 
 /// Those that attached them first come first.
@@ -378,7 +375,7 @@ pub fn keep_removed(
     if let Some(name) = space_name(&tx.state(), space_id) {
         rename(tx, space_id, &name);
     }
-    reparent(tx, space_id);
+    reparent(tx, space_id)?;
     let state = tx.state();
     let kept = shoal_store::spaces::exists(&state, space_id)
         && !shoal_store::space_files::files_of(&state, space_id).is_empty();
@@ -413,7 +410,7 @@ pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     if let Some(name) = space_name(&tx.state(), id) {
         rename(tx, id, &name);
     }
-    let parent = parent_or_root(&tx.state(), id);
+    let parent = crate::tree::parent_id(&tx.state(), id)?;
     change_each(tx, owned(tx, id), |file| file.parent_id = parent.clone());
     tx.remove(&RemovedFilesWriter::new(), &Key::new(id.as_str()));
     Ok(())
@@ -430,13 +427,14 @@ pub fn claim(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -
 }
 
 /// The files of the spaces below the space `id` keep its parent as theirs.
-fn reparent(tx: &Write<'_>, id: &SpaceId) {
+fn reparent(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let state = tx.state();
-    let parent = parent_or_root(&state, id);
+    let parent = crate::tree::parent_id(&state, id)?;
     let below: Vec<SpaceFileRow> = (shoal_store::space_files::files_below(&state, id).into_iter())
         .cloned()
         .collect();
     change_each(tx, below, |file| file.parent_id = parent.clone());
+    Ok(())
 }
 
 pub(super) fn forget_repository(tx: &Write<'_>, repository_id: &RepositoryId) -> Result<()> {

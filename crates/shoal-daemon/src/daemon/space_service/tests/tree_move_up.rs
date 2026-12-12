@@ -70,7 +70,7 @@ async fn a_space_moves_below_its_grandparent_and_its_branch_past_its_old_base() 
         .await
         .unwrap();
 
-    assert_eq!(above.map(|above| above.id), Some(root.id.clone()));
+    assert_eq!(above.id, root.id);
     let leaf = manager.spaces.workspace_by_id(&leaf.id).await.unwrap();
     assert_eq!(
         leaf.parent.as_ref().map(|parent| &parent.id),

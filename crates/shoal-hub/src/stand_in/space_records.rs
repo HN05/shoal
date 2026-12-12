@@ -13,8 +13,8 @@ use crate::daemon::SpaceRecords;
 pub(super) struct NoSpaceRecords;
 
 impl SpaceRecords for NoSpaceRecords {
-    fn parent_id(&self, _: &State, _: &SpaceId) -> Option<SpaceId> {
-        None
+    fn parent_id(&self, _: &State, _: &SpaceId) -> Result<SpaceId> {
+        anyhow::bail!("no space recorded")
     }
 
     fn parent_ids(&self, _: &State) -> HashMap<SpaceId, SpaceId> {

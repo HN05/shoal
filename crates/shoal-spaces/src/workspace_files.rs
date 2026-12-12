@@ -47,9 +47,6 @@ pub struct Space {
     /// The `root_dir` a chat without a repository started in, which keeps
     /// its files. None for a space of a repository.
     pub root_dir: Option<PathBuf>,
-    /// The space's parent when it attached the files; none for a
-    /// top-level space.
-    pub parent_id: Option<SpaceId>,
 }
 
 /// Which home keeps attached files: a repository's directory, or a
@@ -105,7 +102,6 @@ impl<W: crate::model::RepositoryPart> From<crate::model::Space<W>> for Space {
             name: space.name.into(),
             repository_id: space.repository.repository_id().cloned(),
             root_dir: space.workdir.root_dir().map(Into::into),
-            parent_id: space.parent.map(|parent| parent.id),
         }
     }
 }
@@ -194,7 +190,7 @@ impl Spaces {
 
     /// Includes the files kept for a removed space of that ID. Oldest first.
     pub async fn attached_files(&self, selector: &SpaceSelector) -> Result<Vec<AttachedFile>> {
-        let space = self.file_space(selector).await?;
+        let (space, _) = self.file_space(selector).await?;
         Ok(records::list(&self.store.state(), &space.id))
     }
 
@@ -211,9 +207,12 @@ impl Spaces {
     }
 
     /// Falls back to the removed space of that ID whose files are kept.
-    pub async fn file_space(&self, selector: &SpaceSelector) -> Result<Space> {
+    pub async fn file_space(&self, selector: &SpaceSelector) -> Result<(Space, SpaceId)> {
         let error = match self.space(selector).await {
-            Ok(space) => return Ok(space.into()),
+            Ok(space) => {
+                let parent = crate::tree::parent_id(&self.store.state(), &space.id)?;
+                return Ok((space.into(), parent));
+            }
             Err(error) => error,
         };
         let Some(id) = selector.given_id().cloned() else {
@@ -313,7 +312,7 @@ impl Spaces {
         names: Vec<String>,
         ids: Vec<i64>,
     ) -> Result<Vec<AttachedFile>> {
-        let space = self.file_space(selector).await?;
+        let (space, _) = self.file_space(selector).await?;
         let (home, _files) = self
             .lock_files_home(daemon, &self.space_home(daemon, &space).await?)
             .await?;

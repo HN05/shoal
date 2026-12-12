@@ -33,11 +33,11 @@ impl Spaces {
         carried: &[Space],
     ) -> Result<()> {
         let leaving = leaving(space, carried);
-        let above = space.parent.as_ref().map(|parent| parent.id.clone());
+        let id = space.id.clone();
         let moving = leaving.clone();
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
         (self.store)
-            .write(move |tx| move_up(tx, &moving, above.as_ref(), &held))
+            .write(move |tx| move_up(tx, &moving, &id, &held))
             .await?;
         daemon
             .coordination()
@@ -87,24 +87,18 @@ fn leaving(space: &Space, carried: &[Space]) -> Vec<SpaceId> {
         .collect()
 }
 
-/// Moves them below `above`, or to the top level where `above` cannot take
-/// one. [`staying`] finds them.
-fn move_up(
-    tx: &Write<'_>,
-    leaving: &[SpaceId],
-    above: Option<&SpaceId>,
-    held: &[Removing; 2],
-) -> Result<()> {
-    for (space, _) in staying(&tx.read(), leaving, above, held)? {
-        let repository = shoal_store::spaces::repository_of(&tx.state(), &space.id);
-        let takes = |above: &&SpaceId| {
-            crate::tree::ensure_parent(&tx.state(), repository.as_ref(), &space.id, above).is_ok()
-        };
-        let above = above
-            .filter(takes)
-            .cloned()
-            .map_or_else(Parent::root, Parent::by_id);
-        crate::tree::set_parent(tx, &space.id, &above)?;
+fn move_up(tx: &Write<'_>, leaving: &[SpaceId], id: &SpaceId, held: &[Removing; 2]) -> Result<()> {
+    let state = tx.state();
+    let above = crate::tree::parent_id(&state, id)?;
+    for (space, _) in staying(&tx.read(), leaving, Some(&above), held)? {
+        let repository = shoal_store::spaces::repository_of(&state, &space.id);
+        let parent =
+            if crate::tree::ensure_parent(&state, repository.as_ref(), &space.id, &above).is_ok() {
+                Parent::by_id(above.clone())
+            } else {
+                Parent::root()
+            };
+        crate::tree::set_parent(tx, &space.id, &parent)?;
     }
     Ok(())
 }

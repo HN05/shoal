@@ -212,12 +212,12 @@ fn moves(db: &Connection) -> Result<Vec<Value>> {
 }
 
 #[test]
-fn a_first_link_records_the_move() -> Result<()> {
+fn a_move_from_space_zero_records_the_new_parent() -> Result<()> {
     let mut db = fixture()?;
     let tx = write(&mut db)?;
     link(&tx, "base", "chat", None);
 
-    relinked(&tx, &SpaceId::from("base"), None)?;
+    relinked(&tx, &SpaceId::from("base"), &SpaceId::root())?;
 
     assert_eq!(
         moves(&tx)?,
@@ -232,7 +232,7 @@ fn a_link_to_another_parent_records_the_move() -> Result<()> {
     let tx = write(&mut db)?;
     link(&tx, "work", "base", None);
 
-    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+    relinked(&tx, &SpaceId::from("work"), &SpaceId::from("chat"))?;
 
     assert_eq!(
         moves(&tx)?,
@@ -251,10 +251,10 @@ fn a_move_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result<()>
         worktree: None,
     };
     link(&tx, "work", "away", Some(listed));
-    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+    relinked(&tx, &SpaceId::from("work"), &SpaceId::from("chat"))?;
     // A link that keeps nothing of a parent elsewhere leaves it unnamed.
     link(&tx, "work", "far", None);
-    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("away")))?;
+    relinked(&tx, &SpaceId::from("work"), &SpaceId::from("away"))?;
 
     assert_eq!(
         moves(&tx)?,
@@ -272,7 +272,7 @@ fn moving_to_the_top_level_names_space_zero() -> Result<()> {
     let tx = write(&mut db)?;
     link(&tx, "work", SpaceId::ROOT, None);
 
-    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+    relinked(&tx, &SpaceId::from("work"), &SpaceId::from("chat"))?;
 
     assert_eq!(
         moves(&tx)?,
@@ -286,7 +286,7 @@ fn a_link_that_stays_records_nothing() -> Result<()> {
     let mut db = fixture()?;
     let tx = write(&mut db)?;
 
-    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+    relinked(&tx, &SpaceId::from("work"), &SpaceId::from("chat"))?;
 
     assert!(moves(&tx)?.is_empty());
     Ok(())

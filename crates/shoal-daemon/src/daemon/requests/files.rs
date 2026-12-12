@@ -12,7 +12,6 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, FileMethod};
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_spaces::workspace_files::{FilesOf, Received};
@@ -233,8 +232,7 @@ async fn narrow_to_removed(
     workspace: &mut SpaceSelector,
     question: Question,
 ) -> Result<()> {
-    let space = manager.spaces.file_space(workspace).await?;
-    let above = space.parent_id.clone().unwrap_or_else(SpaceId::root);
+    let (space, above) = manager.spaces.file_space(workspace).await?;
     let refusal = crate::daemon::scope::unreached(&space.id);
     (manager.coordination)
         .ensure_reaches_named(manager, caller, &above, refusal, question)

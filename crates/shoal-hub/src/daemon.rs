@@ -637,7 +637,7 @@ pub trait LinkRecords: Send + Sync {
 /// The spaces' records.
 #[interface]
 pub trait SpaceRecords: Send + Sync {
-    fn parent_id(&self, state: &State, id: &SpaceId) -> Option<SpaceId>;
+    fn parent_id(&self, state: &State, id: &SpaceId) -> Result<SpaceId>;
 
     /// Every space with a parent, with that parent.
     fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId>;

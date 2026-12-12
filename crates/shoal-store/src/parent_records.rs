@@ -98,9 +98,10 @@ pub fn link<'s>(state: &'s State, id: &SpaceId) -> Option<&'s ParentLink> {
     state.get::<ParentKind>(&Key::new(id.as_str()))
 }
 
-/// The parent of the space `id`; none for space 0 or a space absent here.
-pub fn parent_id(state: &State, id: &SpaceId) -> Option<SpaceId> {
-    link(state, id).map(|link| link.parent_id.clone())
+pub fn parent_id(state: &State, id: &SpaceId) -> anyhow::Result<SpaceId> {
+    link(state, id)
+        .map(|link| link.parent_id.clone())
+        .ok_or_else(|| anyhow::anyhow!("no parent link for space {id}"))
 }
 
 /// Every link, by its space's ID.

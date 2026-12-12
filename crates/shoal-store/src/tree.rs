@@ -105,7 +105,9 @@ impl OwnAgents {
 /// The spaces above the space `id`, nearest first, up to space 0 or the first
 /// space another machine runs. A link that leads back into the line ends the walk.
 pub fn above(state: &State, id: &SpaceId) -> Vec<SpaceId> {
-    line_above(id, |at| crate::parent_records::parent_id(state, at))
+    line_above(id, |at| {
+        crate::parent_records::link(state, at).map(|link| link.parent_id.clone())
+    })
 }
 
 /// The path from the space `id` down to each space below it, `id`'s own
