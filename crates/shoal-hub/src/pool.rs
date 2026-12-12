@@ -169,7 +169,7 @@ impl Hub {
                 displaces,
                 seed_delay,
             };
-            return self.record_bid(daemon, space, bid).await;
+            return self.record_bid(daemon, space, (bid, None)).await;
         }
         let call = Call::Bid {
             space: space.clone(),

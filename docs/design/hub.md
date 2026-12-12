@@ -1724,10 +1724,11 @@ stays open past that, the hub keeps the bid and answers that it is pending.
 The bidder keeps its claim and bids again on its next look at the pool, which
 replaces its bid in the window, and learns there whether the window granted
 the task. The hub judges only the bids of connected machines that take the
-task, and withdraws a machine's kept bids once its link ends, so a kept
-bid counts for nothing after its machine disconnects, even once it
-reconnects. A machine that gives a job's claim back withdraws its bid for
-the job. A start that `shoal stop` stops takes no bids: each of its bids
+task. Once a machine's
+link ends, the bids that came on it are withdrawn, so they count for
+nothing even once the machine reconnects; a claim it keeps bids again on
+its new link. A machine that gives a job's claim back withdraws its bid
+for the job. A start that `shoal stop` stops takes no bids: each of its bids
 loses, and its bidders free the room they hold.
 
 A pooled offer raises no machine's seed build; only a won job does, as
