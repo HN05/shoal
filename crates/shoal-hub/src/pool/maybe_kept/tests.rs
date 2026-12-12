@@ -7,21 +7,23 @@ fn space(id: &str) -> SpaceId {
 }
 
 #[tokio::test]
-async fn a_claim_found_on_the_first_bids_may_have_a_kept_bid() {
+async fn a_claim_found_as_the_run_started_may_have_a_kept_bid() {
     let kept = MaybeKept::default();
-    kept.find([space("before")].into_iter()).await;
-    kept.find([space("later")].into_iter()).await;
-    assert!(
-        kept.note(&space("before"), None).await,
-        "made before this run"
-    );
-    assert!(!kept.note(&space("later"), None).await, "made by this run");
+    kept.found([space("before")].into_iter()).await;
+    let before = kept.note(&space("before"), None).await;
+    assert!(before, "made before this run");
+}
+
+#[tokio::test]
+async fn a_first_bid_that_never_left_leaves_a_new_claim_unkept() {
+    let kept = MaybeKept::default();
+    kept.found(std::iter::empty()).await;
+    assert!(!kept.note(&space("new"), None).await, "made by this run");
 }
 
 #[tokio::test]
 async fn a_pending_bid_may_be_kept_until_the_hub_answers() {
     let kept = MaybeKept::default();
-    kept.find(std::iter::empty()).await;
     assert!(kept.note(&space("pooled"), Some(true)).await);
     assert!(
         kept.note(&space("pooled"), None).await,
