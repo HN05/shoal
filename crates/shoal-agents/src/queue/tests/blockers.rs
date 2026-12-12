@@ -1,3 +1,5 @@
+use shoal_ids::space_ids::SpaceNumber;
+use shoal_protocol::hub::directory::{Claimed, SpacesAway};
 use shoal_protocol::progress::Blocker;
 
 use super::*;
@@ -163,8 +165,38 @@ async fn a_chat_without_a_repository_waits_for_a_space_of_any_repository() {
 
 /// List `listed` in the hub's directory, as the spaces of other machines
 /// and of the hub's pool.
-fn list_elsewhere(fixture: &Fixture, listed: Vec<shoal_protocol::hub::directory::Listed>) {
-    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(listed);
+pub(super) fn list_elsewhere(
+    fixture: &Fixture,
+    listed: Vec<shoal_protocol::hub::directory::Listed>,
+) {
+    *fixture.recorded.spaces_away.lock().unwrap() = Some(SpacesAway {
+        listed,
+        claimed: Vec::new(),
+    });
+}
+
+/// A space another machine claimed and has yet to report, as one it took
+/// from the hub's pool, blocks a launch here by its number until the
+/// directory places it nowhere.
+#[tokio::test]
+async fn a_launch_waits_for_a_space_another_machine_claimed_before_its_first_report() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1000);
+    let claimed = Claimed {
+        machine: "desk".to_owned().into(),
+        space: SpaceId::generate(),
+        number: Some(SpaceNumber::new(9)),
+    };
+    *fixture.recorded.spaces_away.lock().unwrap() = Some(SpacesAway {
+        listed: Vec::new(),
+        claimed: vec![claimed],
+    });
+    let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space("s9".into())]).await;
+    dispatch(&fixture).await;
+    assert!(!started(&blocked.id));
+    list_elsewhere(&fixture, Vec::new());
+    dispatch(&fixture).await;
+    assert!(started(&blocked.id));
 }
 
 #[tokio::test]

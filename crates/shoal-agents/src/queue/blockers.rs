@@ -258,11 +258,10 @@ impl Agents {
         let directory = Directory::new(daemon);
         let mut listings = Vec::new();
         for (named, refused) in unheld {
-            let listed = match SpaceSelector::parse(&named) {
-                Ok(selector) => directory.listed(&selector).await?,
+            let id = match SpaceSelector::parse(&named) {
+                Ok(selector) => directory.find(&selector).await?.id().cloned(),
                 Err(_) => None,
             };
-            let id = listed.map(|listed| listed.space.id.clone());
             listings.push((named, id, refused));
         }
         Ok(listings)
@@ -454,8 +453,8 @@ impl Agents {
         directory: &Directory<'_>,
         id: &SpaceId,
     ) -> Progress {
-        let found = directory.listed(&SpaceSelector::id(id)).await;
-        let listed = found.as_ref().ok().copied().flatten().cloned();
+        let found = directory.find(&SpaceSelector::id(id)).await;
+        let listed = (found.as_ref().ok()).and_then(|found| found.listed().cloned());
         match (elsewhere::progress(id, found), listed) {
             (Progress::Done(name), Some(listed)) => {
                 match daemon.elsewhere().done_elsewhere(&listed).await {
@@ -618,8 +617,9 @@ impl Agents {
         if let Some(id) = here {
             return Ok(id.to_string());
         }
-        let listed = directory.listed(&selector).await.ok().flatten();
-        Ok(listed.map_or_else(|| named.clone(), |listed| listed.space.id.to_string()))
+        let found = directory.find(&selector).await;
+        let id = (found.as_ref().ok()).and_then(|found| found.id());
+        Ok(id.map_or_else(|| named.clone(), SpaceId::to_string))
     }
 
     /// Forget the queued launches' blockers that `lookups` says cleared.

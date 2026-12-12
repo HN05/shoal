@@ -232,6 +232,15 @@ impl Claimed {
     }
 }
 
+/// The spaces that go on away from one machine, as the hub's directory
+/// lists them: on other machines or in its pool, and claimed by other
+/// machines that have yet to report them.
+#[derive(Debug, Clone, Default)]
+pub struct SpacesAway {
+    pub listed: Vec<Listed>,
+    pub claimed: Vec<Claimed>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceOwner {
     pub machine: Member,

@@ -150,8 +150,9 @@ pub(crate) struct State {
     /// Whether the machine does not reach the hub.
     pub(crate) hub_out_of_reach: std::sync::atomic::AtomicBool,
     /// The spaces the hub's directory lists on other machines and in its
-    /// pool; none while the machine is in no hub.
-    pub(crate) listed_elsewhere: Mutex<Option<Vec<shoal_protocol::hub::directory::Listed>>>,
+    /// pool, and those other machines claim; none while the machine is in
+    /// no hub.
+    pub(crate) spaces_away: Mutex<Option<shoal_protocol::hub::directory::SpacesAway>>,
     /// The spaces the directory lists done on other machines whose machine
     /// says they moved past their completion's HEAD.
     pub(crate) moved_past_done: Mutex<HashSet<SpaceId>>,

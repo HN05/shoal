@@ -880,7 +880,9 @@ work clears, since nothing is left to wait for.
 A machine's queue waits for a space of any machine of the network, and for
 one that waits in the hub's [pool](hub.md#the-pool). The hub's directory
 says how a space this machine does not hold stands: a pooled one is not
-done, and one the directory lists nowhere was removed. One its machine
+done, and neither is one that another machine claimed and has yet to report,
+such as a pooled start it just recorded. One the directory places nowhere
+was removed. One its machine
 records done counts as done only once that machine says its completion holds
 at its current HEAD, which the directory does not show. Admission reads the
 directory once a pass, and the blocker poll wakes it, so such a blocker

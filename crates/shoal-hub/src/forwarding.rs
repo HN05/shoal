@@ -10,7 +10,7 @@ use shoal_protocol::files::Attacher;
 use shoal_protocol::{
     hub::{
         Member,
-        directory::{Keeps, Listed},
+        directory::{Keeps, Listed, SpacesAway},
         link::{Call, Reply},
         routing::{Delivery, Forwarded, Vouched, VouchedSpace},
     },
@@ -221,16 +221,19 @@ impl Hub {
         }
     }
 
-    /// The spaces of the other joined machines and of the hub's pool, as
-    /// the hub's directory lists them; none on a machine in no hub.
-    pub async fn spaces_away(&self, daemon: &dyn Daemon) -> Result<Option<Vec<Listed>>> {
+    /// The spaces of the other joined machines and of the hub's pool, and
+    /// those other machines claim before they report them, as the hub's
+    /// directory lists them; none on a machine in no hub.
+    pub async fn spaces_away(&self, daemon: &dyn Daemon) -> Result<Option<SpacesAway>> {
         let Some((own, directory)) = self.hub_directory(daemon).await? else {
             return Ok(None);
         };
         let listed = directory.spaces.into_iter().chain(directory.pooled);
-        Ok(Some(
-            listed.filter(|listed| listed.away_from(&own)).collect(),
-        ))
+        let claimed = directory.claimed.into_iter();
+        Ok(Some(SpacesAway {
+            listed: listed.filter(|listed| listed.away_from(&own)).collect(),
+            claimed: claimed.filter(|claimed| claimed.machine != own).collect(),
+        }))
     }
 
     /// The other joined machine that keeps what `keeps` says of the removed

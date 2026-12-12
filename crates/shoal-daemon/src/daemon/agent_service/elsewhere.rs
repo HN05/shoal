@@ -3,7 +3,7 @@ use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Elsewhere;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::directory::Listed;
+use shoal_protocol::hub::directory::{Listed, SpacesAway};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::Manager;
@@ -24,7 +24,7 @@ impl Elsewhere for Manager {
         self.hub.reaches_other_machines(self)
     }
 
-    fn spaces_elsewhere(&self) -> BoxFuture<'_, Result<Option<Vec<Listed>>>> {
+    fn spaces_elsewhere(&self) -> BoxFuture<'_, Result<Option<SpacesAway>>> {
         Box::pin(self.hub.spaces_away(self))
     }
 

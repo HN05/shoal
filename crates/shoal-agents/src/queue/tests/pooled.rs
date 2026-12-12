@@ -174,11 +174,11 @@ async fn admission_bids_for_a_blocked_pooled_start_once_its_space_elsewhere_is_d
     let blocker = shoal_protocol::progress::Blocker::Space(working.space.id.to_string());
     let mut done = working.clone();
     done.space.space_state = listed("", false, true).space.space_state;
-    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(vec![working]);
+    super::blockers::list_elsewhere(&fixture, vec![working]);
     offer_blocked(&fixture, "pooled", (None, 2), vec![blocker]).await;
     dispatch(&fixture).await;
     assert!(bids(&fixture).is_empty());
-    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(vec![done]);
+    super::blockers::list_elsewhere(&fixture, vec![done]);
     dispatch(&fixture).await;
     assert_eq!(bids(&fixture), ["pooled"]);
 }
@@ -279,7 +279,7 @@ async fn a_claimed_start_leaves_out_the_spaces_done_or_removed() {
         space(&SpaceId::generate()),
     ];
     let kept = space(&working.space.id);
-    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(vec![working, done]);
+    super::blockers::list_elsewhere(&fixture, vec![working, done]);
     let repository = Some(fixture.repository().await.id);
     let pooled = SpaceId::from("pooled".to_owned());
     let left = (fixture.agents)
