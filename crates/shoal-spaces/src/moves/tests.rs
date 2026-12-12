@@ -107,3 +107,39 @@ fn held_move(space: &SpaceId) -> MoveOrder {
         check_only: false,
     }
 }
+
+#[tokio::test]
+async fn a_failed_carrier_record_starts_no_worker() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("talk", "chat", None, None).await;
+    let space = chat.id.clone();
+    manager
+        .store
+        .write(move |tx| crate::spaces::export::records::tests::moving(tx, &space))
+        .await
+        .unwrap();
+    manager
+        .store
+        .write(|tx| {
+            tx.execute_batch(
+                "CREATE TRIGGER reject_worker BEFORE INSERT ON log WHEN NEW.kind='space_operations'
+             BEGIN SELECT RAISE(ABORT, 'worker record failed'); END;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let spec = OperationSpec::Move {
+        order: Box::new(held_move(&chat.id)),
+    };
+    let error = manager
+        .spaces
+        .spawn_claiming(std::slice::from_ref(&chat.id), spec, None, Caller::root())
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("worker record failed"),
+        "{error:#}"
+    );
+    assert!(!manager.spaces.operations.runs_in(&chat.id));
+}

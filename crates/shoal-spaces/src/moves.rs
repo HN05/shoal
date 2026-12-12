@@ -4,7 +4,9 @@ use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use anyhow::{Context as _, Result, ensure};
 
+use crate::spaces::export::records;
 use shoal_daemon_base::claims::{self, Claim, ClaimId, ClaimKind, Wanted};
+use shoal_daemon_base::operations::Reserved;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::{sync::Arc, time::Duration};
@@ -20,6 +22,25 @@ mod steps;
 mod waits;
 pub use steps::{MoveStep, WorkerSteps};
 pub use waits::{SpaceWait, WaitedFor};
+
+pub(crate) struct ReservedMove<'a> {
+    service: &'a Spaces,
+    worker: Reserved<'a>,
+    claim: Claim,
+    spec: OperationSpec,
+}
+
+impl ReservedMove<'_> {
+    pub(crate) fn id(&self) -> &str {
+        self.worker.id()
+    }
+
+    pub(crate) async fn start(self, env: Option<BTreeMap<String, String>>) -> Result<String> {
+        let id = self.worker.start(self.spec, env).await?;
+        self.service.release_when_ended(self.claim, id.clone());
+        Ok(id)
+    }
+}
 
 const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -140,19 +161,30 @@ impl Spaces {
         spec: OperationSpec,
         (env, caller): (Option<BTreeMap<String, String>>, &Caller),
     ) -> Result<String> {
-        let first = spaces
-            .first()
-            .context("a move takes at least one space")?
-            .clone();
-        let id = self.operations.spawn(first, spec, env, caller).await?;
-        let carrier = claim.id();
-        // Handed over before anything else can fail: the claim stays with
-        // the worker, which runs from here on, until it and its steps end.
-        self.release_when_ended(claim, id.clone());
-        if let Err(error) = self.record_carrier(spaces, carrier).await {
-            log!("the move of worker {id} records no claim: {error:#}");
-        }
-        Ok(id)
+        self.reserve_move(claim, spaces, spec, caller, None)
+            .await?
+            .start(env)
+            .await
+    }
+
+    pub(crate) async fn reserve_move<'a>(
+        &'a self,
+        claim: Claim,
+        spaces: &[SpaceId],
+        spec: OperationSpec,
+        caller: &'a Caller,
+        mover: Option<&SpaceId>,
+    ) -> Result<ReservedMove<'a>> {
+        let first = spaces.first().context("a move takes at least one space")?;
+        let worker = self.operations.reserve(first.clone(), spec.kind(), caller);
+        let waiting = mover.map(|space| (space.clone(), worker.id().to_owned()));
+        self.record_carrier(spaces, claim.id(), waiting).await?;
+        Ok(ReservedMove {
+            service: self,
+            worker,
+            claim,
+            spec,
+        })
     }
 
     /// The step of a worker that packs a move, which this daemon run
@@ -212,12 +244,20 @@ impl Spaces {
 
     /// Records that `claim` carries the step of the move of each of
     /// `spaces`.
-    async fn record_carrier(&self, spaces: &[SpaceId], claim: ClaimId) -> Result<()> {
+    async fn record_carrier(
+        &self,
+        spaces: &[SpaceId],
+        claim: ClaimId,
+        waiting: Option<(SpaceId, String)>,
+    ) -> Result<()> {
         let spaces = spaces.to_vec();
         (self.store)
             .write(move |tx| {
                 for space in &spaces {
-                    crate::spaces::export::records::carried_by(tx, space, claim)?;
+                    records::carried_by(tx, space, claim)?;
+                }
+                if let Some((mover, worker)) = waiting {
+                    records::started(tx, &mover, Some(&worker))?;
                 }
                 Ok(())
             })
@@ -389,7 +429,7 @@ impl Spaces {
 
     /// An exclusive claim of a move's step on each of `spaces`; none while
     /// another step holds one of them.
-    async fn claim_move(&self, spaces: &[SpaceId]) -> Result<Option<Claim>> {
+    pub(crate) async fn claim_move(&self, spaces: &[SpaceId]) -> Result<Option<Claim>> {
         let wanted =
             Wanted::exclusive(ClaimKind::OperationStep, spaces.iter().map(SpaceId::as_str));
         self.claims.try_take(wanted).await

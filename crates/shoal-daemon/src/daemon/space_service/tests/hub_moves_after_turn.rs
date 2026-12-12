@@ -185,3 +185,36 @@ async fn a_move_after_a_turn_refuses_to_part_a_wait_queued_meanwhile() {
         "{message}"
     );
 }
+
+#[tokio::test]
+async fn a_failed_record_after_a_turn_starts_no_worker_and_tells_the_mover() {
+    let (_root, manager) = manager().await;
+    let chat = test_support::chat(&manager, "planner", "chat", None, None).await;
+    let caller = Caller::of_space(chat.id.clone());
+    manager
+        .spaces
+        .move_after_turn(&caller, order(&[&chat.id], false))
+        .await
+        .unwrap();
+    manager.store.write(|tx| {
+        tx.execute_batch(
+            "CREATE TRIGGER reject_worker BEFORE INSERT ON log WHEN NEW.kind='space_operations' AND NEW.body IS NOT NULL
+             BEGIN SELECT RAISE(ABORT, 'worker record failed'); END;",
+        )?;
+        Ok(())
+    }).await.unwrap();
+    manager
+        .spaces
+        .start_moves_after_turns(&*manager)
+        .await
+        .unwrap();
+    assert!(!manager.operations.runs_in(&chat.id));
+    assert!(records::all_waiting(&manager.store.state()).is_empty());
+    let told = manager
+        .agents
+        .agent_messages(&*manager, &SpaceSelector::id(&chat.id))
+        .await
+        .unwrap();
+    let message = &told[0].message;
+    assert!(message.contains("worker record failed"), "{message}");
+}

@@ -53,58 +53,44 @@ impl Spaces {
                 continue;
             }
             let caller = Caller::of_space(space.clone());
-            match self
-                .start_move_after_turn(daemon, waiting.order, &caller)
-                .await
-            {
-                // Another step holds one of its spaces, so it waits for the
-                // next turn's end.
-                Ok(None) => {}
-                Ok(Some(id)) => {
-                    // The move runs: one left unstarted would start again.
-                    if let Err(error) = self.record_started(daemon, &space, &id).await {
-                        log!("the move of space {space} after its turn is untracked: {error:#}");
+            let reserved = self
+                .reserve_move_after_turn(daemon, waiting.order, &caller)
+                .await;
+            let (worker, error) = match reserved {
+                Ok(None) => continue,
+                Ok(Some(reserved)) => {
+                    let id = reserved.id().to_owned();
+                    match reserved.start(None).await {
+                        Ok(_) => continue,
+                        Err(error) => (Some(id), error),
                     }
                 }
-                Err(error) => {
-                    self.forget_move_after_turn(&space, None).await;
-                    let text = format!("The move of your space did not start: {error:#}");
-                    self.tell_mover(daemon, &space, text).await;
-                }
-            }
+                Err(error) => (None, error),
+            };
+            self.forget_move_after_turn(&space, worker.as_deref()).await;
+            let text = format!("The move of your space did not start: {error:#}");
+            self.tell_mover(daemon, &space, text).await;
         }
         Ok(())
     }
 
-    /// Starts the worker of `order` as [`Self::spawn_claiming`] does. It
-    /// checks the queue's waits again, since an agent may have queued one
-    /// on a moving space while the move waited.
-    async fn start_move_after_turn(
-        &self,
+    async fn reserve_move_after_turn<'a>(
+        &'a self,
         daemon: &dyn Daemon,
         order: MoveOrder,
-        caller: &Caller,
-    ) -> Result<Option<String>> {
+        caller: &'a Caller,
+    ) -> Result<Option<crate::moves::ReservedMove<'a>>> {
         self.ensure_waits_stay(daemon, &order).await?;
+        let Some(claim) = self.claim_move(&order.spaces).await? else {
+            return Ok(None);
+        };
         let spaces = order.spaces.clone();
         let spec = OperationSpec::Move {
             order: Box::new(order),
         };
-        self.spawn_claiming(&spaces, spec, None, caller).await
-    }
-
-    /// Tells the agent how it went when the worker `id` ended before this
-    /// could.
-    async fn record_started(&self, daemon: &dyn Daemon, space: &SpaceId, id: &str) -> Result<()> {
-        let (mover, worker) = (space.clone(), id.to_owned());
-        (self.store)
-            .write(move |tx| records::started(tx, &mover, Some(&worker)))
-            .await?;
-        let ending = self.operations.ending_of(id).flatten();
-        if let Some(ended) = ending {
-            self.tell_move_after_turn(daemon, id, &ended).await;
-        }
-        Ok(())
+        self.reserve_move(claim, &spaces, spec, caller, Some(&caller.space_id))
+            .await
+            .map(Some)
     }
 
     /// Runs once the worker `id` ended. A move that still waits for it
