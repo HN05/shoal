@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""Archive a signed Shoal.app as a gzipped tar that depends only on its files
-and the given time: entries in name order, that time as every mtime, root as
-the owner, no extended attributes and no gzip timestamp.
+"""Usage: archive-app.py <Shoal.app> <output.tar.gz> <mtime>
 
-Usage: archive-app.py <Shoal.app> <output.tar.gz> <mtime>
-
-The macOS release job runs this with macOS's own Python 3.9. macOS's tar
-would add AppleDouble files for extended attributes, and has no options for
-the rest."""
+Archives the app so that the archive depends only on its files and the time.
+macOS's tar would add AppleDouble files for extended attributes. The macOS
+release job runs this with macOS's own Python 3.9."""
 import gzip
 from pathlib import Path
 import sys

@@ -1,22 +1,7 @@
 #!/usr/bin/env sh
-# Publish a report body into its evergreen issue (dependency or flaky-test report).
-#
-#   publish-report.sh <body-file>
-#
-# The issue is found by the HTML-comment marker that starts its body rather
-# than a hardcoded number, so it survives a retitle, relabel or transfer. Only
-# a body that starts with it counts, so an issue quoting the marker is never
-# overwritten, and the oldest open match wins, so a stray duplicate cannot take
-# over. The body is replaced in full and the issue is never closed.
-#
-# Environment:
-#   FORGE_API      API root, e.g. https://git.henriknordvik.com/api/v1
-#   FORGE_REPO     owner/repo
-#   FORGE_TOKEN    token with write access to that repo (the job token in CI)
-#   ISSUE_TITLE    title used only when the issue has to be created
-#   ISSUE_LABELS   comma-separated label names, likewise only used at creation
-#
-# Any API failure is fatal: a report nobody can see is worse than a red run.
+# Replaces the body of the oldest open issue whose body starts with the body
+# file's first line, an HTML comment, or opens one with ISSUE_TITLE and
+# ISSUE_LABELS. The oldest wins, so a stray duplicate cannot take over.
 set -eu
 
 [ $# -eq 1 ] || {
@@ -42,7 +27,7 @@ case "$marker" in
     ;;
 esac
 
-api() { # method path [json-body-file]
+api() {
   method=$1
   path=$2
   if [ $# -ge 3 ]; then
@@ -61,9 +46,8 @@ api() { # method path [json-body-file]
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# sort=oldest puts the evergreen issue on the first page, but the search still
-# pages to the end before concluding there is none: concluding that wrongly
-# opens a second issue. The page cap fails instead of duplicating.
+# Concluding wrongly that there is no issue would open a second one, so the
+# search pages to the end, and fails at the page cap.
 number=''
 page=1
 while [ "$page" -le 20 ]; do
@@ -87,7 +71,7 @@ if [ -n "$number" ]; then
   exit 0
 fi
 
-# First run, or the issue was deleted. Forgejo takes label ids, not names.
+# Forgejo takes label ids, not names.
 labels='[]'
 if [ -n "$ISSUE_LABELS" ]; then
   api GET "repos/$FORGE_REPO/labels?limit=100" >"$work/labels.json"
@@ -96,7 +80,6 @@ if [ -n "$ISSUE_LABELS" ]; then
     "$work/labels.json")
   found=$(printf '%s' "$labels" | jq 'length')
   wanted=$(printf '%s' "$ISSUE_LABELS" | tr ',' '\n' | grep -c .)
-  # A missing label is worth saying out loud but not worth losing the report over.
   [ "$found" -eq "$wanted" ] || echo "publish-report: only $found of $wanted labels exist in $FORGE_REPO" >&2
 fi
 

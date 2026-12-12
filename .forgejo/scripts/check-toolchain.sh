@@ -1,8 +1,6 @@
 #!/usr/bin/env sh
-# Fails unless the machine's Rust is the workspace's rust-version: Shoal
-# runners use the host's toolchain, and a newer clippy would fail a PR on one
-# machine that passes on another. Fails too without cargo-nextest, which runs
-# the tests: a run installs nothing on the runner's host.
+# Shoal runners build with the host's toolchain, and another Clippy would
+# judge a PR differently on each machine.
 set -eu
 rustc --version
 cargo clippy --version

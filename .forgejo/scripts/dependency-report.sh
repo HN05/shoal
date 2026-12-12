@@ -1,15 +1,6 @@
 #!/usr/bin/env sh
-# Print the Markdown body of the evergreen dependency report on stdout, from
-# cargo audit and cargo outdated. deps.yml runs it weekly and hands the body to
-# publish-report.sh; it also runs from a checkout.
-#
-# Findings are never an error; advisories are the product. The exit status says
-# only whether the report can be trusted:
-#   0  complete, or a tool is not installed (a banner in the body says which)
-#   1  an installed tool failed or printed something this cannot read. The body
-#      says so too, so publish it first and fail the job afterwards.
-#
-# Optional: RUN_URL and SOURCE are linked in the footer.
+# Exits 1, after printing a body that says so, when an installed tool failed
+# or printed what this cannot read. Findings and a missing tool are no error.
 set -eu
 
 MARKER='<!-- shoal:dependency-report -->'
@@ -17,19 +8,18 @@ ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-missing=''     # tools that are not installed: degrade, say so, exit 0
-broken=''      # tools that ran and failed: say so and exit 1
-broken_errs='' # their stderr files, quoted in the banner
+missing=''
+broken=''
+broken_errs=''
 advisories=0
 
 note_missing() { missing="${missing:+$missing, }$1"; }
-note_broken() { # tool-name stderr-file
+note_broken() {
   broken="${broken:+$broken, }$1"
   broken_errs="${broken_errs:+$broken_errs }$2"
 }
 
-# A table, or a plain sentence when empty: a quiet week should read at a glance.
-table() { # header-row separator-row rows-file empty-text
+table() {
   if [ -s "$3" ]; then
     printf '%s\n%s\n' "$1" "$2"
     cat "$3"
@@ -39,8 +29,6 @@ table() { # header-row separator-row rows-file empty-text
   printf '\n'
 }
 
-# A failing tool's first stderr lines, so the issue says what broke without
-# anyone opening the run log.
 stderr_excerpt() {
   if [ -s "$1" ]; then
     printf '>\n> ```\n'
@@ -48,8 +36,6 @@ stderr_excerpt() {
     printf '> ```\n'
   fi
 }
-
-# ---------------------------------------------------------------------- audit
 
 adv=$WORK/adv.md
 warn=$WORK/warn.md
@@ -66,7 +52,6 @@ if command -v cargo-audit >/dev/null 2>&1; then
            | "| \(.package.name) | \(.package.version) | \(if $fix == "" then "no fixed release" else $fix end) | [\(.advisory.id)](https://rustsec.org/advisories/\(.advisory.id).html): \(.advisory.title) |"' \
       "$WORK/audit.json" >"$adv"
     advisories=$(jq '.vulnerabilities.list | length' "$WORK/audit.json")
-    # Unmaintained, unsound and yanked crates; a yanked crate has no advisory.
     jq -r '(.warnings // {}) | to_entries[] | .key as $kind | .value[]
            | "| \(.package.name) | \(.package.version) | \($kind) | \(if .advisory then "[\(.advisory.id)](https://rustsec.org/advisories/\(.advisory.id).html): \(.advisory.title)" else "—" end) |"' \
       "$WORK/audit.json" >"$warn"
@@ -79,17 +64,14 @@ else
   audit_note='_Not collected: `cargo-audit` is not installed._'
 fi
 
-# ------------------------------------------------------------------- outdated
-
 old=$WORK/old.md
 : >"$old"
 outdated_note=''
 if command -v cargo-outdated >/dev/null 2>&1; then
   (cd "$ROOT" && cargo outdated --workspace --root-deps-only --format json) \
     >"$WORK/outdated.json" 2>"$WORK/outdated.err" || true
-  # One JSON object per workspace member, which lists what it inherits from
-  # [workspace.dependencies] apart. A dependency several members declare is one
-  # row naming them all.
+  # cargo outdated prints one JSON object per workspace member, which lists
+  # what it inherits from [workspace.dependencies] apart.
   if jq -se 'length > 0 and all(has("crate_name") and has("dependencies"))' \
     "$WORK/outdated.json" >/dev/null 2>&1; then
     # cargo-outdated writes "---" where there is no upgrade.
@@ -110,10 +92,6 @@ else
   outdated_note='_Not collected: `cargo-outdated` is not installed._'
 fi
 
-# ----------------------------------------------------------------------- body
-
-# The heartbeat line. "clean" is reserved for a run that looked everywhere; one
-# that could not must not read the same as a quiet week.
 if [ "$advisories" -eq 1 ]; then
   status="1 advisory"
 else

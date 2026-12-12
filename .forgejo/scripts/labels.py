@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
-"""Create or update the repository's label scheme with your Shoal login.
+"""Create or update the repository's label scheme.
 
-Idempotent: an existing label of the same name is edited in place. Needs write
-access to issues, so run it as the owner from the registered checkout, not
-inside a workspace, whose agent account can only read:
-
-    python3 .forgejo/scripts/labels.py
-
-`area/` allows several labels per issue; `type/` and `complexity/` are exclusive.
-docs/ci.md says how the review bot reads its request labels; keep it in step.
+Run it as the owner from the registered checkout: a workspace's agent account
+can only read. docs/ci.md says how the review bot reads its request labels;
+keep it in step.
 """
 import json
 import subprocess
@@ -43,7 +38,6 @@ LABELS = [  # name, colour, exclusive, description
 
 
 def api(path, *args, data=None):
-    """Send a request to the repository's forge API through Shoal."""
     if data is not None:
         args = (*args, "--input", "-")
     output = subprocess.run(["shoal", "forge", "api", path, "--json", *args], check=True,
@@ -53,7 +47,6 @@ def api(path, *args, data=None):
 
 
 def existing():
-    """The repository's label IDs by name."""
     ids, page = {}, 1
     while labels := api(f"repos/{{owner}}/{{repo}}/labels?limit=50&page={page}"):
         ids.update((label["name"], label["id"]) for label in labels)
@@ -62,7 +55,6 @@ def existing():
 
 
 def sync(name, colour, exclusive, description, ids):
-    """Edit the label of *name* to match, or create it when *ids* has none."""
     label = {"name": name, "color": f"#{colour}", "exclusive": exclusive,
              "description": description}
     if name in ids:

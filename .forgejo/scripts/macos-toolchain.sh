@@ -1,16 +1,11 @@
 # Source from the source checkout at the top of a macOS job's step, before
-# lock-target-dir.sh. It installs what the job builds with in $MACOS_CI_DIR,
-# a directory on the Mac of its own, and puts it on PATH: the Rust toolchain at
-# the workspace's rust-version with both macOS targets, cargo-nextest and
-# rcodesign. The Mac's own Rust, if any, stays as it is. Apple's toolchain
-# comes with the Mac's Xcode.
+# lock-target-dir.sh.
 MACOS_CI_DIR=$HOME/ci/shoal
 export MACOS_CI_DIR RUSTUP_HOME=$MACOS_CI_DIR/rustup CARGO_HOME=$MACOS_CI_DIR/cargo
 export PATH="$MACOS_CI_DIR/tools/bin:$CARGO_HOME/bin:$PATH"
 mkdir -p "$MACOS_CI_DIR"
 
-# Jobs install one at a time; flock(1) is missing on macOS, as in
-# lock-target-dir.sh.
+# macOS has no flock(1).
 exec 8>"$MACOS_CI_DIR/.install.lock"
 python3 -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_EX)'
 
@@ -39,9 +34,8 @@ rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
 macos_ci_rustlib="$(rustc --print sysroot)/lib/rustlib/$(rustc --print host-tuple)"
 ln -sfn ../../../libLLVM.dylib "$macos_ci_rustlib/lib/libLLVM.dylib"
 
-# cargo-nextest at the CI image's version (.forgejo/ci-image/Containerfile),
-# and rcodesign pinned because sign-macos.sh parses its output. They build
-# apart from the job's target directory and flags.
+# cargo-nextest at the Containerfile's version, and rcodesign at the one whose
+# output sign-macos.sh parses.
 env -u CARGO_TARGET_DIR -u RUSTFLAGS cargo install --locked --root "$MACOS_CI_DIR/tools" \
   cargo-nextest --version 0.9.151
 env -u CARGO_TARGET_DIR -u RUSTFLAGS cargo install --locked --root "$MACOS_CI_DIR/tools" \

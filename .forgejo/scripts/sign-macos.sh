@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Sign a macOS release binary with Shoal's certificate, package a copy as
-# Shoal.app, sign the bundle too and check both. macOS keeps privacy grants
-# such as Removable Volumes for the bundle's identifier and designated
-# requirement, and for the bare binary's path and requirement, so a release
-# that signs with anything else fails here.
+# macOS keeps privacy grants such as Removable Volumes for the bundle's
+# identifier and designated requirement, and for the bare binary's path and
+# requirement, so a release signed with anything else fails here.
 set -euo pipefail
 
 identifier=com.shoal.cli
@@ -19,7 +17,6 @@ binary=${2:?expected the binary to sign and package}
 version=${3:?expected the release version}
 bundle=${4:?expected the Shoal.app path to create}
 
-# Check that rcodesign signed $1 as Shoal, with its main executable at $2.
 check() {
   local signed=$1 executable=$2 info identifiers flags requirements
   info=$(rcodesign print-signature-info "$signed")
@@ -51,7 +48,6 @@ check "$binary" "$binary"
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS"
 cp "$binary" "$bundle/Contents/MacOS/shoal"
-# LSUIElement keeps Shoal out of the Dock should anything open the bundle.
 cat > "$bundle/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

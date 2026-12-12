@@ -1,16 +1,11 @@
 #!/usr/bin/env sh
-# Fetches the commit a Docker job compares its checkout with into the shallow
-# checkout, deepening both histories until they meet, as
-# scripts/affected_packages.py and diffs against the base need. Writes the
-# base to the step's `base` output only once it shares a merge base with HEAD,
-# and on a push only once HEAD contains it. Without that output, the job's
-# steps check everything.
+# Deepens the shallow checkout until it meets BASE, and writes BASE to the
+# step's `base` output only once it shares a merge base with HEAD, and on a
+# push only once HEAD contains it: a rewritten branch's diff would miss what
+# changed. Without that output, the job's steps check everything.
 #
-# Reads BASE: a PR's base, the previous head of `main` on a push to it, and
-# empty for a dispatch. A push that creates the branch gives zeros. One that
-# rewinds or rewrites it gives a base HEAD does not contain, whose diff would
-# miss what changed. Also reads SHA, the commit checked out, TOKEN, and the
-# runner's GITHUB_EVENT_NAME.
+# BASE is a PR's base, the previous head of `main` on a push, or empty. A push
+# that creates the branch gives zeros.
 set -eu
 case "$BASE" in
   "" | *[!0]*) ;;

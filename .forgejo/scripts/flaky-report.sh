@@ -1,21 +1,8 @@
 #!/usr/bin/env sh
-# Run `cargo nextest run` repeatedly and print the Markdown body of the
-# evergreen flaky-test report on stdout. flaky.yml runs it nightly on main and
-# hands the body to publish-report.sh; it also runs from a checkout. Each failed
-# test's captured output goes to stderr, so the run log keeps it after the round
-# logs are gone.
+# Prints the body before it exits 1 when a test failed, or 2 when a round
+# failed without a failing test to account for it. Each failed test's output
+# goes to stderr, which the run log keeps.
 #
-#   flaky-report.sh <rounds>
-#
-# Exit status:
-#   0  every round passed
-#   1  a test failed in some round; the body lists it
-#   2  a round failed without a failing test to account for it (the build
-#      broke, or nextest itself failed or was stopped); the body says so
-# Publish the body first in every case, then fail the job.
-#
-# Optional: RUN_URL and SOURCE are linked in the footer; NEXTEST_ARGS is
-# passed to every `cargo nextest run`.
 # Backticks in printf formats are Markdown, not command substitutions.
 # shellcheck disable=SC2016
 set -eu
@@ -36,17 +23,13 @@ trap 'rm -rf "$WORK"' EXIT
 FINISHED='^ *[A-Z][A-Z0-9-]* \[[^]]*\] \( *[0-9]+/[0-9]+\) '
 export FINISHED
 
-# Every test that failed in a round's log once, as `binary test`.
-#   failed_tests <log>
 failed_tests() {
   grep -E "$FINISHED" "$1" | grep -Ev '^ *(PASS|LEAK) ' |
     sed -E 's/^[^)]*\) //' | sort -u
 }
 
-# Whether a round's nextest status is more than its failed tests explain:
 # nextest exits with 100 when tests failed, and with other statuses when the
 # build broke or nextest itself failed or was stopped.
-#   round_broken <log> <nextest status>
 round_broken() {
   [ "$2" -ne 0 ] || return 1
   [ "$2" -eq 100 ] || return 0
@@ -58,7 +41,6 @@ broken=0
 round=1
 while [ "$round" -le "$ROUNDS" ]; do
   log=$WORK/round-$round.log
-  # Failures are the findings; the status only tells whether something else broke.
   status=0
   # shellcheck disable=SC2086
   CARGO_TERM_COLOR=never cargo nextest run --locked --profile ci --no-fail-fast ${NEXTEST_ARGS:-} \
@@ -71,8 +53,7 @@ while [ "$round" -le "$ROUNDS" ]; do
     echo "::endgroup::" >&2
   fi
   failed_tests "$log" >"$WORK/failed-$round"
-  # The first line of each failed test's first panic message, from the
-  # output nextest prints, indented, after the test's line.
+  # nextest prints a test's output indented after the test's line.
   awk '
     $0 ~ ENVIRON["FINISHED"] {
       test = $0
