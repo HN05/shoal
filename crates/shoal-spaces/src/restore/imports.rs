@@ -65,7 +65,9 @@ impl Spaces {
         (self.reopen_space(daemon, &SpaceSelector::id(&id), Caller::root()))
             .await
             .with_context(|| {
-                format!("the imported space is recorded as removed; shoal restore {id} retries")
+                format!(
+                    "Shoal recorded the imported space as removed. Run shoal restore {id} to retry"
+                )
             })
     }
 
@@ -110,11 +112,11 @@ impl Spaces {
             }
             Err(ClaimFailure::Refused(error) | ClaimFailure::Unreachable(error)) => {
                 self.forget_unclaimed(&id).await;
-                let error = error.context("the hub took no claim of it");
+                let error = error.context("the hub rejected this machine's claim to the space");
                 Err(Refusal::wrap(Reason::NotImported, error))
             }
             Err(ClaimFailure::Unknown(error)) => Err(error.context(format!(
-                "the hub may have taken this machine's claim of it, so its record stays here for shoal restore {id}"
+                "Shoal could not confirm whether the hub accepted the claim. This machine kept the record. Retry with shoal restore {id}"
             ))),
         }
     }
@@ -203,8 +205,10 @@ impl Spaces {
         if let Some(here) = self.find_space(id).await? {
             let (name, number) = (&here.name, here.number);
             bail!(
-                "{name} is already here as space {number}; shoal rm {number} removes it here, \
-                 or shoal move --keep -o where it was exported writes a copy that opens beside it",
+                "{name} already exists on this machine as {number}. To keep both spaces, \
+                 export the source space with shoal move <space> --keep -o <file> and import that copy. \
+                 To replace {number}, first verify that the archive contains all the work you need. \
+                 Then run shoal rm {number} --wait on this machine and retry the import",
                 number = shoal_selectors::Selector::from(number)
             );
         }

@@ -208,14 +208,14 @@ pub fn copy_warnings(manifest: &Manifest, sessions: Option<bool>) -> Result<Vec<
     };
     ensure!(
         sessions != Some(true),
-        "the export holds a copy, whose agents start from forks of the original's sessions; \
-         --keep-sessions would continue those sessions"
+        "cannot use --keep-sessions with a copy. Omit the flag so agents start \
+         from forks of the original sessions"
     );
     Ok(copied
         .earlier_files
         .then(|| {
-            "the agents' conversations go past the copied checkpoint and describe work its files \
-             do not contain"
+            "agent sessions describe changes made after the copied checkpoint. \
+             The restored files reflect only that checkpoint"
                 .to_owned()
         })
         .into_iter()
