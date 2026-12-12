@@ -915,7 +915,7 @@ async fn another_machine_takes_a_parent_here_only_once_the_hub_lists_it() {
         .await
         .unwrap();
     let refused = (manager.spaces)
-        .parent_listed(&*manager, Some(&parent.id))
+        .parent_listed(&*manager, &parent.id)
         .await
         .unwrap_err();
     let refused = format!("{refused:#}");
@@ -923,7 +923,7 @@ async fn another_machine_takes_a_parent_here_only_once_the_hub_lists_it() {
     // A parent another machine runs is that machine's to report.
     let elsewhere = SpaceId::generate();
     (manager.spaces)
-        .parent_listed(&*manager, Some(&elsewhere))
+        .parent_listed(&*manager, &elsewhere)
         .await
         .unwrap();
 }

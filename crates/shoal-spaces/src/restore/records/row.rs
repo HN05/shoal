@@ -189,8 +189,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(super) struct StoredRemoval {
     name: SpaceName,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    parent: Option<SpaceRef>,
+    parent: SpaceRef,
     links: SpaceLinks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     agents: Vec<StoppedAgent>,

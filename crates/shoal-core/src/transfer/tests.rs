@@ -261,6 +261,7 @@ fn manifest_with_sessions() -> Manifest {
         "agents": [agent],
         "last_sessions": [last],
         "cause": "manual",
+        "parent": shoal_protocol::model::SpaceRef::root(),
         "removed_at": 1,
         "expires_at": 2,
     }))

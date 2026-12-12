@@ -5601,7 +5601,7 @@ class RemovedSpace:
     workspace_id: SpaceId
     repository_id: Optional[RepositoryId]
     name: SpaceName
-    parent: Optional[SpaceRef] = _runtime.field(absent=None)
+    parent: SpaceRef
     links: SpaceLinks
     agents: Optional[List[StoppedAgent]] = _runtime.field(absent=None)
     last_sessions: Optional[List[LastSession]] = _runtime.field(absent=None)

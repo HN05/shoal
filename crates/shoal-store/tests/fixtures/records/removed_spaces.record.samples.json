@@ -299,6 +299,10 @@
       "related": []
     },
     "name": "space-2",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 42,
     "worktree": {
       "at": {
@@ -414,6 +418,10 @@
       "related": []
     },
     "name": "space-4",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 44,
     "worktree": {
       "branch": "copy",
@@ -440,6 +448,10 @@
       "related": []
     },
     "name": "space-5",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 45,
     "worktree": {
       "branch": "copy",
@@ -477,6 +489,10 @@
       "push": "propose",
       "skip_queue": "propose"
     },
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 46
   },
   {
@@ -492,6 +508,10 @@
     "narrowing": {
       "merge": "direct"
     },
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "priority": 75,
     "removed_at": 47
   },
@@ -505,6 +525,10 @@
     },
     "mode": "orchestrate",
     "name": "space-8",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 48,
     "root_dir": "/home/user/shoal"
   },
@@ -518,6 +542,10 @@
     },
     "mode": "chat",
     "name": "space-9",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49
   },
   {
@@ -530,6 +558,10 @@
     },
     "mode": "chat",
     "name": "space-10",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49
   },
   {
@@ -542,6 +574,10 @@
     },
     "mode": "chat",
     "name": "space-11",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49
   },
   {
@@ -554,6 +590,10 @@
     },
     "mode": "chat",
     "name": "space-12",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49
   },
   {
@@ -566,6 +606,10 @@
     },
     "mode": "chat",
     "name": "space-13",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49
   },
   {
@@ -578,6 +622,10 @@
     },
     "mode": "chat",
     "name": "space-14",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49
   },
   {
@@ -589,6 +637,10 @@
       "related": []
     },
     "name": "space-15",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 50,
     "worktree": {
       "branch": "fix-7",
@@ -1604,6 +1656,10 @@
     },
     "mode": "chat",
     "name": "space-16",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 51
   },
   {
@@ -1619,6 +1675,10 @@
     "narrowing": {
       "agent_tool_calls": "deny",
       "push": "propose"
+    },
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
     },
     "removed_at": 52,
     "worktree": {

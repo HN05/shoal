@@ -6,21 +6,21 @@ use super::{CarriedSpace, Carrying, PackagedSpace};
 #[derive(Debug, Clone, Copy)]
 pub struct Placed<'a> {
     pub(crate) id: &'a SpaceId,
-    pub(crate) parent: Option<&'a SpaceId>,
+    pub(crate) parent: &'a SpaceId,
 }
 
 impl<'a> Placed<'a> {
-    pub fn space(space: &'a Space) -> Self {
-        Self {
+    pub fn space(space: &'a Space) -> Option<Self> {
+        Some(Self {
             id: &space.id,
-            parent: space.parent.as_ref().map(|parent| &parent.id),
-        }
+            parent: &space.parent.as_ref()?.id,
+        })
     }
 
     pub fn removed(removed: &'a RemovedSpace) -> Self {
         Self {
             id: &removed.space_id,
-            parent: removed.parent.as_ref().map(|parent| &parent.id),
+            parent: &removed.parent.id,
         }
     }
 }
@@ -31,7 +31,7 @@ pub fn carried_spaces(spaces: &[Placed<'_>], id: &SpaceId, carrying: &Carrying) 
         Carrying::Selected(selected) => selected.contains(space.id),
     };
     let goes = |space: &Placed<'_>, carried: &[SpaceId]| {
-        let with = (space.parent).is_some_and(|parent| parent == id || carried.contains(parent));
+        let with = space.parent == id || carried.contains(space.parent);
         space.id != id && with && selected(space)
     };
     // A space joins once its parent did, so each comes after its parent.

@@ -109,8 +109,12 @@ impl Spaces {
         };
         // A parent on another machine stays, so a move or restore keeps it.
         let parent = match space.parent.clone() {
-            Some(parent) => Some(parent),
-            None => daemon.hub().parent_elsewhere(&space.id).await?,
+            Some(parent) => parent,
+            None => daemon
+                .hub()
+                .parent_elsewhere(&space.id)
+                .await?
+                .context("the parent of the space being removed is unavailable")?,
         };
         let repository_id = space.repository_id().cloned();
         let priority = self.priority_set_on(&space.id);

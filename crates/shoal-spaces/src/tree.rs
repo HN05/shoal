@@ -133,14 +133,10 @@ impl Spaces {
     /// only once this machine's report of it settles, and an earlier report
     /// may list it as still preparing. Refuses while the hub has not listed
     /// it as it is now.
-    pub(crate) async fn parent_listed(
-        &self,
-        daemon: &dyn Daemon,
-        parent: Option<&SpaceId>,
-    ) -> Result<()> {
-        let Some(id) = parent.filter(|id| !id.is_built_in()) else {
+    pub(crate) async fn parent_listed(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        if id.is_built_in() {
             return Ok(());
-        };
+        }
         if self.holds_space(&SpaceSelector::id(id)).await? {
             ensure!(
                 daemon.hub().listed(id).await,
@@ -149,12 +145,6 @@ impl Spaces {
             );
         }
         Ok(())
-    }
-
-    /// [`Self::parent_listed`] for the parent the space `id` has now.
-    pub(crate) async fn own_parent_listed(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        let parent = parent_id(&self.store.state(), id)?;
-        self.parent_listed(daemon, Some(&parent)).await
     }
 
     /// Adds the parent and children of `space` that other joined machines

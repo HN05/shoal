@@ -31,9 +31,6 @@ fn on_branch(repo: &crate::model::Repository, branch: &str) -> Launch {
     }
 }
 
-/// A creation records a workspace on the branch it names, at the top
-/// without a parent, and queues no agent there, though `agent.default`
-/// names one.
 #[tokio::test]
 async fn a_creation_records_a_top_level_workspace_without_an_agent() {
     let (temp, manager) = manager().await;

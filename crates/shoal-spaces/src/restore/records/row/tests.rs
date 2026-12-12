@@ -211,6 +211,9 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {
+        if sample.get("parent").is_none() {
+            sample["parent"] = json!(SpaceRef::root());
+        }
         sample["name"] = json!(format!("space-{number}"));
     }
     serde_json::from_value(Value::Array(samples)).unwrap()

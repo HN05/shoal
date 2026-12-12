@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 38,
+    version: 39,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -221,6 +221,17 @@ const MIGRATIONS: &[Migration] = &[
             kind: "waiting_preparations",
             path: &["vouched", "permissions", "agent_tool_calls"],
             change: FieldChange::Insert(r#"{"from": "mode", "value": "direct"}"#),
+        }])),
+    ),
+    (
+        39,
+        include_str!("migrations/0039_removal_parents.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "removal_records",
+            path: &["parent"],
+            change: FieldChange::Insert(
+                r#"{"id":"00000000-0000-0000-0000-000000000000","name":"user"}"#,
+            ),
         }])),
     ),
 ];

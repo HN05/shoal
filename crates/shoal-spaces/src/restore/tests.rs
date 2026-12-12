@@ -1474,10 +1474,7 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
     };
     assert_eq!(record.space_id, removed_chat.id);
     assert_eq!(record.repository_id, Some(repo.id.clone()));
-    assert_eq!(
-        record.parent.as_ref().map(|parent| &parent.id),
-        Some(&parent)
-    );
+    assert_eq!(record.parent.id, parent);
     assert_eq!(record.cause, EventCause::Manual);
     assert!(record.expires_at > crate::time::UnixTime::now());
     assert!(record.worktree.is_none(), "{record:?}");

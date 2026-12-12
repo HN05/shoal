@@ -111,7 +111,7 @@ fn ensure_kept(space: &Space) -> Result<()> {
 /// The spaces among `spaces` that go with the space `id` as `carrying`
 /// says, each after the spaces it waits for.
 pub fn carried_spaces(spaces: &Spaces, id: &SpaceId, carrying: &Carrying) -> Vec<Space> {
-    let placed: Vec<Placed<'_>> = spaces.iter().map(Placed::space).collect();
+    let placed: Vec<Placed<'_>> = spaces.iter().filter_map(Placed::space).collect();
     (shoal_core::transfer::carried_spaces(&placed, id, carrying).iter())
         .filter_map(|id| spaces.iter().find(|space| space.id == *id))
         .cloned()

@@ -7,6 +7,7 @@ fn removed(launch: Option<serde_json::Value>) -> RemovedSpace {
         "workspace_id": "talk", "repository_id": null, "name": "talk",
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
         "last_sessions": [{"execution": "e1", "agent": "claude", "mode": "chat"}],
+        "parent": shoal_protocol::model::SpaceRef::root(),
         "cause": "manual", "removed_at": 0, "expires_at": 0, "mode": "chat",
     });
     if let Some(launch) = launch {

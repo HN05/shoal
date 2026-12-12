@@ -301,6 +301,10 @@
       "related": []
     },
     "name": "space-2",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 42,
     "space_id": "space-2",
     "worktree": {
@@ -418,6 +422,10 @@
       "related": []
     },
     "name": "space-4",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 44,
     "space_id": "space-4",
     "worktree": {
@@ -445,6 +453,10 @@
       "related": []
     },
     "name": "space-5",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 45,
     "space_id": "space-5",
     "worktree": {
@@ -483,6 +495,10 @@
       "push": "propose",
       "skip_queue": "propose"
     },
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 46,
     "space_id": "space-6"
   },
@@ -499,6 +515,10 @@
     "narrowing": {
       "merge": "direct"
     },
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "priority": 75,
     "removed_at": 47,
     "space_id": "space-7"
@@ -513,6 +533,10 @@
     },
     "mode": "orchestrate",
     "name": "space-8",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 48,
     "root_dir": "/home/user/shoal",
     "space_id": "space-8"
@@ -527,6 +551,10 @@
     },
     "mode": "chat",
     "name": "space-9",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49,
     "space_id": "space-9"
   },
@@ -540,6 +568,10 @@
     },
     "mode": "chat",
     "name": "space-10",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49,
     "space_id": "space-10"
   },
@@ -553,6 +585,10 @@
     },
     "mode": "chat",
     "name": "space-11",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49,
     "space_id": "space-11"
   },
@@ -566,6 +602,10 @@
     },
     "mode": "chat",
     "name": "space-12",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49,
     "space_id": "space-12"
   },
@@ -579,6 +619,10 @@
     },
     "mode": "chat",
     "name": "space-13",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49,
     "space_id": "space-13"
   },
@@ -592,6 +636,10 @@
     },
     "mode": "chat",
     "name": "space-14",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 49,
     "space_id": "space-14"
   },
@@ -604,6 +652,10 @@
       "related": []
     },
     "name": "space-15",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 50,
     "space_id": "space-15",
     "worktree": {
@@ -1620,6 +1672,10 @@
     },
     "mode": "chat",
     "name": "space-16",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
     "removed_at": 51,
     "space_id": "space-16"
   },
@@ -1636,6 +1692,10 @@
     "narrowing": {
       "agent_tool_calls": "deny",
       "push": "propose"
+    },
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
     },
     "removed_at": 52,
     "space_id": "space-17",

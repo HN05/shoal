@@ -20,7 +20,7 @@ impl Spaces {
         carrying: &Carrying,
     ) -> Result<Vec<Space>> {
         let spaces = self.present_spaces(daemon).await?;
-        let placed: Vec<Placed<'_>> = spaces.iter().map(Placed::space).collect();
+        let placed: Vec<Placed<'_>> = spaces.iter().filter_map(Placed::space).collect();
         let carried = crate::transfer::carried_spaces(&placed, id, carrying);
         Ok((carried.iter())
             .filter_map(|id| spaces.iter().find(|space| &space.id == id))

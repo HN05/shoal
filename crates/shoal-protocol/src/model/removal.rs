@@ -62,8 +62,7 @@ pub struct RemovedSpace {
     pub space_id: SpaceId,
     pub repository_id: Option<RepositoryId>,
     pub name: SpaceName,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<SpaceRef>,
+    pub parent: SpaceRef,
     pub links: SpaceLinks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agents: Vec<crate::executions::StoppedAgent>,

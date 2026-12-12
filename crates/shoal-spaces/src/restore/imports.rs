@@ -247,11 +247,10 @@ impl Spaces {
         mut removed: RemovedSpace,
         copies: &BTreeMap<SpaceId, SpaceId>,
     ) -> Result<RemovedSpace> {
-        if let Some(parent) = removed.parent.clone()
-            && let Some(copy) = self.copy_among(copies, &parent.id).await?
-        {
+        let parent = removed.parent.clone();
+        if let Some(copy) = self.copy_among(copies, &parent.id).await? {
             on_copied_base(&mut removed, &parent, &copy);
-            removed.parent = Some(copy);
+            removed.parent = copy;
         }
         Ok(removed)
     }
@@ -309,13 +308,15 @@ impl Spaces {
         // The space it was below where it was exported stays its parent only
         // where that space is here too, opens after it as part of its
         // package, or runs on another joined machine.
-        let parent = match removed.parent {
-            Some(parent) if here.recorded.contains(&parent.id) => Some(parent),
-            Some(parent) if self.find_space(&parent.id).await?.is_some() => Some(parent),
-            Some(parent) if daemon.hub().space_elsewhere(&parent.id).await.is_some() => {
-                Some(parent)
-            }
-            _ => None,
+        let parent = removed.parent;
+        let parent = if parent.id.is_root()
+            || here.recorded.contains(&parent.id)
+            || self.find_space(&parent.id).await?.is_some()
+            || daemon.hub().space_elsewhere(&parent.id).await.is_some()
+        {
+            parent
+        } else {
+            SpaceRef::root()
         };
         let mut removed = RemovedSpace {
             repository_id: repo.map(|repo| repo.id.clone()),

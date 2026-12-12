@@ -4379,14 +4379,7 @@
           "$ref": "#/$defs/PermissionsConfig"
         },
         "parent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceRef"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/SpaceRef"
         },
         "priority": {
           "anyOf": [
@@ -4441,6 +4434,7 @@
         "workspace_id",
         "repository_id",
         "name",
+        "parent",
         "links",
         "cause",
         "removed_at",

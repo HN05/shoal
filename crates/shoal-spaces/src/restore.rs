@@ -200,11 +200,13 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<anyhow::Error>> {
         let name = &removed.name;
-        let Some(parent) = &removed.parent else {
-            let root = SpaceId::root();
+        let parent = &removed.parent;
+        if parent.id.is_root() {
             let message = format!("{name} was at the top level, so restoring it is the user's");
-            return self.unless_reached(daemon, caller, &root, message).await;
-        };
+            return self
+                .unless_reached(daemon, caller, &parent.id, message)
+                .await;
+        }
         let here = self.find_space(&parent.id).await?;
         if here.is_none() && daemon.hub().space_elsewhere(&parent.id).await.is_some() {
             return match daemon
@@ -378,9 +380,10 @@ impl Spaces {
         caller: &Caller,
         warnings: &mut Vec<String>,
     ) -> Result<SpaceId> {
-        let Some(parent) = removed.parent.clone() else {
+        let parent = &removed.parent;
+        if parent.id.is_root() {
             return Ok(SpaceId::root());
-        };
+        }
         let (repository, space) = (removed.repository_id.clone(), removed.space_id.clone());
         let elsewhere = self.find_space(&parent.id).await?.is_none()
             && daemon.hub().space_elsewhere(&parent.id).await.is_some();
@@ -399,7 +402,7 @@ impl Spaces {
             }
         };
         match taken {
-            Ok(()) => Ok(parent.id),
+            Ok(()) => Ok(parent.id.clone()),
             Err(error) if !caller.restores_at_top_level() => Err(error.context(format!(
                 "{} goes below {} only, which cannot take it",
                 removed.name, parent.name

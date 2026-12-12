@@ -54,8 +54,11 @@ impl Spaces {
         };
         let machine = (&receiver, ticket);
         self.record_moving(&moving, machine).await?;
-        let delivered =
-            (self.deliver_package(daemon, &id, destination, (Some(ticket), true))).await;
+        let delivery = super::delivering::Delivery::Removed {
+            record: &exported.manifest.space.record,
+            ticket,
+        };
+        let delivered = self.deliver_package(daemon, destination, delivery).await;
         self.discard_staged_package(&id);
         let (arrival, warnings) = self
             .record_arrival(daemon, &exported.manifest, machine, delivered)

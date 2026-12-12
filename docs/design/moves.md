@@ -45,6 +45,10 @@ workspace's. The record stays, so the space stays restorable here.
 
 ### The spaces below
 
+Each removal record and move package names the parent, including space 0
+for a top-level space. On import, a space whose parent is absent from the
+package, this machine and the network goes below space 0.
+
 Removing a space takes the spaces below it, whatever their kind. So its
 package carries them. One walk down the parent links gives them parents
 first.

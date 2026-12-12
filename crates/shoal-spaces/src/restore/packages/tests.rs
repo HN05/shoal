@@ -9,6 +9,7 @@ fn chat_copy(earlier_files: bool) -> crate::transfer::Manifest {
             "name": "plan",
             "links": {"issues": [], "prs": [], "opened": [], "related": []},
             "cause": "manual",
+            "parent": shoal_protocol::model::SpaceRef::root(),
             "removed_at": 1,
             "expires_at": 2,
             "mode": "chat",

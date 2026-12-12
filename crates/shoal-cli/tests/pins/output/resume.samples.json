@@ -475,6 +475,10 @@
           },
           "mode": "mode 0",
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "priority": 75,
           "removed_at": 1795900000,
           "repository_id": null,
@@ -629,6 +633,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900060,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
@@ -788,6 +796,10 @@
           },
           "mode": "mode 2",
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900120,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
@@ -1254,6 +1266,10 @@
           },
           "mode": "mode 0",
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900000,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
@@ -1347,6 +1363,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900060,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
@@ -1457,6 +1477,10 @@
           },
           "mode": "mode 2",
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900120,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
@@ -3714,6 +3738,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900060,
           "repository_id": null,
           "session_files": [
@@ -3806,6 +3834,10 @@
           "name": "Plan",
           "narrowing": {
             "admin": "direct"
+          },
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
           },
           "removed_at": 1795900120,
           "repository_id": null,
@@ -3909,6 +3941,10 @@
             "related": []
           },
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900180,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
@@ -3989,6 +4025,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900240,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
@@ -4134,6 +4174,10 @@
             "related": []
           },
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900300,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -4221,6 +4265,10 @@
             "related": []
           },
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900360,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
@@ -4372,6 +4420,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900420,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
@@ -4477,6 +4529,10 @@
           },
           "mode": "mode 2",
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900120,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
@@ -4547,6 +4603,10 @@
             "related": []
           },
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900180,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
@@ -4620,6 +4680,10 @@
           },
           "mode": "mode 4",
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900240,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
@@ -4700,6 +4764,10 @@
             "related": []
           },
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900300,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -4777,6 +4845,10 @@
           },
           "mode": "mode 6",
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900360,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
@@ -5309,6 +5381,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900060,
           "repository_id": null,
           "session_files": [
@@ -5403,6 +5479,10 @@
           "name": "Plan",
           "narrowing": {
             "admin": "direct"
+          },
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
           },
           "removed_at": 1795900120,
           "repository_id": null,
@@ -5503,6 +5583,10 @@
             "related": []
           },
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900180,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
@@ -5598,6 +5682,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900240,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
@@ -5734,6 +5822,10 @@
             "related": []
           },
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900300,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -5875,6 +5967,10 @@
             "related": []
           },
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900360,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
@@ -5977,6 +6073,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900420,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
@@ -6082,6 +6182,10 @@
           },
           "mode": "mode 2",
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900120,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
@@ -6146,6 +6250,10 @@
             "related": []
           },
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900180,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
@@ -6235,6 +6343,10 @@
           },
           "mode": "mode 4",
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900240,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
@@ -6305,6 +6417,10 @@
             "related": []
           },
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900300,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -6376,6 +6492,10 @@
           },
           "mode": "mode 6",
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900360,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
@@ -7217,6 +7337,10 @@
             "related": []
           },
           "name": "fix-login",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900000,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
@@ -7370,6 +7494,10 @@
             "related": []
           },
           "name": "laptop",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900060,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
@@ -7511,6 +7639,10 @@
             "related": []
           },
           "name": "Plan",
+          "parent": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "user"
+          },
           "removed_at": 1795900120,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"

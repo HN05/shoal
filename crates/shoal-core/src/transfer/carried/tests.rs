@@ -2,18 +2,15 @@ use super::*;
 use crate::transfer::{ManifestExt, PackagedSpaceExt};
 use shoal_ids::agent_session_ids::AgentSessionId;
 
-type Ids = (SpaceId, Option<SpaceId>);
+type Ids = (SpaceId, SpaceId);
 
-fn placed(id: &str, parent: Option<&str>) -> Ids {
-    (id.into(), parent.map(SpaceId::from))
+fn placed(id: &str, parent: &str) -> Ids {
+    (id.into(), parent.into())
 }
 
 fn carried_with_w1(spaces: &[Ids], carrying: &Carrying) -> Vec<String> {
     let placed: Vec<Placed<'_>> = (spaces.iter())
-        .map(|(id, parent)| Placed {
-            id,
-            parent: parent.as_ref(),
-        })
+        .map(|(id, parent)| Placed { id, parent })
         .collect();
     let carried = carried_spaces(&placed, &"w1".into(), carrying);
     carried.iter().map(|id| id.as_str().to_owned()).collect()
@@ -22,11 +19,11 @@ fn carried_with_w1(spaces: &[Ids], carrying: &Carrying) -> Vec<String> {
 /// A tree below `w1`, each space listed before its parent.
 fn tree() -> Vec<Ids> {
     vec![
-        placed("grandchild", Some("chat")),
-        placed("w3", Some("w2")),
-        placed("w2", Some("w1")),
-        placed("chat", Some("w1")),
-        placed("other", None),
+        placed("grandchild", "chat"),
+        placed("w3", "w2"),
+        placed("w2", "w1"),
+        placed("chat", "w1"),
+        placed("other", SpaceId::ROOT),
     ]
 }
 
@@ -51,6 +48,7 @@ fn a_carried_space_keeps_its_session_only_where_its_agent_continues_it() {
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
         "last_sessions": [{"execution": "c1", "agent": "claude", "session": "s1",
             "origin": {"host": "herdr", "place": "tab"}, "mode": "chat"}],
+        "parent": shoal_protocol::model::SpaceRef::root(),
         "cause": "manual", "removed_at": 1, "expires_at": 2,
         "mode": "chat",
     }))
@@ -65,6 +63,7 @@ fn a_carried_space_keeps_its_session_only_where_its_agent_continues_it() {
             record: serde_json::from_value(serde_json::json!({
                 "workspace_id": "lead", "repository_id": null, "name": "lead",
                 "links": {"issues": [], "prs": [], "opened": [], "related": []},
+                "parent": shoal_protocol::model::SpaceRef::root(),
                 "cause": "manual", "removed_at": 1, "expires_at": 2,
                 "mode": "chat",
             }))

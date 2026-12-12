@@ -8,6 +8,7 @@ use crate::daemon::Daemon;
 use crate::scope::Requester;
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::modes::ModeShapes;
 use shoal_protocol::hub::Member;
 use shoal_protocol::launches::{Carried, CarriedCopy, Launch, LaunchSource, StartTarget};
@@ -159,7 +160,7 @@ impl Spaces {
             .await?;
         self.select_launch_spaces(daemon, launch).await?;
         let parent = (launch.parent.as_ref()).and_then(SpaceSelector::given_id);
-        self.parent_listed(daemon, parent).await
+        self.parent_listed(daemon, &SpaceId::or_root(parent)).await
     }
 
     /// None when the launch names none, or this one.
@@ -424,12 +425,8 @@ impl Spaces {
         // it.
         let parent = (launch.parent.as_ref()).and_then(SpaceSelector::given_id);
         let selector = (&repository.id).into();
-        self.ensure_parent_takes(
-            daemon,
-            Some(&selector),
-            &shoal_ids::space_ids::SpaceId::or_root(parent),
-        )
-        .await?;
+        self.ensure_parent_takes(daemon, Some(&selector), &SpaceId::or_root(parent))
+            .await?;
         let origin = shoal_git::origins().source_url(&repository.source).await?;
         let origin = origin.with_context(|| {
             format!(

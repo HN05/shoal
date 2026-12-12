@@ -8,6 +8,7 @@ use anyhow::{Result, bail, ensure};
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::{
     hub::Member,
+    model::RemovedSpace,
     protocol::{Operation, RemovalMethod},
     space_names::SpaceSelector,
 };
@@ -16,6 +17,17 @@ use crate::{
     time::UnixTime,
     transfer::{ImportedMove, MachineDestination, MoveDestination, MoveRecord, MoveSettled},
 };
+
+pub(super) enum Delivery<'a> {
+    Live {
+        id: &'a SpaceId,
+        ticket: Option<&'a MoveTicket>,
+    },
+    Removed {
+        record: &'a RemovedSpace,
+        ticket: &'a MoveTicket,
+    },
+}
 
 impl Spaces {
     /// Returns how the import there went. An error leaves it unknown whether
@@ -29,9 +41,11 @@ impl Spaces {
         let space = self.space(selector).await?;
         let record = self.ticketed_move(&space.id, ticket).await?;
         let destination = machine_destination(&record)?;
-        let ticket = Some(&record.ticket);
-        self.deliver_package(daemon, &space.id, destination, (ticket, false))
-            .await
+        let delivery = Delivery::Live {
+            id: &space.id,
+            ticket: Some(&record.ticket),
+        };
+        self.deliver_package(daemon, destination, delivery).await
     }
 
     /// Returns how the import there went.
@@ -42,8 +56,11 @@ impl Spaces {
         destination: &MachineDestination,
     ) -> Result<ImportedMove> {
         let space = self.space(selector).await?;
-        self.deliver_package(daemon, &space.id, destination, (None, false))
-            .await
+        let delivery = Delivery::Live {
+            id: &space.id,
+            ticket: None,
+        };
+        self.deliver_package(daemon, destination, delivery).await
     }
 
     /// For a move whose arrival the destination could not report: that
@@ -93,21 +110,26 @@ impl Spaces {
         Ok(machine)
     }
 
-    /// The claims there carry `ticket`. With `removed`, the spaces are only
-    /// recorded as removed there. Returns how the import there went.
     pub(super) async fn deliver_package(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
         destination: &MachineDestination,
-        (ticket, removed): (Option<&MoveTicket>, bool),
+        delivery: Delivery<'_>,
     ) -> Result<ImportedMove> {
         let machine = self
             .receiving_machine(daemon, destination.selector())
             .await?;
-        if !removed {
-            self.own_parent_listed(daemon, id).await?;
-        }
+        let (id, ticket, removed) = match delivery {
+            Delivery::Live { id, ticket } => {
+                let parent = crate::tree::parent_id(&self.store.state(), id)?;
+                self.parent_listed(daemon, &parent).await?;
+                (id, ticket, false)
+            }
+            Delivery::Removed { record, ticket } => {
+                self.parent_listed(daemon, &record.parent.id).await?;
+                (&record.space_id, Some(ticket), true)
+            }
+        };
         let file = self.staged_package(id);
         let receive = RemovalMethod::ReceiveMove {
             ticket: ticket.cloned(),

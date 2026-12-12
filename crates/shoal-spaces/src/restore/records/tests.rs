@@ -89,6 +89,7 @@ fn removed(id: &str, fields: serde_json::Value) -> RemovedSpace {
     let mut record = serde_json::json!({
         "workspace_id": id, "repository_id": "repo", "name": id,
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
+        "parent": shoal_protocol::model::SpaceRef::root(),
         "cause": "manual", "removed_at": 1, "expires_at": 4_000_000_000_i64,
     });
     record

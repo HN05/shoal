@@ -4,6 +4,7 @@ fn removed(id: &str, launching: bool) -> RemovedSpace {
     let mut record = serde_json::json!({
         "workspace_id": id, "repository_id": null, "name": id,
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
+        "parent": shoal_protocol::model::SpaceRef::root(),
         "cause": "manual", "removed_at": 0, "expires_at": 0, "mode": "chat",
     });
     if launching {

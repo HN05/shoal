@@ -57,7 +57,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 481;
+pub const SCHEMA_VERSION: i64 = 482;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -263,6 +263,16 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         481,
         include_str!("migrations/0481_top_level_parents.sql"),
         Some(Step::Before(top_level_parents::link_spaces)),
+    ),
+    (
+        482,
+        include_str!("migrations/0482_removal_parents.sql"),
+        Some(Step::Fields(&[FieldEdit::insert(
+            "removed_spaces",
+            "record",
+            &["parent"],
+            r#"{"id":"00000000-0000-0000-0000-000000000000","name":"user"}"#,
+        )])),
     ),
 ];
 
