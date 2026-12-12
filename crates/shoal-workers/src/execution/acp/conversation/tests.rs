@@ -191,3 +191,35 @@ async fn a_request_of_an_earlier_turn_keeps_no_later_one_waiting() {
         "the earlier turn reported again"
     );
 }
+
+#[tokio::test]
+async fn a_request_after_its_turn_was_cancelled_reports_no_state() {
+    let directory = tempfile::tempdir().unwrap();
+    let (reports, mut received) = Reports::to_test();
+    let (asks, mut asked) = Scripted::new();
+    let (interrupts, unsettled) = (Interrupts::new(), Unsettled::new());
+    let conversation = Conversation::new(
+        directory.path(),
+        reports,
+        Arc::new(asks),
+        interrupts.clone(),
+        unsettled,
+    );
+    interrupts.begin();
+    interrupts.interrupt(Interrupt::Cancelled);
+    let request = Permission {
+        session_id: "s1".into(),
+        tool_call_id: "call-1".into(),
+        title: None,
+        kind: None,
+        input: None,
+        options: vec![PermissionOption {
+            id: "once".into(),
+            kind: Some(PermissionKind::AllowOnce),
+        }],
+    };
+    let answer = conversation.permission(request).await;
+    assert_eq!(answer, PermissionAnswer::Cancelled);
+    assert!(received.try_recv().is_err(), "the request reported a state");
+    assert!(asked.try_recv().is_err(), "the request asked the daemon");
+}

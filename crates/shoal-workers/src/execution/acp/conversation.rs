@@ -77,15 +77,20 @@ impl Conversation {
         answer: impl std::future::Future<Output = T> + Send + 'static,
         failed: T,
     ) -> BoxFuture<'static, T> {
-        self.reports.send(Report::State(AgentState::Waiting));
         let (reports, interrupts) = (self.reports.clone(), self.interrupts.clone());
+        // A request of a closed turn is interrupted at once, and leaves the
+        // agent's state to the turn's end.
+        let reporting = !interrupts.closed();
         let turn = interrupts.count();
         let awaiting = self.awaiting.clone();
-        awaiting.begin(turn);
+        if reporting {
+            reports.send(Report::State(AgentState::Waiting));
+            awaiting.begin(turn);
+        }
         let answer = self.unsettled.answer(answer, failed);
         Box::pin(async move {
             let answer = answer.await;
-            if awaiting.answered(turn) && interrupts.count() == turn {
+            if reporting && awaiting.answered(turn) && interrupts.count() == turn {
                 reports.send(Report::State(AgentState::Working));
             }
             answer

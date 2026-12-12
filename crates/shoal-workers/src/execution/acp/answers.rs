@@ -85,6 +85,12 @@ impl Interrupts {
         self.0.send_modify(|interrupted| interrupted.ended = true);
     }
 
+    /// Whether an interrupt closed the running turn, which interrupts its
+    /// requests at once.
+    pub(super) fn closed(&self) -> bool {
+        self.0.borrow().closing.is_some()
+    }
+
     /// How many interrupts there have been.
     pub(super) fn count(&self) -> usize {
         self.0.borrow().sequence.len()
