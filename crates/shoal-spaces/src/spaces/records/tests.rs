@@ -122,3 +122,20 @@ fn only_a_workspace_s_first_base_ref_amends_its_journaled_creation() {
     journal_base_ref(&tx, &id, None).unwrap();
     assert_eq!(created_base(&tx, &id).as_deref(), Some("refs/heads/main"));
 }
+#[test]
+fn a_removed_worktree_leaves_its_stack_on_its_base() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let [lower, middle, upper] = [("lower", "low"), ("middle", "mid"), ("upper", "up")]
+        .map(|(id, branch)| seeds::ready_workspace(&tx, "repo", id, branch).unwrap().id);
+    seeds::stack(&tx, &middle, &lower).unwrap();
+    seeds::stack(&tx, &upper, &middle).unwrap();
+    let worktree = shoal_store::spaces::worktree_of(&tx.state(), &middle).unwrap();
+
+    remove_worktree(&tx, &middle).unwrap();
+
+    let state = tx.state();
+    assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
+    let base = shoal_store::spaces::base_workspace(&state, &upper);
+    assert_eq!(base.as_ref(), Some(&lower));
+}

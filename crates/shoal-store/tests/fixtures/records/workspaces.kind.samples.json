@@ -103,7 +103,7 @@
   },
   {
     "active_at": 9,
-    "base_workspace_id": "work",
+    "base_worktree_id": "work",
     "builds_on": 12,
     "checkout": {
       "created": {

@@ -71,10 +71,10 @@ pub const BY_WORKTREE_NUMBER: Index<WorkspaceRow> = Index {
     key: |workspace| Some(Key::new(workspace.worktree_number.get().to_string())),
 };
 
-/// The workspaces that build on each workspace.
+/// The worktrees that build on each worktree.
 pub const BY_BASE: Index<WorkspaceRow> = Index {
     name: "by_base",
-    key: |workspace| (workspace.base_workspace_id.as_ref()).map(|id| Key::new(id.as_str())),
+    key: |workspace| (workspace.base_worktree_id.as_ref()).map(|id| Key::new(id.as_str())),
 };
 
 /// Each move a workspace's lifecycle makes, as shoal-spaces' lifecycle
@@ -120,9 +120,9 @@ pub struct WorkspaceRow {
     pub state: WorkspaceState,
     pub head: StoredHead,
     pub checkout: StoredCheckout,
-    /// The workspace it builds on, while it builds on one.
+    /// The worktree whose branch it builds on, while it builds on one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base_workspace_id: Option<SpaceId>,
+    pub base_worktree_id: Option<WorktreeId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_finished: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -234,10 +234,10 @@
         }
       ]
     },
-    "base_workspace_id": {
+    "base_worktree_id": {
       "anyOf": [
         {
-          "$ref": "#/$defs/SpaceId"
+          "$ref": "#/$defs/WorktreeId"
         },
         {
           "type": "null"

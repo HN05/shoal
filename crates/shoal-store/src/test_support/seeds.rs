@@ -88,7 +88,7 @@ pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
             base: base.clone().into(),
             git_dir: git_dir.clone(),
         },
-        base_workspace_id: None,
+        base_worktree_id: None,
         setup_finished: false,
         setup_skipped: workspace.setup_skipped,
         builds_on: None,
@@ -430,14 +430,17 @@ pub fn forget_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Record that the workspace `id` builds on the workspace `base`.
+/// Record that the worktree of the workspace `id` builds on the worktree
+/// of the workspace `base`.
 pub fn stack(db: &Write<'_>, id: &SpaceId, base: &SpaceId) -> Result<()> {
-    update_workspace(db, id, |row| row.base_workspace_id = Some(base.clone()))
+    let base = crate::spaces::space(&db.state(), base).and_then(|base| base.worktree.clone());
+    let base = base.context("the base has no worktree")?;
+    update_workspace(db, id, |row| row.base_worktree_id = Some(base))
 }
 
 /// Record that the workspace `id` builds on no workspace.
 pub fn unstack(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    update_workspace(db, id, |row| row.base_workspace_id = None)
+    update_workspace(db, id, |row| row.base_worktree_id = None)
 }
 
 /// Record the worktree of the workspace `id` at `path`.
@@ -557,7 +560,7 @@ fn row_records(
                     state: row.get("state")?,
                     head: head(row)?.into(),
                     checkout: checkout(row)?.into(),
-                    base_workspace_id: row.get("base_workspace_id")?,
+                    base_worktree_id: row.get("base_workspace_id")?,
                     setup_finished: row.get("setup_finished")?,
                     setup_skipped: row.get("setup_skipped")?,
                     builds_on: row.get("builds_on")?,

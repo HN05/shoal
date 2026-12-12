@@ -476,8 +476,8 @@ impl Spaces {
                         workspace.name
                     );
                 }
-                let base_workspace = match &base_branch {
-                    Some(branch) => stack::owner(&tx.state(), record.repository_id(), branch),
+                let base_worktree = match &base_branch {
+                    Some(branch) => stack::base_on(&tx.state(), record.repository_id(), branch),
                     None => None,
                 };
                 // Recorded first, so the workspace's creation names it.
@@ -492,7 +492,7 @@ impl Spaces {
                 worktree_row::record_worktree(
                     tx,
                     &mut record,
-                    base_workspace.as_ref(),
+                    base_worktree.as_ref(),
                     pending.as_ref(),
                 )?;
                 // Named first, so a conversion's event names the worktree. A
