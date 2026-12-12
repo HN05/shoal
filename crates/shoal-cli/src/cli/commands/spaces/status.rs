@@ -1,4 +1,4 @@
-mod members;
+mod lines;
 mod render;
 mod reported;
 
@@ -8,13 +8,10 @@ use crate::cli::{
     leaf::{Effect, LeafCommand},
 };
 use crate::client::output::status::Statuses;
-use crate::forge::items::{
-    link::LinkKind,
-    reference::{ItemInput, ItemRef},
-};
-use anyhow::{Context as _, Result, bail, ensure};
+use crate::forge::items::reference::{ItemInput, ItemRef};
+use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
-use shoal_selectors::{Kind, Position, Query, Selector, Set};
+use shoal_selectors::{Current, Kind, Query};
 
 use self::render::render_status;
 use crate::client::{output::status::StatusView, transcripts};
@@ -38,9 +35,9 @@ pub(in crate::cli::commands) async fn status(
     item: Option<String>,
     page: &PageArgs,
 ) -> Result<i32> {
-    if let (Some(set), None) = (set_of(space.as_deref())?, &item) {
+    if let (Some(query), None) = (lines_query(ctx, space.as_deref()).await?, &item) {
         let context = space_here(ctx).await?;
-        members::show(ctx, set, context, page).await?;
+        lines::show(ctx, query, context, page).await?;
         return Ok(0);
     }
     let Some(target) = status_target(space.as_deref(), item)? else {
@@ -79,16 +76,30 @@ async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Re
     })
 }
 
-/// The set `text` names, refused with why when it has a set's shape, a
-/// filter or a step, but names none; none for other text, such as a URL.
-fn set_of(text: Option<&str>) -> Result<Option<Set>> {
+/// What `text` names one line per entity of, where a current entity of
+/// another kind than a space resolves to its selector.
+async fn lines_query(ctx: &Context, text: Option<&str>) -> Result<Option<Query>> {
+    let current = text.and_then(shoal_selectors::Current::parse).transpose()?;
+    let Some(current) = current.filter(|current| !matches!(current, Current::Space | Current::Parent))
+    else {
+        return lines_of(text);
+    };
+    let selector = ui::current_selector(ctx, current).await?;
+    Ok((selector.kind() != Kind::Space).then_some(Query::One(selector)))
+}
+
+/// What `text` names one line per entity of: a set, or one entity of
+/// another kind than a space. A selector refused for why it names none;
+/// none for other text, such as a URL or a space's number or ID.
+fn lines_of(text: Option<&str>) -> Result<Option<Query>> {
     let Some(text) = text else {
         return Ok(None);
     };
     match Query::parse(text) {
-        Ok(Query::Set(set)) => Ok(Some(set)),
+        Ok(Query::One(selector)) if selector.kind() == Kind::Space => Ok(None),
+        Ok(query) => Ok(Some(query)),
         Err(refusal) if !text.contains("://") && text.contains([':', '/']) => Err(refusal.into()),
-        _ => Ok(None),
+        Err(_) => Ok(None),
     }
 }
 
@@ -159,9 +170,8 @@ async fn sessions(ctx: &Context, space: &SpaceDetail) -> Result<Vec<crate::termi
     .await
 }
 
-/// Linked items find the spaces that link them, and resources the
-/// workspaces that hold them; a space's selector or ID selects a space.
-/// The target takes several kinds, so a selector needs its prefix.
+/// An item's URL finds the spaces that link it, and a resource the
+/// workspaces that hold it.
 fn status_target(first: Option<&str>, item: Option<String>) -> Result<Option<SpaceTarget>> {
     if first == Some("resource") {
         return Ok(Some(SpaceTarget::Resource {
@@ -169,32 +179,12 @@ fn status_target(first: Option<&str>, item: Option<String>) -> Result<Option<Spa
         }));
     }
     ensure!(item.is_none(), "only resource takes a name after it");
-    let Some(first) = first else {
+    let Some(first) = first.filter(|first| IssueInput::parse(first) == IssueInput::Url) else {
         return Ok(None);
     };
-    if IssueInput::parse(first) == IssueInput::Url {
-        let url: ItemRef = first.parse()?;
-        let kind = url.kind();
-        let input = ItemInput::Url(url);
-        return Ok(Some(SpaceTarget::Item { kind, input }));
-    }
-    let current = shoal_selectors::Current::parse(first).is_some();
-    if current || first == SpaceSelector::PREVIOUS || uuid::Uuid::try_parse(first).is_ok() {
-        return Ok(None);
-    }
-    const TARGETS: Position = Position::of(&[Kind::Space, Kind::Issue, Kind::Pr, Kind::Ci]);
-    let (kind, item) = match TARGETS.parse(first)? {
-        Selector::Space(_) => return Ok(None),
-        Selector::Issue(item) => (LinkKind::Issue, item),
-        Selector::Pr(item) => (LinkKind::Pr, item),
-        Selector::Ci(item) => (LinkKind::Ci, item),
-        other => bail!("{other} selects no space"),
-    };
-    ensure!(
-        item.repository.is_none(),
-        "{first}: name an item of the repository status runs in, or by its URL"
-    );
-    let input = ItemInput::Number(item.number);
+    let url: ItemRef = first.parse()?;
+    let kind = url.kind();
+    let input = ItemInput::Url(url);
     Ok(Some(SpaceTarget::Item { kind, input }))
 }
 

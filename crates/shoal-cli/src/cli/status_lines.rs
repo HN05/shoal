@@ -1,0 +1,237 @@
+use shoal_client::output::queue::size_label;
+use shoal_protocol::forge::activity::status::ReviewState;
+use shoal_protocol::forge::items::item::ItemState;
+use shoal_protocol::status_lines::{
+    AlertLine, ApprovalLine, Blocking, Checks, IssueLine, Line, LinkedPr, MachineLine, Party,
+    PrState, RepositoryLine, RunLine, RunState, SpaceLine, StatusLine, StatusLines, ThreadLine,
+};
+
+use crate::cli::list_status::ListStatusStyle as _;
+use crate::cli::output::{Palette, Style};
+
+/// The widest a name or title shows before it is cut.
+const NAME_COLUMNS: usize = 40;
+
+const PARTS: &str = " · ";
+
+/// One line per entity, its selector and name in columns, then how many
+/// the page shows of all, with the cursor of the next.
+pub fn render(lines: &StatusLines, palette: Palette) -> Vec<String> {
+    let cells: Vec<Cells> = lines
+        .lines
+        .iter()
+        .map(|line| cells(line, palette))
+        .collect();
+    let selectors = cells.iter().map(|cells| shoal_text::width(&cells.selector));
+    let names = cells.iter().map(|cells| shoal_text::width(&cells.name));
+    let (selectors, names) = (selectors.max().unwrap_or(0), names.max().unwrap_or(0));
+    let mut rendered: Vec<String> = (cells.iter())
+        .map(|cells| {
+            let row = format!(
+                "{}  {}  {}",
+                shoal_text::pad(&cells.selector, selectors),
+                shoal_text::pad(&cells.name, names),
+                cells.state
+            );
+            row.trim_end().to_owned()
+        })
+        .collect();
+    if let Some(next) = lines.next {
+        rendered.push(format!(
+            "{} of {} shown; more with --after {next}",
+            lines.lines.len(),
+            lines.total
+        ));
+    }
+    rendered
+}
+
+struct Cells {
+    selector: String,
+    name: String,
+    state: String,
+}
+
+fn cells(line: &StatusLine, palette: Palette) -> Cells {
+    let (name, state) = match &line.line {
+        Line::Space(space) => (space.name.to_string(), space_state(space, palette)),
+        Line::Machine(machine) => (machine.name.clone(), machine_state(machine, palette)),
+        Line::Repository(repository) => (repository.name.clone(), repository_state(repository)),
+        Line::Issue(issue) => (issue.title.clone(), issue_state(issue)),
+        Line::Pr(pr) => (pr.title.clone(), pr_state(&pr.state, PARTS, palette)),
+        Line::Ci(run) => (
+            run.workflow.clone().unwrap_or_default(),
+            run_state(run, palette),
+        ),
+        Line::Thread(thread) => (thread.name.clone(), thread_state(thread, palette)),
+        Line::Alert(alert) => (format!("from {}", party(&alert.from)), alert_state(alert)),
+        Line::Approval(approval) => (approval.name.clone(), approval_state(approval)),
+        Line::Unread { error } => (
+            String::new(),
+            palette.paint(Style::Warning, format!("unread: {error}")),
+        ),
+    };
+    Cells {
+        selector: line.selector.to_string(),
+        name: shoal_text::cut_width(name, NAME_COLUMNS),
+        state,
+    }
+}
+
+fn space_state(space: &SpaceLine, palette: Palette) -> String {
+    let mut parts = Vec::new();
+    if space.chat {
+        parts.push("chat".to_owned());
+    }
+    parts.push(palette.paint(space.status.style(), space.status.to_string()));
+    parts.extend(space.machine.map(|machine| machine.to_string()));
+    parts.extend(space.prs.iter().map(|pr| linked_pr(pr, palette)));
+    if !space.blockers.is_empty() {
+        let blockers: Vec<String> = space.blockers.iter().map(blocking).collect();
+        let blocked = format!("blocked by {}", blockers.join(", "));
+        parts.push(palette.paint(Style::Attention, &blocked));
+    }
+    parts.join(PARTS)
+}
+
+fn linked_pr(pr: &LinkedPr, palette: Palette) -> String {
+    let state = pr_state(&pr.state, ", ", palette);
+    format!("{} {state}", pr.selector).trim_end().to_owned()
+}
+
+/// What a PR's state, checks, review and conflicts say, joined by
+/// `separator`.
+fn pr_state(pr: &PrState, separator: &str, palette: Palette) -> String {
+    let mut parts = Vec::new();
+    let open = pr.state == Some(ItemState::Open);
+    parts.extend(pr.state.map(|state| match state {
+        ItemState::Open if pr.draft => "draft".to_owned(),
+        ItemState::Merged => palette.paint(Style::Done, "merged"),
+        state => state.to_string(),
+    }));
+    parts.extend(
+        pr.checks
+            .as_ref()
+            .filter(|_| open)
+            .map(|checks| match checks {
+                Checks::Passed => palette.paint(Style::Success, "checks passed"),
+                Checks::Pending => "checks pending".to_owned(),
+                Checks::Failed { names } => {
+                    palette.paint(Style::Error, format!("{} failed", names.join(", ")))
+                }
+            }),
+    );
+    parts.extend(pr.review.filter(|_| open).map(|review| match review {
+        ReviewState::Unreviewed => "review pending".to_owned(),
+        ReviewState::Commented => "commented".to_owned(),
+        ReviewState::Approved => palette.paint(Style::Success, "approved"),
+        ReviewState::ChangesRequested => palette.paint(Style::Attention, "changes requested"),
+    }));
+    if pr.conflicts && open {
+        parts.push(palette.paint(Style::Error, "conflicts"));
+    }
+    if let Some(error) = &pr.error {
+        parts.push(palette.paint(Style::Warning, error));
+    }
+    parts.join(separator)
+}
+
+fn blocking(blocking: &Blocking) -> String {
+    match blocking {
+        Blocking::Entity { selector } => selector.to_string(),
+        Blocking::Named { name } => name.clone(),
+    }
+}
+
+fn machine_state(machine: &MachineLine, palette: Palette) -> String {
+    let mut parts = vec![match machine.online {
+        true => palette.paint(Style::Success, "online"),
+        false => palette.paint(Style::Muted, "offline"),
+    }];
+    if machine.paused {
+        parts.push(palette.paint(Style::Warning, "paused"));
+    }
+    parts.push(count(machine.agents, "agent", "agents"));
+    parts.extend(
+        machine
+            .memory_free
+            .map(|bytes| format!("{} free", size_label(bytes))),
+    );
+    parts.join(PARTS)
+}
+
+fn repository_state(repository: &RepositoryLine) -> String {
+    let mut parts = vec![count(repository.spaces, "space", "spaces")];
+    parts.extend(
+        repository
+            .open_prs
+            .map(|prs| count(prs, "open PR", "open PRs")),
+    );
+    parts.join(PARTS)
+}
+
+fn issue_state(issue: &IssueLine) -> String {
+    [
+        issue.state.to_string(),
+        count(issue.spaces, "space", "spaces"),
+    ]
+    .join(PARTS)
+}
+
+fn run_state(run: &RunLine, palette: Palette) -> String {
+    let style = match run.state {
+        RunState::Passed => Style::Success,
+        RunState::Failed => Style::Error,
+        RunState::Running => Style::Active,
+        RunState::Queued | RunState::Cancelled => Style::Muted,
+    };
+    let mut parts = vec![palette.paint(style, run.state.to_string())];
+    if !run.failed_jobs.is_empty() {
+        parts.push(run.failed_jobs.join(", "));
+    }
+    parts.join(PARTS)
+}
+
+fn thread_state(thread: &ThreadLine, palette: Palette) -> String {
+    let mut parts = vec![thread.thread.to_string()];
+    parts.extend(thread.resolved.map(|outcome| outcome.to_string()));
+    parts.extend(thread.waiting_on.as_ref().map(|waiting| {
+        let on = format!("waiting on {}", party(waiting));
+        match waiting {
+            Party::User => palette.paint(Style::Attention, &on),
+            _ => on,
+        }
+    }));
+    parts.join(PARTS)
+}
+
+fn alert_state(alert: &AlertLine) -> String {
+    let read = match alert.read {
+        true => "read",
+        false => "unread",
+    };
+    [read.to_owned(), alert.message.clone()].join(PARTS)
+}
+
+fn approval_state(approval: &ApprovalLine) -> String {
+    approval.status.to_string()
+}
+
+fn party(party: &Party) -> String {
+    match party {
+        Party::User => "the user".to_owned(),
+        Party::Shoal => "Shoal".to_owned(),
+        Party::Space { selector } => selector.to_string(),
+        Party::Unnumbered { name } => name.clone(),
+    }
+}
+
+fn count(count: usize, one: &str, many: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        count => format!("{count} {many}"),
+    }
+}
+
+#[cfg(test)]
+mod tests;

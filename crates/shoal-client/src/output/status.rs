@@ -24,7 +24,7 @@ one_of! {
     pub enum Statuses {
         Space(StatusView),
         Found(Vec<FoundSpace>),
-        Members(shoal_protocol::entities::Members),
+        Lines(shoal_protocol::status_lines::StatusLines),
         Reported(ReportedStatus),
         Shoal(Status),
     }

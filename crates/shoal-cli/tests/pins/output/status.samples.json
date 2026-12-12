@@ -12677,85 +12677,203 @@
     }
   },
   {
-    "members": [
+    "lines": [
       {
-        "entity": {
-          "id": "0b7f5f3e-8a43-4f53-9b0e-55b7c6a2a7f1",
+        "line": {
+          "blockers": [
+            {
+              "kind": "entity",
+              "selector": "i42"
+            },
+            {
+              "kind": "named",
+              "name": "setup of s6"
+            }
+          ],
+          "chat": false,
           "kind": "space",
-          "name": "Fix login"
+          "machine": "m1",
+          "name": "Fix login",
+          "prs": [
+            {
+              "selector": "pr14",
+              "state": {
+                "checks": {
+                  "names": [
+                    "test"
+                  ],
+                  "state": "failed"
+                },
+                "conflicts": true,
+                "draft": true,
+                "error": "reviews lookup failed: timed out",
+                "review": "changes_requested",
+                "state": "open"
+              }
+            }
+          ],
+          "status": "working"
         },
         "selector": "s6"
       },
       {
-        "entity": {
-          "id": "member-1",
+        "line": {
+          "agents": 2,
           "kind": "machine",
-          "name": "laptop"
+          "memory_free": 4294967296,
+          "name": "laptop",
+          "online": true,
+          "paused": true
         },
         "selector": "m1"
       },
       {
-        "entity": {
-          "id": "repo-12",
+        "line": {
           "kind": "repository",
-          "name": "shoal"
+          "name": "shoal",
+          "open_prs": 7,
+          "spaces": 4
         },
         "selector": "r12"
       },
       {
-        "entity": {
-          "kind": "alert",
-          "number": 7
+        "line": {
+          "kind": "issue",
+          "spaces": 1,
+          "state": "open",
+          "title": "Make a change log"
         },
-        "selector": "a7"
+        "selector": "i42"
       },
       {
-        "entity": {
-          "kind": "item",
-          "url": "https://git.example.com/owner/repo/pulls/14"
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "passed"
+            },
+            "review": "none",
+            "state": "open"
+          },
+          "title": "Pack old history"
         },
         "selector": "r12/pr14"
       },
       {
-        "entity": {
+        "line": {
+          "failed_jobs": [
+            "test",
+            "clippy"
+          ],
+          "kind": "ci",
+          "state": "failed",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2765"
+      },
+      {
+        "line": {
           "kind": "thread",
-          "number": {
-            "item": 2,
-            "number": "3.2",
-            "space_number": 3
+          "name": "Lease race",
+          "thread": "request",
+          "waiting_on": {
+            "party": "space",
+            "selector": "s14"
           }
         },
         "selector": "s3/t2"
       },
       {
-        "entity": {
+        "line": {
+          "from": {
+            "name": "Old space",
+            "party": "unnumbered"
+          },
+          "kind": "alert",
+          "message": "Network is back",
+          "read": false
+        },
+        "selector": "a7"
+      },
+      {
+        "line": {
           "kind": "approval",
-          "number": {
-            "item": 5,
-            "number": "3.5",
-            "space_number": 3
-          }
+          "name": "push fix-login",
+          "status": "pending"
         },
         "selector": "s3/ap5"
       }
     ],
     "next": "s3/ap5",
-    "total": 9
+    "total": 11
   },
   {
-    "members": [
+    "lines": [
       {
-        "entity": {
-          "id": "0b7f5f3e-8a43-4f53-9b0e-55b7c6a2a7f2",
+        "line": {
+          "chat": true,
           "kind": "space",
-          "name": "Fix logout"
+          "name": "Fix logout",
+          "status": "finished"
         },
         "selector": "s3"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Which database?",
+          "resolved": "answered",
+          "thread": "question"
+        },
+        "selector": "t4"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "shoal"
+          },
+          "kind": "alert",
+          "message": "Space s3 stopped",
+          "read": true
+        },
+        "selector": "a8"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "user"
+          },
+          "kind": "alert",
+          "message": "Look at pr14",
+          "read": true
+        },
+        "selector": "a9"
+      },
+      {
+        "line": {
+          "error": "r9 is registered on another machine, whose forge this machine does not read",
+          "kind": "unread"
+        },
+        "selector": "r9/i7"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "pending"
+            },
+            "review": "approved",
+            "state": "open"
+          },
+          "title": "Stack"
+        },
+        "selector": "r12/pr15"
       }
     ],
     "partial": [
       "the CI runs of r12 lists only its newest; older ones are left out"
     ],
-    "total": 1
+    "total": 6
   }
 ]

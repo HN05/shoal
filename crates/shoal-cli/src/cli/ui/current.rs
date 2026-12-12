@@ -158,6 +158,11 @@ pub async fn current_item(ctx: &Context, current: Current) -> Result<ItemRef> {
     }
 }
 
+/// The selector of the entity `current` names, as the daemon resolves it.
+pub async fn current_selector(ctx: &Context, current: Current) -> Result<shoal_selectors::Selector> {
+    Ok(resolved(ctx, current).await?.selector)
+}
+
 async fn resolved(ctx: &Context, current: Current) -> Result<Resolved> {
     let directory = current_directory()?;
     crate::client::spaces::resolve_current(&ctx.paths, current, directory).await

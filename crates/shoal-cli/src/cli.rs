@@ -16,6 +16,7 @@ pub mod output;
 mod progress;
 pub mod recent;
 pub mod shell;
+pub mod status_lines;
 mod supervision;
 mod text;
 mod turns;

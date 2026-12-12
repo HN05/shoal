@@ -54,8 +54,9 @@ machine 1, `s3/s` the spaces below space 3, `i42/s` the spaces working issue
 42, `r12/pr` the open PRs of repository 12. Alone, a kind is every one you
 read, or your repository's or space's: `pr`, `t`. `:` filters by state, `-`
 negates, `,` keeps either: `m1/s:-done`, `r12/pr:failing,pending`.
-`shoal status <set>` lists one per line, 20 at a time; `--after` names where
-the next page starts. A command that acts on several spaces, such as `rm`,
+`shoal status <set>`, or one entity of another kind than a space, prints one
+status line per entity, such as `pr42  Fix login  open · checks passed`, 20 at
+a time; `--after` names where the next page starts. A command that acts on several spaces, such as `rm`,
 acts on every member, after listing them and asking; pass `--yes` without a
 terminal. Where one space belongs, a set of several opens a picker on a
 terminal and is refused elsewhere, listing each.

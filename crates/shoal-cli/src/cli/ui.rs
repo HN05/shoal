@@ -28,7 +28,8 @@ mod workspaces;
 pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
 pub use current::{
-    current_base, current_item, current_repository, current_space, launch_named, named_current,
+    current_base, current_item, current_repository, current_selector, current_space, launch_named,
+    named_current,
     named_currents, named_repository, named_space, own_repository,
 };
 use elsewhere::elsewhere_entries;

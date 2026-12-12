@@ -173,6 +173,20 @@ client sends its working directory, and the daemon, which knows the
 caller's scope, resolves the selector to the entity before the command's
 own request names it.
 
+### Status lines
+
+`shoal status` of a set, or of one entity of another kind than a space,
+prints one status line per entity. The daemon pages the selectors as it pages
+a set, then `shoal-resolver` describes each entity on the page as a variant of
+`shoal-protocol`'s closed `Line` type, one per kind, with the facts its line
+shows: a space's state, machine, own PRs and blockers, a PR's state, checks
+and review, a CI run's failed jobs. Only the page's entities are read, a few
+at a time, so a long set costs no more forge reads than one page. A line whose
+state cannot be read, such as an item whose forge only another machine reads,
+says why, and the other lines stay. The CLI lays the lines out in columns and
+`--json` prints the typed lines. [Status lines](../reference/workspaces.md#status-lines)
+shows each kind's line.
+
 ## Targets
 
 A command never infers its target from the user's working directory. A

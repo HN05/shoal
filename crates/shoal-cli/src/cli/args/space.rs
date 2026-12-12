@@ -25,9 +25,11 @@ pub enum SpaceCommand {
     /// and resources. Without a target, Shoal shows the current space or, outside a
     /// space, daemon status. The command exits with code 1 if the daemon is offline.
     ///
-    /// Find spaces across machines by issue, PR or CI run number or URL. For example,
-    /// use `shoal status pr12` or `shoal status ci2765`. Use `shoal status resource
-    /// <pool-or-member>` to find workspaces that hold a resource.
+    /// Any other selector shows one line per entity it names: `shoal status pr12`,
+    /// `shoal status m1/s` or `shoal status r12/ci:failed`. Find the spaces that
+    /// link an issue, PR or CI run by its URL, or by a step such as `i42/s`. Use
+    /// `shoal status resource <pool-or-member>` to find workspaces that hold a
+    /// resource.
     Status(StatusArgs),
     /// Show events for a space or the entire daemon.
     ///
@@ -131,9 +133,9 @@ pub struct ListArgs {
 
 #[derive(Debug, Args)]
 pub struct StatusArgs {
-    /// A space's selector, such as s3, or ID; an issue, PR or CI run's
-    /// selector, such as pr12, or URL, for the spaces that link it; or
-    /// resource.
+    /// A space's selector, such as s3, or ID; any other selector, such as
+    /// pr12 or m1/s, for one line per entity; an issue, PR or CI run's URL,
+    /// for the spaces that link it; or resource.
     #[arg(value_name = "TARGET")]
     pub space: Option<String>,
     /// The pool or member name after resource.
