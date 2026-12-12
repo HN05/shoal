@@ -29,6 +29,7 @@ pub mod executions;
 pub mod files;
 pub mod following;
 pub mod forge_reads;
+pub mod gateway;
 pub mod hub;
 pub mod items;
 pub mod launches;

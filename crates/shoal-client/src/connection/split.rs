@@ -38,6 +38,9 @@ where
             protocol::write(&mut writer, &request).await?;
             let mut reader = BufReader::new(reader);
             let body = reply_kept_alive(&mut reader, &request, limit).await?;
+            if let Ok(body) = &body {
+                daemon.endpoint().heard(body).await;
+            }
             Ok((reader, writer, body))
         };
         // Only a reply, not the daemon's silence, is a refusal to retry.

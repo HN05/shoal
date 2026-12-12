@@ -90,6 +90,7 @@ dev-dependencies = ["shoal-subprocess"]
 dependencies = [
     "agent-sessions",
     "shoal-forge-types",
+    "shoal-http",
     "shoal-ids",
     "shoal-protocol",
     "shoal-refs",

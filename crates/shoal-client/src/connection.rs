@@ -169,6 +169,7 @@ pub(crate) async fn open_buffered(
             protocol::write(&mut stream, &request).await?;
             let mut stream = BufReader::new(stream);
             let body = reply(&mut stream, &request).await?;
+            daemon.endpoint().heard(&body).await;
             Ok((stream, body))
         };
         match sent.await {
@@ -619,6 +620,14 @@ pub fn scope_denied(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<protocol::RemoteError>()
         .is_some_and(|remote| remote.code == protocol::ErrorCode::ScopeDenied)
+}
+
+/// The device a request went through a gateway for is signed out: it was
+/// revoked or removed, or signed out itself.
+pub fn signed_out(error: &anyhow::Error) -> bool {
+    error.is::<crate::gateway::SignedOut>()
+        || (error.downcast_ref::<protocol::RemoteError>())
+            .is_some_and(|remote| remote.code == protocol::ErrorCode::SignedOut)
 }
 
 /// The daemon answered that what the request names does not exist, or not
