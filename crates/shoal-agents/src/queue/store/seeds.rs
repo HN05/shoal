@@ -9,7 +9,6 @@ use shoal_protocol::model::QueuedJob;
 use shoal_protocol::state::QueueKind;
 use shoal_protocol::time::UnixTime;
 use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
-use shoal_store::jobs::StoredJob;
 use shoal_store::{State, Write};
 
 use std::collections::BTreeMap;
@@ -106,10 +105,7 @@ fn queue_entry_as(tx: &Write<'_>, entry: &QueueEntry, queued: StoredQueued) -> R
         },
         QueueKind::Job => {
             let job = entry.job.as_ref().context("a job's entry names its job")?;
-            Starts::Job {
-                job: StoredJob::of(job),
-                handle: job.job.handle.clone(),
-            }
+            Starts::job(job)
         }
         QueueKind::Command | QueueKind::SeedBuild => bail!("the queue keeps these in memory"),
     };

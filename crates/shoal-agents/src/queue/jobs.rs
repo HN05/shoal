@@ -1,7 +1,6 @@
 //! The queue's CI job entries, which the runner queues, admits and forgets.
 use super::store::record::{self, StoredEntry, StoredQueued};
 use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
-use shoal_store::jobs::StoredJob;
 use shoal_store::{State, Write};
 use std::collections::HashSet;
 
@@ -39,10 +38,7 @@ pub fn queue(tx: &Write<'_>, repository: &RepositoryId, job: &QueuedJob, space: 
         id: QueueEntryId::generate(),
         number: record::next_number(tx),
         state: EntryState::Queued,
-        starts: Starts::Job {
-            job: StoredJob::of(job),
-            handle: job.job.handle.clone(),
-        },
+        starts: Starts::job(job),
         repository_id: Some(repository.clone()),
         space_id: Some(space.clone()),
         scope_space_id: None,
