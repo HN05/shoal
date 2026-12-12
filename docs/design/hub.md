@@ -1724,7 +1724,7 @@ stays open past that, the hub keeps the bid and answers that it is pending.
 The bidder keeps its claim and bids again on its next look at the pool, which
 replaces its bid in the window, and learns there whether the window granted
 the task. The hub judges only the bids of connected machines that take the
-task. Once a machine's
+task: a kept bid whose machine no longer takes it loses. Once a machine's
 link ends, the bids that came on it are withdrawn, so they count for
 nothing even once the machine reconnects; a claim it keeps bids again on
 its new link. A machine that gives a job's claim back withdraws its bid

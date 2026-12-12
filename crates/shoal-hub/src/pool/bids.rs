@@ -10,7 +10,9 @@ use shoal_protocol::{
     hub::pool::{BidOutcome, PoolEntry},
     placement::snapshot::Snapshot,
 };
-use shoal_schedule::placement::pool::{Arbitration, Bid, WINDOW, arbitrate, arbitrate_job};
+use shoal_schedule::placement::pool::{
+    Arbitration, Bid, WINDOW, arbitrate, arbitrate_job, takes_part,
+};
 use tokio::{
     sync::{Mutex, oneshot},
     time::Instant,
@@ -157,8 +159,9 @@ impl Hub {
     /// Grant the task of `space` to the bidder the arbitration picks, once
     /// its window, which opened `elapsed` ago, closes or at once where it
     /// may, and answer every bid of the window, each lost where the task left
-    /// the pool or takes no bids. Returns how long after it opened the window
-    /// closes while it stays open, none once it was answered.
+    /// the pool or takes no bids. A bid whose machine no longer takes part
+    /// loses at once. Returns how long after it opened the window closes
+    /// while it stays open, none once it was answered.
     async fn arbitrate_bids(
         &self,
         daemon: &dyn Daemon,
@@ -175,9 +178,13 @@ impl Hub {
             return Ok(None);
         };
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
-        let Some(window) = windows.get(space) else {
+        let Some(window) = windows.get_mut(space) else {
             return Ok(None);
         };
+        if window.withdraw_where(|bid, _| !takes_part(&snapshot, bid)) {
+            windows.remove(space);
+            return Ok(None);
+        }
         let bids = window.bids();
         let arbitration = match entry.task.job() {
             None => arbitrate(&snapshot, &bids, scarce, elapsed),
