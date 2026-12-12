@@ -10,7 +10,7 @@ use shoal_protocol::{
     hub::placement::{Unreportable, Unreported},
     model::Repository,
     placement::{
-        snapshot::{Capacity, Demand},
+        snapshot::{Capacity, Demand, SeedDelay},
         speeds::Medians,
     },
 };
@@ -88,8 +88,10 @@ impl Hub {
         let room = daemon.queue().queue_room().await?;
         let mut launchable = self.launchable(daemon, origins).await?;
         let demand = self.demand_by_origin(daemon, origins).await?;
+        let seed_delays = self.seed_delays_by_origin(daemon, origins).await?;
         for registered in &mut launchable.repositories {
             registered.demand = demand.get(&registered.origin).copied().unwrap_or_default();
+            registered.seed_delay = seed_delays.get(&registered.origin).copied();
         }
         Ok(Capacity {
             repositories: launchable.repositories,
@@ -119,6 +121,28 @@ impl Hub {
             }
         }
         Ok(demand)
+    }
+}
+
+impl Hub {
+    /// How long until this machine's seed of each origin holds its default
+    /// branch's tip, the shortest over its registrations of one origin,
+    /// leaving out those it cannot tell.
+    async fn seed_delays_by_origin(
+        &self,
+        daemon: &dyn Daemon,
+        origins: &mut Origins,
+    ) -> Result<BTreeMap<String, SeedDelay>> {
+        let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
+        let mut delays: BTreeMap<String, SeedDelay> = BTreeMap::new();
+        for (id, origin) in origins {
+            let Some(delay) = self.seed_delay(daemon, &id) else {
+                continue;
+            };
+            let shortest = delays.entry(origin).or_insert(delay);
+            *shortest = (*shortest).min(delay);
+        }
+        Ok(delays)
     }
 }
 
@@ -189,6 +213,7 @@ fn coarse(capacity: &Capacity) -> Capacity {
     coarse.memory_free = (coarse.memory_free).map(|memory| memory / MEMORY_STEP);
     for registered in &mut coarse.repositories {
         registered.demand.busy_seconds /= BUSY_STEP.as_secs();
+        registered.seed_delay = registered.seed_delay.map(SeedDelay::in_steps);
     }
     coarse
 }

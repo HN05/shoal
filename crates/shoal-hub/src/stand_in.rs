@@ -28,7 +28,7 @@ use crate::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Devices, Dispatch, Files,
         GlobalConfig, GrantedAssignees, LinkRecords, Links, Messages, OpenItemReads, Packages,
         PooledAssignees, PooledJobs, Queue, QueueView, Records, Registrations, Saved, Scopes,
-        Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
+        SeedProgress, Seeds, Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
     },
 };
 
@@ -45,6 +45,7 @@ mod queue;
 mod queue_view;
 mod registrations;
 mod saved;
+mod seeds;
 mod settings;
 mod signals;
 mod space_records;
@@ -140,6 +141,7 @@ pub(crate) struct StandIn {
     pooled_jobs: Box<dyn PooledJobs>,
     coordinators: Box<dyn Coordinators>,
     devices: Box<dyn Devices>,
+    seeds: Box<dyn Seeds>,
     links: Box<dyn Links>,
     pooled_assignees: Box<dyn PooledAssignees>,
     granted_assignees: Box<dyn GrantedAssignees>,
@@ -183,6 +185,7 @@ impl StandIn {
             pooled_jobs: Box::new(Absent),
             coordinators: Box::new(Absent),
             devices: Box::new(Absent),
+            seeds: Box::new(recorded.clone()),
             links: Box::new(Absent),
             pooled_assignees: Box::new(Absent),
             granted_assignees: Box::new(Absent),
@@ -299,6 +302,12 @@ impl StandIn {
     pub(crate) fn registered(&self) -> Vec<Registered> {
         self.recorded.registered()
     }
+
+    /// Have the seed of `repository` stand at `progress`.
+    pub(crate) fn seed_stands(&self, repository: &RepositoryId, progress: SeedProgress) {
+        let mut seeds = self.recorded.seeds.lock().unwrap();
+        seeds.insert(repository.clone(), progress);
+    }
 }
 
 #[derive(Clone, Default)]
@@ -312,6 +321,8 @@ pub(crate) struct State {
     rerun: Mutex<Option<CutOffRerun>>,
     resumed: Mutex<Vec<SpaceId>>,
     cancelled: Mutex<Vec<SpaceId>>,
+    /// Where the seed of each repository stands.
+    seeds: Mutex<std::collections::HashMap<RepositoryId, SeedProgress>>,
 }
 
 impl std::ops::Deref for Recorded {
@@ -438,6 +449,10 @@ impl Daemon for StandIn {
 
     fn devices(&self) -> &dyn Devices {
         &*self.devices
+    }
+
+    fn seeds(&self) -> &dyn Seeds {
+        &*self.seeds
     }
 
     fn links(&self) -> &dyn Links {

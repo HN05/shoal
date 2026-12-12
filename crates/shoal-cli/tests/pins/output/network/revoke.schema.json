@@ -455,6 +455,16 @@
         },
         "origin": {
           "type": "string"
+        },
+        "seed_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeedDelay"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -502,6 +512,11 @@
         "devices"
       ],
       "type": "object"
+    },
+    "SeedDelay": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     },
     "UnixTime": {
       "format": "int64",

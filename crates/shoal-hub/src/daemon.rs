@@ -67,6 +67,7 @@ pub trait Daemon: Send + Sync {
     fn pooled_jobs(&self) -> &dyn PooledJobs;
     fn coordinators(&self) -> &dyn Coordinators;
     fn devices(&self) -> &dyn Devices;
+    fn seeds(&self) -> &dyn Seeds;
 }
 
 #[interface]
@@ -387,6 +388,30 @@ pub trait Queue: Send + Sync {
 
     /// An admission that started already stays as it is.
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The seeds this machine keeps of its repositories.
+#[interface]
+pub trait Seeds: Send + Sync {
+    /// Where the seed of `repository` stands against its default branch's
+    /// tip; none where it keeps none or has yet to look.
+    fn seed_progress(&self, repository: &RepositoryId) -> Option<SeedProgress>;
+}
+
+/// Where a repository's seed stands against its default branch's tip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedProgress {
+    /// It holds the tip's build under the current settings.
+    Current,
+    /// It holds another build, and one of the tip waits for its turn.
+    Behind,
+    /// A build of the tip runs, since `since`.
+    Building {
+        since: shoal_protocol::time::UnixTime,
+    },
+    /// The tip's build failed, so it builds nothing until the branch or the
+    /// settings change.
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

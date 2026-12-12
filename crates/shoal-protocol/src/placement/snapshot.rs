@@ -154,6 +154,52 @@ pub struct Registered {
     pub launches: Launches,
     #[serde(default, skip_serializing_if = "Demand::is_none")]
     pub demand: Demand,
+    /// How long until its seed holds the default branch's tip under the
+    /// current settings; none where it keeps no seed or cannot tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_delay: Option<SeedDelay>,
+}
+
+/// The step by which placement ranks seed delays and a machine reports a
+/// change of one, so a seed build's countdown sends no report each
+/// measurement.
+pub const SEED_DELAY_STEP: Duration = Duration::from_secs(60);
+
+/// How long until a machine's seed of a repository holds the default
+/// branch's tip under the current settings, in whole seconds: zero for a
+/// current seed.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct SeedDelay {
+    seconds: u64,
+}
+
+impl SeedDelay {
+    pub const CURRENT: Self = Self { seconds: 0 };
+
+    pub fn new(delay: Duration) -> Self {
+        Self {
+            seconds: delay.as_secs(),
+        }
+    }
+
+    pub fn duration(self) -> Duration {
+        Duration::from_secs(self.seconds)
+    }
+
+    /// The whole [`SEED_DELAY_STEP`]s it lasts.
+    pub fn steps(self) -> u64 {
+        self.seconds / SEED_DELAY_STEP.as_secs()
+    }
+
+    /// It rounded down to whole [`SEED_DELAY_STEP`]s.
+    pub fn in_steps(self) -> Self {
+        Self {
+            seconds: self.steps() * SEED_DELAY_STEP.as_secs(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

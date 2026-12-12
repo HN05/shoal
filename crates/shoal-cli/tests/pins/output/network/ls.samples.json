@@ -68,7 +68,8 @@
                   "worktree": false
                 }
               ],
-              "origin": "git.example.com/owner/repo"
+              "origin": "git.example.com/owner/repo",
+              "seed_delay": 120
             },
             {
               "origin": "git.example.com/owner/repo"

@@ -538,6 +538,16 @@
         },
         "origin": {
           "type": "string"
+        },
+        "seed_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeedDelay"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -694,6 +704,11 @@
         "machines"
       ],
       "type": "object"
+    },
+    "SeedDelay": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     },
     "Stage": {
       "oneOf": [
