@@ -1,0 +1,100 @@
+use anyhow::{Context as _, Result};
+use shoal_protocol::alerts::Sender;
+use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::status_lines::{AlertLine, ApprovalLine, Party, ThreadLine};
+use shoal_protocol::threads::{Holder, Side, Thread, ThreadSpace};
+use shoal_selectors::Selector;
+
+use super::Describing;
+use crate::daemon::SpaceFacts;
+
+impl Describing<'_> {
+    pub(super) async fn thread(&self, number: ItemNumber) -> Result<ThreadLine> {
+        let owner = self.owner(number)?;
+        let threads = match &owner.reported {
+            Some(reported) => reported.threads.clone(),
+            None => {
+                let listed = self.daemon.numbered_items().threads(self.caller, &owner.id);
+                listed.await?.members
+            }
+        };
+        let thread = (threads.into_iter())
+            .find(|thread| thread.number == number)
+            .with_context(|| format!("{} lists no thread {}", owner.name, number.item))?;
+        Ok(ThreadLine {
+            waiting_on: thread.awaits().map(|side| self.party_of(&thread, side)),
+            resolved: (thread.resolution.as_ref()).map(|resolution| resolution.outcome.kind()),
+            thread: thread.kind,
+            name: thread.name,
+        })
+    }
+
+    fn party_of(&self, thread: &Thread, side: Side) -> Party {
+        match side {
+            Side::Holder => match &thread.holder {
+                Holder::User => Party::User,
+                Holder::Space(space) => self.space_party(space),
+            },
+            Side::Opener => match (thread.opener, &thread.opener_space) {
+                (Sender::Space, Some(space)) => self.space_party(space),
+                (Sender::Shoal, _) => Party::Shoal,
+                _ => Party::User,
+            },
+        }
+    }
+
+    fn space_party(&self, space: &ThreadSpace) -> Party {
+        let number = (space.number).or_else(|| Some(self.graph.space(&space.id)?.number));
+        match number {
+            Some(number) => Party::Space {
+                selector: Selector::Space(number),
+            },
+            None => Party::Unnumbered {
+                name: (space.name.as_ref())
+                    .map_or_else(|| space.id.to_string(), ToString::to_string),
+            },
+        }
+    }
+
+    pub(super) async fn alert(&self, number: u64) -> Result<AlertLine> {
+        let alerts = self.daemon.alerts().held(self.caller).await?;
+        let alert = (alerts.into_iter())
+            .find(|alert| alert.id.unsigned_abs() == number)
+            .with_context(|| format!("alert {number} is gone"))?;
+        let from = match (alert.sender, alert.number) {
+            (Sender::User, _) => Party::User,
+            (Sender::Shoal, _) => Party::Shoal,
+            (Sender::Space, Some(space)) => Party::Space {
+                selector: Selector::Space(space),
+            },
+            (Sender::Space, None) => Party::Unnumbered {
+                name: (alert.space.as_ref()).map_or_else(String::new, ToString::to_string),
+            },
+        };
+        Ok(AlertLine {
+            from,
+            read: alert.read,
+            message: alert.message.lines().next().unwrap_or_default().to_owned(),
+        })
+    }
+
+    pub(super) async fn approval(&self, number: ItemNumber) -> Result<ApprovalLine> {
+        let owner = self.owner(number)?;
+        let requests = match &owner.reported {
+            Some(reported) => reported.approvals.clone(),
+            None => self.daemon.numbered_items().approvals(&owner.id).await?,
+        };
+        let request = (requests.into_iter())
+            .find(|request| request.number == number)
+            .with_context(|| format!("{} lists no approval request {}", owner.name, number.item))?;
+        Ok(ApprovalLine {
+            name: request.name,
+            status: request.status,
+        })
+    }
+
+    fn owner(&self, number: ItemNumber) -> Result<&SpaceFacts> {
+        (self.graph.numbered_space(number.space))
+            .with_context(|| format!("{} is gone", Selector::Space(number.space)))
+    }
+}

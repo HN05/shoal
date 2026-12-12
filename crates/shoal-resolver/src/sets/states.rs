@@ -5,6 +5,7 @@ use shoal_forge_types::items::item::{Item, ItemState, PrSummary};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::space_state::{AgentStage, SpaceState};
 use shoal_protocol::state::AgentState;
+use shoal_protocol::status_lines::RunState;
 use shoal_protocol::threads::Thread;
 use shoal_selectors::Filter;
 
@@ -117,19 +118,29 @@ fn run_commit(run: &Run) -> Option<&str> {
     commit.map(|commit| commit.as_str())
 }
 
+pub(crate) fn of_run(run: &Run) -> Filter {
+    match run_state(run) {
+        RunState::Queued => Filter::Queued,
+        RunState::Running => Filter::Running,
+        RunState::Passed => Filter::Passed,
+        RunState::Failed => Filter::Failed,
+        RunState::Cancelled => Filter::Cancelled,
+    }
+}
+
 /// A run that waits for a maintainer's approval is queued, whatever the
 /// forge reports of its jobs, and one its result says was cancelled is
 /// cancelled.
-pub(crate) fn of_run(run: &Run) -> Filter {
+pub(crate) fn run_state(run: &Run) -> RunState {
     match run.state {
-        _ if run.waiting => Filter::Queued,
+        _ if run.waiting => RunState::Queued,
         // Forges that report a cancelled run as failed keep why in its result.
-        _ if run.result == Some(CheckState::Cancelled) => Filter::Cancelled,
-        JobState::Waiting => Filter::Queued,
-        JobState::Running => Filter::Running,
-        JobState::Finished => Filter::Passed,
-        JobState::Failed => Filter::Failed,
-        JobState::Cancelled => Filter::Cancelled,
+        _ if run.result == Some(CheckState::Cancelled) => RunState::Cancelled,
+        JobState::Waiting => RunState::Queued,
+        JobState::Running => RunState::Running,
+        JobState::Finished => RunState::Passed,
+        JobState::Failed => RunState::Failed,
+        JobState::Cancelled => RunState::Cancelled,
     }
 }
 

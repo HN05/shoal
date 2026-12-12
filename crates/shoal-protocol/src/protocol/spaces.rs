@@ -63,6 +63,15 @@ pub enum SpaceMethod {
         #[serde(default)]
         page: crate::entities::Page,
     },
+    /// The status line of each entity on the page `page` of those
+    /// `selectors` name, as for `resolve_set`.
+    StatusLines {
+        selectors: Vec<shoal_selectors::Query>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<SpaceSelector>,
+        #[serde(default)]
+        page: crate::entities::Page,
+    },
     /// The spaces `spaces` name, or with `machines` every space of those
     /// machines, with those below each when `below`. Each comes once, after
     /// the space above it, with where it runs.
@@ -218,6 +227,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
+            | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
             | Self::SpaceStatus { .. }
@@ -250,6 +260,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
+            | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
             | Self::SpaceStatus { .. }
@@ -292,6 +303,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
+            | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
             | Self::RenameSpace { .. }
             | Self::ReparentSpace { .. }
@@ -336,6 +348,7 @@ impl SpaceMethod {
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
+            | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
@@ -370,7 +383,8 @@ impl SpaceMethod {
             | Self::SelectSpaces { .. }
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
-            | Self::ResolveSet { .. } => None,
+            | Self::ResolveSet { .. }
+            | Self::StatusLines { .. } => None,
             Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }

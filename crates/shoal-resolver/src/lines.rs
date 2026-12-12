@@ -1,0 +1,96 @@
+use anyhow::{Result, bail};
+use futures_util::future::{BoxFuture, FutureExt as _};
+use futures_util::{StreamExt as _, stream};
+use shoal_daemon_base::callers::Caller;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::entities::{Entity, Page};
+use shoal_protocol::status_lines::{Line, StatusLine, StatusLines};
+use shoal_selectors::{Query, Reader, Selector};
+
+use crate::daemon::Daemon;
+use crate::sets::{self, Candidate, Graph};
+
+mod items;
+mod numbered;
+mod spaces;
+
+const CONCURRENT_READS: usize = 8;
+
+/// The status line of each entity on the page `page` of those `selectors`
+/// name, as [`crate::resolve_set`] pages them. A line whose state cannot be
+/// read says why, and leaves the other lines as they are.
+pub async fn status_lines(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: Option<&SpaceId>,
+    selectors: &[Query],
+    page: &Page,
+) -> Result<StatusLines> {
+    let paged = sets::paged(daemon, caller, context, selectors, page).await?;
+    let graph = match paged.graph {
+        Some(graph) => graph,
+        None => sets::load(daemon, caller).await?,
+    };
+    let describing = Describing {
+        daemon,
+        caller,
+        graph: &graph,
+        reader: paged.context.reader,
+    };
+    // Boxed, each read is a `Send` future the daemon's tasks can hold.
+    let reads: Vec<BoxFuture<'_, StatusLine>> = (paged.shown.iter())
+        .map(|candidate| describing.status_line(candidate).boxed())
+        .collect();
+    let lines = stream::iter(reads)
+        .buffered(CONCURRENT_READS)
+        .collect()
+        .await;
+    Ok(StatusLines {
+        lines,
+        total: paged.total,
+        next: paged.next.map(|next| paged.context.reader.read(next)),
+        partial: paged.partial,
+    })
+}
+
+pub(crate) struct Describing<'a> {
+    pub daemon: &'a dyn Daemon,
+    pub caller: &'a Caller,
+    pub graph: &'a Graph,
+    pub reader: Reader,
+}
+
+impl Describing<'_> {
+    async fn status_line(&self, candidate: &Candidate) -> StatusLine {
+        let line = match self.line(candidate).await {
+            Ok(line) => line,
+            Err(error) => Line::Unread {
+                error: format!("{error:#}"),
+            },
+        };
+        StatusLine {
+            selector: self.reader.read(candidate.selector),
+            line,
+        }
+    }
+
+    async fn line(&self, candidate: &Candidate) -> Result<Line> {
+        Ok(match (candidate.selector, &candidate.entity) {
+            (_, Entity::Space { id, .. }) => Line::Space(self.space(id).await?),
+            (_, Entity::Machine { id, .. }) => Line::Machine(self.machine(id)?),
+            (Selector::Repository(number), _) => Line::Repository(self.repository(number).await?),
+            (Selector::Issue(item), Entity::Item { url }) => {
+                Line::Issue(self.issue(item, url).await?)
+            }
+            (Selector::Pr(item), Entity::Item { .. }) => Line::Pr(self.pr(item).await?),
+            (Selector::Ci(item), Entity::Item { .. }) => Line::Ci(self.run(item).await?),
+            (_, Entity::Thread { number }) => Line::Thread(self.thread(*number).await?),
+            (_, Entity::Alert { number }) => Line::Alert(self.alert(*number).await?),
+            (_, Entity::Approval { number }) => Line::Approval(self.approval(*number).await?),
+            (selector, _) => bail!("{selector} names no entity of its kind"),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;
