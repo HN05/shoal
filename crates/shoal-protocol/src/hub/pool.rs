@@ -73,7 +73,7 @@ impl PooledTask {
     fn launch_mut(&mut self) -> Option<&mut Launch> {
         match &mut self.work {
             PooledWork::Start { launch, .. } => Some(launch),
-            PooledWork::CiJob { .. } => None,
+            PooledWork::CiJob { .. } | PooledWork::Handover { .. } => None,
         }
     }
 
@@ -81,14 +81,23 @@ impl PooledTask {
     pub fn firing(&self) -> Option<&FiringId> {
         match &self.work {
             PooledWork::Start { launch, .. } => launch.carried_source()?.firing(),
-            PooledWork::CiJob { .. } => None,
+            PooledWork::CiJob { .. } | PooledWork::Handover { .. } => None,
         }
     }
 
     pub fn job(&self) -> Option<&QueuedJob> {
         match &self.work {
             PooledWork::CiJob { job } => Some(job),
-            PooledWork::Start { .. } => None,
+            PooledWork::Start { .. } | PooledWork::Handover { .. } => None,
+        }
+    }
+
+    /// The machine a pooled hand-over's space leaves, and the rank its work
+    /// keeps; none for any other task.
+    pub fn handover(&self) -> Option<(&MemberId, &crate::rank::CarriedRank)> {
+        match &self.work {
+            PooledWork::Handover { from, rank } => Some((from, rank)),
+            PooledWork::Start { .. } | PooledWork::CiJob { .. } => None,
         }
     }
 
@@ -106,6 +115,7 @@ impl PooledTask {
         let (mode, task) = match &self.work {
             PooledWork::Start { launch, .. } => (launch.mode.clone(), None),
             PooledWork::CiJob { .. } => (None, Some(SpaceTask::CiJob)),
+            PooledWork::Handover { .. } => (None, None),
         };
         SpaceSummary {
             id: self.space.clone(),
@@ -155,6 +165,13 @@ pub enum PooledWork {
     },
     CiJob {
         job: Box<QueuedJob>,
+    },
+    /// A space the machine `from` handed over, or the hub took over from it,
+    /// whose heavy agent waits for a machine to win it. The hub keeps its
+    /// package, which the winner imports, and its work keeps `rank`.
+    Handover {
+        from: MemberId,
+        rank: crate::rank::CarriedRank,
     },
 }
 

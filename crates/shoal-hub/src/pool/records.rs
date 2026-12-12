@@ -134,6 +134,12 @@ impl Pooled {
         })
     }
 
+    /// Whether it is a hand-over's, whose space a machine still records:
+    /// one another release kept counts as none.
+    fn is_handover(&self) -> bool {
+        (self.entry()).is_ok_and(|entry| entry.task.handover().is_some())
+    }
+
     /// The entry of this task; refused when another release kept it.
     fn entry(&self) -> Result<PoolEntry> {
         Ok(PoolEntry {
@@ -284,12 +290,15 @@ pub(super) fn entries(state: &State) -> Vec<PoolEntry> {
 }
 
 /// The pooled tasks whose space no machine has reported yet, which the
-/// hub answers for and lists as its own.
+/// hub answers for and lists as its own. A hand-over's space is the record
+/// of the machine it leaves until another imports it, so none is.
 pub(super) fn unrecorded(state: &State) -> Vec<PoolEntry> {
     let listed = (crate::directory::listed_spaces(state).into_iter())
         .map(|listed| listed.space.id)
         .collect();
-    super::decide::unrecorded(entries(state), &listed)
+    let mut entries = entries(state);
+    entries.retain(|entry| entry.task.handover().is_none());
+    super::decide::unrecorded(entries, &listed)
 }
 
 /// The spaces whose pooled starts are granted to `machine` and not yet
@@ -309,9 +318,12 @@ pub(super) fn entry_of(state: &State, space: &SpaceId) -> Option<PoolEntry> {
     read_entries(state.get::<PoolKind>(&Key::new(space.as_str()))).pop()
 }
 
-/// The numbers the pool holds, with the spaces it holds them for.
+/// The numbers the pool holds, with the spaces it holds them for. A
+/// hand-over's space holds its number where a machine records it.
 pub(crate) fn numbers(state: &State) -> impl Iterator<Item = (&SpaceId, SpaceNumber)> {
-    (state.all::<PoolKind>()).map(|pooled| (&pooled.space_id, pooled.number))
+    (state.all::<PoolKind>())
+        .filter(|pooled| !pooled.is_handover())
+        .map(|pooled| (&pooled.space_id, pooled.number))
 }
 
 fn read_entries<'a>(pooled: impl IntoIterator<Item = &'a Pooled>) -> Vec<PoolEntry> {
@@ -360,13 +372,45 @@ pub(super) fn claim(
             });
         }
     }
-    let task = kept_messages::take(&pooled.task);
+    let task: Result<PooledTask> = kept_messages::take(&pooled.task);
     tx.put(&PoolWriter::new(), pooled);
     // The space follows its claimer from the grant on: the claimer's first
     // report, which may come before its confirmation, is no conflicting
-    // copy.
-    crate::directory::claim_space(tx, machine, space)?;
+    // copy. A hand-over's follows its winner as its import claims it.
+    if task.as_ref().is_ok_and(|task| task.handover().is_none()) {
+        crate::directory::claim_space(tx, machine, space)?;
+    }
     task.map(Some)
+}
+
+/// Keep the hand-over `task` in the pool from `now`, ungranted, unless the
+/// pool has a task of its space already. Its space's machine sends
+/// nothing, so it keeps no receipt.
+pub(crate) fn keep_handover(tx: &Write<'_>, task: &PooledTask, now: UnixTime) -> Result<()> {
+    if tx
+        .state()
+        .get::<PoolKind>(&Key::new(task.space.as_str()))
+        .is_none()
+    {
+        tx.put(&PoolWriter::new(), Pooled::waiting(task, now)?);
+    }
+    Ok(())
+}
+
+/// Whether the pool keeps a task of `space`.
+pub(crate) fn pooled(state: &State, space: &SpaceId) -> bool {
+    state.get::<PoolKind>(&Key::new(space.as_str())).is_some()
+}
+
+/// Take the hand-over's task of `space` out of the pool, granted or not,
+/// returning whether the pool had one.
+pub(crate) fn drop_handover(tx: &Write<'_>, space: &SpaceId) -> bool {
+    let key = Key::new(space.as_str());
+    let handover = (tx.state().get::<PoolKind>(&key)).is_some_and(Pooled::is_handover);
+    if handover {
+        tx.remove(&PoolWriter::new(), &key);
+    }
+    handover
 }
 
 /// Keep the CI job `task` in the pool from `now`, ungranted. No machine

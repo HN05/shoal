@@ -14,6 +14,7 @@ use shoal_protocol::{
     hub::{
         link::{Call, Reply},
         packages::{Departure, PackageStart},
+        placement::Placing,
     },
 };
 
@@ -22,6 +23,17 @@ use super::{
     records::{self, HandoverState, Recorded},
 };
 use crate::{Hub, daemon::Daemon, kept_messages, log, packages::kept, session::unexpected};
+
+/// Where a released space the hub keeps goes.
+enum Chosen {
+    /// To this machine, which placement chose.
+    On(MemberId),
+    /// Where its hand-over now says, as once a machine won its task in the
+    /// pool.
+    Moved,
+    /// Nowhere: its machine is back, or another took it over.
+    Stop,
+}
 
 /// What carrying a hand-over on does once the call that asked a machine to
 /// continue its space ended.
@@ -116,8 +128,10 @@ impl Hub {
             let Standing { state, handover } = recorded.standing;
             match (state, handover.to) {
                 (HandoverState::Released, placed) => {
-                    let Some(to) = self.machine_for(daemon, (from, space), placed).await else {
-                        return;
+                    let to = match self.machine_for(daemon, (from, space), placed).await {
+                        Chosen::On(to) => to,
+                        Chosen::Moved => continue,
+                        Chosen::Stop => return,
                     };
                     let chosen = self.record_handover((from, space), Event::Continue { to });
                     if let Err(error) = chosen.await {
@@ -127,9 +141,9 @@ impl Hub {
                     }
                 }
                 (HandoverState::Continuing | HandoverState::Importing, Some(to)) => {
-                    let claimed = state == HandoverState::Importing;
+                    let asked = (&to, state == HandoverState::Importing);
                     match self
-                        .continue_on(daemon, (from, space), (&to, claimed))
+                        .continue_on(daemon, (from, space), asked, handover.departure)
                         .await
                     {
                         Next::Read => {}
@@ -141,7 +155,10 @@ impl Hub {
                         Next::Stop => return,
                     }
                 }
-                (HandoverState::Claimed, _) => {
+                (HandoverState::Claimed, to) => {
+                    if let (Departure::WentDark, Some(to)) = (handover.departure, to) {
+                        self.took_over(daemon, space, (from, &to)).await;
+                    }
                     return self.retire_after_continuing(daemon, from).await;
                 }
                 _ => return,
@@ -156,52 +173,54 @@ impl Hub {
 
     /// The machine that continues the space `space`, which `from` released:
     /// the one the hub `placed` it on, or for a space the hub keeps, the
-    /// first that placement chooses.
+    /// first that wins it in the pool or that placement chooses.
     async fn machine_for(
         &self,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
         placed: Option<MemberId>,
-    ) -> Option<MemberId> {
+    ) -> Chosen {
         match placed {
-            Some(placed) => Some(placed),
+            Some(placed) => Chosen::On(placed),
             None => self.place_when_room(daemon, (from, space)).await,
         }
     }
 
-    /// The machine placement chooses for the space `space`, which `from`
-    /// released and the hub keeps since no machine could take it, placing
-    /// it again as each machine reports its capacity. None once its machine
-    /// is back, which keeps it, or another took it over.
+    /// Where the space `space`, which `from` released and the hub keeps
+    /// since no machine could take it, goes: placed again as each machine
+    /// reports its capacity, or kept in the pool, whose grant to the
+    /// machine that wins it moves the hand-over on. It stops once its
+    /// machine is back, which keeps it, or another took it over.
     async fn place_when_room(
         &self,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
-    ) -> Option<MemberId> {
+    ) -> Chosen {
         let start = match self.kept_start(space).await {
             Ok(start) => start,
             Err(error) => {
                 log!("hub: space {space}, which it keeps, has no start to place it by: {error:#}");
-                return None;
+                return Chosen::Stop;
             }
         };
         let (mut reported, mut changes) = (self.capacities.watch(), self.handovers.watch());
         loop {
             match self.handover(from, space).await {
                 Ok(Some(kept)) if kept.standing.state == HandoverState::Released => {}
+                Ok(Some(kept)) if decide::continues(&kept.standing) => return Chosen::Moved,
                 Ok(Some(_)) => {
                     log!("hub: space {space}, which it kept, was taken over elsewhere");
-                    return None;
+                    return Chosen::Stop;
                 }
                 // Its machine is back, which the user heard of.
-                Ok(None) => return None,
+                Ok(None) => return Chosen::Stop,
                 Err(error) => {
                     log!("hub: could not read the hand-over of space {space}: {error:#}");
-                    return None;
+                    return Chosen::Stop;
                 }
             }
-            match (self.place_elsewhere(daemon, from, start.request.clone())).await {
-                Ok(Some(decision)) => return Some(decision.machine),
+            match self.place_or_pool(daemon, (from, space), &start).await {
+                Ok(Some(to)) => return Chosen::On(to),
                 Ok(None) => {}
                 Err(error) => log!("hub: could not place space {space}, which it keeps: {error:#}"),
             }
@@ -209,7 +228,31 @@ impl Hub {
                 changed = reported.changed() => changed,
                 changed = changes.changed() => changed,
             };
-            changed.ok()?;
+            if changed.is_err() {
+                return Chosen::Stop;
+            }
+        }
+    }
+
+    /// The machine the space `space`, which `from` released for `start`,
+    /// continues on now: none while its task waits in the pool, which this
+    /// keeps there, or while no machine can take it.
+    async fn place_or_pool(
+        &self,
+        daemon: &dyn Daemon,
+        (from, space): (&MemberId, &SpaceId),
+        start: &PackageStart,
+    ) -> Result<Option<MemberId>> {
+        if self.pools(space) {
+            return Ok(None);
+        }
+        match self.place_elsewhere(daemon, (from, space), start).await? {
+            Some(Placing::Machine(decision)) => Ok(Some(decision.machine)),
+            Some(Placing::Pool(_)) => {
+                self.pool_handover((from, space), start).await?;
+                Ok(None)
+            }
+            None => Ok(None),
         }
     }
 
@@ -222,17 +265,17 @@ impl Hub {
         kept_messages::take(&start)
     }
 
-    /// Have the machine `to` continue the space `space`, which the machine
-    /// `from` handed over and which `to` `claimed` already or not, and
-    /// record how the call ended. When `to` does not, the space stays on
-    /// `from` and the user hears of it.
+    /// Have the machine `to` continue the space `space`, which left the
+    /// machine `from` for `departure` and which `to` `claimed` already or
+    /// not, and record how the call ended. When `to` does not, the space
+    /// stays on `from` and the user hears of it.
     async fn continue_on(
         &self,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
         (to, claimed): (&MemberId, bool),
+        departure: Departure,
     ) -> Next {
-        let departure = Departure::HandedOver;
         let continued = self
             .ask_to_continue(daemon, space, (from, to), (departure, claimed))
             .await;
@@ -243,7 +286,7 @@ impl Hub {
                 let error = continued
                     .err()
                     .unwrap_or_else(|| anyhow!("it did not answer"));
-                self.tell_not_continued(daemon, (from, space), to, &error)
+                self.tell_not_continued(daemon, (from, space), (to, departure), &error)
                     .await;
                 Next::Stop
             }
@@ -259,17 +302,17 @@ impl Hub {
         }
     }
 
-    /// Tell the user that the space `space`, which `from` handed over, did
-    /// not continue on `to`, failing with `error`, so it stays on `from`.
+    /// Tell the user that the space `space`, which left `from` for
+    /// `departure`, did not continue on `to`, failing with `error`, so it
+    /// stays on `from`.
     async fn tell_not_continued(
         &self,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
-        to: &MemberId,
+        (to, departure): (&MemberId, Departure),
         error: &anyhow::Error,
     ) {
-        log!("hub: space {space} handed over did not continue: {error:#}");
-        let departure = Departure::HandedOver;
+        log!("hub: space {space} that left machine {from} did not continue: {error:#}");
         let message = (self.failed_message(daemon, space, (from, to), departure, error)).await;
         let about = About::named(None);
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;

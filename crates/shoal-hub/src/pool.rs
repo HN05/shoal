@@ -41,13 +41,15 @@ mod worker;
 pub(crate) use claims::PoolClaimKind;
 pub(crate) use jobs::labels::RunnerLabels;
 pub(crate) use jobs::records::{GoneJobKind, PooledJobKind};
-pub(crate) use records::{PoolKind, ReceiptKind, forget, granted_spaces, numbers};
+pub(crate) use records::{
+    PoolKind, ReceiptKind, drop_handover, forget, granted_spaces, keep_handover, numbers, pooled,
+};
 
 /// Whether this machine's claim of the pooled start of `space` may remove
 /// the space: one a crash cut off before its launch was queued, which a
 /// recording run again replaces.
 pub fn claimed_space_unsettled(state: &shoal_store::State, space: &SpaceId) -> bool {
-    claims::step_of(state, space) == Some(claims::Step::Claimed)
+    claims::start_unsettled(state, space)
 }
 
 /// Every claim of a pooled start or CI job this machine holds, from its bid

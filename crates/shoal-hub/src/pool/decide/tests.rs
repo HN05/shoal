@@ -6,8 +6,8 @@ use shoal_protocol::{
 };
 
 use super::{
-    RecordJob, Settle, SettleJob, admits, forgotten_without_hub, offers, record_job, replayed_by,
-    settle, settle_job, started_now, starting_machine,
+    RecordJob, Settle, SettleJob, admits, forgotten_without_hub, keeps_handover, offers,
+    record_job, replayed_by, settle, settle_job, started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -71,6 +71,23 @@ fn a_machine_in_no_hub_forgets_every_bid_and_job_claim_and_keeps_its_starts() {
     }
 }
 
+#[test]
+fn a_machine_in_no_hub_forgets_its_claims_of_spaces_handed_over() {
+    for step in [Step::Bidding, Step::Claimed] {
+        assert!(forgotten_without_hub(step, Work::Handover), "{step:?}");
+    }
+}
+
+/// A claim of a space handed over holds its slot while it bids and while
+/// the hub grants it the space, which it keeps until the space continued
+/// here, its agent in that slot, or did not.
+#[test]
+fn a_claim_of_a_space_handed_over_stays_while_the_hub_grants_it() {
+    assert!(keeps_handover(Step::Bidding, false));
+    assert!(keeps_handover(Step::Claimed, true));
+    assert!(!keeps_handover(Step::Claimed, false));
+}
+
 /// A machine that registered the pooled tasks' repository, or none.
 fn machine(id: &str, registered: bool) -> Machine {
     let repositories = match registered {
@@ -118,6 +135,42 @@ fn a_machine_is_offered_the_ungranted_tasks_it_fits_with_their_scarcity() {
         .map(|offer| (offer.task.space.as_str(), offer.scarcity))
         .collect();
     assert_eq!(offered, [("open", 2)]);
+}
+
+/// A space handed over goes to any machine that fits it but the one it
+/// leaves, which counts toward no scarcity.
+#[test]
+fn a_space_handed_over_is_no_offer_to_the_machine_it_leaves() {
+    let joined = [machine("server", true), machine("desk", true)];
+    let handed = PoolEntry {
+        task: shoal_protocol::hub::pool::PooledTask {
+            work: PooledWork::Handover {
+                from: "desk".to_owned().into(),
+                rank: shoal_protocol::rank::CarriedRank {
+                    priority: None,
+                    tier: shoal_protocol::rank::Tier::Started,
+                    created_at: UnixTime::from_seconds(5),
+                },
+            },
+            ..entry("handed", false).task
+        },
+        ..entry("handed", false)
+    };
+    let taken = |machine| {
+        offers(
+            vec![handed.clone()],
+            Some(machine),
+            (&joined, &Labels::default()),
+        )
+    };
+    let on_server: Vec<_> = (taken(&joined[0]).iter())
+        .map(|offer| (offer.task.space.as_str(), offer.scarcity))
+        .collect();
+    assert_eq!(on_server, [("handed", 1)]);
+    assert!(
+        taken(&joined[1]).is_empty(),
+        "the machine it leaves is offered it"
+    );
 }
 
 #[test]

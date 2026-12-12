@@ -7,13 +7,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::packages::Destination;
+use shoal_protocol::hub::packages::{Departure, Destination};
 use shoal_store::operation_kinds;
 use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
 use shoal_store::{State, Write};
 
-use super::decide::{Event, Standing, Step, decide};
+use super::decide::{self, Event, Standing, Step, decide};
 use crate::follow_ups::FollowUps;
 use crate::operations::{
     MachineOperation, MachineOperationKind, MachineOperationRecord, MachineOperations,
@@ -67,6 +67,10 @@ pub(crate) struct Handover {
     /// The machine that continues it, once the hub chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<MemberId>,
+    /// Why it leaves its machine: handed over, or taken over while that
+    /// machine stayed dark.
+    #[serde(default, skip_serializing_if = "Departure::is_handed_over")]
+    pub departure: Departure,
 }
 
 impl Handover {
@@ -76,6 +80,16 @@ impl Handover {
         Self {
             space: space.clone(),
             to: None,
+            departure: Departure::HandedOver,
+        }
+    }
+
+    /// A takeover of `space` from its dark machine, which waits in the
+    /// hub's pool for a machine to win it.
+    pub fn taken_over(space: &SpaceId) -> Self {
+        Self {
+            departure: Departure::WentDark,
+            ..Self::of(space)
         }
     }
 
@@ -86,8 +100,8 @@ impl Handover {
             Destination::Hub => None,
         };
         Self {
-            space: space.clone(),
             to,
+            ..Self::of(space)
         }
     }
 }
@@ -101,6 +115,7 @@ pub(crate) fn samples() -> Vec<Handover> {
         Handover {
             space: space("talk"),
             to: Some(MemberId::from("desk".to_owned())),
+            departure: Departure::WentDark,
         },
     ]
 }
@@ -200,6 +215,26 @@ pub(crate) fn change(
     Ok((step, follow_ups))
 }
 
+/// Record that the hand-over of `space` from `from`, whose task waits in
+/// the hub's pool, continues on `to`, which won that task, and return
+/// whether it does, with what follows. A hand-over that no longer waits
+/// for a machine takes its task out of the pool instead.
+pub(crate) fn continue_won(
+    tx: &Write<'_>,
+    (from, space): (&MemberId, &SpaceId),
+    to: &MemberId,
+) -> Result<(bool, FollowUps)> {
+    let continuing = Event::Continue { to: to.clone() };
+    let (_, mut follow_ups) = change(tx, (from, space), continuing)?;
+    let recorded = of_space(&tx.state(), from, space)?;
+    let continues =
+        (recorded.as_ref()).is_some_and(|recorded| decide::continues_on(&recorded.standing, to));
+    if !continues && crate::pool::drop_handover(tx, space) {
+        follow_ups = follow_ups.and(FollowUps::pool());
+    }
+    Ok((continues, follow_ups))
+}
+
 /// Record that the hub places the space `space`, which `from` hands over,
 /// as `handover` says, and return the ID of the hand-over that placement
 /// records, which the machine's release names, with what follows.
@@ -216,7 +251,8 @@ pub(crate) fn place(
 
 /// Record `step` of the hand-over of `space` from `from`, which stood as
 /// `recorded`. A step that changed it wakes the work that waits on the
-/// hand-overs.
+/// hand-overs. One that ends what the hub carries on, as once another
+/// machine claimed the space or it stays, takes its task out of the pool.
 pub(crate) fn apply(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
@@ -228,7 +264,11 @@ pub(crate) fn apply(
         _ => {}
     }
     record_step(tx, (from, space), recorded, step)?;
-    Ok(FollowUps::handovers())
+    let pooled = !decide::pools(step) && crate::pool::drop_handover(tx, space);
+    Ok(match pooled {
+        true => FollowUps::handovers().and(FollowUps::pool()),
+        false => FollowUps::handovers(),
+    })
 }
 
 /// Record `step`, which changes the hand-over of `space` from `from`,

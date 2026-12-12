@@ -22,10 +22,11 @@ module handoverSteps {
   type MachineState = Idle | Packaging | Placing | Unconfirmed | ReleasedHere | Stayed
 
   // The hand-over of the space from one machine, as the hub records it: its
-  // state and the machine that continues it.
-  type Handover = { state: HubState, to: str }
+  // state, the machine that continues it, and whether the hub took it over
+  // while that machine stayed dark (`Departure::WentDark`).
+  type Handover = { state: HubState, to: str, dark: bool }
 
-  pure val NO_HANDOVER = { state: NoHandover, to: NONE }
+  pure val NO_HANDOVER = { state: NoHandover, to: NONE, dark: false }
 
   // `Event::Back`: a machine that is back keeps each space the hub chose
   // no machine for, and the hand-over ends.
@@ -60,6 +61,10 @@ module handovers {
   import handoverSteps.*
 
   pure val MACHINES = Set("laptop", "desk", "server")
+  // The machines that run heavy agents, as the space's is. The server's
+  // `max_heavy_agents` is 0, so placement skips it and it never bids for
+  // the space's task in the pool.
+  pure val RUNS_HEAVY = Set("laptop", "desk")
 
   // The machine the directory lists the space under.
   var listed: str
@@ -164,10 +169,12 @@ module handovers {
   action delivered(m: str, dest: str): bool = all {
     handing.get(m) == Packaging,
     link.get(m),
-    if (dest == NONE) true else dest != m and link.get(dest),
-    handover.get(m).state != Claimed,
+    if (dest == NONE) true else dest != m and link.get(dest) and RUNS_HEAVY.contains(dest),
+    // The hub refuses a placement while it carries an earlier hand-over
+    // on, or another machine claimed the space (`Event::Placed`).
+    Set(NoHandover, Placed, Kept).contains(handover.get(m).state),
     handing' = handing.set(m, Placing),
-    handover' = handover.set(m, { state: if (dest == NONE) Kept else Placed, to: dest }),
+    handover' = handover.set(m, { state: if (dest == NONE) Kept else Placed, to: dest, dark: false }),
     placements' = placements.set(m, placements.get(m) + 1),
     package' = m,
     packageLaunch' = queued.get(m),
@@ -221,7 +228,7 @@ module handovers {
     val taken = (h.state == Placed or h.state == Kept) and word.get(m) == placements.get(m)
     val heard = answered and releasing.get(m)
     all {
-      handover' = if (taken) handover.set(m, { state: Released, to: h.to }) else handover,
+      handover' = if (taken) handover.set(m, { ...h, state: Released }) else handover,
       handing' = if (heard) handing.set(m, if (taken) ReleasedHere else Stayed) else handing,
       restores' = if (heard and not(taken)) restores.set(m, true) else restores,
       queued' = if (heard and not(taken)) bringBack(m) else queued,
@@ -386,15 +393,17 @@ module handovers {
   // ---- The hub continuing a released space, which a restart resumes
 
   // `Event::Continue`: the machine the hub placed it on, or for a space it
-  // kept, the first connected one placement chooses.
+  // kept, the connected one that wins its task in the pool, whose grant
+  // records this (`continue_won`). Only a machine that runs heavy agents
+  // bids for it.
   action continues(from: str, dest: str): bool = all {
     val h = handover.get(from)
     all {
       h.state == Released,
       dest != from,
       dest != NONE,
-      if (h.to == NONE) link.get(dest) else dest == h.to,
-      handover' = handover.set(from, { state: Continuing, to: dest }),
+      if (h.to == NONE) link.get(dest) and RUNS_HEAVY.contains(dest) else dest == h.to,
+      handover' = handover.set(from, { ...h, state: Continuing, to: dest }),
     },
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, retireDue' = retireDue, handing' = handing,
@@ -412,7 +421,7 @@ module handovers {
       h.state == Continuing,
       link.get(h.to),
       not(copies.get(h.to)),
-      handover' = handover.set(from, { state: Importing, to: h.to }),
+      handover' = handover.set(from, { ...h, state: Importing }),
       copies' = copies.set(h.to, true),
       restores' = restores.set(h.to, true),
       queued' = queued.set(h.to, packageLaunch),
@@ -444,7 +453,7 @@ module handovers {
       h.state == Continuing or h.state == Importing,
       // A machine answers only once it claimed and imported the space.
       answered implies h.state == Importing,
-      handover' = if (went) handover.set(from, { state: Claimed, to: h.to })
+      handover' = if (went) handover.set(from, { ...h, state: Claimed })
         else if (h.state == Importing) handover
         else handover.set(from, NO_HANDOVER),
       retireDue' = if (went) retiresOnceClaimed(from) else retireDue,
@@ -470,7 +479,7 @@ module handovers {
       handover.get(f).state == Importing and handover.get(f).to == m)
     all {
       handover' = MACHINES.mapBy(f =>
-        if (importing.contains(f)) { state: Claimed, to: m } else handover.get(f)),
+        if (importing.contains(f)) { ...handover.get(f), state: Claimed, to: m } else handover.get(f)),
       retireDue' = MACHINES.mapBy(f =>
         retireDue.get(f) or (importing.contains(f) and link.get(f) and not(leaving.get(f)))),
     },
@@ -484,7 +493,8 @@ module handovers {
 
   // `dest` takes the space over from the hub's package, as `shoal restore`
   // or a takeover after going dark: the write that records it reads the
-  // owner's recorded link (`decide_claim`).
+  // owner's recorded link (`decide_claim`), and refuses it while any
+  // hand-over of the space hands it to another machine.
   action takesOver(dest: str): bool = all {
     val owner = listed
     val h = handover.get(owner)
@@ -493,10 +503,11 @@ module handovers {
       not(copies.get(dest)),
       link.get(dest),
       claimTakes(h, dest, link.get(owner)),
+      MACHINES.forall(f => not(handedTo(handover.get(f), dest))),
       copies' = copies.set(dest, true),
       restores' = restores.set(dest, true),
       listed' = dest,
-      handover' = handover.set(owner, { state: Claimed, to: dest }),
+      handover' = handover.set(owner, { ...h, state: Claimed, to: dest }),
       // The package carries the launch waiting there, queued or set aside.
       queued' = queued.set(dest, queued.get(owner) or aside.get(owner)),
     },
@@ -504,6 +515,30 @@ module handovers {
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch,
+    launching' = launching, tookOver' = true,
+  }
+
+  // `Event::TakenOver`: the hub takes the space of a machine that stayed
+  // dark over through its pool, where it waits released to no machine until
+  // one wins it, from the package that machine sent. A machine sends one
+  // only of a space no import still brings to it. The dark machine keeps
+  // its copy, its restores and its launch, as after any takeover, until it
+  // retires its copy.
+  action takesOverThroughPool(owner: str): bool = all {
+    val h = handover.get(owner)
+    all {
+      listed == owner,
+      not(link.get(owner)),
+      h.state == NoHandover or h.state == Placed or h.state == Kept,
+      MACHINES.forall(f => not(Set(Continuing, Importing).contains(handover.get(f).state))),
+      handover' = handover.set(owner, { state: Released, to: NONE, dark: true }),
+      package' = owner,
+      packageLaunch' = (queued.get(owner) or aside.get(owner)),
+    },
+    listed' = listed, copies' = copies, restores' = restores, link' = link,
+    leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    word' = word, releasing' = releasing, placements' = placements,
+    queued' = queued, aside' = aside, started' = started, starting' = starting,
     launching' = launching, tookOver' = true,
   }
 
@@ -528,6 +563,7 @@ module handovers {
       continued(m, answered),
       reports(m),
       takesOver(m),
+      takesOverThroughPool(m),
       startsAgent(m),
       restoreStarts(m),
     },
@@ -575,15 +611,26 @@ module handovers {
   // A machine that claimed the space without answering can always be asked
   // again: the hub drops the package only in the write that ends the
   // import, so a space that machine has no longer imports from it again.
+  // The importing machine may send a package of its own meanwhile, which
+  // replaces the one it imported.
   val aLostAnswerFindsThePackage = MACHINES.forall(m =>
-    handover.get(m).state == Importing implies package == m)
+    handover.get(m).state == Importing implies
+      (package == m or package == handover.get(m).to))
 
   // A machine whose release the hub carries on keeps no restore of the
   // space, so its agents do not come back beside the copy the hub
-  // continues elsewhere.
+  // continues elsewhere. A dark machine the hub took the space over from
+  // keeps its own, as after any takeover.
   val aReleasedSpaceKeepsNoRestore = MACHINES.forall(m =>
     (restores.get(m) or queued.get(m) or starting.get(m)) implies
-      not(Set(Released, Continuing, Importing).contains(handover.get(m).state)))
+      (handover.get(m).dark
+        or not(Set(Released, Continuing, Importing).contains(handover.get(m).state))))
+
+  // A heavy space goes only to a machine that runs heavy agents: the hub
+  // places it on none other, and none other bids for it in the pool.
+  val aHeavySpaceGoesWhereHeavyAgentsRun = MACHINES.forall(m =>
+    Set(Placed, Released, Continuing, Importing).contains(handover.get(m).state)
+      implies (handover.get(m).to == NONE or RUNS_HEAVY.contains(handover.get(m).to)))
 
   // The launch's agent starts on at most one machine.
   // A takeover leaves the machine it took the space from its copy, which
@@ -609,6 +656,7 @@ module handovers {
     aClaimIsListed,
     aLostAnswerFindsThePackage,
     aReleasedSpaceKeepsNoRestore,
+    aHeavySpaceGoesWhereHeavyAgentsRun,
     aLaunchStartsOnce,
     aLaunchIsNeverLost,
   }
@@ -902,4 +950,40 @@ module handovers {
       .then(imports("laptop"))
       .then(continued("laptop", true))
       .expect(listed == "desk" and handover.get("laptop").state == Claimed and invariants)
+
+  // A heavy space the hub keeps goes to no machine that runs no heavy
+  // agents: the server never wins its task in the pool.
+  run aKeptHeavySpaceSkipsAMachineWithoutHeavyAgentsTest =
+    initWith(false)
+      .then(begins("laptop"))
+      .then(delivered("laptop", NONE))
+      .then(leaves("laptop"))
+      .then(arrives("laptop", true))
+      .then(continues("laptop", "server"))
+      .fail()
+
+  // A space of a machine that stayed dark waits in the pool until a machine
+  // wins it, which continues it, and the dark machine retires its copy
+  // once its link opens.
+  run aTakeoverThroughThePoolContinuesOnTheWinnerTest =
+    initWith(false)
+      .then(linkDrops("laptop"))
+      .then(takesOverThroughPool("laptop"))
+      .expect(listed == "laptop" and restores.get("laptop") and invariants)
+      .then(continues("laptop", "desk"))
+      .then(imports("laptop"))
+      .then(continued("laptop", true))
+      .expect(listed == "desk" and handover.get("laptop").state == Claimed)
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(not(copies.get("laptop")) and listed == "desk" and invariants)
+
+  // A dark machine that comes back before any machine won its space's task
+  // keeps the space, and the task leaves the pool.
+  run aDarkMachineBackFirstKeepsItsSpaceTest =
+    initWith(false)
+      .then(linkDrops("laptop"))
+      .then(takesOverThroughPool("laptop"))
+      .then(linkOpens("laptop"))
+      .expect(listed == "laptop" and handover.get("laptop") == NO_HANDOVER and invariants)
 }

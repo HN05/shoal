@@ -116,3 +116,15 @@ states! {
         WentDark => "went_dark",
     }
 }
+
+impl Default for Departure {
+    fn default() -> Self {
+        Self::HandedOver
+    }
+}
+
+impl Departure {
+    pub fn is_handed_over(&self) -> bool {
+        *self == Self::HandedOver
+    }
+}

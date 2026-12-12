@@ -7,7 +7,7 @@ use std::{collections::HashMap, time::Duration};
 use anyhow::{Result, anyhow};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    hub::pool::{BidOutcome, PoolEntry},
+    hub::pool::{BidOutcome, PoolEntry, PooledTask},
     placement::snapshot::Snapshot,
 };
 use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, arbitrate_job};
@@ -17,7 +17,10 @@ use tokio::{
 };
 
 use super::{decide, records};
-use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
+use crate::{
+    Hub, daemon::Daemon, follow_ups::FollowUps, log, packages::handovers,
+    placement::placed_machines, time::UnixTime,
+};
 
 /// How long the hub collects the bids for a task before it grants the
 /// best-ranked bidder: long enough for the machines that read the same
@@ -169,22 +172,33 @@ impl Hub {
 
     /// Grant `machine` the pooled task of `space`, returning it, carrying
     /// the user's logins the hub added to its issues; none where another
-    /// machine has it or it left the pool.
+    /// machine has it or it left the pool. A hand-over's grant has the hub
+    /// continue its space on `machine`, in the same write.
     pub(super) async fn grant_pooled(
         &self,
         space: &SpaceId,
         machine: &MemberId,
-    ) -> Result<Option<shoal_protocol::hub::pool::PooledTask>> {
+    ) -> Result<Option<PooledTask>> {
         let _held = self.hold_assignees(space).await?;
         let (space, machine) = (space.clone(), machine.clone());
         let now = UnixTime::now();
         let others = self.records.clone();
-        let granted = (self.store)
+        let (granted, follow_ups) = (self.store)
             .write(move |tx| {
-                let task = records::claim(tx, &space, &machine, now)?;
-                (task.map(|task| super::assignees::carry(tx, others.links(), task))).transpose()
+                let Some(task) = records::claim(tx, &space, &machine, now)? else {
+                    return Ok((None, FollowUps::default()));
+                };
+                if let Some((from, _)) = task.handover() {
+                    let from = from.clone();
+                    let (continues, follow_ups) =
+                        handovers::records::continue_won(tx, (&from, &space), &machine)?;
+                    return Ok((continues.then_some(task), follow_ups));
+                }
+                let task = super::assignees::carry(tx, others.links(), task)?;
+                Ok((Some(task), FollowUps::default()))
             })
             .await?;
+        self.follow_up(follow_ups);
         self.pool_changed();
         Ok(granted)
     }

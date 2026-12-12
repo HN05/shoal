@@ -68,3 +68,59 @@ fn a_placement_on_the_hub_chooses_no_machine() {
     let handover = Handover::placed(&space("talk"), &Destination::Hub);
     assert_eq!(handover.to, None);
 }
+
+/// The pool's task of `id`, handed over by the laptop.
+fn handed_task(id: &str) -> shoal_protocol::hub::pool::PooledTask {
+    let task = shoal_protocol::test_support::pooled_task(id, 4, "laptop", (None, 10));
+    shoal_protocol::hub::pool::PooledTask {
+        work: shoal_protocol::hub::pool::PooledWork::Handover {
+            from: member("laptop"),
+            rank: shoal_protocol::rank::CarriedRank {
+                priority: None,
+                tier: shoal_protocol::rank::Tier::Started,
+                created_at: crate::time::UnixTime::from_seconds(1),
+            },
+        },
+        ..task
+    }
+}
+
+/// A space taken over through the pool waits there until a machine wins
+/// it, whose grant continues it there, and its task leaves the pool once
+/// that machine has it.
+#[test]
+fn a_won_task_continues_its_space_and_leaves_the_pool_once_claimed() {
+    let mut db = with_machines(&["laptop", "desk"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    let _ = change(&tx, (&laptop, &plan), Event::TakenOver).unwrap();
+    let now = crate::time::UnixTime::from_seconds(20);
+    crate::pool::keep_handover(&tx, &handed_task("plan"), now).unwrap();
+    let (continues, _) = continue_won(&tx, (&laptop, &plan), &member("desk")).unwrap();
+    assert!(continues);
+    assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
+    assert!(
+        crate::pool::pooled(&tx.state(), &plan),
+        "the task left the pool before the import"
+    );
+    let continued = Event::Continued { answered: true };
+    let (_, follow_ups) = change(&tx, (&laptop, &plan), continued).unwrap();
+    assert_eq!(state(&tx, "plan"), Some(HandoverState::Claimed));
+    assert!(!crate::pool::pooled(&tx.state(), &plan));
+    assert_eq!(follow_ups, FollowUps::handovers().and(FollowUps::pool()));
+}
+
+/// A task whose space no longer waits for a machine leaves the pool as a
+/// machine wins it, which then continues nothing.
+#[test]
+fn a_task_won_after_its_machine_came_back_leaves_the_pool() {
+    let mut db = with_machines(&["laptop", "desk"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    let now = crate::time::UnixTime::from_seconds(20);
+    crate::pool::keep_handover(&tx, &handed_task("plan"), now).unwrap();
+    let (continues, follow_ups) = continue_won(&tx, (&laptop, &plan), &member("desk")).unwrap();
+    assert!(!continues);
+    assert!(!crate::pool::pooled(&tx.state(), &plan));
+    assert_eq!(follow_ups, FollowUps::pool());
+}

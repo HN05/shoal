@@ -117,11 +117,19 @@ pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool)
 }
 
 /// Whether a machine in no hub forgets its claim at `step` of `work`, which
-/// no hub settles: a bid, which no hub grants, and a CI job's claim, which
-/// no hub takes back. A job queued here stays in the queue as a job of its
-/// own.
+/// no hub settles: a bid, which no hub grants, a CI job's claim, which no
+/// hub takes back, and a hand-over's, which no hub continues here. A job
+/// queued here stays in the queue as a job of its own.
 pub(super) fn forgotten_without_hub(step: Step, work: Work) -> bool {
-    step == Step::Bidding || matches!(work, Work::Job { .. })
+    step == Step::Bidding || matches!(work, Work::Job { .. } | Work::Handover)
+}
+
+/// Whether a machine keeps its claim at `step` of a space handed over,
+/// whose agent's slot it holds: while it bids, and while the hub `granted`
+/// it the space, until the hub recorded that the space continues here, by
+/// when its agent started in the slot, or that it does not.
+pub(super) fn keeps_handover(step: Step, granted: bool) -> bool {
+    step == Step::Bidding || granted
 }
 
 /// What a machine does with a CI job the hub granted it.
@@ -282,13 +290,15 @@ pub(super) fn scarcity(task: &PooledTask, joined: &[Machine], labels: &Labels) -
 
 /// Whether `machine` takes `task` by what it registered: a start it fits,
 /// or a CI job of a repository whose runner `labels` say it polls for the
-/// job's labels. Its room decides nothing: its admission does.
+/// job's labels. Its room decides nothing: its admission does. A space
+/// handed over never goes back to the machine it leaves.
 fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
     let polled = |job: &QueuedJob| {
         (task.request.origin.as_deref())
             .is_some_and(|origin| labels.cover(&machine.id, origin, &job.job.labels))
     };
-    task.request.fits_registered(machine) && task.job().is_none_or(polled)
+    let elsewhere = task.handover().is_none_or(|(from, _)| from != &machine.id);
+    elsewhere && task.request.fits_registered(machine) && task.job().is_none_or(polled)
 }
 
 /// The machine the pooled `task` starts on now: the one the directory

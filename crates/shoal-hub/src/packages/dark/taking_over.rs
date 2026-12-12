@@ -15,12 +15,16 @@ use shoal_protocol::{
         dark::TakeoverAfter,
         directory::{Directory, Listed},
         packages::{Departure, PackageStart},
+        placement::Placing,
     },
 };
 
 use super::super::{Continuation, drops};
 use super::silence::{Listening, Moment};
-use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};
+use crate::{
+    Hub, daemon::Daemon, kept_messages, log, members, packages::handovers::decide::Event, queue,
+    time::UnixTime,
+};
 use shoal_store::{State, Write};
 
 /// How much older than the notice a space's oldest change its package
@@ -188,7 +192,9 @@ impl Hub {
     /// Move the space `takeover` names, of the machine `from`, dark since
     /// `dark_at`, that the user knows by `label`, to the machine placement
     /// chooses, telling the user where it went; one that does not go stays
-    /// on `from`. A space no machine can take waits for the next look.
+    /// on `from`. A space whose task waits in the pool goes once a machine
+    /// wins it, as a hand-over the hub carries on. A space no machine can
+    /// take waits for the next look.
     async fn take_over_space(
         &self,
         daemon: &dyn Daemon,
@@ -196,9 +202,10 @@ impl Hub {
         (takeover, label): (Takeover, String),
     ) {
         let id = &takeover.space;
-        let request = takeover.start.request;
-        let decision = match self.place_elsewhere(daemon, from, request).await {
-            Ok(Some(decision)) => decision,
+        let placed = self.place_elsewhere(daemon, (from, id), &takeover.start);
+        let decision = match placed.await {
+            Ok(Some(Placing::Machine(decision))) => decision,
+            Ok(Some(Placing::Pool(_))) => return self.take_over_through_pool(from, id).await,
             // The placement's log line says why.
             Ok(None) => return self.try_again(from, vec![id.clone()]).await,
             Err(error) => return log!("hub: could not place space {id}: {error:#}"),
@@ -218,12 +225,53 @@ impl Hub {
             .await;
             return;
         }
-        self.redirect_held(daemon, id, (from, &decision.machine))
+        let to = (&decision.machine, decision.name.as_str());
+        self.tell_taken_over(daemon, id, (from, dark_at), to, &label)
             .await;
+    }
+
+    /// Record that the hub takes the space `id` over from the dark machine
+    /// `from` through its pool, where it waits for a machine to win it: the
+    /// hub continues it as a hand-over it carries on.
+    async fn take_over_through_pool(&self, from: &MemberId, id: &SpaceId) {
+        let taken = self.record_handover((from, id), Event::TakenOver).await;
+        if let Err(error) = taken {
+            log!("hub: could not take space {id} over through the pool: {error:#}");
+            self.try_again(from, vec![id.clone()]).await;
+        }
+    }
+
+    /// As the hub: hold for `to` what it held for the space `id`, which `to`
+    /// took over through the pool from the dark machine `from`, and tell
+    /// the user where it went.
+    pub(in crate::packages) async fn took_over(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        (from, to): (&MemberId, &MemberId),
+    ) {
+        let dark_at = (dark_machines(&self.store.state()).into_iter())
+            .find(|machine| &machine.member == from)
+            .map_or_else(UnixTime::now, |machine| machine.dark_at);
+        let name = self.member_name(daemon, to).await;
+        let label = self.shown_space(id).await.to_string();
+        (self.tell_taken_over(daemon, id, (from, dark_at), (to, &name), &label)).await;
+    }
+
+    /// Hold for `to`, named `name`, what the hub held for the space `id`,
+    /// which the user knows by `label` and which `to` took over from the
+    /// machine `from`, dark since `dark_at`, and tell the user where it went.
+    async fn tell_taken_over(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        (from, dark_at): (&MemberId, UnixTime),
+        (to, name): (&MemberId, &str),
+        label: &str,
+    ) {
+        self.redirect_held(daemon, id, (from, to)).await;
         let away = UnixTime::now().duration_since(dark_at);
-        let message = self
-            .taken_over_message(daemon, (from, away), &[label.as_str()], &decision.name)
-            .await;
+        let message = (self.taken_over_message(daemon, (from, away), &[label], name)).await;
         (self.notify(
             daemon,
             About::named(None),

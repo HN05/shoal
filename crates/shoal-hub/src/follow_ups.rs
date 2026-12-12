@@ -9,18 +9,32 @@ use crate::Hub;
 pub(crate) struct FollowUps {
     /// Wake the work that waits on the hand-overs.
     handovers: bool,
+    /// Tell the machines that the pool changed.
+    pool: bool,
 }
 
 impl FollowUps {
     /// Wake the work that waits on the hand-overs, as once one changed.
     pub(crate) fn handovers() -> Self {
-        Self { handovers: true }
+        Self {
+            handovers: true,
+            pool: false,
+        }
+    }
+
+    /// Tell the machines that the pool changed, as once a task left it.
+    pub(crate) fn pool() -> Self {
+        Self {
+            handovers: false,
+            pool: true,
+        }
     }
 
     /// `self`'s follow-ups and `later`'s.
     pub(crate) fn and(self, later: Self) -> Self {
         Self {
             handovers: self.handovers || later.handovers,
+            pool: self.pool || later.pool,
         }
     }
 }
@@ -31,6 +45,9 @@ impl Hub {
     pub(crate) fn follow_up(&self, follow_ups: FollowUps) {
         if follow_ups.handovers {
             self.handovers.changed();
+        }
+        if follow_ups.pool {
+            self.pool_changed();
         }
     }
 }

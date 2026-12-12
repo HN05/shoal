@@ -106,7 +106,7 @@ fn hub_work(claimed: ClaimedWork) -> HubWork {
 /// What the claim the hub records as `work` holds room for in the queue.
 fn queue_work(work: HubWork) -> ClaimedWork {
     match work {
-        HubWork::Start => ClaimedWork::Start,
+        HubWork::Start | HubWork::Handover => ClaimedWork::Start,
         HubWork::Job { memory } => {
             ClaimedWork::Job(memory.map_or(JobCost { estimate: None }, JobCost::counted_at))
         }

@@ -104,6 +104,7 @@ impl Hub {
 pub(crate) mod claims;
 mod continuing;
 pub(crate) mod decide;
+mod pooling;
 pub(crate) mod records;
 mod returning;
 mod taking;

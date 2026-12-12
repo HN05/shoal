@@ -21,6 +21,9 @@ pub(crate) enum Event {
     /// says, on a machine or kept for want of one, as it writes back to
     /// the machine it leaves.
     Placed { handover: Handover },
+    /// The hub takes it over from its machine, which stayed dark, through
+    /// its pool: it waits there, released to no machine, until one wins it.
+    TakenOver,
     /// That machine never read where the hub places it.
     Unanswered,
     /// Its machine leaves it to the hub, as the placement of the hand-over
@@ -85,6 +88,21 @@ pub(crate) fn decide(
             match state {
                 None => Step::Record(placed),
                 Some(Placed | Kept) => Step::Replace(placed),
+                Some(Released | Continuing | Importing) => {
+                    bail!("space {space} is handed over already")
+                }
+                Some(Claimed) => bail!("another machine took space {space} over from this machine"),
+            }
+        }
+        Event::TakenOver => {
+            let pooled = Standing {
+                state: Released,
+                handover: Handover::taken_over(space),
+            };
+            match state {
+                None => Step::Record(pooled),
+                // A placement its machine never released holds nothing back.
+                Some(Placed | Kept) => Step::Replace(pooled),
                 Some(Released | Continuing | Importing) => {
                     bail!("space {space} is handed over already")
                 }
@@ -168,6 +186,28 @@ pub(crate) fn unchosen(standing: Option<&Standing>, listed_here: bool) -> bool {
             Released => standing.handover.to.is_none(),
             _ => false,
         },
+    }
+}
+
+/// Whether the hub asked a machine to continue the space of the hand-over
+/// `standing`, which that machine may have claimed.
+pub(crate) fn continues(standing: &Standing) -> bool {
+    use HandoverState::{Continuing, Importing};
+    matches!(standing.state, Continuing | Importing)
+}
+
+/// Whether the hand-over `standing` continues its space on `to`.
+pub(crate) fn continues_on(standing: &Standing, to: &MemberId) -> bool {
+    continues(standing) && standing.handover.to.as_ref() == Some(to)
+}
+
+/// Whether the hand-over that `step` leaves may keep its space's task in
+/// the hub's pool: one the hub carries on, as [`carried_on`] says.
+pub(crate) fn pools(step: &Step) -> bool {
+    match step {
+        Step::Unchanged => true,
+        Step::Record(standing) | Step::Replace(standing) => carried_on(standing),
+        Step::Finish => false,
     }
 }
 

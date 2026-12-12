@@ -5,12 +5,9 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::{
-    hub::{
-        packages::{Destination, HandoverId, HandoverPlacement, PackageStart},
-        placement::Decision,
-    },
-    placement::snapshot::Request,
+use shoal_protocol::hub::{
+    packages::{Destination, HandoverId, HandoverPlacement, PackageStart},
+    placement::Placing,
 };
 use shoal_store::operations::OperationId;
 
@@ -65,7 +62,7 @@ impl Hub {
         (from, space): (&MemberId, &SpaceId),
         start: Option<PackageStart>,
     ) -> Result<Option<HandoverPlacement>> {
-        let Some(destination) = self.destination(daemon, from, start).await? else {
+        let Some(destination) = self.destination(daemon, (from, space), start).await? else {
             return Ok(None);
         };
         let handover = self.record_placed((from, space), &destination).await?;
@@ -75,32 +72,25 @@ impl Hub {
         }))
     }
 
-    /// Where a space that leaves the machine `from` for `start` goes: where
-    /// [`Self::place_elsewhere`] sends it, else the hub, which keeps it until
-    /// a machine can take it. None for a space without a start, which stays.
+    /// Where the space `space` that leaves the machine `from` for `start`
+    /// goes: the machine [`Self::place_elsewhere`] sends it to, else the
+    /// hub, which keeps it until a machine wins it in the pool or can take
+    /// it. None for a space without a start, which stays.
     async fn destination(
         &self,
         daemon: &dyn Daemon,
-        from: &MemberId,
+        (from, space): (&MemberId, &SpaceId),
         start: Option<PackageStart>,
     ) -> Result<Option<Destination>> {
         let Some(start) = start else {
             return Ok(None);
         };
-        let decision = self.place_elsewhere(daemon, from, start.request).await?;
+        let placing = self.place_elsewhere(daemon, (from, space), &start).await?;
+        let decision = placing.and_then(|placing| match placing {
+            Placing::Machine(decision) => Some(decision),
+            Placing::Pool(_) => None,
+        });
         Ok(Some(Destination::of(decision)))
-    }
-
-    /// Where a space that leaves the machine `from` goes for `start`, among
-    /// the connected machines but `from`, the hub's own as the caller's.
-    pub(in crate::packages) async fn place_elsewhere(
-        &self,
-        daemon: &dyn Daemon,
-        from: &MemberId,
-        mut start: Request,
-    ) -> Result<Option<Decision>> {
-        start.caller = self.own_member().await?;
-        (self.place_among(daemon, start, |member| &member.id != from)).await
     }
 
     /// Record that the hub sends the space `space`, which `from` handed

@@ -69,15 +69,19 @@ pub enum Work {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         memory: Option<u64>,
     },
+    /// A space handed over, whose import the hub asks for and whose agent
+    /// then starts in the agent's slot the claim holds.
+    Handover,
 }
 
 impl Work {
     /// The work of `task`, granted without a bid, which says nothing of
     /// what a job uses.
     pub(super) fn of(task: &PooledTask) -> Self {
-        match task.job() {
-            Some(_) => Self::Job { memory: None },
-            None => Self::Start,
+        match (task.job(), task.handover()) {
+            (Some(_), _) => Self::Job { memory: None },
+            (None, Some(_)) => Self::Handover,
+            (None, None) => Self::Start,
         }
     }
 
@@ -198,6 +202,13 @@ pub(super) fn step_of(state: &State, space: &SpaceId) -> Option<Step> {
     claimed(state, space).map(|claimed| claimed.step)
 }
 
+/// Whether this machine claims the start of `space`, which a crash may
+/// have cut off before its launch was queued.
+pub(super) fn start_unsettled(state: &State, space: &SpaceId) -> bool {
+    claimed(state, space)
+        .is_some_and(|claimed| claimed.work == Work::Start && claimed.step == Step::Claimed)
+}
+
 /// Forget the claim of `space`: its grant settled, or the start it was cut
 /// off from runs again from the hub's grant.
 pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) {
@@ -216,10 +227,11 @@ pub(super) fn forget_without_hub(tx: &Write<'_>) -> bool {
     !forgotten.is_empty()
 }
 
-/// The spaces of the claims at their first step, which a crash may have cut
-/// off before their launch was queued.
+/// The spaces of the claims of starts at their first step, which a crash
+/// may have cut off before their launch was queued.
 pub(super) fn recording(state: &State) -> HashSet<SpaceId> {
     (at_step(state, Step::Claimed))
+        .filter(|claimed| claimed.work == Work::Start)
         .map(|claimed| claimed.space.clone())
         .collect()
 }

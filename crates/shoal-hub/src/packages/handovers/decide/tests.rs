@@ -1,3 +1,5 @@
+use shoal_protocol::hub::packages::Departure;
+
 use super::*;
 
 /// The ID the store records the hand-over of `plan` under.
@@ -277,3 +279,65 @@ fn a_task_carries_a_released_or_continuing_space_on() {
 }
 
 mod properties;
+
+/// A takeover through the pool waits released to no machine, in place of a
+/// placement its dark machine never released, and never beside a hand-over
+/// the hub carries on.
+#[test]
+fn a_takeover_through_the_pool_waits_released_to_no_machine() {
+    use HandoverState::{Claimed, Continuing, Importing, Kept, Placed, Released};
+    let taken = decide(&plan(), None, Event::TakenOver).unwrap();
+    let Step::Record(taken) = taken else {
+        panic!("a takeover through the pool starts a hand-over: {taken:?}");
+    };
+    assert_eq!(taken.state, Released);
+    assert_eq!(taken.handover.to, None);
+    assert_eq!(taken.handover.departure, Departure::WentDark);
+    for unreleased in [standing(Placed, Some("desk")), standing(Kept, None)] {
+        let replaced = decide(&plan(), recorded(Some(&unreleased)), Event::TakenOver).unwrap();
+        assert!(matches!(replaced, Step::Replace(_)), "{replaced:?}");
+    }
+    for carried in [Released, Continuing, Importing, Claimed] {
+        let carried = standing(carried, Some("desk"));
+        assert!(decide(&plan(), recorded(Some(&carried)), Event::TakenOver).is_err());
+    }
+}
+
+/// A grant of a space's task in the pool continues the hand-over the hub
+/// keeps released to no machine on the winner.
+#[test]
+fn a_won_task_continues_its_space_on_the_winner() {
+    let released = standing(HandoverState::Released, None);
+    let to = member("desk");
+    let continued = decide(
+        &plan(),
+        recorded(Some(&released)),
+        Event::Continue { to: to.clone() },
+    );
+    let Ok(Step::Record(continuing)) = continued else {
+        panic!("a released hand-over continues: {continued:?}");
+    };
+    assert!(continues_on(&continuing, &to));
+    assert!(!continues_on(&continuing, &member("server")));
+    assert!(pools(&Step::Record(continuing)));
+}
+
+/// The pool keeps a hand-over's task only while the hub carries it on.
+#[test]
+fn a_hand_over_keeps_its_task_in_the_pool_while_the_hub_carries_it_on() {
+    use HandoverState::{Claimed, Continuing, Importing, Kept, Placed, Released};
+    for state in [Released, Continuing, Importing] {
+        assert!(
+            pools(&Step::Record(standing(state, Some("desk")))),
+            "{state:?}"
+        );
+    }
+    for state in [Placed, Kept, Claimed] {
+        assert!(
+            !pools(&Step::Record(standing(state, Some("desk")))),
+            "{state:?}"
+        );
+    }
+    assert!(!pools(&Step::Finish));
+    assert!(pools(&Step::Unchanged));
+}

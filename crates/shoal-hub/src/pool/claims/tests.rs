@@ -31,6 +31,10 @@ pub(super) fn claims() -> Vec<Claimed> {
         claimed(2, Step::Recorded, None),
         claimed(3, Step::Queued, None),
         job_bid,
+        Claimed {
+            work: Work::Handover,
+            ..claimed(5, Step::Claimed, Some("repo"))
+        },
     ]
 }
 
@@ -62,7 +66,12 @@ fn only_a_claim_at_its_first_step_may_be_recorded_again() {
         space
     });
     set(&tx, &recorded, Step::Recorded);
-    assert_eq!(recording(&tx.state()), [cut_off].into());
+    // A hand-over's claim records nothing: the hub continues its space.
+    let handed = pooled_task("handed", 8, "laptop", (None, 10)).space;
+    claim(&tx, &handed, Work::Handover);
+    assert_eq!(recording(&tx.state()), [cut_off.clone()].into());
+    assert!(start_unsettled(&tx.state(), &cut_off));
+    assert!(!start_unsettled(&tx.state(), &handed));
 }
 
 #[test]

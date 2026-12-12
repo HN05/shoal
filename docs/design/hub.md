@@ -1172,18 +1172,37 @@ files.
 
 The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected
-machines, its own standing in for the caller's. So under `balanced` the hub
+machines, its own standing in for the caller's. A workspace of a repository
+with an origin whose agent is heavy goes to the [pool](#the-pool), as a heavy
+start does: the hub keeps it, and machines bid for it. Any other space, such
+as a chat or one whose agent is light, goes where the placement policy sends
+it, as a light start does. So under `balanced` the hub
 takes what no other machine has room for, when it can launch the space's
 agent and, for a heavy agent, runs heavy agents. It writes the placement
-back.
+back: a machine, or that it keeps the space.
 
 When no machine can launch the space's agent, or none that runs heavy agents
-can take a heavy one, the hub writes back that it keeps the space. A space never runs another agent tool than its own, and Shoal
-installs none. The hub places the space again as each machine reports its
-capacity, and continues it on the first machine it chooses. When the machine
-the space came from registers a link again before the hub chose one, the space
-stays there, without a restore, and the user hears of it. A choice made first
-goes ahead, as any hand-over does, and that machine retires its copy.
+can take a heavy one, the hub keeps the space too. A space never runs another
+agent tool than its own, and Shoal installs none. Once its machine released
+it, the hub places the space again as each machine reports its capacity,
+until the space goes to the pool or a machine. A space in the pool continues
+on the machine that wins it, and any other on the first machine placement
+chooses. When the machine the space came from registers a link again before
+the hub chose one, the space stays there, without a restore, and the user
+hears of it, and its task leaves the pool. A choice made first goes ahead, as
+any hand-over does, and that machine retires its copy.
+
+A space that leaves its machine waits in the pool as one row, which points
+at the package the hub keeps. The row carries the rank the space's work had
+on the machine it left: its priority, its own tier and when it was created,
+which orders it within its tier. Each machine's admission weighs the row
+beside its own entries, with that rank, as it weighs a pooled start, and the
+machine it left is offered none. A machine whose admission picks the row
+claims an agent's slot for it and bids, as for any pooled task. The grant
+records, in the same write, that the hub continues the space on the winner,
+which then imports it as the steps below say. The row stays until the hand-over
+ends, whether the winner has the space or not, and the winner's claim holds
+its slot until then.
 
 The machine that hands over reads the placement and says it leaves the space
 there. Only then does the chosen machine import the package and queue its
@@ -1228,15 +1247,16 @@ is the machine the space leaves:
   waits for the release;
 - **released**: its machine released it, and the hub continues it on the
   machine it placed it on, or places it again as each machine reports its
-  capacity;
+  capacity, or keeps its row in the pool until a machine wins it;
 - **continuing**: the hub asked the chosen machine to continue it;
 - **importing**: that machine claimed it, in the write that records this
   state, and imports it;
 - **claimed**: another machine has it, so the machine it left retires its
   copy.
 
-A pure decision moves the state on each placement, release, return, claim,
-answer and retirement, and each step is recorded before the effect it starts
+The record says why the space left: handed over, or taken over while its
+machine stayed dark. A pure decision moves the state on each placement,
+release, grant, return, claim, answer and retirement, and each step is recorded before the effect it starts
 on another machine. The machine the hub asks to continue a space answers once
 its import ended. Its answer moves the hand-over from importing to claimed. So
 does its report that lists the space, in the write that drops the hub's
@@ -1290,9 +1310,11 @@ shutdown's packages leave out every space but those that stayed. Once the
 user is back, the machine forgets each hand-over but an unconfirmed one.
 
 `crates/shoal-hub/specs/handovers.qnt` models both sides' states with the
-links the hub records, as [the spec](states.md#the-spec) describes for specs.
-Its invariants say that the space is never lost, that a copy on a machine it
-left retires, and that no copy outlives its machine's retirement.
+links the hub records, and the takeovers that wait in the pool, as
+[the spec](states.md#the-spec) describes for specs. Its invariants say that
+the space is never lost, that a copy on a machine it left retires, that no
+copy outlives its machine's retirement, and that a heavy space goes only to
+a machine that runs heavy agents.
 
 ## Shutdown
 
@@ -1402,7 +1424,9 @@ launch on waking first, as it may restore its stopped agents.
 
 The hub tries to take each space over once while its machine stays dark. Its
 store keeps the spaces it tried, so a restart of the hub tries none again.
-A space no machine can take waits on the dark machine, and the hub tries
+A space whose task goes to the [pool](#the-pool) waits there as a hand-over
+the hub carries on, recorded as released to no machine, until a machine wins
+it. A space no machine can take waits on the dark machine, and the hub tries
 again as each machine reports its capacity. A space that lags more stays, for
 the alert and a manual restore. The machine retires the copies taken over
 once its link opens. One that comes back within its wait keeps everything.
@@ -1586,6 +1610,12 @@ The caller's machine says whether its start may wait in the pool, since only
 it knows what the start carries. The hub then sends it to the pool or to a
 machine, and a start sent to the pool needs no machine `balanced` ranks.
 
+A space that leaves its machine, handed over or taken over, waits in the
+pool by the same rule, as [Hand-over](#hand-over) says. Its row is no record
+of the space, which stays its machine's until another imports it: lists,
+the check for another space working an issue and commands go to that
+machine's record, and no machine settles the row as a start.
+
 #### One record
 
 A pooled start has one record, in the pool, until a machine claims it.
@@ -1756,6 +1786,11 @@ recording run again replaces, and the claim stays while the hub holds its
 grant. A space a hold, a done mark or a space below keeps stays without
 its launch instead. The hub withdraws a grant only when its machine leaves
 the hub.
+
+A grant of a space handed over records nothing on its winner, which keeps
+only its claim: the hub continues the space there, as
+[Hand-over](#hand-over) says. The winner forgets the claim once the hub no
+longer grants it the space, as once its agents started there.
 
 #### After a claim
 
