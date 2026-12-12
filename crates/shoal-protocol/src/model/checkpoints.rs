@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_refs::{BranchName, CommitId};
 
 shoal_states::states!(
@@ -29,7 +29,7 @@ impl CheckpointCause {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Checkpoint {
-    pub workspace_id: SpaceId,
+    pub worktree_id: WorktreeId,
     pub repository_id: RepositoryId,
     pub number: CheckpointNumber,
     #[serde(default, skip_serializing_if = "Option::is_none")]

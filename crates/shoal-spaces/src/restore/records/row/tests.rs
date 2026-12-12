@@ -4,7 +4,7 @@ use super::*;
 
 /// A worktree's removal checkpoint, as its record keeps it.
 fn checkpoint(number: u64, cause: &str, expires_at: i64) -> Value {
-    json!({"workspace_id": "work", "repository_id": "repo", "number": number,
+    json!({"worktree_id": "work", "repository_id": "repo", "number": number,
         "expires_at": expires_at, "cause": cause, "branch": "topic", "head": "a".repeat(40),
         "commit": "b".repeat(40), "files_omitted": false, "created_at": 10})
 }
@@ -134,7 +134,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "mode": "worker", "model": {"model": "opus"}},
                 "blockers": ["https://forge.example/team/repo/issues/3"], "priority": 75},
             "worktree": {
-                "checkpoint": {"workspace_id": "work", "repository_id": "repo", "number": 2,
+                "checkpoint": {"worktree_id": "work", "repository_id": "repo", "number": 2,
                     "expires_at": 201, "name": "before", "cause": "manual", "branch": null,
                     "head": "a".repeat(40), "commit": "a".repeat(40), "files_omitted": true,
                     "created_at": 11},

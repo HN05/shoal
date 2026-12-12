@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
@@ -126,7 +127,7 @@ impl Spaces {
             .await?;
         let created_at = UnixTime::now();
         Ok(Checkpoint {
-            workspace_id: workspace.id.clone(),
+            worktree_id: workspace.repository.worktree.id.clone(),
             repository_id: workspace.repository_id().clone(),
             number: CheckpointNumber::default(),
             name,
@@ -213,7 +214,7 @@ impl Spaces {
         workspace: &Workspace,
         next: &Checkpoint,
     ) -> Result<Option<Checkpoint>> {
-        let id = workspace.id.clone();
+        let id = workspace.repository.worktree.id.clone();
         let Some(mut latest) = self.store.read(move |db| latest(db, &id)).await? else {
             return Ok(None);
         };
@@ -240,7 +241,7 @@ impl Spaces {
         let Ok(workspace) = self.workspace(selector).await else {
             return Ok(None);
         };
-        let id = workspace.id;
+        let id = workspace.repository.worktree.id;
         self.store
             .read(move |db| checkpoint_page(db, &id, after.unwrap_or_default()))
             .await
@@ -252,8 +253,8 @@ impl Spaces {
         workspace: &Workspace,
         number: CheckpointNumber,
     ) -> Result<Checkpoint> {
-        let (id, name) = (workspace.id.clone(), workspace.name.clone());
-        let space = workspace.number;
+        let id = workspace.repository.worktree.id.clone();
+        let (name, space) = (workspace.name.clone(), workspace.number);
         self.store
             .read(move |db| find(db, &id, number))
             .await?
@@ -543,7 +544,7 @@ fn branch_label(branch: Option<&BranchName>) -> String {
 
 /// Runs in the caller's transaction.
 pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> CheckpointNumber {
-    let number = numbers::take(tx, &checkpoint.workspace_id);
+    let number = numbers::take(tx, &checkpoint.worktree_id);
     let record = Checkpoint {
         number,
         ..checkpoint.clone()
@@ -555,7 +556,7 @@ pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> CheckpointNum
 /// Give the stored `checkpoint` its `expires_at`. False when it expired
 /// meanwhile.
 fn extend(tx: &Write<'_>, checkpoint: &Checkpoint) -> bool {
-    let stored = rows::get(&tx.state(), &checkpoint.workspace_id, checkpoint.number);
+    let stored = rows::get(&tx.state(), &checkpoint.worktree_id, checkpoint.number);
     let Some(stored) = stored.filter(|stored| stored.expires_at > UnixTime::now()) else {
         return false;
     };
@@ -570,9 +571,9 @@ fn extend(tx: &Write<'_>, checkpoint: &Checkpoint) -> bool {
     true
 }
 
-/// Keep the checkpoints of the workspace `id` until `until` at least.
-pub(crate) fn keep_until(tx: &Write<'_>, id: &SpaceId, until: UnixTime) {
-    for checkpoint in rows::of_workspace(&tx.state(), id) {
+/// Keep the checkpoints of the worktree `id` until `until` at least.
+pub(crate) fn keep_until(tx: &Write<'_>, id: &WorktreeId, until: UnixTime) {
+    for checkpoint in rows::of_worktree(&tx.state(), id) {
         if checkpoint.expires_at < until {
             rows::put(
                 tx,
@@ -585,13 +586,13 @@ pub(crate) fn keep_until(tx: &Write<'_>, id: &SpaceId, until: UnixTime) {
     }
 }
 
-/// Expire the checkpoints of the workspace `id`, or every checkpoint
+/// Expire the checkpoints of the worktree `id`, or every checkpoint
 /// without one, for a test of what expiry forgets.
 #[cfg(any(test, feature = "test-support"))]
-pub fn expire(tx: &Write<'_>, id: Option<&SpaceId>) {
+pub fn expire(tx: &Write<'_>, id: Option<&WorktreeId>) {
     let state = tx.state();
     let checkpoints: Vec<Checkpoint> = match id {
-        Some(id) => rows::of_workspace(&state, id),
+        Some(id) => rows::of_worktree(&state, id),
         None => (state.all::<rows::CheckpointKind>().cloned())
             .map(Checkpoint::from)
             .collect(),
@@ -615,16 +616,16 @@ pub fn unexpired_in(state: &State, repository_id: &RepositoryId) -> bool {
     (rows::of_repository(state, repository_id).iter()).any(|checkpoint| checkpoint.expires_at > now)
 }
 
-/// Give the workspace `to` the numbering and kept checkpoints of `from`.
-pub fn reassign(tx: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
+/// Give the worktree `to` the numbering and kept checkpoints of `from`.
+pub fn reassign(tx: &Write<'_>, from: &WorktreeId, to: &WorktreeId) -> Result<()> {
     numbers::reassign(tx, from, to);
-    for checkpoint in workspace_checkpoints(&tx.read(), from)? {
+    for checkpoint in worktree_checkpoints(&tx.read(), from)? {
         rows::forget(tx, from, checkpoint.number);
-        let workspace_id = to.clone();
+        let worktree_id = to.clone();
         rows::put(
             tx,
             &Checkpoint {
-                workspace_id,
+                worktree_id,
                 ..checkpoint
             },
         );
@@ -632,19 +633,19 @@ pub fn reassign(tx: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Also deletes the numbering of workspaces that neither exist nor have a
+/// Also deletes the numbering of worktrees that neither exist nor have a
 /// removal record or checkpoint left.
 fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
     crate::restore::records::forget_expired(db)?;
     delete_unowned_numbering(db)
 }
 
-/// Deletes the checkpoint numbering of workspaces that neither exist nor
+/// Deletes the checkpoint numbering of worktrees that neither exist nor
 /// have a removal record or checkpoint left.
 fn delete_unowned_numbering(tx: &Write<'_>) -> Result<()> {
     let state = tx.state();
     numbers::forget_unless(tx, |id| {
-        Ok(retention::owned(&state, id) || rows::any_of_workspace(&state, id))
+        Ok(retention::owned(&state, id) || rows::any_of_worktree(&state, id))
     })
 }
 
@@ -661,10 +662,10 @@ pub const PAGE_BYTES: usize = crate::protocol::MAX_FRAME / 2;
 /// Oldest first, as many as fit in [`PAGE_BYTES`] and at least one.
 fn checkpoint_page(
     db: &Read<'_>,
-    workspace_id: &SpaceId,
+    worktree_id: &WorktreeId,
     after: CheckpointNumber,
 ) -> Result<Vec<Checkpoint>> {
-    page(retention::after(db, workspace_id, after)?)
+    page(retention::after(db, worktree_id, after)?)
 }
 
 /// The first of `checkpoints` that fit in [`PAGE_BYTES`], and at least one.
@@ -686,7 +687,7 @@ pub(crate) mod rows;
 
 use retention::delete_expired;
 pub(super) use retention::find;
-pub use retention::{latest, workspace_checkpoints};
+pub use retention::{latest, worktree_checkpoints};
 
 pub struct RestoredFiles {
     pub head: CommitId,

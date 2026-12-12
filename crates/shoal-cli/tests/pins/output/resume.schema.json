@@ -449,12 +449,12 @@
         "repository_id": {
           "$ref": "#/$defs/RepositoryId"
         },
-        "workspace_id": {
-          "$ref": "#/$defs/SpaceId"
+        "worktree_id": {
+          "$ref": "#/$defs/WorktreeId"
         }
       },
       "required": [
-        "workspace_id",
+        "worktree_id",
         "repository_id",
         "number",
         "cause",

@@ -219,12 +219,14 @@ commit.
 
 ### What a checkpoint holds
 
-A checkpoint is a commit of HEAD plus the unsaved files Git does not ignore.
-Shoal builds it with a temporary index, keeps it under
-`refs/shoal/checkpoints/<commit>` and records it in the store.
+A checkpoint is a commit of a worktree's HEAD plus the unsaved files Git does
+not ignore. Shoal builds it with a temporary index, keeps it under
+`refs/shoal/checkpoints/<commit>` and records it in the store under its
+worktree, whose numbering outlives the worktree, so a number never names a
+second checkpoint.
 
 A ref is named by its commit, so it belongs to whichever records keep that
-commit. Moving checkpoints to another workspace therefore changes only records.
+commit. Moving checkpoints to another worktree therefore changes only records.
 Shoal deletes a ref that no record keeps. It writes the ref before the record,
 so a record never names an unreachable commit. Writing the pair excludes expiry,
 but never under the repository's Git gate, which removal holds.
@@ -254,8 +256,8 @@ them whatever their size.
 
 ### Expiry
 
-Checkpoints expire after `retention_days`, and so do those that no workspace or
-removal record owns. A copy's starting checkpoint expires only once the copy is
+Checkpoints expire after `retention_days`, and so do those of a worktree that
+neither exists nor has its removal checkpoint in a removal record. A copy's starting checkpoint expires only once the copy is
 gone.
 
 An expiry pass that deletes a checkpoint ref then runs `git prune` with the

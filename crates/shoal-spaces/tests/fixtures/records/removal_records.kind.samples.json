@@ -233,7 +233,7 @@
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "number": 1,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       },
       "setup_skipped": true
     }
@@ -288,7 +288,7 @@
         "name": "before",
         "number": 2,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       }
     }
   },
@@ -324,7 +324,7 @@
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "number": 3,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       }
     }
   },
@@ -392,7 +392,7 @@
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "number": 4,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       }
     }
   },
@@ -440,7 +440,7 @@
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "number": 5,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       }
     }
   },
@@ -471,7 +471,7 @@
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "number": 6,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       }
     }
   },
@@ -688,7 +688,7 @@
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "number": 7,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       }
     }
   },
@@ -1728,7 +1728,7 @@
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "number": 8,
         "repository_id": "repo",
-        "workspace_id": "work"
+        "worktree_id": "work"
       }
     }
   }

@@ -63,7 +63,8 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
     let record = record.clone();
     let owner = record.clone();
     let state = manager.store.state();
-    let checkpoints = crate::workspace::checkpoints::rows::of_workspace(&state, &owner);
+    let checkpoints =
+        crate::workspace::checkpoints::rows::of_worktree(&state, &crate::model::keyed_as(&owner));
     assert_eq!(checkpoints.len(), 1);
 
     let restored = manager
@@ -106,7 +107,7 @@ fn removal_records_round_trip_through_core_s_record_and_their_own() -> anyhow::R
     let repository = shoal_protocol::test_support::repository("repo", std::path::Path::new("/r"));
     shoal_store::test_support::seeds::repository(&tx, &repository)?;
     let checkpoint = serde_json::json!({
-        "workspace_id": "work", "repository_id": "repo", "number": 2, "cause": "removal",
+        "worktree_id": "work", "repository_id": "repo", "number": 2, "cause": "removal",
         "branch": "fix", "head": "a".repeat(40), "commit": "a".repeat(40),
         "files_omitted": false, "created_at": 1, "expires_at": 4_000_000_000_i64,
     });
@@ -125,6 +126,9 @@ fn removal_records_round_trip_through_core_s_record_and_their_own() -> anyhow::R
         let found = super::find(state, &record.space_id);
         assert_eq!(found.as_ref(), Some(record));
     }
+    let worktree = |id: &str| shoal_ids::worktree_ids::WorktreeId::from(id.to_owned());
+    assert!(super::keeps_worktree(state, &worktree("work")));
+    assert!(!super::keeps_worktree(state, &worktree("chat")));
     let bodies: Vec<serde_json::Value> = (state.all::<super::RemovalKind>())
         .map(serde_json::to_value)
         .collect::<serde_json::Result<_>>()?;

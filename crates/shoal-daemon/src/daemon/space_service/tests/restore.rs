@@ -180,7 +180,8 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
         .store
         .write(move |db| {
             seeds::expire_removal_record(db, &id, UnixTime::from_seconds(0));
-            shoal_spaces::workspace::checkpoints::expire(db, Some(&id));
+            let worktree = crate::model::keyed_as(&id);
+            shoal_spaces::workspace::checkpoints::expire(db, Some(&worktree));
             Ok(())
         })
         .await
@@ -343,7 +344,7 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
         .unwrap()
         .unwrap();
     assert_eq!(checkpoints.len(), 1);
-    assert_eq!(checkpoints[0].workspace_id, workspace.id);
+    assert_eq!(checkpoints[0].worktree_id, workspace.repository.worktree.id);
     assert_eq!(checkpoints[0].cause, CheckpointCause::Removal);
     // Its numbering continues after the moved checkpoints.
     let next = manager

@@ -924,7 +924,7 @@ fn an_action_completes_from_the_typed_threads_surface() {
 fn a_checkpoint_completes_with_its_name_else_its_cause() {
     let checkpoint = |number: u32, name: Option<&str>| -> Checkpoint {
         record(serde_json::json!({
-            "workspace_id": "space",
+            "worktree_id": "space",
             "repository_id": "repo",
             "number": number,
             "name": name,

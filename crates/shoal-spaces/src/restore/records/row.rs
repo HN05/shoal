@@ -4,13 +4,14 @@ use crate::forge::numbers::PullNumber;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
 use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
-use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::removed_spaces::{self, RemovedSpaceKind, RemovedSpaceRow, RemovedSpaceWriter};
 use shoal_store::{Key, State, Write, kind_ids};
 use std::path::PathBuf;
@@ -34,6 +35,7 @@ shoal_store::stored_record! {
             |row| Some(Key::new(row.space_id.as_str())),
             OnRemove::Cascade,
         )];
+        const INDEXES: &'static [Index<RemovalRow>] = &[BY_KEPT_WORKTREE];
 
         fn key(row: &RemovalRow) -> Key {
             Key::new(row.space_id.as_str())
@@ -46,6 +48,24 @@ shoal_store::stored_record! {
     schema = crate::SCHEMA;
     writer = RemovalWriter;
     samples = tests::rows();
+}
+
+/// The removal record that keeps each worktree's removal checkpoint.
+const BY_KEPT_WORKTREE: Index<RemovalRow> = Index {
+    name: "by_kept_worktree",
+    key: |row| {
+        let kept = row.record.worktree.as_ref()?;
+        Some(Key::new(kept.checkpoint.worktree_id().as_str()))
+    },
+};
+
+/// Whether a removal record keeps the removal checkpoint of `worktree`.
+pub(crate) fn keeps_worktree(state: &State, worktree: &WorktreeId) -> bool {
+    let key = Key::new(worktree.as_str());
+    state
+        .find::<RemovalKind>(&BY_KEPT_WORKTREE, &key)
+        .next()
+        .is_some()
 }
 
 /// A removal record's part that `shoal-spaces` keeps.

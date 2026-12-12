@@ -366,7 +366,7 @@ impl Spaces {
         number: CheckpointNumber,
         base: Option<String>,
     ) -> Result<Creation> {
-        let id = workspace.id.clone();
+        let id = workspace.repository.worktree.id.clone();
         let checkpoint = (self.store)
             .read(move |db| super::super::checkpoints::find(db, &id, number))
             .await?

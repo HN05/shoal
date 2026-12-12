@@ -4,7 +4,7 @@ use super::*;
 
 fn checkpoint(number: u64) -> Checkpoint {
     serde_json::from_value(json!({
-        "workspace_id": "w1",
+        "worktree_id": "w1",
         "repository_id": "r1",
         "number": number,
         "cause": "manual",

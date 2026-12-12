@@ -228,7 +228,7 @@ impl Spaces {
         let repo = here.repo;
         if let Some(kept) = removed.worktree.as_deref() {
             ensure!(
-                kept.checkpoint.workspace_id == removed.space_id,
+                kept.checkpoint.worktree_id == crate::model::keyed_as(&removed.space_id),
                 "the export's checkpoint belongs to another workspace"
             );
         }
@@ -371,7 +371,7 @@ impl Spaces {
     ) -> Result<RemovedSpace> {
         let id = removed.space_id.clone();
         let kept = removed.kept_worktree_mut()?;
-        kept.checkpoint.workspace_id = id;
+        kept.checkpoint.worktree_id = crate::model::keyed_as(&id);
         let name = match kept.head.clone() {
             Head::Branch(branch) => {
                 let branch = self.copy_branch(repo, branch.as_str()).await?;

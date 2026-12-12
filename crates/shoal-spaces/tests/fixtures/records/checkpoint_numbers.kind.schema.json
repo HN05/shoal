@@ -5,7 +5,7 @@
       "minimum": 0,
       "type": "integer"
     },
-    "SpaceId": {
+    "WorktreeId": {
       "type": "string"
     }
   },
@@ -14,12 +14,12 @@
     "last": {
       "$ref": "#/$defs/CheckpointNumber"
     },
-    "workspace_id": {
-      "$ref": "#/$defs/SpaceId"
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
     }
   },
   "required": [
-    "workspace_id",
+    "worktree_id",
     "last"
   ],
   "title": "Numbering",

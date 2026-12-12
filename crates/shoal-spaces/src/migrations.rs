@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 39,
+    version: 40,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -234,7 +234,29 @@ const MIGRATIONS: &[Migration] = &[
             ),
         }])),
     ),
+    (
+        40,
+        include_str!("migrations/0040_worktree_checkpoints.sql"),
+        Some(Step::Records(WORKTREE_CHECKPOINTS)),
+    ),
 ];
+
+/// The worktree each checkpoint and numbering belongs to, which they named
+/// as its workspace.
+const WORKTREE_CHECKPOINTS: &[RecordEdit] = &[
+    worktree_named("checkpoints", &["workspace_id"]),
+    worktree_named("checkpoint_numbers", &["workspace_id"]),
+    worktree_named(
+        "removal_records",
+        &["worktree", "checkpoint", "workspace_id"],
+    ),
+];
+
+/// The field at `path` of `kind`'s records, renamed `worktree_id`.
+const fn worktree_named(kind: &'static str, path: &'static [&'static str]) -> RecordEdit {
+    let change = FieldChange::Rename("worktree_id");
+    RecordEdit::Field { kind, path, change }
+}
 
 /// The `setup` mode, as `worker` for an agent that starts in a workspace,
 /// where `repo setup` started it, and as `configure` for one in a chat,

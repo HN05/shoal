@@ -155,7 +155,9 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
             removed.expires_at = soon;
             removed.kept_worktree_mut()?.checkpoint.expires_at = soon;
             crate::restore::records::record(db, &removed);
-            for checkpoint in checkpoints::rows::of_workspace(&db.state(), &id) {
+            for checkpoint in
+                checkpoints::rows::of_worktree(&db.state(), &crate::model::keyed_as(&id))
+            {
                 let expires_at = soon;
                 checkpoints::rows::put(
                     db,
@@ -188,9 +190,10 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
     let (checkpoint_expiry, files_expiry): (crate::time::UnixTime, crate::time::UnixTime) = manager
         .store
         .read(move |db| {
-            let [checkpoint] = checkpoints::rows::of_workspace(db.state(), &id)
-                .try_into()
-                .unwrap();
+            let [checkpoint] =
+                checkpoints::rows::of_worktree(db.state(), &crate::model::keyed_as(&id))
+                    .try_into()
+                    .unwrap();
             let files = shoal_store::space_files::removed_files(db.state(), &id)
                 .unwrap()
                 .expires_at;

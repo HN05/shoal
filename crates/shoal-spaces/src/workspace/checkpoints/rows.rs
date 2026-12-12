@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
-    checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
+    checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, worktree_ids::WorktreeId,
 };
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::kinds::{Index, OnRemove, Reference};
@@ -14,21 +14,17 @@ use crate::model::{Checkpoint, CheckpointCause};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A checkpoint of a workspace, live or removed.
+    /// A checkpoint of a worktree, live or removed.
     pub(crate) CheckpointKind(StoredCheckpoint) kind checkpoints {
         const REFERENCES: &'static [Reference<StoredCheckpoint>] = &[Reference::kind::<RepositoryKind>(
             "repository",
             |checkpoint| Some(Key::new(checkpoint.repository_id.as_str())),
             OnRemove::Cascade,
         )];
-        const INDEXES: &'static [Index<StoredCheckpoint>] = &[BY_WORKSPACE, BY_REPOSITORY];
+        const INDEXES: &'static [Index<StoredCheckpoint>] = &[BY_WORKTREE, BY_REPOSITORY];
 
         fn key(checkpoint: &StoredCheckpoint) -> Key {
-            key(&checkpoint.workspace_id, checkpoint.number)
-        }
-
-        fn space(checkpoint: &StoredCheckpoint) -> Option<SpaceId> {
-            Some(checkpoint.workspace_id.clone())
+            key(&checkpoint.worktree_id, checkpoint.number)
         }
     }
     schema = crate::SCHEMA;
@@ -36,10 +32,10 @@ shoal_store::stored_record! {
     samples = tests::samples();
 }
 
-/// The checkpoints of each workspace.
-const BY_WORKSPACE: Index<StoredCheckpoint> = Index {
-    name: "by_workspace",
-    key: |checkpoint| Some(Key::new(checkpoint.workspace_id.as_str())),
+/// The checkpoints of each worktree.
+const BY_WORKTREE: Index<StoredCheckpoint> = Index {
+    name: "by_worktree",
+    key: |checkpoint| Some(Key::new(checkpoint.worktree_id.as_str())),
 };
 
 /// The checkpoints of each repository.
@@ -51,7 +47,7 @@ const BY_REPOSITORY: Index<StoredCheckpoint> = Index {
 /// A checkpoint as its record keeps it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCheckpoint {
-    workspace_id: SpaceId,
+    worktree_id: WorktreeId,
     number: CheckpointNumber,
     repository_id: RepositoryId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,10 +61,17 @@ pub(crate) struct StoredCheckpoint {
     expires_at: UnixTime,
 }
 
+impl StoredCheckpoint {
+    /// The worktree it is a checkpoint of.
+    pub(crate) fn worktree_id(&self) -> &WorktreeId {
+        &self.worktree_id
+    }
+}
+
 impl From<Checkpoint> for StoredCheckpoint {
     fn from(checkpoint: Checkpoint) -> Self {
         let Checkpoint {
-            workspace_id,
+            worktree_id,
             repository_id,
             number,
             name,
@@ -81,7 +84,7 @@ impl From<Checkpoint> for StoredCheckpoint {
             expires_at,
         } = checkpoint;
         Self {
-            workspace_id,
+            worktree_id,
             number,
             repository_id,
             name,
@@ -99,7 +102,7 @@ impl From<Checkpoint> for StoredCheckpoint {
 impl From<StoredCheckpoint> for Checkpoint {
     fn from(stored: StoredCheckpoint) -> Self {
         let StoredCheckpoint {
-            workspace_id,
+            worktree_id,
             number,
             repository_id,
             name,
@@ -112,7 +115,7 @@ impl From<StoredCheckpoint> for Checkpoint {
             expires_at,
         } = stored;
         Self {
-            workspace_id,
+            worktree_id,
             repository_id,
             number,
             name,
@@ -127,47 +130,47 @@ impl From<StoredCheckpoint> for Checkpoint {
     }
 }
 
-/// The key of the checkpoint `number` of the workspace `workspace_id`,
-/// padded so that a workspace's checkpoints sort by number.
-fn key(workspace_id: &SpaceId, number: CheckpointNumber) -> Key {
-    Key::of(&[workspace_id.as_str(), &format!("{:020}", number.get())])
+/// The key of the checkpoint `number` of the worktree `worktree_id`,
+/// padded so that a worktree's checkpoints sort by number.
+fn key(worktree_id: &WorktreeId, number: CheckpointNumber) -> Key {
+    Key::of(&[worktree_id.as_str(), &format!("{:020}", number.get())])
 }
 
-/// Record `checkpoint`, replacing the one of its workspace and number.
+/// Record `checkpoint`, replacing the one of its worktree and number.
 pub(crate) fn put(tx: &Write<'_>, checkpoint: &Checkpoint) {
     tx.put(&CheckpointWriter::new(), checkpoint.clone().into());
 }
 
-/// Forget the checkpoint `number` of the workspace `workspace_id`.
-pub(crate) fn forget(tx: &Write<'_>, workspace_id: &SpaceId, number: CheckpointNumber) {
-    tx.remove(&CheckpointWriter::new(), &key(workspace_id, number));
+/// Forget the checkpoint `number` of the worktree `worktree_id`.
+pub(crate) fn forget(tx: &Write<'_>, worktree_id: &WorktreeId, number: CheckpointNumber) {
+    tx.remove(&CheckpointWriter::new(), &key(worktree_id, number));
 }
 
-/// The checkpoint `number` of the workspace `workspace_id`, kept or not.
+/// The checkpoint `number` of the worktree `worktree_id`, kept or not.
 pub(crate) fn get(
     state: &State,
-    workspace_id: &SpaceId,
+    worktree_id: &WorktreeId,
     number: CheckpointNumber,
 ) -> Option<Checkpoint> {
-    let stored = state.get::<CheckpointKind>(&key(workspace_id, number))?;
+    let stored = state.get::<CheckpointKind>(&key(worktree_id, number))?;
     Some(stored.clone().into())
 }
 
-/// The checkpoints of the workspace `workspace_id`, kept or not, oldest
+/// The checkpoints of the worktree `worktree_id`, kept or not, oldest
 /// first.
-pub(crate) fn of_workspace(state: &State, workspace_id: &SpaceId) -> Vec<Checkpoint> {
-    let index = Key::new(workspace_id.as_str());
-    let mut checkpoints: Vec<Checkpoint> = (state.find::<CheckpointKind>(&BY_WORKSPACE, &index))
+pub(crate) fn of_worktree(state: &State, worktree_id: &WorktreeId) -> Vec<Checkpoint> {
+    let index = Key::new(worktree_id.as_str());
+    let mut checkpoints: Vec<Checkpoint> = (state.find::<CheckpointKind>(&BY_WORKTREE, &index))
         .map(|stored| stored.clone().into())
         .collect();
     checkpoints.sort_by_key(|checkpoint| checkpoint.number);
     checkpoints
 }
 
-/// Whether the workspace `workspace_id` has a checkpoint, kept or not.
-pub(crate) fn any_of_workspace(state: &State, workspace_id: &SpaceId) -> bool {
-    let index = Key::new(workspace_id.as_str());
-    (state.find::<CheckpointKind>(&BY_WORKSPACE, &index))
+/// Whether the worktree `worktree_id` has a checkpoint, kept or not.
+pub(crate) fn any_of_worktree(state: &State, worktree_id: &WorktreeId) -> bool {
+    let index = Key::new(worktree_id.as_str());
+    (state.find::<CheckpointKind>(&BY_WORKTREE, &index))
         .next()
         .is_some()
 }

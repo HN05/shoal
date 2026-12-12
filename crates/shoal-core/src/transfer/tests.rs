@@ -244,7 +244,7 @@ fn manifest_with_sessions() -> Manifest {
         "name": "topic",
         "worktree": {
             "checkpoint": {
-                "workspace_id": "w1",
+                "worktree_id": "w1",
                 "repository_id": "r1",
                 "number": 1,
                 "cause": "removal",

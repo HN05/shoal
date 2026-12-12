@@ -5,6 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::Read;
 use shoal_store::workspace_records::{StoredCopy, StoredHead};
 use std::path::{Path, PathBuf};
@@ -359,8 +360,9 @@ impl Spaces {
         workspace: Workspace,
         number: CheckpointNumber,
     ) -> Result<Source> {
+        let worktree = &workspace.repository.worktree.id;
         let checkpoint = self
-            .copied_checkpoint(&workspace.id, &workspace.name, number)
+            .copied_checkpoint((&workspace.id, worktree), &workspace.name, number)
             .await?;
         let files = SourceFiles::Checkpoint {
             number,
@@ -376,11 +378,12 @@ impl Spaces {
         number: CheckpointNumber,
     ) -> Result<Source> {
         let removed = self.claim_removed_space(selector).await?;
+        let kept = removed.kept_worktree()?.clone();
+        let worktree = &kept.checkpoint.worktree_id;
         let checkpoint = self
-            .copied_checkpoint(&removed.space_id, &removed.name, number)
+            .copied_checkpoint((&removed.space_id, worktree), &removed.name, number)
             .await?;
         let repository_id = removed.repository()?.clone();
-        let kept = removed.kept_worktree()?.clone();
         let base_branch = (kept.base.as_ref())
             .and_then(|base| base.reference.as_deref())
             .and_then(git::strip_local)
@@ -400,18 +403,19 @@ impl Spaces {
         })
     }
 
-    /// Refused when the checkpoint could not keep the unsaved files.
+    /// The checkpoint `number` of the worktree of the space `id`. Refused
+    /// when the checkpoint could not keep the unsaved files.
     async fn copied_checkpoint(
         &self,
-        id: &SpaceId,
+        (id, worktree): (&SpaceId, &WorktreeId),
         name: &str,
         number: CheckpointNumber,
     ) -> Result<Checkpoint> {
-        let owned = id.to_owned();
+        let (id, worktree) = (id.to_owned(), worktree.to_owned());
         let (checkpoint, space) = (self.store)
             .read(move |db| {
-                let checkpoint = super::checkpoints::find(db, &owned, number)?;
-                Ok((checkpoint, shoal_store::spaces::shown(db.state(), &owned)))
+                let checkpoint = super::checkpoints::find(db, &worktree, number)?;
+                Ok((checkpoint, shoal_store::spaces::shown(db.state(), &id)))
             })
             .await?;
         let Some(checkpoint) = checkpoint else {
@@ -735,7 +739,8 @@ pub(super) fn load(db: &Read<'_>, workspace: &mut Workspace) -> Result<()> {
         workspace.copied_from = None;
         return Ok(());
     };
-    let Some(start) = super::checkpoints::find(db, &workspace.id, copy.starting_checkpoint)? else {
+    let worktree = &workspace.repository.worktree.id;
+    let Some(start) = super::checkpoints::find(db, worktree, copy.starting_checkpoint)? else {
         workspace.copied_from = None;
         return Ok(());
     };

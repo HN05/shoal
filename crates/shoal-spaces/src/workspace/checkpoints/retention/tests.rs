@@ -2,7 +2,7 @@ use super::*;
 
 fn checkpoint(number: u64, expires_at: i64) -> Checkpoint {
     serde_json::from_value(serde_json::json!({
-        "workspace_id": "work", "repository_id": "repo", "number": number,
+        "worktree_id": "work", "repository_id": "repo", "number": number,
         "cause": "manual", "branch": "topic", "head": "a".repeat(40),
         "commit": "a".repeat(40), "files_omitted": false, "created_at": 1,
         "expires_at": expires_at,

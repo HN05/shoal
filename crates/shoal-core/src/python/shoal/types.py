@@ -610,7 +610,7 @@ class CheckoutSync:
 
 @dataclass(frozen=True)
 class Checkpoint:
-    workspace_id: SpaceId
+    worktree_id: WorktreeId
     repository_id: RepositoryId
     number: CheckpointNumber
     name: Optional[str] = _runtime.field(absent=None)

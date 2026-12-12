@@ -52,7 +52,7 @@ impl Fixture {
     }
 
     async fn set_expiry(&self, number: CheckpointNumber, expires_at: crate::time::UnixTime) {
-        let id = self.workspace.id.clone();
+        let id = self.workspace.repository.worktree.id.clone();
         self.manager
             .store
             .write(move |tx| {
@@ -169,7 +169,7 @@ async fn the_archive_limit_caps_only_an_agents_checkpoint() {
         .spaces
         .checkpoint_after_agent(&**manager, &f.workspace.id)
         .await;
-    let id = f.workspace.id.clone();
+    let id = f.workspace.repository.worktree.id.clone();
     let agents = (manager.store.read(move |db| latest(db, &id)).await)
         .unwrap()
         .unwrap();
@@ -423,10 +423,10 @@ async fn expiry_deletes_expired_and_unowned_checkpoints_and_adopts_removal_refs(
         .unwrap();
     manager.spaces.expire_checkpoints(&**manager).await.unwrap();
     assert!(checkpoint_refs(&f.checkout).is_empty());
-    let id = f.workspace.id.clone();
+    let id = f.workspace.repository.worktree.id.clone();
     let left = manager
         .store
-        .write(move |db| workspace_checkpoints(&db.read(), &id))
+        .write(move |db| worktree_checkpoints(&db.read(), &id))
         .await
         .unwrap();
     assert!(left.is_empty());

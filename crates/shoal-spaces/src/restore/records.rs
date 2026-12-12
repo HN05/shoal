@@ -35,7 +35,7 @@ fn kept_worktree(worktree: &Worktree, checkpoint: Checkpoint) -> Box<KeptWorktre
 
 mod row;
 
-pub(crate) use row::RemovalKind;
+pub(crate) use row::{RemovalKind, keeps_worktree};
 
 impl Spaces {
     /// Records the space, with its worktree at `checkpoint`, which the
@@ -297,9 +297,11 @@ pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         return Ok(());
     };
     let own = SpaceId::generate();
-    super::super::workspace::checkpoints::reassign(tx, id, &own)?;
-    removed.space_id = own.clone();
-    removed.kept_worktree_mut()?.checkpoint.workspace_id = own;
+    let kept = removed.kept_worktree_mut()?;
+    let worktree = crate::model::keyed_as(&own);
+    super::super::workspace::checkpoints::reassign(tx, &kept.checkpoint.worktree_id, &worktree)?;
+    kept.checkpoint.worktree_id = worktree;
+    removed.space_id = own;
     row::replace(tx, id, &removed);
     Ok(())
 }
@@ -386,7 +388,10 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
         return Ok(None);
     };
     let until = UnixTime::now() + RESTORE_CLAIM;
-    super::super::workspace::checkpoints::keep_until(tx, &removed.space_id, until);
+    if let Ok(kept) = removed.kept_worktree() {
+        let worktree = &kept.checkpoint.worktree_id;
+        super::super::workspace::checkpoints::keep_until(tx, worktree, until);
+    }
     crate::workspace_files::claim(tx, &removed.space_id, until)?;
     removed.expires_at = removed.expires_at.max(until);
     if let Ok(kept) = removed.kept_worktree_mut() {
