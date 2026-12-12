@@ -96,6 +96,40 @@ latest token's lifetime and one of its own device's tokens, close a revoked
 device's, and let a renewal end the relay only for a token the daemon does
 not accept.
 
+## The client side
+
+An app reaches the gateway through `shoal-client`, with the interface it uses
+on the local socket. A caller of `shoal-client` names where its connections go:
+the socket of the daemon on its machine, or a gateway with a device's tokens.
+The requests, the pages of a listing and the handles that follow a stream are
+the same over both. What needs the daemon's own machine, such as an
+execution's socket, a demo's forwarded port or a contribution's hold, stays
+with the socket.
+
+- **Tokens stay on the client.** A web app's host serves only static files and
+  never sees a token. The app keeps its device's tokens through a callback: a
+  browser in its origin's IndexedDB, an Apple app in the Keychain. Another
+  instance of the app, such as another tab, may renew the same device, so the
+  client reads the kept tokens again before it renews and takes newer ones.
+- **Renewal.** The client renews the access token two minutes before it
+  expires, one renewal at a time, and keeps the new renewal token at once. A
+  connection that outlives its token gets each new access token sent on its
+  WebSocket, so the daemon keeps it open.
+- **Sign-out.** When the token endpoint refuses the renewal token, or the
+  daemon refuses a request's token and a renewal then fails, the device is
+  gone: the client forgets its tokens and tells the app, which signs in
+  again. An app's own sign-out revokes its device the same way.
+- **Sign-in.** The client's helper runs the flow above. It draws the PKCE
+  verifier and `state`, starts the sign-in, checks that the sign-in returned
+  to the app's redirect with the same `state`, and exchanges the code.
+  Callbacks show the pages: a popup that posts its final address back in a
+  browser, the system's web authentication session, which returns through a
+  universal link, on Apple platforms.
+- **wasm32.** The gateway transport and the helper build for
+  `wasm32-unknown-unknown`, over the browser's `fetch` and WebSocket, for the
+  web client. A native app uses the HTTP client and the TLS settings every
+  Shoal process uses.
+
 ## Origins
 
 The token endpoint and the relay allow the origins of approved clients, and

@@ -14,6 +14,7 @@ use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest as _};
 
 use super::*;
 
+mod client;
 mod provider;
 
 const ORIGIN: &str = "https://quay.example.com";
@@ -44,8 +45,14 @@ impl Fixture {
 
     /// A gateway that lets `HN05` in and finds its provider at `issuer`.
     async fn reaching(provider: provider::StandIn, issuer: &str) -> Self {
-        let daemon = TestDaemon::start().await;
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        Self::listening(provider, issuer, listener).await
+    }
+
+    /// A gateway on `listener` that lets `HN05` in and finds its provider
+    /// at `issuer`.
+    async fn listening(provider: provider::StandIn, issuer: &str, listener: TcpListener) -> Self {
+        let daemon = TestDaemon::start().await;
         let gateway = format!("http://{}", listener.local_addr().unwrap());
         let settings = Settings {
             listen: listener.local_addr().unwrap(),
@@ -113,7 +120,10 @@ impl Fixture {
             ("client_id", ORIGIN),
             ("redirect_uri", REDIRECT),
             ("response_type", "code"),
-            ("code_challenge", &shoal_protocol::gateway::pkce_challenge(VERIFIER)),
+            (
+                "code_challenge",
+                &shoal_protocol::gateway::pkce_challenge(VERIFIER),
+            ),
             ("code_challenge_method", "S256"),
             ("state", "app-state"),
             ("device_name", "Quay in Firefox"),

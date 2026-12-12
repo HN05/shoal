@@ -42,6 +42,15 @@ impl Web {
         self.tokens(gateway, &form).await
     }
 
+    /// A new device's tokens for the code a sign-in returned with.
+    pub(crate) async fn exchange(
+        &self,
+        gateway: &WebUrl,
+        form: &[(&str, &str)],
+    ) -> Result<TokenAnswer, Refused> {
+        self.tokens(gateway, form).await
+    }
+
     async fn tokens(
         &self,
         gateway: &WebUrl,

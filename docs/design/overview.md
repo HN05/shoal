@@ -126,7 +126,8 @@ Quay is Shoal's graphical and terminal client. It reaches Shoal only through
 `shoal-client` and the protocol, as any app does. [Quay](quay.md) covers it.
 
 An app on a machine without Shoal reaches it through the gateway, a process
-the daemon runs beside itself. [Gateway](gateway.md) covers it.
+the daemon runs beside itself, with the same `shoal-client` interface.
+[Gateway](gateway.md) covers it.
 
 ## Remaining work
 
