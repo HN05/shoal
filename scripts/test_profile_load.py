@@ -134,5 +134,25 @@ class ReportSlowTests(unittest.TestCase):
         self.assertIn("main keeps no slow record", printed.getvalue())
 
 
+class CpuTimeTests(unittest.TestCase):
+    def test_reads_each_form_ps_prints(self):
+        self.assertEqual(profile_load.cpu_time("01:02"), 62.0)
+        self.assertEqual(profile_load.cpu_time("00:01:02.50"), 62.5)
+        self.assertEqual(profile_load.cpu_time("1-00:00:01"), 86401.0)
+
+
+class MessagePackTests(unittest.TestCase):
+    def test_a_request_comes_back_from_its_messagepack(self):
+        request = {"protocol": 297, "id": 1, "scope": None, "more": False,
+                   "method": {"subscribe": {"topics": ["spaces", "threads"]}}, "at": -3}
+        self.assertEqual(profile_load.unpack(profile_load.pack(request)), request)
+
+    def test_reads_the_compact_forms_a_daemon_writes(self):
+        # A fixmap of a fixstr key to a fixarray of a positive fixint and a
+        # float64.
+        data = b"\x81\xa4type\x92\x07\xcb\x3f\xf8" + bytes(6)
+        self.assertEqual(profile_load.unpack(data), {"type": [7, 1.5]})
+
+
 if __name__ == "__main__":
     unittest.main()

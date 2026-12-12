@@ -15,8 +15,10 @@ Machine load comes from processes the tool starts: --cpu busy loops, --io
 writers that write and fsync in the sandbox, and --memory held. Shoal load
 comes from --agents workspaces, each of whose simulated agent sends the hook
 calls of a Claude Code agent's tool call --rate times a second, and
---subscribers live subscriptions, as `shoal log --follow` holds. Every
-process it starts sits in one process group, which it stops as it ends.
+--subscribers live subscriptions to every record topic, as an app holds.
+Every process it starts sits in one process group, which it stops as it
+ends. Beside the latencies, it reports each daemon's CPU time over the
+measurement and how many changes each subscription received.
 
 --compare REF builds REF in a worktree under target/ and runs a daemon of
 each build side by side, each with the same Shoal load, under the same
@@ -34,6 +36,8 @@ import re
 import shlex
 import shutil
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -117,6 +121,7 @@ class Daemon:
 
     def __init__(self, name, label, sandbox, shoal, group):
         self.name, self.label = name, label
+        self.protocol = protocol_version(label)
         self.machine = Machine(name, sandbox / name, shoal, IDENTITY)
         self.group = group
         self.workspaces = []
@@ -167,6 +172,17 @@ class Daemon:
             succeeded = False
         return (time.perf_counter() - began) * 1000, succeeded
 
+    @property
+    def socket(self):
+        return Path(self.machine.env["SHOAL_STATE_DIR"]) / "daemon.sock"
+
+    def cpu_seconds(self):
+        """The CPU time the daemon process has spent so far, as `ps` reports
+        it, which macOS and Linux both have."""
+        result = subprocess.run(["ps", "-o", "time=", "-p", str(self.process.pid)],
+                                check=True, capture_output=True, text=True)
+        return cpu_time(result.stdout.strip())
+
     def slow_record(self):
         result = self.machine.run(["--json", "daemon", "slow"])
         return json.loads(result.stdout) if result.returncode == 0 else None
@@ -202,12 +218,151 @@ def machine_load(options, group, sandbox):
         group.popen([python, "-c", MEMORY_HOLD, str(options.memory)], stdin=subprocess.DEVNULL)
 
 
-def subscribers(daemon, count):
+TOPICS = ["repositories", "spaces", "links", "sessions", "threads", "approvals", "alerts"]
+
+
+def subscribe(daemon, until, counts, failures):
+    """Hold a subscription to every record topic until `until`, counting the
+    changes it receives after its snapshot. It speaks the protocol's
+    MessagePack frames itself, so it needs no client build. A refusal, a
+    missing snapshot or an early close goes into `failures`, since the load
+    would otherwise lack the subscription."""
+    try:
+        follow(daemon, until, counts)
+    except Exception as error:
+        failures.append(f"{daemon.label}: {error}")
+
+
+def follow(daemon, until, counts):
+    request = {"protocol": daemon.protocol, "id": 1,
+               "method": {"subscribe": {"topics": TOPICS}}, "scope": None}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.connect(str(daemon.socket))
+        payload = pack(request)
+        connection.sendall(len(payload).to_bytes(4, "big") + payload)
+        snapshot = False
+        while (left := until - time.monotonic()) > 0:
+            connection.settimeout(left)
+            try:
+                response = unpack(read_frame(connection))
+            except (TimeoutError, socket.timeout):
+                break
+            kind = response.get("type")
+            if kind == "error":
+                raise RuntimeError(f"the daemon refused the subscription: {response.get('data')}")
+            snapshot = snapshot or kind == "records"
+            if kind in ("record_changed", "record_removed"):
+                counts[daemon.name] += 1
+        if not snapshot:
+            raise RuntimeError("the subscription received no snapshot")
+
+
+def read_frame(connection):
+    """The payload of the next frame: its length in 4 bytes, then itself."""
+    length = int.from_bytes(read_exactly(connection, 4), "big")
+    return read_exactly(connection, length)
+
+
+def read_exactly(connection, count):
+    data = b""
+    while len(data) < count:
+        chunk = connection.recv(count - len(data))
+        if not chunk:
+            raise ConnectionError("the daemon closed the subscription")
+        data += chunk
+    return data
+
+
+def pack(value):
+    """`value`, of maps, lists, strings, whole numbers, booleans and None, as
+    MessagePack."""
+    if value is None:
+        return b"\xc0"
+    if isinstance(value, bool):
+        return b"\xc3" if value else b"\xc2"
+    if isinstance(value, int):
+        return b"\xcf" + value.to_bytes(8, "big") if value >= 0 else b"\xd3" + value.to_bytes(8, "big", signed=True)
+    if isinstance(value, str):
+        encoded = value.encode()
+        return b"\xdb" + len(encoded).to_bytes(4, "big") + encoded
+    if isinstance(value, list):
+        return b"\xdd" + len(value).to_bytes(4, "big") + b"".join(map(pack, value))
+    if isinstance(value, dict):
+        items = b"".join(pack(key) + pack(item) for key, item in value.items())
+        return b"\xdf" + len(value).to_bytes(4, "big") + items
+    raise TypeError(f"cannot pack {type(value).__name__}")
+
+
+def unpack(data):
+    value, _ = unpack_at(data, 0)
+    return value
+
+
+def unpack_at(data, at):
+    """The MessagePack value at `at` of `data`, and where the next begins."""
+    first = data[at]
+    at += 1
+    if first <= 0x7f:
+        return first, at
+    if first >= 0xe0:
+        return first - 0x100, at
+    if 0x80 <= first <= 0x8f:
+        return unpack_map(data, at, first & 0x0f)
+    if 0x90 <= first <= 0x9f:
+        return unpack_list(data, at, first & 0x0f)
+    if 0xa0 <= first <= 0xbf:
+        size = first & 0x1f
+        return data[at:at + size].decode(), at + size
+    fixed = {0xc0: (None, 0), 0xc2: (False, 0), 0xc3: (True, 0)}
+    if first in fixed:
+        return fixed[first][0], at
+    sized = {0xcc: 1, 0xcd: 2, 0xce: 4, 0xcf: 8}
+    if first in sized:
+        size = sized[first]
+        return int.from_bytes(data[at:at + size], "big"), at + size
+    signed = {0xd0: 1, 0xd1: 2, 0xd2: 4, 0xd3: 8}
+    if first in signed:
+        size = signed[first]
+        return int.from_bytes(data[at:at + size], "big", signed=True), at + size
+    if first in (0xca, 0xcb):
+        size = 4 if first == 0xca else 8
+        return struct.unpack(">f" if size == 4 else ">d", data[at:at + size])[0], at + size
+    lengths = {0xd9: 1, 0xda: 2, 0xdb: 4, 0xc4: 1, 0xc5: 2, 0xc6: 4}
+    if first in lengths:
+        width = lengths[first]
+        size = int.from_bytes(data[at:at + width], "big")
+        at += width
+        chunk = data[at:at + size]
+        return (chunk.decode() if first in (0xd9, 0xda, 0xdb) else chunk), at + size
+    counts = {0xdc: (2, unpack_list), 0xdd: (4, unpack_list),
+              0xde: (2, unpack_map), 0xdf: (4, unpack_map)}
+    if first in counts:
+        width, read = counts[first]
+        return read(data, at + width, int.from_bytes(data[at:at + width], "big"))
+    raise ValueError(f"unsupported MessagePack byte {first:#x}")
+
+
+def unpack_list(data, at, count):
+    items = []
     for _ in range(count):
-        daemon.group.popen([str(daemon.machine.shoal), "log", "--follow"],
-                           env=daemon.machine.env, cwd=daemon.machine.home,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
+        item, at = unpack_at(data, at)
+        items.append(item)
+    return items, at
+
+
+def unpack_map(data, at, count):
+    entries = {}
+    for _ in range(count):
+        key, at = unpack_at(data, at)
+        value, at = unpack_at(data, at)
+        entries[key if not isinstance(key, list) else tuple(key)] = value
+    return entries, at
+
+
+def subscribers(daemon, count, until, counts, failures):
+    return [threading.Thread(target=subscribe, daemon=True,
+                             args=(daemon, until, counts, failures))
+            for _ in range(count)]
 
 
 def hook_event(name, workspace, call):
@@ -248,11 +403,11 @@ def measure_commands(daemons, commands, until, timings):
                 timings.add(daemon, command, millis, succeeded)
 
 
-def load_daemon(daemon, options, until, timings):
-    subscribers(daemon, options.subscribers)
-    threads = [threading.Thread(target=simulate_agent, daemon=True,
-                                args=(daemon, workspace, options.rate, until, timings))
-               for workspace in daemon.workspaces]
+def load_daemon(daemon, options, until, timings, counts, failures):
+    threads = subscribers(daemon, options.subscribers, until, counts, failures)
+    threads += [threading.Thread(target=simulate_agent, daemon=True,
+                                 args=(daemon, workspace, options.rate, until, timings))
+                for workspace in daemon.workspaces]
     for thread in threads:
         thread.start()
     return threads
@@ -307,6 +462,15 @@ def row(call, stat, values, spec):
     return f"{call:<32} {stat:<6} {shown[0]} {shown[1]} {diff}"
 
 
+def report_work(daemons, cpu, counts, options):
+    """Each daemon's CPU seconds over the measurement, and the changes each
+    of its subscriptions received on average."""
+    print(f"\n{'daemon':<12} {'cpu s':>9} {'changes per subscription':>26}")
+    for daemon in daemons:
+        received = counts[daemon.name] / options.subscribers if options.subscribers else 0
+        print(f"{daemon.label:<12} {cpu[daemon.name]:>9.2f} {received:>26.1f}")
+
+
 def report_slow(daemon, record):
     if record is None:
         print(f"\n{daemon.label} keeps no slow record")
@@ -328,17 +492,22 @@ def run(options, sandbox, group, builds, daemons):
             daemon.prepare(options.agents)
         machine_load(options, group, sandbox)
         until = time.monotonic() + options.duration
-        timings = Timings()
+        timings, counts, failures = Timings(), collections.Counter(), []
+        cpu = {daemon.name: daemon.cpu_seconds() for daemon in daemons}
         threads = [thread for daemon in daemons
-                   for thread in load_daemon(daemon, options, until, timings)]
+                   for thread in load_daemon(daemon, options, until, timings, counts, failures)]
         measure_commands(daemons, options.command or DEFAULT_COMMANDS, until, timings)
         for thread in threads:
             thread.join()
+        if failures:
+            sys.exit("subscriptions failed, so the load lacked them:\n" + "\n".join(failures))
+        cpu = {daemon.name: daemon.cpu_seconds() - cpu[daemon.name] for daemon in daemons}
         records = [(daemon, daemon.slow_record()) for daemon in daemons]
     if len(daemons) == 2:
         report_compared(timings, *daemons)
     else:
         report(timings, daemons[0].name)
+    report_work(daemons, cpu, counts, options)
     for daemon, record in records:
         report_slow(daemon, record)
 
@@ -349,6 +518,23 @@ def git(*args, cwd=ROOT):
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     return subprocess.run(["git", *args], cwd=cwd, env=env, check=True,
                           capture_output=True, text=True).stdout.strip()
+
+
+def cpu_time(text):
+    """Seconds of `ps`'s CPU time, as `[[days-]hours:]minutes:seconds`."""
+    days, _, clock = text.rpartition("-")
+    seconds = 0.0
+    for part in clock.split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds + int(days or 0) * 86400
+
+
+def protocol_version(ref):
+    """The protocol version of the build of `ref`, HEAD's from the working
+    tree, which the build of HEAD compiles."""
+    path = "crates/shoal-protocol/src/protocol/version.rs"
+    source = (ROOT / path).read_text() if ref == "HEAD" else git("show", f"{ref}:{path}")
+    return int(re.search(r"pub const VERSION: u32 = (\d+);", source).group(1))
 
 
 def build_ref(ref):
@@ -399,7 +585,7 @@ def parser():
     parser.add_argument("--rate", type=float, default=1.0, metavar="HZ",
                         help="tool calls a second each agent's hooks report (default 1)")
     parser.add_argument("--subscribers", type=int, default=0, metavar="N",
-                        help="live subscriptions, as shoal log --follow holds")
+                        help="live subscriptions to every record topic, as an app holds")
     parser.add_argument("--compare", metavar="REF",
                         help="also build REF and compare its latency with this tree's")
     parser.add_argument("--keep", action="store_true",
