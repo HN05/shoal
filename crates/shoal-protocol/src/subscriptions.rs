@@ -1,4 +1,6 @@
+pub mod changes;
 pub mod records;
+pub mod replica;
 
 use records::{Record, RecordKey};
 

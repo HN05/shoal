@@ -1,0 +1,64 @@
+//! Changes of protocol records: what a daemon's view broadcasts and what a
+//! [`Replica`](super::replica::Replica) applies.
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+
+use super::records::{Record, RecordKey};
+use crate::change_log::Sequence;
+
+/// A record with the spaces it belongs to, which decide who sees it. A
+/// record that belongs to no space, such as a repository or the user's
+/// alert, belongs to the machine.
+#[derive(Debug, Clone)]
+pub struct Member {
+    pub record: Record,
+    pub spaces: Vec<SpaceId>,
+}
+
+/// A change of one record: its whole new value, or its removal.
+#[derive(Debug, Clone)]
+pub enum Change {
+    Put(Box<Member>),
+    Remove(RecordKey),
+}
+
+impl Change {
+    pub fn key(&self) -> RecordKey {
+        match self {
+            Self::Put(member) => member.record.key(),
+            Self::Remove(key) => key.clone(),
+        }
+    }
+}
+
+/// The changes one batch of a machine's change log made to its records.
+#[derive(Debug, Clone)]
+pub struct Changes {
+    /// The machine whose log made them; none for a machine in no hub.
+    pub machine: Option<MemberId>,
+    /// The log's last entry of the batch.
+    pub sequence: Sequence,
+    pub changes: Vec<Change>,
+}
+
+/// What a stored change affects among the protocol records, which a
+/// daemon's view derives again. Each stored record kind says what its
+/// changes affect.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Affected {
+    Repository(shoal_ids::repository_ids::RepositoryId),
+    /// The space's record, its reported sessions and its links.
+    Space(SpaceId),
+    /// Every record that belongs to the space, as a change of its name or
+    /// its number shows in each.
+    Members(SpaceId),
+    /// The records of each space that works in the worktree or may.
+    Worktree(shoal_ids::worktree_ids::WorktreeId),
+    /// The records that send the attached file kept at the path.
+    File(std::path::PathBuf),
+    /// The thread with the record ID.
+    Thread(i64),
+    /// The approval request stored under the key.
+    Approval(String),
+    /// The alert with the ID.
+    Alert(i64),
+}
