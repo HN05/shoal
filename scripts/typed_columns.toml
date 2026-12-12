@@ -1,8 +1,6 @@
-# The typed columns of the store's schemas that break the rule
-# `scripts/check_typed_columns.py` checks: each is neither a key, a foreign
-# key, a lifecycle or observation, nor part of a `UNIQUE`, `CHECK` or index.
-# `docs/design/daemon.md`, under Stored JSON, states the rule. The list only
-# shrinks, as each table's values move into its record.
+# The typed columns of the store's schemas that `scripts/check_typed_columns.py`
+# accepts though no rule of SQL needs them. The list only shrinks, as each
+# table's values move into its record.
 
 [columns]
 journal_pruned = ["id"]

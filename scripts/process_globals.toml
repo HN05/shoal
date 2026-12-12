@@ -1,8 +1,6 @@
-# What `scripts/check_process_globals.py` accepts of the process-global
-# state it otherwise refuses. AGENTS.md, under Code, states the rule. An
-# entry names a file and what it keeps there: a static's name, `env::var` for
-# its reads of the environment, or `env::set_var` for its changes to it. The
-# check fails on an entry whose file keeps no such state.
+# The process-global state that `scripts/check_process_globals.py` accepts, as
+# a file and what it keeps: a static's name, `env::var` for its reads of the
+# environment, or `env::set_var` for its changes to it.
 
 # The modules that build a process's context at startup, which read its
 # environment, each with the context it builds.

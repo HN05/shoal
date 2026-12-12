@@ -1,10 +1,6 @@
-# The modules of the root package's integration test binary,
-# tests/integration, whose outcome depends on each crate's code, as module
-# paths such as `hub` or `hub::apps`. A PR that changes only crates listed
-# here runs only their modules, with the integration test files it changes
-# itself (scripts/affected_packages.py). A change to a crate not listed runs
-# every module, so list a crate only when no other module's outcome depends
-# on its code.
+# The modules of tests/integration whose outcome depends on each crate's code,
+# such as `hub` or `hub::apps`. A PR that changes a crate not listed runs every
+# module, so list a crate only when no other module's outcome depends on it.
 [crates]
 shoal-apps = ["hub::apps"]
 shoal-hub = ["hub"]

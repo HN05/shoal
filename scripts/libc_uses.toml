@@ -1,8 +1,5 @@
-# The `libc` uses that `scripts/check_libc.py` accepts. AGENTS.md, under
-# Code, states the rule: make system calls through `rustix`, and use `libc`
-# only for what `rustix` does not offer. An entry names a file and the `libc`
-# item it uses, a call, type or constant alike. The check fails on an entry
-# whose file uses no such item.
+# The `libc` uses that `scripts/check_libc.py` accepts, as a file and the
+# `libc` item it uses: a call, type or constant.
 
 # Uses that stay on `libc`, each with what `rustix` lacks.
 [kept]

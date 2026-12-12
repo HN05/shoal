@@ -1,7 +1,6 @@
 # The crate that writes each table of the store's schema, and the crate that
 # makes each writer of a core record kind another crate owns, which
-# `scripts/check_table_owners.py` checks. `docs/design/daemon.md`, under Table
-# owners and Live state, states the rule.
+# `scripts/check_table_owners.py` checks.
 
 [owners]
 shoal-agents = [
@@ -86,7 +85,5 @@ SpaceWriter = "shoal-spaces"
 TurnRetryWriter = "shoal-agents"
 WorkspaceWriter = "shoal-spaces"
 
-# The tables each crate writes that another crate owns, which break the rule
-# today. Each entry must still match a write, so the change that moves a
-# writer to the table's owner removes its entry.
+# The tables each crate writes that another crate owns, against the rule.
 [exceptions.crates]
