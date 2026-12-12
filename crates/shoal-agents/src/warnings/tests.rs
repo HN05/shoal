@@ -140,8 +140,8 @@ fn a_memory_warning_names_the_stall_levels_and_holds_admission() {
     let (text, _) = memory(&settings, false).for_space(true);
     assert!(text.contains(HELD), "{text}");
     if cfg!(not(target_os = "macos")) {
-        assert!(text.contains("stalled on memory 4%"), "{text}");
-        assert!(text.contains("stalls 9%"), "{text}");
+        assert!(text.contains("4% of the time"), "{text}");
+        assert!(text.contains("9% of the time"), "{text}");
     }
 }
 
@@ -190,14 +190,11 @@ async fn a_load_warning_to_a_chat_below_wakes_no_coordinator() {
 fn a_memory_warning_counts_the_entries_it_holds_and_asks_no_heads_up() {
     let settings = Overload::default();
     let (text, delivery) = memory(&settings, false).holding(18).for_space(false);
-    assert!(
-        text.ends_with("holds back 18 queued entries now."),
-        "{text}"
-    );
+    assert!(text.contains("18 queued entries"), "{text}");
     assert!(!text.contains(HEADS_UP), "{text}");
     assert_eq!(delivery, Delivery::NextTurn);
     let (alone, _) = memory(&settings, false).holding(1).for_space(true);
-    assert!(alone.ends_with("holds back 1 queued entry now."), "{alone}");
+    assert!(alone.contains("1 queued entry"), "{alone}");
     let (none, _) = memory(&settings, false).for_space(true);
     assert!(none.ends_with(HEADS_UP), "{none}");
 }

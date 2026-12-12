@@ -46,11 +46,8 @@ impl Warning {
     fn for_space(&self, worktree: bool) -> (String, Delivery) {
         let load = match self.holding {
             0 => self.load.clone(),
-            1 => format!("{} This holds back 1 queued entry now.", self.load),
-            holding => format!(
-                "{} This holds back {holding} queued entries now.",
-                self.load
-            ),
+            1 => format!("{} Shoal has delayed 1 queued entry.", self.load),
+            holding => format!("{} Shoal has delayed {holding} queued entries.", self.load),
         };
         match (&self.remedy, self.holding) {
             (Some(remedy), _) if worktree => (format!("{load} {remedy}"), Delivery::Wake),
@@ -202,30 +199,31 @@ async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, bool)> {
 
 /// What a warning without a remedy tells the agent: that it reports the
 /// machine's load without asking the agent to change its work.
-const HEADS_UP: &str = "This is information only; it needs no action from you.";
+const HEADS_UP: &str = "No action needed.";
 
 /// What a memory warning tells the agent of admission, which opens again
 /// only once memory reads safe.
 const HELD: &str =
-    "New heavy agents, CI jobs and commands wait to start until memory is healthy again.";
+    "Shoal delays new heavy agents, CI jobs and commands until memory pressure drops.";
 
 /// The warning of memory pressure, the machine's or, where `limited`,
 /// that of Shoal's work against its memory limit.
 pub fn memory(settings: &Overload, limited: bool) -> Warning {
     let used = match limited {
-        true => "RAM, or Shoal's work against its memory limit,",
+        true => "RAM or Shoal's memory limit",
         false => "RAM",
     };
     let level = if cfg!(target_os = "macos") && !limited {
-        "Memory pressure is high: macOS reports warning pressure, and Shoal stops an agent at critical pressure.".to_owned()
+        "macOS reports high memory pressure. Shoal stops an agent if pressure becomes critical."
+            .to_owned()
     } else if cfg!(target_os = "macos") {
         format!(
-            "Memory pressure is high: macOS reports warning pressure or Shoal's work passed {}% of its memory limit, and Shoal stops an agent at critical pressure or {}% of the limit.",
+            "macOS reports high memory pressure or Shoal has used over {}% of its memory limit. Shoal stops an agent if pressure becomes critical or usage reaches {}% of the limit.",
             settings.warning.memory_used_percent, settings.memory.used_percent,
         )
     } else {
         format!(
-            "Memory pressure is high: {used} in use passed {}%, or every task stalled on memory {}% of the time, and Shoal stops an agent at {}% in use or once every task stalls {}% of the time for {} seconds.",
+            "Memory pressure is high. Usage exceeded {}% of {used}, or all tasks waited for memory at least {}% of the time. Shoal stops an agent if usage reaches {}% or all tasks wait for memory at least {}% of the time for {} seconds.",
             settings.warning.memory_used_percent,
             settings.warning.memory_stall_percent,
             settings.memory.used_percent,
@@ -243,7 +241,7 @@ pub fn memory(settings: &Overload, limited: bool) -> Warning {
 pub fn cpu(settings: &Overload) -> Warning {
     Warning {
         load: format!(
-            "CPU use has been above {}% for {} seconds, so work runs slower; Shoal stops no work for CPU use.",
+            "CPU usage has exceeded {}% for {} seconds. Work may slow down. Shoal does not stop work for high CPU usage.",
             settings.warning.cpu_used_percent, settings.warning.cpu_sustained_seconds,
         ),
         holding: 0,
@@ -255,12 +253,12 @@ pub fn cpu(settings: &Overload) -> Warning {
 pub fn disk(settings: &Overload, available: &str) -> Warning {
     Warning {
         load: format!(
-            "Free disk space is low: {available}; Shoal stops running agents and tracked commands below {} GiB.",
+            "Low disk space ({available}). Shoal stops agents and tracked commands when free space falls below {} GiB.",
             settings.disk.stop_free_gib,
         ),
         holding: 0,
         remedy: Some(format!(
-            "Delete build output you no longer need in your own worktree, a whole directory or with its clean command, and avoid large downloads; leave other worktrees and Shoal's {} and {} alone.",
+            "Remove unused build output from your own worktree and avoid large downloads. Leave other worktrees and Shoal's {} and {} directories untouched.",
             Contents::Caches.directory(),
             Contents::Seed.directory(),
         )),
