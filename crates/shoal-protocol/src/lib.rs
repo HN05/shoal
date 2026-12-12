@@ -65,6 +65,7 @@ pub mod runs;
 pub mod saved;
 pub mod scope_tokens;
 pub mod secrets;
+pub mod sections;
 pub mod service;
 pub mod sessions;
 pub mod sim;

@@ -1,0 +1,190 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_selectors::{Kind, Section};
+
+use crate::edits::Edit;
+use crate::files::{AttachedFile, SentFile};
+use crate::log::LogEntry;
+use crate::model::{
+    Checkpoint, CleanupReason, Completion, ConflictCheck, Execution, PortReservation, SpaceHold,
+};
+use crate::processes::Leftover;
+use crate::progress::{Progress, RecordedBlocker};
+use crate::resources::ResourceLease;
+use crate::sim::Simulator;
+use crate::status_lines::StatusLine;
+use crate::time::UnixTime;
+use crate::transcripts::SpaceSessions;
+
+mod space_status;
+mod summaries;
+
+/// What one section of an entity holds, as `view <entity>/<section>`
+/// shows it.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", tag = "section")]
+pub enum Content {
+    Progress {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        progress: Option<Progress>,
+    },
+    Blocker {
+        blockers: Vec<StepBlocker>,
+    },
+    Log {
+        entries: Vec<LogEntry>,
+    },
+    Conflict {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        check: Option<ConflictCheck>,
+    },
+    Edit {
+        edits: Vec<Edit>,
+    },
+    Checkpoint {
+        checkpoints: Vec<Checkpoint>,
+    },
+    File {
+        files: Vec<AttachedFile>,
+    },
+    AlertFile {
+        files: Vec<SentFile>,
+    },
+    Lease(Box<Leases>),
+    Session {
+        sessions: SpaceSessions,
+    },
+    Usage(Box<SpaceUsage>),
+    Permission {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        permissions: Option<crate::config::permissions::Permissions>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    Cleanup(Box<Cleanup>),
+}
+
+/// A blocker of the space, or with its step's name, of one step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StepBlocker {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    #[serde(flatten)]
+    pub blocker: RecordedBlocker,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Leases {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holds: Vec<SpaceHold>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<PortReservation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resources: Vec<ResourceLease>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub simulators: Vec<Simulator>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub containers: Option<crate::containers::ContainerProject>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceUsage {
+    /// The executions of its agents and commands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub executions: Vec<Execution>,
+    /// The processes its commands left running, of `leftover_count` in all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leftovers: Vec<Leftover>,
+    #[serde(default)]
+    pub leftover_count: usize,
+    /// The latest turn whose usage its agents recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<crate::usage::Turn>,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct Cleanup {
+    pub reason: CleanupReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<UnixTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion: Option<Completion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// An entity's status line, a line per relation that holds entities and a
+/// line per section that has content.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct Overview {
+    pub line: StatusLine,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relations: Vec<RelationSummary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<SectionSummary>,
+    /// Each source that listed only part of what the counts and the line
+    /// read, so they may be short.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partial: Vec<String>,
+}
+
+/// How many entities of the kind `step` one step from the entity holds,
+/// `noted` of which need attention, such as blocked spaces or unread
+/// alerts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RelationSummary {
+    pub step: Kind,
+    pub total: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub noted: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SectionSummary {
+    pub section: Section,
+    pub summary: Summary,
+}
+
+/// What a section holds in a count or a line, as an overview shows it.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum Summary {
+    /// How many items it holds, `noted` of which need attention.
+    Count {
+        count: usize,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        noted: usize,
+    },
+    /// One line it holds, such as a status or a reason.
+    Text { text: String },
+    /// The latest entry of a log.
+    Latest { entry: Box<LogEntry> },
+    /// A section that could not be read, with why.
+    Unread { error: String },
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+impl Content {
+    pub fn section(&self) -> Section {
+        match self {
+            Self::Progress { .. } => Section::Progress,
+            Self::Blocker { .. } => Section::Blocker,
+            Self::Log { .. } => Section::Log,
+            Self::Conflict { .. } => Section::Conflict,
+            Self::Edit { .. } => Section::Edit,
+            Self::Checkpoint { .. } => Section::Checkpoint,
+            Self::File { .. } | Self::AlertFile { .. } => Section::File,
+            Self::Lease(_) => Section::Lease,
+            Self::Session { .. } => Section::Session,
+            Self::Usage(_) => Section::Usage,
+            Self::Permission { .. } => Section::Permission,
+            Self::Cleanup(_) => Section::Cleanup,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
