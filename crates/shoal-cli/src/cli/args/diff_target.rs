@@ -21,6 +21,8 @@ pub enum DiffTarget {
     Space(SpaceArg),
     /// The PR a selector or URL names, else the space's linked one.
     Pr(Option<NamedItem>),
+    /// The current space's PR, `pr.`, which the daemon resolves.
+    CurrentPr,
 }
 
 impl DiffTarget {
@@ -47,7 +49,7 @@ impl DiffTarget {
         }
         if let Some(current) = Self::POSITION.parse_current(text) {
             return match current? {
-                Current::Pr => bail!("`{text}` is not taken here: say pr for the space's PR"),
+                Current::Pr => Ok(Self::CurrentPr),
                 _ => SpaceArg::parse(text).map(Self::Space),
             };
         }

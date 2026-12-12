@@ -53,6 +53,17 @@ pub(in crate::cli::commands) async fn diff(
     }
 }
 
+/// Print the diff of the current space's PR, `pr.`, as its forge serves it.
+pub(in crate::cli::commands) async fn current_pull_diff(ctx: &Context) -> Result<i32> {
+    let url = ui::current_item(ctx, shoal_selectors::Current::Pr).await?;
+    let item = NamedItem {
+        kind: url.kind(),
+        input: ItemInput::Url(url),
+        repository: None,
+    };
+    pull_diff(ctx, Some(item)).await
+}
+
 /// Print the diff of the PR `item` names, or of the space's linked PR, as
 /// its forge serves it.
 pub(in crate::cli::commands) async fn pull_diff(

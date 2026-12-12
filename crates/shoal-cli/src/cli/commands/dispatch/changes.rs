@@ -25,6 +25,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ChangesCommand)
             match (args.thread, args.target) {
                 (Some(thread), _) => edits::thread_diff(&ctx, thread, args.since).await,
                 (None, Some(DiffTarget::Pr(item))) => diff::pull_diff(&ctx, item).await,
+                (None, Some(DiffTarget::CurrentPr)) => diff::current_pull_diff(&ctx).await,
                 (None, Some(DiffTarget::Space(space))) => {
                     let workspace = ui::given_space(&ctx, Some(space), ItemSpace::default());
                     diff::diff(&ctx, workspace.await?).await

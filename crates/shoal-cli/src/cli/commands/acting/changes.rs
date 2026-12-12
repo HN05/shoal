@@ -20,7 +20,7 @@ pub(super) fn acting(command: &ChangesCommand) -> Option<Acting> {
                 thread: Some(_), ..
             }
             | DiffArgs {
-                target: Some(DiffTarget::Pr(_)),
+                target: Some(DiffTarget::Pr(_) | DiffTarget::CurrentPr),
                 ..
             },
         ) => None,

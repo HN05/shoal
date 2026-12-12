@@ -112,7 +112,7 @@ async fn at_commit(
     };
     let start = match copy {
         Some(copy) => CommitStart::Copy(copy.source),
-        None => CommitStart::Revision(args.base.clone()),
+        None => CommitStart::Revision(ui::current_base(ctx, args.base.clone()).await?),
     };
     let options = CreationOptions {
         name: args.name.clone(),

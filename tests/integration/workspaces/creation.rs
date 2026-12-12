@@ -2537,3 +2537,29 @@ fn create_offers_to_register_an_unregistered_checkout() {
     let created = &listed.as_array().unwrap()[0];
     assert_eq!(created["branch"], "fix", "{listed}");
 }
+
+#[test]
+fn a_base_names_the_space_the_user_is_in_with_s_dot() {
+    let fixture = Fixture::new();
+    let lower = fixture.add("lower");
+    fixture.add("upper");
+    let path = PathBuf::from(lower["path"].as_str().unwrap());
+    let run = |args: &[&str]| {
+        let mut command = fixture.command();
+        command.current_dir(&path);
+        fixture.ok_from(&mut command, args)
+    };
+    let at = run(&["create", "--no-branch", "--base", "s.", "--parent", "0"]);
+    let head = git(&path, &["rev-parse", "HEAD"]);
+    assert_eq!(at["at"]["commit"], head.trim(), "{at}");
+    run(&[
+        "branch",
+        "base",
+        "set",
+        "--workspace",
+        &fixture.id("upper"),
+        "s.",
+    ]);
+    let upper = fixture.ok(&["status", &fixture.id("upper")]);
+    assert_eq!(upper["workspace"]["base_workspace"]["name"], "lower");
+}

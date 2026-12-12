@@ -70,7 +70,7 @@ async fn show<C: Prints<Bases>>(
     let workspace = match change {
         Some(change) => {
             let base = match change {
-                Change::Set(Some(base)) => Some(base),
+                Change::Set(Some(base)) => ui::current_base(ctx, Some(base)).await?,
                 Change::Set(None) => Some(pick(ctx, &workspace).await?),
                 Change::Clear => None,
             };

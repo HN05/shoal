@@ -70,13 +70,20 @@ pub async fn launch_named(ctx: &Context, launch: &mut Launch) -> Result<()> {
             current_repository(ctx, repository).await?,
         ));
     }
-    if let Some(base) = launch.base.take() {
-        launch.base = Some(match SpaceSelector::POSITION.parse_current(&base) {
-            Some(current) => current_space(ctx, current?).await?.to_string(),
-            None => base,
-        });
-    }
+    launch.base = current_base(ctx, launch.base.take()).await?;
     Ok(())
+}
+
+/// `base`, a Git ref or a space, by the ID of the current space where it
+/// names it, such as `s.`.
+pub async fn current_base(ctx: &Context, base: Option<String>) -> Result<Option<String>> {
+    let Some(base) = base else {
+        return Ok(None);
+    };
+    Ok(Some(match SpaceSelector::POSITION.parse_current(&base) {
+        Some(current) => current_space(ctx, current?).await?.to_string(),
+        None => base,
+    }))
 }
 
 /// `repository`, by the ID of the current repository where it names it,
