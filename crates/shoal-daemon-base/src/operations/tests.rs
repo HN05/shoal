@@ -215,3 +215,17 @@ async fn the_worker_receives_the_reserved_id() {
     assert_eq!(fake::take(&id).order.id, id);
     assert!(operations.runs(&id));
 }
+
+#[test]
+fn abandoning_a_reservation_notifies_existing_followers_of_failure() {
+    let root = tempfile::tempdir().unwrap();
+    let operations = operations(&root);
+    let space = SpaceId::generate();
+    let reserved = operations.reserve(space.clone(), setup(&space).kind(), Caller::root());
+    let entry = operations.get(reserved.id()).unwrap();
+    let changed = entry.watch();
+    drop(reserved);
+    assert!(changed.has_changed().unwrap());
+    let (_, end) = entry.events_from(0);
+    assert!(matches!(end, Some(Ended::Failed(_))), "{end:?}");
+}

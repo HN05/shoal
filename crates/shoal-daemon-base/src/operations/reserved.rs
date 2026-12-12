@@ -1,6 +1,6 @@
 use super::{Entry, Operations, worker};
 use crate::callers::{Caller, Requester};
-use crate::protocol::operations::{OperationKind, OperationSpec, Order};
+use crate::protocol::operations::{Ended, Failure, OperationKind, OperationSpec, Order};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, sync::Arc};
@@ -81,6 +81,11 @@ impl Reserved<'_> {
 impl Drop for Reserved<'_> {
     fn drop(&mut self) {
         if !self.started {
+            self.entry.update(|state| {
+                state.ended = Some(Ended::Failed(Failure::Failed {
+                    message: "the operation's worker did not start".into(),
+                }));
+            });
             self.operations.forget(&self.id);
         }
     }
