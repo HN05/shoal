@@ -77,6 +77,7 @@ impl Runtime {
 impl JobContainers for Runtime {
     fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>> {
         let runtime = JobRuntime {
+            runtime: shoal_protocol::containers::ContainerRuntime::Docker,
             docker_host: DOCKER_HOST.to_owned(),
             mode: *self.mode.lock().unwrap(),
         };

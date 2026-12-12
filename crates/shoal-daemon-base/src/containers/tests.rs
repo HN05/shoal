@@ -18,3 +18,46 @@ fn a_merged_removal_deletes_what_either_names_once() {
         removal(&["c1", "c2"], &["job", "job-env"], &["job-network"])
     );
 }
+
+fn runtime(mode: RuntimeMode) -> Option<JobRuntime> {
+    Some(JobRuntime {
+        runtime: shoal_protocol::containers::ContainerRuntime::Docker,
+        docker_host: "unix:///run/docker.sock".into(),
+        mode,
+    })
+}
+
+#[test]
+fn only_a_rootless_runtime_on_linux_runs_a_workspace_s_containers() {
+    let rootless = runtime(RuntimeMode::Rootless);
+    assert_eq!(workspace_containers("linux", rootless.as_ref()), Ok(()));
+    assert_eq!(
+        workspace_containers("macos", rootless.as_ref()),
+        Err(NoWorkspaceContainers::NotLinux)
+    );
+    assert_eq!(
+        workspace_containers("linux", runtime(RuntimeMode::Rootful).as_ref()),
+        Err(NoWorkspaceContainers::Rootful)
+    );
+    assert_eq!(
+        workspace_containers("linux", None),
+        Err(NoWorkspaceContainers::NoRuntime)
+    );
+}
+
+#[test]
+fn each_runtime_s_cli_talks_to_the_runtime_s_api() {
+    let docker = runtime(RuntimeMode::Rootless).unwrap();
+    assert_eq!(
+        docker.cli_argv(),
+        ["docker", "--host", "unix:///run/docker.sock"]
+    );
+    let podman = JobRuntime {
+        runtime: shoal_protocol::containers::ContainerRuntime::Podman,
+        ..docker
+    };
+    assert_eq!(
+        podman.cli_argv(),
+        ["podman", "--url", "unix:///run/docker.sock"]
+    );
+}

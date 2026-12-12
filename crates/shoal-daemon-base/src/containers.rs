@@ -57,9 +57,66 @@ impl ContainerOwner {
 /// The container runtime that runs CI jobs' containers on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobRuntime {
+    /// Which runtime it is, whose CLI talks to it.
+    pub runtime: shoal_protocol::containers::ContainerRuntime,
     /// Its API, as `DOCKER_HOST` names it.
     pub docker_host: String,
     pub mode: RuntimeMode,
+}
+
+impl JobRuntime {
+    /// The runtime's CLI, as it talks to this runtime's API.
+    pub fn cli_argv(&self) -> Vec<String> {
+        use shoal_protocol::containers::ContainerRuntime;
+        let host_flag = match self.runtime {
+            ContainerRuntime::Docker => "--host",
+            ContainerRuntime::Podman => "--url",
+        };
+        let program = self.runtime.as_str();
+        vec![program.into(), host_flag.into(), self.docker_host.clone()]
+    }
+}
+
+/// Why this machine runs no work in containers that reach a workspace, such
+/// as a `[shoal, docker]` job or a seed build in an image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoWorkspaceContainers {
+    NoRuntime,
+    NotLinux,
+    Rootful,
+}
+
+impl std::fmt::Display for NoWorkspaceContainers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NoRuntime => "no container runtime serves its API on this machine",
+            Self::NotLinux => "only Linux runs a workspace's steps in containers",
+            Self::Rootful => {
+                "the container runtime runs as root, so the files a job wrote in its workspace \
+                 would be root's; run Docker or Podman rootless"
+            }
+        })
+    }
+}
+
+impl std::error::Error for NoWorkspaceContainers {}
+
+/// Whether a machine of `os` whose container runtime is `runtime` runs work
+/// in containers that reach a workspace. Only a rootless runtime makes the
+/// files a container's root writes the user's, and Docker Desktop's bind
+/// mounts through its VM make a large build tree slow.
+pub fn workspace_containers(
+    os: &str,
+    runtime: Option<&JobRuntime>,
+) -> Result<(), NoWorkspaceContainers> {
+    let runtime = runtime.ok_or(NoWorkspaceContainers::NoRuntime)?;
+    if os != "linux" {
+        return Err(NoWorkspaceContainers::NotLinux);
+    }
+    match runtime.mode {
+        RuntimeMode::Rootless => Ok(()),
+        RuntimeMode::Rootful => Err(NoWorkspaceContainers::Rootful),
+    }
 }
 
 /// Whom a runtime's containers run as on the host.
