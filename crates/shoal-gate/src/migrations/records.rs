@@ -14,7 +14,6 @@ pub(super) fn move_into_records(db: &Connection) -> Result<()> {
     move_verdict_ids(db)
 }
 
-/// Each session, its columns in its record.
 fn move_sessions(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,subject,record FROM gate_subject_sessions")?;
     let mut rows = statement.query([])?;
@@ -30,7 +29,6 @@ fn move_sessions(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each verdict, its columns in its record.
 fn move_verdicts(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT id,space_id,action,verdict,record FROM gate_action_verdicts")?;
@@ -64,7 +62,6 @@ fn move_verdict_ids(db: &Connection) -> Result<()> {
     }
 }
 
-/// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let text: String = row.get(at)?;
     let value: Value = serde_json::from_str(&text)?;
