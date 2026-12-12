@@ -22,9 +22,9 @@ pub fn working_set(group: &Path) -> Result<Option<u64>> {
     working_set_from(&current, &stat, swap.as_deref()).map(Some)
 }
 
-/// What `group` holds in memory besides page cache, all of which the
-/// machine's available memory counts. Shared memory, such as tmpfs, stays
-/// in: the kernel files it as cache, but cannot drop it.
+/// What `group` holds in memory besides page cache and reclaimable slab,
+/// which the machine's available memory counts. Shared memory, such as
+/// tmpfs, stays in: the kernel files it as cache, but cannot drop it.
 pub fn uncached(group: &Path) -> Result<Option<u64>> {
     let Some(current) = read(group, "memory.current")? else {
         return Ok(None);
@@ -155,14 +155,21 @@ fn working_set_from(current: &str, stat: &str, swap: Option<&str>) -> Result<u64
 
 fn uncached_from(current: &str, stat: &str) -> Result<u64> {
     let cache = field(stat, "active_file")?.saturating_add(field(stat, "inactive_file")?);
-    Ok(number(current)?.saturating_sub(cache))
+    // A kernel too old to report reclaimable slab reads it as none.
+    let slab = optional_field(stat, "slab_reclaimable")?.unwrap_or(0);
+    Ok(number(current)?.saturating_sub(cache.saturating_add(slab)))
 }
 
 fn field(text: &str, name: &str) -> Result<u64> {
-    let value = (text.lines())
+    optional_field(text, name)?
+        .with_context(|| format!("missing {name} in a control group's reading"))
+}
+
+fn optional_field(text: &str, name: &str) -> Result<Option<u64>> {
+    (text.lines())
         .find_map(|line| line.strip_prefix(name)?.strip_prefix(' '))
-        .with_context(|| format!("missing {name} in a control group's reading"))?;
-    number(value)
+        .map(number)
+        .transpose()
 }
 
 fn number(text: &str) -> Result<u64> {
