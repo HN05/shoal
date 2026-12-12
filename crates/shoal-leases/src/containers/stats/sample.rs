@@ -115,6 +115,11 @@ fn swap_bytes(memory: &Memory) -> Option<u64> {
 }
 
 impl Sample {
+    /// The CPU time the container has used.
+    pub(super) fn cpu_time(&self) -> std::time::Duration {
+        std::time::Duration::from_nanos(self.cpu_stats.cpu_usage.total_usage)
+    }
+
     /// Whether its stats say what the container swapped out.
     pub(super) fn reports_swap(&self) -> bool {
         swap_bytes(&self.memory_stats).is_some()

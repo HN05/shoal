@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use anyhow::{Result, anyhow};
 use futures_util::future;
 use serde::Deserialize;
+use shoal_core::process::usage::TreeUsage;
 use shoal_daemon_base::containers::ContainerUsage;
 use shoal_ids::space_ids::SpaceId;
 
@@ -83,13 +84,39 @@ async fn container_usage(engine: &Engine, id: &str) -> Result<ContainerUsage> {
     let Some(sample) = engine.get::<sample::Sample>(&path).await? else {
         return Ok(ContainerUsage::default());
     };
-    let mut usage = sample::usage(&sample);
+    Ok(with_cgroup_swap(engine, id, &sample).await)
+}
+
+/// What container `id` holds, its swap included, and the CPU time it used,
+/// as a process tree's reading counts them, from one reading; nothing once
+/// it has gone.
+pub(in crate::containers) async fn tree_usage(
+    engine: &Engine,
+    id: &str,
+) -> Result<Option<TreeUsage>> {
+    let id = shoal_core::percent::encoded(id.as_bytes());
+    let path = format!("/containers/{id}/stats?stream=false&one-shot=true");
+    let Some(sample) = engine.get::<sample::Sample>(&path).await? else {
+        return Ok(None);
+    };
+    let usage = with_cgroup_swap(engine, &id, &sample).await;
+    Ok(Some(TreeUsage {
+        memory: usage.memory_bytes,
+        cpu: sample.cpu_time(),
+        programs: Default::default(),
+    }))
+}
+
+/// What `sample` says container `id` uses, with what its cgroup swapped
+/// out where the sample does not say.
+async fn with_cgroup_swap(engine: &Engine, id: &str, sample: &sample::Sample) -> ContainerUsage {
+    let mut usage = sample::usage(sample);
     if !sample.reports_swap() {
         let swapped = swap::cgroup_swap(engine, id).await.unwrap_or(0);
         usage.memory_bytes = usage.memory_bytes.saturating_add(swapped);
         usage.outlasting_bytes = usage.outlasting_bytes.saturating_add(swapped);
     }
-    Ok(usage)
+    usage
 }
 
 /// One running container of `GET /containers/json`.

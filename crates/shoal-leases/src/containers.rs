@@ -6,6 +6,7 @@ mod compose;
 mod engine;
 mod jobs;
 pub mod records;
+mod seeds;
 mod stats;
 
 use std::path::Path;

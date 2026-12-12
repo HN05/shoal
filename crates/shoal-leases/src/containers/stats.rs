@@ -17,6 +17,8 @@ const PROJECT_LABEL: &str = "com.docker.compose.project";
 
 mod api;
 mod commands;
+
+pub(in crate::containers) use api::tree_usage;
 mod sample;
 mod swap;
 
