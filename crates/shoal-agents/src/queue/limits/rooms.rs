@@ -63,6 +63,13 @@ impl Rooms {
         self.measured.fits_measured(expected)
     }
 
+    pub(super) fn measured_left(&self) -> Option<u64> {
+        match self.measured {
+            Room::Free { memory, .. } if !(self.paced && self.unmeasured) => Some(memory),
+            _ => None,
+        }
+    }
+
     /// Take a start expected to use `memory`, or an agent's start without
     /// it, from both rooms. `slotted` says it is an agent or a job.
     pub(super) fn start(&mut self, memory: Option<u64>, slotted: bool) {

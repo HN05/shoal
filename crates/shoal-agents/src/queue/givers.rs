@@ -22,16 +22,22 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::rank::Band;
 use std::time::Duration;
 
+#[derive(Debug, Default)]
+pub struct Ranked {
+    pub givers_in_stop_order: Vec<Giver>,
+    pub runs_highest_first: Vec<QueueEntryId>,
+}
+
 impl Agents {
-    /// The running work that gives its memory back, in stop order, each
-    /// with what it holds and has yet to use, at `now`, where an agent's
-    /// start counts at `agent` and a build at no more than `cap`.
+    /// The running work that gives its memory back, each with what it holds
+    /// and has yet to use, at `now`, where an agent's start counts at
+    /// `agent` and a build at no more than `cap`.
     pub async fn memory_givers(
         &self,
         daemon: &dyn Daemon,
         now: UnixTime,
         (agent, cap): (u64, MachineCap),
-    ) -> Result<Vec<Giver>> {
+    ) -> Result<Ranked> {
         // An agent with work in flight outside its process group counts as
         // working, as its sleep would find it.
         let effective = self.agent_turns().await?;
@@ -45,7 +51,11 @@ impl Agents {
             .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run.capped(cap))?)))
             .collect();
         let mut givers = Vec::new();
+        let mut runs = Vec::new();
         for stop in order.stops() {
+            if let Work::Run(id) = &stop.work {
+                runs.push(id.clone());
+            }
             let Some(band) = stop.band else {
                 continue;
             };
@@ -71,7 +81,11 @@ impl Agents {
             };
             givers.extend(giver);
         }
-        Ok(givers)
+        runs.reverse();
+        Ok(Ranked {
+            givers_in_stop_order: givers,
+            runs_highest_first: runs,
+        })
     }
 
     /// What the idle `candidate`, which `stop` of `order` stops, gives

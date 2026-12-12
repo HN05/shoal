@@ -10,6 +10,7 @@ async fn a_waiting_seed_build_is_listed_under_its_task_space() {
     let measured = Measured {
         kind: MeasuredKind::SeedBuild(space.id.clone()),
         estimate: None,
+        per_job: None,
     };
     let repository = space.repository_id().clone();
     let queue = fixture.agents.agent_queue();

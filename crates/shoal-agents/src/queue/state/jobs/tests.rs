@@ -1,0 +1,159 @@
+use std::sync::{Arc, Mutex};
+
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::runs::CommandKey;
+
+use super::super::{Measured, MeasuredKind};
+use super::*;
+use crate::queue::concurrency::PerJob;
+
+const GIB: u64 = 1 << 30;
+
+/// Its jobs cost a GiB each.
+fn controlled_command(
+    queue: &AgentQueue,
+    known: JobserverKnown,
+) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<u32>>>) {
+    let measured = Measured {
+        kind: MeasuredKind::Command(CommandKey::Named("build".into())),
+        estimate: None,
+        per_job: Some(PerJob {
+            job_cost: GIB,
+            margin: 0,
+            at_least: 0,
+        }),
+    };
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured, false, |_| {});
+    let granted = Arc::new(Mutex::new(Vec::new()));
+    let recorded = granted.clone();
+    admission.grants_with(known, move |tokens| recorded.lock().unwrap().push(tokens));
+    (admission, granted)
+}
+
+#[test]
+fn a_controlled_command_waits_at_one_job_and_runs_at_the_jobs_granted() {
+    let queue = AgentQueue::default();
+    let (admission, granted) = controlled_command(&queue, JobserverKnown::Offered);
+    let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
+    assert_eq!(waiting.weight, Some(GIB));
+    admission.admit_now();
+    assert!(admission.tokens(Tokens::default()), "it would run more");
+    assert!(
+        !admission.tokens(Tokens::default()),
+        "its pass is asked for"
+    );
+    queue.grant_jobs(&[(admission.id(), 2)]);
+    assert_eq!(*granted.lock().unwrap(), [2]);
+    let [running] = queue.running_measured().try_into().ok().unwrap();
+    assert_eq!(running.expected, 3 * GIB);
+    let [(id, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
+    assert_eq!(id, admission.id());
+    assert_eq!(controlled.young_tokens, 2);
+}
+
+#[test]
+fn a_running_command_counts_whole_until_its_wrapper_reports_a_jobserver() {
+    let queue = AgentQueue::default();
+    let measured = Measured {
+        kind: MeasuredKind::Command(CommandKey::Named("build".into())),
+        estimate: None,
+        per_job: Some(PerJob {
+            job_cost: GIB,
+            margin: 0,
+            at_least: 0,
+        }),
+    };
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured, false, |_| {});
+    admission.grants_with(JobserverKnown::OnceReported, |_| {});
+    admission.admit_now();
+    assert_eq!(
+        queue.running_measured()[0].expected,
+        0,
+        "no estimate, no jobs"
+    );
+    assert!(queue.controlled_runs().is_empty());
+    admission.tokens(Tokens::default());
+    assert_eq!(queue.running_measured()[0].expected, GIB);
+}
+
+#[test]
+fn a_grant_cut_before_the_first_report_stays_cut() {
+    let queue = AgentQueue::default();
+    let (admission, _) = controlled_command(&queue, JobserverKnown::Offered);
+    admission.admit_now();
+    queue.grant_jobs(&[(admission.id(), 1)]);
+    queue.grant_jobs(&[(admission.id(), 0)]);
+    let late = Tokens {
+        granted: 0,
+        circulating: 1,
+        idle: 0,
+    };
+    admission.tokens(late);
+    let [(_, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
+    assert_eq!(controlled.granted, 0);
+}
+
+#[test]
+fn a_command_admitted_again_takes_up_the_grant_its_wrapper_follows() {
+    let queue = AgentQueue::default();
+    let (admission, _) = controlled_command(&queue, JobserverKnown::OnceReported);
+    admission.admit_now();
+    // An earlier daemon cut its grant to 3, and one token has yet to
+    // come back.
+    let tokens = Tokens {
+        granted: 3,
+        circulating: 4,
+        idle: 1,
+    };
+    assert!(!admission.tokens(tokens), "a token waits in its fifo");
+    let [(_, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
+    assert_eq!(controlled.granted, 3);
+}
+
+#[test]
+fn tokens_beyond_a_cut_grant_stay_young_until_they_come_back() {
+    let queue = AgentQueue::default();
+    let (admission, _) = controlled_command(&queue, JobserverKnown::Offered);
+    admission.admit_now();
+    queue.grant_jobs(&[(admission.id(), 4)]);
+    let held = |granted, circulating| Tokens {
+        granted,
+        circulating,
+        idle: 0,
+    };
+    admission.tokens(held(4, 4));
+    queue.grant_jobs(&[(admission.id(), 1)]);
+    let young = |queue: &AgentQueue| queue.controlled_runs()[0].1.young_tokens;
+    assert_eq!(young(&queue), 4, "every job still runs");
+    admission.tokens(held(1, 2));
+    assert_eq!(young(&queue), 2);
+}
+
+#[test]
+fn a_command_admitted_again_counts_its_tokens_as_young() {
+    let queue = AgentQueue::default();
+    let (admission, _) = controlled_command(&queue, JobserverKnown::OnceReported);
+    admission.admit_now();
+    let tokens = Tokens {
+        granted: 3,
+        circulating: 4,
+        idle: 0,
+    };
+    admission.tokens(tokens);
+    assert_eq!(queue.controlled_runs()[0].1.young_tokens, 4);
+}
+
+#[test]
+fn a_warning_begins_only_at_the_first_pass_past_it() {
+    let queue = AgentQueue::default();
+    assert_eq!(queue.memory_reading(true), Memory::Healthy);
+    assert_eq!(queue.memory_reading(false), Memory::Warning { began: true });
+    assert_eq!(
+        queue.memory_reading(false),
+        Memory::Warning { began: false }
+    );
+    assert_eq!(queue.memory_reading(true), Memory::Healthy);
+    assert_eq!(queue.memory_reading(false), Memory::Warning { began: true });
+}

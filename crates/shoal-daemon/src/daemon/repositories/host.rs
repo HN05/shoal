@@ -53,6 +53,7 @@ impl Queue for Manager {
             let measured = Measured {
                 kind: MeasuredKind::SeedBuild(space.id().clone()),
                 estimate,
+                per_job: None,
             };
             let (stop, stopped) = watch::channel(false);
             let admission = self.agents.agent_queue().request_measured(

@@ -13,6 +13,7 @@ use std::{
 use tokio::sync::{Notify, futures::Notified, watch};
 
 use super::Grant;
+use super::concurrency::PerJob;
 use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::MachineCap;
@@ -66,6 +67,7 @@ pub struct AgentQueue {
     /// Since when the user paused the machine, while admission waits for
     /// `shoal unpause`.
     paused: StdMutex<Option<UnixTime>>,
+    warned: AtomicBool,
 }
 
 #[derive(Default)]
@@ -111,6 +113,7 @@ struct OneShot {
     /// Whether admission let it pass the booking of a build ranked above
     /// it, as predicted to end first.
     backfilled: bool,
+    jobs: Option<jobs::RunJobs>,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -224,18 +227,18 @@ impl OneShot {
         self.admitted.borrow().is_none() && self.stop.is_some()
     }
 
-    /// What admission weighs it at: a command or seed build at its
-    /// estimate, none while that is unknown, and a paused command at what
-    /// it has yet to use beyond what it holds in RAM, and at least what it
-    /// holds in swap, which its resume brings back.
+    /// What admission weighs it at: a command or seed build at what it is
+    /// expected to use, none while that is unknown, and a paused command
+    /// at what it has yet to use beyond what it holds in RAM, and at least
+    /// what it holds in swap, which its resume brings back.
     fn weight(&self) -> Option<u64> {
-        let OneShotWork::Measured(measured) = &self.work else {
+        let OneShotWork::Measured(_) = &self.work else {
             return None;
         };
         if !self.pause_state.paused() {
-            return measured.expected();
+            return self.expected();
         }
-        let expected = measured.expected().unwrap_or(0);
+        let expected = self.expected().unwrap_or(0);
         Some((expected.saturating_sub(self.using)).max(self.swapped))
     }
 }
@@ -296,6 +299,7 @@ pub struct Measured {
     pub kind: MeasuredKind,
     /// None while its estimate is unknown.
     pub estimate: Option<Estimate>,
+    pub per_job: Option<PerJob>,
 }
 
 impl Measured {
@@ -380,6 +384,7 @@ impl RunningMeasured {
 pub struct AdmittedOneShot {
     pub repository: RepositoryId,
     pub work: OneShotWork,
+    pub expected: Option<u64>,
     /// How long it has run.
     pub running_for: Duration,
     pub using: u64,
@@ -747,6 +752,7 @@ impl AgentQueue {
                 pauses: Vec::new(),
                 stopped_for: None,
                 backfilled: false,
+                jobs: None,
             },
         );
         drop(oneshots);
@@ -825,6 +831,7 @@ impl AgentQueue {
                 Some(AdmittedOneShot {
                     repository: run.repository.clone(),
                     work: run.work.clone(),
+                    expected: run.expected(),
                     paused: run.pause_state.paused(),
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
@@ -850,7 +857,7 @@ impl AgentQueue {
                     active: run.active()?,
                     runs_for: measured.estimate.and_then(|estimate| estimate.runs_for()),
                     using: run.using,
-                    expected: measured.expected().unwrap_or(0),
+                    expected: run.expected().unwrap_or(0),
                     margin: measured.margin(),
                     swapped: run.swapped,
                     cached: run.cached,
@@ -1268,5 +1275,7 @@ impl Drop for RestoreLink<'_> {
     }
 }
 
+mod jobs;
+pub use jobs::JobserverKnown;
 #[cfg(test)]
 mod tests;

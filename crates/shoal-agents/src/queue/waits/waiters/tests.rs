@@ -41,6 +41,7 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
         work: OneShotWork::Measured(crate::queue::state::Measured {
             kind,
             estimate: None,
+            per_job: None,
         }),
         weight: None,
         runs_for: None,

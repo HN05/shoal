@@ -151,6 +151,11 @@ pub struct Budget {
     pub agent: u64,
 }
 
+pub fn cores() -> u32 {
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    u32::try_from(cores).unwrap_or(u32::MAX)
+}
+
 /// The target set's budget beside `agents`, whatever an idle machine or
 /// the stagger lets start: none where readings or disk hold every start,
 /// or past a memory warning, which no displacement may get around.
