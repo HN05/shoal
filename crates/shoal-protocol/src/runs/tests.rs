@@ -65,3 +65,13 @@ fn a_run_s_end_with_the_largest_curve_fits_a_frame() {
     let framed = crate::protocol::frame(&ran);
     assert!(framed.is_ok(), "{:?}", framed.err());
 }
+
+#[test]
+fn a_build_runs_a_job_for_each_held_token_and_one_without() {
+    let tokens = Tokens {
+        granted: 0,
+        circulating: 5,
+        idle: 2,
+    };
+    assert_eq!(tokens.jobs(), 4);
+}
