@@ -8,41 +8,34 @@ use crate::cli::list_status;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum SpaceCommand {
-    /// Open a space in a desktop app, in the directory its agent works in.
+    /// Open the agent's working directory in a desktop app.
     ///
     /// A workspace opens in its worktree, a chat in the worktree or
     /// checkout it runs in, or in root_dir for a chat without a repository.
     /// The app runs untracked: Shoal gives it no instructions, scope or
     /// mode, and cleanup does not see its activity.
     Open(OpenArgs),
-    /// List what needs you: threads, approvals, agents needing input, failures and ready work.
+    /// Show messages, approvals, failures and work awaiting review.
     Inbox(InboxArgs),
-    /// Pick a space from the ongoing work, or print the list.
+    /// Choose a space or list ongoing work.
     List(ListArgs),
-    /// Show a space's activity and issue and PR state, and a workspace's
-    /// changes and resources, or Shoal's status outside a space.
+    /// Show space activity, linked issues and PRs, or daemon status.
     ///
-    /// Name a workspace or chat, find on every machine the spaces assigned
-    /// an issue or PR or that opened one or a CI run, or the workspaces that
-    /// hold a resource, one line each: `status pr12`,
-    /// `status ci2765`, `status <issue-PR-or-run-URL>`,
-    /// `status resource <pool-or-member>`. Without a target, shows the space
-    /// this runs in, else the daemon: its PID, version and unread
-    /// notifications, stalled file access and failing cleanup; it exits 1
-    /// when the daemon is not running.
+    /// Specify a space to see its activity. For a workspace, Shoal also shows changes
+    /// and resources. Without a target, Shoal shows the current space or, outside a
+    /// space, daemon status. The command exits with code 1 if the daemon is offline.
+    ///
+    /// Find spaces across machines by issue, PR or CI run number or URL. For example,
+    /// use `shoal status pr12` or `shoal status ci2765`. Use `shoal status resource
+    /// <pool-or-member>` to find workspaces that hold a resource.
     Status(StatusArgs),
-    /// Show a space's log: its creation, agent, work, issues and PRs,
-    /// threads, approvals and alerts, and the spaces below it; or Shoal's
-    /// log outside a space.
+    /// Show events for a space or the entire daemon.
     ///
-    /// Without a space, shows the log of the space this runs in, else
-    /// Shoal's: every space's entries, each naming its space, with the
-    /// daemon's starts and stops, config reloads and cleanup runs. A removed
-    /// space is selected by its ID while its log lasts. Entries print
-    /// oldest first, by local time.
+    /// Without a target, Shoal shows the current space's log. Outside a space, Shoal
+    /// shows events from all spaces and the daemon. Use a removed space's ID to read
+    /// its log while available. Events appear oldest first in local time.
     Log(LogArgs),
-    /// Give a space a new name, which lists and the tabs Shoal opens for it
-    /// show.
+    /// Rename a space in lists and tabs.
     ///
     /// Without a space, renames the space this runs in, else offers a
     /// picker. Without arguments, picks the space and asks for its name.
@@ -52,16 +45,14 @@ pub enum SpaceCommand {
     /// workspace's Git branch instead.
     #[command(allow_missing_positional = true)]
     Rename(RenameArgs),
-    /// Move a space, with the spaces below it, below another space, or to
-    /// the top level with 0 as the parent.
+    /// Change a space's parent or use 0 to move it to the top level.
     ///
     /// Only its parent changes. Removing a space removes
     /// the spaces below it, so move a child away first to keep it. Scoped
     /// processes move only the spaces below their own, into a parent their
     /// scope reaches.
     Reparent(ReparentArgs),
-    /// Read the worktrees of other spaces: their agent tools get each one
-    /// as a readable directory.
+    /// Give an agent read access to other worktrees.
     ///
     /// The reader is the space this runs in, else the one --space names,
     /// else a picker. It keeps its own working directory and changes
@@ -69,7 +60,7 @@ pub enum SpaceCommand {
     /// directories once its agent starts again. Removing, converting or
     /// moving a space it reads ends the reading and tells it.
     Read(ReadArgs),
-    /// Stop reading the worktrees of other spaces.
+    /// Revoke an agent's read access to other worktrees.
     Unread(UnreadArgs),
 }
 

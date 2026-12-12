@@ -15,7 +15,7 @@ use shoal_protocol::hub::MachineSelector;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum SessionsCommand {
-    /// Bring back the agents of spaces, workspaces and chats alike.
+    /// Resume agents in workspaces and chats.
     ///
     /// Queues the restore of a stopped agent, which the daemon starts as `max_heavy_agents`
     /// allows: where the agent stopped, otherwise in a background place of the terminal host it
@@ -67,7 +67,7 @@ pub enum SessionsCommand {
     /// The agent queue restores the agents the pause stopped here, and the machine retires its
     /// copies of the spaces that went to other machines.
     Unpause(UnpauseArgs),
-    /// Put a keep_awake level in effect on this machine for a while, whatever the config says.
+    /// Temporarily override this machine's keep_awake setting.
     ///
     /// The level holds until the time --for or --until gives, or else until the machine next
     /// wakes from sleep; the config's keep_awake then holds again. A later shoal caffeinate
@@ -97,7 +97,7 @@ pub enum SessionsCommand {
     /// a terminal app, a web server or a simulator app.
     #[command(args_conflicts_with_subcommands = true)]
     Demo(DemoArgs),
-    /// List, pause, resume and run triggers, which start agents on their own.
+    /// Manage triggers that start agents automatically.
     ///
     /// A trigger is `[triggers.NAME]` config: a source, such as a timer,
     /// whose firings start an agent as shoal start would. These commands

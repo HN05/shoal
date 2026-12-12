@@ -13,7 +13,7 @@ pub enum ServiceCommand {
         #[command(subcommand)]
         command: ConfigCommand,
     },
-    /// Install the latest GitHub release, or the one --version names, here or on the hub.
+    /// Install the latest release or choose one with --version.
     ///
     /// On a machine joined to a hub, the hub installs it, and the machines that follow its
     /// version install it too. Elsewhere, it replaces this machine's downloaded shoal. --version
@@ -25,7 +25,7 @@ pub enum ServiceCommand {
         #[command(subcommand)]
         command: DaemonCommand,
     },
-    /// Pair your machines into a network through its hub, join it and leave it.
+    /// Connect machines through a hub or leave the network.
     Network {
         #[command(subcommand)]
         command: super::network::NetworkCommand,

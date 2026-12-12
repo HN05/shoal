@@ -41,10 +41,10 @@ pub struct ConfirmationArgs {
 // description of each command that flattens it.
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
 pub struct PageArgs {
-    /// Show at most this many of a set's members, newest first.
+    /// Limit the number of results, newest first.
     #[arg(long, value_name = "N", default_value_t = PageArgs::LIMIT)]
     pub limit: u32,
-    /// Show the members after this one, as the last page names it.
+    /// Continue after the selector shown on the previous page.
     #[arg(long, value_name = "SELECTOR", value_parser = shoal_selectors::Selector::parse)]
     pub after: Option<shoal_selectors::Selector>,
 }

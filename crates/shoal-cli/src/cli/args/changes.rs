@@ -167,9 +167,10 @@ pub enum ChangesCommand {
         #[command(subcommand)]
         command: BranchCommand,
     },
-    /// Show a space's changes since its branch's fork point, a PR's diff as
-    /// its forge serves it, or with --thread the changes agents made for a
-    /// thread.
+    /// Show changes for a workspace, PR or thread.
+    ///
+    /// Compare the workspace with its branch's fork point. For a PR, show the diff
+    /// from the forge. Use --thread to see the edits agents made for a thread.
     Diff(DiffArgs),
     /// Check whether the branch merges cleanly into another branch.
     ///
@@ -181,12 +182,12 @@ pub enum ChangesCommand {
         #[command(subcommand)]
         command: ReviewCommand,
     },
-    /// Open the workspace's PR, or change, comment on, close or reopen a PR.
+    /// Open, edit, comment on, close or reopen a PR.
     Pr {
         #[command(subcommand)]
         command: PrCommand,
     },
-    /// Open, change, comment on, close or reopen an issue of the workspace's repository.
+    /// Open, edit, comment on, close or reopen an issue.
     Issue {
         #[command(subcommand)]
         command: IssueCommand,
@@ -196,14 +197,13 @@ pub enum ChangesCommand {
         #[command(subcommand)]
         command: crate::cli::args::ci::CiCommand,
     },
-    /// Merge a space's work, through its open PR on the forge or else
-    /// locally into the default branch, or merge a PR by number or URL.
+    /// Merge a PR or merge a workspace locally into the default branch.
     ///
     /// You merge a PR with your own login; a workspace process merges as
     /// the agent account, as its `merge` permission allows, and pushes a
     /// local merge as its `push` permission allows.
     Merge(crate::cli::args::merge::MergeArgs),
-    /// Undo a workspace's latest local merge into the default branch while it is unpushed.
+    /// Undo the last local merge before pushing the default branch.
     Unmerge(UnmergeArgs),
 }
 

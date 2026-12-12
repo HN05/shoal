@@ -7,20 +7,20 @@ use crate::cli::args::space_arg::SpaceArg;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum CoordinationCommand {
-    /// Send an alert: up to your coordinator, or else the user; with
-    /// --space down to a space's agent, or with --all or --repo to every
-    /// agent below. From the user's terminal it picks the space. With a
-    /// thread's number first, post in that thread instead. With --in-chat,
-    /// your turn's final message is the text.
+    /// Send an alert or post a message in a thread.
+    ///
+    /// Agents alert their coordinator by default. In a terminal, choose a space. Use --space
+    /// for one agent or --all or --repo to reach agents below you.
+    ///
+    /// To reply in a thread, give the thread number first. With --in-chat, Shoal sends your
+    /// final message when the turn ends.
     Send(SendArgs),
-    /// Open, forward, resolve or list threads: conversations between a
-    /// space or the user and the space or user it asks.
+    /// Open, forward, resolve or list conversations.
     Thread {
         #[command(subcommand)]
         command: crate::cli::args::threads::ThreadCommand,
     },
-    /// List your space's latest edits, numbered, each with who made it
-    /// and its thread, or say who made edits.
+    /// List recent edits by author and thread or assign authorship.
     ///
     /// Shoal records what your agent's tools change as edits; claim the
     /// edits it could not tell were yours and unclaim those you did not make.
@@ -31,26 +31,21 @@ pub enum CoordinationCommand {
         #[command(subcommand)]
         command: AlertCommand,
     },
-    /// List, add or delete the files attached to a space, a workspace or
-    /// chat: sent to its agents with a message, added, or handed back with
-    /// done.
+    /// List, attach or delete files in a space.
     #[command(args_conflicts_with_subcommands = true)]
     Files(FilesArgs),
-    /// Show or set where a space's agent is in its work: a status line and
-    /// the steps of its plan.
+    /// Show or update an agent's status and plan.
     ///
     /// Claude Code's and Codex's plan tools set the steps through Shoal's
     /// hooks; other agents set them with --steps.
     Progress(ProgressArgs),
-    /// Put a space's agent to sleep from the end of its turn until its next
-    /// turn starts; --for and --until also set a timer that wakes it.
+    /// Suspend an agent after its turn until the next message or timer.
     ///
     /// Shoal does not wake a sleeping agent for having stayed idle; it stops
     /// an idle agent once the user is away from it, saving it to come back
     /// on its own. Updates, messages, the user and its timer still wake it.
     Sleep(SleepArgs),
-    /// Set a space's priority, which ranks its queued work ahead of
-    /// everything else.
+    /// Set the scheduling priority for a space's queued work.
     ///
     /// Work that the space waits on takes it too. A space's agent gives
     /// at most its own space's priority.

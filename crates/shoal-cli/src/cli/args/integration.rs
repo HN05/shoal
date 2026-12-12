@@ -17,7 +17,7 @@ pub enum IntegrationCommand {
         #[command(subcommand)]
         command: ShellCommand,
     },
-    /// Find Shoal's Python package, which scripts Shoal's commands.
+    /// Locate the Python package for scripting Shoal commands.
     Python {
         #[command(subcommand)]
         command: PythonCommand,

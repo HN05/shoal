@@ -12,7 +12,7 @@ pub struct RunArgs {
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
-    /// Run it now, without waiting for the memory its earlier runs used.
+    /// Run immediately without waiting for memory to become available.
     #[arg(long)]
     pub now: bool,
     #[arg(last = true)]

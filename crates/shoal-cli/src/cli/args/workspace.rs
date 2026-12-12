@@ -22,8 +22,7 @@ pub enum WorkspaceCommand {
     /// Creates the worktree first when creating it failed. The agent waiting for a failed setup
     /// starts as the agent queue admits it once setup succeeds.
     Setup(SetupArgs),
-    /// Bring a workspace up to date with what it was made from, while it
-    /// holds nothing of its own.
+    /// Update a workspace from its source if it has no changes of its own.
     ///
     /// A branch workspace fast-forwards to its upstream, else to the branch
     /// it builds on: its base workspace's, else the default branch, synced
@@ -33,7 +32,7 @@ pub enum WorkspaceCommand {
     /// Commits the target lacks and uncommitted changes refuse it. Without a
     /// workspace, refreshes the one this runs in, else offers a picker.
     Refresh(RefreshArgs),
-    /// Keep a workspace's HEAD and unsaved files in a checkpoint that shoal restore returns to.
+    /// Save HEAD and unsaved files in a checkpoint.
     Checkpoint(CheckpointArgs),
 }
 

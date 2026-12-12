@@ -23,7 +23,7 @@ fn start_target(input: &str) -> Result<StartTarget, String> {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum CreateCommand {
-    /// Start an agent in a mode, in a new or reopened workspace or in a chat.
+    /// Start an agent in a new or existing workspace or chat.
     ///
     /// The mode decides what the agent is told and the kind of space it
     /// starts in; with --in, whether it is the workspace's worker or a chat
@@ -35,7 +35,7 @@ pub enum CreateCommand {
     /// and pushes your branches to the fork. Once nothing of it is left, it
     /// removes the clone.
     Contribute(ContributeArgs),
-    /// Create a workspace without starting an agent there.
+    /// Create a workspace without starting an agent.
     ///
     /// It starts from what shoal start takes for a workspace: a
     /// repository, an issue, PR or branch URL, --branch, --issue or a copy.
@@ -44,8 +44,7 @@ pub enum CreateCommand {
     /// activity; outside one, or with --parent 0, it is a top-level
     /// workspace. shoal start starts an agent of its own there.
     Create(Box<CreateArgs>),
-    /// Turn a chat into a workspace or a workspace into a chat, or hand a
-    /// space's work to another agent tool.
+    /// Convert between a chat and a workspace or switch agent tools.
     ///
     /// The space stays the same: it keeps its number, name, parent,
     /// children, links, threads, files and progress. Its agent restarts

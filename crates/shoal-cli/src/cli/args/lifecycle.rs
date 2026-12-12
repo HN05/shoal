@@ -9,8 +9,9 @@ use crate::{
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum LifecycleCommand {
-    /// Stop tracked agents and commands, and chats, saving them for `shoal resume`, and the other
-    /// processes of the workspaces; keep the spaces.
+    /// Stop agents and processes without removing their spaces.
+    ///
+    /// Use `shoal resume` to restart tracked agents and commands.
     ///
     /// Agents waiting in the agent queue to start in the workspaces leave the queue, as does a queued
     /// agent named instead of a space.
@@ -20,7 +21,7 @@ pub enum LifecycleCommand {
     /// leftovers: processes still running after what started them exited, tied to the space by
     /// working directory, temporary directory, program or identity, with what they started.
     Stop(StopArgs),
-    /// Remove spaces, workspaces or chats, and release their resources.
+    /// Remove spaces and release their resources.
     ///
     /// Removing a space first removes the spaces below it and stops its agent. A branch goes
     /// too when a remote or the default branch has all its commits; otherwise it stays.
@@ -30,8 +31,7 @@ pub enum LifecycleCommand {
     /// A space's removal goes on in the background once Shoal has reserved it and checked that
     /// it can go; a failure after that keeps the space and arrives as a notification.
     Rm(RmArgs),
-    /// Fold a space below yours into a space of your subtree, which takes over its work, then
-    /// remove it.
+    /// Take over a descendant's work and remove the original space.
     ///
     /// Its branch merges into the branch of the workspace that takes it, by `-X` or [merge]
     /// method, and its uncommitted files carry over there as uncommitted changes. Its links,
@@ -40,7 +40,7 @@ pub enum LifecycleCommand {
     /// finished, needs `--force`, which stops their agents first. Its removal keeps a
     /// checkpoint, from which `shoal restore` reopens its files.
     Absorb(AbsorbArgs),
-    /// Remove what Shoal left behind: spaces cleanup would remove, kept branches and caches.
+    /// Clean up eligible spaces, retained branches and caches.
     ///
     /// Without a kind, lists them; on a terminal, a picker offers them, where Tab selects several
     /// and nothing starts selected.
@@ -52,25 +52,23 @@ pub enum LifecycleCommand {
     },
     /// Move workspaces and chats to another machine, over SSH or through a file.
     ///
-    /// A moved space ends here, with every space below it and the chats in the worktree of each
-    /// workspace among them, and continues where it goes under its ID, its agents' sessions
-    /// carried with it. --no-recursive leaves the spaces below here instead, moved up one level;
-    /// --keep leaves the spaces running and moves copies of them instead.
+    /// Shoal transfers the space and its agent sessions under the same space ID.
+    /// Use --keep to copy the space and leave the original running. On a terminal,
+    /// Shoal asks for a destination if you omit one.
     ///
-    /// --ssh moves each space once ssh reaches Shoal there, which clones the repository from its
-    /// origin when it has none, and resumes its agents there unless --no-resume; nothing ends when it does not reach
-    /// Shoal. A workspace whose import fails stays removed here, and shoal restore opens it
-    /// again.
+    /// Use --machine to move between online machines on your Shoal network.
+    /// Child spaces stay on the source machine unless you specify --recursive.
+    /// SSH and file transfers include child spaces by default.
     ///
-    /// -o writes the spaces to a file that shoal restore --from opens: a workspace is removed
-    /// and the file holds its checkpoint, as a Git bundle without the commits of the default
-    /// branch, its base, links and stopped agents; a chat's agent is stopped once it has
-    /// reported its session. A removed space is written without another removal, with the
-    /// spaces its removal took. When -o names a directory, several spaces, or with --all every
-    /// space of the repository, go to a file each in it, those below another in its file, once
-    /// each one can be written. -o - writes standard output, which must not be a terminal.
+    /// Use --ssh to transfer directly to another host. Shoal clones the repository
+    /// from its origin if needed. Shoal removes the original only after the import
+    /// succeeds. If the connection drops, check the destination before resuming
+    /// agents on the source machine.
     ///
-    /// Without a destination, on a terminal, it asks for one after the spaces are picked.
+    /// Use -o to export an archive for `shoal restore --from`. By default, Shoal
+    /// removes the original after export. The archive includes the workspace
+    /// checkpoint, branch history beyond the default branch, links and saved agent
+    /// sessions. You can also export a removed space and the spaces removed with it.
     Move(MoveArgs),
 }
 

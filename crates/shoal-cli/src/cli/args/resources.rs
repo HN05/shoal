@@ -12,12 +12,10 @@ pub enum ResourcesCommand {
         /// Space to use, a workspace or for a hold a chat; defaults to the current space or picker.
         #[arg(short = 's', long, global = true)]
         space: Option<SpaceArg>,
-        /// Select the space this PR, by number or URL, is assigned to or
-        /// was opened by.
+        /// Select the space that opened this PR or has it assigned.
         #[arg(long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
         pr: Option<ItemInput>,
-        /// Select the space this issue, by number or URL, is assigned to or
-        /// was opened by.
+        /// Select the space that opened this issue or has it assigned.
         #[arg(short = 'i', long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
         issue: Option<ItemInput>,
     },
@@ -30,18 +28,16 @@ pub enum ResourcesCommand {
         /// Space to use, a workspace or for a hold a chat; defaults to the current space or picker.
         #[arg(short = 's', long, global = true)]
         space: Option<SpaceArg>,
-        /// Select the space this PR, by number or URL, is assigned to or
-        /// was opened by.
+        /// Select the space that opened this PR or has it assigned.
         #[arg(long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
         pr: Option<ItemInput>,
-        /// Select the space this issue, by number or URL, is assigned to or
-        /// was opened by.
+        /// Select the space that opened this issue or has it assigned.
         #[arg(short = 'i', long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
         issue: Option<ItemInput>,
     },
-    /// Show leases and usage for every kind, or one.
+    /// Show resource leases and usage.
     Leases(LeasesArgs),
-    /// Show configuration and available inventory for every kind, or one.
+    /// Show configured resources and availability.
     Catalog(CatalogArgs),
     /// Show recorded requests for a kind.
     History {
