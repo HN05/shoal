@@ -146,7 +146,7 @@ fn ensure_worktree_exportable(worktree: &RemovalCheck, file: Option<&Path>) -> R
     if let Some(file) = file {
         ensure!(
             !worktree.workspace.contains(file),
-            "{} is inside the workspace the move removes; write it elsewhere",
+            "moving this workspace would delete {}. Save the archive outside the workspace",
             file.display()
         );
     }

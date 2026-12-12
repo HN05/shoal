@@ -52,7 +52,7 @@ pub(super) async fn choose(ctx: &Context, args: &MoveArgs) -> Result<(Vec<SpaceI
     let spaces = targets::select(ctx, args, removed).await?;
     ensure!(
         args.checkpoint.is_none() || spaces.len() == 1,
-        "--checkpoint copies one workspace, whose checkpoints it numbers; name one"
+        "select exactly one workspace when using --checkpoint"
     );
     let several = args.all || spaces.len() > 1;
     let named = match named {

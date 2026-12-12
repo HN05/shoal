@@ -34,7 +34,7 @@ pub(super) async fn deliver(
     let error = match crate::client::transfer::deliver_move(paths, space, delivering).await {
         Ok(ImportedMove::Arrived { arrived, .. }) => return Ok(Some(*arrived)),
         Ok(ImportedMove::Refused { error }) => {
-            let refused = anyhow!("{machine} took none of it: {error}");
+            let refused = anyhow!("{machine} rejected the transfer: {error}");
             return Err(moving::stays_here(caller, moving, refused).await);
         }
         Ok(ImportedMove::Failed { error }) => anyhow!("its import on {machine} failed: {error}"),

@@ -138,7 +138,7 @@ fn ensure_takes(order: &MoveOrder, planned: &[Planned], refusals: &[String]) -> 
     );
     ensure!(
         order.checkpoint.is_none() || planned.len() == 1,
-        "--checkpoint copies one workspace, whose checkpoints it numbers; name one"
+        "select exactly one workspace when using --checkpoint"
     );
     if let MoveDestination::File { .. } | MoveDestination::Client { .. } = order.destination {
         ensure!(
@@ -153,7 +153,10 @@ fn ensure_takes(order: &MoveOrder, planned: &[Planned], refusals: &[String]) -> 
 /// refuses, since it keeps no running work; its package goes where a
 /// copy's does, since the record stays here as a copied space does.
 fn plan_removed(paths: &CommandPaths, order: &MoveOrder, space: RemovedSpace) -> Result<Planned> {
-    ensure!(!order.keep, "it is removed, so it keeps no work to copy");
+    ensure!(
+        !order.keep,
+        "cannot copy a removed space. Restore the space before using --keep"
+    );
     let file = packages::reserve_copy(paths, &order.destination, &space.space_id)?;
     Ok(Planned::Removed { space, file })
 }

@@ -26,7 +26,7 @@ pub(super) async fn copy_one(
     let mut exported = copying.await?;
     if let Some(number) = checkpoint {
         exported.warnings.push(format!(
-            "the agents' conversations go past checkpoint {number} and describe work its files do not contain"
+            "agent sessions include work saved after checkpoint {number}. The copied files reflect only that checkpoint"
         ));
     }
     let mut moved = SpaceMoved {
@@ -75,7 +75,9 @@ async fn deliver_copy(
     let delivering = crate::client::transfer::deliver_copy(paths, selector, destination.clone());
     match delivering.await? {
         ImportedMove::Arrived { arrived, .. } => Ok(*arrived),
-        ImportedMove::Refused { error } => bail!("machine {machine} took none of it: {error}"),
+        ImportedMove::Refused { error } => {
+            bail!("machine {machine} rejected the transfer: {error}")
+        }
         ImportedMove::Failed { error } => {
             bail!("the copy is on machine {machine}, but opening it there failed: {error}")
         }

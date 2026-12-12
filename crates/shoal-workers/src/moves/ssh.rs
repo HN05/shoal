@@ -53,15 +53,15 @@ impl<'a> Remote<'a> {
             .await
             .context("run ssh")?;
         let hint = match output.status.code() {
-            Some(NOT_FOUND) => "; --shoal names the shoal program there when ssh's PATH lacks it",
+            Some(NOT_FOUND) => ". Use --shoal <path> if the remote executable is missing from PATH",
             Some(SSH_FAILED) => {
-                "; the daemon runs the move, so ssh must reach the host without a prompt, with a key that works without one, as Git's fetches need"
+                ". Check that the daemon can connect to the host over SSH without an interactive prompt"
             }
             _ => "",
         };
         ensure!(
             output.status.success(),
-            "cannot reach Shoal on {} with ssh, so nothing was removed: {}{hint}",
+            "cannot reach Shoal on {} over SSH. Nothing was removed. SSH reported: {}{hint}",
             self.host(),
             error_message(&output)
         );

@@ -40,7 +40,9 @@ pub(super) async fn move_to_machine(
     match arrival {
         RecordArrival::Recorded => {}
         RecordArrival::Refused { error } => {
-            bail!("machine {machine} took none of it, so its record stays here: {error}")
+            bail!(
+                "machine {machine} rejected the transfer. The source machine still holds the record: {error}"
+            )
         }
         RecordArrival::Unknown { error } => {
             let carried = carried_ids(&exported.manifest);
@@ -92,15 +94,15 @@ async fn settle(
         let (space, carried) = (selector.clone(), carried.clone());
         crate::client::transfer::settle_removed_move(paths, space, carried, machine, ticket)
     };
-    let meanwhile = "its record stays here";
+    let meanwhile = "the record remains on the source machine";
     match joined::ask_hub(ask, &error, meanwhile, steps).await? {
         MoveSettled::Arrived => {
             super::warn(&format!(
-                "warning: {error:#}; the hub says machine {} took it, so its record is there now",
+                "warning: {error:#}; the hub confirmed that machine {} now holds the record",
                 destination.machine
             ));
             Ok(())
         }
-        MoveSettled::Kept => Err(error.context("its record stays here")),
+        MoveSettled::Kept => Err(error.context("the record remains on the source machine")),
     }
 }

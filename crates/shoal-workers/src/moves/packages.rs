@@ -66,7 +66,7 @@ pub(super) fn reserve_copy(
     let file = directory.join(package_name(id));
     ensure!(
         !file.exists(),
-        "a copy of it waits for the machine that started it already; copy it again once that machine has read it, or 30 minutes after it was written, when it goes"
+        "a copy is waiting for the requesting machine. Retry after that machine downloads the copy or the copy expires 30 minutes after creation"
     );
     Ok(file)
 }
@@ -115,7 +115,7 @@ pub(super) fn done(order: &MoveOrder, moved: &SpaceMoved) -> Option<String> {
         (MoveDestination::Client { .. } | MoveDestination::Held, _) => return None,
         (_, None) => format!("Exported {space}"),
         (_, Some(file)) => format!(
-            "Exported {space} to {}; shoal restore --from opens it {opens}",
+            "Exported {space} to {0}. Run shoal restore --from {0} to restore {opens}",
             file.display()
         ),
     })
@@ -142,7 +142,7 @@ fn arrived(host: &str, copy: bool, moved: &SpaceMoved) -> String {
     // Only a removed space neither copies nor ends here.
     if !copy && moved.removal.is_none() && moved.arrived.is_none() {
         return format!(
-            "Moved the record of {name} to {host}; shoal restore {} there opens it",
+            "Moved the record for {name} to {host}. Run shoal restore {} on {host} to reopen the space",
             moved.id
         );
     }
@@ -161,8 +161,8 @@ fn arrived(host: &str, copy: bool, moved: &SpaceMoved) -> String {
     }
     match arrived.queued.len() {
         0 => {}
-        1 => message.push_str("; its agent continues there"),
-        _ => message.push_str("; its agents continue there"),
+        1 => message.push_str(". Queued the agent to resume"),
+        _ => message.push_str(". Queued the agents to resume"),
     }
     message
 }
@@ -195,7 +195,7 @@ pub(super) fn summary(order: &MoveOrder, report: &MoveReport) -> String {
             false => "on another machine",
         };
         summary.push_str(&format!(
-            "; shoal restore --from {} opens them {opens}",
+            ". Run shoal restore --from {} to restore the spaces {opens}",
             path.display()
         ));
     }
