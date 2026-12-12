@@ -3,7 +3,6 @@
 use crate::{Spaces, daemon::Daemon, scope::Caller};
 use anyhow::{Result, anyhow, ensure};
 use shoal_daemon_base::callers::reach::Question;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::directory::HubView,
     model::{FoundSpace, FoundSpaces},
@@ -40,7 +39,7 @@ impl Spaces {
                 (self.owning_spaces(daemon, caller, *kind, input, &here)).await
             }
             SpaceTarget::Resource { name } => Ok(FoundSpaces {
-                spaces: self.holding_workspaces(name, &here).await?,
+                spaces: self.holding_workspaces(name, &here)?,
                 unreachable: None,
             }),
         }
@@ -74,12 +73,9 @@ impl Spaces {
     }
 
     /// Keeps the order of `here`'s spaces.
-    async fn holding_workspaces(&self, name: &str, here: &Here<'_>) -> Result<Vec<FoundSpace>> {
-        let (owned, records) = (name.to_owned(), self.records.clone());
-        let holding: Vec<SpaceId> = self
-            .store
-            .read(move |db| records.leases().leasing_workspaces(db, &owned))
-            .await?;
+    fn holding_workspaces(&self, name: &str, here: &Here<'_>) -> Result<Vec<FoundSpace>> {
+        let leases = self.records.leases();
+        let holding = leases.leasing_workspaces(&self.store.state(), name);
         let found: Vec<FoundSpace> = (here.spaces.iter())
             .filter(|space| holding.contains(&space.id))
             .map(|space| here.found(space, None))

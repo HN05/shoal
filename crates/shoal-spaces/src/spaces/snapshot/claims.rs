@@ -45,7 +45,7 @@ impl Claims {
             queued_launch: records.queue().queued_launches(db.state(), among),
             pr_watch: links.watching_prs(db.state(), among)?,
             issue: links.with_assigned_issues(db.state(), among)?,
-            leases: records.leases().held_leases(db, among)?,
+            leases: records.leases().held_leases(db.state(), among),
             running_commands: running_commands(db.state(), among)?,
         })
     }

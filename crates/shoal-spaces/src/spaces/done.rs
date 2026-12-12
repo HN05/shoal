@@ -296,8 +296,9 @@ pub fn record_completion(
     id: &SpaceId,
     completion: &Completion,
 ) -> Result<(bool, FollowUps)> {
-    super::pooled::ensure_staying(&tx.read(), records, id)?;
-    let recorded = rows::read(&tx.state(), id);
+    let state = tx.state();
+    super::pooled::ensure_staying(&state, records, id)?;
+    let recorded = rows::read(&state, id);
     rows::write(tx, id, completion, EventCause::Manual)?;
     let changed = recorded.as_ref() != Some(completion);
     Ok((changed, completion_changed(id)))

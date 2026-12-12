@@ -21,7 +21,7 @@ impl Spaces {
         let (owned, records) = (id.clone(), self.records.clone());
         let previous_name = (self.store)
             .write(move |tx| {
-                super::pooled::ensure_staying(&tx.read(), &*records, &owned)?;
+                super::pooled::ensure_staying(&tx.state(), &*records, &owned)?;
                 store_name(tx, &owned, &name)
             })
             .await?;

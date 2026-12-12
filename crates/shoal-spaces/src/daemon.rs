@@ -1441,7 +1441,7 @@ pub trait RepositoryRecords: Send + Sync {
 /// The leases spaces hold.
 #[interface]
 pub trait LeaseRecords: Send + Sync {
-    fn leasing_workspaces(&self, db: &Read<'_>, name: &str) -> Result<Vec<SpaceId>>;
+    fn leasing_workspaces(&self, state: &State, name: &str) -> Vec<SpaceId>;
 
     /// Marks the simulator clean requests recorded as running when the
     /// daemon stopped as interrupted.
@@ -1449,7 +1449,7 @@ pub trait LeaseRecords: Send + Sync {
 
     /// The leases each space `among` covers holds that keep it, of those
     /// that hold any.
-    fn held_leases(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>>;
+    fn held_leases(&self, state: &State, among: &Among) -> HashMap<SpaceId, HeldLeases>;
 
     /// Releases the ports and resource permits of the space `id`, whose
     /// worktree goes while the space stays.
@@ -1477,7 +1477,7 @@ pub trait PoolRecords: Send + Sync {
     /// Whether this machine's claim of the pooled start of the space `id`
     /// may remove it: one a crash cut off before its launch was queued,
     /// which a recording run again replaces.
-    fn claimed_space_unsettled(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool>;
+    fn claimed_space_unsettled(&self, state: &State, id: &SpaceId) -> bool;
 }
 
 /// What the agents' records hold of a space's agent, which every space's

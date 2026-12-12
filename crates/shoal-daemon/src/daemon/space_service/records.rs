@@ -335,19 +335,16 @@ impl RepositoryRecords for SpaceRecords {
 }
 
 impl LeaseRecords for SpaceRecords {
-    fn leasing_workspaces(&self, db: &Read<'_>, name: &str) -> Result<Vec<SpaceId>> {
-        Ok(shoal_leases::resources::holding_workspaces(
-            db.state(),
-            name,
-        ))
+    fn leasing_workspaces(&self, state: &State, name: &str) -> Vec<SpaceId> {
+        shoal_leases::resources::holding_workspaces(state, name)
     }
 
     fn interrupt_clean_requests(&self, tx: &Write<'_>) -> Result<()> {
         shoal_leases::sim::interrupt_clean_requests(tx)
     }
 
-    fn held_leases(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>> {
-        Ok(shoal_leases::held::held_among(db.state(), among))
+    fn held_leases(&self, state: &State, among: &Among) -> HashMap<SpaceId, HeldLeases> {
+        shoal_leases::held::held_among(state, among)
     }
 
     fn release_with_worktree(&self, tx: &Write<'_>, id: &SpaceId) {
@@ -370,7 +367,7 @@ impl NumberRecords for SpaceRecords {
 }
 
 impl PoolRecords for SpaceRecords {
-    fn claimed_space_unsettled(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-        Ok(shoal_hub::claimed_space_unsettled(db.state(), id))
+    fn claimed_space_unsettled(&self, state: &State, id: &SpaceId) -> bool {
+        shoal_hub::claimed_space_unsettled(state, id)
     }
 }

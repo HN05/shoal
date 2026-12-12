@@ -268,15 +268,16 @@ impl Spaces {
         let (recorded, pool) = (record.clone(), self.records.clone());
         (self.store)
             .write(move |tx| {
+                let state = tx.state();
                 // A recording run again would replace one of them, and its
                 // start would then run here as well as where it moved.
                 for moving in recorded.saved_before.keys() {
-                    crate::spaces::pooled::ensure_staying(&tx.read(), &*pool, moving)?;
-                    require_move_source(&tx.state(), moving)?;
+                    crate::spaces::pooled::ensure_staying(&state, &*pool, moving)?;
+                    require_move_source(&state, moving)?;
                 }
                 // Checked in the write that takes the spaces, after which
                 // the queue refuses a new wait for them.
-                crate::moves::refuse_parted_waits(&tx.state(), &*pool, &moved, &names)?;
+                crate::moves::refuse_parted_waits(&state, &*pool, &moved, &names)?;
                 records::insert(tx, &recorded)
             })
             .await?;
