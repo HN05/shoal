@@ -1,24 +1,18 @@
-# Weekly dependency report, written into one evergreen issue. Kept out of ci.yml
-# on purpose: findings must never gate a pull request. Findings do not fail the
-# job — they are the product — but a tool that could not run does, so a quiet
-# report and a broken one cannot look alike.
-
 name: deps
 
 on:
   schedule:
-    # Off the hour so it does not queue behind everything else that wakes on one.
+    # Off the hour, so it does not queue behind what wakes on one.
     - cron: '17 4 * * 1'
-  # `shoal ci run deps.yml --branch main` after a dependency bump.
   workflow_dispatch:
 
 concurrency:
   group: deps
-  # Two runs would fight over one issue body; let the first finish.
+  # Two runs would fight over one issue body.
   cancel-in-progress: false
 
 env:
-  # The report parses cargo's own JSON, so no escape codes anywhere in it.
+  # The report parses cargo's JSON.
   CARGO_TERM_COLOR: never
 
 jobs:
@@ -26,7 +20,6 @@ jobs:
     name: dependency report
     runs-on: docker
     container:
-      # Same image as release.yml; bump every tag together.
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     steps:
       - name: Checkout
@@ -42,8 +35,8 @@ jobs:
 
       - name: Tooling (baked into the image)
         run: |
-          # A missing tool degrades the report rather than failing it, so this
-          # listing is where a half-built image becomes obvious.
+          # A missing tool only degrades the report, so a half-built image
+          # shows here.
           for t in cargo-audit cargo-outdated jq curl; do
             if command -v "$t" >/dev/null 2>&1; then
               echo "$t: $("$t" --version 2>&1 | head -1)"
@@ -52,8 +45,6 @@ jobs:
             fi
           done
 
-      # No CARGO_TARGET_DIR: nothing here compiles the crate, so it takes no
-      # /ci-target slot.
       - name: Collect the report
         env:
           # Forgejo's run URL takes the run number, not the internal run id.
@@ -72,7 +63,6 @@ jobs:
           FORGE_API: ${{ github.api_url }}
           FORGE_REPO: ${{ github.repository }}
           FORGE_TOKEN: ${{ github.token }}
-          # Only used the first time, when the issue has to be created.
           ISSUE_TITLE: Dependency report
           ISSUE_LABELS: area/infra,tracking
         run: .forgejo/scripts/publish-report.sh report.md

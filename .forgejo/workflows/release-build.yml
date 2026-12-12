@@ -1,7 +1,3 @@
-# Builds every release target on a branch, without a release, each on its own
-# platform as release.yml does: `shoal ci run release-build.yml --branch
-# <branch>`. Kept out of ci.yml so that dispatching the checks never starts it.
-
 name: release-build
 
 on:
@@ -12,17 +8,12 @@ env:
   RUSTFLAGS: '-D warnings'
 
 jobs:
-  # The Linux targets need their Rust targets and the pinned Zig, which the CI
-  # image has and Shoal runners need not.
   linux:
     name: build Linux release binaries
     runs-on: docker
     container:
-      # Built from .forgejo/ci-image/Containerfile on the runner host; the tag is
-      # the Rust version.
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
-      # Runner-mounted volume; a plain directory when unmounted.
       CARGO_TARGET_DIR: /ci-target
     steps:
       - name: Checkout
@@ -44,7 +35,6 @@ jobs:
             .forgejo/scripts/build-release.sh "$target" 3<&-
           done 3< .forgejo/scripts/release-targets.txt
 
-  # The Mac Forgejo runner, which runs jobs on its host with its user's Xcode.
   macos:
     name: build macOS release binaries
     runs-on: macos
@@ -53,8 +43,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          # Without a named remote and cleaned, should the host keep the
-          # directory from an earlier job.
+          # The Mac's runner keeps its job directory between jobs.
           git init -q .
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           git -c http.extraheader="$auth" fetch -q --depth 1 \

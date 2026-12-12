@@ -1,13 +1,10 @@
 name: review
-# One review when a PR opens, one per request label, and none while the PR is a
-# draft (a `WIP:` or `[WIP]` title prefix). A release PR (`release/v*`) gets
-# none: the release workflow merges it as soon as it opens. Taking a PR out of
-# draft is a title edit and requests one review, which also consumes any
-# request label added while the PR was a draft. Forgejo's payload for an edit carries no previous
-# title, so the job reads the PR's timeline: an edit reviews when the PR has
-# left draft since the last review-bot review. The job runs the action on that
-# edit itself, because a label added with the job token starts no workflow on
-# Forgejo.
+# The release workflow merges a release PR as soon as it opens.
+#
+# Leaving draft is a title edit, whose payload carries no previous title, so
+# an edit reviews when the PR's timeline shows it left draft since the last
+# review. The job reviews on that edit itself: a label the job token adds
+# starts no workflow on Forgejo.
 on:
   pull_request:
     types: [opened, reopened, labeled, label_updated, edited]
@@ -87,8 +84,8 @@ jobs:
                   ready = None if draft(item["new_title"]) else datetime.fromisoformat(item["created_at"])
           review = ready is not None
           if review:
-              # A review finished after leaving draft answers it, unless review-bot marked it
-              # outdated: then it covered a head that was replaced while it ran.
+              # review-bot marks a review outdated when the head it covered was
+              # replaced while it ran.
               review = not any("<!-- review-bot" in (item.get("body") or "")
                                and "<!-- review-bot outdated -->" not in item["body"]
                                and datetime.fromisoformat(item["submitted_at"]) >= ready
