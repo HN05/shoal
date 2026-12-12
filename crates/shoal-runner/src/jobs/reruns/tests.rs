@@ -135,3 +135,18 @@ async fn a_stop_that_bounds_its_job_by_nothing_tells_the_hub_nothing() {
 
     assert!(fixture.recorded.bounds.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_stop_of_another_job_than_the_claimed_one_tells_the_hub_nothing() {
+    let fixture = Fixture::new("").await;
+    let other = TakenJob {
+        name: "docs".to_owned(),
+        ..taken()
+    };
+
+    (fixture.runner)
+        .tell_lower_bound(&*fixture.daemon, &claimed(Some(12 << 30)), &other)
+        .await;
+
+    assert!(fixture.recorded.bounds.lock().unwrap().is_empty());
+}

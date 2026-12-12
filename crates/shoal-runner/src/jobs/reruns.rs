@@ -22,6 +22,7 @@ use shoal_protocol::{
         pool::JobLowerBound,
         reruns::{CutOffJob, CutOffRerun},
     },
+    model::QueuedJob,
     time::UnixTime,
 };
 
@@ -52,6 +53,13 @@ struct TakenJob {
     run: ItemRef,
     id: JobId,
     name: String,
+}
+
+impl TakenJob {
+    /// Whether this is `job`: the job of its run and name.
+    fn is(&self, job: &QueuedJob) -> bool {
+        self.run == job.run.url && self.name == job.job.name
+    }
 }
 
 impl StoppedJob {
@@ -107,10 +115,15 @@ impl Runner {
 
     /// Tell the hub's pool what `job`, whose runner took `taken`, needs at
     /// least as protection stops it, before its rerun is recorded, so the
-    /// rerun's estimate starts from that bound on every machine. A hub that
-    /// does not hear it within [`TELL_LIMIT`] leaves the rerun to the
-    /// machines' own estimates.
+    /// rerun's estimate starts from that bound on every machine. A runner
+    /// that took another job than the claimed one tells nothing: the
+    /// claim's runs and bound say nothing of that job. A hub that does not
+    /// hear it within [`TELL_LIMIT`] leaves the rerun to the machines' own
+    /// estimates.
     async fn tell_lower_bound(&self, daemon: &dyn Daemon, job: &ClaimedJob, taken: &TakenJob) {
+        if !taken.is(&job.job) {
+            return;
+        }
         let told = async {
             let Some(bytes) = self.lower_bound_at_stop(job).await? else {
                 return Ok(());
