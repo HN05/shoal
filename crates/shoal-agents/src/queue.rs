@@ -7,6 +7,7 @@ pub mod carrier;
 pub mod chats;
 pub mod claims;
 pub mod commands;
+pub mod concurrency;
 pub mod demand;
 pub mod dispatch;
 mod displacers;
