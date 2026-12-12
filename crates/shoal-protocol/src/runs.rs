@@ -207,6 +207,32 @@ impl RunReport {
     }
 }
 
+/// A jobserver's tokens: those it put into circulation and has not taken
+/// back, and those in its fifo, which no client holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Tokens {
+    pub circulating: u32,
+    pub idle: u32,
+}
+
+impl Tokens {
+    /// The jobs the build runs at once: one for each token a client holds,
+    /// and the one each client runs without a token.
+    pub fn jobs(self) -> u32 {
+        1 + self.held()
+    }
+
+    /// The tokens its clients hold.
+    pub fn held(self) -> u32 {
+        self.circulating.saturating_sub(self.idle)
+    }
+
+    /// Whether every token is held, so the build would run more jobs.
+    pub fn wants_more(self) -> bool {
+        self.idle == 0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunEnd {

@@ -22,6 +22,7 @@ mod happy;
 pub mod hooks;
 pub mod installed;
 pub mod item_text;
+pub mod jobserver;
 pub mod launches;
 pub mod named_commands;
 pub mod paths;
