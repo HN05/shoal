@@ -78,6 +78,7 @@ impl Plan {
                 paths: build::outputs(seed, presets),
                 tracks_env: build::tracks_env(seed, presets),
                 environment,
+                image: None,
             },
             caches: settings.caches.clone(),
             branch,

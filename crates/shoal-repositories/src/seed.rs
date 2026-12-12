@@ -34,7 +34,7 @@ use build::{Settings, Toolchains};
 
 /// The snapshot's manifest. A manifest of an earlier shape has another name,
 /// so its snapshot counts as none and the next refresh rebuilds the seed.
-const MANIFEST: &str = "snapshot.json";
+const MANIFEST: &str = "snapshot.v2.json";
 const OUTPUTS: &str = "outputs";
 const SPARE: &str = "spare";
 const SPARE_STAGING: &str = "spare.new";

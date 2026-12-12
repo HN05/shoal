@@ -7,6 +7,8 @@ use crate::seed::build::Settings;
 /// A part of the seed settings in which a workspace and the snapshot differ.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Difference {
+    /// The container image, or whether either runs in one.
+    Image,
     Build,
     Paths,
     TracksEnv,
@@ -17,6 +19,7 @@ pub(crate) enum Difference {
 impl fmt::Display for Difference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Image => f.write_str("image"),
             Self::Build => f.write_str("build"),
             Self::Paths => f.write_str("output paths"),
             Self::TracksEnv => f.write_str("tracks_env"),
@@ -31,9 +34,13 @@ impl fmt::Display for Difference {
 /// The parts of `snapshot`, the settings the snapshot was built under, that
 /// keep a workspace under `workspace` from starting from it; none when it
 /// may. `[env]` counts only where the build tool does not track it, since a
-/// tool that does rebuilds what the change affects.
+/// tool that does rebuilds what the change affects. The image counts by its
+/// ID, so a tag pushed again keeps the snapshot away until the seed rebuilds.
 pub(crate) fn differences(workspace: &Settings, snapshot: &Settings) -> Vec<Difference> {
     let mut differences = Vec::new();
+    if workspace.image != snapshot.image {
+        differences.push(Difference::Image);
+    }
     if workspace.build != snapshot.build {
         differences.push(Difference::Build);
     }

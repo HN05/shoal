@@ -127,6 +127,7 @@ fn settings(tag: &str) -> Settings {
         paths: vec!["target".into()],
         tracks_env: true,
         environment: BTreeMap::from([("TAG".into(), tag.into())]),
+        image: None,
     }
 }
 
@@ -211,4 +212,29 @@ fn a_build_under_another_toolchain_resets_everything() {
         ..previous(&[])
     };
     assert_eq!(resets(&unrecorded, "s", &rust("1.100")), all);
+}
+
+#[test]
+fn a_build_in_another_image_resets_everything() {
+    let build = Build::Presets(vec![Preset::Cargo, Preset::Bun]);
+    let in_image = |id: &str| Settings {
+        image: Some(id.into()),
+        ..settings("s")
+    };
+    let all = [(Preset::Cargo, Reset::All)];
+    // The same toolchain may link against other system libraries there.
+    let on_host = previous(&[]);
+    assert_eq!(
+        build.resets(Some(&on_host), &in_image("sha256:1"), &rust("1.100")),
+        all
+    );
+    let pushed_again = Previous {
+        settings: in_image("sha256:1"),
+        ..previous(&[])
+    };
+    assert_eq!(
+        build.resets(Some(&pushed_again), &in_image("sha256:2"), &rust("1.100")),
+        all
+    );
+    assert!((build.resets(Some(&pushed_again), &in_image("sha256:1"), &rust("1.100"))).is_empty());
 }

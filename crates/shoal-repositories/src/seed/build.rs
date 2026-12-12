@@ -34,6 +34,9 @@ pub struct Settings {
     pub tracks_env: bool,
     /// The `[env]` the build runs under, rendered for the seed worktree.
     pub environment: BTreeMap<String, OsString>,
+    /// The ID of the container image the build runs in, which names its
+    /// content; none for a build on the host.
+    pub image: Option<String>,
 }
 
 /// One command of a seed build, and how errors and the log name it.
@@ -131,16 +134,19 @@ impl Build {
 
 impl Previous {
     /// What a build under `settings` and `toolchains` resets of `preset`'s
-    /// outputs from this build: all of them under another toolchain, its
-    /// own code's under other settings or when its reset files may have
-    /// changed, else nothing.
+    /// outputs from this build: all of them under another toolchain or in
+    /// another image, whose system libraries may differ under the same
+    /// toolchain, its own code's under other settings or when its reset
+    /// files may have changed, else nothing.
     fn outdated(
         &self,
         preset: Preset,
         settings: &Settings,
         toolchains: &Toolchains,
     ) -> Option<Reset> {
-        if self.toolchains.get(&preset) != toolchains.get(&preset) {
+        if self.toolchains.get(&preset) != toolchains.get(&preset)
+            || self.settings.image != settings.image
+        {
             return Some(Reset::All);
         }
         (self.settings != *settings || self.may_have_changed(preset)).then_some(Reset::Own)

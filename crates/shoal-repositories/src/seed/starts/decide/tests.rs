@@ -14,6 +14,15 @@ fn cargo() -> Settings {
         paths: vec!["target".into()],
         tracks_env: true,
         environment: BTreeMap::from([("CARGO_BUILD_JOBS".into(), "6".into())]),
+        image: None,
+    }
+}
+
+/// `settings` in the image whose ID is `id`.
+fn in_image(settings: Settings, id: &str) -> Settings {
+    Settings {
+        image: Some(id.into()),
+        ..settings
     }
 }
 
@@ -31,6 +40,18 @@ fn with_env(settings: Settings, env: &[(&str, &str)]) -> Settings {
 #[test]
 fn the_same_settings_start_from_the_snapshot() {
     assert_eq!(differences(&cargo(), &cargo()), []);
+}
+
+#[test]
+fn only_the_image_a_snapshot_was_built_in_starts_from_it() {
+    let snapshot = in_image(cargo(), "sha256:1");
+    assert_eq!(differences(&in_image(cargo(), "sha256:1"), &snapshot), []);
+    assert_eq!(
+        differences(&in_image(cargo(), "sha256:2"), &snapshot),
+        [Difference::Image]
+    );
+    assert_eq!(differences(&cargo(), &snapshot), [Difference::Image]);
+    assert_eq!(differences(&snapshot, &cargo()), [Difference::Image]);
 }
 
 #[test]
@@ -95,14 +116,16 @@ fn settings() -> impl proptest::strategy::Strategy<Value = Settings> {
     let keys = proptest::sample::select(vec!["CI", "NODE_ENV", "RUSTFLAGS"]);
     let values = proptest::sample::select(vec!["0", "1"]);
     let environment = proptest::collection::btree_map(keys, values, 0..3);
-    (builds, paths, proptest::bool::ANY, environment).prop_map(
-        |(build, paths, tracks_env, environment)| Settings {
+    let images = proptest::option::of(proptest::sample::select(vec!["sha256:1", "sha256:2"]));
+    (builds, paths, proptest::bool::ANY, environment, images).prop_map(
+        |(build, paths, tracks_env, environment, image)| Settings {
             build,
             paths: paths.into_iter().map(str::to_owned).collect(),
             tracks_env,
             environment: (environment.into_iter())
                 .map(|(key, value)| (key.to_owned(), value.into()))
                 .collect(),
+            image: image.map(str::to_owned),
         },
     )
 }
@@ -127,7 +150,8 @@ proptest::proptest! {
         let found = differences(&workspace, &snapshot);
         proptest::prop_assert_eq!(&found, &differences(&snapshot, &workspace));
         let env_counts = !(workspace.tracks_env && snapshot.tracks_env);
-        let agree = workspace.build == snapshot.build
+        let agree = workspace.image == snapshot.image
+            && workspace.build == snapshot.build
             && workspace.paths == snapshot.paths
             && workspace.tracks_env == snapshot.tracks_env
             && (!env_counts || workspace.environment == snapshot.environment);
