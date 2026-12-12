@@ -26,16 +26,28 @@ use crate::{
 };
 use shoal_store::{State, Write};
 
-const LAG_LIMIT: Duration = Duration::from_secs(15 * 60);
-
 const WENT_DARK: Departure = Departure::WentDark;
 
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
+/// A space that goes to another machine, placed by its start, with what its
+/// package lacks.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Takeover {
     pub start: PackageStart,
     pub space: SpaceId,
+    pub lacking: Lacking,
+}
+
+/// What a dark machine's package of a space lacks of the space's work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lacking {
+    /// The package is current.
+    Nothing,
+    /// The changes the machine made since then.
+    Since(UnixTime),
+    /// Changes the machine made since a time it did not report.
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -195,8 +207,8 @@ impl Hub {
             return;
         }
         let to = (&decision.machine, decision.name.as_str());
-        self.tell_taken_over(daemon, id, (from, dark_at), to, &label)
-            .await;
+        let went = (label.as_str(), takeover.lacking);
+        (self.tell_taken_over(daemon, id, (from, dark_at), to, went)).await;
     }
 
     /// Record that the hub takes the space `id` over from the dark machine
@@ -237,28 +249,36 @@ impl Hub {
         id: &SpaceId,
         (from, to): (&MemberId, &MemberId),
     ) {
-        let dark_at = (dark_machines(&self.store.state()).into_iter())
-            .find(|machine| &machine.member == from)
-            .map_or_else(UnixTime::now, |machine| machine.dark_at);
+        let dark = (dark_machines(&self.store.state()).into_iter())
+            .find(|machine| &machine.member == from);
+        let dark_at = (dark.as_ref()).map_or_else(UnixTime::now, |machine| machine.dark_at);
+        let lacking = (dark.as_ref()).map_or(Lacking::Nothing, |machine| lacking(machine, id));
         let name = self.member_name(to).await;
         let label = self.shown_space(id).await.to_string();
-        (self.tell_taken_over(daemon, id, (from, dark_at), (to, &name), &label)).await;
+        let went = (label.as_str(), lacking);
+        (self.tell_taken_over(daemon, id, (from, dark_at), (to, &name), went)).await;
     }
 
     /// Hold for `to`, named `name`, what the hub held for the space `id`,
     /// which the user knows by `label` and which `to` took over from the
-    /// machine `from`, dark since `dark_at`, and tell the user where it went.
+    /// machine `from`, dark since `dark_at`, from a package that lacks what
+    /// `lacking` says, and tell the user where it went.
     async fn tell_taken_over(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         (from, dark_at): (&MemberId, UnixTime),
         (to, name): (&MemberId, &str),
-        label: &str,
+        (label, lacking): (&str, Lacking),
     ) {
         self.redirect_held(daemon, id, (from, to)).await;
-        let away = UnixTime::now().duration_since(dark_at);
-        let message = (self.taken_over_message((from, away), &[label], name)).await;
+        let from_name = self.member_name(from).await;
+        let away = Away {
+            machine: &from_name,
+            dark_at,
+            now: UnixTime::now(),
+        };
+        let message = taken_over_message(&away, (label, lacking), name);
         (self.notify(
             daemon,
             About::named(None),
@@ -299,20 +319,33 @@ impl Hub {
             _ => self.wake_delivery(to),
         }
     }
+}
 
-    async fn taken_over_message(
-        &self,
-        (from, away): (&MemberId, Duration),
-        went: &[&str],
-        to: &str,
-    ) -> String {
-        let from = self.member_name(from).await;
-        format!(
-            "Machine {from} has been away for {} while its spaces had work to do, so {} continue on machine {to}; {from} removes its copies once it is back",
-            elapsed(away),
-            went.join(", "),
-        )
-    }
+struct Away<'a> {
+    machine: &'a str,
+    dark_at: UnixTime,
+    now: UnixTime,
+}
+
+/// What the user reads of the space the user knows as `label`, which the
+/// hub took over from the machine `away` names to the machine named `to`
+/// from a package that lacks what `lacking` says.
+fn taken_over_message(away: &Away<'_>, (label, lacking): (&str, Lacking), to: &str) -> String {
+    let from = away.machine;
+    let lacks = match lacking {
+        Lacking::Nothing => String::new(),
+        Lacking::Since(since) => format!(
+            "; its package lacks the changes {from} made in its last {} before it went dark, which stay there",
+            elapsed(away.dark_at.duration_since(since)),
+        ),
+        Lacking::Unknown => {
+            format!("; its package lacks changes {from} made before it went dark, which stay there")
+        }
+    };
+    format!(
+        "Machine {from} has been away for {} while its spaces had work to do, so {label} continues on machine {to}{lacks}; {from} removes its copies once it is back",
+        elapsed(away.now.duration_since(away.dark_at)),
+    )
 }
 
 fn label(directory: &Directory, id: &SpaceId) -> String {
@@ -330,8 +363,11 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
         )
 }
 
-/// A space its
-/// machine reported moved away runs elsewhere and stays.
+/// The spaces of `machine` in `directory` that go to another machine,
+/// whatever their packages, as `kept`, lack: those with something to do,
+/// by its last report, its notice or an update `held` for one, which have a
+/// start and which the hub did not try to take over. A space its machine
+/// reported moved away runs elsewhere and stays.
 pub(super) fn movable(
     directory: &Directory,
     machine: &DarkMachine,
@@ -349,15 +385,11 @@ pub(super) fn movable(
         };
         let busy = machine.busy.contains(id) || drops::had_work(listed, held);
         let untried = !machine.tried.contains(id);
-        if let (true, true, true, Some(start)) = (
-            busy,
-            current_enough(machine, id),
-            untried,
-            continuation.start.clone(),
-        ) {
+        if let (true, true, Some(start)) = (busy, untried, continuation.start.clone()) {
             takeovers.push(Takeover {
                 start,
                 space: id.clone(),
+                lacking: lacking(machine, id),
             });
         }
     }
@@ -365,11 +397,13 @@ pub(super) fn movable(
     takeovers
 }
 
-fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
+/// What the package of the space `id` of `machine` lacks, as the machine
+/// reported going dark.
+fn lacking(machine: &DarkMachine, id: &SpaceId) -> Lacking {
     match machine.lags.get(id) {
-        None => true,
-        Some(None) => false,
-        Some(Some(since)) => machine.dark_at.duration_since(*since) < LAG_LIMIT,
+        None => Lacking::Nothing,
+        Some(None) => Lacking::Unknown,
+        Some(Some(since)) => Lacking::Since(*since),
     }
 }
 

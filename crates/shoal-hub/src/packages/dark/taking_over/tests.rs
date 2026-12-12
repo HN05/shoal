@@ -120,22 +120,45 @@ fn a_space_busy_before_a_shutdown_goes_though_its_last_report_shows_it_stopped()
 }
 
 #[test]
-fn a_package_that_lags_too_far_or_by_an_unknown_time_keeps_its_space() {
+fn a_space_goes_whatever_its_package_lacks_and_says_what_that_is() {
     let dark_at = dark_machine(&[]).dark_at;
+    let since = dark_at - Duration::from_secs(3 * 60 * 60);
     let directory = Directory {
-        spaces: ["current", "behind", "far", "unknown"]
+        spaces: ["current", "behind", "unknown"]
             .map(|space| listed("laptop", space, turn("working")))
             .to_vec(),
         ..Directory::default()
     };
-    let kept = kept(&["current", "behind", "far", "unknown"]);
-    let lags = dark_machine(&[
-        ("behind", Some(dark_at - Duration::from_secs(14 * 60))),
-        ("far", Some(dark_at - LAG_LIMIT)),
-        ("unknown", None),
-    ]);
-    let takeovers = movable(&directory, &lags, &kept, &HashSet::new());
-    assert_eq!(moved(takeovers), ["behind", "current"]);
+    let kept = kept(&["current", "behind", "unknown"]);
+    let lags = dark_machine(&[("behind", Some(since)), ("unknown", None)]);
+    let lacking: Vec<(String, Lacking)> = (movable(&directory, &lags, &kept, &HashSet::new()))
+        .into_iter()
+        .map(|takeover| (takeover.space.to_string(), takeover.lacking))
+        .collect();
+    let expected = [
+        ("behind", Lacking::Since(since)),
+        ("current", Lacking::Nothing),
+        ("unknown", Lacking::Unknown),
+    ]
+    .map(|(space, lacking)| (space.to_owned(), lacking));
+    assert_eq!(lacking, expected);
+}
+
+#[test]
+fn the_takeover_alert_names_how_much_of_its_work_the_package_lacks() {
+    let dark_at = UnixTime::from_seconds(10_000);
+    let away = Away {
+        machine: "laptop",
+        dark_at,
+        now: dark_at + Duration::from_secs(60 * 60),
+    };
+    let alert = |lacking| taken_over_message(&away, ("plan (s3)", lacking), "desk");
+    let current = alert(Lacking::Nothing);
+    assert!(!current.contains("lacks"), "{current}");
+    let since = alert(Lacking::Since(dark_at - Duration::from_secs(20 * 60)));
+    assert!(since.contains("last 20m"), "{since}");
+    let unknown = alert(Lacking::Unknown);
+    assert!(unknown.contains("lacks changes laptop made"), "{unknown}");
 }
 
 #[test]

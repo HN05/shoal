@@ -1541,9 +1541,13 @@ machine has stayed away its `takeover_after_minutes`, the hub moves each of its
 spaces that
 [has something to do](../reference/network.md#takeover-after-going-dark). An update
 the hub held for a space while the machine is dark takes the space over as it
-arrives. The hub moves only a space whose package is current, or lagged less
-than 15 minutes before it went dark. It moves it as a [hand-over](#hand-over)
-does, and holds what it held for the space for the machine it went to.
+arrives. It moves the space whatever its package lacks, as a
+[hand-over](#hand-over) does, and holds what it held for the space for the
+machine it went to. A space stuck on a dark machine costs more than the work
+its package lacks, which packages sent each turn's end and every 10 minutes
+keep short. The alert that names where the space went says how much of the
+machine's work its package lacks, from what the machine reported as it went
+dark.
 
 A package carries the launch of the space's agent that had yet to start,
 which the machine it went to keeps as a
@@ -1560,8 +1564,7 @@ claim does, so a machine that came back meanwhile keeps its space. The
 same write keeps the space's package as a hand-over's, so a machine chosen
 before the dark machine returns still imports it. A space
 no machine can take waits on the dark machine, and the hub tries again as
-each machine reports its capacity. A space that lags more stays, for
-the alert and a manual restore. The machine retires the copies taken over
+each machine reports its capacity. The machine retires the copies taken over
 once its link opens. One that comes back within its wait keeps everything.
 
 A machine comes back once its link opens, or once it proves its key in
@@ -1579,15 +1582,12 @@ without a gap, when that came later: its start, or the end of a gap between
 its looks for silent machines, as while its own machine slept. So a hub that
 was down or asleep takes over no live machine's spaces. A
 refused machine works on while the hub takes none of its packages, so each of
-its spaces lags from its link's end at the latest. A machine refused for
-longer than the lag limit thus keeps its spaces, for the alert and a manual
-restore.
+its spaces lags from its link's end at the latest.
 
 Each machine sets its own wait, since only its user knows how long its
 absences last. It tells the hub the value with its availability, and the hub
 keeps the last one in its store, beside the record that the machine went
-dark, so a restart of the hub changes neither. The lag limit is fixed, not a
-setting.
+dark, so a restart of the hub changes neither.
 
 ## Walking away
 

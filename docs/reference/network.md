@@ -1202,23 +1202,20 @@ something to do when:
 - the hub holds an event or request for it since the machine went dark. The
   hub takes over such a space as the event arrives.
 
-The hub takes over only a space whose package is current, or lacks only
-changes from less than 15 minutes before it went dark. It places each space as
+The hub takes over a space whatever its package lacks. It places each space as
 a [hand-over](#hand-over) does. The machine it chose
 continues the space under its ID and queues its agents' restores, and the
 launch of an agent that had yet to start. A chat in a
 workspace's worktree goes with that workspace, and only together.
 
-A `spaces_taken_over` alert names where the spaces went. The events the hub
-held for them follow them there. A space that no machine can take waits on the
-dark machine, and the hub tries again as each machine reports its capacity. A space whose package lags more stays, and the
-[`machine_unreachable` alert](#unreachable-machines) names it.
+A `spaces_taken_over` alert names where each space went, and how much of the
+dark machine's work its package lacks. The events the hub held for them follow
+them there. A space that no machine can take waits on the dark machine, and
+the hub tries again as each machine reports its capacity.
 
 The machine retires its copies of the spaces taken over once its link opens.
 A machine that comes back within its wait, as by waking or booting, keeps
 everything where it was.
-
-The lag limit is fixed, not a setting.
 
 ## Unreachable machines
 
