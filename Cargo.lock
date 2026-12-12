@@ -5654,6 +5654,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-sign-in-page"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "shoal-client",
+ "shoal-protocol",
+ "tokio",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "shoal-skills"
 version = "0.28.0"
 dependencies = [

@@ -444,6 +444,9 @@ dependencies = [
 [shoal-states]
 dependencies = []
 
+[shoal-sign-in-page]
+dependencies = ["shoal-client", "shoal-protocol"]
+
 [shoal-store]
 dependencies = [
     "shoal-forge-types",
