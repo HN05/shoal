@@ -11,7 +11,7 @@ use shoal_protocol::{
     hub::placement::{Unreportable, Unreported},
     model::Repository,
     placement::{
-        snapshot::{Capacity, Demand},
+        snapshot::{Capacity, Demand, SeedDelay},
         speeds::Medians,
     },
 };
@@ -114,8 +114,10 @@ impl Hub {
         let room = daemon.queue().queue_room().await?;
         let mut launchable = self.launchable(daemon, origins).await?;
         let demand = self.demand_by_origin(daemon, origins).await?;
+        let seed_delays = self.seed_delays_by_origin(daemon, origins).await?;
         for registered in &mut launchable.repositories {
             registered.demand = demand.get(&registered.origin).copied().unwrap_or_default();
+            registered.seed_delay = seed_delays.get(&registered.origin).copied();
         }
         Ok(Capacity {
             repositories: launchable.repositories,
@@ -149,6 +151,28 @@ impl Hub {
             }
         }
         Ok(demand)
+    }
+}
+
+impl Hub {
+    /// How long until this machine's seed of each origin holds its default
+    /// branch's tip, the shortest over its registrations of one origin,
+    /// leaving out those it cannot tell.
+    async fn seed_delays_by_origin(
+        &self,
+        daemon: &dyn Daemon,
+        origins: &mut Origins,
+    ) -> Result<BTreeMap<String, SeedDelay>> {
+        let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
+        let mut delays: BTreeMap<String, SeedDelay> = BTreeMap::new();
+        for (id, origin) in origins {
+            let Some(delay) = self.seed_delay(daemon, &id) else {
+                continue;
+            };
+            let shortest = delays.entry(origin).or_insert(delay);
+            *shortest = (*shortest).min(delay);
+        }
+        Ok(delays)
     }
 }
 
@@ -218,19 +242,26 @@ async fn off_runtime<T: Send + 'static>(read: fn() -> Option<T>) -> Option<T> {
 }
 
 /// Whether `after` differs from `before` enough to place by: in anything
-/// but the memory new work may use and how long each repository kept the
-/// machine busy, or in those by [`MEMORY_STEP`] and [`BUSY_STEP`].
+/// but the memory new work may use, how long each repository kept the
+/// machine busy and its seed delays, or in those by [`MEMORY_STEP`],
+/// [`BUSY_STEP`] and [`SEED_DELAY_STEP`].
+///
+/// [`SEED_DELAY_STEP`]: shoal_protocol::placement::snapshot::SEED_DELAY_STEP
 fn moved(before: &Capacity, after: &Capacity) -> bool {
     coarse(before) != coarse(after)
 }
 
-/// `capacity` with the memory new work may use in [`MEMORY_STEP`]s and
-/// each repository's busy time in [`BUSY_STEP`]s.
+/// `capacity` with the memory new work may use in [`MEMORY_STEP`]s, each
+/// repository's busy time in [`BUSY_STEP`]s and its seed delay in
+/// [`SEED_DELAY_STEP`]s.
+///
+/// [`SEED_DELAY_STEP`]: shoal_protocol::placement::snapshot::SEED_DELAY_STEP
 fn coarse(capacity: &Capacity) -> Capacity {
     let mut coarse = capacity.clone();
     coarse.memory_free = (coarse.memory_free).map(|memory| memory / MEMORY_STEP);
     for registered in &mut coarse.repositories {
         registered.demand.busy_seconds /= BUSY_STEP.as_secs();
+        registered.seed_delay = registered.seed_delay.map(SeedDelay::in_steps);
     }
     coarse
 }

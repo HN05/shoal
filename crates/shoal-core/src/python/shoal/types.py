@@ -5387,6 +5387,7 @@ class Registered2:
     default_agent: Optional[str] = _runtime.field(absent=None)
     modes: Optional[List[Mode]] = _runtime.field(absent=None)
     demand: Optional[Demand] = _runtime.field(absent=None)
+    seed_delay: Optional[SeedDelay] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -8182,6 +8183,7 @@ Scheme = Literal["http", "https"]
 Scope = str
 SecretAcquired = Union[SecretGrant, NotAcquired]
 SecretApproval = Literal["approved", "not_needed_for_caller"]
+SeedDelay = int
 Selector = str
 Sender = Literal["user", "space", "shoal"]
 SentFile = Union[SentFilePath, SentFileMachine]

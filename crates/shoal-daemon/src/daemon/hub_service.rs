@@ -133,6 +133,10 @@ impl Daemon for Manager {
         self
     }
 
+    fn seeds(&self) -> &dyn shoal_hub::daemon::Seeds {
+        self
+    }
+
     fn links(&self) -> &dyn Links {
         self
     }
@@ -730,6 +734,7 @@ impl AlertRecords for HubRecords {
 }
 
 mod links;
+mod seeds;
 pub(crate) mod sending;
 mod socket;
 #[cfg(test)]

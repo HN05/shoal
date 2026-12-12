@@ -334,6 +334,8 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
             (r#"seed_build "seed""#, 90)
         ]
     );
+    let seed = median_duration(&db.state(), (&repository(), &RunKey::SeedBuild), now);
+    assert_eq!(seed, Some(Duration::from_secs(90)));
 }
 
 #[test]

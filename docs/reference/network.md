@@ -705,6 +705,10 @@ its spaces, which `network ls --json` shows as `capacity`:
 - for each repository with any, its `demand`: how long its heavy agents ran
   and its CI jobs and commands took over the last week, in `busy_seconds`,
   and its heavy agents waiting in the queue, in `heavy_waiting`;
+- for each repository whose machine can tell it, its `seed_delay`: the
+  seconds until its [seed](setup.md#seed-builds) holds the default branch's
+  tip, 0 for a current seed, the rest of a running seed build, or a whole
+  seed build for a seed behind;
 - its `max_heavy_agents`, the heavy agents its admission would start now,
   and whether it would start a light one; it reports neither while its
   memory does not read [healthy](queue.md#memory-admission), so placement

@@ -1828,6 +1828,19 @@ arrives on the same link, and `network ls` shows it. A machine that measured its
 capacity before keeps reporting that one, so a later failed measurement
 leaves it described and says nothing.
 
+The report also carries each repository's seed delay: how long until the
+machine's [seed](repositories.md#seed-builds) holds the default branch's tip
+under the current settings. It is nothing for a current seed, the rest of a
+seed build that runs, and a whole seed build for a seed behind, each build
+taking the median of the seed build's recent runs. A build that outlasts
+that median counts as finishing now. The delay is unknown for a repository
+without a seed, without a run of its seed build to estimate one, or whose
+tip's build failed, since no build comes until the branch or the settings
+change. A machine with two checkouts of one origin reports the shorter delay
+it can tell. A seed delay sends a report only once it moves by a minute, so a
+running build's countdown does not send one at each measurement, and a bid
+carries the delay as the machine measures it then.
+
 A machine also reports how long its runs take: per repository and run key,
 the median duration of its whole runs over the last 7 days. It leaves out
 runs the OOM killer hit, which ran short of memory rather than at the

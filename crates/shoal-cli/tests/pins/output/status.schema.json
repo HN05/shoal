@@ -6539,6 +6539,16 @@
         },
         "origin": {
           "type": "string"
+        },
+        "seed_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeedDelay"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -7143,6 +7153,11 @@
         "tools"
       ],
       "type": "object"
+    },
+    "SeedDelay": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     },
     "Selector": {
       "type": "string"

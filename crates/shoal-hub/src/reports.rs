@@ -26,6 +26,7 @@ use crate::{Hub, daemon::Daemon, directory::Held, log, time::UnixTime};
 
 mod capacity;
 mod launches;
+pub(crate) mod seed_delays;
 mod summaries;
 
 use capacity::Measured;

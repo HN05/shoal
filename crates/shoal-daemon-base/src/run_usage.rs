@@ -405,21 +405,38 @@ pub fn median_durations(state: &State, now: UnixTime) -> Vec<MedianDuration> {
     let since = now - MEDIAN_WINDOW;
     let mut medians: Vec<MedianDuration> = (state.all::<RunsKind>())
         .filter_map(|runs| {
-            let in_window = (runs.runs.iter()).filter(|run| run.ended_at >= since);
-            let mut durations: Vec<u64> = in_window.filter_map(StoredRun::timed).collect();
-            if durations.is_empty() {
-                return None;
-            }
-            durations.sort_unstable();
             Some(MedianDuration {
                 repository: runs.repository_id.clone(),
                 run: format!("{} {}", runs.kind, runs.key.text()),
-                seconds: median(&durations),
+                seconds: median_since(runs, since)?,
             })
         })
         .collect();
     medians.sort_by(|a, b| (&a.repository, &a.run).cmp(&(&b.repository, &b.run)));
     medians
+}
+
+/// The median duration of the runs of `key` in `repository`, as
+/// [`median_durations`] reads them; none without such a run.
+pub fn median_duration(
+    state: &State,
+    (repository, key): (&RepositoryId, &RunKey),
+    now: UnixTime,
+) -> Option<Duration> {
+    let runs = key.runs(state, repository)?;
+    median_since(runs, now - MEDIAN_WINDOW).map(Duration::from_secs)
+}
+
+/// The median duration in seconds of the whole runs of `runs` that ended
+/// since `since`, leaving out those the OOM killer hit; none without one.
+fn median_since(runs: &StoredRuns, since: UnixTime) -> Option<u64> {
+    let in_window = (runs.runs.iter()).filter(|run| run.ended_at >= since);
+    let mut durations: Vec<u64> = in_window.filter_map(StoredRun::timed).collect();
+    if durations.is_empty() {
+        return None;
+    }
+    durations.sort_unstable();
+    Some(median(&durations))
 }
 
 /// The median of `sorted`, which holds at least one duration.

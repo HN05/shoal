@@ -5249,7 +5249,8 @@
               "busy_seconds": 6,
               "heavy_waiting": 6
             },
-            "origin": "git.example.com/owner/repo"
+            "origin": "git.example.com/owner/repo",
+            "seed_delay": 120
           }
         ]
       },
