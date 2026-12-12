@@ -2,7 +2,6 @@
 members = ["crates/*"]
 default-members = [".", "crates/*"]
 
-# Shoal's version, which the packages built into the shoal binary share.
 [workspace.package]
 version = "0.28.0"
 edition = "2024"
@@ -23,10 +22,9 @@ jsonschema = { version = "0.65", default-features = false }
 imbl = "7"
 libc = "0.2"
 # Huge pages would give each idle process megabytes of arena it never uses.
-# `override` gives C code, such as SQLite, mimalloc's `malloc` in place of
-# libc's.
+# `override` makes SQLite allocate through mimalloc too.
 mimalloc = { version = "0.1", features = ["no_thp", "override"] }
-# Apple's frameworks, generated from their headers; each header is a feature.
+# Each framework header is a feature, which the crates using it enable.
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-io-kit = { version = "0.3.2", default-features = false }
 percent-encoding = "2"
@@ -147,16 +145,11 @@ toml.workspace = true
 toml_edit.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
 
-# Full debug info makes a rebuild after an edit take about three times as long.
-# Line tables keep file and line for backtraces and profilers.
-# CARGO_PROFILE_DEV_DEBUG=full restores variables for one build that a debugger
-# needs.
+# Full debug info makes a rebuild take about three times as long.
 [profile.dev]
 debug = "line-tables-only"
 
-# Dependencies build optimized in dev and test builds, so tests spend less CPU
-# time in their code. "*" leaves out the workspace's own crates, so a rebuild
-# after an edit costs what it did.
+# Tests spend less CPU time in optimized dependencies.
 [profile.dev.package."*"]
 opt-level = 3
 
@@ -166,7 +159,6 @@ codegen-units = 1
 opt-level = "s"
 strip = "symbols"
 
-# Release code with symbols for samplers; scripts/profile_shoal.py builds it.
 [profile.profiling]
 inherits = "release"
 debug = true
