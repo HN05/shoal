@@ -556,8 +556,11 @@ impl Spaces {
             let follow_ups = self.commit_conversion(id, to).await?;
             return self.follow_up(daemon, follow_ups).await;
         }
+        // Read while the space's record keeps whether an agent started in
+        // it before its restore here.
+        let tells = removal.ends_space() && !self.wrote_nothing_elsewhere(space).await;
         self.delete_space_record(daemon, space, cause).await?;
-        if removal.ends_space() {
+        if tells {
             self.tell_removed(daemon, space).await;
         }
         Ok(())
