@@ -191,32 +191,33 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
 }
 
 /// Removes the record of the space `id`, which the records and rows that
-/// name it follow, and has the workspaces built on it build on its base.
-/// Returns whether it had one.
+/// name it follow. Returns whether it had one.
 fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    crate::workspace::stack::pass_on_base(tx, id)?;
     shoal_store::journal::leaving(tx, id)?;
-    leave_worktree(tx, id);
+    leave_worktree(tx, id)?;
     Ok(tx.remove(&SpaceWriter::new(), &Key::new(id.as_str())))
 }
 
 /// The space `id` leaves the worktree its agent works in, while it has
-/// one: the worktree goes unless another space holds it, which keeps it,
-/// and else the space's access to it ends.
-pub(crate) fn leave_worktree(tx: &Write<'_>, id: &SpaceId) {
+/// one. The worktree goes unless another space holds it, and the worktrees
+/// built on it then build on its base. A worktree another space holds
+/// stays, and the space's access to it ends.
+pub(crate) fn leave_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let state = tx.state();
-    let Some(worktree) =
-        shoal_store::spaces::space(&state, id).and_then(|space| space.worktree.clone())
-    else {
-        return;
+    let Some(worktree) = shoal_store::spaces::worktree_of(&state, id) else {
+        return Ok(());
     };
     match crate::accesses::records::goes_with(&state, &worktree, id) {
-        true => _ = tx.remove(&WorkspaceWriter::new(), &Key::new(worktree.as_str())),
+        true => {
+            crate::workspace::stack::pass_on_base(tx, &worktree)?;
+            tx.remove(&WorkspaceWriter::new(), &Key::new(worktree.as_str()));
+        }
         false => {
             crate::accesses::records::end(tx, id, &worktree);
             work_in(tx, id, None);
         }
     }
+    Ok(())
 }
 
 /// The ref the base of the workspace `id` came from, while it records one.

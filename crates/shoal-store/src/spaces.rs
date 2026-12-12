@@ -136,18 +136,27 @@ pub fn has_worktree_at(state: &State, path: &Path) -> bool {
     state.find::<WorkspaceKind>(&BY_PATH, &key).next().is_some()
 }
 
-/// The workspace the workspace `id` builds on, while it builds on one.
+/// The workspace working in the worktree the worktree of the workspace
+/// `id` builds on, while it builds on one.
 pub fn base_workspace(state: &State, id: &SpaceId) -> Option<SpaceId> {
-    workspace_row(state, id)?.base_workspace_id.clone()
+    let base = workspace_row(state, id)?.base_worktree_id.as_ref()?;
+    Some(worker(state, worktree_row(state, base)?)?.id.clone())
 }
 
-/// Whether the workspace `workspace` is `on` or builds on it, through each
-/// base in turn. A line of bases that leads back into itself ends the walk.
+/// Whether the worktree of the workspace `workspace` is that of `on` or
+/// builds on it, through each base in turn. A line of bases that leads back
+/// into itself ends the walk.
 pub fn builds_on(state: &State, workspace: &SpaceId, on: &SpaceId) -> bool {
-    let mut line = vec![workspace.clone()];
-    while line.last() != Some(on) {
-        let at = line.last().expect("the line starts at the workspace");
-        match base_workspace(state, at) {
+    let (Some(start), Some(on)) = (worktree_of(state, workspace), worktree_of(state, on)) else {
+        return false;
+    };
+    let mut line = vec![start];
+    while line.last() != Some(&on) {
+        let at = line
+            .last()
+            .expect("the line starts at the workspace's worktree");
+        let base = worktree_row(state, at).and_then(|row| row.base_worktree_id.clone());
+        match base {
             Some(next) if !line.contains(&next) => line.push(next),
             _ => return false,
         }
@@ -155,14 +164,21 @@ pub fn builds_on(state: &State, workspace: &SpaceId, on: &SpaceId) -> bool {
     true
 }
 
-/// Each workspace that builds on another, with that base workspace.
+/// Each workspace whose worktree builds on another, with the workspace
+/// working in that base worktree.
 pub fn bases(state: &State) -> Vec<(SpaceId, SpaceId)> {
     (state.all::<WorkspaceKind>())
         .filter_map(|workspace| {
-            let base = workspace.base_workspace_id.clone()?;
+            let base = worktree_row(state, workspace.base_worktree_id.as_ref()?)?;
+            let base = worker(state, base)?.id.clone();
             Some((worker(state, workspace)?.id.clone(), base))
         })
         .collect()
+}
+
+/// The worktree the agent of the space `id` works in, while it has one.
+pub fn worktree_of(state: &State, id: &SpaceId) -> Option<WorktreeId> {
+    space(state, id)?.worktree.clone()
 }
 
 /// The path of each workspace's worktree.
@@ -198,8 +214,8 @@ pub fn workspace_rows_of<'a>(state: &'a State, repository: &RepositoryId) -> Vec
         .collect()
 }
 
-/// The workspaces that build on the workspace `base`.
-pub fn stacked_on<'a>(state: &'a State, base: &SpaceId) -> Vec<&'a WorkspaceRow> {
+/// The worktrees that build on the worktree `base`.
+pub fn stacked_on<'a>(state: &'a State, base: &WorktreeId) -> Vec<&'a WorkspaceRow> {
     let key = Key::new(base.as_str());
     state.find::<WorkspaceKind>(&BY_BASE, &key).collect()
 }

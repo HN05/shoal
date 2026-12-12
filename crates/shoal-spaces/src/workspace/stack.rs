@@ -4,7 +4,9 @@ use crate::Spaces;
 use crate::model::EventCause;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_refs::BranchName;
+use shoal_store::workspace_records::WorkspaceRow;
 use shoal_store::{Read, State, Write};
 use std::path::Path;
 
@@ -91,11 +93,15 @@ fn change_base(
     id: &SpaceId,
     base: Option<&SpaceId>,
 ) -> Result<()> {
-    if let Some(base) = base {
-        ensure_base(&tx.state(), repository_id, base, base.as_str())?;
-        ensure_acyclic(&tx.state(), id, base)?;
-    }
-    let changed = rebase_if(tx, id, |current| current != base, base);
+    let base = match base {
+        Some(base) => {
+            ensure_base(&tx.state(), repository_id, base, base.as_str())?;
+            ensure_acyclic(&tx.state(), id, base)?;
+            Some(base_worktree(&tx.state(), base)?)
+        }
+        None => None,
+    };
+    let changed = rebase_if(tx, id, |current| current != base.as_ref(), base.as_ref());
     match &base {
         Some(_) => ensure!(changed, "the workspace already builds on that base"),
         None => ensure!(changed, "the workspace has no base workspace"),
@@ -116,7 +122,8 @@ fn ensure_acyclic(state: &State, id: &SpaceId, base: &SpaceId) -> Result<()> {
 /// caller holds the item claims of both, as every base change takes them.
 pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
     ensure_acyclic(&tx.state(), id, base)?;
-    rebase_if(tx, id, |_| true, Some(base));
+    let base = base_worktree(&tx.state(), base)?;
+    rebase_if(tx, id, |_| true, Some(&base));
     record_base_changed(tx, id, cause)
 }
 
@@ -146,19 +153,30 @@ pub fn replace_base(
     new_base: Option<&SpaceId>,
     cause: EventCause,
 ) -> Result<bool> {
-    let changed = rebase_if(tx, id, |current| current == Some(base), new_base);
+    let state = tx.state();
+    let Some(base) = shoal_store::spaces::worktree_of(&state, base) else {
+        return Ok(false);
+    };
+    let new_base = match new_base {
+        Some(new_base) => Some(base_worktree(&state, new_base)?),
+        None => None,
+    };
+    let changed = rebase_if(tx, id, |current| current == Some(&base), new_base.as_ref());
     if changed {
         record_base_changed(tx, id, cause)?;
     }
     Ok(changed)
 }
 
-/// The workspaces that build on the workspace `id`, which is going, build
-/// on its own base instead, or on none.
-pub fn pass_on_base(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+/// The worktrees that build on the worktree `going` build on its own base
+/// instead, or on none.
+pub fn pass_on_base(tx: &Write<'_>, going: &WorktreeId) -> Result<()> {
     let state = tx.state();
-    let base = shoal_store::spaces::base_workspace(&state, id);
-    let stacked: Vec<SpaceId> = (shoal_store::spaces::stacked_on(&state, id).into_iter())
+    let Some(going) = shoal_store::spaces::worktree_row(&state, going) else {
+        return Ok(());
+    };
+    let base = going.base_worktree_id.clone();
+    let stacked: Vec<SpaceId> = (shoal_store::spaces::stacked_on(&state, &going.id).into_iter())
         .filter_map(|stacked| Some(shoal_store::spaces::worker(&state, stacked)?.id.clone()))
         .collect();
     for stacked in &stacked {
@@ -168,18 +186,25 @@ pub fn pass_on_base(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Have the workspace `id` build on `base`, or on none, while the base it
-/// builds on now is one `from` takes. Returns whether it did.
+/// The worktree of the workspace `base`, which another builds on.
+fn base_worktree(state: &State, base: &SpaceId) -> Result<WorktreeId> {
+    (shoal_store::spaces::worktree_of(state, base))
+        .ok_or_else(|| Refusal::new(Reason::NotFound, format!("no worktree of {base}")).into())
+}
+
+/// Have the worktree of the workspace `id` build on the worktree `base`, or
+/// on none, while the base it builds on now is one `from` takes. Returns
+/// whether it did.
 fn rebase_if(
     tx: &Write<'_>,
     id: &SpaceId,
-    from: impl FnOnce(Option<&SpaceId>) -> bool,
-    base: Option<&SpaceId>,
+    from: impl FnOnce(Option<&WorktreeId>) -> bool,
+    base: Option<&WorktreeId>,
 ) -> bool {
     let mut moved = false;
     crate::spaces::records::update_workspace(tx, id, |row| {
-        if from(row.base_workspace_id.as_ref()) {
-            row.base_workspace_id = base.cloned();
+        if from(row.base_worktree_id.as_ref()) {
+            row.base_worktree_id = base.cloned();
             moved = true;
         }
     });
@@ -236,7 +261,7 @@ fn ensure_base(
 pub(super) fn load(state: &State, workspace: &mut Workspace) {
     let base = shoal_store::spaces::base_workspace(state, &workspace.id);
     workspace.base_workspace = base.and_then(|base| workspace_ref(state, &base));
-    let stacked = shoal_store::spaces::stacked_on(state, &workspace.id);
+    let stacked = shoal_store::spaces::stacked_on(state, &workspace.repository.worktree.id);
     let mut stacked: Vec<WorkspaceRef> = (stacked.into_iter())
         .filter_map(|stacked| shoal_store::spaces::worker(state, stacked))
         .filter_map(|stacked| workspace_ref(state, &stacked.id))
@@ -274,10 +299,33 @@ pub(super) fn owner(
     repository_id: &RepositoryId,
     branch: &BranchName,
 ) -> Option<SpaceId> {
+    let worktree = owning_worktree(state, repository_id, branch)?;
+    Some(shoal_store::spaces::worker(state, worktree)?.id.clone())
+}
+
+/// The worktree on `branch` that a new workspace builds on, while there is
+/// one.
+pub(super) fn base_on(
+    state: &State,
+    repository_id: &RepositoryId,
+    branch: &BranchName,
+) -> Option<WorktreeId> {
+    Some(owning_worktree(state, repository_id, branch)?.id.clone())
+}
+
+/// The worktree on `branch` that a new workspace may build on: not one
+/// whose workspace becomes a chat.
+fn owning_worktree<'a>(
+    state: &'a State,
+    repository_id: &RepositoryId,
+    branch: &BranchName,
+) -> Option<&'a WorkspaceRow> {
     (shoal_store::spaces::workspace_rows_of(state, repository_id).into_iter())
         .filter(|workspace| workspace.branch() == Some(branch))
-        .filter_map(|workspace| Some(shoal_store::spaces::worker(state, workspace)?.id.clone()))
-        .find(|id| !converting_to_chat(state, id))
+        .find(|workspace| {
+            shoal_store::spaces::worker(state, workspace)
+                .is_some_and(|worker| !converting_to_chat(state, &worker.id))
+        })
 }
 
 /// Once it does, nothing may build on it, as its worktree goes then.

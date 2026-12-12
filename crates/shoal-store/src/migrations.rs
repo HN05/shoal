@@ -57,7 +57,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 482;
+pub const SCHEMA_VERSION: i64 = 483;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -274,6 +274,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             r#"{"id":"00000000-0000-0000-0000-000000000000","name":"user"}"#,
         )])),
     ),
+    (
+        483,
+        include_str!("migrations/0483_base_worktrees.sql"),
+        Some(Step::Records(BASE_WORKTREE_RECORDS)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -362,6 +367,13 @@ const SETUP_MODE_RECORDS: &[RecordEdit] = &[RecordEdit::Field {
         from: "setup",
         to: "worker",
     },
+}];
+
+/// The base of each worktree record, which names a worktree.
+const BASE_WORKTREE_RECORDS: &[RecordEdit] = &[RecordEdit::Field {
+    kind: "workspaces",
+    path: &["base_workspace_id"],
+    change: FieldChange::Rename("base_worktree_id"),
 }];
 
 const HAS_REPOSITORY: &str = "repository_id IS NOT NULL";

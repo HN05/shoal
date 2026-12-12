@@ -183,13 +183,11 @@ pub fn return_to_task(
 }
 
 /// The space keeps no worktree, nor the ports and permits that went with
-/// it, and what built on it builds on its base. Returns what tells the
-/// spaces that read it.
+/// it. Returns what tells the spaces that read a worktree that goes.
 fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
-    crate::workspace::stack::pass_on_base(tx, id)?;
     records.leases().release_with_worktree(tx, id);
     let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
-    crate::spaces::records::leave_worktree(tx, id);
+    crate::spaces::records::leave_worktree(tx, id)?;
     Ok(reads_ended)
 }
 

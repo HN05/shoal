@@ -1,7 +1,7 @@
 //! Recording a new workspace's worktree: its row, under the next free
 //! number, and its space's write access to it, which the space holds.
 use anyhow::Result;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::Write;
 use shoal_store::workspace_records::{
     StoredCheckout, StoredHead, StoredWorkspace, WorkspaceRow, WorkspaceWriter,
@@ -13,13 +13,13 @@ use crate::state::WorkspaceState;
 use crate::store;
 
 /// Record the worktree of `record`, giving it the next free number, with
-/// `base` the workspace whose branch its own builds on and `pending` the
+/// `base` the worktree whose branch its own builds on and `pending` the
 /// plan of its creation, and give its space write access to it, which the
 /// space holds.
 pub(super) fn record_worktree(
     tx: &Write<'_>,
     record: &mut Workspace,
-    base: Option<&SpaceId>,
+    base: Option<&WorktreeId>,
     pending: Option<&PendingWorktree>,
 ) -> Result<()> {
     let number = store::spaces::free_worktree_number(&tx.state());
@@ -37,7 +37,7 @@ pub(super) fn record_worktree(
         state: record.state,
         head: StoredHead::from(record.head.clone()),
         checkout: StoredCheckout::from(record.checkout.clone()),
-        base_workspace_id: base.cloned(),
+        base_worktree_id: base.cloned(),
         setup_finished: record.state == WorkspaceState::Ready,
         setup_skipped: record.setup_skipped,
         builds_on: None,

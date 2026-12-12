@@ -66,7 +66,7 @@ pub(super) fn workspace_rows() -> Vec<WorkspaceRow> {
         {"id": "stacked", "repository_id": "repo", "path": "/work/4", "worktree_number": 5, "state": "ready",
             "head": {"branch": "next"},
             "checkout": {"created": {"base": {"commit": d}, "git_dir": "/git/4"}},
-            "base_workspace_id": "work", "builds_on": 12, "observed_branch": "next",
+            "base_worktree_id": "work", "builds_on": 12, "observed_branch": "next",
             "active_at": 9},
         {"id": "copy", "repository_id": "repo", "path": "/work/6", "worktree_number": 7, "state": "stopping",
             "head": {"branch": "copy"},

@@ -142,10 +142,16 @@ fn leaving_a_worktree_alone_removes_it() {
         .unwrap()
         .id;
     crate::accesses::records::grant(&tx, &reader, &worktree, Access::Read, false);
+    let stacked = seeds::ready_workspace(&tx, "repo", "stacked", "next")
+        .unwrap()
+        .id;
+    seeds::stack(&tx, &stacked, &id).unwrap();
 
-    leave_worktree(&tx, &id);
+    leave_worktree(&tx, &id).unwrap();
 
-    assert!(shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_none());
+    let state = tx.state();
+    assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
+    assert_eq!(shoal_store::spaces::base_workspace(&state, &stacked), None);
 }
 
 #[test]
@@ -161,11 +167,18 @@ fn leaving_a_worktree_another_space_holds_keeps_it() {
         .unwrap()
         .id;
     crate::accesses::records::grant(&tx, &keeper, &worktree, Access::Read, true);
+    let stacked = seeds::ready_workspace(&tx, "repo", "stacked", "next")
+        .unwrap()
+        .id;
+    seeds::stack(&tx, &stacked, &id).unwrap();
 
-    leave_worktree(&tx, &id);
+    leave_worktree(&tx, &id).unwrap();
 
     let state = tx.state();
     assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_some());
+    let base = shoal_store::spaces::workspace_row(&state, &stacked)
+        .and_then(|row| row.base_worktree_id.clone());
+    assert_eq!(base, Some(worktree.clone()));
     assert_eq!(worktree_of(&tx, &id), None);
     let holders: Vec<SpaceId> = (crate::accesses::records::accessors(&state, &worktree))
         .into_iter()
