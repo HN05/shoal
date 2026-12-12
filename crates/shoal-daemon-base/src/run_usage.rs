@@ -14,7 +14,7 @@ use shoal_curves::Curve;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::QueuedJob;
 use shoal_protocol::placement::snapshot::DEMAND_WINDOW;
-use shoal_protocol::runs::CommandKey;
+use shoal_protocol::runs::{CommandKey, CommandStop};
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State};
@@ -272,6 +272,16 @@ pub enum RunStop {
 }
 
 impl RunStop {
+    /// What Shoal stopped a command's or seed build's run for, as `stop`
+    /// names it.
+    pub fn of_command(stop: &CommandStop) -> Self {
+        match stop {
+            CommandStop::Protection { .. } => Self::Protection,
+            CommandStop::Displaced { .. } => Self::Displaced,
+            CommandStop::LongPause => Self::LongPause,
+        }
+    }
+
     /// What Shoal stopped a CI job's run for, as `stop` names it.
     pub fn of_job(stop: JobStop) -> Self {
         match stop {

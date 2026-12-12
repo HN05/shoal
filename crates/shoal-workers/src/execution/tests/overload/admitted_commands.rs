@@ -63,7 +63,9 @@ async fn a_command_protection_stops_runs_again_once_readings_recover() {
     .await;
     assert!(queue.stop_measured(
         &running,
-        shoal_daemon::test_daemon::RunStop::Protection,
+        shoal_protocol::runs::CommandStop::Protection {
+            reading: shoal_protocol::test_support::pressure::IN_USE,
+        },
         "critical memory pressure"
     ));
     // The stopped run waits for healthy readings before it runs again.
@@ -156,7 +158,9 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
     .await;
     assert!(queue.stop_measured(
         &running,
-        shoal_daemon::test_daemon::RunStop::Protection,
+        shoal_protocol::runs::CommandStop::Protection {
+            reading: shoal_protocol::test_support::pressure::IN_USE,
+        },
         "critical memory pressure"
     ));
     bounded(async {

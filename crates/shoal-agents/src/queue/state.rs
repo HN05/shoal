@@ -17,9 +17,8 @@ use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::MachineCap;
 use crate::model::{EntryWait, HeldBy};
-use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::runs::{CommandKey, Estimate};
+use shoal_protocol::runs::{CommandKey, CommandStop, Estimate};
 use shoal_protocol::time::UnixTime;
 
 /// How long a waiting chat launch stays out of admission for the caller
@@ -108,7 +107,7 @@ struct OneShot {
     /// How long each of its ended pauses lasted.
     pauses: Vec<Duration>,
     /// What Shoal stopped it for, once it did.
-    stopped_for: Option<RunStop>,
+    stopped_for: Option<CommandStop>,
     /// Whether admission let it pass the booking of a build ranked above
     /// it, as predicted to end first.
     backfilled: bool,
@@ -122,7 +121,7 @@ pub struct Admitted {
     /// How long each of its pauses for higher-ranked work lasted.
     pub pauses: Vec<Duration>,
     /// What Shoal stopped it for, once it did.
-    pub stop: Option<RunStop>,
+    pub stop: Option<CommandStop>,
 }
 
 /// Where an admitted command stands toward a pause for higher-ranked work.
@@ -170,7 +169,7 @@ impl OneShot {
 
     /// Take its stop for `cause`, for the caller to call once the lock is
     /// released.
-    fn take_stop(&mut self, cause: RunStop) -> Option<StopRun> {
+    fn take_stop(&mut self, cause: CommandStop) -> Option<StopRun> {
         let stop = self.stop.take()?;
         self.stopped_for = Some(cause);
         Some(stop)
@@ -186,7 +185,7 @@ impl OneShot {
                 OneShotWork::Review => None,
             },
             pauses,
-            stop: self.stopped_for,
+            stop: self.stopped_for.clone(),
         }
     }
 
@@ -963,7 +962,7 @@ impl AgentQueue {
 
     /// Stop the admitted command or seed build `id` for `cause`, which
     /// `reason` names, returning whether it was there to stop.
-    pub fn stop_measured(&self, id: &QueueEntryId, cause: RunStop, reason: &str) -> bool {
+    pub fn stop_measured(&self, id: &QueueEntryId, cause: CommandStop, reason: &str) -> bool {
         let Some(number) = oneshot_number(id) else {
             return false;
         };
@@ -1034,7 +1033,7 @@ impl AgentQueue {
                 .filter_map(|number| {
                     let run =
                         (oneshots.runs.get_mut(&number)).filter(|run| run.pause_state.paused())?;
-                    Some((oneshot_id(number), run.take_stop(RunStop::LongPause)?))
+                    Some((oneshot_id(number), run.take_stop(CommandStop::LongPause)?))
                 })
                 .collect()
         };

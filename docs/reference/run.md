@@ -81,6 +81,18 @@ command's message names its estimate, its margin, and whose runs and errors
 set them. Each run adds a `Command ran` entry to the space's [log](log.md) with
 its peak memory, how long it ran and the estimate it waited for.
 
+A run that Shoal stopped names why in that entry, and in its `stop` with
+`--json`:
+
+- `protection`: [protection](load.md) stopped it, for the reading that passed
+  its stop level, as the [log](log.md#entries) prints it;
+- `displaced`: higher-ranked work took its memory where a pause could not
+  free it;
+- `long_pause`: its pause outlasted its limit.
+
+A run that the user or its caller stopped, such as with `shoal stop` or
+Ctrl-C, names no cause.
+
 Under memory pressure, [protection](load.md) stops work in the reverse of the
 queue's rank. At one priority and tier, it stops the newest commands holding
 memory after idle agents and before working ones. A stopped command prints

@@ -1041,6 +1041,24 @@ class CommandRanEvent:
     end: RunEnd
     oom_killed: Optional[bool] = _runtime.field(absent=None)
     estimate: Optional[Estimate] = _runtime.field(absent=None)
+    stop: Optional[CommandStop] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class CommandStopDisplaced:
+    cause: Literal["displaced"]
+    by: Optional[Displacer] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class CommandStopLongPause:
+    cause: Literal["long_pause"]
+
+
+@dataclass(frozen=True)
+class CommandStopProtection:
+    cause: Literal["protection"]
+    reading: PressureReading
 
 
 @dataclass(frozen=True)
@@ -1497,6 +1515,12 @@ class DiscardedAgents:
     launches: Optional[List[QueueEntry]] = _runtime.field(absent=None)
     skipped: Optional[List[Skipped2]] = _runtime.field(absent=None)
     failed: List[Failure]
+
+
+@dataclass(frozen=True)
+class Displacer:
+    work: DisplacingWork
+    space: Optional[SpaceRef] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7794,6 +7818,7 @@ ClientId = str
 CloseCause = Literal["completion", "removal"]
 CodeState = Literal["unchanged", "changed", "outdated"]
 CommandKey = Union[CommandKeyNamed, CommandKeyArgv]
+CommandStop = Union[CommandStopProtection, CommandStopDisplaced, CommandStopLongPause]
 CommitId = str
 ConfigEdit = Union[Edited, LocalConfigEdit]
 ConfigLayer = Literal[
@@ -7833,6 +7858,7 @@ Dependency = Literal["blocked", "parent", "thread", "stacked", "lease", "serves"
 DeviceGrant = Literal["user"]
 DeviceId = str
 DeviceName = str
+DisplacingWork = Literal["ci_job", "command", "seed_build", "agent"]
 Done2 = Union[Withdrawn, Completion]
 Dumped = Union[Entry2, Record2, StateAt]
 EditAuthor = Literal["agent", "mixed", "others"]

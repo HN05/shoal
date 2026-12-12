@@ -218,5 +218,66 @@ fn is_zero(bytes: &ByteCount) -> bool {
     *bytes == ByteCount(0)
 }
 
+/// What Shoal stopped a command's run for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "cause", rename_all = "snake_case")]
+pub enum CommandStop {
+    /// Load protection, for the reading that passed its stop level.
+    Protection {
+        reading: crate::pressure::PressureReading,
+    },
+    /// Higher-ranked work took its memory where a pause could not free it.
+    Displaced {
+        /// The work that took it, none where the queue no longer names it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Displacer>,
+    },
+    /// A pause for higher-ranked work outlasted its limit.
+    LongPause,
+}
+
+/// Work that took a running command's memory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Displacer {
+    pub work: DisplacingWork,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<crate::model::SpaceRef>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DisplacingWork {
+    CiJob,
+    Command,
+    SeedBuild,
+    Agent,
+}
+
+impl std::fmt::Display for CommandStop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Protection { reading } => write!(f, "load protection, {reading}"),
+            Self::Displaced { by: None } => f.write_str("higher-ranked work took its memory"),
+            Self::Displaced { by: Some(by) } => write!(f, "{by} took its memory"),
+            Self::LongPause => f.write_str("its pause outlasted its limit"),
+        }
+    }
+}
+
+impl std::fmt::Display for Displacer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let work = match self.work {
+            DisplacingWork::CiJob => "a CI job",
+            DisplacingWork::Command => "a command",
+            DisplacingWork::SeedBuild => "a seed build",
+            DisplacingWork::Agent => "an agent",
+        };
+        match &self.space {
+            Some(space) => write!(f, "{work} of {}", space.name),
+            None => f.write_str(work),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

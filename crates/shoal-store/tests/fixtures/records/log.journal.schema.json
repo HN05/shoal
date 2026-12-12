@@ -483,6 +483,16 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "stop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommandStop"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -492,6 +502,60 @@
         "end"
       ],
       "type": "object"
+    },
+    "CommandStop": {
+      "oneOf": [
+        {
+          "properties": {
+            "cause": {
+              "const": "protection",
+              "type": "string"
+            },
+            "reading": {
+              "$ref": "#/$defs/PressureReading"
+            }
+          },
+          "required": [
+            "cause",
+            "reading"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Displacer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cause": {
+              "const": "displaced",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cause"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cause": {
+              "const": "long_pause",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cause"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "CommitId": {
       "type": "string"
@@ -534,6 +598,36 @@
         "udid"
       ],
       "type": "object"
+    },
+    "Displacer": {
+      "properties": {
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "work": {
+          "$ref": "#/$defs/DisplacingWork"
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "type": "object"
+    },
+    "DisplacingWork": {
+      "enum": [
+        "ci_job",
+        "command",
+        "seed_build",
+        "agent"
+      ],
+      "type": "string"
     },
     "EndCause": {
       "oneOf": [

@@ -467,6 +467,15 @@ fn work(log: &mut Log) {
             "margin": {"memory": 268435456, "errors": "family"},
             "duration": {"seconds": 40, "margin": 10, "source": "own", "errors": "family"}},
     }}));
+    for stop in shoal_protocol::test_support::command_stops::samples() {
+        log.event(json!({"kind": "command_ran", "command": {
+            "command": {"named": "test"},
+            "duration_ms": 5000,
+            "peak": 1073741824,
+            "end": "stopped",
+            "stop": stop,
+        }}));
+    }
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT, "pr": PR}}));
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT}}));
     log.event(

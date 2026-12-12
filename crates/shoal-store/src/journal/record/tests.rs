@@ -365,7 +365,18 @@ fn space_events() -> Vec<Value> {
         workspace(json!({"kind": "absorbed", "absorb": {"space": chat_child,
             "method": method}}))
     }));
+    events.extend(command_stops().map(workspace));
     events
+}
+
+/// The stops protection and higher-ranked work make, with the reading or
+/// the work that each names.
+fn command_stops() -> impl Iterator<Item = Value> {
+    let samples = shoal_protocol::test_support::command_stops::samples().into_iter();
+    samples.map(|stop| {
+        json!({"kind": "command_ran", "command": {"command": {"named": "test"},
+            "duration_ms": 900, "peak": 2048, "end": "stopped", "stop": stop}})
+    })
 }
 
 fn file_events() -> Vec<Value> {

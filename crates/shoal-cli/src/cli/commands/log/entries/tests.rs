@@ -273,6 +273,48 @@ fn a_first_turn_names_its_space_and_shows_its_tokens() {
 }
 
 #[test]
+fn a_stopped_command_s_run_names_why_shoal_stopped_it() {
+    let ran = |stop: serde_json::Value| {
+        let mut command = serde_json::json!({"command": {"named": "test"},
+            "peak": 1u64 << 30, "duration_ms": 60_000, "end": "stopped"});
+        if !stop.is_null() {
+            command["stop"] = stop;
+        }
+        details(serde_json::json!({"kind": "command_ran", "command": command}))
+    };
+    assert_eq!(
+        ran(
+            serde_json::json!({"cause": "protection", "reading": {"signal": "in_use",
+            "of": "machine", "value": 96.5, "threshold": 95}})
+        ),
+        "test: peak 1.0 GiB in 1m 0s, stopped: load protection, the machine's memory in use at 96.5%, past 95%"
+    );
+    assert_eq!(
+        ran(
+            serde_json::json!({"cause": "displaced", "by": {"work": "ci_job",
+            "space": {"id": "s", "name": "fix-login", "worktree": {}}}})
+        ),
+        "test: peak 1.0 GiB in 1m 0s, stopped: a CI job of fix-login took its memory"
+    );
+    assert_eq!(
+        ran(serde_json::json!({"cause": "displaced", "by": {"work": "seed_build"}})),
+        "test: peak 1.0 GiB in 1m 0s, stopped: a seed build took its memory"
+    );
+    assert_eq!(
+        ran(serde_json::json!({"cause": "displaced"})),
+        "test: peak 1.0 GiB in 1m 0s, stopped: higher-ranked work took its memory"
+    );
+    assert_eq!(
+        ran(serde_json::json!({"cause": "long_pause"})),
+        "test: peak 1.0 GiB in 1m 0s, stopped: its pause outlasted its limit"
+    );
+    assert_eq!(
+        ran(serde_json::Value::Null),
+        "test: peak 1.0 GiB in 1m 0s, stopped"
+    );
+}
+
+#[test]
 fn an_agent_s_protection_stop_names_the_reading_that_fired() {
     assert_eq!(
         details(serde_json::json!({"kind": "agent_stopped",

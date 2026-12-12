@@ -3219,6 +3219,261 @@
     }
   },
   {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "cause": "protection",
+        "reading": {
+          "of": "machine",
+          "signal": "in_use",
+          "threshold": 95,
+          "value": 96.5
+        }
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "cause": "protection",
+        "reading": {
+          "of": "work",
+          "signal": "full_stall",
+          "threshold": 10,
+          "value": 12.0
+        }
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "cause": "protection",
+        "reading": {
+          "signal": "critical_level"
+        }
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "by": {
+          "space": {
+            "id": "s2",
+            "name": "fix-login",
+            "worktree": {
+              "branch": "fix-login"
+            }
+          },
+          "work": "agent"
+        },
+        "cause": "displaced"
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "by": {
+          "work": "ci_job"
+        },
+        "cause": "displaced"
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "by": {
+          "space": {
+            "id": "s2",
+            "name": "fix-login",
+            "worktree": {
+              "branch": "fix-login"
+            }
+          },
+          "work": "command"
+        },
+        "cause": "displaced"
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "by": {
+          "space": {
+            "id": "s2",
+            "name": "fix-login",
+            "worktree": {
+              "branch": "fix-login"
+            }
+          },
+          "work": "seed_build"
+        },
+        "cause": "displaced"
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "cause": "displaced"
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "stopped",
+      "peak": 2048,
+      "stop": {
+        "cause": "long_pause"
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
     "file": {
       "attached_by": {
         "agent": "claude",

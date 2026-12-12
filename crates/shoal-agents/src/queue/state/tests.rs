@@ -1,4 +1,5 @@
 use super::*;
+use shoal_protocol::runs::CommandStop;
 use std::sync::{Arc, Mutex};
 
 const GIB: u64 = 1 << 30;
@@ -103,7 +104,7 @@ fn a_cancelled_paused_command_runs_no_more() {
     );
     assert!(queue.waiting_oneshots().is_empty());
     assert!(
-        !queue.stop_measured(&id, RunStop::Protection, "load"),
+        !queue.stop_measured(&id, CommandStop::LongPause, "load"),
         "nothing left to stop"
     );
 }
@@ -115,13 +116,14 @@ fn a_run_keeps_its_estimate_each_pause_and_what_stopped_it() {
     let id = admission.id();
     assert!(queue.pause_measured(&id, "higher-ranked work"));
     assert_eq!(queue.admit_oneshot(&id), Some(true));
-    assert!(queue.stop_measured(&id, RunStop::Displaced, "higher-ranked work"));
+    let displaced = CommandStop::Displaced { by: None };
+    assert!(queue.stop_measured(&id, displaced.clone(), "higher-ranked work"));
 
     let kept = admission.kept();
 
     assert_eq!(
         (kept.estimate, kept.pauses.len(), kept.stop),
-        (Some(8 * GIB), 1, Some(RunStop::Displaced))
+        (Some(8 * GIB), 1, Some(displaced))
     );
 }
 

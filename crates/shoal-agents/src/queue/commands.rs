@@ -11,7 +11,7 @@ use shoal_daemon_base::{
     attestations::Attestable,
     callers::Caller,
     events::record_command_ran,
-    run_usage::{RunKey, RunUsage, expected_command_memory, record_run},
+    run_usage::{RunKey, RunStop, RunUsage, expected_command_memory, record_run},
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -385,7 +385,7 @@ impl Agents {
             oom_killed,
             estimate: kept.estimate,
             pauses: kept.pauses,
-            stop: kept.stop,
+            stop: kept.stop.as_ref().map(RunStop::of_command),
             curve,
         };
         let event = CommandRanEvent {
@@ -395,6 +395,7 @@ impl Agents {
             end,
             oom_killed,
             estimate: admitting.estimate,
+            stop: kept.stop,
         };
         let (space, repository) = (admitting.space.clone(), admitting.repository.clone());
         let record = move |tx: &shoal_store::Write<'_>| {

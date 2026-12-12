@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::model::{Completion, Space, Workspace};
 use crate::progress::StepNumber;
 
+pub mod command_stops;
 pub mod end_causes;
 pub mod generators;
 pub mod pins;

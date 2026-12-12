@@ -542,6 +542,9 @@ pub struct CommandRanEvent {
     pub oom_killed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub estimate: Option<crate::runs::Estimate>,
+    /// What Shoal stopped it for, none where Shoal did not stop it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop: Option<crate::runs::CommandStop>,
 }
 
 fn is_zero<T: Default + PartialEq>(count: &T) -> bool {

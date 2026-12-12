@@ -8,7 +8,7 @@ use shoal_agents::queue::{
     OneShotAdmission,
     state::{Measured, MeasuredKind, RunProcesses},
 };
-use shoal_daemon_base::run_usage::{RunKey, RunUsage, expected_memory, record_run};
+use shoal_daemon_base::run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::SpaceTask, scope_tokens::ScopeToken};
 use shoal_repositories::daemon::{Host, Queue, SeedAdmission};
@@ -115,7 +115,7 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
             let run = RunUsage {
                 estimate: kept.estimate,
                 pauses: kept.pauses,
-                stop: kept.stop,
+                stop: kept.stop.as_ref().map(RunStop::of_command),
                 ..run
             };
             let repository = self.repository.clone();

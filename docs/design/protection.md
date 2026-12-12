@@ -126,7 +126,7 @@ While memory is under pressure, the monitor logs the readings it decides on,
 at a limited rate. The daemon log then traces how an incident built up.
 
 Each stop carries the reading that passed its stop level, with whose memory it
-read, its value and the level it passed, and the stopped agent's
+read, its value and the level it passed, and the stopped agent's or command's
 entry in its space's log records it. A stop can then be checked afterwards
 against the threshold it acted on, without the daemon log.
 

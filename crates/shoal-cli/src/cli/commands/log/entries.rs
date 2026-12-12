@@ -476,6 +476,8 @@ fn command(ran: &CommandRanEvent) -> String {
     );
     if ran.oom_killed {
         text += ", the OOM killer killed a process of it";
+    } else if let Some(stop) = &ran.stop {
+        text += &format!(", stopped: {stop}");
     } else if ran.end == RunEnd::Stopped {
         text += ", stopped";
     }

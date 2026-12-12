@@ -38,10 +38,10 @@ use crate::daemon::Daemon;
 use crate::model::{HeldBy, QueueEntry};
 use crate::state::QueueKind;
 use shoal_daemon_base::alerts::AlertKind;
-use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::rank::Band;
+use shoal_protocol::runs::CommandStop;
 use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
@@ -540,7 +540,8 @@ impl Agents {
             }
         }
         for id in plan.stops {
-            if (self.agent_queue).stop_measured(&id, RunStop::Displaced, DISPLACED) {
+            if (self.agent_queue).stop_measured(&id, CommandStop::Displaced { by: None }, DISPLACED)
+            {
                 crate::log!("{DISPLACED}: stopped {id}");
             }
         }

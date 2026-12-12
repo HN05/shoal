@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use shoal_daemon_base::{
     events,
-    run_usage::{RunKey, RunStop, expected_memory},
+    run_usage::{RunKey, RunStop, expected_memory, runs_since},
 };
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -11,8 +11,8 @@ use shoal_protocol::{
     model::Workspace,
     protocol::{Body, Response},
     runs::{
-        AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, EstimateSource, Margin, RunEnd,
-        RunReport,
+        AdmissionFrame, AdmitAs, CommandKey, CommandStop, Configured, Estimate, EstimateSource,
+        Margin, RunEnd, RunReport,
     },
     space_names::SpaceSelector,
 };
@@ -321,7 +321,7 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
 }
 
 #[tokio::test]
-async fn protection_stops_an_admitted_command_through_its_link() {
+async fn protection_stops_an_admitted_command_and_its_run_names_the_reading() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
     let mut wrapper = admit(&fixture, &workspace, true).await;
@@ -332,14 +332,38 @@ async fn protection_stops_an_admitted_command_through_its_link() {
     };
     assert_eq!(command.space.as_ref(), Some(&workspace.id));
     let queue = &fixture.agents.agent_queue;
-    assert!(queue.stop_measured(&command.id, RunStop::Protection, "memory pressure"));
-    assert!(!queue.stop_measured(&command.id, RunStop::Protection, "memory pressure"));
+    let stop = CommandStop::Protection {
+        reading: shoal_protocol::test_support::pressure::IN_USE,
+    };
+    assert!(queue.stop_measured(&command.id, stop.clone(), "memory pressure"));
+    assert!(!queue.stop_measured(&command.id, stop.clone(), "memory pressure"));
     assert_eq!(
         wrapper.frame().await,
         AdmissionFrame::Stop {
             reason: "memory pressure".into()
         }
     );
+    wrapper.end(stopped_run(GIB)).await;
+    let runs = command_runs(&fixture).await;
+    let stops: Vec<_> = runs.iter().map(|ran| (ran.end, ran.stop.clone())).collect();
+    assert_eq!(stops, [(RunEnd::Stopped, Some(stop))]);
+    let since = shoal_protocol::time::UnixTime::from_seconds(0);
+    let recorded = runs_since(&fixture.agents.store.state(), since).unwrap();
+    let causes: Vec<_> = recorded.iter().map(|run| run.usage.stop).collect();
+    assert_eq!(causes, [Some(RunStop::Protection)]);
+}
+
+/// A run that a stop cut short after it reached `peak`.
+fn stopped_run(peak: u64) -> RunReport {
+    RunReport::Ran {
+        report: "stopped".into(),
+        peak: ByteCount(peak),
+        duration_ms: 60_000,
+        end: RunEnd::Stopped,
+        succeeded: false,
+        oom_killed: false,
+        curve: Default::default(),
+    }
 }
 
 #[tokio::test]
