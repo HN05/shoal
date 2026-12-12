@@ -186,6 +186,15 @@ pub async fn read_body_tail(
     Ok(tail.into_parts())
 }
 
+/// The TLS settings of a WebSocket a process opens, such as an app's to a
+/// gateway's relay: those of its HTTP requests, over HTTP/1.1 alone, which
+/// a WebSocket's upgrade needs.
+pub fn websocket_tls() -> Result<Arc<rustls::ClientConfig>> {
+    let mut tls = tls()?;
+    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(Arc::new(tls))
+}
+
 fn tls() -> Result<rustls::ClientConfig> {
     #[expect(
         deprecated,

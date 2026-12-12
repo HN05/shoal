@@ -4,7 +4,7 @@ use std::{
     task::{Context, Poll},
 };
 
-use shoal_protocol::paths::Paths;
+use shoal_protocol::{paths::Paths, protocol::Body};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf, ReadHalf, WriteHalf};
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::net::UnixStream;
@@ -16,6 +16,8 @@ pub enum Endpoint<'a> {
     /// `Paths` names.
     #[cfg(not(target_arch = "wasm32"))]
     Socket(&'a Paths),
+    /// A gateway, through which a device signed in.
+    Gateway(&'a crate::gateway::Device),
 }
 
 impl<'a> Endpoint<'a> {
@@ -24,6 +26,16 @@ impl<'a> Endpoint<'a> {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
             Self::Socket(paths) => Some(paths),
+            Self::Gateway(_) => None,
+        }
+    }
+
+    /// Hear `body`, the daemon's first reply on a connection.
+    pub(crate) async fn heard(self, body: &Body) {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Socket(_) => {}
+            Self::Gateway(device) => device.heard(body).await,
         }
     }
 }
@@ -37,6 +49,7 @@ pub struct Stream(Carrier);
 enum Carrier {
     #[cfg(not(target_arch = "wasm32"))]
     Socket(UnixStream),
+    Relayed(crate::gateway::Relayed),
 }
 
 impl Stream {
@@ -46,11 +59,14 @@ impl Stream {
     }
 
     /// The socket of the daemon on this machine it connects to, which a
-    /// process can hand on as a descriptor.
+    /// process can hand on as a descriptor, refused through a gateway.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn into_socket(self) -> anyhow::Result<UnixStream> {
         match self.0 {
             Carrier::Socket(stream) => Ok(stream),
+            Carrier::Relayed(_) => {
+                anyhow::bail!("a connection through a gateway is no socket of this machine")
+            }
         }
     }
 
@@ -65,6 +81,7 @@ pub(crate) async fn connect(endpoint: Endpoint<'_>) -> anyhow::Result<Stream> {
     match endpoint {
         #[cfg(not(target_arch = "wasm32"))]
         Endpoint::Socket(paths) => super::connect_socket(paths).await.map(Stream::socket),
+        Endpoint::Gateway(device) => Ok(Stream(Carrier::Relayed(device.connect().await?))),
     }
 }
 
@@ -77,6 +94,7 @@ impl AsyncRead for Stream {
         match &mut self.get_mut().0 {
             #[cfg(not(target_arch = "wasm32"))]
             Carrier::Socket(stream) => Pin::new(stream).poll_read(cx, buf),
+            Carrier::Relayed(relayed) => Pin::new(relayed).poll_read(cx, buf),
         }
     }
 }
@@ -90,6 +108,7 @@ impl AsyncWrite for Stream {
         match &mut self.get_mut().0 {
             #[cfg(not(target_arch = "wasm32"))]
             Carrier::Socket(stream) => Pin::new(stream).poll_write(cx, buf),
+            Carrier::Relayed(relayed) => Pin::new(relayed).poll_write(cx, buf),
         }
     }
 
@@ -97,6 +116,7 @@ impl AsyncWrite for Stream {
         match &mut self.get_mut().0 {
             #[cfg(not(target_arch = "wasm32"))]
             Carrier::Socket(stream) => Pin::new(stream).poll_flush(cx),
+            Carrier::Relayed(relayed) => Pin::new(relayed).poll_flush(cx),
         }
     }
 
@@ -104,6 +124,7 @@ impl AsyncWrite for Stream {
         match &mut self.get_mut().0 {
             #[cfg(not(target_arch = "wasm32"))]
             Carrier::Socket(stream) => Pin::new(stream).poll_shutdown(cx),
+            Carrier::Relayed(relayed) => Pin::new(relayed).poll_shutdown(cx),
         }
     }
 }

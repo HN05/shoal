@@ -4899,6 +4899,7 @@ dependencies = [
  "shoal-core",
  "shoal-daemon",
  "shoal-forge-types",
+ "shoal-http",
  "shoal-ids",
  "shoal-protocol",
  "shoal-refs",
@@ -4907,8 +4908,10 @@ dependencies = [
  "shoal-states",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
  "toml",
+ "url",
 ]
 
 [[package]]
