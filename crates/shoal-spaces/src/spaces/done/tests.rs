@@ -531,10 +531,7 @@ async fn completion_refuses_a_workspace_that_failed_after_dispatch() {
             },
         )
         .await;
-    let error = result
-        .err()
-        .expect("stale completion succeeded")
-        .to_string();
+    let error = result.expect_err("stale completion succeeded").to_string();
     assert!(error.contains("shoal setup"), "{error}");
     assert!(
         manager
