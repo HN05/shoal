@@ -689,6 +689,9 @@ enum InTarget {
     Claimed,
     /// No target set weighs memory, such as without memory readings.
     Unweighed,
+    /// It does not fit beside memory outside Shoal, which no running
+    /// build's end frees, so it books no start.
+    Outside,
 }
 
 impl From<Unfit> for Box<Held> {
@@ -755,7 +758,7 @@ impl<'a> Builds<'a> {
             held.unfit,
             Some(HeldBy::Memory { .. } | HeldBy::Unestimated)
         );
-        if !for_memory {
+        if !for_memory || held.target == InTarget::Outside {
             return held.unfit;
         }
         self.waiting = true;
@@ -784,7 +787,7 @@ impl<'a> Builds<'a> {
                 });
             }
             InTarget::Short(free) => free,
-            InTarget::Unweighed => i128::from(left),
+            InTarget::Unweighed | InTarget::Outside => i128::from(left),
         };
         let booking = self.timeline.booking(needed, free);
         self.booking = Some(booking);
@@ -853,7 +856,7 @@ fn measured_fit(
         job: false,
     };
     let pass = builds.fits(build)?;
-    rooms.fits_beside_outside(whole)?;
+    outside_fit(rooms, whole)?;
     claimed(target, entry, expected)?;
     (rooms.fits_command(expected)).map_err(|unfit| target.held_after_claim(unfit))?;
     Ok(pass)
@@ -876,8 +879,7 @@ fn job_fits(
     let (pass, displaces) = match won {
         Some(Some(held)) => return Err(target.held_after_claim(Some(held))),
         Some(None) => {
-            (rooms.fits_beside_outside(cost.memory()))
-                .map_err(|unfit| target.held_after_claim(unfit))?;
+            outside_fit(rooms, cost.memory())?;
             (None, false)
         }
         None => {
@@ -888,7 +890,7 @@ fn job_fits(
             };
             let pass = builds.fits(build)?;
             job_fit(limits, running)?;
-            rooms.fits_beside_outside(cost.memory())?;
+            outside_fit(rooms, cost.memory())?;
             (pass, claim_job(target, entry, cost)?)
         }
     };
@@ -898,6 +900,20 @@ fn job_fits(
     };
     fits.map_err(|unfit| target.held_after_claim(unfit))?;
     Ok((pass, displaces))
+}
+
+/// What holds back a build expected to use `memory`, where it is known,
+/// beside memory outside Shoal.
+fn outside_fit(rooms: &Rooms, memory: Option<u64>) -> Result<(), Box<Held>> {
+    (rooms.fits_beside_outside(memory)).map_err(|unfit| Box::new(outside_held(unfit)))
+}
+
+/// A build held back by `unfit` beside memory outside Shoal.
+fn outside_held(unfit: Unfit) -> Held {
+    Held {
+        unfit,
+        target: InTarget::Outside,
+    }
 }
 
 /// What holds back an agent's start in `rooms`. A pooled start's bid that

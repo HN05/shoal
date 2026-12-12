@@ -204,7 +204,9 @@ The first job, command or seed build where none of them runs starts whatever
 Shoal's own work holds, but only where its estimate fits what outside memory
 leaves at its reading plus its margin. Shoal's agents free nothing by its
 waiting, but outside memory may, and a build that does not fit beside it would
-be stopped once it grows.
+be stopped once it grows. No running build's end frees outside memory, so
+such a build books no start, and a smaller build behind it that fits starts.
+The build retries on each pass.
 
 ## The target set
 

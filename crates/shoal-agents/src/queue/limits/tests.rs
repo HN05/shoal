@@ -759,7 +759,9 @@ fn a_paused_command_resumes_only_where_all_it_uses_fits_beside_outside_memory() 
 }
 
 /// A first build that fits only while memory outside Shoal stays flat
-/// waits, and takes no memory from the idle agent it would displace.
+/// waits, takes no memory from the idle agent it would displace, and books
+/// no start, since no running build's end frees outside memory: a smaller
+/// build behind it starts.
 #[test]
 fn the_first_build_waits_where_it_does_not_fit_beside_outside_memory() {
     let idle = Giver::new(
@@ -773,26 +775,19 @@ fn the_first_build_waits_where_it_does_not_fit_beside_outside_memory() {
         },
         ..one_gib_beside(vec![idle])
     };
-    let queue = [ranked(
-        job("rust", 12 * GIB),
-        Priority::NORMAL,
-        Tier::Finishing,
-    )];
-    let pass = super::admit(&[], &queue, &limits, false);
+    let rust = ranked(job("rust", 12 * GIB), Priority::NORMAL, Tier::Finishing);
+    let pass = super::admit(&[], std::slice::from_ref(&rust), &limits, false);
     assert!(pass.admitted.is_empty());
-    assert!(pass.displaced.is_empty());
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+
+    let lint = ranked(job("lint", 6 * GIB), Priority::NORMAL, Tier::Finishing);
+    let pass = super::admit(&[], &[rust, lint], &limits, false);
+    assert_eq!(pass.admitted, ["lint"]);
     let held = pass.held.get(&QueueEntryId::from("rust"));
     assert!(
-        matches!(held, Some(HeldBy::Booked { needed, .. }) if *needed == 12 * GIB),
+        matches!(held, Some(HeldBy::Memory { needed, left, .. }) if *needed == 12 * GIB && *left == 8 * GIB),
         "{held:?}"
     );
-    let fits = [ranked(
-        job("lint", 6 * GIB),
-        Priority::NORMAL,
-        Tier::Finishing,
-    )];
-    let pass = super::admit(&[], &fits, &limits, false);
-    assert_eq!(pass.admitted, ["lint"]);
 }
 
 #[test]
