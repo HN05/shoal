@@ -116,7 +116,14 @@ pub trait Spaces: Send + Sync {
 
 #[interface]
 pub trait Reach: Send + Sync {
-    fn reads<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+    /// Refuses a space its command may ask to read, where its
+    /// `read_any_space` proposes, as one to ask about.
+    fn ensure_reads<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 #[interface]

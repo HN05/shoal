@@ -86,10 +86,11 @@ async fn space_numbered(
     let selector = Selector::Space(number);
     let found = daemon.spaces().numbered(number).await?;
     let found = found.ok_or_else(|| absent(selector))?;
-    if !daemon.reach().reads(caller, &found.id).await? {
-        let message = format!("{selector} is not a space you read");
-        return Err(Refusal::new(Reason::NotFound, message).into());
-    }
+    let message = format!("{selector} is not a space you read");
+    daemon
+        .reach()
+        .ensure_reads(caller, &found.id, message)
+        .await?;
     let (id, name) = (found.id, found.name);
     Ok(Entity::Space { id, name })
 }

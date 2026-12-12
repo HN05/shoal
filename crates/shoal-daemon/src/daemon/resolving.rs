@@ -224,8 +224,19 @@ impl Spaces for Manager {
 }
 
 impl Reach for Manager {
-    fn reads<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.coordination.reaches(self, caller, id, Question::Read))
+    fn ensure_reads<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin((self.coordination).ensure_reaches_named(
+            self,
+            caller,
+            id,
+            message,
+            Question::Read,
+        ))
     }
 }
 

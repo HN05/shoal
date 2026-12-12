@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
 
 use super::*;
 use crate::stand_in::{CHECKOUT, StandIn, stand_in};
@@ -74,12 +75,17 @@ async fn the_parent_is_the_current_space_s_and_a_top_level_space_has_none() {
 }
 
 #[tokio::test]
-async fn the_parent_is_refused_where_the_caller_does_not_read_it() {
+async fn the_parent_the_caller_does_not_read_is_refused_as_one_to_ask_for() {
     let mut daemon = stand_in();
     let six = (daemon.spaces.iter_mut()).find(|space| space.id.as_str() == "six");
     six.unwrap().parent = Some(SpaceId::from("four".to_owned()));
     let caller = Caller::of_space(SpaceId::from("six".to_owned()));
-    let refused = refusal(current_in(&daemon, &caller, None, "..").await);
+    let refused = current_in(&daemon, &caller, None, "..").await.unwrap_err();
+    assert!(
+        refused.downcast_ref::<OutsideReach>().is_some(),
+        "{refused:#}"
+    );
+    let refused = format!("{refused:#}");
     assert!(
         refused.contains("s6's parent is not a space you read"),
         "{refused}"

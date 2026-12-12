@@ -20,10 +20,11 @@ use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::Alert;
 use shoal_protocol::alerts::Sender;
-use shoal_protocol::approvals::ApprovalRequest;
+use shoal_protocol::approvals::{ApprovalRequest, OutsideReach};
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
+use shoal_protocol::reach::Question;
 use shoal_protocol::threads::{Holder, Thread, ThreadKind, ThreadSpace};
 use shoal_protocol::time::UnixTime;
 
@@ -369,9 +370,22 @@ impl Spaces for StandIn {
     }
 }
 
+/// The caller's `read_any_space` proposes, so it may ask to read the
+/// spaces it does not.
 impl Reach for StandIn {
-    fn reads<'a>(&'a self, _: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        ready(!self.unread.iter().any(|space| &space.id == id))
+    fn ensure_reads<'a>(
+        &'a self,
+        _: &'a Caller,
+        id: &'a SpaceId,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        let unread = self.unread.iter().any(|space| &space.id == id);
+        let asking = OutsideReach::asking(Question::Read, id.clone(), &message);
+        std::future::ready(match unread {
+            true => Err(asking.into()),
+            false => Ok(()),
+        })
+        .boxed()
     }
 }
 
