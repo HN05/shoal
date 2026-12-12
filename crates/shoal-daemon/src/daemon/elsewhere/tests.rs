@@ -126,3 +126,77 @@ async fn a_space_no_machine_has_is_refused_here_after_one_call() {
     );
     assert_eq!(asked.route.load(Ordering::SeqCst), 1);
 }
+
+/// Join the daemon as the machine `laptop` to a stand-in for the hub whose
+/// pool holds a CI job in space 12, run for no space of this machine, and
+/// which answers each routed request with `Ok`, counting them.
+async fn join_with_pooled_job(daemon: &TestDaemon) -> (Linked, Arc<Asked>) {
+    let mut task = shoal_protocol::test_support::pooled_task("job", 12, "laptop", (None, 10));
+    let job = serde_json::json!({
+        "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/1", "commit": "abc", "trigger": "other"},
+    });
+    task.work = shoal_protocol::hub::pool::PooledWork::CiJob {
+        job: Box::new(serde_json::from_value(job).unwrap()),
+    };
+    let entry = shoal_protocol::hub::pool::PoolEntry {
+        task,
+        pooled_at: shoal_protocol::time::UnixTime::from_seconds(10),
+        grant: None,
+        stopped: false,
+    };
+    let asked = Arc::new(Asked::default());
+    let counted = asked.clone();
+    let frames = vec![serde_json::to_value(Response::new(1, Body::Ok)).unwrap()];
+    let answer = move |call| match call {
+        Call::Directory => Reply::Directory(Default::default()),
+        Call::PoolEntries => Reply::Pool(vec![entry.clone()]),
+        Call::Route { .. } => {
+            counted.route.fetch_add(1, Ordering::SeqCst);
+            Reply::Answered(Answered {
+                frames: frames.clone(),
+            })
+        }
+        _ => Reply::Left,
+    };
+    let link = join_stand_in(&daemon.manager.hub, "laptop", answer).await;
+    (link, asked)
+}
+
+/// The answer the daemon gives a start now of pooled space 12 under `scope`.
+async fn start_pooled_job(daemon: &TestDaemon, scope: Option<ScopeToken>) -> Body {
+    let mut stream = daemon.raw().await;
+    let grant = protocol::QueueMethod::GrantPooled {
+        space: SpaceSelector::Number(12.into()),
+        machine: None,
+    };
+    let request = Request {
+        scope,
+        ..Request::new(Operation::Queue(grant))
+    };
+    protocol::write(&mut stream, &request).await.unwrap();
+    let response: Response = protocol::read(&mut stream).await.unwrap();
+    response.body
+}
+
+#[tokio::test]
+async fn a_pooled_job_s_start_now_is_refused_here_to_a_scope_that_reaches_none_of_its_run() {
+    let daemon = TestDaemon::start().await;
+    let (_link, asked) = join_with_pooled_job(&daemon).await;
+    let workspace = daemon.workspace("here").await;
+    let token = daemon.scope_token(&workspace).await;
+    let body = start_pooled_job(&daemon, Some(token)).await;
+    let Body::Error { message, .. } = body else {
+        panic!("a job outside the scope is refused: {body:?}");
+    };
+    assert!(message.contains("outside this space's scope"), "{message}");
+    assert_eq!(
+        asked.route.load(Ordering::SeqCst),
+        0,
+        "the hub never hears it"
+    );
+    // The user reaches every job, so the hub answers the user's start.
+    let body = start_pooled_job(&daemon, None).await;
+    assert!(matches!(body, Body::Ok), "{body:?}");
+    assert_eq!(asked.route.load(Ordering::SeqCst), 1);
+}

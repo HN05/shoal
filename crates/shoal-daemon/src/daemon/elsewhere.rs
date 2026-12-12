@@ -59,6 +59,10 @@ pub(super) async fn route(
     let Ok(Some(caller)) = routing.caller(manager).await else {
         return Routed::Here;
     };
+    let checked = super::requests::checked_before_routing(manager, &caller, operation);
+    if let Err(error) = checked.await {
+        return Routed::Elsewhere(Err(error));
+    }
     match ask_elsewhere(manager, routing, &space, &caller).await {
         Some(answered) => Routed::Elsewhere(answered),
         None => Routed::NoMachine,

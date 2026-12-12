@@ -75,6 +75,20 @@ pub(super) async fn operation(
     })
 }
 
+/// Refuse `caller` what `operation` asks of a space this machine does not
+/// have where this machine checks it before the hub routes it, as no other
+/// machine can.
+pub(super) async fn checked_before_routing(
+    manager: &super::Manager,
+    caller: &Caller,
+    operation: &Operation,
+) -> Result<()> {
+    match operation {
+        Operation::Queue(method) => queue::checked_before_routing(manager, caller, method).await,
+        _ => Ok(()),
+    }
+}
+
 /// Refuse a request whose space fails the check its kind declares, record
 /// what it influences, then forward it to its domain's handler.
 pub(super) async fn handle(
