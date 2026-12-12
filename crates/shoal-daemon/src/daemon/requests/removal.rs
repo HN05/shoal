@@ -435,11 +435,20 @@ async fn import_streamed(
 impl Checked for RemovalMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::CheckRemoval { .. }|Self::RemoveSpace { .. }|Self::StartRemoval { .. } => Some(TargetCheck::Lifecycle(LifecycleEvent::Remove)),
-            Self::AbsorbSpace(request) => Some(TargetCheck::Lifecycle(LifecycleEvent::Absorb {force:request.force})),
-            Self::ExportMovingSpace { again,.. } => Some(TargetCheck::Lifecycle(LifecycleEvent::Move {again:*again})),
+            Self::CheckRemoval { .. } | Self::RemoveSpace { .. } | Self::StartRemoval { .. } => {
+                Some(TargetCheck::Lifecycle(LifecycleEvent::Remove))
+            }
+            Self::AbsorbSpace(request) => Some(TargetCheck::Lifecycle(LifecycleEvent::Absorb {
+                force: request.force,
+            })),
+            Self::ExportMovingSpace { again, .. } => {
+                Some(TargetCheck::Lifecycle(LifecycleEvent::Move {
+                    again: *again,
+                }))
+            }
             Self::RestoreSpace { .. } => Some(TargetCheck::Lifecycle(LifecycleEvent::Restore)),
-            Self::CheckStop{..}|Self::CopySpace { .. }
+            Self::CheckStop { .. }
+            | Self::CopySpace { .. }
             | Self::EndMovedSpace { .. }
             | Self::AbandonMove { .. }
             | Self::DeliverMove { .. }

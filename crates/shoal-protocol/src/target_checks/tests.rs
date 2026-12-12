@@ -190,7 +190,11 @@ fn an_idle_report_is_required_for_between_turn_stops() {
         space.space_state = SpaceState::of(&crate::test_support::states::running(turn));
         for event in [AgentEvent::IdleSleep, AgentEvent::ProtectBetweenTurns] {
             let verdict = TargetCheck::Agent(event).judge(&space);
-            assert_eq!(matches!(verdict, Verdict::Accepted), turn == Some(AgentState::Idle), "{event:?} {turn:?}");
+            assert_eq!(
+                matches!(verdict, Verdict::Accepted),
+                turn == Some(AgentState::Idle),
+                "{event:?} {turn:?}"
+            );
         }
     }
 }

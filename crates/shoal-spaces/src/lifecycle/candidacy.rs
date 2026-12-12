@@ -1,6 +1,5 @@
 //! Cleanup candidacy of any space: what keeps it from cleanup, and the
 //! snapshot of a candidate, which its worktree's stage completes.
-use shoal_protocol::target_checks::cleanup::{self as claims, LiveCheck, Verdict};
 use super::Retention;
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -15,7 +14,7 @@ use crate::{
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::SpaceState;
-
+use shoal_protocol::target_checks::cleanup::{self as claims, LiveCheck, Verdict};
 
 impl Spaces {
     /// What keeps the space from every unattended removal: the first such

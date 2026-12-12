@@ -243,7 +243,9 @@ impl Spaces {
         let carried = self.carried_by(daemon, &space.id, carrying).await?;
         let mut saved_before = StoppedExecutions::new();
         for moving in std::iter::once(space).chain(&carried) {
-            shoal_protocol::target_checks::LifecycleEvent::Move{again:false}.judge(moving).require()?;
+            shoal_protocol::target_checks::LifecycleEvent::Move { again: false }
+                .judge(moving)
+                .require()?;
             let saved = daemon
                 .agents()
                 .saved_executions(&SpaceSelector::id(&moving.id))
@@ -270,7 +272,7 @@ impl Spaces {
                 // start would then run here as well as where it moved.
                 for moving in recorded.saved_before.keys() {
                     crate::spaces::pooled::ensure_staying(&tx.read(), &*pool, moving)?;
-                    shoal_store::require_ready_space(&tx.state(),moving)?;
+                    shoal_store::require_ready_space(&tx.state(), moving)?;
                 }
                 // Checked in the write that takes the spaces, after which
                 // the queue refuses a new wait for them.

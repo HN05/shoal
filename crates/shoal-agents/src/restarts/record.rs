@@ -394,16 +394,19 @@ pub(crate) fn require_restartable(state: &State, request: &Recorded) -> Result<(
     let agent = if under_way_of(state, &request.execution)?.is_some() {
         AgentStage::Restarting
     } else if shoal_store::executions::get(state, &request.execution)
-        .is_some_and(|row| row.space_id == request.space_id && row.state.connected()) {
+        .is_some_and(|row| row.space_id == request.space_id && row.state.connected())
+    {
         AgentStage::Running { turn: None }
     } else {
         AgentStage::None
     };
-    ensure!(shoal_protocol::target_checks::restartable(&agent),
-        "no connected agent runs execution {}", request.execution);
+    ensure!(
+        shoal_protocol::target_checks::restartable(&agent),
+        "no connected agent runs execution {}",
+        request.execution
+    );
     Ok(())
 }
-
 
 /// Keep `recorded` for later, not begun, replacing the restart the space
 /// kept, returning the generation it takes. The watcher of turn ends acts

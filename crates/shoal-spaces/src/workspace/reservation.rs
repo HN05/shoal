@@ -178,7 +178,7 @@ impl Spaces {
         id: &SpaceId,
         state: WorkspaceState,
         rules: RemovalRules,
-        check: impl FnOnce(&Read<'_>)->Result<()>+Send+'static,
+        check: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
     ) -> Result<Reservation> {
         let (id, abandon) = (id.to_owned(), self.abandoned());
         let records = self.records.clone();
@@ -234,8 +234,15 @@ fn reservable_from(
         super::branch_change::ensure_unchanging(db.state(), id)?;
     }
     store::ensure_no_pending_move(db.state(), id)?;
-    let awaiting_setup=rules.awaiting_setup && crate::executions::execution_count(db.state(),id,None)==0;
-    Ok(WorkspaceState::ALL.iter().copied().filter(|state| shoal_protocol::target_checks::lifecycle::reservable(*state,awaiting_setup)).collect())
+    let awaiting_setup =
+        rules.awaiting_setup && crate::executions::execution_count(db.state(), id, None) == 0;
+    Ok(WorkspaceState::ALL
+        .iter()
+        .copied()
+        .filter(|state| {
+            shoal_protocol::target_checks::lifecycle::reservable(*state, awaiting_setup)
+        })
+        .collect())
 }
 
 fn held_by_another(current: WorkspaceState) -> anyhow::Error {

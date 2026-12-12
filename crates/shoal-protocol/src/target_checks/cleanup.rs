@@ -1,5 +1,5 @@
-use crate::space_state::{Claim,SpaceState};
 use crate::model::CleanupReason;
+use crate::space_state::{Claim, SpaceState};
 
 /// The rules that made a space a cleanup candidate, rechecked during removal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
