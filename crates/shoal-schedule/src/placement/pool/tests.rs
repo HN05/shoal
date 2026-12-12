@@ -501,3 +501,19 @@ fn a_bidder_ranks_by_the_seed_delay_it_bid_with() {
     ];
     assert_eq!(arbitrate(&start, &bids, 2, OPEN), granted("caught"));
 }
+
+#[test]
+fn a_bid_of_a_machine_that_left_counts_for_nothing() {
+    let gone = with_memory(machine("gone", 1, 0), 4);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let start = snapshot(true, Lifetime::Lasting, vec![desk.clone()]);
+    let bids = [bid(&gone), displacing(&desk)];
+    assert_eq!(arbitrate(&start, &bids, 2, CLOSED), granted("desk"));
+    let jobs = job(vec![desk.clone()]);
+    let closed = (2, CLOSED);
+    assert_eq!(
+        arbitrate_job(&jobs, &bids, closed, Policy::Balanced),
+        granted("desk")
+    );
+    assert_eq!(arbitrate(&start, &[bid(&gone)], 2, CLOSED), waits());
+}
