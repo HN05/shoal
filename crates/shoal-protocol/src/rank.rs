@@ -47,6 +47,19 @@ pub enum Tier {
     Checking,
 }
 
+/// What ranks a space's work in a queue, carried with the space to another
+/// machine, so a hand-over through the hub's pool keeps its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CarriedRank {
+    /// The priority set on the space or mapped from its issue's labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+    /// Its own tier, before it takes rank from waiting work.
+    pub tier: Tier,
+    /// When the space was created, which orders it within its tier.
+    pub created_at: crate::time::UnixTime,
+}
+
 /// The variants keep their order, lowest first: work takes memory only from
 /// work of a lower band.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

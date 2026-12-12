@@ -5,7 +5,7 @@ use shoal_protocol::{
         link::Call,
         routing::HeldOutcome,
     },
-    placement::snapshot::{AgentStart, Lifetime},
+    placement::snapshot::{AgentStart, Lifetime, Request},
 };
 
 use super::*;
@@ -38,8 +38,8 @@ fn turn(turn: &str) -> serde_json::Value {
     }})
 }
 
-fn start(mode: &str) -> Request {
-    Request {
+fn start(mode: &str) -> PackageStart {
+    PackageStart::new_space(Request {
         origin: None,
         base: None,
         agent: Some(AgentStart {
@@ -53,7 +53,7 @@ fn start(mode: &str) -> Request {
         skipped: Vec::new(),
         origin_elsewhere: false,
         caller_only: Vec::new(),
-    }
+    })
 }
 
 /// A package kept for each of `spaces`, with a start.

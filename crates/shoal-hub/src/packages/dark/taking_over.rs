@@ -14,9 +14,8 @@ use shoal_protocol::{
     hub::{
         dark::TakeoverAfter,
         directory::{Directory, Listed},
-        packages::Departure,
+        packages::{Departure, PackageStart},
     },
-    placement::snapshot::Request,
 };
 
 use super::super::{Continuation, drops};
@@ -38,7 +37,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(60);
 /// A space that goes to another machine, placed by its start.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Takeover {
-    pub start: Request,
+    pub start: PackageStart,
     pub space: SpaceId,
 }
 
@@ -197,7 +196,8 @@ impl Hub {
         (takeover, label): (Takeover, String),
     ) {
         let id = &takeover.space;
-        let decision = match self.place_elsewhere(daemon, from, takeover.start).await {
+        let request = takeover.start.request;
+        let decision = match self.place_elsewhere(daemon, from, request).await {
             Ok(Some(decision)) => decision,
             // The placement's log line says why.
             Ok(None) => return self.try_again(from, vec![id.clone()]).await,

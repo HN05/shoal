@@ -419,14 +419,14 @@ pub enum Call {
     /// The latest package of `space`, which a machine built at `built_at`
     /// and writes up the call's duplex stream, for the hub to keep in
     /// place of the one before. `start` is the start its agent would make,
-    /// which places a takeover.
+    /// which places a takeover, with the rank of its work.
     /// The hub ends its side of the stream once it kept the package whole,
     /// with an error when it did not. Answered with [`Reply::Streaming`].
     Keep {
         space: SpaceId,
         built_at: UnixTime,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        start: Option<crate::placement::snapshot::Request>,
+        start: Option<super::packages::PackageStart>,
     },
     /// A machine's notice that it goes dark now, as it sleeps or shuts
     /// down, sent before any package it sends for that, with the spaces
@@ -504,7 +504,7 @@ pub enum Call {
     HandOver {
         space: SpaceId,
         built_at: UnixTime,
-        start: crate::placement::snapshot::Request,
+        start: super::packages::PackageStart,
     },
     /// A shutting-down machine's word that it read where the hub sends the
     /// space `space` it handed over, and leaves it: only now does the hub

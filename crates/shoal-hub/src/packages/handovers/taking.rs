@@ -7,7 +7,7 @@ use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
-        packages::{Destination, HandoverId, HandoverPlacement},
+        packages::{Destination, HandoverId, HandoverPlacement, PackageStart},
         placement::Decision,
     },
     placement::snapshot::Request,
@@ -63,7 +63,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
-        start: Option<Request>,
+        start: Option<PackageStart>,
     ) -> Result<Option<HandoverPlacement>> {
         let Some(destination) = self.destination(daemon, from, start).await? else {
             return Ok(None);
@@ -82,12 +82,12 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         from: &MemberId,
-        start: Option<Request>,
+        start: Option<PackageStart>,
     ) -> Result<Option<Destination>> {
         let Some(start) = start else {
             return Ok(None);
         };
-        let decision = self.place_elsewhere(daemon, from, start).await?;
+        let decision = self.place_elsewhere(daemon, from, start.request).await?;
         Ok(Some(Destination::of(decision)))
     }
 

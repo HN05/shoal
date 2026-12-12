@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use shoal_protocol::{
     alerts::AlertKind,
-    hub::packages::{Destination, HandoverId, HandoverPlacement},
+    hub::packages::{Destination, HandoverId, HandoverPlacement, PackageStart},
     placement::{
         Placed, Placement, Reason,
         snapshot::{AgentStart, Lifetime, Request},
@@ -61,7 +61,7 @@ async fn hand_over(hub: &Arc<Hub>, space: &str, bytes: &[u8]) -> (Vec<u8>, Resul
         built_at: UnixTime::now(),
         arrived_at: UnixTime::now(),
         continuation: Continuation {
-            start: Some(start()),
+            start: Some(PackageStart::new_space(start())),
         },
         handed_over: true,
     };

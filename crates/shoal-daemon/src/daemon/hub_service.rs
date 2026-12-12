@@ -468,8 +468,13 @@ impl Packages for Manager {
         &'a self,
         space: &'a Space,
         packaged: &'a crate::model::RemovedSpace,
-    ) -> BoxFuture<'a, Result<shoal_protocol::placement::snapshot::Request>> {
-        Box::pin(self.spaces.package_start(self, space, packaged))
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::PackageStart>> {
+        Box::pin(async move {
+            Ok(shoal_protocol::hub::packages::PackageStart {
+                request: self.spaces.package_start(self, space, packaged).await?,
+                rank: self.carried_rank(&space.id).await?,
+            })
+        })
     }
 
     fn continue_handed_over<'a>(

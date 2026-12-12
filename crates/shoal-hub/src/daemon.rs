@@ -485,12 +485,13 @@ pub trait Packages: Send + Sync {
 
     /// How placement reads a start of the agent of `space`, which a
     /// package that records it as `packaged` continues on another machine,
-    /// as when this machine shuts down or sleeps; the hub names the caller.
+    /// as when this machine shuts down or sleeps, with the rank its work has
+    /// here; the hub names the caller.
     fn package_start<'a>(
         &'a self,
         space: &'a Space,
         packaged: &'a RemovedSpace,
-    ) -> BoxFuture<'a, Result<shoal_protocol::placement::snapshot::Request>>;
+    ) -> BoxFuture<'a, Result<shoal_protocol::hub::packages::PackageStart>>;
 
     /// Continue here the space `id`, which left the machine named `from`
     /// for `departure`, from the package the hub keeps of it: import it

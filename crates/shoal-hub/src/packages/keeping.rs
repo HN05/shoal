@@ -13,7 +13,8 @@ use std::{
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    alerts::AlertKind, hub::availability::Availability, placement::snapshot::Request,
+    alerts::AlertKind,
+    hub::{availability::Availability, packages::PackageStart},
 };
 use tokio::sync::OwnedRwLockReadGuard;
 
@@ -56,10 +57,10 @@ pub(crate) struct Sent {
 }
 
 /// What continues a space from its package elsewhere: the start its agent
-/// would make, which places it.
+/// would make, which places it, with the rank of its work.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Continuation {
-    pub start: Option<Request>,
+    pub start: Option<PackageStart>,
 }
 
 impl Hub {

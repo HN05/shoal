@@ -19,6 +19,30 @@ pub struct KeptPackage {
     pub built_at: UnixTime,
 }
 
+/// What continues a space from its package on another machine: the start
+/// its agent would make there, which places it, and the rank its work had,
+/// which it keeps in the hub's pool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PackageStart {
+    pub request: crate::placement::snapshot::Request,
+    pub rank: crate::rank::CarriedRank,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl PackageStart {
+    /// `request` for a new space with no priority, created at the epoch.
+    pub fn new_space(request: crate::placement::snapshot::Request) -> Self {
+        Self {
+            request,
+            rank: crate::rank::CarriedRank {
+                priority: None,
+                tier: crate::rank::Tier::New,
+                created_at: UnixTime::from_seconds(0),
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Leaving {
     /// Its user walked away, or it sleeps once they did, so the hub's own

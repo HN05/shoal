@@ -13,9 +13,8 @@ use shoal_protocol::{
     alerts::AlertKind,
     hub::{
         link::{Call, Reply},
-        packages::Departure,
+        packages::{Departure, PackageStart},
     },
-    placement::snapshot::Request,
 };
 
 use super::{
@@ -201,7 +200,7 @@ impl Hub {
                     return None;
                 }
             }
-            match self.place_elsewhere(daemon, from, start.clone()).await {
+            match (self.place_elsewhere(daemon, from, start.request.clone())).await {
                 Ok(Some(decision)) => return Some(decision.machine),
                 Ok(None) => {}
                 Err(error) => log!("hub: could not place space {space}, which it keeps: {error:#}"),
@@ -216,7 +215,7 @@ impl Hub {
 
     /// The start its agent would make that the hub keeps with the package
     /// of `space`.
-    async fn kept_start(&self, space: &SpaceId) -> Result<Request> {
+    async fn kept_start(&self, space: &SpaceId) -> Result<PackageStart> {
         let kept = kept::of_space(&self.store.state(), space)?;
         let start = kept.and_then(|kept| kept.package.start);
         let start = start.ok_or_else(|| anyhow!("the hub keeps no start with its package"))?;
