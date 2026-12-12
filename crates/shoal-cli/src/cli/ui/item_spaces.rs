@@ -174,12 +174,13 @@ fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target
                 let offered = offered(found, offers, here);
                 ensure!(
                     !offered.is_empty(),
-                    "{item} selects no space this command takes"
+                    "{item} matches no eligible space for this command"
                 );
                 Ok(Target::Item(item, Choice::Offered(offered)))
             }
             Target::Item(item, Choice::One(id)) => {
-                taken(&id, offers, here).map_err(|why| anyhow!("{item} selects {why}"))?;
+                taken(&id, offers, here)
+                    .map_err(|why| anyhow!("the space linked to {item} is {why}"))?;
                 Ok(Target::Item(item, Choice::One(id)))
             }
             Target::Numbered(number, id) => {
@@ -210,12 +211,12 @@ fn judged_set(set: SetSpaces, offers: &Offers, here: bool) -> Result<SetSpaces> 
         .collect();
     ensure!(
         refused.is_empty(),
-        "{set} names spaces this command refuses:\n  {}",
+        "{set} includes spaces unavailable for this command:\n  {}",
         refused.join("\n  ")
     );
     ensure!(
         !offered.is_empty(),
-        "{set} names no space this command takes"
+        "{set} matches no eligible space for this command"
     );
     let members = offered.into_iter().map(|(member, _)| member).collect();
     Ok(SetSpaces { set, members })
@@ -258,16 +259,22 @@ fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
             Target::Item(_, Choice::Offered(_)) | Target::Named(_) => true,
         };
         match target {
-            Target::Item(item, _) => ensure!(taken, "{item} selects no space this command takes"),
+            Target::Item(item, _) => {
+                ensure!(taken, "{item} matches no eligible space for this command")
+            }
             Target::Numbered(number, _) => {
                 ensure!(
                     taken,
-                    "space {number} is not a space this command takes",
+                    "space {number} is unavailable for this command",
                     number = Selector::from(number)
                 )
             }
             Target::Set(set) => {
-                ensure!(taken, "{} names no space this command takes", set.set)
+                ensure!(
+                    taken,
+                    "{} matches no eligible space for this command",
+                    set.set
+                )
             }
             Target::Named(_) => {}
         }
@@ -396,8 +403,8 @@ fn taken(id: &SpaceId, offers: &Offers, here: bool) -> std::result::Result<(), S
         .flatten();
     match shown {
         Some(Shown::Taken) => Ok(()),
-        Some(Shown::Refused(reason)) => Err(format!("a space this command refuses: {reason}")),
-        None => Err("not a space this command takes".to_owned()),
+        Some(Shown::Refused(reason)) => Err(format!("unavailable for this command: {reason}")),
+        None => Err("unavailable for this command".to_owned()),
     }
 }
 
@@ -477,7 +484,7 @@ fn taken_among(
     let offered = offered(spaces, offers, here);
     ensure!(
         !offered.is_empty(),
-        "{item} selects no space this command takes"
+        "{item} matches no eligible space for this command"
     );
     Ok(offered.into_iter().map(|(space, _)| space).collect())
 }
@@ -493,7 +500,7 @@ async fn set_space(ctx: &Context, set: SetSpaces) -> Result<SpaceId> {
     let offered = space_sets::offered(set.members, &offers, here);
     ensure!(
         !offered.is_empty(),
-        "{} names no space this command takes",
+        "{} matches no eligible space for this command",
         set.set
     );
     space_sets::pick_offered(ctx, &offered)
@@ -504,7 +511,7 @@ async fn pick_among(ctx: &Context, item: &SpaceItem, spaces: Vec<FoundSpace>) ->
     let offered = offered(spaces, &offers, here);
     ensure!(
         !offered.is_empty(),
-        "{item} selects no space this command takes"
+        "{item} matches no eligible space for this command"
     );
     pick_offered(ctx, &offered)
 }
@@ -545,7 +552,7 @@ enum Choice {
 /// Without a terminal, several are refused, naming each.
 fn choice(item: &SpaceItem, mut spaces: Vec<FoundSpace>, interactive: bool) -> Result<Choice> {
     match spaces.len() {
-        0 => bail!("no space is assigned or opened {item}"),
+        0 => bail!("no space opened {item} or has it assigned"),
         1 => Ok(Choice::One(spaces.remove(0).id)),
         _ if interactive => Ok(Choice::Pick(spaces)),
         _ => {
@@ -553,7 +560,7 @@ fn choice(item: &SpaceItem, mut spaces: Vec<FoundSpace>, interactive: bool) -> R
                 .map(|space| Selector::from(space.number).to_string())
                 .collect();
             bail!(
-                "{item} selects several spaces: {}; pass one's selector",
+                "{item} matches several spaces ({}). Specify one of these space selectors",
                 numbers.join(", ")
             )
         }

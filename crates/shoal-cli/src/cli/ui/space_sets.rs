@@ -54,7 +54,7 @@ impl SetSpaces {
     pub fn named(self) -> Result<Self> {
         ensure!(
             !self.members.is_empty(),
-            "{} names no space you read",
+            "{} matches no space you can access",
             self.set
         );
         Ok(self)
@@ -66,7 +66,7 @@ impl SetSpaces {
     pub fn only(&self, interactive: bool) -> Result<Option<SpaceId>> {
         let Self { set, members } = self;
         match members.as_slice() {
-            [] => bail!("{set} names no space you read"),
+            [] => bail!("{set} matches no space you can access"),
             [only] => Ok(Some(only.id.clone())),
             _ if interactive => Ok(None),
             _ => bail!(

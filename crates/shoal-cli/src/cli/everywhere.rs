@@ -46,7 +46,9 @@ pub(in crate::cli) async fn offered(ctx: &Context, acting: Operation) -> Everywh
             everywhere
         }
         Err(error) => {
-            eprintln!("warning: the daemon cannot say which spaces this command takes: {error:#}");
+            eprintln!(
+                "warning: could not get the list of eligible spaces from the daemon: {error:#}"
+            );
             Everywhere::default()
         }
     }

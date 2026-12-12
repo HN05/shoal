@@ -316,7 +316,7 @@ const SPACE: &str = "space";
 
 const ALL_SPACES: &str = "All spaces";
 
-const NO_SPACE: &str = "no space this command takes";
+const NO_SPACE: &str = "no space is available for this command";
 
 /// Pick a space: one of `workspaces`, or one of `chats`, listed after them
 /// by name, or for a command that acts on them one of the other joined

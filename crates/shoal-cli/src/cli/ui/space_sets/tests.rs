@@ -52,6 +52,6 @@ fn a_picker_offers_the_members_the_command_takes_then_those_it_refuses() {
 #[test]
 fn a_set_naming_no_space_is_refused_as_it_resolves() {
     let refused = set("s:done", &[]).named().unwrap_err().to_string();
-    assert!(refused.contains("s:done names no space"), "{refused}");
+    assert!(refused.contains("s:done matches no"), "{refused}");
     assert!(set("s:done", &[("six", "s6")]).named().is_ok());
 }

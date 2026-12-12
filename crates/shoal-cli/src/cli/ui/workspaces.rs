@@ -184,7 +184,7 @@ pub async fn pick_workspace(
     Ok(SpaceId::from(pick(ctx, "Workspace> ", entries)?))
 }
 
-const NO_WORKSPACE: &str = "no workspace this command takes";
+const NO_WORKSPACE: &str = "no workspace is available for this command";
 
 /// Pick one of `workspaces`, which a command chose from this machine's
 /// records, such as the workspaces another can build on, for the command's

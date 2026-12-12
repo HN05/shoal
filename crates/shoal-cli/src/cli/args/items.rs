@@ -321,7 +321,7 @@ impl ItemWords {
                 }),
                 None => ThreadNumber::Own(item.number),
             }),
-            other => bail!("{other} is no item this command takes"),
+            other => bail!("this command does not support {other}"),
         })
     }
 }

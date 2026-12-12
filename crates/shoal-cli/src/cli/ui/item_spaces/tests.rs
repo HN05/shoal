@@ -144,7 +144,10 @@ fn every_target_is_judged_before_a_picker_opens_for_any() {
     ];
     let error = judge(targets, &Offers::new(judged, None), true).unwrap_err();
     let message = format!("{error:#}");
-    assert!(message.contains("no space this command takes"), "{message}");
+    assert!(
+        message.contains("pr21") && message.contains("no eligible space"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -228,7 +231,7 @@ fn a_set_keeps_only_the_spaces_the_command_takes() {
     assert_eq!(kept, [&id(60)]);
     let mut none = [set_of(&[52])];
     let message = format!("{:#}", keep_among(&mut none, &[id(60)]).unwrap_err());
-    assert!(message.contains("s:done names no space"), "{message}");
+    assert!(message.contains("s:done matches no"), "{message}");
 }
 
 #[test]

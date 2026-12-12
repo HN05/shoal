@@ -37,7 +37,9 @@ impl Offers {
     async fn here(ctx: &Context, acting: &Acting) -> Self {
         let judged = crate::client::spaces::judged_here(&ctx.paths, acting.operation()).await;
         let judged = judged.unwrap_or_else(|error| {
-            eprintln!("warning: the daemon cannot say which spaces this command takes: {error:#}");
+            eprintln!(
+                "warning: could not get the list of eligible spaces from the daemon: {error:#}"
+            );
             Vec::new()
         });
         Self {
