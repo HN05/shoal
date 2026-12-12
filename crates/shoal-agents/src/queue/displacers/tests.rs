@@ -33,6 +33,7 @@ fn oneshot(id: &str, work: OneShotWork) -> WaitingOneShot {
         }),
         work,
         weight: None,
+        footprint: None,
         runs_for: None,
         requested_at: crate::time::UnixTime::from_seconds(0),
         after_stop: false,

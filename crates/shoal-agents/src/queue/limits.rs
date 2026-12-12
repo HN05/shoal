@@ -163,7 +163,7 @@ pub enum Work {
     /// its estimate is unknown, and to take `runs_for`, none while that is
     /// unknown; one protection stopped waits for healthy readings
     /// `after_stop`. `whole` is all it uses once it runs, which a paused
-    /// command's `expected` leaves out what it holds of.
+    /// command's `expected` leaves what it holds out of.
     Measured {
         expected: Option<u64>,
         whole: Option<u64>,
@@ -869,8 +869,7 @@ fn needs_whole_machine(held: HeldBy, capped: bool) -> HeldBy {
 /// `expected` bytes more, `whole` in all, and to take `runs_for`, or an
 /// agent's start while its estimate is unknown, or how it passes a booking.
 /// Beside memory outside Shoal it needs room for all it uses, since what a
-/// paused command holds already counts as Shoal's work, and at least what
-/// its resume brings back, which passes an estimate that ran low.
+/// paused command holds already counts as Shoal's work.
 fn measured_fit(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     entry: &Waiting,
@@ -882,7 +881,7 @@ fn measured_fit(
         job: false,
     };
     let pass = builds.fits(build)?;
-    rooms.fits_beside_outside(whole.max(expected))?;
+    rooms.fits_beside_outside(whole)?;
     claimed(target, entry, expected)?;
     (rooms.fits_command(expected)).map_err(|unfit| target.held_after_claim(unfit))?;
     Ok(pass)
