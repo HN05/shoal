@@ -1,7 +1,7 @@
 //! The launches waiting for the setup of a workspace.
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
@@ -191,7 +191,7 @@ fn return_failed_starts(
     preparing: &HashSet<SpaceId>,
 ) -> Result<Vec<(QueueEntryId, SpaceId)>> {
     let mut returned = Vec::new();
-    for start in failed_starts(&tx.read())? {
+    for start in failed_starts(&tx.state())? {
         if !preparing.contains(&start.workspace) {
             returned.push(return_start(tx, start)?);
         }
@@ -200,12 +200,12 @@ fn return_failed_starts(
 }
 
 /// The starting launches in workspaces whose setup failed.
-fn failed_starts(tx: &Read<'_>) -> Result<Vec<FailedStart>> {
-    let failed: HashSet<SpaceId> = (shoal_store::spaces::all_facts(tx.state()).into_iter())
+fn failed_starts(state: &State) -> Result<Vec<FailedStart>> {
+    let failed: HashSet<SpaceId> = (shoal_store::spaces::all_facts(state).into_iter())
         .filter(|space| space.state == Some(WorkspaceState::Failed) && !space.setup_finished)
         .map(|space| space.id)
         .collect();
-    let starting = (shoal_store::agent_queue::all(tx.state()).into_iter())
+    let starting = (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Launch && entry.state == EntryState::Starting);
     Ok(starting
         .filter_map(|entry| {

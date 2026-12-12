@@ -10,7 +10,7 @@ use shoal_protocol::state::QueueKind;
 use shoal_protocol::time::UnixTime;
 use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
 use shoal_store::jobs::StoredJob;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 
 use std::collections::BTreeMap;
 
@@ -141,14 +141,14 @@ pub fn queue_entry_with(
 /// What `read` reads of each launch queued in a chat, oldest first, while
 /// it waits or starts.
 pub fn chat_launches<T>(
-    db: &Read<'_>,
+    state: &State,
     mut read: impl FnMut(Entry<'_>) -> Result<T>,
 ) -> Result<Vec<T>> {
     let mut launches = Vec::new();
-    for entry in record::entries(db.state()) {
+    for entry in record::entries(state) {
         if entry.kind() == QueueKind::Launch
             && let Some(space) = entry.space()
-            && shoal_store::spaces::is_chat(db.state(), space)
+            && shoal_store::spaces::is_chat(state, space)
         {
             launches.push(read(entry)?);
         }

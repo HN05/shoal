@@ -307,9 +307,8 @@ fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
 /// The starting launches whose setup failed there do not count, since the
 /// launch left waiting for that setup takes their place. Nor does an asleep
 /// agent's waiting restore, which counts as its stopped agent.
-pub fn queues_agent_in(tx: &Read<'_>, workspace: &SpaceId) -> Result<bool> {
-    let failed_setup = setup_failed(tx, workspace)?;
-    let state = tx.state();
+pub fn queues_agent_in(state: &State, workspace: &SpaceId) -> Result<bool> {
+    let failed_setup = setup_failed(state, workspace)?;
     Ok(
         (record::of_space(state, workspace).into_iter()).any(|entry| match entry.queued {
             StoredQueued::Launch(_) => !(failed_setup && entry.state() == QueueState::Starting),
@@ -514,13 +513,13 @@ pub fn queued_agent(state: &State, id: &SpaceId) -> Option<crate::agent::Agent> 
 /// Whether `workspace`'s setup failed, or never started and runs in no
 /// execution, as when the daemon refused it, either of which a retried
 /// setup can ready.
-fn setup_failed(tx: &Read<'_>, workspace: &SpaceId) -> Result<bool> {
+fn setup_failed(state: &State, workspace: &SpaceId) -> Result<bool> {
     use crate::state::WorkspaceState;
-    let state = shoal_store::spaces::facts(tx.state(), workspace).and_then(|space| space.state);
-    Ok(match state {
+    let facts = shoal_store::spaces::facts(state, workspace);
+    Ok(match facts.and_then(|space| space.state) {
         Some(WorkspaceState::Failed) => true,
         Some(WorkspaceState::Preparing) => {
-            shoal_store::executions::of_space(tx.state(), workspace).is_empty()
+            shoal_store::executions::of_space(state, workspace).is_empty()
         }
         _ => false,
     })
@@ -536,7 +535,7 @@ pub fn insert_launch(
     launch: &Launch,
 ) -> Result<()> {
     let waits_for_setup = ensure_recordable(&tx.read(), removals, launch)?;
-    let workspace = launch_workspace(&tx.read(), launch)?;
+    let workspace = launch_workspace(&tx.state(), launch)?;
     if let (Some(workspace), Awaits::FailedSetup) = (workspace, launch.awaits)
         && waits_for_setup
     {
@@ -597,12 +596,9 @@ pub fn insert_launch(
 
 /// The space `launch` starts its agent in when that space has a worktree,
 /// whose setup the launch may wait for.
-fn launch_workspace<'a>(
-    db: &shoal_store::Read<'_>,
-    launch: &'a Launch,
-) -> Result<Option<&'a SpaceId>> {
+fn launch_workspace<'a>(state: &State, launch: &'a Launch) -> Result<Option<&'a SpaceId>> {
     Ok(match &launch.space {
-        Some(space) if shoal_store::spaces::is_workspace(db.state(), space) => Some(space),
+        Some(space) if shoal_store::spaces::is_workspace(state, space) => Some(space),
         _ => None,
     })
 }
@@ -628,11 +624,11 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
             "space {space} was removed"
         );
     }
-    let workspace = launch_workspace(tx, launch)?;
+    let workspace = launch_workspace(tx.state(), launch)?;
     let waits_for_setup = match (workspace, launch.awaits) {
         (Some(_), Awaits::Preparation { .. }) => true,
         (Some(workspace), Awaits::FailedSetup) => {
-            !launch.request.start.launch.now && setup_failed(tx, workspace)?
+            !launch.request.start.launch.now && setup_failed(tx.state(), workspace)?
         }
         (None, _) => false,
     };

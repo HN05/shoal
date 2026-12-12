@@ -654,10 +654,8 @@ pub async fn chat_launches(manager: &Manager) -> Vec<crate::protocol::operations
     let planned = |entry: shoal_agents::queue::store::Entry<'_>| {
         crate::daemon::agent_queue::store::queued_start(entry.queued)
     };
-    let starts = (manager.store)
-        .read(move |db| shoal_agents::queue::store::seeds::chat_launches(db, planned))
-        .await
-        .unwrap();
+    let state = manager.store.state();
+    let starts = shoal_agents::queue::store::seeds::chat_launches(&state, planned).unwrap();
     starts.into_iter().map(|start| start.launch).collect()
 }
 

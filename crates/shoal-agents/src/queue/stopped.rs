@@ -845,20 +845,15 @@ impl Agents {
     /// queue gate, which keeps restores in the queue, and a restart from
     /// recording its own, until it is released.
     pub async fn pending_restore_workspaces(&self) -> Result<HashSet<SpaceId>> {
-        (self.store)
-            .read(move |db| {
-                let mut pending = restoring_workspaces(db.state());
-                pending.extend(crate::restarts::record::renewing_spaces(db.state())?);
-                for space in shoal_store::spaces::all_facts(db.state()) {
-                    if !crate::saved_agents::rows::restore_requests(db.state(), &space.id)
-                        .is_empty()
-                    {
-                        pending.insert(space.id);
-                    }
-                }
-                Ok(pending)
-            })
-            .await
+        let state = self.store.state();
+        let mut pending = restoring_workspaces(&state);
+        pending.extend(crate::restarts::record::renewing_spaces(&state)?);
+        for space in shoal_store::spaces::all_facts(&state) {
+            if !crate::saved_agents::rows::restore_requests(&state, &space.id).is_empty() {
+                pending.insert(space.id);
+            }
+        }
+        Ok(pending)
     }
 
     /// The executions of stopped agents whose restore the daemon starts from

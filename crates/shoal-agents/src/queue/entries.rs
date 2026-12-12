@@ -1,7 +1,6 @@
 //! Operations on one queue entry, from its admission to the agent that takes
 //! its slot, or its failure.
 use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
-use shoal_store::Read;
 use shoal_store::State;
 use shoal_store::agent_queue::EntryState;
 use std::collections::{HashMap, HashSet};
@@ -306,16 +305,10 @@ impl Agents {
     async fn ranked_entries(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
         let ranked = self.ranked_queue(daemon).await?;
         let oneshots = self.agent_queue.waiting_oneshots();
-        let (mut entries, failed, commands) = (self.store)
-            .read(move |db| {
-                let failed = super::failures::entries(db)?;
-                Ok((
-                    all_entries(db.state())?,
-                    failed,
-                    waiting_commands(db, oneshots)?,
-                ))
-            })
-            .await?;
+        let state = self.store.state();
+        let failed = super::failures::entries(&state)?;
+        let mut entries = all_entries(&state)?;
+        let commands = waiting_commands(&state, oneshots)?;
         entries.extend(commands);
         let mut entries = in_rank_order(entries, ranked);
         entries.extend(failed);
@@ -626,7 +619,7 @@ fn all_entries(state: &State) -> Result<Vec<QueueEntry>> {
 /// The entries of the `shoal run` commands and seed builds among
 /// `oneshots`, each named after its space: a command's the space it runs
 /// in, a seed build's its task space.
-fn waiting_commands(db: &Read<'_>, oneshots: Vec<WaitingOneShot>) -> Result<Vec<QueueEntry>> {
+fn waiting_commands(state: &State, oneshots: Vec<WaitingOneShot>) -> Result<Vec<QueueEntry>> {
     let mut entries = Vec::new();
     for oneshot in oneshots {
         let OneShotWork::Measured(measured) = oneshot.work else {
@@ -640,7 +633,7 @@ fn waiting_commands(db: &Read<'_>, oneshots: Vec<WaitingOneShot>) -> Result<Vec<
             (MeasuredKind::SeedBuild(space), _) => (QueueKind::SeedBuild, space, None),
             (MeasuredKind::Command(_), None) => continue,
         };
-        let Some(name) = shoal_store::space_records::name_of(db.state(), &space) else {
+        let Some(name) = shoal_store::space_records::name_of(state, &space) else {
             continue;
         };
         entries.push(QueueEntry {

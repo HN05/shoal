@@ -120,12 +120,7 @@ impl Agents {
                 number = Selector::from(number)
             )));
         }
-        let id = space.id.clone();
-        if self
-            .store
-            .read(move |tx| super::store::queues_agent_in(tx, &id))
-            .await?
-        {
+        if super::store::queues_agent_in(&self.store.state(), &space.id)? {
             bail!(HasAgent(format!(
                 "space {number} already has an agent in the agent queue; `shoal queue` lists it",
                 number = Selector::from(number)

@@ -3,7 +3,7 @@
 use anyhow::Result;
 
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Read, State};
+use shoal_store::State;
 
 use crate::Agents;
 use crate::execution::recovery::SavedKind;
@@ -23,22 +23,21 @@ impl Agents {
     /// Where the pooled start of `space` stands here; none without the
     /// space.
     pub async fn pooled_start(&self, space: &SpaceId) -> Result<Option<PooledStart>> {
-        let space = space.clone();
-        self.store.read(move |db| pooled_start(db, &space)).await
+        pooled_start(&self.store.state(), space)
     }
 }
 
-fn pooled_start(db: &Read<'_>, space: &SpaceId) -> Result<Option<PooledStart>> {
-    if shoal_store::spaces::facts(db.state(), space).is_none() {
+fn pooled_start(state: &State, space: &SpaceId) -> Result<Option<PooledStart>> {
+    if shoal_store::spaces::facts(state, space).is_none() {
         return Ok(None);
     }
-    if super::store::queues_launch_in(db.state(), space) {
+    if super::store::queues_launch_in(state, space) {
         return Ok(Some(PooledStart::Queued));
     }
     // Its setup runs as an execution too, before any agent starts.
-    let executions = shoal_store::executions(db.state(), space)?;
+    let executions = shoal_store::executions(state, space)?;
     let running = executions.iter().any(|execution| execution.agent.is_some());
-    Ok(Some(match running || agent_saved(db.state(), space) {
+    Ok(Some(match running || agent_saved(state, space) {
         true => PooledStart::Started,
         false => PooledStart::Unqueued,
     }))

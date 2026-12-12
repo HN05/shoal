@@ -263,11 +263,7 @@ impl Agents {
             BlockerKind::Space => {
                 let id = SpaceId::from(target);
                 let query = id.clone();
-                match self
-                    .store
-                    .read(move |db| shoal_store::spaces::find_workspace(db.state(), &query))
-                    .await?
-                {
+                match shoal_store::spaces::find_workspace(&self.store.state(), &query)? {
                     Some(workspace) => self.workspace_progress(daemon, workspace).await,
                     None => self.chat_progress(daemon, &id).await,
                 }
@@ -276,11 +272,8 @@ impl Agents {
             // the launch opens, which the label calls `its`.
             BlockerKind::Setup => {
                 let workspace = SpaceId::from(target);
-                let exists = self
-                    .store
-                    .read(move |db| shoal_store::spaces::find_workspace(db.state(), &workspace))
-                    .await?
-                    .is_some();
+                let exists =
+                    shoal_store::spaces::find_workspace(&self.store.state(), &workspace)?.is_some();
                 Ok(match exists {
                     true => Progress::Waiting("its setup".to_owned()),
                     false => Progress::Complete,

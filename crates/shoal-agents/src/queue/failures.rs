@@ -5,7 +5,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_selectors::Selector;
 use shoal_store::agent_queue::EntryState;
 use shoal_store::among::Among;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -370,11 +370,11 @@ fn failed_entry(failed: &stored::StoredFailedLaunch) -> Result<QueueEntry> {
 
 /// Every failed launch of a recorded space as a failed entry with its
 /// error, the oldest failure first.
-pub fn entries(db: &Read<'_>) -> Result<Vec<QueueEntry>> {
-    let recorded: HashSet<SpaceId> = (shoal_store::spaces::all_facts(db.state()).into_iter())
+pub fn entries(state: &State) -> Result<Vec<QueueEntry>> {
+    let recorded: HashSet<SpaceId> = (shoal_store::spaces::all_facts(state).into_iter())
         .map(|space| space.id)
         .collect();
-    let mut failed: Vec<_> = (stored::all(db.state()))
+    let mut failed: Vec<_> = (stored::all(state))
         .filter(|failed| recorded.contains(&failed.space_id))
         .collect();
     failed.sort_by(|a, b| (a.failure.failed_at, &a.id).cmp(&(b.failure.failed_at, &b.id)));
@@ -546,7 +546,7 @@ impl Agents {
 
     /// The failed launch of the space `space`, if it has one.
     pub async fn failed_launch_of(&self, space: &SpaceId) -> Result<Option<QueueEntry>> {
-        let entries = self.store.read(entries).await?;
+        let entries = entries(&self.store.state())?;
         Ok((entries.into_iter()).find(|entry| entry.space() == Some(space)))
     }
 

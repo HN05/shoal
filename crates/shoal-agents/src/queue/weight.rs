@@ -84,19 +84,13 @@ impl Agents {
         daemon: &dyn Daemon,
         mut repositories: HashSet<Option<RepositoryId>>,
     ) -> Result<Light> {
-        let (mut executions, spaces, queued, saved) = (self.store)
-            .read(move |tx| {
-                let spaces: Vec<_> = (shoal_store::spaces::all_facts(tx.state()).into_iter())
-                    .map(|space| (space.id, space.repository))
-                    .collect();
-                Ok((
-                    execution_modes(tx.state(), &spaces)?,
-                    spaces,
-                    queue_repositories(tx.state()),
-                    crate::saved_agents::rows::by_space(tx.state()),
-                ))
-            })
-            .await?;
+        let state = self.store.state();
+        let spaces: Vec<_> = (shoal_store::spaces::all_facts(&state).into_iter())
+            .map(|space| (space.id, space.repository))
+            .collect();
+        let mut executions = execution_modes(&state, &spaces)?;
+        let queued = queue_repositories(&state);
+        let saved = crate::saved_agents::rows::by_space(&state);
         executions.extend(self.stopped_modes(&spaces, &saved, &executions));
         repositories.extend(queued);
         repositories.extend(

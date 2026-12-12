@@ -193,29 +193,28 @@ impl Runner {
         &self,
         repository: &RepositoryId,
     ) -> Result<HashMap<String, (QueuedJob, Option<LocalJob>)>> {
-        let (records, id) = (self.records.clone(), repository.clone());
-        self.store
-            .read(move |db| {
-                let mut local = HashMap::new();
-                let waiting = records.queue().waiting_job_entries(db.state(), &id);
-                let admitted = records.queue().admitted_job_entries(db.state(), &id);
-                let entries = (waiting.into_iter().map(|entry| (entry, false)))
-                    .chain(admitted.into_iter().map(|entry| (entry, true)));
-                for (entry, admitted) in entries {
-                    let space = entry.space.as_ref();
-                    let here = space.and_then(|space| local_job(db.state(), space, admitted));
-                    local.insert(entry.job.job.handle.clone(), (entry.job, here));
-                }
-                for claim in super::claimed::claims(db.state()) {
-                    if claim.repository_id != id {
-                        continue;
-                    }
-                    let here = local_job(db.state(), &claim.workspace_id, true);
-                    local.insert(claim.job.job.handle.clone(), (claim.job, here));
-                }
-                Ok(local)
-            })
-            .await
+        let state = self.store.state();
+        let mut local = HashMap::new();
+        let waiting = self.records.queue().waiting_job_entries(&state, repository);
+        let admitted = self
+            .records
+            .queue()
+            .admitted_job_entries(&state, repository);
+        let entries = (waiting.into_iter().map(|entry| (entry, false)))
+            .chain(admitted.into_iter().map(|entry| (entry, true)));
+        for (entry, admitted) in entries {
+            let space = entry.space.as_ref();
+            let here = space.and_then(|space| local_job(&state, space, admitted));
+            local.insert(entry.job.job.handle.clone(), (entry.job, here));
+        }
+        for claim in super::claimed::claims(&state) {
+            if claim.repository_id != *repository {
+                continue;
+            }
+            let here = local_job(&state, &claim.workspace_id, true);
+            local.insert(claim.job.job.handle.clone(), (claim.job, here));
+        }
+        Ok(local)
     }
 }
 
