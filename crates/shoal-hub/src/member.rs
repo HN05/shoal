@@ -439,6 +439,12 @@ impl Hub {
         }))
     }
 
+    // Another hub numbers this machine's spaces anew.
+    pub(crate) fn serve_link(&self, calls: Arc<Calls>, link: LinkNumber, member: MemberId) {
+        self.reported.forget();
+        self.member.serve(calls, link, member);
+    }
+
     async fn serve_hub(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -456,7 +462,7 @@ impl Hub {
             Err(error) => return self.link_failed(&error),
         };
         let (calls, served) = session::open(records, Side::Member, "the hub");
-        self.member.serve(calls.clone(), link, member);
+        self.serve_link(calls.clone(), link, member);
         let answer = |call, answering| {
             (self.clone()).answer_from_hub(daemon.clone(), call, (calls.clone(), answering))
         };
