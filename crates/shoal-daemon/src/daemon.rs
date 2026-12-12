@@ -916,8 +916,9 @@ async fn answer_request(
         elsewhere::Routed::NoMachine => None,
         elsewhere::Routed::Elsewhere(answered) => {
             let request = (request.id, scope);
+            let present = gateway::presence(device.as_deref_mut(), &stream)?;
             let written = elsewhere::write(stream, &server, request, answered, operation_guard);
-            return gateway::until_closed(&server.manager, device.as_deref_mut(), written).await;
+            return gateway::until_closed(&server.manager, present, reads_only, written).await;
         }
     };
     let routes = routing.is_some();
@@ -935,8 +936,9 @@ async fn answer_request(
                 caller: None,
                 operation: operation_guard,
             };
+            let present = gateway::presence(device.as_deref_mut(), &stream)?;
             let answered = elsewhere::answer(stream, &server, request.id, failed);
-            return gateway::until_closed(&server.manager, device.as_deref_mut(), answered).await;
+            return gateway::until_closed(&server.manager, present, reads_only, answered).await;
         }
     };
     if let (Some(learned), Some(space)) = (&learned, request_units::acted_for(&operation, &caller))
@@ -965,12 +967,14 @@ async fn answer_request(
                 caller: Some(caller),
                 operation: operation_guard,
             };
+            let present = gateway::presence(device.as_deref_mut(), &stream)?;
             let answered = elsewhere::answer(stream, &server, request.id, failed);
-            gateway::until_closed(&server.manager, device.as_deref_mut(), answered).await
+            gateway::until_closed(&server.manager, present, reads_only, answered).await
         }
         Ok(answer) => {
+            let present = gateway::presence(device.as_deref_mut(), &stream)?;
             let sent = answer.send(stream, request.id, &server.manager, operation_guard);
-            gateway::until_closed(&server.manager, device.as_deref_mut(), sent).await
+            gateway::until_closed(&server.manager, present, reads_only, sent).await
         }
     }
 }

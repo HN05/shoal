@@ -116,27 +116,18 @@ async fn checked_access(
     Ok((checked, link))
 }
 
-/// Run `answering`, which writes a device's answer, until the device is
-/// revoked or its token expires, which closes its connection. An answer
-/// that is written goes first, so a device that revokes itself, as a
-/// sign-out does, hears it.
+/// Run `answering`, which writes the answer to a request, while its
+/// device stays, as [`while_present`] runs a handler: once the device
+/// goes, the connection closes, and an answer that changes state, such as
+/// a streamed import, finishes.
 pub(super) async fn until_closed(
     manager: &Manager,
-    device: Option<&mut Device>,
+    present: Option<(&mut Device, Closer)>,
+    reads_only: bool,
     answering: impl Future<Output = Result<()>>,
 ) -> Result<()> {
-    let Some(device) = device else {
-        return answering.await;
-    };
-    let id = device.vouched.id.clone();
-    tokio::select! {
-        biased;
-        answered = answering => answered,
-        ended = device.gone(manager) => {
-            log!("closed a connection of device {id}: {}", ended.reason());
-            Ok(())
-        }
-    }
+    let answering = async { Some(answering.await) };
+    (while_present(manager, present, reads_only, answering).await).unwrap_or(Ok(()))
 }
 
 /// What closes a device's connection while its request is answered

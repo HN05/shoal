@@ -350,3 +350,49 @@ async fn a_device_that_goes_mid_request_cancels_a_read() {
     assert_eq!(answered, None);
     assert!(!finished.load(std::sync::atomic::Ordering::SeqCst));
 }
+
+#[tokio::test]
+async fn an_answer_that_changes_state_finishes_when_its_device_goes() {
+    let daemon = TestDaemon::start().await;
+    let phone = signed_in(&daemon, "Quay on iPhone").await;
+    let pass = GatewayPass {
+        credential: daemon.manager.gateway.clone(),
+        device: Some(DevicePass {
+            access: phone.access.clone(),
+            connection: ConnectionKey::generate(),
+        }),
+    };
+    let Ok(Sender::Device(mut device)) = sender(&daemon.manager, None, Some(&pass)).await else {
+        panic!("the gateway's pass names the device");
+    };
+    let (daemon_end, mut client) = UnixStream::pair().unwrap();
+    let present = presence(Some(&mut *device), &daemon_end).unwrap();
+    let (release, released) = tokio::sync::oneshot::channel();
+    let finished = std::sync::atomic::AtomicBool::new(false);
+    let answering = async {
+        stalled(released, &finished).await;
+        anyhow::Ok(())
+    };
+    let revoke = DeviceMethod::RevokeDevices {
+        revocation: Revocation::Device(phone.device.clone()),
+    };
+    let client_side = async {
+        answer(&daemon, Request::new(revoke))
+            .await
+            .into_result()
+            .unwrap();
+        let mut rest = Vec::new();
+        tokio::io::AsyncReadExt::read_to_end(&mut client, &mut rest)
+            .await
+            .unwrap();
+        release.send(()).unwrap();
+    };
+
+    let written = until_closed(&daemon.manager, present, false, answering);
+    let (written, ()) = tokio::time::timeout(HANG, async { tokio::join!(written, client_side) })
+        .await
+        .expect("the client saw its connection close before the answer finished");
+
+    written.unwrap();
+    assert!(finished.load(std::sync::atomic::Ordering::SeqCst));
+}
