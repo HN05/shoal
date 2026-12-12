@@ -43,15 +43,12 @@ GIT_LOG = "PROFILE_TESTS_GIT_LOG"
 PRODUCTION_GIT = "--no-optional-locks"
 # What ends each argument in the Git log, which no argument contains.
 ARGUMENT_END = "\x1f"
-# Git's global options that take a value as the next argument.
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
-# Git commands whose first argument names a subcommand of their own.
 GIT_GROUPS = {"worktree", "remote", "stash", "submodule", "notes", "bundle", "reflog",
               "sparse-checkout"}
 
 
 def cargo_env():
-    """The environment `cargo test` gives the test binaries."""
     return config_env((ROOT / ".cargo" / "config.toml").read_text(), os.environ)
 
 
@@ -79,7 +76,6 @@ def binaries():
 
 
 def built_binaries(lines):
-    """The test binaries cargo's JSON `lines` report as built."""
     found = []
     for line in lines:
         message = json.loads(line)
@@ -111,8 +107,6 @@ def run(args, cwd, log, git=None):
 
 
 def suite(found, wrapper):
-    """Run each test binary whole and print its times, its Git processes
-    when `wrapper` counts them, and the total."""
     print(f"{'binary':<28} {'wall s':>8} {'user s':>8} {'sys s':>8}"
           + (f" {'git prod':>9} {'git fix':>8}" if wrapper else "") + "  status")
     rows, commands = [], collections.Counter()
@@ -152,7 +146,6 @@ def print_total(rows, git):
 
 
 def print_git_commands(commands):
-    """The Git commands production code ran most often, with their counts."""
     print(f"\n{'git prod':>9}  command")
     for command, count in commands.most_common(TOP_ROWS):
         print(f"{count:>9}  {command}")
@@ -242,13 +235,11 @@ def command_arguments(command, args):
 
 
 def option_without_path(option):
-    """`option`, with a value that names a path, such as `--file=/a/b`, left out."""
     name, equals, value = option.partition("=")
     return f"{name}=<path>" if equals and os.sep in value else option
 
 
 def tests(found, jobs, csv_path, wrapper):
-    """Run every test alone, `jobs` at a time, and report the costliest."""
     work = listed_tests(found)
     print(f"{len(work)} tests, {jobs} at a time", file=sys.stderr)
     rows, commands = measure_tests(work, jobs, wrapper)
@@ -337,8 +328,6 @@ def print_failures(rows):
 
 
 def print_costliest(rows, git):
-    """The tests with the most system time, or with `git` the most
-    production Git processes."""
     column = 6 if git else 5
     print(f"\n{'sys s':>7} {'user s':>7} {'wall s':>7}"
           + (f" {'git prod':>9} {'git fix':>8}" if git else "") + "  test")

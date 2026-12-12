@@ -29,9 +29,7 @@ USAGE = "log.usage"
 # A dictionary holds a tenth of what its samples hold, as zstd advises, up
 # to this many bytes.
 LARGEST = 16384
-# How many commits of history give edits.
 COMMITS = 400
-# How many usage records each of the usage pin's samples gives.
 USAGE_VARIANTS = 250
 HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -176,7 +174,6 @@ SAMPLES = {
 
 
 def train(name, identifier):
-    """Train the dictionary of the class *name* under *identifier*."""
     samples = [packed(sample) for sample in SAMPLES[name]()]
     size = min(LARGEST, sum(map(len, samples)) // 10)
     with tempfile.TemporaryDirectory() as directory:

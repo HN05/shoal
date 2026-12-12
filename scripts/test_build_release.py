@@ -1,5 +1,3 @@
-"""Release builds run each target on its own platform."""
-
 import os
 from pathlib import Path
 import re

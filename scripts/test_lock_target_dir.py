@@ -1,6 +1,3 @@
-"""The target directory slot lock keeps concurrent shells in separate slots, with or
-without flock(1), and frees a slot when its shell exits."""
-
 import os
 from pathlib import Path
 import shutil

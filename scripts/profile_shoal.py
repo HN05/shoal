@@ -113,14 +113,12 @@ def fixture_repository(machine):
 
 
 def filled(args, values):
-    """`args` with each `{name}` replaced by `values[name]`."""
     for name, value in values.items():
         args = [part.replace(f"{{{name}}}", str(value)) for part in args]
     return args
 
 
 def sampler(output):
-    """The command that records what it runs with samply to `output`."""
     return ("samply", "record", "--save-only", "-o", str(output), "--")
 
 
@@ -154,8 +152,6 @@ def daemon_lines(machines, offsets, caller, cli_lines):
 
 
 def profiled_machine(name, sandbox, shoal):
-    """The machine `name` in a sandbox of its own below `sandbox`, with
-    Shoal's timing lines on."""
     machine = Machine(name, sandbox / name, shoal, IDENTITY)
     machine.env["SHOAL_PROFILE"] = "1"
     return machine
@@ -220,7 +216,6 @@ def recorder(options, sandbox):
 
 
 def log_offsets(machines):
-    """Where each machine's daemon log ends now, by machine name."""
     return {machine.name: machine.log_path.stat().st_size for machine in machines}
 
 

@@ -55,11 +55,8 @@ def multipart(path):
 
 
 def plan(files, existing):
-    """Files to upload, manifest last, and ids of the attached assets they replace.
-
-    A release with the manifest attached is complete and nothing is touched.
-    Otherwise an attached asset of an upload's name is what an earlier build
-    left, and the upload replaces it."""
+    """Files to upload, manifest last, and ids of the attached assets they
+    replace."""
     attached = {asset["name"]: asset["id"] for asset in existing}
     if MANIFEST in attached:
         print(f"{MANIFEST} already attached; leaving the complete asset set unchanged")
@@ -120,7 +117,6 @@ def checksums(tag, directory):
 
 
 def mirrored(repository, tag, revision, attempts=30, delay=20):
-    """Wait until GitHub's copy of the tag points at the released commit."""
     for attempt in range(attempts):
         refs = subprocess.check_output(
             ["git", "ls-remote", f"https://github.com/{repository}.git",

@@ -1,5 +1,3 @@
-"""The macOS app archive depends only on the app's files and the given time."""
-
 import os
 from pathlib import Path
 import subprocess

@@ -101,7 +101,6 @@ def region(mapping):
 
 
 def breakdown(mappings):
-    """Each region's resident KiB and mapping count, in REGIONS' order."""
     kib, count = collections.Counter(), collections.Counter()
     for mapping in mappings:
         kind = region(mapping)
@@ -124,8 +123,6 @@ def openers(data, end=None):
 
 
 def holders(pid, mappings):
-    """For each region of anonymous memory, the key paths that open the JSON
-    objects in it."""
     found = collections.defaultdict(collections.Counter)
     with open(f"/proc/{pid}/mem", "rb", buffering=0) as mem:
         for mapping in mappings:
@@ -135,7 +132,6 @@ def holders(pid, mappings):
 
 
 def mapping_openers(mem, mapping):
-    """The key paths that open the JSON objects in `mapping`, read from `mem`."""
     found = collections.Counter()
     # Each read runs a little past its chunk, so that an opener across the
     # boundary counts, in the chunk it starts in.
@@ -159,7 +155,6 @@ def holder_rows(found):
 
 
 def daemon_pid(state_dir):
-    """The PID the daemon of `state_dir` wrote to its lock."""
     lock = Path(state_dir) / "daemon.lock"
     try:
         return json.loads(lock.read_text())["pid"]
@@ -168,7 +163,6 @@ def daemon_pid(state_dir):
 
 
 def status(pid):
-    """The process's resident, peak and thread figures from /proc/PID/status."""
     fields = {}
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
         key, _, value = line.partition(":")

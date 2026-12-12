@@ -32,8 +32,6 @@ COPY = ROOT / "target" / "curves" / "state.db"
 
 
 def curves_command(copy, options):
-    """The command that prints the curves of the key *options* name from the
-    store *copy*."""
     command = ["cargo", "run", "--quiet", "-p", "shoal-daemon-base",
                "--example", "run_curves", "--",
                "--store", str(copy), "--repository", options.repository]

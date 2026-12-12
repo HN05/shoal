@@ -89,7 +89,6 @@ def percentile(values, percent):
 
 
 def summary(values):
-    """The percentiles and max of `values`, in milliseconds."""
     return {**{f"p{percent}": percentile(values, percent) for percent in PERCENTILES},
             "max": max(values)}
 
@@ -137,7 +136,6 @@ class Daemon:
                 self.process.wait()
 
     def prepare(self, agents):
-        """Register a repository and create a workspace for each agent."""
         repo = fixture_repository(self.machine)
         self.machine.register(repo, "project")
         for number in range(agents):
@@ -148,11 +146,9 @@ class Daemon:
                        lambda: self.state(workspace["id"]) == "ready")
 
     def state(self, space):
-        """The state the daemon lists the space `space` in, none until it does."""
         return (self.machine.listed(space) or {}).get("state")
 
     def agent_env(self, workspace):
-        """The environment a process of `workspace` runs with."""
         exported = self.machine.json(["internal", "env", str(workspace["number"])])
         return {**self.machine.env, **exported}
 
@@ -172,7 +168,6 @@ class Daemon:
         return (time.perf_counter() - began) * 1000, succeeded
 
     def slow_record(self):
-        """The daemon's slow record, none from a build without one."""
         result = self.machine.run(["--json", "daemon", "slow"])
         return json.loads(result.stdout) if result.returncode == 0 else None
 
@@ -192,12 +187,10 @@ class Timings:
                 self.failed[(daemon.name, call)] += 1
 
     def names(self):
-        """The calls measured, in order."""
         return sorted({call for _, call in self.calls})
 
 
 def machine_load(options, group, sandbox):
-    """Start the busy loops, writers and memory the options ask for."""
     python = sys.executable
     for _ in range(options.cpu):
         group.popen([python, "-c", CPU_LOOP], stdin=subprocess.DEVNULL)
@@ -218,7 +211,6 @@ def subscribers(daemon, count):
 
 
 def hook_event(name, workspace, call):
-    """The hook event a Claude Code agent's `name` hook reads for `call`."""
     return json.dumps({"hook_event_name": name, "tool_name": "Bash",
                        "tool_use_id": call, "tool_input": {"command": "true"},
                        "session_id": "profile-load", "cwd": workspace["path"]})
@@ -247,7 +239,6 @@ def pause(period, began, now, until):
 
 
 def measure_commands(daemons, commands, until, timings):
-    """Time each command in turn on each of `daemons` until `until`."""
     while time.monotonic() < until:
         for command in commands:
             for daemon in daemons:
@@ -258,7 +249,6 @@ def measure_commands(daemons, commands, until, timings):
 
 
 def load_daemon(daemon, options, until, timings):
-    """Start the daemon's subscribers and agent threads."""
     subscribers(daemon, options.subscribers)
     threads = [threading.Thread(target=simulate_agent, daemon=True,
                                 args=(daemon, workspace, options.rate, until, timings))
@@ -281,7 +271,6 @@ COLUMNS = [f"p{percent}" for percent in PERCENTILES] + ["max"]
 
 
 def report(timings, build):
-    """The percentiles of each call `build` made."""
     print(f"{'call':<32} {'runs':>6} {'failed':>6}" + "".join(f"{column:>9}" for column in COLUMNS))
     for call in timings.names():
         values = timings.calls.get((build, call))
@@ -385,7 +374,6 @@ def build_ref(ref):
 
 
 def executable(output):
-    """The executable that Cargo's JSON `output` reports building."""
     for line in output.splitlines():
         message = json.loads(line)
         if message.get("reason") == "compiler-artifact" and message.get("executable"):

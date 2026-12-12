@@ -1,5 +1,3 @@
-"""The macOS signing helper signs the binary and Shoal.app as Shoal and rejects any other signature."""
-
 import os
 from pathlib import Path
 import plistlib

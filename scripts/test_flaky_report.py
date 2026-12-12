@@ -1,5 +1,3 @@
-"""The flaky-test report lists every test nextest failed, and counts a round broken whenever nextest fails for more than its failed tests."""
-
 import os
 from pathlib import Path
 import subprocess

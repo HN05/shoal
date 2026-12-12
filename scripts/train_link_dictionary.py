@@ -19,8 +19,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DICTIONARY = ROOT / "crates/shoal-hub/src/compression/link.dict"
-# The tests that open hub links: those of the hub and the daemon, and the
-# root package's tests of joined machines.
 TESTS = "package(=shoal-hub) | package(=shoal-daemon) | (package(=shoal) & binary(=integration) & test(/^hub::/))"
 # What the tests run with of this process's environment. Some messages carry
 # the tests' own environment, and the dictionary keeps what recurs in them, so
@@ -34,7 +32,6 @@ SIZE = 64 << 10
 
 
 def record(samples: Path) -> None:
-    """Run the tests, which leave their messages in `samples`."""
     environment = {name: os.environ[name] for name in KEPT if name in os.environ}
     environment["HUB_LINK_SAMPLES"] = str(samples)
     # A failing test still recorded what it sent, so the run goes on.
@@ -43,7 +40,6 @@ def record(samples: Path) -> None:
 
 
 def training_files(samples: Path) -> list[Path]:
-    """The MessagePack samples the link would compress."""
     return sorted(path for path in samples.glob("*.msgpack") if path.stat().st_size >= SMALLEST)
 
 

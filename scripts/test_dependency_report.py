@@ -1,5 +1,3 @@
-"""The dependency report lists each outdated direct dependency of the workspace's members once, naming the members that declare it."""
-
 import json
 import os
 from pathlib import Path

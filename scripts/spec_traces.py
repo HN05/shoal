@@ -16,7 +16,6 @@ from affected_packages import Workspace, cargo_metadata
 
 # The most steps a trace takes, as many as the spec job's simulation.
 STEPS = 80
-# What Quint records of a trace's making, which changes on every run.
 UNSTABLE_META = ("description", "timestamp")
 # The ignored test, in the `specs::<spec>` module of the spec's package,
 # that replays the traces in the directory REPLAY_TRACES names.
@@ -25,14 +24,11 @@ REPLAY_TRACES = "SHOAL_REPLAY_TRACES"
 
 
 def corpus(spec):
-    """The directory of the traces of *spec*, a path such as
-    crates/shoal-agents/specs/executions.qnt."""
     spec = Path(spec)
     return spec.parent / "traces" / spec.stem
 
 
 def spec_of(path):
-    """The spec whose corpus holds the file at *path*, or None."""
     path = PurePosixPath(path)
     if len(path.parts) < 4 or path.parts[-4:-2] != ("specs", "traces"):
         return None
@@ -44,7 +40,6 @@ def trace_name(seed):
 
 
 def seeds(directory):
-    """The seeds of the traces in *directory*, in order."""
     return sorted(int(path.name.removeprefix("seed-").removesuffix(".itf.json"))
                   for path in Path(directory).glob(trace_name("*")))
 
@@ -64,7 +59,6 @@ def normalized(text):
 
 
 def write(spec, seed, directory):
-    """Writes *spec*'s trace of *seed* into *directory*."""
     out = Path(directory) / trace_name(seed)
     command = ["quint", "run", str(spec), "--mbt", "--backend", "rust",
                "--max-steps", str(STEPS), "--max-samples", "1", "--n-traces", "1",
@@ -76,7 +70,6 @@ def write(spec, seed, directory):
 
 
 def write_all(spec, chosen, directory):
-    """Writes *spec*'s traces of the *chosen* seeds into *directory*."""
     Path(directory).mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor() as pool:
         list(pool.map(lambda seed: write(spec, seed, directory), chosen))
@@ -97,14 +90,13 @@ def stale(spec):
 
 
 def replayed_specs():
-    """Each spec with a corpus, by its path from the working directory."""
     return sorted(str(directory.parent.parent / f"{directory.name}.qnt")
                   for directory in Path("crates").glob("*/specs/traces/*") if directory.is_dir())
 
 
 def replay_fresh(spec, package, count):
-    """Replays *count* traces of random seeds of *spec* with *package*'s
-    fresh-trace test, and returns whether they all replayed."""
+    """Whether *count* traces of random seeds of *spec* replay with *package*'s
+    fresh-trace test."""
     chosen = [random.randrange(1, 2**31) for _ in range(count)]
     print(f"{spec}: seeds {' '.join(map(str, chosen))}", flush=True)
     with tempfile.TemporaryDirectory() as directory:

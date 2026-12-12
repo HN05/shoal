@@ -33,7 +33,6 @@ COPY = ROOT / "target" / "replay" / "state.db"
 
 
 def replay_command(copy, options):
-    """The command that replays the store *copy* as *options* ask."""
     command = ["cargo", "run", "--quiet", "--release", "-p", "shoal-agents",
                "--example", "replay", "--",
                "--store", str(copy),
