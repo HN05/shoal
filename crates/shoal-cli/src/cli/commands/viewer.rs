@@ -358,7 +358,7 @@ fn resume_arguments(state: &Path, again: &ViewedAgain) -> Vec<OsString> {
 fn lost_notice(machine: &str, running: &str) {
     show_bytes(
         format!(
-            "{INPUT_MODES_RESET}\r\nshoal: lost the connection to machine {machine}; {running} keeps running there. Reconnecting, Ctrl-C to stop\r\n"
+            "{INPUT_MODES_RESET}\r\nshoal: lost connection to {machine}. {running} is still running on {machine}. Reconnecting. Press Ctrl-C to stop reconnecting\r\n"
         )
         .as_bytes(),
     )

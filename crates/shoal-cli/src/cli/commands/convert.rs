@@ -91,7 +91,7 @@ pub(super) async fn to_workspace(
         return Ok(1);
     };
     let text = format!(
-        "Converted {} into a workspace {}; its agent restarts there once its turn ends",
+        "Converted {} into a workspace {}. The agent will restart in the workspace after this turn",
         Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
         super::preparation::location_phrase(&workspace),
     );
@@ -110,7 +110,7 @@ pub(super) async fn to_chat(
         .send(&ctx.paths)
         .await?;
     let text = format!(
-        "{} becomes a chat in the repository's checkout once its agent's turn ends; its branch {} stays",
+        "After this turn, {} will continue as a chat in the repository checkout. Shoal will keep branch {}",
         Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
         workspace.branch().map(BranchName::as_str).unwrap_or("-"),
     );
@@ -132,10 +132,10 @@ pub(super) async fn to_agent(
     let to = &switched.to;
     let text = match switched.at_once {
         true => format!(
-            "{to} takes over the work of {name} now, from copies of its sessions in its attached files"
+            "{to} now handles {name}. The attached files contain copies of the previous agent's sessions"
         ),
         false => format!(
-            "{to} takes over the work of {name} once its agent's turn ends, from copies of its sessions in its attached files"
+            "{to} will take over {name} after the current turn. The attached files contain copies of the previous agent's sessions"
         ),
     };
     ctx.emit(&text, *switched)?;

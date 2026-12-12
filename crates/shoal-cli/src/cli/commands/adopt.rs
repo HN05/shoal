@@ -137,7 +137,7 @@ async fn worktree_repository(ctx: &Context, path: &Path) -> Result<RepositoryId>
     };
     ensure!(
         ctx.interactive(),
-        "cannot infer the repository of {}; pass --repo <repository>",
+        "cannot identify the repository for {}. Specify it with --repo <repository>",
         path.display()
     );
     let picked = ui::pick(

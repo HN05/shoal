@@ -106,7 +106,7 @@ async fn runs_in(ctx: &Context, order: &MoveOrder) -> Result<Option<SpaceSelecto
 }
 
 fn after_turn(ctx: &CommandContext<MoveArgs>, deferred: &DeferredMove) -> Result<i32> {
-    let message = "The move starts once this turn ends, since it stops your agent, whose session then continues where the space goes";
+    let message = "Shoal will start the move after this turn and save the agent session so it can continue at the destination";
     ctx.emit(message, deferred.clone())?;
     Ok(0)
 }

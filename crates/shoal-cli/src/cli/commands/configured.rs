@@ -260,7 +260,5 @@ async fn not_configured(ctx: &Context, name: &str, target: ConfigTarget) -> anyh
 }
 
 fn unknown_command(name: &str) -> anyhow::Error {
-    anyhow::anyhow!(
-        "unknown command {name:?} in the current context; `shoal run` lists the configured commands"
-    )
+    anyhow::anyhow!("unknown command {name:?}. Run `shoal run` to list available commands")
 }

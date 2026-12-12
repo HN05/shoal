@@ -12,13 +12,13 @@ use crate::{
 pub(super) async fn authorize(ctx: &Context, command: &Command) -> Result<()> {
     ensure!(
         !(command.rewrites_config() && ctx.inherits_scope()),
-        "a scoped process changes Shoal's config only key by key, which it may check gives only the permissions it holds; ask the user to run this command"
+        "Agents can only change settings key by key so Shoal can check permissions for each change. Ask the user to run this command"
     );
     // The daemon refuses a request with a scope token; ancestry also
     // catches a process that cleared its token.
     ensure!(
         !(command.belongs_to_user() && ctx.inherits_scope()),
-        "only the user's own terminal, or a command it runs, such as over ssh, changes the network's machines or the shared config, or relays to the daemon"
+        "this command requires the user's own terminal. Ask the user to run it directly or over SSH"
     );
     if command.needs_scope_token() {
         scoped(ctx)?;

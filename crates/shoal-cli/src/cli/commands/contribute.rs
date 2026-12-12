@@ -75,14 +75,14 @@ async fn register(
     let repo = contribution.repository;
     let label = ui::repository_label(&repo, Palette::stderr(ctx.json));
     if !repo.contribution {
-        eprintln!("Using registered repository {label}; it stays registered");
+        eprintln!("Using {label}. Shoal will keep this repository registered");
         return Ok((repo, None));
     }
     match contribution.fork {
         Some(fork) => {
-            eprintln!("Registered contribution {label}; branches push to your fork {fork}")
+            eprintln!("Registered {label}. Git will push branches to your fork {fork}")
         }
-        None => eprintln!("Registered contribution {label}; branches push to it directly"),
+        None => eprintln!("Registered {label}. Git will push branches directly to this repository"),
     }
     Ok((repo, Some(hold)))
 }

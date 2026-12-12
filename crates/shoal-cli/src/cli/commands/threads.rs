@@ -123,7 +123,7 @@ pub(super) async fn open(
             number = number.thread()
         ),
         (None, true) => format!(
-            "Thread {number} opened with {holder}; post in it with shoal send {number} \"<text>\".",
+            "Opened thread {number} with {holder}. Reply with shoal send {number} \"<text>\".",
             number = number.thread()
         ),
         (None, false) => format!(
@@ -203,7 +203,9 @@ pub(super) fn resolving(
         return Ok(Resolving::default());
     }
     if outcome.is_none() {
-        bail!("name an outcome, such as answered, done or fixed; or reopen with --undo");
+        bail!(
+            "specify an outcome such as answered, done or fixed. Use --undo to reopen the thread"
+        );
     }
     Ok(Resolving {
         outcome,
@@ -238,7 +240,7 @@ pub(super) async fn link<C: Prints<Thread>>(
     };
     let message = match linked {
         true => format!(
-            "Linked thread {number}; its new posts reach this space.",
+            "Linked thread {number}. This space will receive new messages.",
             number = number.thread()
         ),
         false => format!("Unlinked thread {number}.", number = number.thread()),

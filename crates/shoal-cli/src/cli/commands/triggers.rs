@@ -90,7 +90,7 @@ async fn set_paused<C: Prints<TriggerStatus>>(
     let message = match status.next_at {
         _ if status.paused => format!("Paused trigger {}", status.name),
         Some(next) => format!(
-            "Resumed trigger {}; it fires next at {}",
+            "Resumed trigger {}. Next run at {}",
             status.name,
             next.local_minutes()
         ),

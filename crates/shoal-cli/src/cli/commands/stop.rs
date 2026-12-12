@@ -162,7 +162,9 @@ async fn stop_one(ctx: &CommandContext<StopArgs>, space: &Space, yes: bool) -> R
 }
 
 pub(super) fn cancelled_run_message(workspace: &str, run: &str) -> String {
-    format!("Asked the forge to cancel {run}; {workspace} goes once its CI job's runner stops it")
+    format!(
+        "Requested cancellation of {run}. Shoal will remove {workspace} after the runner stops the CI job"
+    )
 }
 
 pub(super) fn removed_launches(count: usize) -> String {
@@ -244,7 +246,7 @@ fn unproven(error: &anyhow::Error) -> Option<&RemoteError> {
 fn acknowledgement_question(unproven: &RemoteError, yes: bool) -> Option<String> {
     (!yes).then(|| {
         format!(
-            "{}; check that nothing of it still runs. Treat it as stopped",
+            "{}\nCheck that all related processes have exited. Mark this execution as stopped",
             unproven.message
         )
     })

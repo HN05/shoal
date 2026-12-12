@@ -38,7 +38,7 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
     if args.items.selects_ci() && (one_run || job.is_some()) {
         ensure!(
             args.check.is_none(),
-            "--check reads a PR's check; use --job for a run's"
+            "use --check for a PR check or --job for a CI job"
         );
         return super::ci::view(ctx, args.items, args.repo.name, job, args.web).await;
     }

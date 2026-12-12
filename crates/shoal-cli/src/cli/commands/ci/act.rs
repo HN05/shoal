@@ -215,7 +215,7 @@ fn started_text(started: &StartedRun, follow: &str) -> String {
     };
     match &started.url {
         Some(url) if started.linked => format!(
-            "Run started for {run}: {url}\nLinked as opened; shoal watch reports when it finishes."
+            "Run started for {run}: {url}\nLinked as opened. Use shoal watch to wait for the result."
         ),
         Some(url) => format!("Run started for {run}: {url}"),
         None => format!("Run started for {run}; {follow}"),

@@ -164,7 +164,7 @@ async fn ensure_edits_held(ctx: &Context, changes: &[Change]) -> Result<()> {
 pub(super) async fn reload(ctx: &CommandContext<ConfigReloadArgs>) -> Result<i32> {
     ensure!(
         client::reload_config(&ctx.paths).await?,
-        "the daemon is not running; it reads the config when it starts"
+        "the daemon will read the new settings when it starts"
     );
     ctx.emit_styled(
         Style::Success,
@@ -181,7 +181,7 @@ pub(super) async fn reload_daemon(ctx: &Context) -> bool {
         .await
         .unwrap_or_else(|error| {
             eprintln!(
-                "warning: the daemon keeps its previous settings: {error:#}; run `shoal config reload` or `shoal daemon restart`"
+                "warning: the daemon could not apply the new settings ({error:#}). The previous settings remain active. Retry with `shoal config reload`"
             );
             false
         })
@@ -189,7 +189,7 @@ pub(super) async fn reload_daemon(ctx: &Context) -> bool {
 
 pub(super) fn reload_message(message: String, reloaded: bool) -> String {
     if reloaded {
-        format!("{message}; the daemon reloaded it")
+        format!("{message}. The daemon reloaded the configuration")
     } else {
         message
     }

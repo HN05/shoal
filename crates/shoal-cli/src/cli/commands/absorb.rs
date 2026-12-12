@@ -43,7 +43,7 @@ pub(super) async fn run(ctx: &CommandContext<AbsorbArgs>, args: AbsorbArgs) -> R
 fn report(absorbed: &Absorbed, palette: &Palette) -> String {
     let (space, into) = (&absorbed.space.name, &absorbed.into.name);
     let mut lines = vec![format!(
-        "Absorbed {} into {}; its removal goes on in the background",
+        "Absorbed {0} into {1}. Shoal is removing {0} in the background",
         palette.paint(Style::Heading, space),
         palette.paint(Style::Heading, into),
     )];
@@ -58,7 +58,7 @@ fn report(absorbed: &Absorbed, palette: &Palette) -> String {
         ));
     }
     if absorbed.discarded {
-        lines.push("Left its code behind; its branch and checkpoint keep it".to_owned());
+        lines.push("Shoal skipped the code transfer. The original branch and checkpoint still contain the code".to_owned());
     }
     let links = (absorbed.links.issues.iter())
         .chain(&absorbed.links.prs)
