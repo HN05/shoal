@@ -113,7 +113,7 @@ impl Fixture {
             ("client_id", ORIGIN),
             ("redirect_uri", REDIRECT),
             ("response_type", "code"),
-            ("code_challenge", &random::challenge_of(VERIFIER)),
+            ("code_challenge", &shoal_protocol::gateway::pkce_challenge(VERIFIER)),
             ("code_challenge_method", "S256"),
             ("state", "app-state"),
             ("device_name", "Quay in Firefox"),

@@ -22,3 +22,10 @@ fn a_web_url_refuses_another_scheme_a_query_or_no_host() {
         assert!(refused.parse::<WebUrl>().is_err(), "{refused}");
     }
 }
+
+#[test]
+fn a_pkce_challenge_is_the_rfc_example() {
+    // RFC 7636, Appendix B.
+    let challenge = pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
+    assert_eq!(challenge, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+}

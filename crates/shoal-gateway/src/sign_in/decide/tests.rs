@@ -16,7 +16,10 @@ fn query(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect();
-    query.insert("code_challenge".into(), random::challenge_of(VERIFIER));
+    query.insert(
+        "code_challenge".into(),
+        shoal_protocol::gateway::pkce_challenge(VERIFIER),
+    );
     for (name, value) in pairs {
         query.insert((*name).to_owned(), (*value).to_owned());
     }
