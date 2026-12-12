@@ -517,3 +517,20 @@ fn a_bid_of_a_machine_that_left_counts_for_nothing() {
     );
     assert_eq!(arbitrate(&start, &[bid(&gone)], 2, CLOSED), waits());
 }
+
+#[test]
+fn the_only_machine_left_is_granted_over_a_bid_of_one_that_left() {
+    let gone = machine("gone", 1, 0);
+    let desk = machine("desk", 1, 0);
+    let start = snapshot(true, Lifetime::Lasting, vec![desk.clone()]);
+    let bids = [bid(&gone), bid(&desk)];
+    assert_eq!(arbitrate(&start, &bids, 1, OPEN), granted("desk"));
+    let jobs = job(vec![desk.clone()]);
+    let open = (1, OPEN);
+    assert_eq!(
+        arbitrate_job(&jobs, &bids, open, Policy::Balanced),
+        granted("desk")
+    );
+    let local = arbitrate_job(&jobs, &bids, open, Policy::Local);
+    assert_eq!(local, granted("desk"));
+}
