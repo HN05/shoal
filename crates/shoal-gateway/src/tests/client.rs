@@ -2,7 +2,7 @@
 //! sign-in helper and gateway transport.
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use anyhow::Result;
@@ -48,11 +48,16 @@ impl Browser for Session<'_> {
 /// The app's Keychain, which instances of the app share, and the lock
 /// that holds their renewals apart.
 #[derive(Default)]
-struct Keychain(Mutex<Option<Kept>>, tokio::sync::Mutex<()>);
+struct Keychain {
+    kept: Mutex<Option<Kept>>,
+    renewing: tokio::sync::Mutex<()>,
+    /// Fail the next keep, as a full or locked Keychain does.
+    failing: AtomicBool,
+}
 
 impl Keychain {
     fn kept(&self) -> Option<Kept> {
-        self.0.lock().unwrap().clone()
+        self.kept.lock().unwrap().clone()
     }
 }
 
@@ -63,21 +68,24 @@ impl Keeper for Keychain {
 
     fn keep<'a>(&'a self, kept: &'a Kept) -> Boxed<'a, Result<()>> {
         Box::pin(async {
-            *self.0.lock().unwrap() = Some(kept.clone());
+            if self.failing.swap(false, Ordering::Relaxed) {
+                anyhow::bail!("the Keychain is locked");
+            }
+            *self.kept.lock().unwrap() = Some(kept.clone());
             Ok(())
         })
     }
 
     fn forget(&self) -> Boxed<'_, Result<()>> {
         Box::pin(async {
-            *self.0.lock().unwrap() = None;
+            *self.kept.lock().unwrap() = None;
             Ok(())
         })
     }
 
     fn exclusively<'a>(&'a self, renewal: Boxed<'a, ()>) -> Boxed<'a, ()> {
         Box::pin(async move {
-            let _renewing = self.1.lock().await;
+            let _renewing = self.renewing.lock().await;
             renewal.await;
         })
     }
@@ -236,4 +244,32 @@ async fn two_instances_of_an_app_renewing_one_device_at_once_keep_it() {
     assert_eq!(own_entries(&device).await.unwrap(), 0);
     assert_eq!(own_entries(&other).await.unwrap(), 0);
     assert!(other.signed_out().borrow().is_none());
+}
+
+#[tokio::test]
+async fn a_device_whose_keeper_failed_renews_with_the_tokens_it_holds() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    let device = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    )
+    .await
+    .unwrap();
+
+    keychain.failing.store(true, Ordering::Relaxed);
+    assert!(
+        device.renew().await.is_err(),
+        "the failed keep went unreported"
+    );
+    device.renew().await.unwrap();
+
+    assert_eq!(own_entries(&device).await.unwrap(), 0);
+    assert!(device.signed_out().borrow().is_none());
 }

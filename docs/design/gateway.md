@@ -113,14 +113,17 @@ with the socket.
   renewal while no other instance renews, as a Web Lock does in a browser,
   since a renewal token presented twice revokes the device. Inside it, the
   client reads the kept tokens again and takes newer ones another instance
-  kept.
+  kept, unless they hold a renewal token it spent itself and could not keep
+  the tokens after. Tokens an instance could not keep reach no other
+  instance, so a keeper that fails can still sign the app out.
 - **Renewal.** The client renews the access token two minutes before it
   expires and keeps the new renewal token at once. A renewal runs to its end
   in a task of its own, and the tokens it got serve even when keeping them
   failed, since the renewal token before them no longer works. A connection
   that outlives its token gets each new access token sent on its WebSocket,
   so the daemon keeps it open. A renewal that fails without signing the
-  device out is asked again after growing delays.
+  device out is asked again after growing delays, and a token endpoint that
+  does not answer within 30 seconds fails it.
 - **Sign-out.** When the token endpoint refuses the renewal token, or the
   daemon refuses a request's token and a renewal then fails, the device is
   gone: the client forgets its tokens and tells the app, which signs in
@@ -135,6 +138,15 @@ with the socket.
   `wasm32-unknown-unknown`, over the browser's `fetch` and WebSocket, for the
   web client. A native app uses the HTTP client and the TLS settings every
   Shoal process uses.
+
+### The client's spec
+
+`crates/shoal-client/specs/renewal.qnt` models the renewals of one device by
+the instances of an app that share it: the keeper's exclusion, its loads,
+the gateway's rotation of the renewal token, keeps that fail and instances
+that restart. Its invariants keep one instance renewing at a time, and
+revoke the device only for a spent token that its instance could not know
+of: one another instance could not keep, or one lost in a restart.
 
 ## Origins
 
