@@ -99,6 +99,7 @@ pub(super) fn settings() -> Settings {
         paths: vec!["target".into()],
         tracks_env: true,
         environment: [("CARGO_BUILD_JOBS".into(), "6".into())].into(),
+        image: None,
     }
 }
 

@@ -10,6 +10,7 @@ fn build(commit: &str, tag: &str) -> Build {
         paths: vec![],
         tracks_env: true,
         environment: BTreeMap::from([("TAG".into(), tag.into())]),
+        image: None,
     };
     (commit.into(), settings)
 }
