@@ -120,3 +120,6 @@ impl Gateway {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+shoal_core::prepare_test_process!();
