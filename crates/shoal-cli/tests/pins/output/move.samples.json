@@ -1672,6 +1672,7 @@
             {
               "prerequisite": "prerequisite 0",
               "record": {
+                "agent_started": true,
                 "agents": [
                   {
                     "execution": "execution 0",

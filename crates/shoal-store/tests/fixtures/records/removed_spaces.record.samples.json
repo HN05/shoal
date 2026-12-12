@@ -550,6 +550,7 @@
     }
   },
   {
+    "agent_started": true,
     "cause": "completion",
     "disposable": true,
     "links": {

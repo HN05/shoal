@@ -158,6 +158,7 @@ pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
         mode: None,
         created_at: shoal_protocol::time::UnixTime::from_seconds(0),
         hidden: false,
+        agent_started: false,
     })
 }
 
@@ -194,6 +195,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
             mode: space.mode.clone(),
             created_at: shoal_protocol::time::UnixTime::from_seconds(0),
             hidden: space.hidden,
+            agent_started: false,
         },
     };
     put_space(db, row);
