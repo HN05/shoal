@@ -22,7 +22,7 @@ impl Manager {
     pub(crate) async fn poll_blockers(&self) -> Result<()> {
         let mut targets: HashSet<Target> = self.agents.queued_forge_blockers().await?;
         let pooled = self.agents.pooled_forge_blockers(self).await?;
-        targets.extend(pooled.iter().cloned());
+        targets.extend(pooled.iter().map(|(_, target)| target.clone()));
         targets.extend(self.spaces.progress_forge_blockers().await?);
         let lookups = self.forges.look_up_blockers(targets).await;
         self.agents.keep_pooled_forge_cleared(&pooled, &lookups);

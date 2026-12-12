@@ -181,23 +181,57 @@ async fn admission_bids_for_a_blocked_pooled_start_once_its_space_elsewhere_is_d
     assert_eq!(bids(&fixture), ["pooled"]);
 }
 
+const ISSUE: &str = "https://forge.test/team/app/issues/12";
+
+/// Offer the pooled start of `space`, which waits for [`ISSUE`], and have a
+/// lookup here find the issue closed.
+async fn offer_with_closed_issue(fixture: &Fixture, space: &str) {
+    use shoal_daemon_base::blockers::{Lookup, Lookups};
+    let url: shoal_forge_types::items::reference::ItemRef = ISSUE.parse().unwrap();
+    let blocker = shoal_protocol::progress::Blocker::from(url);
+    offer_blocked(fixture, space, (None, 2), vec![blocker]).await;
+    let daemon = &*fixture.daemon;
+    let waited = fixture.agents.pooled_forge_blockers(daemon).await.unwrap();
+    let target = (crate::state::BlockerKind::Issue, ISSUE.to_owned());
+    let targets: Vec<_> = waited.iter().map(|(_, target)| target).collect();
+    assert_eq!(targets, [&target]);
+    let lookups = Lookups::from([(target, Lookup::Cleared("closed".into()))]);
+    fixture.agents.keep_pooled_forge_cleared(&waited, &lookups);
+}
+
 #[tokio::test]
 async fn a_pooled_start_waits_for_its_issue_until_a_lookup_here_finds_it_closed() {
-    use shoal_daemon_base::blockers::{Lookup, Lookups};
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 1);
-    let url: shoal_forge_types::items::reference::ItemRef =
-        "https://forge.test/team/app/issues/12".parse().unwrap();
-    let blocker = shoal_protocol::progress::Blocker::from(url.clone());
+    let url: shoal_forge_types::items::reference::ItemRef = ISSUE.parse().unwrap();
+    let blocker = shoal_protocol::progress::Blocker::from(url);
     offer_blocked(&fixture, "pooled", (None, 2), vec![blocker]).await;
     dispatch(&fixture).await;
     assert!(bids(&fixture).is_empty());
-    let daemon = &*fixture.daemon;
-    let waited = fixture.agents.pooled_forge_blockers(daemon).await.unwrap();
-    let target = (crate::state::BlockerKind::Issue, url.to_string());
-    assert_eq!(waited, [target.clone()].into());
-    let lookups = Lookups::from([(target, Lookup::Cleared("closed".into()))]);
-    fixture.agents.keep_pooled_forge_cleared(&waited, &lookups);
+    fixture.recorded.pool_offers.lock().unwrap().clear();
+    offer_with_closed_issue(&fixture, "pooled").await;
     dispatch(&fixture).await;
     assert_eq!(bids(&fixture), ["pooled"]);
+}
+
+/// The issue may reopen after a lookup found it closed for a pooled start:
+/// a launch queued here since waits for the forge to say so again.
+#[tokio::test]
+async fn an_issue_a_pooled_start_found_closed_still_blocks_a_launch_queued_here() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1000);
+    offer_with_closed_issue(&fixture, "pooled").await;
+    let url: shoal_forge_types::items::reference::ItemRef = ISSUE.parse().unwrap();
+    let request = QueueRequest {
+        blockers: vec![shoal_protocol::progress::Blocker::from(url)],
+        ..request(&fixture, "local", false).await
+    };
+    let admission = fixture.agents.queue_add(&*fixture.daemon, request).await;
+    let admission = admission.unwrap();
+    assert!(!admitted(&admission), "local waits for the issue");
+    dispatch(&fixture).await;
+    assert!(
+        !started(&admission.entry.unwrap().id),
+        "local waits for the issue"
+    );
 }
