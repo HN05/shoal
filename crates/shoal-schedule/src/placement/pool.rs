@@ -71,7 +71,8 @@ pub enum Arbitration {
 /// reported, where `scarcity` joined machines fit it and its window opened
 /// `elapsed` ago. It grants at once the only machine that fits the start,
 /// or the best bid where no ranked machine yet to bid could beat it; once
-/// the window [closes](closes), the best bid.
+/// the window [closes](closes), the best bid. Otherwise it judges only [the
+/// bids of machines the snapshot holds](bids_in).
 pub fn arbitrate(
     snapshot: &Snapshot,
     bids: &[Bid],
@@ -81,6 +82,7 @@ pub fn arbitrate(
     if let Some(bid) = granted_at_once(bids, scarcity) {
         return Arbitration::Grant(bid.machine.clone());
     }
+    let bids = &bids_in(snapshot, bids);
     let snapshot = with_bids(snapshot, bids);
     let closes = closes(&snapshot, bids);
     let placement = Balanced.place(&snapshot);
@@ -112,6 +114,7 @@ pub fn arbitrate_job(
     if let Some(bid) = granted_at_once(bids, scarcity).or(first) {
         return Arbitration::Grant(bid.machine.clone());
     }
+    let bids = &bids_in(snapshot, bids);
     let snapshot = with_bids(snapshot, bids);
     let closes = closes(&snapshot, bids);
     let every_one_bid = bids.len() >= usize::try_from(scarcity).unwrap_or(usize::MAX);
@@ -178,6 +181,14 @@ fn beatable(placement: &Placement, bids: &[Bid], best: &Bid) -> bool {
     };
     let bidding = |machine: &MemberId| bids.iter().any(|bid| &bid.machine == machine);
     contenders.iter().any(|placed| !bidding(&placed.machine))
+}
+
+/// The `bids` of machines `snapshot` holds. A bid outlives its call while
+/// the window stays open, and one whose machine has since disconnected or
+/// stopped taking the task counts for nothing.
+fn bids_in(snapshot: &Snapshot, bids: &[Bid]) -> Vec<Bid> {
+    let held = |bid: &&Bid| (snapshot.machines.iter()).any(|machine| machine.id == bid.machine);
+    bids.iter().filter(held).cloned().collect()
 }
 
 /// `snapshot` with each bidder's room and seed delay taken from its bid. A

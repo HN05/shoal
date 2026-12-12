@@ -1723,7 +1723,8 @@ A bid's call waits at most two seconds for its answer. While the window
 stays open past that, the hub keeps the bid and answers that it is pending.
 The bidder keeps its claim and bids again on its next look at the pool, which
 replaces its bid in the window, and learns there whether the window granted
-the task.
+the task. The hub judges only the bids of connected machines that take the
+task, so a kept bid counts for nothing once its machine disconnects.
 
 A pooled offer raises no machine's seed build; only a won job does, as
 [Waiting commands](queue.md#waiting-commands) says. An idle machine still
