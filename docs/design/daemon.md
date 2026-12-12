@@ -158,6 +158,12 @@ operations. The daemon runs each in a worker process of its own, detached as a
 queued agent's start is. The work thus goes on when the CLI or app that asked
 for it goes.
 
+A caller that records an operation's ID reserves the operation first. The
+reservation counts as running. The caller commits the ID in its own
+transaction before starting the worker. If the write fails, the caller drops
+the reservation. A restart can leave a recorded ID the daemon does not know
+even if the worker never started.
+
 A client follows an operation by its ID: its typed steps and output as they
 come, then a result or a typed failure. The CLI starts and follows operations
 through `shoal_client`, as an app does, so the CLI and apps cannot drift.

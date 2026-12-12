@@ -188,3 +188,30 @@ async fn a_long_line_arrives_in_parts_of_bounded_size() {
         .collect();
     assert_eq!(lengths, [8 * 1024, 8 * 1024, 10]);
 }
+
+#[test]
+fn a_reservation_counts_as_running_until_dropped() {
+    let root = tempfile::tempdir().unwrap();
+    let operations = operations(&root);
+    let space = SpaceId::generate();
+    let reserved = operations.reserve(space.clone(), setup(&space).kind(), Caller::root());
+    let id = reserved.id().to_owned();
+    assert!(operations.runs(&id));
+    assert!(operations.runs_in(&space));
+    assert!(operations.working_in().contains(&space));
+    drop(reserved);
+    assert!(operations.get(&id).is_none());
+}
+
+#[tokio::test]
+async fn the_worker_receives_the_reserved_id() {
+    let root = tempfile::tempdir().unwrap();
+    let operations = operations(&root);
+    let space = SpaceId::generate();
+    let spec = setup(&space);
+    let reserved = operations.reserve(space, spec.kind(), Caller::root());
+    let id = reserved.id().to_owned();
+    assert_eq!(reserved.start(spec, None).await.unwrap(), id);
+    assert_eq!(fake::take(&id).order.id, id);
+    assert!(operations.runs(&id));
+}

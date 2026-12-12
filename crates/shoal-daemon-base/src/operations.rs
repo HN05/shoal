@@ -1,7 +1,10 @@
 //! Operations: work the daemon starts in a worker process of its own, so it
 //! continues when its caller goes. Callers follow an operation by its ID,
 //! until [`RETAIN`] after it ends.
+mod reserved;
 mod worker;
+
+pub use reserved::Reserved;
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -16,7 +19,7 @@ use shoal_protocol::paths::Paths;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::callers::{Caller, Requester};
+use crate::callers::Caller;
 use crate::gates::Gates;
 use crate::protocol::operations::{
     Ended, Failure, OperationEvent, OperationKind, OperationSpec, Order, Progress, Step, Stream,
@@ -108,41 +111,9 @@ impl Operations {
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<String> {
-        let token = caller.carries_token().then(|| self.issue(caller));
-        let starter = caller.space_id.clone().unless_root();
-        let (id, entry) = self.register(workspace, spec.kind(), starter);
-        let order = Order {
-            id: id.clone(),
-            spec,
-        };
-        let mut worker = match self.start_worker(&order, env, token.as_ref()) {
-            Ok(worker) => worker,
-            Err(error) => {
-                if let Some(token) = &token {
-                    self.revoke(token);
-                }
-                self.forget(&id);
-                return Err(error);
-            }
-        };
-        let interrupt = worker.interrupt.take();
-        entry.update(|state| state.interrupt = interrupt);
-        // An update waits for the operation, which its worker cannot report
-        // to the replacement.
-        let operation = self.gates.owned_operation().await;
-        let operations = self.clone();
-        let released = async move {
-            if let Some(token) = token {
-                operations.revoke(&token);
-            }
-        };
-        let operations = self.clone();
-        let ended = id.clone();
-        tokio::spawn(async move {
-            worker::supervise(entry, worker, operation, released).await;
-            operations.expire(&ended).await;
-        });
-        Ok(id)
+        self.reserve(workspace, spec.kind(), caller)
+            .start(spec, env)
+            .await
     }
 
     /// Start the worker of `order`, a fake one where tests drive them.
