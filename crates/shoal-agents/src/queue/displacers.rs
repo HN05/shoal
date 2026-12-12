@@ -54,7 +54,7 @@ fn pooled_taker(offer: &PooledOffer) -> Taker {
 fn claimed_taker(claim: &PoolClaim) -> Taker {
     let work = match claim.work {
         ClaimedWork::Job(_) => DisplacingWork::CiJob,
-        ClaimedWork::Start => DisplacingWork::Agent,
+        ClaimedWork::Start | ClaimedWork::LightStart => DisplacingWork::Agent,
     };
     Taker {
         work,

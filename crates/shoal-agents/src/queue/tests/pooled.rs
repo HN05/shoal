@@ -309,6 +309,29 @@ async fn admission_bids_for_a_light_pooled_start_beside_full_limits() {
     assert_eq!(bids(&fixture), ["light"]);
 }
 
+/// A light start's claim holds no heavy slot, so work here still starts
+/// beside it.
+#[tokio::test]
+async fn a_light_pooled_start_s_claim_leaves_its_heavy_slot_free() {
+    let fixture = Fixture::new().await;
+    fixture.configure(
+        "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
+         [modes.triage]\nweight = 'light'\n",
+    );
+    offer(&fixture, "light", None, 2).await;
+    {
+        let mut offers = fixture.recorded.pool_offers.lock().unwrap();
+        offers.last_mut().unwrap().mode = Some("triage".into());
+    }
+    dispatch(&fixture).await;
+    let claimed: Vec<ClaimedWork> = (fixture.recorded.pool_claims.lock().unwrap().iter())
+        .map(|claim| claim.work)
+        .collect();
+    assert_eq!(claimed, [ClaimedWork::LightStart]);
+    fixture.recorded.pool_offers.lock().unwrap().clear();
+    assert!(admitted(&add(&fixture, "local").await));
+}
+
 /// The hub offers a start no more once this machine bids for it, so a poll
 /// before its claim is recorded keeps what was found cleared for it.
 #[tokio::test]

@@ -205,6 +205,7 @@ impl WaitingWork {
     fn claimed(&self, id: &QueueEntryId) -> Option<ClaimedWork> {
         let entry = self.entries.iter().find(|entry| &entry.id == id)?;
         match entry.work {
+            Work::Pooled if entry.light => Some(ClaimedWork::LightStart),
             Work::Pooled => Some(ClaimedWork::Start),
             Work::PooledJob { cost } => Some(ClaimedWork::Job(cost)),
             _ => None,

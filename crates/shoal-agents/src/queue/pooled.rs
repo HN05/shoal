@@ -102,6 +102,8 @@ pub enum ClaimStep {
 pub enum ClaimedWork {
     /// An agent's start, which holds a heavy slot.
     Start,
+    /// A light agent's start, which holds no slot.
+    LightStart,
     /// A CI job expected to use `cost`, which counts as a job.
     Job(JobCost),
 }

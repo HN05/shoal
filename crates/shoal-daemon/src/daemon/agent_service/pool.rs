@@ -128,6 +128,7 @@ fn held_step(step: ClaimStep) -> Option<PooledStep> {
 fn hub_work(claimed: ClaimedWork) -> HubWork {
     match claimed {
         ClaimedWork::Start => HubWork::Start,
+        ClaimedWork::LightStart => HubWork::LightStart,
         ClaimedWork::Job(cost) => HubWork::Job {
             memory: cost.memory(),
         },
@@ -138,6 +139,7 @@ fn hub_work(claimed: ClaimedWork) -> HubWork {
 fn queue_work(work: HubWork) -> ClaimedWork {
     match work {
         HubWork::Start => ClaimedWork::Start,
+        HubWork::LightStart => ClaimedWork::LightStart,
         HubWork::Job { memory } => {
             ClaimedWork::Job(memory.map_or(JobCost { estimate: None }, JobCost::counted_at))
         }

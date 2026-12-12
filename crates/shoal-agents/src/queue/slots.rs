@@ -47,8 +47,16 @@ struct PersistedSlots {
     /// The claims of pooled starts, which hold a slot from their bid until
     /// their launch starts.
     pool_claims: Vec<PoolClaim>,
-    /// The spaces whose launch waits to start at once.
-    waiting_at_once: HashSet<SpaceId>,
+    /// The launches that wait to start at once.
+    waiting_at_once: Vec<AtOnce>,
+}
+
+/// A launch that waits in the queue to start at once once its preparation
+/// lets it.
+struct AtOnce {
+    space: SpaceId,
+    repository: Option<RepositoryId>,
+    mode: Option<ModeName>,
 }
 
 /// An execution in the unknown state.
@@ -116,13 +124,26 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
     })
 }
 
-/// The spaces whose launch waits in the queue to start at once once its
-/// preparation lets it.
-fn waiting_at_once(state: &State) -> HashSet<SpaceId> {
+/// The launches that wait in the queue to start at once.
+fn waiting_at_once(state: &State) -> Vec<AtOnce> {
     (super::store::record::entries(state).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued)
         .filter(|entry| entry.queued.entry().starts_at_once)
-        .filter_map(|entry| entry.space().cloned())
+        .filter_map(|entry| {
+            Some(AtOnce {
+                space: entry.space().cloned()?,
+                repository: entry.core.repository_id.clone(),
+                mode: entry.queued.entry().mode.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The spaces of the `launches` that start a heavy agent, as `light` says.
+fn heavy_at_once(launches: Vec<AtOnce>, light: &Light) -> HashSet<SpaceId> {
+    (launches.into_iter())
+        .filter(|launch| !light.mode(launch.repository.as_ref(), launch.mode.as_ref()))
+        .map(|launch| launch.space)
         .collect()
 }
 
@@ -203,6 +224,7 @@ impl Agents {
                 });
             }
         }
+        let waiting_at_once = heavy_at_once(waiting_at_once, light);
         slots.extend(claimed_slots(pool_claims, &waiting_at_once, busy, &open));
         Ok(slots)
     }

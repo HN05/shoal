@@ -31,6 +31,10 @@ pub(super) fn claims() -> Vec<Claimed> {
         claimed(2, Step::Recorded, None),
         claimed(3, Step::Queued, None),
         job_bid,
+        Claimed {
+            work: Work::LightStart,
+            ..claimed(5, Step::Claimed, Some("repo"))
+        },
     ]
 }
 
@@ -123,6 +127,19 @@ fn a_job_claim_keeps_what_it_holds_room_for_through_its_steps() {
             .collect::<Vec<_>>(),
         [work]
     );
+}
+
+#[test]
+fn a_light_start_s_bid_stays_light_through_its_grant() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = pooled_task("light", 7, "laptop", (None, 10));
+    bid(&tx, (&task.space, None), Work::LightStart, false);
+    assert_eq!(grant(&tx, &task), Step::Claimed);
+    let works: Vec<Work> = (all(&tx.state()).iter())
+        .map(|claimed| claimed.work)
+        .collect();
+    assert_eq!(works, [Work::LightStart]);
 }
 
 #[test]

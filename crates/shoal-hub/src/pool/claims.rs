@@ -63,6 +63,8 @@ pub enum Step {
 pub enum Work {
     /// A start, which holds an agent's slot.
     Start,
+    /// A start of an agent this machine runs light, which holds no slot.
+    LightStart,
     /// A CI job, expected to use `memory` where its runner measured jobs
     /// like it.
     Job {
@@ -82,12 +84,19 @@ impl Work {
     }
 
     /// The work a claim that held room for `self` holds once the hub grants
-    /// it `task`: the task's, a job's keeping the memory its bid expected.
+    /// it `task`: the task's, a job's keeping the memory its bid expected
+    /// and a start's the weight it was bid with.
     fn granted(self, task: &PooledTask) -> Self {
         match (self, Self::of(task)) {
             (job @ Self::Job { .. }, Self::Job { .. }) => job,
+            (Self::LightStart, Self::Start) => Self::LightStart,
             (_, work) => work,
         }
+    }
+
+    /// Whether it is an agent's start, light or not.
+    pub fn is_start(self) -> bool {
+        matches!(self, Self::Start | Self::LightStart)
     }
 }
 

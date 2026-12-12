@@ -19,7 +19,7 @@ use shoal_protocol::{
 };
 
 use super::{
-    claims::{self, Claimed, Step, Work},
+    claims::{self, Claimed, Step},
     decide::{self, Grants, LOOK_EVERY, Record, RecordJob, Settle, SettleJob},
 };
 use crate::{Hub, daemon::Daemon, log};
@@ -206,7 +206,7 @@ impl Hub {
     async fn settle_claims(&self, daemon: &dyn Daemon, grants: &Grants) -> Result<()> {
         for claimed in claims::all(&self.store.state()) {
             // A job's claim settles as `settle_jobs` decides.
-            if claimed.work != Work::Start {
+            if !claimed.work.is_start() {
                 continue;
             }
             let space = claimed.space.clone();
@@ -292,7 +292,7 @@ impl Hub {
     /// hub grants.
     async fn settle_jobs(&self, daemon: &dyn Daemon, grants: &Grants, dark: bool) -> Result<()> {
         let claimed = (claims::all(&self.store.state()).into_iter())
-            .filter(|claimed| claimed.work != Work::Start);
+            .filter(|claimed| !claimed.work.is_start());
         for claimed in claimed {
             let space = claimed.space;
             let settled = async {

@@ -3,9 +3,10 @@ use std::time::Duration;
 
 use shoal_ids::space_ids::SpaceId;
 
-use super::claimed_slots;
+use super::{AtOnce, claimed_slots, heavy_at_once};
 use crate::capacity::Activity;
 use crate::queue::pooled::{ClaimStep, ClaimedWork, PoolClaim};
+use crate::queue::weight::Light;
 
 fn claim(space: &str, step: ClaimStep) -> PoolClaim {
     PoolClaim {
@@ -41,4 +42,18 @@ fn a_won_claim_holds_a_granted_slot_and_a_bid_a_starting_one() {
             (Activity::Granted, Some("recorded".to_owned())),
         ]
     );
+}
+
+/// A pooled start's launch that waits to start a light agent at once keeps
+/// no heavy slot for its claim.
+#[test]
+fn only_a_heavy_launch_waiting_at_once_keeps_its_claim_s_slot() {
+    let at_once = |space: &str, mode: &str| AtOnce {
+        space: space.to_owned().into(),
+        repository: None,
+        mode: Some(mode.into()),
+    };
+    let launches = vec![at_once("heavy", "worker"), at_once("light", "triage")];
+    let heavy = heavy_at_once(launches, &Light::of_modes(None, &["triage"]));
+    assert_eq!(heavy, HashSet::from([SpaceId::from("heavy".to_owned())]));
 }
