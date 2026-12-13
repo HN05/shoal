@@ -124,6 +124,11 @@ pub struct Launch {
     pub forwarded: Option<Carried>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pooled: Option<PooledSpace>,
+    /// The labels of the issue or PR it names, as the machine that pooled
+    /// it read them to place it, which the machine that claims it chooses
+    /// its mode by in place of the forge's current ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_labels: Option<Vec<String>>,
 }
 
 impl Launch {

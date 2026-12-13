@@ -52,6 +52,9 @@ impl Spaces {
         repository: &RepositoryId,
         caller: &Caller,
     ) -> Result<Option<(String, Vec<String>)>> {
+        if let Some(labels) = launch.item_labels.clone() {
+            return Ok(named_item(launch)?.map(|item| (item, labels)));
+        }
         let context = self.launch_read_context(repository, caller).await?;
         if let Some(pull) = launches::named_pull(launch) {
             let pull = (daemon.items().pull_request(&context, &pull, caller)).await?;
@@ -66,4 +69,16 @@ impl Spaces {
         let named = shoal_protocol::entities::item_text(LinkKind::Issue, &issue);
         Ok(Some((named, read.await?.labels)))
     }
+}
+
+/// The PR `launch` names, else its issue, as refusals name it.
+fn named_item(launch: &Launch) -> Result<Option<String>> {
+    if let Some(pull) = launches::named_pull(launch) {
+        return Ok(Some(shoal_protocol::entities::item_text(
+            LinkKind::Pr,
+            &pull,
+        )));
+    }
+    Ok((launches::named_issue(launch)?)
+        .map(|issue| shoal_protocol::entities::item_text(LinkKind::Issue, &issue)))
 }

@@ -173,3 +173,21 @@ async fn a_settled_start_picks_among_the_modes_its_labels_call_for() {
         "{refused:#}"
     );
 }
+
+#[tokio::test]
+async fn a_launch_carrying_its_items_labels_starts_in_their_mode_not_the_forge_s() {
+    let (_root, manager, _server, repository) = labelled_forge().await;
+    let launch = Launch {
+        agent: Some("claude".into()),
+        item_labels: Some(vec!["needs-plan".into()]),
+        ..on_issue(&repository, "9")
+    };
+    let source = shoal_protocol::launches::LaunchSource::Manual;
+    let launched = (manager
+        .spaces
+        .launch(&manager.daemon(), launch, source, Caller::root()))
+    .await
+    .and_then(shoal_protocol::protocol::LaunchAnswer::launched)
+    .unwrap();
+    assert_eq!(launched.space.mode, Some(ModeName::PLAN));
+}

@@ -276,6 +276,15 @@
             }
           ]
         },
+        "item_labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "machine": {
           "type": [
             "string",

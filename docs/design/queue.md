@@ -1324,9 +1324,11 @@ reads it again every few seconds, and at once when the hub says its pool
 changed, which wakes admission.
 
 Admission weighs a pooled start by its mode, as it does a launch of its own.
-A start that names no mode takes the one its item's labels, which the
-placement request carries, call for under this machine's modes, as its
-start here chooses it.
+A start that names no mode takes the one its item's labels call for under
+this machine's modes. The start carries the labels its caller's machine
+read to place it, and the start here reads those too, not the forge's
+current ones, so a label changed while the start waits changes neither its
+weight nor its mode.
 A light one, such as a light copy of a pooled workspace, waits for no heavy
 slot, and its claim holds none. The claim records the weight it was bid
 with, since the hub knows nothing of this machine's light modes. A start the

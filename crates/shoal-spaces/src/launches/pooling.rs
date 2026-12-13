@@ -86,6 +86,9 @@ impl Spaces {
         super::elsewhere::unname_repository(&mut carried);
         // The claimer starts its agent detached.
         carried.here = false;
+        carried.item_labels = (launch.mode.is_none())
+            .then(|| request.agent.as_ref().map(|agent| agent.labels.clone()))
+            .flatten();
         carried.forwarded = Some(Carried {
             origin: Some(origin.clone()),
             base_branch,

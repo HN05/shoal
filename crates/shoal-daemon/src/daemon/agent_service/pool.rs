@@ -62,9 +62,9 @@ impl Manager {
     }
 
     /// The mode the start `task` takes here once claimed, in `repository`:
-    /// the one it names, else the one its item's labels call for under
-    /// this machine's modes, as its start here chooses it. None for the
-    /// default mode, and for a CI job.
+    /// the one it names, else the one the item labels it carries call for
+    /// under this machine's modes, as its start here chooses it. None for
+    /// the default mode, and for a CI job.
     async fn offered_mode(
         &self,
         task: &PooledTask,
@@ -73,7 +73,7 @@ impl Manager {
         let PooledWork::Start { launch, .. } = &task.work else {
             return None;
         };
-        let labels = (task.request.agent.as_ref()).map_or(&[][..], |agent| &agent.labels[..]);
+        let labels = launch.item_labels.as_deref().unwrap_or_default();
         let reads_labels = launch.mode.is_none() && !labels.is_empty();
         let Some(repository) = repository.filter(|_| reads_labels) else {
             return launch.mode.clone();

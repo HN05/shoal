@@ -342,5 +342,21 @@
     "origin": "source",
     "outcome": "launching",
     "scope": "global"
+  },
+  {
+    "at": 1700000700,
+    "id": 17,
+    "launch": {
+      "key": null,
+      "launch": {
+        "item_labels": [
+          "needs-plan"
+        ]
+      }
+    },
+    "name": "triage",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
   }
 ]

@@ -1,4 +1,4 @@
-use shoal_protocol::placement::snapshot::AgentStart;
+use shoal_protocol::launches::Launch;
 
 use super::*;
 use crate::daemon::test_support::{configure, manager, repository};
@@ -6,14 +6,11 @@ use crate::daemon::test_support::{configure, manager, repository};
 /// A start pooled on an issue labelled `hotfix`, which names no mode.
 fn labelled_start() -> PooledTask {
     let mut task = shoal_protocol::test_support::pooled_task("start", 4, "laptop", (None, 10));
-    task.request.agent = Some(AgentStart {
-        labels: vec!["hotfix".into()],
-        ..AgentStart::default()
-    });
     task.work = PooledWork::Start {
-        launch: Box::new(shoal_protocol::launches::Launch {
+        launch: Box::new(Launch {
             target: Some("https://forge.example/o/r/issues/7".parse().unwrap()),
-            ..Default::default()
+            item_labels: Some(vec!["hotfix".into()]),
+            ..Launch::default()
         }),
         caller: shoal_protocol::hub::routing::Vouched::User,
     };
