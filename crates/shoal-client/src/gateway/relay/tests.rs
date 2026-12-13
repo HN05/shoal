@@ -3,6 +3,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use super::*;
+use crate::gateway::tests::{silent_gateway, unanswered};
 
 /// The gateway's side of a stand-in WebSocket: what the app sent, and a
 /// sender of the bytes the gateway sends the app.
@@ -211,17 +212,9 @@ impl super::super::Keeper for Nowhere {
     }
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_relay_that_takes_the_connection_and_never_answers_is_unreachable() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let gateway: WebUrl = format!("http://{}", listener.local_addr().unwrap())
-        .parse()
-        .unwrap();
-    let held = tokio::spawn(async move {
-        let (connection, _) = listener.accept().await.unwrap();
-        pending::<()>().await;
-        drop(connection);
-    });
+    let (listener, gateway) = silent_gateway().await;
     let kept = super::super::Kept {
         gateway,
         device: "0190a5b1-7c1e-7000-8000-000000000001".parse().unwrap(),
@@ -232,9 +225,8 @@ async fn a_relay_that_takes_the_connection_and_never_answers_is_unreachable() {
     let http = shoal_http::Client::new(&shoal_http::Proxies::from_variables(|_| None)).unwrap();
     let device = super::super::Device::new(super::super::Web::new(http), kept, Arc::new(Nowhere));
 
-    let error = device.connect().await.unwrap_err();
+    let error = unanswered(listener, device.connect()).await.unwrap_err();
 
     assert!(crate::connection::is_unreachable(&error), "{error:#}");
     assert!(format!("{error:#}").contains("did not open"), "{error:#}");
-    held.abort();
 }

@@ -87,3 +87,6 @@ impl Daemon for Device {
         None
     }
 }
+
+#[cfg(test)]
+mod tests;
