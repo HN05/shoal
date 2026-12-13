@@ -1,5 +1,3 @@
-//! The review gates that `[review] require_for_pr`, `require_for_ready` and
-//! `require_for_merge` set, as `docs/design/permissions.md` describes them.
 use shoal_refs::CommitId;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -19,20 +17,14 @@ use crate::{
 };
 use shoal_daemon_base::callers::{Caller, Requester};
 
-/// What a gate guards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
-    /// `shoal pr open` of a new PR.
     Pr,
-    /// `shoal ready`.
     Ready,
-    /// `shoal merge`.
     Merge,
 }
 
 impl Reviews {
-    /// The workspace of the newest reviewer of the PR `url` that no
-    /// workspace owns, which keeps its reviews; none without one.
     pub async fn pull_reviewer(
         &self,
         daemon: &dyn Daemon,
@@ -45,8 +37,6 @@ impl Reviews {
         Ok(daemon.spaces().workspace_by_id(&row.reviewer).await.ok())
     }
 
-    /// Refuse `caller`, where the setting for `gate` holds it, as
-    /// [`Self::check_reviewed`] does.
     pub async fn check(
         &self,
         daemon: &dyn Daemon,
@@ -64,8 +54,6 @@ impl Reviews {
             .await
     }
 
-    /// Refuse unless the reviews of `head`, the commit a command acts on,
-    /// attest it, saying what is missing.
     pub async fn check_reviewed(
         &self,
         daemon: &dyn Daemon,
@@ -78,8 +66,6 @@ impl Reviews {
             .await
     }
 
-    /// Refuse unless the reviews of `workspace` attest `head`, as a whole or
-    /// under `unit = "commit"` commit by commit, saying what is missing.
     async fn ensure_attested(
         &self,
         daemon: &dyn Daemon,
@@ -98,7 +84,6 @@ impl Reviews {
         }
     }
 
-    /// The reviews of `workspace`, oldest first.
     pub(crate) async fn oldest_first(&self, workspace: &Workspace) -> Result<Vec<Review>> {
         let (id, records) = (workspace.id.clone(), self.records.clone());
         let mut reviews = (self.store)
@@ -109,8 +94,6 @@ impl Reviews {
     }
 }
 
-/// The commit the series of `workspace` that ends at `head` starts from:
-/// the one [`series_base`] finds among its `reviews`, else its diff base.
 pub(crate) async fn series_start(
     daemon: &dyn Daemon,
     workspace: &Workspace,
@@ -123,10 +106,8 @@ pub(crate) async fn series_start(
     }
 }
 
-/// The commit the series that ends at `head` starts from, as the newest
-/// request of its commits, or of `head` as a whole, among `reviews`
-/// recorded it: a PR reviewed without a workspace starts from its base,
-/// which the reviewer's own workspace, at `head`, does not know.
+/// A PR reviewed without a workspace starts from its base, which the
+/// reviewer's own workspace, at `head`, does not know.
 fn series_base<'a>(reviews: &'a [Review], head: &CommitId) -> Option<&'a CommitId> {
     (reviews.iter().rev()).find_map(|review| match &review.part {
         Some(part) => (part.series == *head).then_some(&part.base),
@@ -137,11 +118,6 @@ fn series_base<'a>(reviews: &'a [Review], head: &CommitId) -> Option<&'a CommitI
     })
 }
 
-/// What leaves `head` unattested, with the commit it names: of the commits
-/// of `series` when they are reviewed one by one, the first that `whole`,
-/// the reviews of the change as a whole, and `reviews`, the workspace's,
-/// leave unattested; else what `whole` attests of `head`. None once they
-/// attest it.
 fn unattested<'a>(
     (head, series): (&'a CommitId, Option<&'a [SeriesCommit]>),
     whole: &[&'a Review],
@@ -157,11 +133,6 @@ fn unattested<'a>(
     }
 }
 
-/// The reviews among `reviews`, oldest first, that decide what Shoal
-/// attests of the change from `base` to `head` as a whole: those of `head`
-/// as a whole, and when none of them decides it, the earlier reviews that
-/// would attest a series of commits `head` only replays, such as after a
-/// rebase, in the repository of `worktree`.
 pub(crate) async fn whole_attesting<'a>(
     worktree: &Path,
     (base, head): (&CommitId, &CommitId),
@@ -187,8 +158,6 @@ pub(crate) async fn whole_attesting<'a>(
     Ok(attesting)
 }
 
-/// Those of `earlier` whose series of commits the series from `base` to
-/// `head` replays change for change, in the repository of `worktree`.
 async fn replayed<'a>(
     worktree: &Path,
     (base, head): (&CommitId, &CommitId),
@@ -213,7 +182,6 @@ async fn replayed<'a>(
 }
 
 impl Gate {
-    /// Whether `settings` hold `caller` to the gate.
     pub fn holds(self, settings: &Effective, caller: &Caller) -> bool {
         let required = match self {
             Self::Pr => settings.review.require_for_pr,
@@ -232,9 +200,8 @@ impl Gate {
     }
 }
 
-/// The settings that decide `gate` for `workspace`: its own, except for a
-/// merge those of the repository it merges into, which no branch's own
-/// config file turns off.
+/// A merge reads the settings of the repository it merges into, which no
+/// branch's own config file turns off.
 async fn gate_settings(
     daemon: &dyn Daemon,
     workspace: &Workspace,
@@ -251,8 +218,6 @@ async fn gate_settings(
     }
 }
 
-/// Why `gate` refuses `head`, which `attestation` leaves unattested, naming
-/// what to do.
 fn refusal(attestation: Attestation<'_>, gate: Gate, head: &CommitId) -> String {
     let command = gate.command();
     match attestation {
@@ -279,14 +244,11 @@ fn refusal(attestation: Attestation<'_>, gate: Gate, head: &CommitId) -> String 
     }
 }
 
-/// How the reviewer of `review` was influenced, naming the review.
 fn influence(review: &Review) -> String {
     let influenced = review.influenced().unwrap_or_default();
     format!("{} had {influenced}", review.selector())
 }
 
-/// The refusal for a review of `head` whose threads are not all resolved,
-/// listing them with who resolves them.
 fn unresolved(review: &Review, head: &CommitId) -> String {
     let resolves = match review.author {
         Author::Reviewer { .. } => {

@@ -43,7 +43,6 @@ fn a_new_reviewer_starts_without_a_live_one_or_when_asked_for() {
         plan(Some(&finished), true, true, &head).unwrap(),
         Plan::Start
     );
-    // A new reviewer starts beside one still writing.
     let writing = found(ReviewState::Pending, "one");
     assert_eq!(
         plan(Some(&writing), true, true, &head).unwrap(),

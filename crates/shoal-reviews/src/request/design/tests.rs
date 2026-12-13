@@ -4,7 +4,6 @@ use crate::stand_in::finding;
 
 const THIRD: Option<NonZeroU32> = NonZeroU32::new(3);
 
-/// A finished review of commit `head` by a reviewer that raised `threads`.
 fn review(head: &str, threads: Vec<Thread>) -> Review {
     let review: Review = serde_json::from_value(serde_json::json!({
         "id": 4, "number": 1, "workspace_id": "work", "workspace": "fix-login",
@@ -20,7 +19,6 @@ fn on(item: u32, path: &str) -> Thread {
     finding(item, path, Severity::ShouldFix, "Again.")
 }
 
-/// The question a request of a review of commit `head` asks.
 fn ask(earlier: &[Review], head: &str, check_after: Option<NonZeroU32>) -> Option<String> {
     question(earlier, &head.into(), check_after)
 }

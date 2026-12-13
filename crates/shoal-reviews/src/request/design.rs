@@ -5,11 +5,6 @@ use crate::reviews::Review;
 use shoal_protocol::threads::Thread;
 use shoal_refs::CommitId;
 
-/// The question a request of a review of `head` asks once its round of
-/// reviews of the same work reaches `check_after`: whether the `earlier`
-/// reviews' findings are symptoms of the design, with the round and the
-/// files they name most; none before that round, when the check is off,
-/// or when no earlier review raised a finding.
 pub(super) fn question(
     earlier: &[Review],
     head: &CommitId,
@@ -36,10 +31,9 @@ pub(super) fn question(
     ))
 }
 
-/// The round of a review of `head`: the number of commits it and the
-/// `earlier` reviews were asked for, so reviewers of other agents that
-/// review the same commit share its round, and the reviews of a series'
-/// commits share one.
+/// Counts commits, not reviews, so reviewers of other agents that review the
+/// same commit share its round, and the reviews of a series' commits share
+/// one.
 fn round(earlier: &[Review], head: &CommitId) -> usize {
     let heads: BTreeSet<&CommitId> = (earlier.iter())
         .filter_map(Review::asked_head)
@@ -48,8 +42,6 @@ fn round(earlier: &[Review], head: &CommitId) -> usize {
     heads.len()
 }
 
-/// The files `findings` are about, each with its number of findings, most
-/// first, at most [`MOST_PLACES`] of them.
 fn places(findings: &[&Thread]) -> Vec<String> {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for thread in findings {
@@ -73,7 +65,6 @@ fn places(findings: &[&Thread]) -> Vec<String> {
     places
 }
 
-/// The most files the question names, so it stays short.
 const MOST_PLACES: usize = 5;
 
 #[cfg(test)]

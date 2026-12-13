@@ -3,7 +3,6 @@ use crate::reviews::{CommitPart, Influence, InfluenceKind, ReviewId};
 use shoal_protocol::threads::ThreadSpace;
 use shoal_protocol::time::UnixTime;
 
-/// The commit `name` of a series, which makes the changes `patch_id`.
 fn commit(name: &str, patch_id: &str) -> SeriesCommit {
     SeriesCommit {
         commit: name.into(),
@@ -13,7 +12,6 @@ fn commit(name: &str, patch_id: &str) -> SeriesCommit {
     }
 }
 
-/// Review `id`, in `state`, of a commit that made the changes `patch_id`.
 fn review(id: i64, state: &str, patch_id: &str) -> Review {
     let mut review: Review = serde_json::from_value(serde_json::json!({
         "id": id, "number": 1, "workspace_id": "work", "workspace": "fix-login",
@@ -89,10 +87,6 @@ fn only_the_reviews_the_gates_read_spare_a_commit() {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A request sends, in the series' order, each commit whose changes no
-    /// finished review of the workspace its gates read saw uninfluenced, or
-    /// every commit when each has one; reviews of other workspaces never
-    /// spare a commit.
     #[test]
     fn a_request_sends_the_commits_the_gates_would_not_count(
         patches in proptest::collection::vec(0..4u8, 1..6),

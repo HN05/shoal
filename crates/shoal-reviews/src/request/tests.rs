@@ -3,8 +3,6 @@ use std::path::Path;
 use super::*;
 use shoal_protocol::test_support::workspace;
 
-/// What a request of PR 12 reviews, owned by the workspace `work`, or by
-/// none.
 fn subject(owned: bool) -> Subject {
     let pull: PullRequest = serde_json::from_value(serde_json::json!({
         "url": "https://forge.example/team/repo/pulls/12", "number": 12,
@@ -38,7 +36,6 @@ fn an_unowned_pr_s_reviewer_stays_in_a_scoped_caller_s_scope() {
         reviewer_parent(&subject(false), &scoped),
         SpaceId::from("chat")
     );
-    // The user's goes to the top.
     assert_eq!(
         reviewer_parent(&subject(false), Caller::root()),
         SpaceId::root()

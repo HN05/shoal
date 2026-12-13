@@ -20,7 +20,6 @@ async fn fixture() -> Fixture {
     fixture_with("").await
 }
 
-/// The fixture under the global `config`, with the reviewer's workspace.
 async fn fixture_with(config: &str) -> Fixture {
     let fixture = Fixture::new(tempfile::tempdir().unwrap(), config).await;
     (fixture.reviews.store)
@@ -41,7 +40,6 @@ async fn fixture_with(config: &str) -> Fixture {
 }
 
 impl Fixture {
-    /// Commit `file` to the workspace's branch; its new HEAD.
     fn commit_file(&self, file: &str) -> CommitId {
         fs::write(self.workspace.path.join(file), format!("{file}\n")).unwrap();
         commit(&self.workspace.path, file);
@@ -50,14 +48,11 @@ impl Fixture {
             .into()
     }
 
-    /// The commit the workspace's branch starts from.
     async fn base(&self) -> CommitId {
         let worktrees = crate::daemon::Daemon::worktrees(&*self.daemon);
         worktrees.diff_base(&self.workspace.id).await.unwrap()
     }
 
-    /// A review of `head` by the reviewer, requested and not yet
-    /// submitted.
     async fn requested(&self, head: &CommitId) -> ReviewId {
         let base = self.base().await;
         let (workspace, head) = (self.workspace.id.clone(), head.clone());
@@ -82,7 +77,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Submit review `id` without findings.
     async fn submit_review(&self, id: ReviewId) {
         let (records, workspace) = (self.records.clone(), self.workspace.id.clone());
         let moved = (self.reviews.store)
@@ -106,9 +100,6 @@ impl Fixture {
         assert_eq!(moved, shoal_store::transitions::Transition::Moved);
     }
 
-    /// Ask the reviewer for a review of the workspace's HEAD: the reviews
-    /// the request recorded, one per commit it sent under `unit =
-    /// "commit"`, oldest first.
     async fn request_review(&self) -> Vec<Review> {
         let request = ReviewRequest {
             target: RequestTarget::Space {
@@ -127,8 +118,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// What the ready gate says of `head`: none when it lets it through,
-    /// else its refusal.
     async fn refusal(&self, head: &CommitId) -> Option<String> {
         let checked =
             (self.reviews).check_reviewed(&*self.daemon, &self.workspace, Gate::Ready, head);
@@ -191,7 +180,6 @@ async fn the_users_vouch_covers_the_influences_before_it() {
 }
 
 impl Fixture {
-    /// Open a blocker finding of review `id` from the reviewer; its number.
     async fn blocker(&self, id: ReviewId) -> ItemNumber {
         let (records, workspace) = (self.records.clone(), self.workspace.id.clone());
         let thread = (self.reviews.store)
@@ -275,7 +263,6 @@ async fn a_review_carries_over_to_a_rebase_that_only_replays_its_commits() {
     assert!(refusal.contains("shoal review request"), "{refusal}");
 }
 
-/// The head of the fixture's workspace.
 fn head_of(fixture: &Fixture) -> CommitId {
     git(&fixture.workspace.path, &["rev-parse", "HEAD"])
         .trim()

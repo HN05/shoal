@@ -1,5 +1,3 @@
-//! What a reviewer is told of the review a request asks for: its first
-//! message when it starts, or the message that wakes it.
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
@@ -9,9 +7,6 @@ use shoal_selectors::Selector;
 
 use super::{Subject, design};
 
-/// What a request asked of a reviewer: `review` of `subject`, for the
-/// reviewer whose workspace `reviewer` has its commit checked out, and
-/// under `unit = "commit"`, the reviews of each commit, `review` the first.
 pub(super) struct Asked<'a> {
     pub review: Selector,
     pub subject: &'a Subject,
@@ -19,9 +14,6 @@ pub(super) struct Asked<'a> {
     pub parts: &'a [Review],
 }
 
-/// The request `asked`, with the findings of the `earlier` reviews of the
-/// same work that fit, and from round `design_check_after` the
-/// [design question](design::question).
 pub(super) fn message(
     asked: &Asked<'_>,
     earlier: &[Review],
@@ -36,8 +28,6 @@ pub(super) fn message(
     message
 }
 
-/// What `asked` asks of the reviewer: the work, the commit and the one it
-/// is compared with, and each commit it reviews on its own.
 fn request(asked: &Asked<'_>) -> String {
     let Asked {
         review,
@@ -74,8 +64,7 @@ fn request(asked: &Asked<'_>) -> String {
     message
 }
 
-/// One line per review of `parts`, with its commit and subject, which end
-/// at a quarter of an agent message, naming the reviews left out.
+/// The lines end at a quarter of an agent message.
 fn commit_lines(parts: &[Review]) -> String {
     let mut lines = String::new();
     for (shown, part) in parts.iter().enumerate() {
@@ -101,13 +90,10 @@ fn commit_lines(parts: &[Review]) -> String {
     lines
 }
 
-/// The longest line a commit takes in a series request, so a long series
-/// leaves room for the earlier findings.
+/// A long series leaves room for the earlier findings.
 const COMMIT_LINE_CHARS: usize = 160;
 
-/// The list of the `earlier` reviews' findings as resolved, which ends
-/// where a message of `written` bytes would pass half an agent message;
-/// empty without findings.
+/// The list ends at half an agent message.
 fn earlier_findings(earlier: &[Review], written: usize) -> String {
     let findings: Vec<(&Review, &Thread)> = (earlier.iter())
         .flat_map(|review| review.raised().map(move |thread| (review, thread)))
@@ -135,8 +121,7 @@ fn earlier_findings(earlier: &[Review], written: usize) -> String {
     list
 }
 
-/// The commit a finding of `review` is on, for a review of one commit: a
-/// fix amends that commit, whose new version the reviewer checks.
+/// A fix amends that commit, whose new version the reviewer checks.
 fn on_commit(review: &Review) -> String {
     match (&review.head, &review.part) {
         (Some(commit), Some(part)) => format!(" [on commit {} {}]", commit.short(), part.subject),
@@ -144,9 +129,7 @@ fn on_commit(review: &Review) -> String {
     }
 }
 
-/// What the list of earlier findings adds of `thread` for its recheck,
-/// since a reviewer may not read its discussion: the files changed for it,
-/// and its latest post.
+/// A reviewer may not read the thread's discussion.
 fn details(thread: &Thread) -> String {
     let mut files: Vec<&str> = Vec::new();
     for file in thread.edits.iter().flat_map(|entry| &entry.files) {
@@ -166,10 +149,8 @@ fn details(thread: &Thread) -> String {
     details
 }
 
-/// The longest latest post a listed finding shows, so a long list fits.
 const LATEST_POST_CHARS: usize = 200;
 
-/// How `thread` stands, as the list of earlier findings names it.
 fn outcome(thread: &Thread) -> String {
     (thread.resolution.as_ref()).map_or_else(
         || "unresolved".to_owned(),

@@ -1,5 +1,3 @@
-//! Review requests: what a request reviews, and the reviewer it wakes or
-//! starts for that, as `docs/design/reviews.md` describes them.
 use std::num::NonZeroU32;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -36,17 +34,12 @@ mod task;
 
 use plan::Plan;
 
-/// What a request did: the review it asked for, and the start of the
-/// reviewer it made the workspace of, none for one it woke or that
-/// already reviews it, which its caller launches.
 pub struct Requested {
     pub review: Review,
+    /// The caller launches this start.
     pub start: Option<ReviewerStart>,
 }
 
-/// The agent to start in a new reviewer's workspace `space`: `agent`, with
-/// `model` over its configured model and effort, in the `review` mode,
-/// told `task`.
 pub struct ReviewerStart {
     pub space: SpaceId,
     pub agent: Agent,
@@ -54,9 +47,6 @@ pub struct ReviewerStart {
     pub task: String,
 }
 
-/// What a request reviews, read: the repository, the workspace whose work
-/// it is, none for a PR without one, the PR, the commit to review and the
-/// one it is compared with.
 struct Subject {
     repository: RepositoryId,
     reviewed: Option<Workspace>,
@@ -66,7 +56,6 @@ struct Subject {
 }
 
 impl Subject {
-    /// What its review covers, posted to its PR when `post`.
     fn target(&self, post: bool) -> ReviewTarget {
         match &self.pull {
             None => ReviewTarget::Workspace,
@@ -79,8 +68,6 @@ impl Subject {
         }
     }
 
-    /// The PR a reviewer reviews without a workspace, whose reviewers are
-    /// its own.
     fn top_level_pull(&self) -> Option<&ItemRef> {
         match self.reviewed {
             Some(_) => None,
@@ -88,7 +75,6 @@ impl Subject {
         }
     }
 
-    /// What a request of it claims: its workspace, else its PR.
     fn claim_subject(&self) -> String {
         match (&self.reviewed, &self.pull) {
             (Some(workspace), _) => workspace.id.to_string(),
@@ -97,7 +83,6 @@ impl Subject {
         }
     }
 
-    /// The name of a new reviewer's space.
     fn reviewer_name(&self) -> SpaceName {
         let reviewed = match (&self.pull, &self.reviewed) {
             (Some(pull), _) => pull.number.selector().to_string(),
@@ -109,8 +94,6 @@ impl Subject {
 }
 
 impl Reviews {
-    /// Wake the reviewer of `request`'s target for a review of its head, or
-    /// start one, as [`plan::plan`] decides.
     pub async fn request(
         &self,
         daemon: &dyn Daemon,
@@ -159,8 +142,6 @@ impl Reviews {
         (self.start(daemon, &subject, &target, parent, reviewer, terms)).await
     }
 
-    /// The reviews reviewers wrote of `subject`'s workspace, or for a PR
-    /// without one, of any PR, newest first.
     async fn reviewer_rows(&self, subject: &Subject) -> Result<Vec<select::ReviewerRow>> {
         let reviewed = subject
             .reviewed
@@ -173,12 +154,9 @@ impl Reviews {
         })
     }
 
-    /// Wake the reviewer in `space`, which runs `agent`, for a review of
-    /// `subject`: the review is recorded, then its workspace moves to the
-    /// commit to review, then it is told; or, where no agent of its own has
-    /// started there, as after a launch that failed, its agent starts with
-    /// `model`, told by its start. The review and its message follow
-    /// `terms`. None when anyone but the user influenced the reviewer since
+    /// The review is recorded, then the workspace moves to the commit, then
+    /// the reviewer is told, so [`Self::resume`] finishes what a crash cut
+    /// short. None when anyone but the user influenced the reviewer since
     /// the request found it, for a new reviewer to take the review.
     async fn wake(
         &self,
@@ -224,12 +202,8 @@ impl Reviews {
         }))
     }
 
-    /// Finish handing review `id` of `subject` to the reviewer `row` names,
-    /// which a request cut short may have left undone: the start of its
-    /// agent when none started there, as after a launch that failed, else
-    /// its move to the commit and its message while it is untold, as after
-    /// a crash; none once it took the review. A start runs with `model`,
-    /// and the message follows `terms`.
+    /// A request cut short, as by a failed launch or a crash, may have left
+    /// the hand-over undone.
     async fn resume(
         &self,
         daemon: &dyn Daemon,
@@ -259,8 +233,7 @@ impl Reviews {
         Ok(None)
     }
 
-    /// Tell the reviewer in `space` of review `id` with `task`, then record
-    /// that it was told; nothing for a review cancelled meanwhile.
+    /// Records that the reviewer was told only once it was.
     async fn tell(
         &self,
         daemon: &dyn Daemon,
@@ -284,10 +257,6 @@ impl Reviews {
             .await
     }
 
-    /// Make a reviewer that runs `agent` with `model` for a review of
-    /// `subject`, in a workspace at its commit below `parent`,
-    /// for the caller to start its agent. The review and its
-    /// first message follow `terms`.
     async fn start(
         &self,
         daemon: &dyn Daemon,
@@ -323,10 +292,6 @@ impl Reviews {
         })
     }
 
-    /// The finished reviews reviewers wrote of `subject`, oldest first,
-    /// whose findings a request to the reviewer in `space` lists: those of
-    /// its workspace, or for a PR without one, those of each of its
-    /// reviewers, whatever their agent.
     async fn earlier(
         &self,
         daemon: &dyn Daemon,
@@ -348,7 +313,6 @@ impl Reviews {
         Ok(reviews)
     }
 
-    /// Cancel the pending review `id` whose reviewer could not take it.
     pub async fn drop_request(&self, id: ReviewId) -> Result<()> {
         let (records, now) = (self.records.clone(), UnixTime::now());
         let cancelled = (self.store)
@@ -357,10 +321,8 @@ impl Reviews {
         store::ensure_moved(cancelled)
     }
 
-    /// Record the review of `reviewed`'s work that the reviewer in `space`,
-    /// which runs `agent`, is `asked` for: one of the whole change, or one
-    /// of each commit of `parts`, whose first it returns; none for a woken
-    /// reviewer that anyone but the user influenced meanwhile.
+    /// Returns the first review of `parts`, and none for a woken reviewer
+    /// that anyone but the user influenced meanwhile.
     async fn record_request(
         &self,
         subject: &Subject,
@@ -396,10 +358,6 @@ impl Reviews {
             .await
     }
 
-    /// What the reviewer of `subject` in `reviewer` is told of review `id`,
-    /// with the findings of the `earlier` reviews, following `terms`: of
-    /// each commit the request recorded a review of, under
-    /// `unit = "commit"`.
     async fn task(
         &self,
         id: ReviewId,
@@ -426,18 +384,12 @@ impl Reviews {
     }
 }
 
-/// What a request's settings decide of its review: the round from which
-/// it asks about the design, none when that is off, and what one review
-/// covers.
 #[derive(Debug, Clone, Copy)]
 struct Terms {
     check_after: Option<NonZeroU32>,
     unit: ReviewUnit,
 }
 
-/// The commits of `subject` the reviewer in `reviewer` reviews one by one,
-/// as `terms` and the `earlier` reviews of `reviewed` decide, which its
-/// gates read; none to review the change as a whole.
 async fn commits_to_review(
     subject: &Subject,
     (reviewed, reviewer): (&Workspace, &Workspace),
@@ -450,17 +402,12 @@ async fn commits_to_review(
     Ok(series.map(|series| commits::to_review(series, (earlier, &reviewed.id))))
 }
 
-/// The reviewer a request records its review for.
 #[derive(Debug, Clone, Copy)]
 enum Asked {
-    /// A new one, which its start tells of the review.
     New,
-    /// One it wakes, `untold` until its message tells it.
     Woken { untold: bool },
 }
 
-/// The settings that decide `subject`'s review: its workspace's, or its
-/// repository's for a PR without one.
 async fn subject_settings(daemon: &dyn Daemon, subject: &Subject) -> Result<Effective> {
     let settings = daemon.settings();
     match &subject.reviewed {
@@ -469,8 +416,6 @@ async fn subject_settings(daemon: &dyn Daemon, subject: &Subject) -> Result<Effe
     }
 }
 
-/// Whether the space of the reviewer `found` names still exists, where
-/// `caller`'s scope reaches it.
 async fn is_live(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -487,9 +432,8 @@ async fn is_live(
     daemon.scope().controls(caller, &row.reviewer).await
 }
 
-/// The space a new reviewer of `subject` goes below: the workspace whose
-/// work it reviews, else for a PR without one the space of a `caller` whose
-/// scope ends there, so the reviewer stays in its scope, or the top.
+/// A reviewer of a PR without a workspace goes below a scoped caller's
+/// space, so the reviewer stays in its scope.
 fn reviewer_parent(subject: &Subject, caller: &Caller) -> SpaceId {
     match &subject.reviewed {
         Some(workspace) => workspace.id.clone(),
@@ -498,8 +442,6 @@ fn reviewer_parent(subject: &Subject, caller: &Caller) -> SpaceId {
     }
 }
 
-/// The agent that reviews: the one a request names, else `[review] agent`,
-/// else `agents.default`.
 fn reviewer_agent(asked: Option<Agent>, settings: &Effective) -> Result<Agent> {
     (asked.or_else(|| settings.review.agent.clone()))
         .or_else(|| settings.agents.default.clone())
@@ -508,8 +450,6 @@ fn reviewer_agent(asked: Option<Agent>, settings: &Effective) -> Result<Agent> {
         )
 }
 
-/// What `target` asks to review, as `caller` reads it: a workspace's
-/// committed HEAD, a chat's one linked PR, or a PR.
 async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -> Result<Subject> {
     let (context, item) = match target {
         RequestTarget::Space { space } => {
@@ -547,7 +487,6 @@ async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -
     })
 }
 
-/// A review of `workspace`'s committed HEAD against its diff base.
 async fn workspace_subject(daemon: &dyn Daemon, workspace: Workspace) -> Result<Subject> {
     let head = daemon.worktrees().head(&workspace).await?;
     let base = daemon.worktrees().diff_base(&workspace.id).await?;

@@ -47,7 +47,6 @@ fn findings_on_diff_lines_become_line_comments_and_the_rest_go_in_the_body() {
     ]);
     let inline = |thread: &Thread| thread.about().unwrap().original.path == "src/a.rs";
     let posted = new_review(&review, inline, None);
-    // A verdict of any kind posts as a comment.
     assert_eq!(posted.verdict, ReviewVerdict::Comment);
     assert_eq!(posted.comments.len(), 1);
     assert_eq!(posted.comments[0].path, "src/a.rs");
@@ -63,7 +62,6 @@ fn findings_on_diff_lines_become_line_comments_and_the_rest_go_in_the_body() {
     assert!(posted.body.contains("1 blocker, 1 nit"), "{}", posted.body);
     assert!(posted.body.ends_with(&format!("_{AUTOMATED_NOTE}_")));
     assert!(!posted.body.contains("0123456789ab"), "{}", posted.body);
-    // A review of the current head is bound to it.
     assert_eq!(posted.commit, Some("0123456789abcdef".into()));
     posted.validate().unwrap();
 }
@@ -105,6 +103,5 @@ fn a_review_of_one_commit_names_it_and_puts_every_finding_in_the_body() {
     let expected = "Commit c1c1c1c1c1c1 Read the series (2 of 3): One blocker.";
     assert!(posted.body.starts_with(expected), "{}", posted.body);
     assert!(posted.body.contains("src/a.rs:7"), "{}", posted.body);
-    // Bound to the head the series ends at, which the PR shows.
     assert_eq!(posted.commit, Some("0123456789abcdef".into()));
 }

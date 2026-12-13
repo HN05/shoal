@@ -1,6 +1,5 @@
-//! Posting a finished PR review on the PR. A finding becomes a line comment
-//! only where the PR's diff shows its last line, since the forge refuses a
-//! comment on any other line.
+//! A finding becomes a line comment only where the PR's diff shows its last
+//! line, since the forge refuses a comment on any other line.
 use std::fmt::Write as _;
 
 use anyhow::Result;
@@ -26,8 +25,7 @@ use crate::{
 use shoal_protocol::{code::CodeAt, threads::Thread};
 
 impl Reviews {
-    /// Post finished review `review` on its PR when its target asks to, and
-    /// record what happened. It never approves or requests changes.
+    /// The posted review never approves or requests changes.
     pub(crate) async fn post(&self, daemon: &dyn Daemon, review: &Review, workspace: &Workspace) {
         let (
             ReviewTarget::Pr {
@@ -61,12 +59,9 @@ impl Reviews {
     }
 }
 
-/// Submit the review for the commit its request asked for, `head`, bound
-/// to it: when the PR's head moved, before Shoal read it or before the
-/// forge was asked, every finding goes in the body with a note that it is
-/// outdated. A review of one commit of the series puts every finding in
-/// the body, since its lines are those of that commit. Any other failure
-/// is not retried, since the review may have reached the forge.
+/// A review of one commit of the series puts every finding in the body,
+/// since its lines are those of that commit. A failure other than a moved
+/// head is not retried, since the review may have reached the forge.
 async fn submit(
     daemon: &dyn Daemon,
     review: &Review,
@@ -102,11 +97,6 @@ async fn submit(
     }
 }
 
-/// The comment review of `review`: line comments for the findings `inline`
-/// accepts, the summary and every other finding in the body, and the
-/// automated-review note when there are findings. A review of `outdated`, a
-/// commit newer ones were pushed over, says so; any other is bound to the
-/// reviewed commit.
 fn new_review(
     review: &Review,
     inline: impl Fn(&Thread) -> bool,
@@ -175,9 +165,7 @@ fn new_review(
     }
 }
 
-/// The file a finding's thread is about in the reviewed commit, and the
-/// last line of its lines there, counted from 1, which a line comment
-/// takes.
+/// Lines count from 1, as a line comment takes them.
 fn reviewed(thread: &Thread) -> Option<(&str, Option<u64>)> {
     let CodeAt { path, lines, .. } = &thread.about()?.original;
     Some((
@@ -186,8 +174,6 @@ fn reviewed(thread: &Thread) -> Option<(&str, Option<u64>)> {
     ))
 }
 
-/// A finding's thread as the forge shows it: its severity, title and
-/// opening post, with its location when it is not a comment on that line.
 fn render(thread: &Thread, located: bool) -> String {
     let label = match thread.finding.and_then(|finding| finding.severity) {
         Some(Severity::Blocker) => "Blocker",

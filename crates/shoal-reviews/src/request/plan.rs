@@ -1,5 +1,3 @@
-//! What a review request does, decided over the reviewer it finds: wake
-//! that reviewer, start a new one, or answer with the review it writes.
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
@@ -9,25 +7,18 @@ use crate::{
     store::select::ReviewerRow,
 };
 
-/// What a request does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Plan {
-    /// Start a new reviewer.
     Start,
-    /// Wake the reviewer in the space `reviewer` for a new review.
-    Wake { reviewer: SpaceId },
-    /// Answer with review `review`, which the reviewer already writes of
-    /// the requested commit, or the first of the series it reviews
-    /// commit by commit.
-    Reviewing { review: ReviewId },
+    Wake {
+        reviewer: SpaceId,
+    },
+    /// For a series reviewed commit by commit, the first review.
+    Reviewing {
+        review: ReviewId,
+    },
 }
 
-/// What a request of a review of `head` does, given the reviewer `found`
-/// for it, which is `live` while its space exists: a request for a new
-/// reviewer, `fresh`, or one without a live reviewer that nobody but the
-/// user influenced starts one; a live reviewer writing a review of `head`
-/// answers with that review, and one writing a review of another commit
-/// refuses the request until it ends.
 pub(crate) fn plan(
     found: Option<&ReviewerRow>,
     live: bool,

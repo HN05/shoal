@@ -15,7 +15,6 @@ fn subject(pull: Option<crate::forge::PullRequest>) -> Subject {
     }
 }
 
-/// A finished review of `work` by the reviewer `reviewer`, without findings.
 fn review() -> Review {
     serde_json::from_value(serde_json::json!({
         "id": 4, "number": 1, "workspace_id": "work", "workspace": "fix-login",
@@ -26,8 +25,6 @@ fn review() -> Review {
     .unwrap()
 }
 
-/// What the reviewer in `reviewer` is told of review `id`, with the
-/// `earlier` reviews and the reviews of each commit `parts`.
 fn told(number: u32, reviewer: &Workspace, earlier: &[Review], parts: &[Review]) -> String {
     let subject = subject(None);
     let asked = Asked {
@@ -92,7 +89,6 @@ fn a_request_lists_the_earlier_findings_with_their_outcomes() {
         ..review()
     };
     let message = told(8, &reviewer, &[earlier], &[]);
-    // A fixed finding names the files changed for it, for its recheck.
     assert!(
         message.contains("Problem 1 (fixed); changed src/a.rs"),
         "{message}"
@@ -135,8 +131,6 @@ fn the_third_round_asks_about_the_design_with_the_count_and_the_places() {
     }
 }
 
-/// Review `id` of the commit `commit` of the series that ends at
-/// `a1b2c3d`, its `position`.
 fn part(id: i64, commit: &str, position: u32) -> Review {
     Review {
         id: ReviewId(id),
