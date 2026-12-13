@@ -106,13 +106,14 @@ impl Runtime {
                 tokio::spawn(async move {
                     let read = starting::choices(&connector, &repository, &search_path).await;
                     // A draft starts without the choices, so a failed read
-                    // reports nothing.
-                    if let Ok(choices) = read {
-                        let _ = messages.send(Msg::StartChoicesRead {
+                    // only takes back the ones read before.
+                    let _ = messages.send(match read {
+                        Ok(choices) => Msg::StartChoicesRead {
                             repository,
                             choices,
-                        });
-                    }
+                        },
+                        Err(_) => Msg::StartChoicesLost { repository },
+                    });
                 });
             }
             DaemonEffect::LoadDiff { space, load } => {

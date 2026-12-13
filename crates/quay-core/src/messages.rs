@@ -86,6 +86,11 @@ pub enum Msg {
         repository: RepositoryId,
         choices: StartChoices,
     },
+    /// The daemon could not say what a new thread of `repository` may
+    /// start with.
+    StartChoicesLost {
+        repository: RepositoryId,
+    },
 
     SelectSpace(SpaceId),
     ReadEarlierSession(SpaceId),

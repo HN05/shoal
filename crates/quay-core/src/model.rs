@@ -144,6 +144,10 @@ impl Model {
                 self.ui.loads.starts.insert(repository, choices);
                 Vec::new()
             }
+            Msg::StartChoicesLost { repository } => {
+                self.ui.loads.starts.remove(&repository);
+                Vec::new()
+            }
             Msg::ChooseMode(mode) => {
                 self.ui.choose_mode(mode);
                 Vec::new()

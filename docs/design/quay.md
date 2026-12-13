@@ -106,10 +106,12 @@ the modes the start dialogue offers, the usual one first, the agent a start
 that names none runs, and the agents the client's search path holds. The
 draft shows the mode and the agent it starts with and offers the others. It
 takes a branch only where its mode opens a workspace on one. The start names
-the mode and the agent the draft shows. A draft the daemon has not answered,
-or cannot, names neither, and the daemon settles both as for `shoal start`
-without `--mode` and `--agent`. Where a hub places the start, the
-default agent is the one of the machine it chose.
+the mode and the agent the draft shows. A draft the daemon has not answered
+names neither, and the daemon settles both as for `shoal start` without
+`--mode` and `--agent`. While a draft that opens again waits for its answer
+it keeps what the daemon offered it before, and an answer that fails takes
+that back. Where a hub places the start, the default agent is the one of the
+machine it chose.
 
 The timeline holds the agent's session too: what it was prompted with, what
 it wrote, and its tool calls as the work log. The core follows the session

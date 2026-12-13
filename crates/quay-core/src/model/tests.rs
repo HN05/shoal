@@ -185,6 +185,25 @@ fn a_start_leaves_out_the_branch_of_a_mode_whose_workspace_opens_on_none() {
 }
 
 #[test]
+fn a_start_names_neither_once_the_daemon_cannot_read_the_choices_again() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::StartChoicesRead {
+        repository: REPOSITORY.into(),
+        choices: start_choices(&["claude", "codex"], Some("codex")),
+    });
+    model.update(Msg::EditComposer("Fix the login".to_owned()));
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::StartChoicesLost {
+        repository: REPOSITORY.into(),
+    });
+
+    let start = started(&model.update(Msg::SubmitComposer));
+
+    assert_eq!((start.mode, start.agent), (None, None));
+}
+
+#[test]
 fn a_start_names_the_mode_and_agent_its_draft_settled_on() {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));
