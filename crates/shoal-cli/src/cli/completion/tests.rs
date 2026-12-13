@@ -310,6 +310,27 @@ fn config_keys_complete_each_option_and_each_configured_entry() {
 }
 
 #[test]
+fn config_edits_complete_machine_keys_even_when_the_file_omits_them() {
+    for fixed in [Fixed::ConfigAssignments, Fixed::ConfigKeys] {
+        let complete = |prefix| fixed_values(Typed::default(), fixed, prefix);
+        assert_eq!(complete("machine.max_h"), ["machine.max_heavy_agents"]);
+        assert_eq!(complete("machine.mem"), ["machine.memory_limit"]);
+        assert_eq!(complete("machine.sou"), ["machine.sources"]);
+        assert_eq!(complete("machine.same"), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn repository_config_edits_omit_machine_keys() {
+    let typed = Typed {
+        repository: Some("other".into()),
+        ..Default::default()
+    };
+    let keys = fixed_values(typed, Fixed::ConfigKeys, "machine.");
+    assert_eq!(keys, Vec::<String>::new());
+}
+
+#[test]
 fn config_set_completes_keys_and_not_values() {
     let set = |line: &str| {
         let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();

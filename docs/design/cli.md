@@ -284,6 +284,11 @@ numbers it also takes. A value that refers to another value on the line, such
 as `send --recommend`'s choice, completes from what the line typed. Free text
 and numbers complete nothing.
 
+`config set` and `config unset` complete the repository options and named
+entries that `config show` reports. For global and shared files, they also
+offer each key directly under `[machine]`. Serde supplies the field names
+that `Machine` accepts, even when the file omits those keys.
+
 Completion offers Shoal's records, such as threads, checkpoints, queue entries
 and hub members, from the daemon request that lists them, and never reads the
 store. The daemon decides what a scoped caller sees, and completion keeps only

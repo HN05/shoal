@@ -7,6 +7,7 @@ use crate::env;
 
 mod bash;
 mod candidates;
+mod config_keys;
 mod decorate;
 mod settings;
 mod typed;

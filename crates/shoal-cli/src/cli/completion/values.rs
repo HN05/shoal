@@ -65,7 +65,7 @@ impl Typed {
             Fixed::Efforts => owned(ai::efforts(self.agent.as_deref())),
             Fixed::Permissions { drops } => permission_assignments(current, drops),
             Fixed::ConfigAssignments if self.completes_second_of_pair("assignments") => vec![],
-            Fixed::ConfigKeys | Fixed::ConfigAssignments => self.settings().config_keys.clone(),
+            Fixed::ConfigKeys | Fixed::ConfigAssignments => self.config_keys(),
             Fixed::Reactions => AllowedReactions::github(true).names,
             Fixed::GitProfiles => self.settings().names.git_profiles.clone(),
             Fixed::Secrets => self.settings().names.secrets.clone(),
