@@ -218,6 +218,15 @@ with a built-in command. Shoal has no `shoal <name>` shorthand. An unknown
 top-level command prints clap's error and a line that points to
 `shoal run <name>`, without reading configuration.
 
+The [worktree selection](cli.md#targets) fixes the workspace for command
+configuration, memory admission, execution and CI attestation. For a
+direct command the CLI also passes the canonical process directory when
+the selected worktree contains it. For an explicit selection the daemon
+checks that the innermost match is that workspace. The wrapper keeps the
+directory separate from the root used for workspace variables. It uses
+the same directory for each retry and for commands that share an outer
+admission. If the directory disappears, spawning fails.
+
 `shoal edit` runs through the same wrapper. The editor thus gets the
 workspace's scope and port variables, and counts as activity.
 

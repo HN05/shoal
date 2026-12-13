@@ -329,7 +329,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
 }
 
 #[test]
-fn workspace_context_adapters_take_the_scope_or_dot_and_never_the_directory_alone() {
+fn space_defaults_and_explicit_dot_keep_their_meaning_after_cd() {
     let fixture = Fixture::new();
     let own = fixture.add("context-own");
     let other = fixture.add("context-other");
@@ -381,8 +381,6 @@ fn workspace_context_adapters_take_the_scope_or_dot_and_never_the_directory_alon
             command
         }
     };
-    // The user's terminal names the workspace it is in with `.`; a scoped
-    // caller acts on its own wherever its directory is.
     for (cwd, scoped) in [
         (nested.as_path(), false),
         (alias.as_path(), false),
@@ -391,11 +389,7 @@ fn workspace_context_adapters_take_the_scope_or_dot_and_never_the_directory_alon
     ] {
         let here: &[&str] = if scoped { &[] } else { &["."] };
         for args in [
-            [
-                &["--json", "run"][..],
-                if scoped { &[] } else { &["-w", "."] },
-            ]
-            .concat(),
+            [&["--json", "run"][..], &["-w", "."]].concat(),
             [&["--json", "config", "show"][..], here].concat(),
         ] {
             let output = command(cwd, scoped, false).args(&args).output().unwrap();
@@ -433,16 +427,35 @@ fn workspace_context_adapters_take_the_scope_or_dot_and_never_the_directory_alon
             .unwrap();
         assert!(!output.status.success(), "{args:?}");
     }
+    let outside = |args: &[&str]| {
+        command(fixture.root.path(), true, false)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let listing = outside(&["--json", "run"]);
+    assert!(listing.status.success(), "{}", printed(&listing));
+    assert!(
+        !String::from_utf8_lossy(&listing.stdout).contains("own-only"),
+        "{}",
+        printed(&listing)
+    );
+    let refused = outside(&["run", "--", "pwd"]);
+    assert!(
+        !refused.status.success()
+            && String::from_utf8_lossy(&refused.stderr).contains("--workspace"),
+        "{}",
+        printed(&refused)
+    );
     let output = command(&nested, false, false).arg("cd").output().unwrap();
     assert!(!output.status.success());
-    // Without `.`, the directory selects nothing on the user's terminal.
     let output = command(&nested, false, false)
         .args(["--json", "run"])
         .output()
         .unwrap();
     assert!(output.status.success());
     assert!(
-        !String::from_utf8_lossy(&output.stdout).contains("own-only"),
+        String::from_utf8_lossy(&output.stdout).contains("own-only"),
         "{}",
         printed(&output)
     );

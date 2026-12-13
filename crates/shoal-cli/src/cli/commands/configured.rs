@@ -14,10 +14,9 @@ use shoal_workers::execution::CommandRun;
 use crate::{
     cli::{
         args::run::RunArgs,
-        client,
         context::{CommandContext, Context},
         leaf::{Effect, LeafCommand},
-        ui::{self, Fallback},
+        ui,
     },
     client::connection::CommandPaths,
     model::Workspace,
@@ -52,92 +51,26 @@ pub(super) async fn list(
     Ok(0)
 }
 
-/// An explicit workspace takes precedence over the current directory.
 async fn listing_target(ctx: &Context, workspace: Option<SpaceSelector>) -> Result<ConfigTarget> {
-    if workspace.is_some() {
-        let workspace = ui::select_workspace(ctx, workspace, Fallback::OwnSpace).await?;
-        return Ok(ConfigTarget::Space(workspace));
-    }
-    let workspaces = running_workspaces(ctx).await?;
-    Ok(match current_workspace(ctx, &workspaces)? {
-        Some(workspace) => ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
-        None => ConfigTarget::Global,
-    })
-}
-
-enum Definition {
-    /// The global configuration: the named or current workspace runs it, else
-    /// the one picked.
-    Global(Option<SpaceSelector>),
-    Workspace(SpaceId),
-    /// Only these other workspaces define it; the user picks one.
-    Elsewhere(Vec<Workspace>),
-}
-
-/// Where `name` is defined for a run in the `named` or current workspace; an
-/// unknown command when no configuration it could run from defines it.
-async fn definition(ctx: &Context, name: &str, named: Option<SpaceSelector>) -> Result<Definition> {
-    if command_of(ctx, ConfigTarget::Global, name).await?.is_some() {
-        return Ok(Definition::Global(named));
-    }
-    let workspaces = running_workspaces(ctx).await?;
-    if let Some(workspace) = selected_workspace(ctx, &workspaces, named.clone()).await? {
-        if !defines(ctx, &workspace.id, name).await? {
-            let target = ConfigTarget::Space(SpaceSelector::id(&workspace.id));
-            return Err(not_configured(ctx, name, target).await);
+    match ui::worktree_target(ctx, workspace, None).await? {
+        Some(workspace) => {
+            ui::record_workspace(ctx, &workspace).await;
+            Ok(ConfigTarget::Space(workspace))
         }
-        return Ok(Definition::Workspace(workspace.id.clone()));
+        None => Ok(ConfigTarget::Global),
     }
-    let defining = defining_workspaces(ctx, workspaces, name).await;
-    if defining.is_empty() {
+}
+
+async fn pick_command(ctx: &Context, name: &str) -> Result<SpaceSelector> {
+    let running = super::exec::running();
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
+    let defining = defining_workspaces(ctx, spaces.into_workspaces(), name).await;
+    if defining.is_empty() && command_of(ctx, ConfigTarget::Global, name).await?.is_none() {
         return Err(not_configured(ctx, name, ConfigTarget::Global).await);
     }
-    // The command is unknown wherever the named workspace would have run it.
-    if let Some(selector) = named {
-        return Err(anyhow::anyhow!("unknown workspace: {selector}").context(unknown_command(name)));
-    }
-    if !ctx.interactive() {
-        return Err(anyhow::Error::new(ui::NoCurrentWorkspace)
-            .context("repository-only commands require a current or explicit workspace")
-            .context(unknown_command(name)));
-    }
-    Ok(Definition::Elsewhere(defining))
-}
-
-async fn running_workspaces(ctx: &Context) -> Result<Vec<Workspace>> {
-    match crate::client::spaces::list(&ctx.paths, Question::Control)
-        .await
-        .map(shoal_protocol::model::Spaces::into_workspaces)
-    {
-        Err(error) if client::is_unreachable(&error) => Ok(Vec::new()),
-        workspaces => workspaces,
-    }
-}
-
-async fn selected_workspace<'a>(
-    ctx: &Context,
-    workspaces: &'a [Workspace],
-    named: Option<SpaceSelector>,
-) -> Result<Option<&'a Workspace>> {
-    let Some(selector) = named else {
-        return current_workspace(ctx, workspaces);
-    };
-    let selector = ui::named_space(ctx, selector).await?;
-    let spaces: shoal_protocol::model::Spaces = (workspaces.iter().cloned())
-        .map(shoal_protocol::model::Space::from)
-        .collect();
-    let found = spaces.find(&selector);
-    Ok(found.and_then(|space| workspaces.iter().find(|known| known.id == space.id)))
-}
-
-/// The workspace a scoped caller acts for.
-pub(in crate::cli) fn current_workspace<'a>(
-    ctx: &Context,
-    workspaces: &'a [Workspace],
-) -> Result<Option<&'a Workspace>> {
-    Ok(crate::workspace_context::own(
-        workspaces,
-        ctx.workspace_scoping(),
+    ui::require_argument(ctx, "workspace", "workspace")?;
+    Ok(SpaceSelector::Id(
+        ui::pick_workspace(ctx, defining, "workspace", &running).await?,
     ))
 }
 
@@ -181,33 +114,19 @@ pub(crate) async fn run(
     now: bool,
     args: Vec<OsString>,
 ) -> Result<i32> {
-    let definition = definition(ctx, name, workspace).await?;
-    run_defined(ctx, name, definition, now, args).await
-}
-
-async fn run_defined(
-    ctx: &Context,
-    name: &str,
-    definition: Definition,
-    now: bool,
-    args: Vec<OsString>,
-) -> Result<i32> {
-    let running = super::exec::running();
-    let workspace = match definition {
-        Definition::Global(named) => {
-            ui::select_workspace(ctx, named, Fallback::Picker(&running)).await?
-        }
-        Definition::Workspace(workspace) => SpaceSelector::Id(workspace),
-        Definition::Elsewhere(defining) => {
-            SpaceSelector::Id(ui::pick_workspace(ctx, defining, "workspace", &running).await?)
-        }
-    };
+    let workspace =
+        match ui::worktree_target(ctx, workspace, Some("Run the configured command")).await? {
+            Some(workspace) => workspace,
+            None => pick_command(ctx, name).await?,
+        };
     ui::record_workspace(ctx, &workspace).await;
-    let target = ConfigTarget::Space(workspace.clone());
-    let argv = (command_of(ctx, target, name).await?).ok_or_else(|| unknown_command(name))?;
     let inspection = crate::client::workspaces::inspect(workspace)
         .send(&ctx.paths)
         .await?;
+    let target = ConfigTarget::Space(SpaceSelector::id(&inspection.workspace.id));
+    let Some(argv) = command_of(ctx, target.clone(), name).await? else {
+        return Err(not_configured(ctx, name, target).await);
+    };
     let configured = Configured {
         definition: argv.clone(),
         forwarded_arguments: !args.is_empty(),
@@ -215,9 +134,9 @@ async fn run_defined(
     let commands = Commands::from([(name.to_owned(), argv)]);
     let command = expand(&ctx.paths, &commands, name, &inspection.workspace, args).await?;
     let run = CommandRun {
-        directory: None,
         key: CommandKey::Named(name.to_owned()),
         configured: Some(configured),
+        directory: None,
         now,
     };
     shoal_workers::execution::run_command(

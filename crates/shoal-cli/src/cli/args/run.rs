@@ -7,7 +7,7 @@ use clap::Args;
 pub struct RunArgs {
     /// Configured command; omit it to execute the arguments after -- directly.
     pub name: Option<String>,
-    /// Workspace to use; defaults to the current workspace or picker.
+    /// Use this workspace instead of the one containing the current directory.
     #[arg(short = 'w', long)]
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]

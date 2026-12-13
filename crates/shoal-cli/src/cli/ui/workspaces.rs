@@ -23,9 +23,6 @@ use crate::{
 use shoal_protocol::hub::directory::Offered;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What a command acts on when no target is named. A scoped caller acts on
-/// its own space; the user's terminal never selects one by its directory,
-/// as [Targets](../../../../../docs/design/cli.md#targets) says.
 #[derive(Clone, Copy)]
 pub enum Fallback<'a> {
     /// The caller's own space, else a picker, which offers the spaces that

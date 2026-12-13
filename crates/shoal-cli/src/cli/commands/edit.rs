@@ -8,7 +8,7 @@ use crate::{
         commands::configured,
         context::Context,
         leaf::{Effect, LeafCommand},
-        ui::{self, Acting, Fallback},
+        ui::{self, Acting},
     },
     client::output::Text,
     protocol::ConfigTarget,
@@ -29,7 +29,8 @@ pub(in crate::cli::commands) async fn edit(
     workspace: Option<SpaceSelector>,
     args: Vec<OsString>,
 ) -> Result<i32> {
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&editing())).await?;
+    let workspace =
+        ui::select_worktree(ctx, workspace, &editing(), Some("Open the editor")).await?;
     let target = ConfigTarget::Space(workspace.clone());
     let named = crate::client::config::named_command(&ctx.paths, target, EDIT.to_owned());
     if let NamedCommand::Command { .. } = named.await? {

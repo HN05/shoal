@@ -24,6 +24,7 @@ mod space_sets;
 mod spaces;
 mod views;
 mod workspaces;
+mod worktrees;
 
 pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
@@ -53,3 +54,4 @@ pub use space_sets::{SetSpaces, listing};
 pub use spaces::*;
 pub use views::*;
 pub use workspaces::*;
+pub use worktrees::*;

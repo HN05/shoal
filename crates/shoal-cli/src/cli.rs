@@ -87,6 +87,10 @@ pub struct Cli {
 #[command(defer = true)]
 pub enum Command {
     /// List configured commands, run one by name, or run an arbitrary command after --.
+    ///
+    /// Use the worktree containing the current directory. Named commands run at
+    /// its root. Commands after -- keep the current directory inside that worktree.
+    /// Selecting another workspace starts the command at its root.
     Run(args::run::RunArgs),
     #[command(flatten)]
     Integration(IntegrationCommand),

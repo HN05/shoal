@@ -19,10 +19,13 @@ through `shoal run`, even where a built-in command has the same name. An unknown
 top-level command, such as `shoal check`, runs nothing and prints a line that
 points to `shoal run <name>`.
 
-`--workspace` names the workspace. Without it, the command runs in the current
-workspace. Elsewhere, a picker offers the workspaces whose configuration
-defines the command. Shoal rejects a name as unknown unless the global
-configuration or that workspace defines it, or on a terminal any workspace does.
+Without `--workspace`, Shoal selects the [worktree containing your
+directory](workspaces.md#select-a-space). From `child/crates/api`,
+`shoal run -- pwd` prints that directory. A configured command uses the
+child's definition and runs at the child's root. If the child lacks the
+command, the run fails. Selecting a different workspace starts either
+kind of command at that workspace's root. Outside managed worktrees, a
+terminal picker offers workspaces that define the named command.
 
 Bare `shoal run` lists each command in effect with its argument array and the
 configuration layer it comes from. Outside a managed workspace it lists only the
