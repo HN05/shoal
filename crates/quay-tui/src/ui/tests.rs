@@ -313,3 +313,17 @@ fn a_frame_s_sides_stay_beside_what_the_frame_holds() {
         .expect("the shortcuts show");
     assert_eq!(row.matches('│').count(), 2, "{shortcuts}");
 }
+
+#[test]
+fn a_view_without_a_thread_names_the_keys_that_lead_to_one() {
+    let model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    let shell = Shell::default();
+    for (columns, rows) in [(1, 1), (8, 3), (20, 6), (66, 30)] {
+        screen(&model, &shell, columns, rows);
+    }
+    let home = screen(&model, &shell, 120, 30);
+    assert!(
+        home.contains("█▀█") && home.contains("n new thread"),
+        "{home}"
+    );
+}

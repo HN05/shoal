@@ -1,6 +1,7 @@
 mod draft;
 mod field;
 mod footer;
+mod home;
 pub mod items;
 mod markdown;
 mod notices;
@@ -14,7 +15,7 @@ mod thread;
 pub use theme::Palette;
 
 use quay_core::views::{Main, Screen};
-use ratatui::{Frame, layout::Rect, text::Line};
+use ratatui::{Frame, layout::Rect};
 
 use crate::shell::{Focus, Shell};
 
@@ -124,7 +125,7 @@ fn draw_view(frame: &mut Frame, area: Rect, screen: &Screen, shell: &Shell) -> O
             Some(ViewDrawn::Items { rows })
         }
         Main::Empty => {
-            empty(frame, area);
+            home::draw(frame, area);
             None
         }
     }
@@ -171,14 +172,6 @@ fn columns(area: Rect, shell: &Shell) -> (Option<Rect>, Option<Rect>) {
         ..area
     };
     (Some(sidebar), Some(main))
-}
-
-fn empty(frame: &mut Frame, area: Rect) {
-    let hint = Line::styled(
-        " Open a thread, or press n on a project to start one.",
-        theme::dim(),
-    );
-    frame.render_widget(hint, area);
 }
 
 #[cfg(test)]
