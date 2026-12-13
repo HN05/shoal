@@ -354,6 +354,11 @@ its caller accepts the diff or passes `--yes`. An addition whose name another
 source supplies is refused rather than made into a clash, which would take the
 skill off every machine.
 
+Before writing any file, Shoal checks every folder a new file would replace.
+It refuses the change if a folder contains a link or any file the diff does
+not remove. Just before writing the replacement, Shoal removes the listed
+files and then the empty folders, starting with the deepest.
+
 Adding a folder that is a local skill in a tool's skill directory records it
 as managed there. The source's copy then takes its place, instead of the
 local skill shadowing it.
