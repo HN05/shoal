@@ -16,15 +16,15 @@ use std::sync::Arc;
 /// The records of the daemon's other subsystems, which quarantine also
 /// marks.
 fn records() -> Arc<dyn shoal_spaces::daemon::Records> {
-    Arc::new(crate::daemon::space_service::SpaceRecords {
-        coordination: crate::daemon::coordination_service::CoordinationRecords(
+    Arc::new(crate::daemon::space_service::SpaceRecords::new(
+        crate::daemon::coordination_service::CoordinationRecords(
             crate::daemon::removing::Removing::default(),
         ),
-        config: Arc::new(crate::daemon::config_state::ConfigState::new(
+        Arc::new(crate::daemon::config_state::ConfigState::new(
             Default::default(),
             Default::default(),
         )),
-    })
+    ))
 }
 
 fn seed_interrupted_operations(db: &shoal_store::Write<'_>) -> Result<()> {

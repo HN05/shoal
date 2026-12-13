@@ -18,19 +18,28 @@ use shoal_protocol::agent_ends::EndCause;
 
 /// Why the agent of the space `id` is asleep, while a restore Shoal queued on
 /// its own waits for it, with recovery's healthy `readings` on or off.
-pub fn current(state: &State, id: &SpaceId, readings: bool) -> Option<Asleep> {
-    among(state, &Among::new([id]), readings).remove(id)
+pub fn current(
+    state: &State,
+    id: &SpaceId,
+    readings: bool,
+    now: crate::time::UnixTime,
+) -> Option<Asleep> {
+    among(state, &Among::new([id]), readings, now).remove(id)
 }
 
 /// What [`current`] says of each space `among` covers whose agent is asleep.
-pub fn among(state: &State, among: &Among, readings: bool) -> HashMap<SpaceId, Asleep> {
+pub fn among(
+    state: &State,
+    among: &Among,
+    readings: bool,
+    now: crate::time::UnixTime,
+) -> HashMap<SpaceId, Asleep> {
     let restores = automatic_restores(state, among);
     let executions: Vec<ExecutionId> = (restores.iter())
         .map(|queued| queued.execution.clone())
         .collect();
     let mut stops = crate::control::stops::of_executions(state, &executions);
     let kills = crate::oom_kills::among(state, among);
-    let now = crate::time::UnixTime::now();
     (restores.into_iter())
         .map(|queued| {
             let stop = stops.remove(&queued.execution);

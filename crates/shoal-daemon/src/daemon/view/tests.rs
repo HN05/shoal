@@ -99,3 +99,60 @@ async fn a_listing_holds_a_space_created_before_it_that_the_caller_controls() {
     let scoped = listed(&Caller::of_space(own.id.clone())).await;
     assert_eq!(scoped, [own.id, child.id]);
 }
+
+#[tokio::test]
+async fn a_config_reload_changes_sleeping_agents_only_in_the_next_view_snapshot() {
+    use crate::state::{ExecutionState, QueueKind};
+    use shoal_agents::queue::store::seeds::{QueueEntry, queue_entry};
+    use shoal_store::agent_queue::EntryState;
+
+    let (_temp, manager) = test_support::manager().await;
+    let chat = test_support::chat(&manager, "waiting", "chat", None, None).await;
+    let id = chat.id.clone();
+    manager
+        .store
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_execution(
+                tx,
+                "stopped",
+                &id,
+                ExecutionState::Unknown,
+            )?;
+            queue_entry(
+                tx,
+                &QueueEntry {
+                    space: Some(id),
+                    execution: Some("stopped".into()),
+                    automatic: true,
+                    ..QueueEntry::new("restore", QueueKind::Restore, EntryState::Queued)
+                },
+            )
+        })
+        .await
+        .unwrap();
+
+    let source = manager.view.source();
+    let mut config = crate::config::Config::default();
+    let enabled = manager
+        .config_state
+        .current()
+        .machine
+        .overload
+        .recovery
+        .enabled;
+    config.machine.overload.recovery.enabled = !enabled;
+    manager.config_state.publish(config);
+
+    for (source, expected) in [(source, enabled), (manager.view.source(), !enabled)] {
+        let (derived, _) = derived_at(&source, manager.store.state(), None, HashMap::new())
+            .await
+            .unwrap();
+        let asleep = subjects::members(&derived)
+            .find_map(|member| match &member.record {
+                Record::Space(space) if space.space.id == chat.id => space.space.asleep.as_ref(),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(asleep.readings, expected);
+    }
+}

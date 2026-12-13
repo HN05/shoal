@@ -297,7 +297,8 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
         .await
         .unwrap();
     let state = manager.store.state();
-    let asleep = crate::daemon::agent_queue::asleep::current(&state, &workspace.id, true).unwrap();
+    let asleep =
+        crate::daemon::agent_queue::asleep::current(&state, &workspace.id, true, now()).unwrap();
     let limited = Protection::retrying(TurnFailure::RateLimited);
     assert_eq!(
         (asleep.cause.clone(), asleep.wakes_when()),

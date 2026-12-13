@@ -33,8 +33,18 @@ fn the_asleep_agents_of_the_spaces_among_covers_are_read() {
         asleep(&tx, space);
     }
     let state = tx.state();
-    let one = among(&state, &Among::new(&spaces[..1]), false);
-    let all = among(&state, &Among::new(&spaces), false);
+    let one = among(
+        &state,
+        &Among::new(&spaces[..1]),
+        false,
+        crate::time::UnixTime::now(),
+    );
+    let all = among(
+        &state,
+        &Among::new(&spaces),
+        false,
+        crate::time::UnixTime::now(),
+    );
     assert_eq!(one.keys().collect::<Vec<_>>(), [&spaces[0]]);
     assert_eq!(all.len(), 3);
 }

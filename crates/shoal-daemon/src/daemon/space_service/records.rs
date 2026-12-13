@@ -1,7 +1,10 @@
 //! The records of the daemon's other subsystems that the spaces read and write
 //! in their own transactions.
+use crate::daemon::config_state::ConfigState;
+use crate::time::UnixTime;
 use shoal_store::{Read, State, Write};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_agents::queue::blockers;
@@ -36,18 +39,42 @@ use crate::daemon::{
 /// write them in their own transactions.
 pub(crate) struct SpaceRecords {
     pub(crate) coordination: CoordinationRecords,
-    /// The config, whose recovery setting says what wakes an asleep agent.
-    pub(crate) config: std::sync::Arc<crate::daemon::config_state::ConfigState>,
+    recovery: Recovery,
+}
+
+enum Recovery {
+    Live(Arc<ConfigState>),
+    Snapshot { readings: bool, now: UnixTime },
 }
 
 impl SpaceRecords {
-    /// Whether recovery's healthy readings admit restores.
-    fn readings(&self) -> bool {
-        self.config.current().machine.overload.recovery.enabled
+    pub(crate) fn new(coordination: CoordinationRecords, config: Arc<ConfigState>) -> Self {
+        Self {
+            coordination,
+            recovery: Recovery::Live(config),
+        }
+    }
+
+    fn recovery(&self) -> (bool, UnixTime) {
+        match &self.recovery {
+            Recovery::Live(config) => (
+                config.current().machine.overload.recovery.enabled,
+                UnixTime::now(),
+            ),
+            Recovery::Snapshot { readings, now } => (*readings, *now),
+        }
     }
 }
 
 impl shoal_spaces::daemon::Records for SpaceRecords {
+    fn for_view(self: Arc<Self>) -> Arc<dyn shoal_spaces::daemon::Records> {
+        let (readings, now) = self.recovery();
+        Arc::new(Self {
+            coordination: CoordinationRecords(self.coordination.0.clone()),
+            recovery: Recovery::Snapshot { readings, now },
+        })
+    }
+
     fn links(&self) -> &dyn LinkRecords {
         self
     }
@@ -165,11 +192,12 @@ impl TurnRecords for SpaceRecords {
     /// With recovery's healthy readings on, an OOM-killed agent also waits
     /// for them.
     fn agent_record(&self, db: &State, id: &SpaceId) -> Result<AgentRecord> {
+        let (readings, now) = self.recovery();
         Ok(AgentRecord {
             state: turn_state::current(db, id),
             sleep: idle_wakes::sleep::current(db, id),
             wake_at: wake_timers::due_at(db, id),
-            asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings()),
+            asleep: crate::daemon::agent_queue::asleep::current(db, id, readings, now),
             restart: restarts::record::current(db, id)?,
             restarting: restarts::record::restarting(db, id)?,
             untracked: turn_state::untracked(db, id),
@@ -187,7 +215,8 @@ impl TurnRecords for SpaceRecords {
         for id in turn_state::untracked_among(db, among) {
             turns.entry(id).or_default().untracked = true;
         }
-        let asleep = crate::daemon::agent_queue::asleep::among(db, among, self.readings());
+        let (readings, now) = self.recovery();
+        let asleep = crate::daemon::agent_queue::asleep::among(db, among, readings, now);
         for (id, asleep) in asleep {
             turns.entry(id).or_default().asleep = Some(asleep);
         }

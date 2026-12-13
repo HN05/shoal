@@ -103,12 +103,10 @@ impl Manager {
         let file_access = Arc::new(super::file_access::FileAccess::default());
         let space_removals = crate::daemon::removing::Removing::default();
         let space_records: Arc<dyn shoal_spaces::daemon::Records> =
-            Arc::new(super::space_service::SpaceRecords {
-                coordination: super::coordination_service::CoordinationRecords(
-                    space_removals.clone(),
-                ),
-                config: config_state.clone(),
-            });
+            Arc::new(super::space_service::SpaceRecords::new(
+                super::coordination_service::CoordinationRecords(space_removals.clone()),
+                config_state.clone(),
+            ));
         let runner = Arc::new(shoal_runner::Runner::new(
             store.clone(),
             gates.clone(),

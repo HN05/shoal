@@ -180,6 +180,10 @@ impl Supplied {
 }
 
 impl Records for Supplied {
+    fn for_view(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn Records> {
+        self
+    }
+
     fn links(&self) -> &dyn LinkRecords {
         &*self.link_records
     }

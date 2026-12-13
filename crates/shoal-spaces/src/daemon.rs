@@ -1251,6 +1251,7 @@ pub trait Demos: Send + Sync {
 /// What other subsystems record of a space, which the spaces read and write
 /// in their own transactions, as one interface per subsystem.
 pub trait Records: Send + Sync {
+    fn for_view(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn Records>;
     fn links(&self) -> &dyn LinkRecords;
     fn turns(&self) -> &dyn TurnRecords;
     fn wakes(&self) -> &dyn WakeRecords;

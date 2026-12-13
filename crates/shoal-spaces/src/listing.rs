@@ -111,6 +111,13 @@ pub struct SpaceReader {
 }
 
 impl SpaceReader {
+    pub fn snapshot(&self) -> Self {
+        Self {
+            records: self.records.clone().for_view(),
+            owner: self.owner.clone(),
+        }
+    }
+
     /// Every space `read` records, each with its agent.
     pub fn spaces(&self, read: &Read<'_>) -> Result<Vec<Space>> {
         recorded_within(read, &*self.records, &self.owner, None)

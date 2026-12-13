@@ -116,7 +116,9 @@ falls behind the store's batches derives every record again and compares.
 A sleeping agent's record also shows what the config and the time decide,
 such as its OOM backoff, which change without a commit. Each batch derives
 the records of the spaces whose agents sleep again, as does a refresh 30
-seconds after the view's last change while any agent sleeps.
+seconds after the view’s last change while any agent sleeps. The view reads
+the recovery setting and time once per catch-up or refresh so incremental
+updates and their consistency checks use the same inputs.
 
 A record names a removed space by the name its removal event keeps, while
 the journal keeps that event. Event expiry forgets a space's events in

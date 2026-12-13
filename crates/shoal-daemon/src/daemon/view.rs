@@ -141,7 +141,7 @@ impl View {
     fn source(&self) -> Source<'_> {
         Source {
             store: &self.store,
-            spaces: &self.spaces,
+            spaces: self.spaces.snapshot(),
             changes: &self.changes,
             current: &self.current,
             sleeping: &self.sleeping,
@@ -157,7 +157,7 @@ impl View {
 /// Where the view derives its records from, and where it publishes them.
 struct Source<'a> {
     store: &'a Store,
-    spaces: &'a SpaceReader,
+    spaces: SpaceReader,
     changes: &'a broadcast::Sender<Arc<Changes>>,
     current: &'a std::sync::Mutex<Arc<Current>>,
     sleeping: &'a AtomicBool,
