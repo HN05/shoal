@@ -445,6 +445,7 @@ issue opens through the repository's checkout and agent account.
 
 Shoal keeps the requested [issue blockers](progress.md#issue-blockers) with
 the proposal. Two requests with different blockers need separate decisions.
+The approval list, picker and prompt show the proposed numbers and URLs.
 After approval, Shoal resolves the numbers in the issue's repository and
 records the blockers once the issue and its duplicate comments are complete.
 A failure warns the approver and the proposing agent. The issue stays open.

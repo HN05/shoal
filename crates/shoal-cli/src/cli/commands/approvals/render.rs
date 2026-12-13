@@ -61,6 +61,9 @@ fn detail_rows(request: &ApprovalRequest) -> Vec<[Cell; 2]> {
         Some(labels) => row("Labels", labels.join(", ")),
         None => row("Settings", settings(&request.specification)),
     }
+    if let Some(blockers) = proposed_blockers(request) {
+        row("Blockers", blockers);
+    }
     row(
         "URL",
         (request.url.as_ref()).map_or_else(String::new, ToString::to_string),
@@ -77,6 +80,15 @@ fn proposed_labels(request: &ApprovalRequest) -> Option<&Vec<String>> {
                 .proposed_pull()
                 .map(|proposed| &proposed.pull.labels)
         })
+}
+
+fn proposed_blockers(request: &ApprovalRequest) -> Option<String> {
+    let blockers = &request.proposed_issue()?.blockers;
+    if blockers.is_empty() {
+        return None;
+    }
+    let items = blockers.iter().map(ToString::to_string).collect::<Vec<_>>();
+    Some(items.join(", "))
 }
 
 /// The text shown below the details: a proposal's body, or what an action
@@ -128,9 +140,13 @@ pub(super) fn decided_message(request: &ApprovalRequest) -> String {
 }
 
 pub(in crate::cli) fn about(request: &ApprovalRequest) -> String {
+    let mut subject = request.subject();
+    if let Some(blockers) = proposed_blockers(request) {
+        subject.push_str(&format!(" (blocked by {blockers})"));
+    }
     match request.reason.as_str() {
-        "" => request.subject(),
-        reason => format!("{}: {reason}", request.subject()),
+        "" => subject,
+        reason => format!("{subject}: {reason}"),
     }
 }
 
@@ -186,6 +202,9 @@ fn details(request: &ApprovalRequest) -> Vec<String> {
     let mut lines = Vec::new();
     if !labels.is_empty() {
         lines.push(format!("Labels: {}", labels.join(", ")));
+    }
+    if let Some(blockers) = proposed_blockers(request) {
+        lines.push(format!("Blockers: {blockers}"));
     }
     lines.extend(body.lines().map(|line| format!("  {line}")));
     lines
