@@ -1,7 +1,7 @@
 use shoal_ids::member_ids::MemberId;
 
 use super::{LONGEST_RECONNECT, Link, UNSEALED_ALERT_EVERY, UnsealedAlert, reconnects, unlinked};
-use crate::{SHOWN_TEXT, membership::LinkNumber, test_support::linked};
+use crate::{MAX_SHOWN_TEXT_BYTES, membership::LinkNumber, test_support::linked};
 
 #[test]
 fn a_link_keeps_its_problem_bounded_whatever_the_other_side_sent() {
@@ -12,7 +12,7 @@ fn a_link_keeps_its_problem_bounded_whatever_the_other_side_sent() {
     );
     link.down(Some(welcome));
     let problem = link.state.borrow().problem.clone().unwrap();
-    assert!(problem.len() <= SHOWN_TEXT, "{}", problem.len());
+    assert!(problem.len() <= MAX_SHOWN_TEXT_BYTES, "{}", problem.len());
 }
 
 #[tokio::test(start_paused = true)]

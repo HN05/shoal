@@ -340,16 +340,16 @@ pub async fn accept_socket_link(
 
 /// The most of what the other side of a link sent that the daemon keeps or
 /// shows.
-pub const SHOWN_TEXT: usize = 300;
+pub const MAX_SHOWN_TEXT_BYTES: usize = 300;
 
 /// `text`, which may quote what the other side of a link sent before it was
 /// authenticated, as the daemon keeps and shows it: one line of printable
-/// text, at most [`SHOWN_TEXT`] bytes.
+/// text, at most [`MAX_SHOWN_TEXT_BYTES`] bytes.
 pub fn shown(text: &str) -> String {
     let printable: String = (text.chars())
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    shoal_text::cut_bytes(printable, SHOWN_TEXT)
+    shoal_text::cut_bytes(printable, MAX_SHOWN_TEXT_BYTES)
 }
 
 #[cfg(test)]
