@@ -148,12 +148,15 @@ pub struct PanelState {
     pub pending_g: bool,
 }
 
-/// The field of a new thread's draft the user types in.
+/// The field of a new thread's draft the keys go to: one the user types
+/// in, or one that chooses among what the daemon offers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DraftField {
     #[default]
     Task,
     Branch,
+    Mode,
+    Agent,
 }
 
 /// Where the shortcuts are scrolled to.

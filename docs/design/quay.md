@@ -196,7 +196,9 @@ the view wraps each row instead.
 
 While no thread shows, the main view names the keys that lead to one. The
 draft of a new thread is written at the bottom, where a thread is written
-to: the task over the branch, in one block.
+to: the task over the branch, the mode and the agent, in one block. Tab
+goes around them, and the keys that move left and right choose a mode or an
+agent.
 
 The right panel shows in the thread's place, under the same title: the
 diff with each line's number, the files, the previews and the PRs, which

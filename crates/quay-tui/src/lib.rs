@@ -2,6 +2,7 @@
 //! and sends the user's keys back as messages. `docs/design/quay.md`
 //! describes Quay.
 mod client;
+mod draft;
 mod input;
 mod markdown;
 mod pane;

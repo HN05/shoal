@@ -15,6 +15,7 @@ use super::{
     editing::{Edit, Field},
 };
 use crate::{
+    draft,
     pane::BottomPane,
     shell::{DraftField, Mode, Shell, ThreadState},
 };
@@ -68,7 +69,7 @@ impl<'a> Typed<'a> {
     fn of(state: &ThreadState, screen: &'a Screen) -> Option<Self> {
         match &screen.main {
             Main::Thread(view) => Self::in_thread(state, view),
-            Main::Draft(view) => Some(Self::in_draft(state, view)),
+            Main::Draft(view) => Self::in_draft(state, view),
             Main::Empty | Main::Items(_) => None,
         }
     }
@@ -89,16 +90,19 @@ impl<'a> Typed<'a> {
         }
     }
 
-    pub fn in_draft(state: &ThreadState, view: &'a DraftView) -> Self {
-        let (text, field) = match state.draft_field {
+    /// The field of the draft `view` the user types in, unless the keys go
+    /// to one that chooses.
+    pub fn in_draft(state: &ThreadState, view: &'a DraftView) -> Option<Self> {
+        let (text, field) = match draft::shown(view, state.draft_field) {
             DraftField::Task => (&view.composer.text, TypedField::Composer),
             DraftField::Branch => (&view.branch, TypedField::Branch),
+            DraftField::Mode | DraftField::Agent => return None,
         };
-        Self {
+        Some(Self {
             text,
             field,
             submit: view.composer.send.as_ref(),
-        }
+        })
     }
 
     /// The message that tells the core the field's text is now `text`.

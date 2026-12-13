@@ -512,6 +512,42 @@ fn n_on_a_project_drafts_a_thread_and_types_into_it() {
 }
 
 #[test]
+fn tab_reaches_a_draft_s_mode_and_agent_which_h_and_l_choose() {
+    let (mut shell, mut model) = (Shell::default(), shown());
+    press(&mut shell, &mut model, &typed("gg"));
+    press(&mut shell, &mut model, &typed("nFix it"));
+    model.update(Msg::StartChoicesRead {
+        repository: REPOSITORY.into(),
+        choices: quay_core::fixtures::start_choices(&["claude", "codex"], None),
+    });
+    let draft = |model: &Model| match model.screen().main {
+        quay_core::views::Main::Draft(draft) => *draft,
+        main => panic!("expected a draft: {main:?}"),
+    };
+    let chosen = |model: &Model| {
+        let draft = draft(model);
+        (draft.mode.unwrap().chosen, draft.agent.unwrap().chosen)
+    };
+
+    press(
+        &mut shell,
+        &mut model,
+        &[key(KeyCode::Tab), key(KeyCode::Tab)],
+    );
+    press(&mut shell, &mut model, &typed("l"));
+    assert_eq!(chosen(&model), ("plan".to_owned(), "claude".to_owned()));
+
+    press(&mut shell, &mut model, &[key(KeyCode::Tab)]);
+    press(&mut shell, &mut model, &typed("h"));
+    assert_eq!(chosen(&model), ("plan".to_owned(), "codex".to_owned()));
+    let task = draft(&model).composer.text;
+    assert_eq!(task, "Fix it", "the keys that choose type nothing");
+
+    press(&mut shell, &mut model, &[key(KeyCode::Enter)]);
+    assert_eq!(model.writes().pending().count(), 1);
+}
+
+#[test]
 fn a_paste_into_a_thread_goes_on_typing_after_it() {
     let (mut shell, mut model) = (in_thread(), shown());
     paste(&mut shell, &mut model, "one\r\ntwo\rthree");

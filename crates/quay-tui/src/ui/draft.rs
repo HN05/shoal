@@ -1,4 +1,4 @@
-use quay_core::views::thread::DraftView;
+use quay_core::views::thread::{Chooser, DraftView};
 use ratatui::{
     Frame,
     layout::{Position, Rect},
@@ -11,17 +11,26 @@ use super::{
     field::{FieldView, field},
     footer, text, theme,
 };
-use crate::shell::{DraftField, ThreadState};
+use crate::{
+    draft,
+    shell::{DraftField, ThreadState},
+};
 
-/// The rows of a draft beside its task: its title and the gap under it,
-/// the block's edges, the gap above the branch, the branch and the keys.
-const ROWS_BESIDE_TASK: usize = 7;
+/// The rows of a draft beside what it starts with: its title and the gap
+/// under it, the block's edges and the keys.
+const ROWS_AROUND_BLOCK: usize = 5;
 const BRANCH_LABEL: &str = "branch ";
 const NO_BRANCH: &str = "empty starts a chat";
-const KEYS: &[(&str, &str)] = &[
+const TYPING_KEYS: &[(&str, &str)] = &[
     ("enter", "start"),
     ("tab", "switch field"),
     ("ctrl+j", "newline"),
+    ("esc", "threads"),
+];
+const CHOOSING_KEYS: &[(&str, &str)] = &[
+    ("h l", "choose"),
+    ("enter", "start"),
+    ("tab", "switch field"),
     ("esc", "threads"),
 ];
 
@@ -53,7 +62,8 @@ pub fn draw(
             ..area
         },
     );
-    let task_rows = (area.height as usize).saturating_sub(ROWS_BESIDE_TASK);
+    let below_task = below_task(view, None, usize::MAX, columns).lines.len();
+    let task_rows = (area.height as usize).saturating_sub(ROWS_AROUND_BLOCK + below_task);
     let pane = pane(view, state, palette, columns, task_rows);
     // The pane's last lines hold the field and its keys, so they stay when
     // it does not fit.
@@ -80,58 +90,124 @@ fn pane(
     columns: usize,
     task_rows: usize,
 ) -> Pane {
-    // A draft that starts takes no more typing.
-    let typed = (!view.starting).then_some(state.draft_field);
+    // A draft that starts takes no more keys.
+    let on = (!view.starting).then(|| draft::shown(view, state.draft_field));
     let room = columns.saturating_sub(theme::BLOCK_INDENT);
-    let cursor_in = |field: DraftField| match typed == Some(field) {
+    let task_cursor = match on == Some(DraftField::Task) {
         true => state.cursor,
         false => usize::MAX,
     };
     let task = field(
         &view.composer.text,
-        cursor_in(DraftField::Task),
+        task_cursor,
         &view.composer.placeholder,
         &Span::raw(""),
         room,
         task_rows,
     );
-    let branch = branch(
-        view,
-        typed == Some(DraftField::Branch),
-        cursor_in(DraftField::Branch),
-        room,
-    );
-    let cursor = typed.map(|field| {
+    let below = below_task(view, on, state.cursor, room);
+    let cursor = on.and_then(|field| {
         let (row, column) = match field {
             DraftField::Task => task.cursor,
-            DraftField::Branch => (task.lines.len() + 1 + branch.cursor.0, branch.cursor.1),
+            DraftField::Branch => {
+                let (row, column) = below.cursor?;
+                (task.lines.len() + row, column)
+            }
+            DraftField::Mode | DraftField::Agent => return None,
         };
-        (theme::BLOCK_EDGE + row, theme::BLOCK_INDENT + column)
+        Some((theme::BLOCK_EDGE + row, theme::BLOCK_INDENT + column))
     });
     let mut written = task.lines;
-    written.push(Line::default());
-    written.extend(branch.lines);
+    written.extend(below.lines);
     let mut lines = palette.block(written, columns);
-    lines.push(keys(view, columns));
+    lines.push(keys(view, on, palette, columns));
     Pane { lines, cursor }
+}
+
+/// What a draft starts with, as it shows under the task.
+struct BelowTask {
+    lines: Vec<Line<'static>>,
+    /// Where the cursor is among them while the user types the branch.
+    cursor: Option<(usize, usize)>,
+}
+
+/// What a draft starts with under its task, after a gap: the branch where
+/// its mode takes one, then the mode and the agent once the daemon offers
+/// them. The field the keys are `on` stands out.
+fn below_task(
+    view: &DraftView,
+    on: Option<DraftField>,
+    cursor: usize,
+    columns: usize,
+) -> BelowTask {
+    let mut lines = vec![Line::default()];
+    let mut typing = None;
+    if view.takes_branch {
+        let typed = on == Some(DraftField::Branch);
+        let cursor = match typed {
+            true => cursor,
+            false => usize::MAX,
+        };
+        let branch = branch(view, typed, cursor, columns);
+        typing = typed.then_some((lines.len() + branch.cursor.0, branch.cursor.1));
+        lines.extend(branch.lines);
+    }
+    lines.extend(choosers(view, on));
+    if lines.len() == 1 {
+        lines.clear();
+    }
+    BelowTask {
+        lines,
+        cursor: typing,
+    }
 }
 
 /// The branch the thread's worktree starts on, after its label, which
 /// stands out while the user types into it.
 fn branch(view: &DraftView, typed: bool, cursor: usize, columns: usize) -> FieldView {
-    let style = match typed {
-        true => theme::accent(),
-        false => theme::dim(),
-    };
-    let label = Span::styled(BRANCH_LABEL, style);
+    let label = Span::styled(BRANCH_LABEL, label_style(typed));
     field(&view.branch, cursor, NO_BRANCH, &label, columns, 1)
 }
 
-/// The pane's last line: the keys of a draft, or that it starts.
-fn keys(view: &DraftView, columns: usize) -> Line<'static> {
-    match &view.composer.hint {
-        Some(hint) => Line::styled(format!("  {hint}"), theme::dim()),
-        None => footer::line(footer::insert(), KEYS, "", columns),
+fn choosers(view: &DraftView, on: Option<DraftField>) -> Option<Line<'static>> {
+    let spans: Vec<_> = [("mode ", DraftField::Mode), ("agent ", DraftField::Agent)]
+        .into_iter()
+        .filter_map(|(label, field)| Some((label, field, draft::chooser(view, field)?)))
+        .flat_map(|(label, field, chooser)| chosen(label, chooser, on == Some(field)))
+        .collect();
+    (!spans.is_empty()).then(|| Line::from(spans))
+}
+
+fn chosen(label: &'static str, chooser: &Chooser, choosing: bool) -> [Span<'static>; 3] {
+    let value = match choosing {
+        true => Span::styled(format!("‹ {} ›", chooser.chosen), theme::bold()),
+        false => Span::raw(chooser.chosen.clone()),
+    };
+    [
+        Span::styled(label, label_style(choosing)),
+        value,
+        Span::raw("   "),
+    ]
+}
+
+fn label_style(on: bool) -> ratatui::style::Style {
+    match on {
+        true => theme::accent(),
+        false => theme::dim(),
+    }
+}
+
+fn keys(
+    view: &DraftView,
+    on: Option<DraftField>,
+    palette: Palette,
+    columns: usize,
+) -> Line<'static> {
+    let choosing = on.is_some_and(|field| draft::chooser(view, field).is_some());
+    match (&view.composer.hint, choosing) {
+        (Some(hint), _) => Line::styled(format!("  {hint}"), theme::dim()),
+        (None, true) => footer::line(footer::normal(palette), CHOOSING_KEYS, "", columns),
+        (None, false) => footer::line(footer::insert(), TYPING_KEYS, "", columns),
     }
 }
 
