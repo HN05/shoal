@@ -566,6 +566,37 @@ async fn a_build_s_steps_act_with_its_task_space_s_token_at_this_daemon() {
     );
 }
 
+/// A step that blocks reading a token from the descriptor `MAKEFLAGS`
+/// names, then gives it back.
+const TAKES_A_TOKEN: &str = r#"#!/bin/sh
+fd=$(echo "$MAKEFLAGS" | sed -n 's/.*--jobserver-auth=\([0-9]*\),.*/\1/p')
+[ -n "$fd" ] || exit 2
+token=$(dd bs=1 count=1 2>/dev/null <&"$fd")
+[ "$token" = "+" ] || exit 3
+printf '%s' "$token" >&"$fd"
+echo took-a-token
+"#;
+
+#[tokio::test]
+async fn a_controlled_build_s_step_takes_the_token_the_daemon_grants() {
+    let fixture = Fixture::new().await;
+    let (grant, _) = tokio::sync::watch::channel(0);
+    grant.send_replace(1);
+    *fixture
+        .recorded
+        .seed_builds
+        .jobserver_grants
+        .lock()
+        .unwrap() = Some(grant);
+    let (_, repo) = seeded(&fixture, TAKES_A_TOKEN).await;
+    let hang_guard = Duration::from_secs(300);
+    tokio::time::timeout(hang_guard, refresh(&fixture))
+        .await
+        .expect("the step never got its token");
+    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    assert!(log.contains("took-a-token"), "{log}");
+}
+
 /// Give `checkout` the empty bare repository `mirror` as its remote
 /// `mirror`, whose HEAD keeps the checkout's default branch known.
 fn with_remote(checkout: &std::path::Path, mirror: &std::path::Path) {

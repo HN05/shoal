@@ -699,24 +699,27 @@ not as a missing reading.
 
 Build tools size their parallelism by the cores, never by memory, so a
 build's memory is mostly how many jobs it runs at once, times what one job
-costs. Shoal therefore sets how many jobs a command runs, rather than
-guessing what it will use. Each admitted command runs under a make jobserver
-of its own: a fifo whose wrapper names it in `MAKEFLAGS` and
-`CARGO_MAKEFLAGS`. Cargo and rustc follow it over their own `-j`, and GNU
-make and GCC's LTO follow it unless `-j` gives them a number of jobs, so one
-mechanism covers them with no code per tool. Make before 4.4 opens no fifo
-by its path, so the command inherits a descriptor on the fifo, which the
-flags name, as cargo names its own. Ninja reads only a fifo's path, so it
-runs as many jobs as it chooses. The command keeps the flags it inherits,
-such as make's `n`, but for their job options, which the jobserver's
-replace. The wrapper counts the idle tokens by taking them all and putting
-back those the grant keeps, since macOS counts no bytes waiting in a fifo.
-Each token in the fifo
-lets the build run one more job beside the one each client runs without a
-token. Tokens added mid-run take effect at once, and a job that ends gives
-its token back. Memory protection must read memory for Shoal to control
-jobs, and a command whose estimate is unknown runs as many as its tools
-choose.
+costs. Shoal therefore sets how many jobs a build runs, rather than guessing
+what it will use. Each admitted command runs under a make jobserver of its
+own, which its wrapper holds. A seed build's steps share one, which the
+daemon holds, since it runs them. A jobserver is a fifo, which `MAKEFLAGS`
+and `CARGO_MAKEFLAGS` name. Cargo and rustc follow it over their own `-j`,
+and GNU make and GCC's LTO follow it unless `-j` gives them a number of
+jobs, so one mechanism covers them with no code per tool.
+
+Make before 4.4 opens no fifo by its path, so the build inherits a
+descriptor on the fifo, which the flags name, as cargo names its own. Ninja
+reads only a fifo's path, so it runs as many jobs as it chooses. The build
+keeps the flags it inherits, such as make's `n`, but for their job options,
+which the jobserver's replace. Its holder counts the idle tokens by taking
+them all and putting back those the grant keeps, since macOS counts no bytes
+waiting in a fifo.
+
+Each token in the fifo lets the build run one more job beside the one each
+client runs without a token. Tokens added mid-run take effect at once, and a
+job that ends gives its token back. Memory protection must read memory for
+Shoal to control jobs, and a build whose estimate is unknown runs as many as
+its tools choose.
 
 The daemon decides and the wrapper acts. A command starts without tokens, so
 it runs one job. Each admission pass grants each command a number of tokens,
@@ -759,8 +762,9 @@ its clients still hold.
 A `shoal run` inside an admitted command inherits its jobserver, as its
 admission does. A daemon that restarts while a command runs counts it at its
 whole estimate until the command's wrapper reports a jobserver, and then
-takes up the grant the wrapper follows. A command whose jobserver cannot be made fails rather than
-run as many jobs as its tools choose, since admission counted it at one job.
+takes up the grant the wrapper follows. A command or seed build whose
+jobserver cannot be made fails rather than run as many jobs as its tools
+choose, since admission counted it at one job.
 
 ### Waiting commands
 

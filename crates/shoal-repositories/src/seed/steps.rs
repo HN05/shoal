@@ -15,6 +15,7 @@ use rustix::{
 };
 use shoal_core::{
     env::Environment,
+    jobserver::Jobserver,
     paths::Paths,
     process::usage::{TreeUsage, tree_usage},
 };
@@ -65,18 +66,36 @@ pub(super) struct BuildMemory<'a> {
     cut_short: AtomicBool,
     /// The kernel's OOM killer killed a step.
     oom_killed: AtomicBool,
+    /// Every step of the build shares it.
+    jobs: Option<SeedJobs>,
+}
+
+struct SeedJobs {
+    jobserver: Jobserver,
+    grants: watch::Receiver<u32>,
 }
 
 impl<'a> BuildMemory<'a> {
-    pub(super) fn new(admission: &'a dyn SeedAdmission) -> Self {
-        Self {
+    /// Fails rather than build uncontrolled where the daemon counts the
+    /// build's jobs.
+    pub(super) fn new(admission: &'a dyn SeedAdmission) -> Result<Self> {
+        let jobs = admission.jobserver_grants().map(|grants| {
+            let jobserver = Jobserver::create().context("make the seed build's jobserver")?;
+            anyhow::Ok(SeedJobs { jobserver, grants })
+        });
+        Ok(Self {
             admission,
             peak: AtomicU64::new(0),
             started: Instant::now(),
             curve: Mutex::new(Recording::new(READ_STEP)),
             cut_short: AtomicBool::new(false),
             oom_killed: AtomicBool::new(false),
-        }
+            jobs: jobs.transpose()?,
+        })
+    }
+
+    fn jobserver(&self) -> Option<&Jobserver> {
+        self.jobs.as_ref().map(|jobs| &jobs.jobserver)
     }
 
     /// The most the build held.
@@ -117,13 +136,38 @@ impl<'a> BuildMemory<'a> {
     async fn follow(&self, pid: u32) -> ! {
         let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
         let mut cpu = self.step_counter();
+        let mut grants = self.jobs.as_ref().map(|jobs| jobs.grants.clone());
+        // A grant can come before the step, or before the build's first.
+        if let Some(granted) = grants.as_mut().map(|grants| *grants.borrow_and_update()) {
+            self.grant(granted);
+        }
         loop {
-            interval.tick().await;
-            let read = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
-            if let Ok(Ok(usage)) = read {
-                self.add_read(usage, &mut cpu);
+            tokio::select! {
+                _ = interval.tick() => {
+                    let read = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
+                    if let Ok(Ok(usage)) = read {
+                        self.add_read(usage, &mut cpu);
+                    }
+                }
+                tokens = next_grant(&mut grants) => self.grant(tokens),
             }
         }
+    }
+
+    fn grant(&self, tokens: u32) {
+        if let Some(jobserver) = self.jobserver()
+            && let Ok(held) = jobserver.grant(tokens)
+        {
+            self.admission.jobserver_holds(held);
+        }
+    }
+
+    /// Returns the jobs the build runs, none without a jobserver or where
+    /// its fifo cannot be read.
+    fn follow_jobs(&self) -> Option<u32> {
+        let held = self.jobserver()?.follow().ok()?;
+        self.admission.jobserver_holds(held);
+        Some(held.jobs())
     }
 
     /// The counter of the CPU time of a step that starts now, which counts
@@ -142,10 +186,21 @@ impl<'a> BuildMemory<'a> {
             at,
             memory: usage.memory,
             cpu: cpu.used(at, usage.cpu),
-            concurrency: None,
+            concurrency: self.follow_jobs(),
             programs: usage.programs,
         };
         (self.curve.lock().expect("curve reads do not panic")).record(reading);
+    }
+}
+
+/// Resolves with each grant; never without a jobserver.
+async fn next_grant(grants: &mut Option<watch::Receiver<u32>>) -> u32 {
+    let Some(grants) = grants else {
+        return std::future::pending().await;
+    };
+    match grants.changed().await {
+        Ok(()) => *grants.borrow_and_update(),
+        Err(_) => std::future::pending().await,
     }
 }
 
@@ -333,7 +388,7 @@ impl<'a> Steps<'a> {
         let mut child = step_command(
             step,
             (self.plan, self.inherited),
-            self.identity,
+            (self.identity, self.memory.jobserver()),
             self.worktree,
             stdout,
             &self.output,
@@ -397,7 +452,7 @@ fn oom_kills(group: Option<&std::path::Path>) -> Option<u64> {
 fn step_command(
     step: &Step,
     (plan, inherited): (&Plan, &Environment),
-    identity: &StepIdentity<'_>,
+    (identity, jobserver): (&StepIdentity<'_>, Option<&Jobserver>),
     worktree: &Path,
     stdout: &fs::File,
     stderr: &fs::File,
@@ -413,6 +468,12 @@ fn step_command(
     shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
     shoal_core::env::apply_configured(&mut command, &plan.settings.environment);
     identity.apply(&mut command, inherited)?;
+    if let Some(jobserver) = jobserver {
+        let environment = &plan.settings.environment;
+        let configured = |name: &str| shoal_core::env::configured_var(environment, name, inherited);
+        command.envs(jobserver.environment(configured));
+        jobserver.pass_to(command.as_std_mut());
+    }
     command
         .stdin(Stdio::null())
         .stdout(stdout.try_clone()?)

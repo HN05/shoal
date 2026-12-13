@@ -14,6 +14,7 @@ use shoal_daemon_base::root_moves::{OutsideChat, Running};
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_interface_derive::interface;
+use shoal_protocol::runs::Tokens;
 use shoal_protocol::{
     model::{Repository, RepositoryRemoval, Space, SyncedRepository, Workspace},
     scope_tokens::ScopeToken,
@@ -275,6 +276,11 @@ pub trait SeedAdmission: Send + Sync {
     /// The token the build's steps act with: that of its task space, below
     /// the system space.
     fn scope_token(&self) -> &ScopeToken;
+
+    /// None where the daemon leaves the build's jobs to its tools.
+    fn jobserver_grants(&self) -> Option<watch::Receiver<u32>>;
+
+    fn jobserver_holds(&self, tokens: Tokens);
 }
 
 /// The records of other subsystems the repositories read and write in

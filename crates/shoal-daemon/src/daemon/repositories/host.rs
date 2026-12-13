@@ -6,11 +6,11 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::queue::{
     OneShotAdmission,
-    state::{Measured, MeasuredKind, RunProcesses},
+    state::{JobserverKnown, Measured, MeasuredKind, RunProcesses},
 };
 use shoal_daemon_base::run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{model::SpaceTask, scope_tokens::ScopeToken};
+use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
 use shoal_repositories::daemon::{Host, Queue, SeedAdmission};
 use shoal_spaces::tasks::TaskSpace;
 use tokio::sync::watch;
@@ -46,6 +46,7 @@ impl Queue for Manager {
         Box::pin(async move {
             let state = self.store.state();
             let estimate = expected_memory(&state, repository, &RunKey::SeedBuild);
+            let per_job = (self.agents).per_job(&state, (repository, &RunKey::SeedBuild), estimate);
             // Recorded before the entry, which names it.
             let space = (self.spaces)
                 .record_task(repository, SpaceTask::SeedBuild)
@@ -53,7 +54,7 @@ impl Queue for Manager {
             let measured = Measured {
                 kind: MeasuredKind::SeedBuild(space.id().clone()),
                 estimate,
-                per_job: None,
+                per_job,
             };
             let (stop, stopped) = watch::channel(false);
             let admission = self.agents.agent_queue().request_measured(
@@ -65,12 +66,20 @@ impl Queue for Manager {
                     stop.send_replace(true);
                 },
             );
+            let grants = per_job.map(|_| {
+                let (grant, grants) = watch::channel(0);
+                admission.grants_with(JobserverKnown::Offered, move |tokens| {
+                    grant.send_replace(tokens);
+                });
+                grants
+            });
             let admission = QueuedSeedBuild {
                 manager: self,
                 repository,
                 admission,
                 stopped,
                 space,
+                grants,
             };
             Ok(Box::new(admission) as Box<dyn SeedAdmission>)
         })
@@ -85,6 +94,7 @@ struct QueuedSeedBuild<'a> {
     stopped: watch::Receiver<bool>,
     /// The build's space, which goes once the build ends, after its entry.
     space: TaskSpace,
+    grants: Option<watch::Receiver<u32>>,
 }
 
 impl SeedAdmission for QueuedSeedBuild<'_> {
@@ -108,6 +118,16 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
 
     fn scope_token(&self) -> &ScopeToken {
         self.space.scope_token()
+    }
+
+    fn jobserver_grants(&self) -> Option<watch::Receiver<u32>> {
+        self.grants.clone()
+    }
+
+    fn jobserver_holds(&self, tokens: Tokens) {
+        if self.admission.tokens(tokens) {
+            self.manager.agents.agent_queue().wake();
+        }
     }
 
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()> {

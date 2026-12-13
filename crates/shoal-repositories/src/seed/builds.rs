@@ -496,7 +496,7 @@ async fn measured_build(
     (slot, identity): (&SeedSlot, &StepIdentity<'_>),
     admission: &dyn SeedAdmission,
 ) -> Result<Built> {
-    let memory = BuildMemory::new(admission);
+    let memory = BuildMemory::new(admission)?;
     let started = std::time::Instant::now();
     let paths = (&*layout.worktree(), &*layout.log());
     let built = run_build(

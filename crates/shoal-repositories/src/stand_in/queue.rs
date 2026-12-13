@@ -26,6 +26,9 @@ pub(crate) struct SeedBuilds {
     pub(crate) groups: Arc<Mutex<Vec<Option<u32>>>>,
     pub(crate) runs: Arc<Mutex<Vec<RunUsage>>>,
     pub(crate) scope_token: ScopeToken,
+    /// None where the daemon leaves builds' jobs to their tools.
+    pub(crate) jobserver_grants: Arc<Mutex<Option<tokio::sync::watch::Sender<u32>>>>,
+    pub(crate) jobserver_holds: Arc<Mutex<Vec<shoal_protocol::runs::Tokens>>>,
 }
 
 impl Default for SeedBuilds {
@@ -37,6 +40,8 @@ impl Default for SeedBuilds {
             groups: Default::default(),
             runs: Default::default(),
             scope_token: ScopeToken::generate(),
+            jobserver_grants: Default::default(),
+            jobserver_holds: Default::default(),
         }
     }
 }
@@ -103,6 +108,15 @@ impl SeedAdmission for Admission {
 
     fn scope_token(&self) -> &ScopeToken {
         &self.builds.scope_token
+    }
+
+    fn jobserver_grants(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
+        let grants = self.builds.jobserver_grants.lock().unwrap();
+        grants.as_ref().map(|grants| grants.subscribe())
+    }
+
+    fn jobserver_holds(&self, tokens: shoal_protocol::runs::Tokens) {
+        self.builds.jobserver_holds.lock().unwrap().push(tokens);
     }
 }
 
