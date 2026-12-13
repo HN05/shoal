@@ -810,6 +810,44 @@ async fn consent_covers_only_the_unsaved_work_it_saw() {
 }
 
 #[tokio::test]
+async fn removal_retains_hook_edits_until_confirmed_and_checkpoints_the_latest_files() {
+    let (manager, workspace) =
+        fixture_with_removal_hook("echo edit >> tracked\necho note >> draft").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let remove = async || {
+        let check = manager
+            .spaces
+            .check_manual_removal(&*manager, &selector, true)
+            .await
+            .unwrap();
+        let confirmed = UnsavedWork::confirming(&check);
+        manager
+            .spaces
+            .remove_selected(&*manager, &selector, confirmed, InspectionPolicy::GitOnly)
+            .await
+    };
+
+    let error = remove().await.unwrap_err().to_string();
+    assert!(error.contains("during removal hooks"), "{error}");
+    let read = |path| fs::read_to_string(workspace.path.join(path)).unwrap();
+    assert_eq!(read("tracked"), "initial\nedit\n");
+    assert_eq!(read("draft"), "note\n");
+
+    remove().await.unwrap();
+    let removed = manager.spaces.removed_space(&selector).await.unwrap();
+    let checkpoint = &removed.kept_worktree().unwrap().checkpoint;
+    assert!(!checkpoint.files_omitted);
+    let repo = manager
+        .find_repository(workspace.repository_id())
+        .await
+        .unwrap();
+    let commit = &checkpoint.commit;
+    let saved = |path: &str| git(&repo.path, &["show", &format!("{commit}:{path}")]);
+    assert_eq!(saved("tracked"), "initial\nedit\nedit\n");
+    assert_eq!(saved("draft"), "note\nnote\n");
+}
+
+#[tokio::test]
 async fn removal_keeps_files_it_promised_to_restore_when_the_checkpoint_cannot() {
     let (manager, workspace) = fixture().await;
     fs::write(workspace.path.join("draft"), "draft\n").unwrap();
