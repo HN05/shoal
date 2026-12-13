@@ -2,15 +2,19 @@ use crate::cli::ui::Acting;
 use std::ffi::OsString;
 
 use anyhow::Result;
-use shoal_protocol::launches::Launch;
+use shoal_protocol::launches::{ItemChoice, Launch};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::cli::{args::create::StartArgs, commands::repositories, context::Context, ui};
 
 /// The CLI fills in what only its process holds; the daemon settles the
 /// spaces the arguments name or leave to it.
-pub(super) fn launch(ctx: &Context, args: &StartArgs) -> Result<Launch> {
-    let mut launch = args.launch();
+pub(super) async fn launch(ctx: &Context, args: &StartArgs) -> Result<Launch> {
+    let pr = match &args.pr {
+        Some(input) => Some(ItemChoice::from(ui::named_item(ctx, input.clone()).await?)),
+        None => None,
+    };
+    let mut launch = args.launch(pr);
     launch.task = launch_args(args.args.clone())?;
     launch.path = (launch.path.take())
         .map(|path| repositories::absolute(ctx, path))

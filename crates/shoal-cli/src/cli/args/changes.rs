@@ -8,7 +8,8 @@ use crate::forge::numbers::CommentId;
 use crate::{
     agent::Agent,
     cli::args::{
-        AgentParser, BodyArgs, ConfirmationArgs, ModelArgs, issue_input, item_input, pull_input,
+        AgentParser, BodyArgs, ConfirmationArgs, ItemArg, ModelArgs, issue_arg, issue_input,
+        item_input, pull_input,
     },
     reviews::ReviewId,
 };
@@ -283,7 +284,7 @@ pub struct ReviewRequestArgs {
     /// Review this PR, in the workspace that owns its head branch when one
     /// does.
     #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "target", value_parser = pull_input)]
-    pub pr: Option<crate::forge::items::reference::ItemInput>,
+    pub pr: Option<ItemArg>,
     /// Registered repository of the PR; defaults to the URL's repository or the current checkout or space.
     #[arg(short = 'r', long = "repo")]
     pub repository: Option<String>,
@@ -563,11 +564,11 @@ pub struct IssueOpenArgs {
     /// Record that an issue or PR, by number or URL, blocks the new issue;
     /// repeat for more.
     #[arg(long = "blocker", value_name = "ITEM", value_parser = item_input)]
-    pub blockers: Vec<crate::forge::items::reference::ItemInput>,
+    pub blockers: Vec<ItemArg>,
 }
 
 #[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_arg)))]
 pub struct IssueEditArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -576,15 +577,15 @@ pub struct IssueEditArgs {
     /// Record that an issue or PR, by number or URL, blocks the issue;
     /// repeat for more.
     #[arg(long, value_name = "ITEM", value_parser = item_input)]
-    pub add_blocker: Vec<crate::forge::items::reference::ItemInput>,
+    pub add_blocker: Vec<ItemArg>,
     /// Remove an issue or PR, by number or URL, as a blocker of the issue,
     /// whoever recorded it; repeat for more.
     #[arg(long, value_name = "ITEM", value_parser = item_input)]
-    pub remove_blocker: Vec<crate::forge::items::reference::ItemInput>,
+    pub remove_blocker: Vec<ItemArg>,
 }
 
 #[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_arg)))]
 pub struct IssueCommentArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -598,7 +599,7 @@ pub struct IssueCommentArgs {
 }
 
 #[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_arg)))]
 pub struct IssueReactArgs {
     #[command(flatten)]
     pub reaction: ReactArgs,
@@ -607,14 +608,14 @@ pub struct IssueReactArgs {
 }
 
 #[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_arg)))]
 pub struct IssueCloseArgs {
     #[command(flatten)]
     pub item: ItemSelector,
 }
 
 #[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_arg)))]
 pub struct IssueReopenArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -668,7 +669,7 @@ pub struct ItemSelector {
     /// Its selector, such as i42 or pr42, or a bare number, or its URL;
     /// defaults to the linked one.
     #[arg(value_parser = item_input)]
-    pub item: Option<crate::forge::items::reference::ItemInput>,
+    pub item: Option<ItemArg>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
@@ -692,7 +693,7 @@ pub struct TargetRepo {
 pub struct RevertedPr {
     /// Number or URL; defaults to the linked one.
     #[arg(value_parser = pull_input)]
-    pub item: Option<crate::forge::items::reference::ItemInput>,
+    pub item: Option<ItemArg>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long)]

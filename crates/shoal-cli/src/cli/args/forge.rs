@@ -1,4 +1,4 @@
-use shoal_selectors::{Kind, Position, Selector};
+use shoal_selectors::{Current, Kind, Position, Selector};
 
 use crate::forge::{
     IssueInput,
@@ -8,22 +8,44 @@ use crate::forge::{
     },
 };
 
-/// An issue or PR argument of a command that acts on either: its selector,
-/// such as `i42` or `pr42`, or its URL. The command checks its kind.
-pub(in crate::cli) fn item_input(input: &str) -> Result<ItemInput, String> {
-    let kinds = [LinkKind::Issue, LinkKind::Pr];
-    match IssueInput::parse(input) {
-        IssueInput::Url => input.parse().map_err(|error| format!("{error:#}")),
-        _ => numbered_input(input, Position::of(&[Kind::Issue, Kind::Pr]), &kinds),
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ItemArg {
+    Named(ItemInput),
+    CurrentPr,
+}
+
+pub(in crate::cli) fn item_input(input: &str) -> Result<ItemArg, String> {
+    if IssueInput::parse(input) == IssueInput::Url {
+        return input
+            .parse()
+            .map(ItemArg::Named)
+            .map_err(|error| format!("{error:#}"));
     }
+    let position = Position::of(&[Kind::Issue, Kind::Pr]);
+    item_selector(input, position, &[LinkKind::Issue, LinkKind::Pr])
+}
+
+pub(in crate::cli) fn issue_arg(input: &str) -> Result<ItemArg, String> {
+    issue_input(input).map(ItemArg::Named)
 }
 
 pub(in crate::cli) fn issue_input(input: &str) -> Result<ItemInput, String> {
     kind_input(input, LinkKind::Issue)
 }
 
-pub(in crate::cli) fn pull_input(input: &str) -> Result<ItemInput, String> {
-    kind_input(input, LinkKind::Pr)
+pub(in crate::cli) fn pull_input(input: &str) -> Result<ItemArg, String> {
+    if IssueInput::parse(input) == IssueInput::Url {
+        return kind_input(input, LinkKind::Pr).map(ItemArg::Named);
+    }
+    item_selector(input, Position::of(&[Kind::Pr]), &[LinkKind::Pr])
+}
+
+fn item_selector(input: &str, position: Position, kinds: &[LinkKind]) -> Result<ItemArg, String> {
+    match position.parse_current(input) {
+        Some(Ok(Current::Pr)) => Ok(ItemArg::CurrentPr),
+        Some(Err(error)) => Err(error.to_string()),
+        _ => numbered_input(input, position, kinds).map(ItemArg::Named),
+    }
 }
 
 /// A CI run argument: its selector, such as `ci2765` or `2765`, the number
@@ -80,3 +102,6 @@ fn numbered_input(
         _ => Err(format!("`{input}` names no item: numbers start at 1")),
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,6 +3,7 @@ use clap::Args;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Query, Refusal};
 
+use super::ItemArg;
 use crate::forge::{
     IssueInput,
     items::{
@@ -25,7 +26,7 @@ pub enum SpaceArg {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceItem {
     pub kind: ItemKind,
-    pub input: ItemInput,
+    pub input: ItemArg,
 }
 
 impl SpaceArg {
@@ -47,7 +48,7 @@ impl SpaceArg {
         match item.kind().item() {
             Some(kind) => Ok(Self::Item(SpaceItem {
                 kind,
-                input: ItemInput::Url(item),
+                input: ItemArg::Named(ItemInput::Url(item)),
             })),
             None => bail!("{SELECTED_BY}; a CI run selects none"),
         }
@@ -82,8 +83,13 @@ impl std::fmt::Display for SpaceArg {
 
 impl std::fmt::Display for SpaceItem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let named = shoal_protocol::entities::item_text(self.kind.into(), &self.input);
-        f.write_str(&named)
+        match &self.input {
+            ItemArg::Named(input) => f.write_str(&shoal_protocol::entities::item_text(
+                self.kind.into(),
+                input,
+            )),
+            ItemArg::CurrentPr => shoal_selectors::Current::Pr.fmt(f),
+        }
     }
 }
 
@@ -110,7 +116,7 @@ impl clap::builder::ValueParserFactory for SpaceArg {
 pub struct ItemSpace {
     /// Select the space that opened this PR or has it assigned.
     #[arg(long, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
-    pub pr: Option<ItemInput>,
+    pub pr: Option<ItemArg>,
     /// Select the space that opened this issue or has it assigned.
     #[arg(short = 'i', long, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
     pub issue: Option<ItemInput>,
@@ -142,8 +148,10 @@ impl ItemSpace {
 
     fn item(self) -> Option<SpaceItem> {
         let item = |kind, input| SpaceItem { kind, input };
-        (self.pr.map(|input| item(ItemKind::Pr, input)))
-            .or_else(|| self.issue.map(|input| item(ItemKind::Issue, input)))
+        (self.pr.map(|input| item(ItemKind::Pr, input))).or_else(|| {
+            self.issue
+                .map(|input| item(ItemKind::Issue, ItemArg::Named(input)))
+        })
     }
 }
 

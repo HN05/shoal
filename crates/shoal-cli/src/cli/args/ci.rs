@@ -69,7 +69,7 @@ pub struct Subject {
     /// Act on the runs on this PR's head, by number or URL; defaults to the
     /// linked PR.
     #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "run", value_parser = pull_input)]
-    pub pr: Option<crate::forge::items::reference::ItemInput>,
+    pub pr: Option<super::ItemArg>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
@@ -90,7 +90,7 @@ pub struct ListArgs {
     pub branch: Option<String>,
     /// List the runs on this PR's head commit, by number or URL.
     #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "branch", value_parser = pull_input)]
-    pub pr: Option<crate::forge::items::reference::ItemInput>,
+    pub pr: Option<super::ItemArg>,
     #[command(flatten)]
     pub repo: crate::cli::args::changes::TargetRepo,
     /// List only this workflow file's runs; GitLab has none.

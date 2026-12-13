@@ -6,7 +6,7 @@ const ISSUE_URL: &str = "https://git.example.com/owner/repo/issues/4117";
 fn item(kind: ItemKind, input: &str) -> SpaceItem {
     SpaceItem {
         kind,
-        input: input.parse().unwrap(),
+        input: ItemArg::Named(input.parse().unwrap()),
     }
 }
 
@@ -42,7 +42,7 @@ fn a_ci_run_url_and_a_name_select_no_space() {
 
 fn flags(pr: Option<&str>, issue: Option<&str>) -> ItemSpace {
     ItemSpace {
-        pr: pr.map(|input| input.parse().unwrap()),
+        pr: pr.map(|input| crate::cli::args::pull_input(input).unwrap()),
         issue: issue.map(|input| input.parse().unwrap()),
     }
 }

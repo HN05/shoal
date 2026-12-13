@@ -171,7 +171,9 @@ A scoped caller's current space is its own, whatever its directory. The
 user's is the workspace whose worktree holds the working directory. The
 client sends its working directory, and the daemon, which knows the
 caller's scope, resolves the selector to the entity before the command's
-own request names it.
+own request names it. The CLI passes the resolved PR URL even when the
+command selects another space or repository. Queue commands look up the
+resolved space ID in the pool and the machine queues.
 
 ### Status lines
 

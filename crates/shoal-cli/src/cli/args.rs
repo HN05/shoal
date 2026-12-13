@@ -27,7 +27,9 @@ use std::path::PathBuf;
 use clap::Args;
 
 use crate::agent::Agent;
-pub(in crate::cli) use forge::{issue_input, item_input, pull_input, run_input};
+pub(in crate::cli) use forge::{
+    ItemArg, issue_arg, issue_input, item_input, pull_input, run_input,
+};
 use shoal_protocol::{hub::MachineSelector, space_names::SpaceSelector};
 use space_arg::SpaceArg;
 

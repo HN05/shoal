@@ -457,7 +457,7 @@ async fn item_space(ctx: &Context, item: &SpaceItem) -> Result<SpaceId> {
 async fn choice_for(ctx: &Context, item: &SpaceItem) -> Result<Choice> {
     let target = SpaceTarget::Item {
         kind: item.kind.into(),
-        input: item.input.clone(),
+        input: item.input.clone().resolve(ctx).await?,
     };
     let found = crate::client::spaces::find_spaces(&ctx.paths, target).await?;
     warn_left_out(&found);

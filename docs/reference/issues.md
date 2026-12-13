@@ -106,9 +106,10 @@ checks the host, and its answer lifts the hold.
 workspace or a chat, or of the space `-s`/`--space` names. A chat acts in its
 repository's registered checkout.
 
-A command changes the item that its number or URL names. Without one, it
-changes the space's only assigned issue or PR. A space with several needs the
-number or URL. A number may be written `#42`.
+A command changes the item that its selector, number or URL names.
+Without one, it changes the space's only assigned issue or PR.
+Use `pr.` to name the [current space's PR](../design/cli.md#current-entities),
+as in `shoal pr comment pr. --body-file notes.md` or `shoal review request --pr pr.`.
 
 Workspace processes act only from their own workspace. `pr open` needs a
 workspace, and `pr revert` a space.

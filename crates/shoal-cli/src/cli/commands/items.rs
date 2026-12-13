@@ -195,7 +195,7 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
             )
             .await
         }
-        PrCommand::Reviewers(args) => reviewers::reviewers(&ctx.typed(&args), &args.item).await,
+        PrCommand::Reviewers(args) => reviewers::reviewers(&ctx.typed(&args), args.item).await,
         PrCommand::Comment(args) => {
             let ctx = ctx.typed(&args);
             let (action, outcome) = comment(args.body, args.files, args.edit, "Commented on PR")?;
@@ -218,9 +218,7 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
         }
         PrCommand::Resolve(args) => {
             let ctx = ctx.typed(&args);
-            let (mut item, yes) = (args.item, args.confirmation.yes);
-            let action = resolve(&ctx, &mut item, args.comment, args.body, yes).await?;
-            act(&ctx, item, pr, action, "Thread resolved").await
+            resolve(&ctx, args).await
         }
         PrCommand::Unresolve(args) => {
             let ctx = ctx.typed(&args);
@@ -265,14 +263,14 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
                 milestone: args.milestone,
                 attachments,
             };
-            let blockers = args.blockers;
+            let blockers = ui::named_items(&ctx, args.blockers).await?;
             open_issue(&ctx, args.space, new, args.repo, args.link, blockers).await
         }
         IssueCommand::Edit(args) => {
             let ctx = ctx.typed(&args);
             let changes = BlockerChanges {
-                add: args.add_blocker,
-                remove: args.remove_blocker,
+                add: ui::named_items(&ctx, args.add_blocker).await?,
+                remove: ui::named_items(&ctx, args.remove_blocker).await?,
             };
             edit_issue(&ctx, args.item, edit_fields(args.edit)?, changes).await
         }

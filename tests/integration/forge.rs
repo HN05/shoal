@@ -2677,6 +2677,33 @@ fn a_pr_from_another_branch_of_the_worktree_is_assigned_and_watched() {
 }
 
 #[test]
+fn the_current_pr_selects_the_linked_pull_for_comments_and_space_lookup() {
+    let fixture = Fixture::new(Forge::GitHub, "");
+    fixture.respond(json!({
+        "GET repos/team/project/pulls/8": {"body": pull(8, "open", "Fix", &[])},
+        "POST repos/team/project/issues/8/comments": {"body": {"id": 1}},
+    }));
+    let missing = fixture.run_in_topic(&["review", "request", "--pr", "pr."]);
+    assert!(!missing.status.success(), "{}", printed(&missing));
+    let error = printed(&missing).to_string();
+    assert!(error.contains("links no PR"), "{error}");
+
+    let topic = fixture.id("topic");
+    fixture.ok(&["link", "pr8", "assigned", "--space", &topic]);
+    let commented = fixture.ok_in_topic(&["pr", "comment", "pr.", "--body", "Looks good"]);
+    assert_eq!(
+        commented["url"], "https://github.com/team/project/pull/8",
+        "{commented}"
+    );
+    assert_eq!(
+        writes(&fixture),
+        [json!(["POST repos/team/project/issues/8/comments", {"body": "Looks good"}])]
+    );
+    let renamed = fixture.ok_in_topic(&["rename", "--pr", "pr.", "reviewed"]);
+    assert_eq!(renamed["id"], topic, "{renamed}");
+}
+
+#[test]
 fn pr_and_issue_commands_act_on_linked_or_named_items() {
     let fixture = Fixture::new(Forge::GitHub, "");
     let endpoint = "repos/team/project/pulls/8";

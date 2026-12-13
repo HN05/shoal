@@ -9,14 +9,10 @@ use crate::{
 
 pub(super) async fn reviewers(
     ctx: &CommandContext<PrReviewersArgs>,
-    selector: &ItemSelector,
+    selector: ItemSelector,
 ) -> Result<i32> {
-    let reading = {
-        let item = selector.item.clone();
-        super::in_context(move |target| client::reviewers(target, item.clone()))
-    };
-    let target = item_target(ctx, selector, &reading).await?;
-    let read = client::reviewers(target, selector.item.clone()).send(&ctx.paths);
+    let (target, item) = item_target(ctx, selector, client::reviewers).await?;
+    let read = client::reviewers(target, item).send(&ctx.paths);
     let reviewers = ctx.progress("Reading reviewers", read).await?;
     ctx.show(reviewers, |reviewers| render(reviewers))?;
     Ok(0)

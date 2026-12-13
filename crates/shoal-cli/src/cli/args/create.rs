@@ -360,7 +360,7 @@ pub struct StartArgs {
     /// a PR link does. Without a value, offers the open PRs, those carrying
     /// the label of the mode --mode names where it has one.
     #[arg(long, num_args = 0..=1, value_parser = pull_input)]
-    pub pr: Option<Option<crate::forge::items::reference::ItemInput>>,
+    pub pr: Option<Option<super::ItemArg>>,
     /// The CI run the agent starts on, by the number in its URL or the URL,
     /// as a run link does: in its PR's or branch's workspace, or a chat for a
     /// run on the default branch or a tag. Without a value, offers the runs
@@ -421,7 +421,7 @@ impl StartArgs {
     /// The launch these ask for, apart from the agent's task, the session
     /// `--fork` forks and where the start is made, which only this process
     /// reads.
-    pub(in crate::cli) fn launch(&self) -> Launch {
+    pub(in crate::cli) fn launch(&self, pr: Option<ItemChoice>) -> Launch {
         Launch {
             target: self.repository.clone(),
             repository: self.repository_override.clone(),
@@ -430,7 +430,7 @@ impl StartArgs {
             base: self.base.clone(),
             git_profile: self.git_profile.clone(),
             issue: self.issue.clone().map(ItemChoice::from),
-            pr: self.pr.clone().map(ItemChoice::from),
+            pr,
             ci: self.ci.clone().map(ItemChoice::from),
             copy: self.copy.copy.clone().map(SpaceChoice::from),
             checkpoint: self.copy.checkpoint,

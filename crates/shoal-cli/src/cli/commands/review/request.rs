@@ -11,7 +11,7 @@ use crate::forge::{
     IssueInput,
     items::{
         link::{ItemKind, LinkKind},
-        reference::{ItemInput, ItemRef},
+        reference::ItemRef,
     },
 };
 use crate::reviews::{RequestTarget, Review, ReviewRequest};
@@ -67,12 +67,12 @@ fn space_request(space: SpaceSelector) -> ReviewRequest {
 async fn target(
     ctx: &CommandContext<ReviewRequestArgs>,
     given: Option<String>,
-    pr: Option<ItemInput>,
+    pr: Option<crate::cli::args::ItemArg>,
     repository: Option<String>,
 ) -> Result<RequestTarget> {
     let url = (given.clone()).filter(|input| IssueInput::parse(input) == IssueInput::Url);
     let item = match (pr, url) {
-        (Some(item), _) => item,
+        (Some(item), _) => item.resolve(ctx).await?,
         (None, Some(url)) => match url.parse::<ItemRef>() {
             Ok(pull) if pull.kind() == LinkKind::Pr => pull.into(),
             _ => bail!("shoal review request takes a space or a PR, and {url} is no PR"),

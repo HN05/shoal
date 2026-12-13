@@ -14,7 +14,7 @@ pub enum ResourcesCommand {
         space: Option<SpaceArg>,
         /// Select the space that opened this PR or has it assigned.
         #[arg(long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
-        pr: Option<ItemInput>,
+        pr: Option<super::ItemArg>,
         /// Select the space that opened this issue or has it assigned.
         #[arg(short = 'i', long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
         issue: Option<ItemInput>,
@@ -30,7 +30,7 @@ pub enum ResourcesCommand {
         space: Option<SpaceArg>,
         /// Select the space that opened this PR or has it assigned.
         #[arg(long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
-        pr: Option<ItemInput>,
+        pr: Option<super::ItemArg>,
         /// Select the space that opened this issue or has it assigned.
         #[arg(short = 'i', long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
         issue: Option<ItemInput>,

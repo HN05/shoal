@@ -1,5 +1,5 @@
 use anyhow::{Result, bail};
-use shoal_forge_types::items::reference::ItemRef;
+use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Resolved};
@@ -9,7 +9,31 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Current, Kind, Position};
 
 use super::current_directory;
-use crate::cli::{context::Context, recent};
+use crate::cli::{args::ItemArg, context::Context, recent};
+
+impl ItemArg {
+    pub async fn resolve(self, ctx: &Context) -> Result<ItemInput> {
+        match self {
+            Self::Named(input) => Ok(input),
+            Self::CurrentPr => Ok(ItemInput::Url(current_item(ctx, Current::Pr).await?)),
+        }
+    }
+}
+
+pub async fn named_item(ctx: &Context, arg: Option<ItemArg>) -> Result<Option<ItemInput>> {
+    match arg {
+        Some(arg) => Ok(Some(arg.resolve(ctx).await?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn named_items(ctx: &Context, args: Vec<ItemArg>) -> Result<Vec<ItemInput>> {
+    let mut items = Vec::with_capacity(args.len());
+    for arg in args {
+        items.push(arg.resolve(ctx).await?);
+    }
+    Ok(items)
+}
 
 /// The space `selector` names, with `-` and the current space's selectors,
 /// such as `.`, resolved to the space's ID; any other selector as given.

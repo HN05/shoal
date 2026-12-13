@@ -27,6 +27,7 @@ pub(super) async fn revert(
     args: RevertArgs,
 ) -> Result<i32> {
     let options = revert_args(args)?;
+    let item = ui::named_item(ctx, selector.item).await?;
     let reverting = reverting();
     let space = ui::select_space(
         ctx,
@@ -35,8 +36,7 @@ pub(super) async fn revert(
     );
     let space = space.await?;
     let env = Some(crate::env::without_secrets(&ctx.env));
-    let started =
-        crate::client::operations::start_revert(space.clone(), selector.item, options, env);
+    let started = crate::client::operations::start_revert(space.clone(), item, options, env);
     let started = started.send(&ctx.paths).await?;
     let operation = OperationRef::in_space(started.id, space);
     let outcome: Box<RevertOutcome> = operations::follow_started(ctx, operation).await?;

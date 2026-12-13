@@ -54,7 +54,7 @@ fn a_space_s_selector_id_or_dash_and_an_issue_url_name_a_space() {
     }
     let issue = SpaceItem {
         kind: ItemKind::Issue,
-        input: ISSUE.parse().unwrap(),
+        input: crate::cli::args::issue_arg(ISSUE).unwrap(),
     };
     assert_eq!(target(ISSUE), DiffTarget::Space(SpaceArg::Item(issue)));
 }

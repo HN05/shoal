@@ -90,10 +90,11 @@ pub(super) async fn list(
     ctx: &CommandContext<CiListArgs>,
     space: Option<SpaceArg>,
     repo: Option<String>,
-    pr: Option<ItemInput>,
+    pr: Option<crate::cli::args::ItemArg>,
     filter: RunFilter,
 ) -> Result<i32> {
     validate_filter(&filter)?;
+    let pr = ui::named_item(ctx, pr).await?;
     let space = ui::maybe_space_of(ctx, space).await?;
     let of = pr.clone().map_or(RunsOf::Branch, RunsOf::Pull);
     let listing = {

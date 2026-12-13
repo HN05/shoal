@@ -22,7 +22,7 @@ fn found(number: u64) -> FoundSpace {
 fn pr() -> SpaceItem {
     SpaceItem {
         kind: ItemKind::Pr,
-        input: "21".parse().unwrap(),
+        input: crate::cli::args::pull_input("21").unwrap(),
     }
 }
 

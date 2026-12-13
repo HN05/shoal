@@ -27,14 +27,12 @@ pub(super) async fn act<C: Prints<Item>>(
     outcome: &str,
 ) -> Result<i32> {
     action.validate(kind)?;
-    let acting = {
-        let (item, action) = (selector.item.clone(), action.clone());
-        in_context(move |target| {
-            crate::client::items::act(target, kind, item.clone(), action.clone())
-        })
-    };
-    let target = item_target(ctx, &selector, &acting).await?;
-    act_in(ctx, target, selector.item, kind, action, outcome).await
+    let request = action.clone();
+    let (target, item) = item_target(ctx, selector, move |target, item| {
+        crate::client::items::act(target, kind, item, request.clone())
+    })
+    .await?;
+    act_in(ctx, target, item, kind, action, outcome).await
 }
 
 /// Apply `edit` to the issue `selector` names, unless it changes nothing
@@ -51,34 +49,37 @@ pub(super) async fn edit_issue(
     if let Some(action) = &action {
         action.validate(kind)?;
     }
-    let acting = {
-        let (item, changes) = (selector.item.clone(), changes.clone());
-        in_context(move |target| {
-            crate::client::items::edit_issue_blockers(target, item.clone(), changes.clone())
-        })
-    };
-    let target = item_target(ctx, &selector, &acting).await?;
+    let requested = changes.clone();
+    let (target, item) = item_target(ctx, selector, move |target, item| {
+        crate::client::items::edit_issue_blockers(target, item, requested.clone())
+    })
+    .await?;
     let mut edited = IssueEdited::default();
     if let Some(action) = action {
-        let acted = crate::client::items::act(target.clone(), kind, selector.item.clone(), action);
+        let acted = crate::client::items::act(target.clone(), kind, item.clone(), action);
         edited.item = Some(acted.send(&ctx.paths).await?);
     }
     if !changes.is_empty() {
-        let changed = crate::client::items::edit_issue_blockers(target, selector.item, changes);
+        let changed = crate::client::items::edit_issue_blockers(target, item, changes);
         edited.blockers = Some(changed.send(&ctx.paths).await?);
     }
     ctx.emit(&edited.to_string(), edited)?;
     Ok(0)
 }
 
-pub(super) async fn item_target(
+pub(super) async fn item_target<R: crate::client::connection::Sendable>(
     ctx: &Context,
-    selector: &ItemSelector,
-    acting: &crate::cli::ui::Acting,
-) -> Result<RepoTarget> {
-    let space = ui::maybe_space_of(ctx, selector.space.clone()).await?;
-    let repo = selector.repo.name.clone();
-    select_item_target(ctx, space, repo, selector.item.as_ref(), acting).await
+    selector: ItemSelector,
+    request: impl Fn(RepoTarget, Option<ItemInput>) -> R + Send + Sync + 'static,
+) -> Result<(RepoTarget, Option<ItemInput>)> {
+    let item = ui::named_item(ctx, selector.item).await?;
+    let acting = {
+        let item = item.clone();
+        in_context(move |target| request(target, item.clone()))
+    };
+    let space = ui::maybe_space_of(ctx, selector.space).await?;
+    let target = select_item_target(ctx, space, selector.repo.name, item.as_ref(), &acting).await?;
+    Ok((target, item))
 }
 
 pub(in crate::cli::commands) async fn act_in<C: Prints<Item>>(

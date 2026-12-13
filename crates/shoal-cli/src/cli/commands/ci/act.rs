@@ -86,38 +86,45 @@ pub(super) async fn act<C: Prints<RunActed> + Prints<CiActed>>(
                 let run = run.clone();
                 in_context(move |target| ci::act_on_run(target, run.clone(), action, failed))
             };
-            let target = subject_target(ctx, &subject, &acting).await?;
+            let target = subject_target(ctx, &subject, Some(&run), &acting).await?;
             act_on_run(ctx, target, run, action, failed).await
         }
         None => {
-            let (pr, checks) = (subject.pr.clone(), target.checks);
+            let pr = ui::named_item(ctx, subject.pr.clone()).await?;
+            let checks = target.checks;
             let acting = {
                 let (pr, checks) = (pr.clone(), checks.clone());
                 in_context(move |target| {
                     ci::act_on_checks(target, pr.clone(), action, checks.clone())
                 })
             };
-            let subject_target = subject_target(ctx, &subject, &acting).await?;
+            let subject_target = subject_target(ctx, &subject, pr.as_ref(), &acting).await?;
             act_on_checks(ctx, subject_target, pr, action, checks).await
         }
     }
 }
 
 pub(super) async fn approve(ctx: &CommandContext<CiApproveArgs>, subject: Subject) -> Result<i32> {
+    let pr = ui::named_item(ctx, subject.pr.clone()).await?;
     let approving = {
-        let (run, pr) = (subject.run.clone(), subject.pr.clone());
+        let (run, pr) = (subject.run.clone(), pr.clone());
         in_context(move |target| ci::approve(target, run.clone(), pr.clone()))
     };
-    let target = subject_target(ctx, &subject, &approving).await?;
-    let approved = (ci::approve(target, subject.run, subject.pr))
+    let item = subject.run.as_ref().or(pr.as_ref());
+    let target = subject_target(ctx, &subject, item, &approving).await?;
+    let approved = (ci::approve(target, subject.run, pr))
         .send(&ctx.paths)
         .await?;
     ctx.emit(&approved_text(&approved), approved)?;
     Ok(0)
 }
 
-async fn subject_target(ctx: &Context, subject: &Subject, acting: &Acting) -> Result<RepoTarget> {
-    let item = subject.run.as_ref().or(subject.pr.as_ref());
+async fn subject_target(
+    ctx: &Context,
+    subject: &Subject,
+    item: Option<&ItemInput>,
+    acting: &Acting,
+) -> Result<RepoTarget> {
     let space = ui::maybe_space_of(ctx, subject.space.clone()).await?;
     let repo = subject.repo.name.clone();
     select_item_target(ctx, space, repo, item, acting).await
