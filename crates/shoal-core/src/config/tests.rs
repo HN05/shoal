@@ -389,10 +389,10 @@ fn an_empty_repository_env_remove_keeps_every_variable() {
 }
 
 #[test]
-fn a_launch_model_comes_from_the_request_then_the_choosing_setting_then_the_tool() {
+fn a_launch_prefers_requested_values_then_the_profile_then_shared_defaults() {
     use crate::agent::ModelChoice;
     let global = Config::from_toml(
-        "[agents]\ndefault = 'codex'\neffort = 'xhigh'\n[agents.profiles.codex]\nmodel = 'gpt'\neffort = 'low'\n[agents.profiles.claude]\neffort = 'medium'\n",
+        "[agents]\ndefault = 'codex'\neffort = 'xhigh'\n[agents.profiles.codex]\nmodel = 'gpt'\n[agents.profiles.claude]\neffort = 'medium'\n",
     )
     .unwrap();
     let effective = global.effective(&RepoConfig::default()).unwrap();

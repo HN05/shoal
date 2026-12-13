@@ -115,11 +115,17 @@ pub fn ensure_forks(settings: &Effective, name: &Agent) -> Result<()> {
 /// from the configuration of the agent an app it runs in starts.
 pub fn resolve_model(settings: &Effective, name: &Agent, requested: ModelChoice) -> ModelChoice {
     let model = settings.model(name, requested);
-    let started = (agent_integration(settings, name).launch().app())
-        .and_then(|app| settings.tools.get(app.agent().name()));
-    match started {
-        Some(tool) => model.or(tool.model.clone()),
-        None => model,
+    let Some(app) = agent_integration(settings, name).launch().app() else {
+        return model;
+    };
+    if app.takes_agent_args() {
+        settings.model(&app.agent(), model)
+    } else {
+        let configured = settings
+            .tools
+            .get(app.agent().name())
+            .map(|tool| tool.model.clone());
+        model.or(configured.unwrap_or_default())
     }
 }
 

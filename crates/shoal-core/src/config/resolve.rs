@@ -302,23 +302,29 @@ impl Effective {
         Some(mode.idle_wake_minutes).filter(|minutes| *minutes > 0)
     }
 
-    /// The model and effort a launch of `agent` runs with: each
-    /// `requested` value, else `[agents] model` and `effort` when `[agents]
-    /// default` names it, else its AI tool's.
     pub fn model(
         &self,
         agent: &Agent,
         requested: crate::agent::ModelChoice,
     ) -> crate::agent::ModelChoice {
-        let chosen = match &self.agents.default {
-            Some(default) if default == agent => crate::agent::ModelChoice {
-                model: self.agents.model.clone(),
-                effort: self.agents.effort.clone(),
-            },
-            _ => Default::default(),
+        let Some(tool) = self.tools.get(agent.name()) else {
+            return requested;
         };
-        let configured = (self.tools.get(agent.name())).map(|tool| tool.model.clone());
-        requested.or(chosen).or(configured.unwrap_or_default())
+        let arguments = &tool.launch.arguments;
+        requested
+            .or(tool.model.clone())
+            .or(crate::agent::ModelChoice {
+                model: self
+                    .agents
+                    .model
+                    .clone()
+                    .filter(|_| arguments.model_args.is_some()),
+                effort: self
+                    .agents
+                    .effort
+                    .clone()
+                    .filter(|_| arguments.effort_args.is_some()),
+            })
     }
 
     /// Refuse `agent` as the gate unless it is an AI tool with a gate

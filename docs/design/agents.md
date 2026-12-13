@@ -68,14 +68,15 @@ workspace. A command per agent would skip all three. `shoal run` runs only
 
 ## Model and effort
 
-An agent's model and reasoning effort are its AI tool's `model` and `effort`. A
-setting that chooses an agent, such as `[agents] default`, may set them beside
-it for that use. `--model` and `--effort` override them for one launch.
+`agents.default` selects a profile when the caller omits the agent. Every
+new launch, including chats, reviews and gates, resolves model and effort
+independently. Explicit launch values override the profile and its bases.
+Shoal passes the values unchanged through `model_args` and `effort_args`.
 
-Shoal passes the values through unchanged, since each tool names its models and
-effort levels its own way. The tool receives them through its `model_args` and
-`effort_args` templates. Shoal refuses a launch with a value its tool has no
-template for, rather than run the agent with a model nobody chose.
+A shared value applies only when the launcher can pass that argument. A
+missing template for an explicit or inherited profile value prevents the
+launch. This lets users share effort across tools with different capabilities
+while catching a request that a specific tool cannot honor.
 
 The execution and its recovery records keep the values the agent started with.
 Restores, `shoal resume` and reports thus use those values, not the

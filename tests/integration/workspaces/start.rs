@@ -912,7 +912,7 @@ fn agents_run_with_the_requested_or_configured_model_and_effort() {
     fs::create_dir_all(&config_dir).unwrap();
     fs::write(
         config_dir.join("config.toml"),
-        "[agents]\ndefault = 'pi'\nmodel = 'pi-model'\n[agents.profiles.codex]\nmodel = 'gpt'\neffort = 'low'\n",
+        "[agents]\ndefault = 'pi'\nmodel = 'shared-model'\neffort = 'high'\n[agents.profiles.codex]\nmodel = 'gpt'\neffort = 'low'\n",
     )
     .unwrap();
     let bin = fixture.root.path().join("model-bin");
@@ -981,27 +981,34 @@ fn agents_run_with_the_requested_or_configured_model_and_effort() {
         ),
         "{codex:?}"
     );
-    let output = launch(&[
+    let pi = arguments(launch(&[
         "start",
         "--in",
         &fixture.id("models"),
         "--here",
         "--agent",
         "pi",
-    ]);
-    assert!(!output.status.success(), "{}", printed(&output));
-    let output = launch(&[
-        "start",
-        "--wait",
-        repo,
-        "--branch",
-        "unsupported",
-        "--agent",
-        "pi",
-        "--model",
-        "m1",
-    ]);
-    assert!(!output.status.success(), "{}", printed(&output));
+    ]));
+    assert!(
+        !pi.iter().any(|arg| arg == "shared-model" || arg == "high"),
+        "{pi:?}"
+    );
+    for flag in ["--model", "--effort"] {
+        let output = launch(&[
+            "start",
+            "--wait",
+            repo,
+            "--branch",
+            "unsupported",
+            "--agent",
+            "pi",
+            flag,
+            "custom",
+        ]);
+        assert!(!output.status.success(), "{}", printed(&output));
+        let error = printed(&output).to_string();
+        assert!(error.contains(&format!("{}_args", &flag[2..])), "{error}");
+    }
     let workspaces = fixture.ok(&["list"]);
     assert!(
         !workspaces.to_string().contains("unsupported"),
