@@ -70,6 +70,16 @@ struct Call {
 fn each_call_runs_the_arguments_it_names() -> Result<()> {
     let calls = [
         Call {
+            call: json!(["log", ["s3"], {"follow": true}]),
+            given: &[("space", &["s3"]), ("follow", &["true"])],
+            absent: &[],
+        },
+        Call {
+            call: json!(["alert.list", [], {"follow": true, "keep_unread": true}]),
+            given: &[("follow", &["true"]), ("keep_unread", &["true"])],
+            absent: &[],
+        },
+        Call {
             call: json!(["run", ["test"], {}]),
             given: &[("name", &["test"])],
             absent: &["args"],
@@ -167,7 +177,7 @@ fn generated(outputs: Vec<Output>) -> Result<std::collections::BTreeMap<String, 
     let mut each = Vec::new();
     for (index, (output, command)) in commands.iter().enumerate() {
         let py = types.root(index)?;
-        functions.push(function_of(output, command, &py, &globals)?);
+        functions.push(function_of(output, command, &py, &globals, &types)?);
         each.push((output.path.join(" "), py, output.lines));
     }
     let (error, approval, held) = shared_outcomes(&mut types, commands.len())?;
@@ -237,14 +247,22 @@ fn function_of(
     command: &clap::Command,
     py: &Py,
     globals: &BTreeSet<String>,
+    types: &Types<'_>,
 ) -> Result<(Vec<String>, Function)> {
     let returned = match output.lines {
         true => Py::List(Box::new(py.clone())),
         false => py.clone(),
     };
     let returns = (returned, output.passthrough);
-    let function = Function::of(command, output.path, globals, returns)
+    let mut function = Function::of(command, output.path, globals, returns)
         .with_context(|| format!("the function of `shoal {}`", output.path.join(" ")))?;
+    if function.takes_follow() {
+        let item = match output.lines {
+            true => py.clone(),
+            false => types.listing_item(py)?,
+        };
+        function.follow(item);
+    }
     let path = output.path.iter().map(ToString::to_string).collect();
     Ok((path, function))
 }

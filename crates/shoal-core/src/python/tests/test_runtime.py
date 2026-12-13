@@ -42,10 +42,6 @@ def sample(name, index=0):
     return json.loads((PINS / f"{name}.samples.json").read_text())[index]
 
 
-def follow_log(**kwargs):
-    return _runtime.call("log", [["--follow"]], stream_item=shoal.types.LogEntry, **kwargs)
-
-
 class Encoding(unittest.TestCase):
     def test_flags_encode_their_values(self):
         self.assertEqual(_runtime.switch("--all", True), ["--all"])
@@ -186,7 +182,7 @@ class Calls(unittest.TestCase):
             os.waitpid(self.child_pid(), os.WNOHANG)
 
     def test_closing_before_iteration_starts_no_child(self):
-        entries = follow_log()
+        entries = shoal.log(follow=True)
         entries.close()
         self.assertEqual(list(entries), [])
         self.assertFalse(self.argv_file.exists())
@@ -194,7 +190,7 @@ class Calls(unittest.TestCase):
     def test_closing_a_live_log_reaps_the_child(self):
         entry = sample("output/log")
         self.waiting_child(json.dumps(entry))
-        entries = follow_log(stdin="input")
+        entries = shoal.log(follow=True, stdin="input")
         self.addCleanup(entries.close)
         self.assertEqual(next(entries).id, entry["id"])
         self.assertEqual(os.waitpid(self.child_pid(), os.WNOHANG), (0, 0))
@@ -202,20 +198,53 @@ class Calls(unittest.TestCase):
         entries.close()
         self.assert_reaped()
 
+    def test_break_reaps_the_child_even_if_the_caller_keeps_the_stream(self):
+        alert = sample("output/alert/list")[0]
+        self.waiting_child(json.dumps(alert))
+        alerts = shoal.alert.list(follow=True, keep_unread=True)
+        self.addCleanup(alerts.close)
+        for entry in alerts:
+            self.assertIsInstance(entry, shoal.types.Alert)
+            self.assertEqual(entry.message, alert["message"])
+            break
+        else:
+            self.fail("no alert")
+        self.assertEqual(self.argv(), ["alert", "list", "--follow", "--keep-unread", "--json"])
+        self.assert_reaped()
+
+    def test_an_alert_listing_without_follow_returns_a_list(self):
+        self.prints(json.dumps(sample("output/alert/list")))
+        self.assertIsInstance(shoal.alert.list(follow=False)[0], shoal.types.Alert)
+        self.assertEqual(self.argv(), ["alert", "list", "--json"])
+
+    def test_follow_yields_each_entry_until_a_clean_exit(self):
+        entries = [sample("output/log", index) for index in (0, 1)]
+        self.prints("".join(json.dumps(entry) + "\n" for entry in entries))
+        self.assertEqual([entry.id for entry in shoal.log(follow=True)],
+                         [entry["id"] for entry in entries])
+
     def test_a_json_error_after_an_entry_raises_its_exception(self):
         error = {"error": {"code": "approval_denied", "message": "denied"}}
         self.prints(json.dumps(sample("output/log")) + "\n",
                     "warning\n" + json.dumps(error), status=1)
-        entries = follow_log()
+        entries = shoal.log(follow=True)
         self.assertIsInstance(next(entries), shoal.types.LogEntryEventCreated)
         with self.assertRaises(shoal.ApprovalDenied) as raised:
             next(entries)
         self.assertEqual(raised.exception.message, "denied")
 
+    def test_a_failure_after_an_entry_reports_plain_stderr(self):
+        self.prints(json.dumps(sample("output/log")) + "\n", "lost connection", status=1)
+        entries = shoal.log(follow=True)
+        next(entries)
+        with self.assertRaises(shoal.ShoalError) as raised:
+            next(entries)
+        self.assertEqual(raised.exception.message, "lost connection")
+
     def test_a_failed_stream_without_json_reports_its_exit(self):
         self.prints(status=101)
         with self.assertRaises(shoal.ShoalError) as raised:
-            next(follow_log())
+            next(shoal.log(follow=True))
         self.assertEqual(raised.exception.code, "command_failed")
         self.assertIn("101", raised.exception.message)
 
@@ -223,20 +252,20 @@ class Calls(unittest.TestCase):
         approval = sample("approval")
         self.prints(json.dumps(approval), status=2)
         with self.assertRaises(shoal.ApprovalPending) as raised:
-            next(follow_log())
+            next(shoal.log(follow=True))
         self.assertEqual(raised.exception.request.selector, approval["request"]["selector"])
 
     def test_a_held_stream_raises_held(self):
         self.prints(json.dumps(sample("held")))
         with self.assertRaises(shoal.Held):
-            next(follow_log())
+            next(shoal.log(follow=True))
 
     def test_invalid_stream_output_reaps_the_child(self):
         for line in ["invalid JSON", "[]"]:
             with self.subTest(line=line):
                 self.waiting_child(line)
                 with self.assertRaises(shoal.OutputMismatch):
-                    next(follow_log())
+                    next(shoal.alert.list(follow=True))
                 self.assert_reaped()
 
     def test_the_json_error_raises_its_code(self):

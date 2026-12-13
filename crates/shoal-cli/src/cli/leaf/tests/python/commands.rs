@@ -33,6 +33,7 @@ pub(super) struct Function {
     /// fetches instead of its output, as a Python expression.
     passthrough: Option<String>,
     output: Py,
+    stream_item: Option<Py>,
 }
 
 struct Param {
@@ -46,10 +47,6 @@ enum ParamKind {
     Variadic,
     Keyword { default: Option<&'static str> },
 }
-
-/// The flags no command's function takes: what the runtime passes itself,
-/// and what makes a command stream.
-const LEFT_OUT: [&str; 2] = ["json", "follow"];
 
 /// The parameter every function takes for what the command reads from
 /// standard input.
@@ -77,11 +74,12 @@ impl Function {
             names: BTreeMap::new(),
             passthrough: None,
             output,
+            stream_item: None,
         };
         let arguments = (command.get_arguments())
             .filter(|arg| !arg.is_hide_set())
             .filter(|arg| !(arg.is_global_set() && root.contains(arg.get_id().as_str())))
-            .filter(|arg| !LEFT_OUT.contains(&arg.get_long().unwrap_or_default()))
+            .filter(|arg| arg.get_long() != Some("json"))
             .filter(|arg| !matches!(arg.get_action(), ArgAction::Help | ArgAction::Version));
         for arg in arguments {
             function
@@ -97,6 +95,15 @@ impl Function {
         (function.params).sort_by_key(|param| matches!(param.kind, ParamKind::Keyword { .. }));
         function.check_order()?;
         Ok(function)
+    }
+
+    pub(super) fn takes_follow(&self) -> bool {
+        self.params.iter().any(|param| param.name == "follow")
+    }
+
+    pub(super) fn follow(&mut self, item: Py) {
+        self.output = Py::List(Box::new(item.clone()));
+        self.stream_item = Some(item);
     }
 
     pub(super) fn callable(mut self) -> Self {

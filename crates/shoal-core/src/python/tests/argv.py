@@ -8,13 +8,12 @@ prints a JSON list of each call's arguments after the executable.
 import functools
 import json
 import sys
-import types
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import shoal  # noqa: E402
-from shoal import _runtime  # noqa: E402
 
 
 class _Ran(Exception):
@@ -27,13 +26,14 @@ def _run(argv, **_):
     raise _Ran(argv)
 
 
-_runtime.subprocess = types.SimpleNamespace(run=_run, DEVNULL=None, PIPE=None)
-
-
+@patch("subprocess.Popen", _run)
+@patch("subprocess.run", _run)
 def argv_of(path, args, kwargs):
     function = functools.reduce(getattr, path.split("."), shoal)
     try:
-        function(*args, **kwargs)
+        result = function(*args, **kwargs)
+        if kwargs.get("follow"):
+            next(result)
     except _Ran as ran:
         return ran.argv[1:]
     raise AssertionError(f"{path} ran nothing")

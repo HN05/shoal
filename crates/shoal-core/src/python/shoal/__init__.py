@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Literal, Optional, Union
+from typing import List, Literal, Optional, Union, overload
 from ._runtime import (
     ApprovalDenied,
     ApprovalPending,
@@ -417,6 +417,7 @@ def list(
     )
 
 
+@overload
 def log(
     space: Optional[Text] = None,
     *,
@@ -424,8 +425,47 @@ def log(
     issue: Optional[Text] = None,
     all: bool = False,
     limit: Optional[int] = None,
+    follow: Literal[False] = False,
     stdin: Optional[Union[str, bytes]] = None,
-) -> List[LogEntry]:
+) -> List[LogEntry]: ...
+
+
+@overload
+def log(
+    space: Optional[Text] = None,
+    *,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    all: bool = False,
+    limit: Optional[int] = None,
+    follow: Literal[True],
+    stdin: Optional[Union[str, bytes]] = None,
+) -> _runtime.Stream[LogEntry]: ...
+
+
+@overload
+def log(
+    space: Optional[Text] = None,
+    *,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    all: bool = False,
+    limit: Optional[int] = None,
+    follow: bool,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Union[List[LogEntry], _runtime.Stream[LogEntry]]: ...
+
+
+def log(
+    space: Optional[Text] = None,
+    *,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    all: bool = False,
+    limit: Optional[int] = None,
+    follow: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Union[List[LogEntry], _runtime.Stream[LogEntry]]:
     return _runtime.call(
         "log",
         [
@@ -433,9 +473,11 @@ def log(
             _runtime.value("--issue", issue),
             _runtime.switch("--all", all),
             _runtime.value("--limit", limit),
+            _runtime.switch("--follow", follow),
         ],
         [space],
         stdin=stdin,
+        stream_item=LogEntry if follow else None,
     )
 
 

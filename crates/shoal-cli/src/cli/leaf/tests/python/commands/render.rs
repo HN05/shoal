@@ -10,10 +10,16 @@ impl Function {
             param.py.names(names);
         }
         self.output.names(names);
+        if self.stream_item.is_some() {
+            names.typing.extend(["Literal", "Union", "overload"]);
+        }
     }
 
     pub(in super::super) fn render(&self) -> String {
-        let signature = self.signature();
+        format!("{}\n{}\n", self.signatures(), self.call())
+    }
+
+    fn call(&self) -> String {
         let mut arguments = vec![Value::from(self.path.as_str()).to_string()];
         let positionals = format!("[{}]", self.positionals.join(", "));
         let options: Vec<String> = (self.options.iter())
@@ -36,11 +42,32 @@ impl Function {
         if let Some(condition) = &self.passthrough {
             arguments.push(format!("passthrough={condition}"));
         }
-        let call = wrapped("    return _runtime.call(", &arguments, ")", 1);
-        format!("{signature}\n{call}\n")
+        if let Some(item) = &self.stream_item {
+            arguments.push(format!("stream_item={} if follow else None", item.render()));
+        }
+        wrapped("    return _runtime.call(", &arguments, ")", 1)
     }
 
-    fn signature(&self) -> String {
+    fn signatures(&self) -> String {
+        let once = self.output.render();
+        let Some(item) = &self.stream_item else {
+            return self.signature(None, &once);
+        };
+        let stream = format!("_runtime.Stream[{}]", item.render());
+        let either = format!("Union[{once}, {stream}]");
+        let mut text = String::new();
+        for (flag, output) in [
+            ("Literal[False] = False", &once),
+            ("Literal[True]", &stream),
+            ("bool", &either),
+        ] {
+            let signature = self.signature(Some(flag), output);
+            text += &format!("@overload\n{signature} ...\n\n\n");
+        }
+        text + &self.signature(None, &either)
+    }
+
+    fn signature(&self, follow: Option<&str>, output: &str) -> String {
         let mut params = Vec::new();
         let mut keywords_open = false;
         for param in &self.params {
@@ -61,6 +88,12 @@ impl Function {
                         keywords_open = true;
                         params.push("*".into());
                     }
+                    if param.name == "follow"
+                        && let Some(flag) = follow
+                    {
+                        params.push(format!("follow: {flag}"));
+                        continue;
+                    }
                     params.push(match default {
                         Some(default) => format!("{}: {annotation} = {default}", param.name),
                         None => format!("{}: {annotation}", param.name),
@@ -69,7 +102,7 @@ impl Function {
             }
         }
         let open = format!("def {}(", self.name);
-        let close = format!(") -> {}:", self.output.render());
+        let close = format!(") -> {output}:");
         wrapped(&open, &params, &close, 0)
     }
 }

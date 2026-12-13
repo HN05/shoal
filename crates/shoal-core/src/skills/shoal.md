@@ -1446,6 +1446,16 @@ waits for raises `shoal.ApprovalPending` with the request, and a denial
 exit status and what the command printed. `shoal python path` prints the
 directory to put on `PYTHONPATH` elsewhere.
 
+Pass `follow=True` to `shoal.log` or `shoal.alert.list` for an iterator.
+This example closes the stream after reading one log entry.
+
+```python
+from contextlib import closing
+
+with closing(shoal.log(follow=True, limit=1)) as entries:
+    print(next(entries).id)
+```
+
 ## Skill
 
 `shoal skill` prints this skill. The daemon keeps the running version

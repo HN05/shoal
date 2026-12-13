@@ -53,7 +53,7 @@ The package runs on Python 3.9 and later.
 Each command is a function at its path, and a group that runs on its own, such
 as `shoal.release()`, is called as one. Positional arguments stay positional,
 and each flag is a keyword argument of the flag's name: a repeatable flag takes
-a list and a switch a bool. Hidden flags and `--follow` have none.
+a list and a switch a bool. The package omits hidden flags.
 
 A call returns frozen dataclasses: an optional field reads as `None`, a closed
 set of values is a `Literal`, and each variant of a choice is a class of its
@@ -61,6 +61,22 @@ own, told apart with `isinstance`. A command that prints lines, such as
 `shoal.log()`, returns a list of them. A mode that prints what the command
 runs or fetches, such as `shoal.run("test")`, returns a `shoal.Passed` with
 the exit status and both streams as bytes.
+
+Use `shoal.log(follow=True)` or `shoal.alert.list(follow=True)` to iterate
+over entries as the command prints them. The first read starts the command.
+The iterator raises command errors as you read. If you stop early, release
+the iterator or call `close()`. Use `closing` to stop the command as soon as
+you leave the block, even if you keep a reference to the stream.
+
+```python
+from contextlib import closing
+
+with closing(shoal.log("s3", follow=True)) as entries:
+    for entry in entries:
+        if entry.type == "event" and entry.kind == "completed":
+            print(entry.name)
+            break
+```
 
 | Outcome | Raises |
 | --- | --- |

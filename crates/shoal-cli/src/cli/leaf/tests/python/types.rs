@@ -70,6 +70,25 @@ impl<'a> Types<'a> {
         self.expression(root, schema, &pascal(title))
     }
 
+    pub(super) fn listing_item(&self, listing: &Py) -> Result<Py> {
+        let shape = match listing {
+            Py::Named(name) => self
+                .aliases
+                .iter()
+                .find(|(alias, _)| alias == name)
+                .map(|(_, shape)| shape)
+                .unwrap_or(listing),
+            other => other,
+        };
+        if let Py::Union(members) = shape
+            && let [Py::List(item), entry] | [entry, Py::List(item)] = members.as_slice()
+            && **item == *entry
+        {
+            return Ok(entry.clone());
+        }
+        bail!("expected a choice between a list and a single entry, got {shape:?}")
+    }
+
     fn declare(&mut self, name: &str, named: &Named) -> Result<()> {
         let schema = &self.schemas[named.schema];
         let value = match &named.def {

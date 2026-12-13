@@ -398,9 +398,9 @@ such as `shoal release`, is a module that is called as a function as well.
 Positional arguments stay positional, and each flag becomes a keyword-only
 parameter of its name. An optional positional argument before a required one
 becomes keyword-only too, as in `shoal.branch.rename("next", workspace=3)`.
-Hidden flags and `--follow` are left out, since a function returns once. Each
-function also takes `stdin`, the text or bytes a command that reads standard
-input gets, such as `progress --steps`; without it, standard input is empty.
+The generator omits hidden flags. Each function also takes `stdin`, the text
+or bytes a command such as `progress --steps` reads from standard input.
+Without it, standard input is empty.
 
 A call runs `shoal <path> --json` with its arguments as an argument array and
 reads what it prints. The package never speaks the daemon's protocol, so
@@ -414,6 +414,17 @@ denied raises `ApprovalPending` or `ApprovalDenied`, and a request the hub
 holds raises `Held`. A mode that prints what the command runs or fetches
 instead of its output, such as `shoal run test`, returns a `Passed` with the
 exit status and both streams.
+
+For a command with `--follow`, the generator overloads the function on
+`follow`. A one-shot call returns a list. With `follow=True` the caller gets
+a stream of the same entries. The pin for `log` describes one line in both
+modes. The pin for `alert list` admits either a list or one alert, so the
+generator uses the single alert type for each line.
+
+The first read starts the child. The stream reads stdout one line at a time
+and checks stderr and the exit status at end of input. It gives the child a
+temporary file for stderr so a full pipe cannot stall output. Closing the
+stream or releasing the loop's iterator stops and reaps the child.
 
 A test in `shoal-cli` generates the package's modules from the same commands
 and types the output pins hold, and compares them with the package's files as
