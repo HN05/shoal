@@ -1,9 +1,11 @@
 use anyhow::{Context as _, Result, ensure};
-use serde_json::Value;
 
 mod picker;
+mod render;
 
 pub(super) use picker::{decide_row, print_rows};
+pub(in crate::cli) use render::{about, space_label, summary};
+use render::{decided_message, describe, outcome, print_details, print_request};
 
 use super::EXIT_BUSY;
 use crate::client::{leases::RefusalCode, output::acquisition::NotAcquired};
@@ -12,18 +14,14 @@ use crate::{
         args::approvals::{ApprovalsArgs, WithdrawArgs},
         context::{CommandContext, Context},
         leaf::{Effect, LeafCommand, Prints},
-        output::{Palette, Style},
-        ui::{self, Cell},
+        ui,
     },
     client::{approvals, output::approvals::Approvals},
 };
 use shoal_protocol::protocol::operations::OperationRef;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    approvals::{
-        ApprovalNumber, ApprovalRequest, DecisionStatus, Duplicate, GateStep, ProposalDecision,
-        Specification,
-    },
+    approvals::{ApprovalNumber, ApprovalRequest, DecisionStatus, Duplicate, ProposalDecision},
     item_numbers::ItemNumber,
 };
 
@@ -150,119 +148,6 @@ fn prompt_decision_answer(ctx: &Context) -> Result<bool> {
     }
 }
 
-fn print_request(request: &ApprovalRequest) {
-    outln!("{}", describe(request));
-    for line in details(request) {
-        outln!("  {line}");
-    }
-}
-
-fn print_details(ctx: &Context, request: &ApprovalRequest) {
-    let palette = Palette::stdout(ctx.json);
-    let heading = format!(
-        "Approval {}: {}",
-        request.number.approval(),
-        request.subject()
-    );
-    outln!("{}", palette.paint(Style::Heading, heading));
-    for line in ui::aligned(detail_rows(request), palette) {
-        outln!("  {line}");
-    }
-    if let Some(body) = shown_body(&request.specification).filter(|body| !body.trim().is_empty()) {
-        outln!();
-        for line in body.lines() {
-            outln!("  {line}");
-        }
-    }
-}
-
-fn gate_step(request: &ApprovalRequest) -> String {
-    match &request.gate {
-        None => String::new(),
-        Some(GateStep::Deciding) => "deciding".into(),
-        Some(GateStep::Allowed) => "allowed".into(),
-        Some(GateStep::Unapplied { error }) => format!("allowed, then failed: {error}"),
-        Some(GateStep::Unjudged { reason }) => format!("not judged: {reason}"),
-        Some(GateStep::Escalated { reason, rule }) => format!("passed on: {reason} (case: {rule})"),
-    }
-}
-
-fn detail_rows(request: &ApprovalRequest) -> Vec<[Cell; 2]> {
-    let mut rows = Vec::new();
-    let mut row = |label: &str, value: String| {
-        if !value.is_empty() {
-            rows.push([(label.to_owned(), Some(Style::Muted)), (value, None)]);
-        }
-    };
-    if request.status != DecisionStatus::Pending {
-        row("Status", request.status.to_string());
-    }
-    row("Space", space_label(request));
-    row("Reason", request.reason.clone());
-    row("Gate", gate_step(request));
-    match proposed_labels(request) {
-        Some(labels) => row("Labels", labels.join(", ")),
-        None => row("Settings", settings(&request.specification)),
-    }
-    row(
-        "URL",
-        (request.url.as_ref()).map_or_else(String::new, ToString::to_string),
-    );
-    rows
-}
-
-fn proposed_labels(request: &ApprovalRequest) -> Option<&Vec<String>> {
-    request
-        .proposed_issue()
-        .map(|proposed| &proposed.issue.labels)
-        .or_else(|| {
-            request
-                .proposed_pull()
-                .map(|proposed| &proposed.pull.labels)
-        })
-}
-
-/// The text shown below the details: a proposal's body, or what an action
-/// shows besides itself, such as a skill's diff.
-fn shown_body(specification: &Specification) -> Option<&str> {
-    match specification {
-        Specification::Issue(proposed) => Some(&proposed.issue.body),
-        Specification::Pull(proposed) => Some(&proposed.pull.body),
-        Specification::Action(action) => action.detail.as_deref(),
-        _ => None,
-    }
-}
-
-/// The settings an approval grants as `key=value` pairs; nested settings
-/// take dotted keys and unset ones are left out.
-fn settings(specification: &Specification) -> String {
-    fn flatten(key: &str, value: &Value, pairs: &mut Vec<String>) {
-        match value {
-            Value::Null => {}
-            Value::Object(fields) => {
-                for (field, value) in fields {
-                    let nested = match key {
-                        "" => field.clone(),
-                        _ => format!("{key}.{field}"),
-                    };
-                    flatten(&nested, value, pairs);
-                }
-            }
-            Value::String(text) => pairs.push(format!("{key}={text}")),
-            value => pairs.push(format!("{key}={value}")),
-        }
-    }
-    let mut pairs = Vec::new();
-    if let Ok(mut value) = serde_json::to_value(specification) {
-        // An action's detail shows below the rows, as a body does.
-        if let Some(fields) = value.as_object_mut() {
-            fields.remove("detail");
-        }
-        flatten("", &value, &mut pairs);
-    }
-    pairs.join("  ")
-}
-
 async fn decide(
     ctx: &CommandContext<ApprovalsArgs>,
     number: Option<ApprovalNumber>,
@@ -344,13 +229,6 @@ async fn submit(
     Ok(request)
 }
 
-fn decided_message(request: &ApprovalRequest) -> String {
-    match &request.url {
-        Some(url) => format!("{}\n  {url}", outcome(request)),
-        None => outcome(request),
-    }
-}
-
 async fn escalate(
     ctx: &CommandContext<ApprovalsArgs>,
     number: ApprovalNumber,
@@ -412,70 +290,6 @@ pub(super) async fn list_requests(
     approvals::list(&ctx.paths, space).await
 }
 
-pub(in crate::cli) fn about(request: &ApprovalRequest) -> String {
-    match request.reason.as_str() {
-        "" => request.subject(),
-        reason => format!("{}: {reason}", request.subject()),
-    }
-}
-
-fn outcome(request: &ApprovalRequest) -> String {
-    format!(
-        "Approval {} {}: {}",
-        request.number.approval(),
-        request.status,
-        request.subject()
-    )
-}
-
-pub(in crate::cli) fn summary(request: &ApprovalRequest) -> String {
-    if request.target.is_proposal() {
-        return describe(request);
-    }
-    format!(
-        "{}  {}",
-        describe(request),
-        settings(&request.specification)
-    )
-}
-
-fn describe(request: &ApprovalRequest) -> String {
-    let reason = match request.reason.as_str() {
-        "" => String::new(),
-        reason => format!(": {reason}"),
-    };
-    format!(
-        "{} [{}] {} in space {}{reason}",
-        request.number.approval(),
-        request.status,
-        request.subject(),
-        space_label(request),
-    )
-}
-
-pub(in crate::cli) fn space_label(request: &ApprovalRequest) -> String {
-    match request.space_removed {
-        true => format!("{} (removed)", request.space_name()),
-        false => request.space_name().to_owned(),
-    }
-}
-
-fn details(request: &ApprovalRequest) -> Vec<String> {
-    let (labels, body) = if let Some(proposed) = request.proposed_issue() {
-        (&proposed.issue.labels, &proposed.issue.body)
-    } else if let Some(proposed) = request.proposed_pull() {
-        (&proposed.pull.labels, &proposed.pull.body)
-    } else {
-        return vec![settings(&request.specification)];
-    };
-    let mut lines = Vec::new();
-    if !labels.is_empty() {
-        lines.push(format!("Labels: {}", labels.join(", ")));
-    }
-    lines.extend(body.lines().map(|line| format!("  {line}")));
-    lines
-}
-
 pub(super) fn declined(ctx: &Context, request: &ApprovalRequest) -> Result<i32> {
     ctx.approval(
         &describe(request),
@@ -490,6 +304,3 @@ pub(super) fn declined(ctx: &Context, request: &ApprovalRequest) -> Result<i32> 
     )?;
     Ok(EXIT_BUSY)
 }
-
-#[cfg(test)]
-mod tests;
