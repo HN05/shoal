@@ -11,7 +11,7 @@ use super::{
     thread, work,
 };
 use crate::{
-    markdown,
+    browser, markdown,
     ui::shell::{Shell, fingerprint},
 };
 
@@ -60,8 +60,9 @@ pub fn Timeline() -> impl IntoView {
 }
 
 /// Keeps `scroller` at its end while the user reads there: when `items`
-/// change, when the window changes size, and from the end again when
-/// something else is `shown`. Returns what the scroller runs on a scroll.
+/// change, when the scroller changes size, as it does with the window and
+/// with what shows below it, and from the end again when something else is
+/// `shown`. Returns what the scroller runs on a scroll.
 fn keep_at_end<Shown>(
     scroller: NodeRef<Div>,
     items: Memo<Vec<TimelineItem>>,
@@ -88,8 +89,12 @@ where
         follow();
         now
     });
-    let resized = window_event_listener(ev::resize, move |_| follow());
-    on_cleanup(move || resized.remove());
+    let watch = StoredValue::new_local(None);
+    Effect::new(move |_| {
+        if let Some(scroller) = scroller.get() {
+            watch.set_value(browser::on_resize(&scroller, follow));
+        }
+    });
     move |_| {
         if let Some(scroller) = scroller.get() {
             follows.set_value(from_end(&scroller) < FOLLOWS_WITHIN_PIXELS);

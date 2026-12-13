@@ -1,6 +1,9 @@
 //! What the client asks of the browser: the shell effects, the stored
 //! settings and the theme.
-use leptos::prelude::{document, window};
+use leptos::{
+    prelude::{document, window},
+    wasm_bindgen::{JsCast as _, closure::Closure},
+};
 use quay_core::{
     effects::ShellEffect,
     settings::{Settings, Theme},
@@ -82,4 +85,27 @@ pub fn reveal(within: &web_sys::Element, selector: &str) {
 
 fn matches(media: &str) -> bool {
     (window().match_media(media).ok().flatten()).is_some_and(|query| query.matches())
+}
+
+/// Run `run` each time `element` changes size, until the returned watch
+/// is dropped.
+pub fn on_resize(element: &web_sys::Element, run: impl Fn() + 'static) -> Option<ResizeWatch> {
+    let run = Closure::<dyn Fn()>::new(run);
+    let observer = web_sys::ResizeObserver::new(run.as_ref().unchecked_ref()).ok()?;
+    observer.observe(element);
+    Some(ResizeWatch {
+        observer,
+        _run: run,
+    })
+}
+
+pub struct ResizeWatch {
+    observer: web_sys::ResizeObserver,
+    _run: Closure<dyn Fn()>,
+}
+
+impl Drop for ResizeWatch {
+    fn drop(&mut self) {
+        self.observer.disconnect();
+    }
 }

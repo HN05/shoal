@@ -209,6 +209,8 @@ over it and the right panel covers it.
 A space's threads show in tabs over the timeline. The session's tab also
 lists each question that waits, as a link to its thread's tab.
 
+The timeline stays at its end while the user reads there: when something
+arrives, and when the window or what shows below the timeline resizes it.
 Escape closes what lies over the page, the palette or the settings.
 
 Leptos draws from the core's screen, which the client reads again after each
