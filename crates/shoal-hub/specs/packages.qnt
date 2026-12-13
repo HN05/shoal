@@ -1,37 +1,22 @@
-// A space's package on the hub, as docs/design/hub.md (Packages on the hub)
-// describes it: the state of its sends on each machine that has the space,
-// the uploads under way, and the package the hub keeps. Each action names
-// the decision it models: `sending/decide.rs` on a machine and
-// `kept/decide.rs` on the hub, both in `crates/shoal-hub/src/packages`.
+// The actions model `sending/decide.rs` on a machine and `kept/decide.rs`
+// on the hub, both in `crates/shoal-hub/src/packages`.
 
-// The closed sets of a package's states and the decisions over them, which
-// the composed machines spec imports.
 module packageSteps {
-  // Where sending the space's packages stands on a machine (`SendState`).
   type Send = Current | Changed | Sending | Retrying
 
-  // How the hub keeps the package (`KeptState`).
   type KeptState = Kept | HandedOver
 
-  // `Event::Looked`: a send under way stays; a copy the hub's package holds
-  // is current; any other changed, or still retrying. A send no claim
-  // carries out was cut off.
+  // Models `Event::Looked`.
   pure def looked(state: Send, isClaimed: bool, isSent: bool): Send =
     if (state == Sending and isClaimed) Sending
     else if (isSent) Current
     else if (state == Retrying) Retrying
     else Changed
 
-  // `keeps`: whether the hub keeps the package once the directory lists the
-  // space under `owner`, its machine retired or was revoked, or reported it
-  // is out of risk.
   pure def keepsListed(by: str, owner: str): bool = by == owner
 
   pure def keepsRetired(by: str, retired: str): bool = by != retired
 
-  // `arrived`: the state a package of machine `from` takes in place of the
-  // one machine `by` sent, in `state`. A hand-over's package, and the later
-  // ones of the same machine, stay handed over.
   pure def arrivedState(by: str, state: KeptState, from: str, handedOver: bool): KeptState =
     if (handedOver or (by == from and state == HandedOver)) HandedOver else Kept
 }
@@ -40,40 +25,24 @@ module packages {
   import packageSteps.*
 
   pure val MACHINES = Set("laptop", "desk")
-  // No machine: the space ended, or the hub keeps no package.
   pure val NONE = ""
-  // The most changes a run makes to a copy, which bounds the state space.
   pure val LAST = 3
-  // No package of the space reached the hub.
   pure val UNSENT = -1
 
-  // An upload under way: the machine that sends it, which of that
-  // machine's copies it began on, the version it holds and whether a
-  // hand-over sends it.
   type Upload = { from: str, copy: int, version: int, handedOver: bool }
 
-  // What a machine learns of its upload: kept whole, or failed, with the
-  // copy whose sends the upload began on.
   type Reply = { machine: str, copy: int, version: int, kept: bool }
 
-  // Each machine's copy of the space: whether it has one, how many copies
-  // it gained, and its version.
   var copies: str -> bool
   var gained: str -> int
   var version: str -> int
-  // Each machine's sends: their state, the version the last package that
-  // reached the hub holds, and whether a claim of the daemon's run carries
-  // out a send.
   var send: str -> Send
   var sent: str -> int
   var claimed: str -> bool
   var uploads: Set[Upload]
   var replies: Set[Reply]
-  // The machine the hub's directory lists the space under, and those the
-  // hub revoked.
   var listed: str
   var revoked: Set[str]
-  // The package the hub keeps: its machine, version and state.
   var keptBy: str
   var keptVersion: int
   var keptState: KeptState
@@ -96,7 +65,6 @@ module packages {
 
   // ---- The sending machine (`sending/decide.rs`)
 
-  // The space changes on a machine that has it.
   action change(m: str): bool = all {
     copies.get(m),
     version.get(m) < LAST,
@@ -114,9 +82,7 @@ module packages {
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // `Event::Began`, recorded with the upload's claim before its stream
-  // starts. A look found the space changed, or a hand-over or a sleep sends
-  // its final package whatever its state, once no other upload of it runs.
+  // Models `Event::Began`.
   action begin(m: str, handedOver: bool): bool = all {
     copies.get(m),
     not(claimed.get(m)),
@@ -131,10 +97,7 @@ module packages {
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // `Event::Kept` or `Event::Failed` as the reply arrives, on the copy
-  // whose sends began the upload (`states::end`). A copy that left the
-  // machine took its sends with it, and one that came back has others. The
-  // claim goes with the send.
+  // Models `Event::Kept`, `Event::Failed`, `states::end`.
   action replied(r: Reply): bool = all {
     replies.contains(r),
     val own = copies.get(r.machine) and gained.get(r.machine) == r.copy
@@ -151,7 +114,6 @@ module packages {
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // The link drops under an upload, which fails.
   action linkDrops(u: Upload): bool = all {
     uploads.contains(u),
     uploads' = uploads.exclude(Set(u)),
@@ -161,8 +123,6 @@ module packages {
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // The machine's daemon restarts: startup releases its claims, and its
-  // uploads and the replies to them are lost. What its store recorded stays.
   action restarts(m: str): bool = all {
     claimed' = claimed.set(m, false),
     uploads' = uploads.filter(u => u.from != m),
@@ -172,8 +132,7 @@ module packages {
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // `Event::Lacking`: as its link opens, the machine learns that the hub
-  // keeps no package of a space it lists under it.
+  // Models `Event::Lacking`.
   action lacking(m: str): bool = all {
     listed == m,
     keptBy != m,
@@ -186,9 +145,6 @@ module packages {
 
   // ---- The hub (`kept/decide.rs`)
 
-  // An upload arrives whole: the hub keeps it while the directory lists the
-  // space under its machine and holds nothing newer of it, and refuses it
-  // otherwise.
   action arrives(u: Upload): bool = all {
     uploads.contains(u),
     val accepted = listed == u.from and not(revoked.contains(u.from))
@@ -204,18 +160,16 @@ module packages {
     listed' = listed, revoked' = revoked,
   }
 
-  // The space moves to `to`, which imports the copy of the machine it
-  // leaves; the directory lists it there (`Change::Listed`).
+  // Models `Change::Listed`.
   action moves(dest: str): bool = all {
     listed != NONE,
     listed != dest,
-    // An import refuses a space its machine still has (`ensure_not_here`).
+    // Models `ensure_not_here`.
     not(copies.get(dest)),
     not(revoked.contains(dest)),
     copies' = copies.set(listed, false).set(dest, true),
     gained' = gained.set(dest, gained.get(dest) + 1),
     version' = version.set(dest, version.get(listed)),
-    // The source's record of its sends goes with its space.
     send' = send.set(listed, Current).set(dest, Changed),
     sent' = sent.set(listed, UNSENT).set(dest, UNSENT),
     listed' = dest,
@@ -224,11 +178,7 @@ module packages {
     keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // `dest` takes the space over from the package the hub keeps, while its
-  // machine stays away with its copy; the directory lists it under `dest`.
-  // A takeover needs that machine offline (`record_takeover`), whose link
-  // dropped its uploads, and a hand-over's final package waited for the
-  // upload under way, so no upload of it runs.
+  // Models `record_takeover`.
   def mayTakeOver(dest: str): bool = and {
     keptBy != NONE,
     keptBy == listed,
@@ -251,8 +201,7 @@ module packages {
     keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // A machine the space was taken from retires its copy as its link opens
-  // (`Change::Retired`).
+  // Models `Change::Retired`.
   action retires(m: str): bool = all {
     copies.get(m),
     listed != m,
@@ -264,8 +213,7 @@ module packages {
     keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // The space ends on the machine it is listed under, as by its removal
-  // (`Change::Listed` with no machine).
+  // Models `Change::Listed`.
   action ends: bool = all {
     listed != NONE,
     copies' = copies.set(listed, false),
@@ -277,8 +225,7 @@ module packages {
     keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // The hub revokes a machine, whose spaces leave its directory
-  // (`Change::Revoked`).
+  // Models `Change::Revoked`.
   action revokes(m: str): bool = all {
     not(revoked.contains(m)),
     revoked' = revoked.union(Set(m)),
@@ -289,8 +236,7 @@ module packages {
     keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // A machine reports that it is not at risk, and is out of risk or not
-  // (`Change::NotAtRisk`).
+  // Models `Change::NotAtRisk`.
   action notAtRisk(m: str, outOfRisk: bool): bool = all {
     keptBy' = if (keptBy == m and outOfRisk and keptState == Kept) NONE else keptBy,
     copies' = copies, gained' = gained, version' = version, send' = send, sent' = sent, claimed' = claimed,
@@ -321,25 +267,16 @@ module packages {
     ends,
   }
 
-  // ---- Invariants
 
-  // The hub keeps a package only of the machine its directory lists the
-  // space under, so no package outlives its space's move, takeover or end.
   val noPackageOutlivesItsListing = keptBy != NONE implies keptBy == listed
 
-  // A send is recorded before its stream starts: every upload under way
-  // from the copy its machine still has finds that copy's sends at
-  // sending.
   val anUploadIsRecordedFirst = uploads.forall(u =>
     (copies.get(u.from) and gained.get(u.from) == u.copy) implies send.get(u.from) == Sending)
 
-  // A machine runs one upload of the space at a time, which its claim
-  // carries out.
   val oneUploadAtATime = MACHINES.forall(m =>
     uploads.filter(u => u.from == m).size() <= 1
       and (uploads.exists(u => u.from == m) implies claimed.get(m)))
 
-  // What a machine counts as sent is a version its copy had.
   val sentIsNeverAhead = MACHINES.forall(m => sent.get(m) <= version.get(m))
 
   val invariants = and {
@@ -349,10 +286,7 @@ module packages {
     sentIsNeverAhead,
   }
 
-  // ---- Scenarios
 
-  // #3352: the package the laptop sent goes once its space moves to the
-  // desk, which sends none of its own yet.
   run aPackageGoesWhenItsSpaceMovesTest =
     init
       .then(change("laptop"))
@@ -363,8 +297,6 @@ module packages {
       .then(moves("desk"))
       .expect(keptBy == NONE and invariants)
 
-  // #3352: the package a takeover went by goes with its listing, and the
-  // machine that took the space over sends its own.
   run aPackageGoesWhenItsSpaceIsTakenOverTest =
     init
       .then(change("laptop"))
@@ -379,8 +311,6 @@ module packages {
       .then(retires("laptop"))
       .expect(keptBy == "desk" and invariants)
 
-  // A send a restart cut off reads as changed and goes again; the hub
-  // refuses the laptop's package once the space left it.
   run aCutOffSendGoesAgainTest =
     init
       .then(change("laptop"))
@@ -395,9 +325,6 @@ module packages {
       .then(replied({ machine: "laptop", copy: 0, version: 1, kept: true }))
       .expect(send.get("laptop") == Current and sent.get("laptop") == 1)
 
-  // A send whose link drops leaves its machine retrying, and a package
-  // that arrives once its space moved is refused. A package a hand-over
-  // sent stays though its machine is out of risk.
   run aFailedSendRetriesAndAHandOverStaysTest =
     init
       .then(change("laptop"))
@@ -415,9 +342,6 @@ module packages {
       .then(notAtRisk("desk", true))
       .expect(keptBy == "desk" and keptState == HandedOver and invariants)
 
-  // An upload under way keeps its machine's space from a takeover until
-  // the link drops it, so a retired copy's late package never reaches the
-  // copy that came back from the takeover.
   run aTakeoverWaitsForItsMachinesUploadsToDropTest =
     init
       .then(change("laptop"))
@@ -435,8 +359,6 @@ module packages {
       .then(moves("laptop"))
       .expect(uploads == Set() and invariants)
 
-  // A send that began on a copy the takeover retired speaks no more for
-  // the copy that came back: its reply leaves the new copy's sends alone.
   run aRetiredCopysSendLeavesTheCopyThatCameBackTest =
     init
       .then(change("laptop"))

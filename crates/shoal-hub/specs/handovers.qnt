@@ -1,56 +1,35 @@
-// A space leaving its machine, handed over or taken over, as
-// docs/design/hub.md (Taking over a space, Hand-over) describes it: the
-// hand-over the hub records of each machine the space leaves, the one the
-// machine that hands it over records, the links the hub records, and the
-// copies of the space. Each action names the decision it models:
-// `handovers/decide.rs` on the hub and `handing_over/decide.rs` on the
-// machine, both in `crates/shoal-hub/src/packages`.
+// The actions model `handovers/decide.rs` on the hub and
+// `handing_over/decide.rs` on the machine, both in
+// `crates/shoal-hub/src/packages`.
 
-// The closed sets of a hand-over's states and the hub's decisions over them,
-// which the composed machines spec imports.
 module handoverSteps {
-  // No machine: the hub keeps the space for want of one.
   pure val NONE = ""
 
-  // Where a space that leaves a machine stands on the hub
-  // (`HandoverState`), none before a hand-over or takeover and once it
-  // ended.
   type HubState = NoHandover | Placed | Kept | Released | Continuing | Importing | Claimed
 
-  // Where handing the space over stands on its machine (`HandingState`),
-  // idle while none runs.
   type MachineState = Idle | Packaging | Placing | Unconfirmed | ReleasedHere | Stayed
 
-  // The hand-over of the space from one machine, as the hub records it: its
-  // state and the machine that continues it.
   type Handover = { state: HubState, to: str }
 
   pure val NO_HANDOVER = { state: NoHandover, to: NONE }
 
-  // `Event::Back`: a machine that is back keeps each space the hub chose
-  // no machine for, and the hand-over ends.
+  // Models `Event::Back`.
   pure def back(h: Handover): Handover =
     if (h.state == Placed or h.state == Kept or (h.state == Released and h.to == NONE))
       NO_HANDOVER
     else h
 
-  // `decide_claim`'s refusal of `claimer`'s claim while the hub hands the
-  // space, released, to another machine (`ClaimRefused::HandedTo`).
+  // Models `decide_claim`, `ClaimRefused::HandedTo`.
   pure def handedTo(h: Handover, claimer: str): bool =
     (h.state == Released or h.state == Continuing or h.state == Importing)
       and h.to != NONE and h.to != claimer
 
-  // `decide_claim`, for a takeover: whether `claimer` takes over the space
-  // whose hand-over from its machine stands as `h`, that machine
-  // `connected` as its link is recorded. The claim of the machine the hub
-  // asked to continue it is `imports`.
+  // Models `decide_claim`.
   pure def claimTakes(h: Handover, claimer: str, connected: bool): bool =
     if ((h.state == Released or h.state == Continuing or h.state == Importing)
       and h.to != NONE) false
     else not(connected)
 
-  // `unchosen`: whether a space released without the hub's answer is still
-  // its machine's own, which the hub chose no other machine for.
   pure def unchosen(h: Handover, listedHere: bool): bool =
     if (h.state == NoHandover) listedHere
     else h.state == Placed or h.state == Kept or (h.state == Released and h.to == NONE)
@@ -61,53 +40,27 @@ module handovers {
 
   pure val MACHINES = Set("laptop", "desk", "server")
 
-  // The machine the directory lists the space under.
   var listed: str
-  // Which machines have a copy, and whose copy keeps its restores, so its
-  // agents come back there.
   var copies: str -> bool
   var restores: str -> bool
-  // Whether the queue of each machine admitted a restore of the space's
-  // stopped agents, whose agent has yet to report a turn there. Its queue
-  // entry and its saved agent are gone, so only the agent shows it.
   var starting: str -> bool
-  // Each machine's link as the hub records it, whether it is leaving, and
-  // whether the hub has yet to have it retire the spaces taken over from
-  // it.
   var link: str -> bool
   var leaving: str -> bool
   var retireDue: str -> bool
-  // The hand-over of the space from each machine, on the hub.
   var handover: str -> Handover
-  // Each machine's own record of handing the space over.
   var handing: str -> MachineState
-  // The machine whose package of the space the hub keeps, none while it
-  // keeps none.
   var package: str
-  // Each machine's word that it leaves the space, on its way to the hub,
-  // as the placement it names, 0 for none, and whether the machine waits
-  // for the hub's answer to it, under the claim on its release.
   var word: str -> int
   var releasing: str -> bool
-  // The number of placements the hub made of each machine's hand-overs,
-  // the latest of which a word must name (`Event::Released`'s `handover`).
+  // Models `Event::Released`.
   var placements: str -> int
-  // The launch of the space's agent, which had yet to start: whether each
-  // machine's queue waits to start it, whether a machine set it aside as
-  // the space's failed launch as it left the space, where the agent
-  // started, and whether the hub's package carries it.
   var queued: str -> bool
   var aside: str -> bool
   var started: str -> bool
   var packageLaunch: bool
-  // Whether the space began with that launch rather than stopped agents.
   var launching: bool
-  // Whether a machine took the space over from the hub's package, which
-  // leaves the machine it took it from its copy until that retires.
   var tookOver: bool
 
-  // The space has stopped agents to restore, or a launch whose agent has
-  // yet to start.
   action init = {
     nondet withLaunch = Bool.oneOf()
     initWith(withLaunch)
@@ -137,11 +90,7 @@ module handovers {
 
   // ---- The machine that hands the space over (`handing_over/decide.rs`)
 
-  // `Event::Begin`, as its user walks away: recorded before the final
-  // package goes. A hand-over takes only a space with something to do,
-  // whose agents come back, a starting restore's among them, which the
-  // stop before it saves again. The hub hears the machine is leaving as
-  // the package arrives.
+  // Models `Event::Begin`.
   action begins(m: str): bool = all {
     listed == m,
     copies.get(m),
@@ -159,8 +108,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // `Event::Delivered`: the package reached the hub, which places the
-  // space on a connected machine or keeps it (`Event::Placed`).
+  // Models `Event::Delivered`, `Event::Placed`.
   action delivered(m: str, dest: str): bool = all {
     handing.get(m) == Packaging,
     link.get(m),
@@ -178,8 +126,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting,
   }
 
-  // `Event::Stays` before any release went: the package did not reach the
-  // hub or the hub had nowhere to send it. The restores stay.
+  // Models `Event::Stays`.
   action packageFails(m: str): bool = all {
     handing.get(m) == Packaging or handing.get(m) == Placing,
     handing' = handing.set(m, Stayed),
@@ -190,9 +137,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // `Event::Releasing`, recorded before the word goes, under a claim the
-  // machine holds until it records the release's outcome: it keeps no
-  // restore, and the word goes while its link is up.
+  // Models `Event::Releasing`.
   action leaves(m: str): bool = all {
     handing.get(m) == Placing,
     handing' = handing.set(m, Unconfirmed),
@@ -207,13 +152,7 @@ module handovers {
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // The word reaches the hub, which takes the release only while it waits
-  // for it (`Event::Released`), and only for the placement the word names.
-  // The hub calls each of a link's calls in a task of its own, so a word
-  // can arrive after the machine's later calls. A machine that still waits
-  // hears the answer or not (`answered`). Once it hears, it records that the space went
-  // (`Event::Confirmed`), or that it stays with its restores back
-  // (`Event::Stays`), and its claim ends.
+  // Models `Event::Released`, `Event::Confirmed`, `Event::Stays`.
   action arrives(m: str, answered: bool): bool = all {
     word.get(m) != 0,
     link.get(m),
@@ -234,8 +173,6 @@ module handovers {
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // The answer did not come in time, so the release stays unconfirmed and
-  // its claim ends, while the word may still reach the hub.
   action timesOut(m: str): bool = all {
     releasing.get(m),
     releasing' = releasing.set(m, false),
@@ -245,9 +182,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // `Event::Back` on the machine, and the hub's stay (`hear_stay`): the
-  // machine forgets each hand-over but an unconfirmed one, and the hub keeps
-  // it what it chose no machine for, and has it retire what went.
+  // Models `Event::Back`, `hear_stay`.
   action stays(m: str): bool = all {
     link.get(m),
     handing' = handing.set(m, if (handing.get(m) == Unconfirmed) Unconfirmed else Idle),
@@ -260,11 +195,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // `Event::Answered`: once its link opened, the machine asks the hub about
-  // each unconfirmed release no claim waits on, and a space still its own
-  // gets its restores back. The hub's answer ends the hand-over of each
-  // space it chose no machine for (`keep_unchosen`), so a word that reaches
-  // it later is refused.
+  // Models `Event::Answered`, `keep_unchosen`.
   action asks(m: str): bool = all {
     link.get(m),
     handing.get(m) == Unconfirmed,
@@ -283,13 +214,9 @@ module handovers {
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // A machine that has the space's launch set aside queues it again, as
-  // `shoal resume` does once the space stays.
   def bringBack(m: str): str -> bool =
     queued.set(m, queued.get(m) or aside.get(m))
 
-  // The queue of a machine with a copy starts the launch's agent, unless a
-  // hand-over of the space runs there, which holds the queue.
   action startsAgent(m: str): bool = all {
     copies.get(m),
     queued.get(m),
@@ -304,9 +231,6 @@ module handovers {
     aside' = aside, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // The queue of a machine with a copy admits the restore of the space's
-  // stopped agents, unless a hand-over of the space runs there, which
-  // holds the queue. The agent registers and has yet to report a turn.
   action restoreStarts(m: str): bool = all {
     copies.get(m),
     restores.get(m),
@@ -321,7 +245,6 @@ module handovers {
     packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // ---- Links
 
   action linkDrops(m: str): bool = all {
     link.get(m),
@@ -333,8 +256,6 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // The hub records the link as it opens, in one write with the decision
-  // that the machine is back, before the link retires what was taken over.
   action linkOpens(m: str): bool = all {
     not(link.get(m)),
     link' = link.set(m, true),
@@ -347,8 +268,6 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // The hub restarts: every link ends with its run, and what its store
-  // recorded stays, from which it resumes.
   action hubRestarts: bool = all {
     link' = MACHINES.mapBy(_ => false),
     listed' = listed, copies' = copies, restores' = restores, leaving' = leaving,
@@ -358,10 +277,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // The retirement of a linked machine that is not leaving, reading the
-  // takeovers recorded before it: its copy of a space claimed elsewhere
-  // goes (`Event::Retired`), and with the space its own record of handing
-  // it over.
+  // Models `Event::Retired`.
   action retires(m: str): bool = all {
     link.get(m),
     retireDue.get(m),
@@ -383,10 +299,8 @@ module handovers {
     started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // ---- The hub continuing a released space, which a restart resumes
 
-  // `Event::Continue`: the machine the hub placed it on, or for a space it
-  // kept, the first connected one placement chooses.
+  // Models `Event::Continue`.
   action continues(from: str, dest: str): bool = all {
     val h = handover.get(from)
     all {
@@ -403,9 +317,7 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // The chosen machine claims the space, which the hub allows though the
-  // machine it leaves is connected (`decide_claim`), in the write that
-  // records it importing, and imports it.
+  // Models `decide_claim`.
   action imports(from: str): bool = all {
     val h = handover.get(from)
     all {
@@ -426,23 +338,15 @@ module handovers {
 
 
 
-  // Once a hand-over from `from` is claimed, the task that carried it on
-  // has `from` retire its copy at once, unless it is still leaving or its
-  // link is down, which retire it once it stays or its link opens.
   def retiresOnceClaimed(from: str): str -> bool =
     if (link.get(from) and not(leaving.get(from))) retireDue.set(from, true) else retireDue
 
-  // `Event::Continued`: the call that asked the chosen machine ended, its
-  // answer `answered` or lost. An answer, which comes once the import its
-  // claim began ended, moves the space there. A claim whose answer was
-  // lost stays importing, for the hub to ask again. Without a claim, the
-  // space stays where it is.
+  // Models `Event::Continued`.
   action continued(from: str, answered: bool): bool = all {
     val h = handover.get(from)
     val went = h.state == Importing and answered
     all {
       h.state == Continuing or h.state == Importing,
-      // A machine answers only once it claimed and imported the space.
       answered implies h.state == Importing,
       handover' = if (went) handover.set(from, { state: Claimed, to: h.to })
         else if (h.state == Importing) handover
@@ -457,10 +361,7 @@ module handovers {
   }
 
 
-  // `record_arrivals`: the machine the directory lists the space under
-  // reports it as its own. In the same write the hub drops the package
-  // another machine sent (`kept::listed`), and the import of a hand-over
-  // to it ends there (`Event::Arrived`), as its answer would end it.
+  // Models `record_arrivals`, `kept::listed`, `Event::Arrived`.
   action reports(m: str): bool = all {
     listed == m,
     copies.get(m),
@@ -480,11 +381,8 @@ module handovers {
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
   }
 
-  // ---- Takeovers
 
-  // `dest` takes the space over from the hub's package, as `shoal restore`
-  // or a takeover after going dark: the write that records it reads the
-  // owner's recorded link (`decide_claim`).
+  // Models `decide_claim`.
   action takesOver(dest: str): bool = all {
     val owner = listed
     val h = handover.get(owner)
@@ -497,7 +395,6 @@ module handovers {
       restores' = restores.set(dest, true),
       listed' = dest,
       handover' = handover.set(owner, { state: Claimed, to: dest }),
-      // The package carries the launch waiting there, queued or set aside.
       queued' = queued.set(dest, queued.get(owner) or aside.get(owner)),
     },
     link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
@@ -534,65 +431,37 @@ module handovers {
     hubRestarts,
   }
 
-  // ---- Invariants
 
-  // The space is never lost: the machine the directory lists it under has
-  // a copy.
   val theListedMachineHasACopy = copies.get(listed)
 
-  // A copy on a machine the directory no longer lists the space under is
-  // one taken over from it, which that machine retires once the call that
-  // continued it elsewhere ended.
   val anUnlistedCopyRetires = MACHINES.forall(m =>
     (copies.get(m) and m != listed) implies
       (handover.get(m).state == Claimed or handover.get(m).state == Importing))
 
-  // #3842: once a linked machine that is not leaving retired what was
-  // taken over, no copy of it runs on two machines, so a takeover never
-  // races the owner's reconnect. A copy whose hand-over still continues
-  // retires once the call that continued it ends.
   val noCopyOutlivesARetirement = MACHINES.forall(m =>
     (link.get(m) and not(leaving.get(m)) and not(retireDue.get(m)))
       implies not(copies.get(m) and m != listed and handover.get(m).state != Importing))
 
-  // A space its machine left, or may have left, keeps no restore or
-  // queued launch there.
   val aReleaseDropsTheRestore = MACHINES.forall(m =>
     (handing.get(m) == Unconfirmed or handing.get(m) == ReleasedHere)
       implies not(restores.get(m) or queued.get(m) or starting.get(m)))
 
-  // #3445: a refused or unsent release keeps the space's restore, or its
-  // launch queued.
   val aStayKeepsTheRestore = MACHINES.forall(m =>
     (handing.get(m) == Stayed and copies.get(m) and not(started.get(m)))
       implies (restores.get(m) or queued.get(m) or starting.get(m)))
 
-  // The hub hands a space it continues to a machine other than the one it
-  // leaves, and a claimed one is listed there.
   val aClaimIsListed = MACHINES.forall(m =>
     handover.get(m).state == Claimed implies (handover.get(m).to != m and m != listed))
 
-  // A machine that claimed the space without answering can always be asked
-  // again: the hub drops the package only in the write that ends the
-  // import, so a space that machine has no longer imports from it again.
   val aLostAnswerFindsThePackage = MACHINES.forall(m =>
     handover.get(m).state == Importing implies package == m)
 
-  // A machine whose release the hub carries on keeps no restore of the
-  // space, so its agents do not come back beside the copy the hub
-  // continues elsewhere.
   val aReleasedSpaceKeepsNoRestore = MACHINES.forall(m =>
     (restores.get(m) or queued.get(m) or starting.get(m)) implies
       not(Set(Released, Continuing, Importing).contains(handover.get(m).state)))
 
-  // The launch's agent starts on at most one machine.
-  // A takeover leaves the machine it took the space from its copy, which
-  // may start the launch, as it may restore its agents, until it retires.
   val aLaunchStartsOnce = tookOver or MACHINES.filter(m => started.get(m)).size() <= 1
 
-  // The launch is never lost: until its agent starts, a machine with a
-  // copy queues it or holds it aside, or the hub's package carries it while
-  // the hub continues the hand-over.
   val aLaunchIsNeverLost = launching implies or {
     MACHINES.exists(m => started.get(m)),
     MACHINES.exists(m => copies.get(m) and (queued.get(m) or aside.get(m))),
@@ -613,10 +482,7 @@ module handovers {
     aLaunchIsNeverLost,
   }
 
-  // ---- Scenarios
 
-  // #3842: an owner whose link opened before the takeover's write keeps
-  // the space, since the write reads the recorded link.
   run aTakeoverAfterTheOwnersReconnectIsRefusedTest =
     initWith(false)
       .then(linkDrops("laptop"))
@@ -624,8 +490,6 @@ module handovers {
       .then(takesOver("desk"))
       .fail()
 
-  // #3842: a takeover recorded before the owner's link opened is what the
-  // link's retirement reads, so the owner's copy goes.
   run aTakeoverBeforeTheOwnersReconnectRetiresItsCopyTest =
     initWith(false)
       .then(linkDrops("laptop"))
@@ -634,9 +498,6 @@ module handovers {
       .then(retires("laptop"))
       .expect(not(copies.get("laptop")) and listed == "desk" and invariants)
 
-  // A hand-over continues on the machine the hub placed it on, and the
-  // machine it left retires its copy once its user is back, not while it
-  // is leaving: #3445's cancelled shutdown leaves no copy on both.
   run aHandOverRetiresOnceItsMachineStaysTest =
     initWith(false)
       .then(begins("laptop"))
@@ -651,9 +512,6 @@ module handovers {
       .then(retires("laptop"))
       .expect(not(copies.get("laptop")) and invariants)
 
-  // A restore the queue admitted before a hand-over held it, whose agent
-  // has yet to report a turn, goes with the hand-over, and the machine
-  // that continues the space restores it there.
   run aStartingRestoreIsHandedOverTest =
     initWith(false)
       .then(restoreStarts("laptop"))
@@ -666,8 +524,6 @@ module handovers {
       .expect(listed == "desk" and restores.get("desk")
         and not(starting.get("laptop")) and invariants)
 
-  // #3445: a release the hub refused, since the machine came back first,
-  // keeps the space and its restore.
   run aRefusedReleaseKeepsTheRestoreTest =
     initWith(false)
       .then(begins("laptop"))
@@ -678,8 +534,6 @@ module handovers {
       .then(arrives("laptop", true))
       .expect(handing.get("laptop") == Stayed and restores.get("laptop") and invariants)
 
-  // #4220: a release whose answer never came, which the hub kept for want
-  // of a machine, gets its restore back once the link opens again.
   run anUnconfirmedReleaseTheHubKeptResumesTest =
     initWith(false)
       .then(begins("laptop"))
@@ -693,8 +547,6 @@ module handovers {
       .then(asks("laptop"))
       .expect(restores.get("laptop") and listed == "laptop" and invariants)
 
-  // #4220: an unconfirmed release that went elsewhere keeps no restore,
-  // and the copy retires.
   run anUnconfirmedReleaseThatWentRetiresTest =
     initWith(false)
       .then(begins("laptop"))
@@ -711,8 +563,6 @@ module handovers {
       .then(retires("laptop"))
       .expect(not(restores.get("laptop")) and not(copies.get("laptop")) and invariants)
 
-  // A question about unconfirmed releases, as an opening link asks it,
-  // leaves out a release whose answer the machine still waits for.
   run aQuestionLeavesAReleaseThatAwaitsItsAnswerTest =
     initWith(false)
       .then(begins("laptop"))
@@ -721,9 +571,6 @@ module handovers {
       .then(asks("laptop"))
       .fail()
 
-  // The hub's answer that a space stays ends its hand-over, so a word that
-  // reaches the hub after the machine stopped waiting for it is refused,
-  // and the space stays with its restores.
   run aQuestionBeforeALateReleaseKeepsTheSpaceTest =
     initWith(false)
       .then(begins("laptop"))
@@ -734,9 +581,6 @@ module handovers {
       .then(arrives("laptop", false))
       .expect(handover.get("laptop") == NO_HANDOVER and restores.get("laptop") and invariants)
 
-  // A release whose answer timed out arrives once the laptop asked, and
-  // handed the space over again: the hub refuses it for the new placement,
-  // so the space stays once that hand-over fails.
   run aLateReleaseLeavesALaterPlacementTest =
     initWith(false)
       .then(begins("laptop"))
@@ -752,8 +596,6 @@ module handovers {
       .then(stays("laptop"))
       .expect(handover.get("laptop") == NO_HANDOVER and restores.get("laptop") and invariants)
 
-  // The chosen machine's claim records its import, which only its answer
-  // ends, so the chats in the workspace's worktree wait for that answer.
   run aClaimImportsUntilItsCallAnswersTest =
     initWith(false)
       .then(begins("laptop"))
@@ -766,9 +608,6 @@ module handovers {
       .then(continued("laptop", true))
       .expect(handover.get("laptop").state == Claimed)
 
-  // A claim whose answer was lost stays importing, and the hub asks that
-  // machine again, which answers once the space is there. A call without a
-  // claim leaves the space where it is.
   run aClaimWhoseAnswerWasLostIsAskedAgainTest =
     initWith(false)
       .then(begins("laptop"))
@@ -782,9 +621,6 @@ module handovers {
       .then(continued("laptop", true))
       .expect(handover.get("laptop").state == Claimed and invariants)
 
-  // The chosen machine's report of the space ends its import, which drops
-  // the hub's package, so an answer lost after the space was removed there
-  // needs no package to import again: the machine it left retires its copy.
   run aReportEndsAnImportWhoseAnswerWasLostTest =
     initWith(false)
       .then(begins("laptop"))
@@ -810,8 +646,6 @@ module handovers {
       .then(continued("laptop", false))
       .expect(handover.get("laptop") == NO_HANDOVER and listed == "laptop" and invariants)
 
-  // A machine that died after its placement and before its release keeps
-  // no other machine from taking the space over from the hub's package.
   run anUnreleasedPlacementBlocksNoTakeoverTest =
     initWith(false)
       .then(begins("laptop"))
@@ -821,9 +655,6 @@ module handovers {
       .then(takesOver("server"))
       .expect(listed == "server" and invariants)
 
-  // A retirement that runs while the call that continued the space
-  // elsewhere has not ended keeps the copy, which retires once the call
-  // ends.
   run aCopyRetiresOnceItsContinuingCallEndsTest =
     initWith(false)
       .then(begins("laptop"))
@@ -840,9 +671,6 @@ module handovers {
       .then(retires("laptop"))
       .expect(not(copies.get("laptop")) and invariants)
 
-  // A launch whose agent has yet to start goes with its space's package,
-  // and its agent starts on the machine that continues the space, while
-  // the machine it left keeps it aside until it retires its copy.
   run aWaitingLaunchStartsWhereTheSpaceGoesTest =
     initWith(true)
       .then(begins("laptop"))
@@ -858,15 +686,12 @@ module handovers {
       .then(retires("laptop"))
       .expect(not(aside.get("laptop")) and invariants)
 
-  // The hand-over holds the queue of the machine it runs on, so the launch
-  // does not start there while its package goes.
   run aHandOverHoldsTheLaunchTest =
     initWith(true)
       .then(begins("laptop"))
       .then(startsAgent("laptop"))
       .fail()
 
-  // A release the hub refused queues the launch set aside again.
   run aRefusedReleaseQueuesTheLaunchAgainTest =
     initWith(true)
       .then(begins("laptop"))
@@ -877,8 +702,6 @@ module handovers {
       .then(arrives("laptop", true))
       .expect(queued.get("laptop") and not(aside.get("laptop")) and invariants)
 
-  // A takeover from the hub's package carries the launch waiting on the
-  // dark machine, whose agent then starts where the space went.
   run aTakeoverCarriesAWaitingLaunchTest =
     initWith(true)
       .then(linkDrops("laptop"))
@@ -889,7 +712,6 @@ module handovers {
       .then(retires("laptop"))
       .expect(not(queued.get("laptop")) and invariants)
 
-  // A restart of the hub resumes a released space from its record.
   run aHubRestartResumesAHandOverTest =
     initWith(false)
       .then(begins("laptop"))
