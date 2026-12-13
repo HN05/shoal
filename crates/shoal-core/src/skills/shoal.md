@@ -705,7 +705,8 @@ selects one check's log.
 
 Shoal reports the activity of watched items: comments and reviews, edits,
 dependencies added to or removed from an issue, CI results, merge
-conflicts, closing and merging. A failed check comes with its failing step,
+conflicts, closing and merging. Shoal keeps reporting activity on a merged
+PR until the space is done. A failed check comes with its failing step,
 and passed checks once none on the PR's head is pending. A dependency names
 the item that blocks the issue; it never becomes a blocker of the space on
 its own, so add it with `shoal progress --add-blocker` when it applies.

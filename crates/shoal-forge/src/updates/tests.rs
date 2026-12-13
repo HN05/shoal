@@ -843,12 +843,13 @@ fn own_edits_are_taken_as_seen_leaving_other_changes_reported() {
 }
 
 #[test]
-fn a_merge_ends_activity_and_closing_ends_it_once_the_assignment_is_done() {
+fn merged_and_closed_prs_end_activity_only_once_the_space_is_done() {
     use SnapshotState::*;
     let snapshot = |state| Snapshot::of(SnapshotKind::Pr, Some(state));
     assert!(snapshot(Merged).concluded() && snapshot(Closed).concluded());
     assert!(!snapshot(Open).concluded());
-    assert!(snapshot(Merged).activity_ended(false));
+    assert!(!snapshot(Merged).activity_ended(false));
+    assert!(snapshot(Merged).activity_ended(true));
     assert!(!snapshot(Closed).activity_ended(false));
     assert!(snapshot(Closed).activity_ended(true));
     assert!(!snapshot(Open).activity_ended(true));

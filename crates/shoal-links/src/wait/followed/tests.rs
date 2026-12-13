@@ -201,25 +201,22 @@ async fn a_space_awaits_a_merge_lookup_that_found_no_run_yet() {
 }
 
 #[test]
-fn the_background_poll_looks_up_a_merge_until_the_cursor_and_baseline_record_it() {
-    let (open, merged) = (
-        conflicting(SnapshotState::Open),
-        conflicting(SnapshotState::Merged),
-    );
+fn background_polls_stop_after_completion_and_both_records_show_the_merge() {
+    let open = conflicting(SnapshotState::Open);
+    let merged = conflicting(SnapshotState::Merged);
     let background = Follower::Background;
-    // The watch saw the merge first, so the baseline has yet to log it.
-    assert!(background.looks_up(Some(&merged), Some(&open), false));
-    // A pending delivery kept the cursor from taking the merge.
-    assert!(background.looks_up(Some(&open), Some(&merged), false));
-    assert!(!background.looks_up(Some(&merged), Some(&merged), false));
+    assert!(background.looks_up(Some(&merged), Some(&merged), false));
+    assert!(background.looks_up(Some(&merged), Some(&open), true));
+    assert!(background.looks_up(Some(&open), Some(&merged), true));
+    assert!(!background.looks_up(Some(&merged), Some(&merged), true));
 }
 
 #[test]
-fn a_watch_stops_looking_up_a_merge_its_cursor_recorded() {
+fn a_watch_keeps_reading_a_merged_pr_until_the_space_is_done() {
     let merged = conflicting(SnapshotState::Merged);
-    // An explicit watch follows an item no baseline records.
-    assert!(!Follower::Watch.looks_up(Some(&merged), None, false));
-    assert!(Follower::Watch.looks_up(None, Some(&merged), false));
+    assert!(Follower::Watch.looks_up(Some(&merged), None, false));
+    assert!(!Follower::Watch.looks_up(Some(&merged), None, true));
+    assert!(Follower::Watch.looks_up(None, Some(&merged), true));
 }
 
 /// Whether a space that assigns [`PR`], as the poll last read it in

@@ -213,12 +213,6 @@ impl Links {
         Ok(check)
     }
 
-    /// The `items` whose activity is still to come, as
-    /// [`Snapshot::activity_ended`] decides, each with the activity the
-    /// space's watch recorded of it: a merged PR has none, and once the
-    /// space's assignment is done neither has an item seen closed nor a run
-    /// seen finished, so a forge that cannot be reached fails no poll for
-    /// them, as [`Follower::looks_up`] decides for `follower`.
     pub fn items_to_look_up(
         &self,
         space: &LinkSpace,
@@ -226,15 +220,15 @@ impl Links {
         follower: Follower,
     ) -> Vec<Lookup> {
         let (state, done) = (self.store.state(), space.done());
-        let mut open = Vec::new();
+        let mut lookups = Vec::new();
         for item in items {
             let known = recorded_activity(&state, &space.id, item.url());
             let baseline = observed_item(&state, &space.id, item.url());
             if follower.looks_up(known.as_ref(), baseline.as_ref(), done) {
-                open.push(Lookup { item, known });
+                lookups.push(Lookup { item, known });
             }
         }
-        open
+        lookups
     }
 }
 

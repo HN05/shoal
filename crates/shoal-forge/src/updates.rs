@@ -272,10 +272,8 @@ impl Snapshot {
         )
     }
 
-    /// Until its assignment is done, a finished run may start another attempt.
     pub fn activity_ended(&self, done: bool) -> bool {
-        self.state == Some(SnapshotState::Merged)
-            || (done && (self.concluded() || self.run_finished()))
+        done && (self.concluded() || self.run_finished())
     }
 
     pub fn merged_at(&self, head: &CommitId) -> bool {

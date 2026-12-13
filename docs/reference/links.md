@@ -169,8 +169,8 @@ A run is linked only as opened or related. Its workflow is its title.
 until it is unlinked or the space is removed. A linked run has no completion or
 cleanup effect of its own; the merge runs below keep a space.
 
-A PR's runs are not linked, since the PR's checks cover them. Link one only to
-follow it past the PR's merge.
+A PR's checks cover its runs. Link a run separately to follow it after
+unlinking the PR.
 
 ### Merge runs
 
@@ -365,9 +365,10 @@ The daemon reads linked items from the forge their URLs name. Git failing in
 the worktree therefore holds back only the branch conflict check. A watch of an
 item named on the command line still reads the `origin` remote with Git.
 
-Polling goes on when PR cleanup is disabled. A PR seen merged is not looked up
-again. Once the assignment is done, an item seen closed is not looked up
-again either.
+Polling continues even when PR cleanup is disabled. Shoal keeps reporting
+activity on a watched PR after it merges, including comments, reviews,
+inline comments and completed checks. Once the space is done, Shoal stops
+polling items it has seen merge, close or finish.
 
 On Forgejo, comment and review changes are grouped. A PR's CI results are the
 commit statuses of its head commit, read with the host's token when it has

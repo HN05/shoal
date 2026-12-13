@@ -1,3 +1,8 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
 use serde_json::json;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
@@ -180,8 +185,6 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
     let acknowledged =
         (fixture.links).acknowledge_pr_updates(&fixture.daemon, &selector, deliveries);
     acknowledged.await.unwrap();
-    // A closed issue may reopen, and a finished run start another attempt,
-    // while the assignment goes on.
     assert!(poll(&fixture).await.is_err());
 
     shoal_protocol::test_support::finish(&mut fixture.daemon.workspaces[0]);
@@ -283,11 +286,6 @@ async fn a_watch_reports_each_attempt_of_a_linked_run() {
 
 #[tokio::test]
 async fn the_background_poll_reads_spaces_together() {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    };
-
     use crate::issue::{Assignment, Sharing};
 
     // Once linked, each workspace's issue is answered only once both are
@@ -346,4 +344,70 @@ async fn a_chat_is_polled_as_a_workspace_is() {
     let chat = fixture.chat("chat", Some("repo"), "chat").await;
     let spaces = fixture.links.polled_spaces(&fixture.daemon).await.unwrap();
     assert!(spaces.iter().any(|space| space.id == chat.id));
+}
+
+fn merged_pr_forge(visible: Arc<AtomicBool>) -> shoal_forge::test_support::Server {
+    shoal_forge::test_support::Server::start(move |request| {
+        let posted = visible.load(Ordering::SeqCst);
+        let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v1/repos/team/repo/pulls/1" => json!({
+                "number": 1, "title": "Fix", "state": "closed", "merged": true,
+                "head": {"ref": "topic", "sha": "head"}, "base": {"ref": "main"}
+            }),
+            "GET /api/v1/repos/team/repo/issues/1/comments" if posted => {
+                json!([{"id": 2, "body": "Follow up", "user": {"login": "lee"}}])
+            }
+            "GET /api/v1/repos/team/repo/pulls/1/reviews" if posted => {
+                json!([{"id": 3, "state": "COMMENT", "body": "Finding", "user": {"login": "bot"}}])
+            }
+            "GET /api/v1/repos/team/repo/issues/1/comments"
+            | "GET /api/v1/repos/team/repo/pulls/1/reviews" => json!([]),
+            "GET /api/v1/repos/team/repo/commits/head/status" => {
+                let status = if posted { "success" } else { "pending" };
+                json!({"total_count": 1, "statuses": [{"context": "ci", "status": status}]})
+            }
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    })
+}
+
+#[tokio::test]
+async fn a_poll_queues_comments_reviews_and_checks_after_the_agent_takes_the_merge() {
+    let posted = Arc::new(AtomicBool::new(false));
+    let server = merged_pr_forge(posted.clone());
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    let id = fixture.chat("chat", Some("repo"), "chat").await.id;
+    fixture
+        .watch(&id, &format!("http://{host}/team/repo/pulls/1"))
+        .await;
+    let poll = async || {
+        fixture
+            .links
+            .poll_linked_item_activity(&fixture.daemon)
+            .await
+            .unwrap();
+        fixture.pending_pr_activity(&id).await.unwrap()
+    };
+
+    let merge = poll().await;
+    assert_eq!(merge.len(), 1, "{merge:?}");
+    assert_eq!(merge[0].kind, UpdateKind::Merged);
+    fixture.acknowledge(&id, &merge).await;
+
+    posted.store(true, Ordering::SeqCst);
+    let updates = poll().await;
+    assert_eq!(updates.len(), 2, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::Comment);
+    let message = &updates[0].message;
+    assert!(message.contains("new comment from lee"), "{message}");
+    assert!(message.contains("new review from bot"), "{message}");
+    assert_eq!(updates[1].kind, UpdateKind::CiCompleted);
+    assert_eq!(updates[1].check.as_ref().unwrap().name, "ci");
+    fixture.acknowledge(&id, &updates).await;
+    let repeated = poll().await;
+    assert!(repeated.is_empty(), "{repeated:?}");
 }

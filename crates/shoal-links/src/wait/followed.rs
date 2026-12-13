@@ -58,8 +58,6 @@ fn linked_runs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
         .collect())
 }
 
-/// Whether the workspace watches a PR that no poll has seen merged or
-/// closed, so its activity is still to come.
 pub fn watches_open_pr(state: &State, id: &SpaceId) -> Result<bool> {
     Ok(!open_prs(state, id)?.is_empty())
 }
@@ -150,11 +148,7 @@ pub fn observed_items(state: &State) -> Vec<(SpaceId, String, Snapshot)> {
         .collect()
 }
 
-/// Whether a space's background poll reported the PR `pull` conflicting
-/// with its base at the head `head`. A poll that saw the PR merge or close
-/// reads it no more, so its last report no longer counts. The PR matches by
-/// identity: `pull` may take another forge's route than the poll's link,
-/// as one built from a GitHub Enterprise run's link takes `/pulls/`.
+/// A GitHub Enterprise run can name the same PR by a different route.
 pub fn conflict_reported(state: &State, pull: &ItemRef, head: &CommitId) -> bool {
     let identity = pull.identity();
     let observed = (state.all::<ObservedKind>())

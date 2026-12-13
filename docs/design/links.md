@@ -303,12 +303,14 @@ back none of the rest.
 Activity lookups run outside completion serialization. Saving their results
 checks the watch set again, so a cancelled watch cannot recreate its cursor.
 
-A merged PR is not looked up again, nor a closed item once the assignment is
-done. An unreachable forge thus cannot fail or wake the wait of a finished
-workspace. A watch stops once its cursor records the end. The background poll
-goes on until its baseline records the end too, where the end is logged and
-the coordinator told, and the cursor takes it only once an earlier delivery is
-acknowledged.
+Watches and background polls keep reading merged PRs until the space is done.
+Reviews, comments and [head checks](forge.md#commit-statuses) can arrive
+after merge.
+
+Once the space is done, a watch skips each item its cursor records as merged,
+closed or finished. The background poll skips the item once its baseline
+also records the end. The baseline lets Shoal log the end and tell the
+coordinator even while an earlier delivery holds the cursor.
 
 ## Open items
 
