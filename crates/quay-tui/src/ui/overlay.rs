@@ -31,6 +31,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
                 "enter y n",
                 "confirm, approve or deny the approval that waits",
             ),
+            ("enter 1-9", "pick what a question offers"),
             ("d p", "show the diff, or the PRs"),
             ("t", "show the agent's terminal; ctrl+\\ returns"),
             ("h", "go to the threads"),

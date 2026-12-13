@@ -4,8 +4,8 @@ use quay_core::{
     effects::TerminalTarget,
     messages::PanelTab,
     views::{
-        Role,
-        thread::{ApprovalCard, ThreadView},
+        Action, Role,
+        thread::{ApprovalCard, QuestionCard, ThreadView},
     },
 };
 
@@ -93,13 +93,14 @@ fn leave_insert(state: &mut ThreadState) {
 }
 
 /// Move about the thread: an approval that waits takes the keys that
-/// decide it, and the rest go to the thread.
+/// decide it, a question's picks those that choose among them, and the
+/// rest go to the thread.
 fn normal_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
     let pending_g = std::mem::take(&mut shell.thread.pending_g);
-    if let BottomPane::Approval(card) = BottomPane::of(view, &shell.thread)
-        && decides(key)
-    {
-        return approval_key(shell, card, key);
+    match BottomPane::of(view, &shell.thread) {
+        BottomPane::Approval(card) if decides(key) => return approval_key(shell, card, key),
+        BottomPane::Picks(card) if chooses(key) => return pick_key(shell, card, key),
+        _ => {}
     }
     let control = key.modifiers.contains(KeyModifiers::CONTROL);
     let state = &mut shell.thread;
@@ -145,19 +146,24 @@ fn agent_terminal(view: &ThreadView) -> TerminalTarget {
 /// Whether `key` is one that decides an approval or chooses among its
 /// options.
 fn decides(key: KeyEvent) -> bool {
-    let plain = !key.modifiers.contains(KeyModifiers::CONTROL);
-    let decides = matches!(
-        key.code,
-        KeyCode::Up
-            | KeyCode::Down
-            | KeyCode::Enter
-            | KeyCode::Char('j' | 'k' | 'y' | 'n' | '1'..='9')
-    );
-    plain && decides
+    chooses(key) || (plain(key) && matches!(key.code, KeyCode::Char('y' | 'n')))
 }
 
-/// Start typing: into the field that shows, or into the composer in place
-/// of an approval that waits.
+/// Whether `key` is one that moves among options or chooses one.
+fn chooses(key: KeyEvent) -> bool {
+    let chooses = matches!(
+        key.code,
+        KeyCode::Up | KeyCode::Down | KeyCode::Enter | KeyCode::Char('j' | 'k' | '1'..='9')
+    );
+    plain(key) && chooses
+}
+
+fn plain(key: KeyEvent) -> bool {
+    !key.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+/// Start typing: into the field that shows, or into the one that takes the
+/// place of an approval that waits or of a question's picks.
 fn write(state: &mut ThreadState) {
     state.mode = Mode::Insert;
     state.composing = true;
@@ -168,17 +174,35 @@ fn approval_key(shell: &mut Shell, card: &ApprovalCard, key: KeyEvent) -> Outcom
     decide(&mut shell.thread.choice, card, key)
 }
 
+fn pick_key(shell: &mut Shell, card: &QuestionCard, key: KeyEvent) -> Outcome {
+    let picks: Vec<&Action> = card.offered.iter().map(|offered| &offered.pick).collect();
+    sent(chosen(&mut shell.thread.choice, &picks, key))
+}
+
 /// What `key` does to the request `card`, whose option at `choice` is
 /// marked: it moves among the options, or chooses one.
 pub fn decide(choice_shown: &mut usize, card: &ApprovalCard, key: KeyEvent) -> Outcome {
-    let Some(last) = card.actions.len().checked_sub(1) else {
-        return Outcome::none();
-    };
-    let choice = (*choice_shown).min(last);
     let by_role = |destructive: bool| {
         (card.actions.iter()).find(|action| (action.role == Role::Destructive) == destructive)
     };
-    let chosen = match key.code {
+    let actions: Vec<&Action> = card.actions.iter().collect();
+    sent(match key.code {
+        KeyCode::Char('y') => by_role(false),
+        KeyCode::Char('n') => by_role(true),
+        _ => chosen(choice_shown, &actions, key),
+    })
+}
+
+/// The one of `actions` that `key` chooses: the marked one, or the one a
+/// digit numbers. A key that moves the mark among them chooses none.
+fn chosen<'a>(
+    choice_shown: &mut usize,
+    actions: &[&'a Action],
+    key: KeyEvent,
+) -> Option<&'a Action> {
+    let last = actions.len().checked_sub(1)?;
+    let choice = (*choice_shown).min(last);
+    match key.code {
         KeyCode::Up | KeyCode::Char('k') => {
             *choice_shown = choice.saturating_sub(1);
             None
@@ -187,12 +211,13 @@ pub fn decide(choice_shown: &mut usize, card: &ApprovalCard, key: KeyEvent) -> O
             *choice_shown = (choice + 1).min(last);
             None
         }
-        KeyCode::Enter => card.actions.get(choice),
-        KeyCode::Char('y') => by_role(false),
-        KeyCode::Char('n') => by_role(true),
-        KeyCode::Char(digit @ '1'..='9') => card.actions.get(digit as usize - '1' as usize),
+        KeyCode::Enter => actions.get(choice).copied(),
+        KeyCode::Char(digit @ '1'..='9') => actions.get(digit as usize - '1' as usize).copied(),
         _ => None,
-    };
+    }
+}
+
+fn sent(chosen: Option<&Action>) -> Outcome {
     Outcome::Send(
         chosen
             .map(|action| action.msg.clone())

@@ -157,7 +157,12 @@ wide terminal and over it on a narrow one.
 A space's Shoal threads show apart from its agent's session, each in a tab
 of its own under the title, so a long session never buries a question. A tab
 marks a thread that waits for the user, and the pane answers in the thread
-whose tab shows.
+whose tab shows. A question's picks take the pane as an approval's options
+do, until the user picks one or chooses to write an answer instead. A list
+longer than the terminal has rows for shows the picks that end at the marked
+one, between counts of those before and after. A terminal too short even for
+that keeps the marked pick in view, at the cost of the pane's last lines. The
+field that answers a question shows under what its surface notes.
 
 A thread opens at the end of its agent's session. Scrolling up from the
 top of what the timeline holds reads the page before.

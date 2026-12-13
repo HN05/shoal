@@ -39,6 +39,9 @@ fn thread_of(
 pub enum BottomPane<'a> {
     Composer(&'a Composer),
     Approval(&'a ApprovalCard),
+    /// What a question offers to pick, until the user writes an answer
+    /// instead.
+    Picks(&'a QuestionCard),
     Question(&'a QuestionCard),
     /// A thread that does not wait for the user.
     Quiet(&'a ThreadTab),
@@ -47,7 +50,8 @@ pub enum BottomPane<'a> {
 impl<'a> BottomPane<'a> {
     /// With the agent's session, the oldest approval that waits, unless
     /// the user writes a message instead, or else the composer. With a
-    /// thread, its question while it waits for the user.
+    /// thread, its question while it waits for the user: the picks it
+    /// offers, unless the user writes an answer instead.
     pub fn of(view: &'a ThreadView, state: &ThreadState) -> Self {
         match shown_tab(view, state) {
             Tab::Session => match approval(view) {
@@ -60,6 +64,9 @@ impl<'a> BottomPane<'a> {
                     _ => None,
                 });
                 match (question, thread_of(view, number)) {
+                    (Some(card), _) if !card.offered.is_empty() && !state.composing => {
+                        Self::Picks(card)
+                    }
                     (Some(card), _) => Self::Question(card),
                     (None, Some(tab)) => Self::Quiet(tab),
                     (None, None) => Self::Composer(&view.composer),

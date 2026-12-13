@@ -108,6 +108,7 @@ impl ThreadState {
         self.tab = tab;
         self.scroll = 0;
         self.cursor = usize::MAX;
+        self.choice = 0;
     }
 }
 

@@ -3,7 +3,7 @@ use quay_core::{
     fixtures::{model_with, post, space, thread, workspace},
 };
 use ratatui::{Terminal, backend::TestBackend, style::Color};
-use shoal_protocol::subscriptions::records::Record;
+use shoal_protocol::{subscriptions::records::Record, surfaces::Surface};
 
 use super::{Palette, draw};
 use crate::shell::{Focus, Shell, Tab};
@@ -96,6 +96,70 @@ fn a_thread_tab_shows_its_posts_and_the_session_tab_does_not() {
     assert!(
         answered.contains("Keeping it.") && answered.contains("Fine."),
         "{answered}"
+    );
+}
+
+/// The fewest rows at which a thread with tabs has a line for its pane.
+const SHORTEST_WITH_A_PANE: u16 = 9;
+
+#[test]
+fn a_short_terminal_shows_the_marked_pick_of_a_long_list() {
+    let choices: Vec<String> = (1..=20).map(|number| format!("Option {number}")).collect();
+    let mut asking = post(1, "space", "Which?", 0);
+    asking["ui"] = Surface::choices(&choices, None, None).as_json().clone();
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(thread("w1", 1, 1, true, vec![asking]))),
+    ]);
+    model.update(Msg::SelectSpace("w1".into()));
+    let mut shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    shell.thread.show(tabs(&model)[1]);
+    for rows in SHORTEST_WITH_A_PANE..=18 {
+        shell.thread.choice = 0;
+        let first = screen(&model, &shell, 80, rows);
+        assert!(first.contains("› 1. Option 1"), "{rows} rows:\n{first}");
+        shell.thread.choice = 19;
+        let last = screen(&model, &shell, 80, rows);
+        assert!(last.contains("› 20. Option 20"), "{rows} rows:\n{last}");
+    }
+}
+
+#[test]
+fn a_surface_that_only_takes_values_shows_as_text_over_the_answer() {
+    let mut asking = post(1, "space", "Who orders?", 0);
+    asking["ui"] = serde_json::json!({
+        "version": "1.0",
+        "createSurface": {
+            "surfaceId": "form",
+            "components": [
+                {"id": "root", "component": "Column", "children": ["name", "ok"]},
+                {"id": "name", "component": "TextField", "label": "Name",
+                 "value": {"@path": "/name"}},
+                {"id": "ok", "component": "Button", "child": "ok-label",
+                 "action": {"event": {"name": "submit",
+                     "context": {"name": {"@path": "/name"}}}}},
+                {"id": "ok-label", "component": "Text", "text": "Order"},
+            ],
+            "dataModel": {"name": ""},
+        },
+    });
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(thread("w1", 1, 1, true, vec![asking]))),
+    ]);
+    model.update(Msg::SelectSpace("w1".into()));
+    let mut shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    shell.thread.show(tabs(&model)[1]);
+    let form = screen(&model, &shell, 80, 24);
+    assert!(
+        form.contains("Name: …") && form.contains("Answer the agent"),
+        "{form}"
     );
 }
 

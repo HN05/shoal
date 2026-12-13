@@ -85,7 +85,7 @@ impl<'a> Typed<'a> {
                 field: TypedField::Answer(card.thread),
                 submit: card.submit.as_ref(),
             }),
-            BottomPane::Approval(_) | BottomPane::Quiet(_) => None,
+            BottomPane::Approval(_) | BottomPane::Picks(_) | BottomPane::Quiet(_) => None,
         }
     }
 

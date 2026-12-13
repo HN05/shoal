@@ -8,7 +8,7 @@ use quay_core::{
     messages::PanelTab,
     views::panel::Content,
 };
-use shoal_protocol::subscriptions::records::Record;
+use shoal_protocol::{subscriptions::records::Record, surfaces::Surface};
 
 use super::{Outcome, handle};
 use crate::shell::{Focus, Mode, Shell, Tab};
@@ -161,6 +161,42 @@ fn an_answer_goes_to_the_thread_whose_tab_shows() {
     };
     assert!(matches!(&sent[..], [Msg::SubmitAnswer { .. }]), "{sent:?}");
     assert_eq!(composed(&model), "");
+}
+
+/// What the user has written to the one question that waits.
+fn answer(model: &Model) -> String {
+    let quay_core::views::Main::Thread(view) = model.screen().main else {
+        panic!("expected a thread");
+    };
+    match &view.requests[..] {
+        [quay_core::views::thread::Request::Question(card)] => card.answer.clone(),
+        requests => panic!("expected one question: {requests:?}"),
+    }
+}
+
+#[test]
+fn a_question_s_picks_take_the_keys_that_choose_until_the_user_writes() {
+    let choices = ["Clock".to_owned(), "Gateway".to_owned()];
+    let mut asking = post(1, "space", "Which?", 0);
+    asking["ui"] = Surface::choices(&choices, None, None).as_json().clone();
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(thread("w1", 1, 1, true, vec![asking]))),
+    ]);
+    model.update(Msg::SelectSpace("w1".into()));
+    let mut shell = in_thread();
+    press(&mut shell, &mut model, &typed("gtj"));
+    assert_eq!((shell.thread.choice, shell.thread.scroll), (1, 0));
+    press(&mut shell, &mut model, &typed("i1"));
+    assert_eq!(answer(&model), "1");
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &[key(KeyCode::Enter)]) else {
+        panic!("expected a pick");
+    };
+    assert!(
+        matches!(&sent[..], [Msg::Pick(pick)] if pick.action == "2"),
+        "{sent:?}"
+    );
 }
 
 #[test]

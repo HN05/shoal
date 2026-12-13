@@ -1,9 +1,12 @@
 pub mod approval;
 mod bottom;
 mod header;
+mod picks;
 pub mod status;
 mod tabs;
 mod timeline;
+
+use std::ops::Range;
 
 use quay_core::views::{
     status::{Status, Tone},
@@ -37,12 +40,13 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &ThreadView, shell: &Shell) -> 
         palette: shell.palette,
         typing: shell.focus == Focus::Thread && state.mode == Mode::Insert,
     };
-    let pane = bottom::pane(view, state, look, columns);
     let bar = tabs::bar(view, shown_tab(view, state), look.palette, columns);
     // The tabs stand a line below the title, where there are any.
     let bar_rows = 2 * u16::from(bar.is_some());
     let above = 2 + bar_rows + TIMELINE_ROWS;
-    let pane_rows = (pane.lines.len() as u16).min(area.height.saturating_sub(above));
+    let room = area.height.saturating_sub(above);
+    let pane = bottom::pane(view, state, look, columns, room as usize);
+    let pane_rows = (pane.lines.len() as u16).min(room);
     let [title, tabs, _, timeline, _, bottom] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(bar_rows),
@@ -57,17 +61,23 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &ThreadView, shell: &Shell) -> 
         frame.render_widget(Paragraph::new(vec![Line::default(), bar]), tabs);
     }
     let overflow = draw_timeline(frame, timeline, view, state, look);
-    // The pane's last lines hold the field and its hints, so they stay when
-    // it does not fit.
-    let hidden = pane.lines.len() - pane_rows as usize;
+    let shown = shown_of(&pane, pane_rows as usize);
     if let Some((row, column)) = pane.cursor
-        && row >= hidden
+        && shown.contains(&row)
     {
-        let row = bottom.y + (row - hidden) as u16;
+        let row = bottom.y + (row - shown.start) as u16;
         frame.set_cursor_position(Position::new(bottom.x + column as u16, row));
     }
-    frame.render_widget(Paragraph::new(pane.lines[hidden..].to_vec()), bottom);
+    frame.render_widget(Paragraph::new(pane.lines[shown].to_vec()), bottom);
     overflow
+}
+
+/// The lines of `pane` that show in `rows`: its last ones, which hold the
+/// field and its hints, unless the line it keeps lies before them.
+fn shown_of(pane: &bottom::Pane, rows: usize) -> Range<usize> {
+    let last = pane.lines.len() - rows;
+    let first = pane.kept.map_or(last, |kept| kept.min(last));
+    first..first + rows
 }
 
 /// Whether `view` shows work under way.

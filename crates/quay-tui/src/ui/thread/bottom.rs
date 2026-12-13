@@ -4,7 +4,7 @@ use quay_core::views::{
 };
 use ratatui::text::{Line, Span};
 
-use super::{approval, header, status, timeline::PROMPT};
+use super::{approval, header, picks, status, timeline::PROMPT};
 use crate::{
     pane::{self, BottomPane},
     shell::{Mode, ThreadState},
@@ -26,6 +26,8 @@ const NORMAL_HINTS: Hints = &[
 ];
 /// The most lines the field the user types in grows to.
 const FIELD_ROWS: usize = 8;
+/// The gap and the footer under what a pane offers.
+const ROWS_UNDER_OFFER: usize = 2;
 const INDENT: &str = "  ";
 
 /// The bottom of a thread: its lines, and where the cursor is among them
@@ -34,6 +36,9 @@ const INDENT: &str = "  ";
 pub struct Pane {
     pub lines: Vec<Line<'static>>,
     pub cursor: Option<(usize, usize)>,
+    /// The line that shows even where that costs the pane its last lines:
+    /// the pick that enter takes.
+    pub kept: Option<usize>,
 }
 
 impl Pane {
@@ -62,14 +67,22 @@ impl Pane {
 type Hints = &'static [(&'static str, &'static str)];
 
 /// What the agent does, then the request that waits or the field the user
-/// types in, then the footer.
-pub fn pane(view: &ThreadView, state: &ThreadState, look: Look, columns: usize) -> Pane {
+/// types in, then the footer. `rows` is how many lines the terminal has
+/// for them.
+pub fn pane(
+    view: &ThreadView,
+    state: &ThreadState,
+    look: Look,
+    columns: usize,
+    rows: usize,
+) -> Pane {
     let mut pane = Pane::default();
     pane.status(view, state, look, columns);
     pane.gap();
     let hints = match BottomPane::of(view, state) {
         BottomPane::Composer(composer) => pane.composer(view, composer, state, look, columns),
         BottomPane::Approval(card) => pane.approval(card, state.choice, look, columns),
+        BottomPane::Picks(card) => pane.picks(card, state.choice, columns, rows),
         BottomPane::Question(card) => pane.question(card, state, look, columns),
         BottomPane::Quiet(tab) => pane.quiet(tab.resolved),
     };
@@ -139,6 +152,19 @@ impl Pane {
         ]
     }
 
+    fn picks(&mut self, card: &QuestionCard, choice: usize, columns: usize, rows: usize) -> Hints {
+        let rows = rows.saturating_sub(self.lines.len() + ROWS_UNDER_OFFER);
+        let offer = picks::offer(card, choice, columns, rows);
+        self.kept = Some(self.lines.len() + offer.marked);
+        self.lines.extend(offer.lines);
+        self.gap();
+        &[
+            ("enter", "pick"),
+            ("j k", "choose"),
+            ("i", "write an answer"),
+        ]
+    }
+
     /// The answers on their way, then the field that answers the thread.
     fn question(
         &mut self,
@@ -151,6 +177,11 @@ impl Pane {
             let sending = [Span::styled(format!("{sending} · sending"), theme::dim())];
             let prompt = [Span::styled(PROMPT, theme::dim())];
             (self.lines).extend(text::wrap(&sending, columns, &prompt, &indent()));
+        }
+        let notes = picks::notes(card, columns);
+        if !notes.is_empty() {
+            self.lines.extend(notes);
+            self.gap();
         }
         let meta = Line::from(vec![
             Span::styled(card.number.clone(), theme::tone(Tone::Attention)),
