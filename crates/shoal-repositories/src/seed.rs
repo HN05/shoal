@@ -23,6 +23,8 @@ use shoal_core::{
 
 pub mod build;
 pub mod builds;
+mod displaced;
+pub mod reset;
 mod starts;
 pub mod state;
 mod steps;
@@ -180,7 +182,7 @@ impl Layout {
 /// What a frozen snapshot holds: the commit it was built from, the outputs it
 /// cloned and the modification time of every tracked file the build saw and
 /// of the directories holding them.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub commit: CommitId,
     /// The settings the outputs were built with.
@@ -379,7 +381,7 @@ impl Snapshot {
     pub fn restore_times(&self, worktree: &Path, changed: &HashSet<String>) -> Result<()> {
         let stale = with_directories(changed.iter().map(String::as_str));
         for (entry, seconds, nanos) in &self.times {
-            if stale.contains(entry.as_str()) {
+            if stale.contains(entry.as_str()) || ensure_no_symlink(worktree, entry).is_err() {
                 continue;
             }
             let path = worktree.join(entry);

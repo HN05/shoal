@@ -89,6 +89,7 @@ impl Plan {
 /// its own, so a build that waits for its admission or fails never delays
 /// another repository's.
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
+    repositories.purge_resets().await;
     let mut refreshes = Refreshes::default();
     loop {
         let listed = repositories.list();

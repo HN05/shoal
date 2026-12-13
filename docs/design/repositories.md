@@ -305,6 +305,36 @@ reads the directory's own time.
 Creation does so only when it cloned an output. Beside outputs the worktree
 already had, older times could hide changed sources.
 
+### Resetting outputs
+
+A reset gives an existing workspace a fresh clone of the current snapshot.
+Build outputs grow as a branch changes. Deleting them would leave the next
+build to start from scratch and give up sharing with the seed.
+
+The daemon lists the snapshot once per repository. It counts the allocated
+bytes of workspace files the snapshot lacks or whose size or modification
+time differs. This estimate includes artifacts two workspaces still share
+from a retired snapshot. Exclusive extent counts would miss those files.
+
+A reset requires compatible settings and untracked outputs on the same
+filesystem. Every space with access to the worktree must be idle, apart
+from the requesting workspace's own agent. Shoal also checks for processes
+in the worktree, excluding that agent's command and its ancestors.
+
+Under the shared snapshot lock, Shoal takes a spare or clones into staging
+beside the snapshot. A store write checks executions again and swaps the
+outputs before another execution can register. Shoal moves old outputs out
+of the worktree so checkpoints cannot capture them. It purges staging after
+the swap, before another reset and at daemon startup. If a crash interrupts
+the two renames, a [named reset](../reference/removal.md#build-outputs)
+restores the missing output.
+
+A branch edit may predate the seed build. Shoal gives the current time to
+files that differ from the seed commit, including local edits and unignored
+new files, and to directories containing changes. It restores the seed times
+for unchanged tracked paths. Cargo can then reuse the seed's artifacts
+without overlooking older edits.
+
 ### Clones and subvolumes
 
 A clone still costs time per file. So on btrfs each output is a subvolume,

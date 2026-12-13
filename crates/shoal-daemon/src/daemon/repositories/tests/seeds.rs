@@ -269,3 +269,79 @@ async fn a_copy_s_starting_checkpoint_holds_the_seed_it_started_with() {
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> anyhow::Result<()> {
+    use shoal_daemon_base::callers::Caller;
+    use shoal_protocol::{
+        cleanup::OutputOutcome,
+        events::{EventItem, SpaceEvent},
+        model::EventCause,
+    };
+    use shoal_repositories::seed::reset::OutputRequest;
+    let (temp, manager) = manager().await;
+    if !native_cloning(temp.path()) {
+        return Ok(());
+    }
+    configure(&manager, NO_PRESSURE).await;
+    let (_, repo) = seeded(
+        &manager,
+        temp.path(),
+        "#!/bin/sh\nmkdir -p out\necho built >out/app\n",
+    )
+    .await;
+    let _admission = admitting(&manager);
+    manager.repositories.refresh_seeds(&*manager).await;
+    let ws = manager
+        .create_workspace(&repo.id, "feature".into(), None, None, None)
+        .await?;
+    let out = ws.path.join("out");
+    fs::write(out.join("extra"), vec![1u8; 8192])?;
+    fs::write(ws.path.join("seed.sh"), "edited")?;
+    fs::File::open(ws.path.join("seed.sh"))?.set_modified(std::time::UNIX_EPOCH)?;
+    let mut target = crate::model::Space::from(ws.clone());
+    target.agent = Some("codex".parse()?);
+    let reset = async |dry_run| {
+        let request = OutputRequest {
+            spaces: vec![target.clone()],
+            repositories: std::slice::from_ref(&repo),
+            caller: Caller::root(),
+            pid: 0,
+            named: true,
+            dry_run,
+        };
+        manager
+            .repositories
+            .cleanup_outputs(&*manager, request)
+            .await
+    };
+    let preview = reset(true).await;
+    let OutputOutcome::Reset { bytes } = preview[0].outcome else {
+        panic!("{preview:?}")
+    };
+    assert!(out.join("extra").exists());
+    let result = reset(false).await;
+    assert!(
+        matches!(result[0].outcome, OutputOutcome::Reset { bytes: returned } if returned == bytes),
+        "{result:?}"
+    );
+    assert_eq!(fs::read_to_string(out.join("app"))?, "built\n");
+    assert!(!out.join("extra").exists());
+    assert!(modified(&ws.path.join("seed.sh")) > modified(&out.join("app")));
+    let events = manager.space_events(None, 100).await?;
+    let logged = events.iter().any(|entry| {
+        let EventItem::Event(item) = entry else { return false; };
+        item.details.space_id == ws.id
+            && item.details.cause == Some(EventCause::Requested)
+            && matches!(item.details.event, SpaceEvent::OutputsReset { bytes: returned } if returned == bytes)
+            && shoal_protocol::log::LogEntry::Event(item.clone()).is_entry()
+    });
+    assert!(logged, "{events:?}");
+    let alerts = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&ws.id));
+    let reset = alerts
+        .iter()
+        .find(|alert| alert.kind() == AlertKind::OutputsReset)
+        .expect("output reset alert");
+    assert!(!reset.wakes, "{}", reset.message());
+    Ok(())
+}

@@ -90,6 +90,7 @@ pub struct SeedSlot {
     /// or deleted.
     snapshot: Arc<RwLock<()>>,
     /// Held while a new worktree takes the spare, which has one taker.
+    pub(super) reset: tokio::sync::Mutex<()>,
     spare: tokio::sync::Mutex<()>,
 }
 
@@ -99,6 +100,7 @@ impl Default for SeedSlot {
             gate: Default::default(),
             cancel: watch::channel(false).0,
             snapshot: Default::default(),
+            reset: Default::default(),
             spare: Default::default(),
         }
     }

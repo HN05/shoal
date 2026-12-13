@@ -4,14 +4,14 @@ use shoal_core::test_support::{
     subvolumes::{Call, FakeSubvolumes},
 };
 
-fn set_time(path: &Path, seconds: u64) {
+pub(super) fn set_time(path: &Path, seconds: u64) {
     fs::File::open(path)
         .unwrap()
         .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
         .unwrap();
 }
 
-fn time(path: &Path) -> u64 {
+pub(super) fn time(path: &Path) -> u64 {
     fs::metadata(path)
         .unwrap()
         .modified()
@@ -36,7 +36,7 @@ fn copier(root: &Path) -> impl AsyncFn(&Path, &Path) -> Result<()> {
 }
 
 /// `cp -pPR`, which fills an existing directory as [`clone_tree`] does.
-async fn copy(source: &Path, destination: &Path) -> Result<()> {
+pub(super) async fn copy(source: &Path, destination: &Path) -> Result<()> {
     let source = match destination.is_dir() {
         true => source.join("."),
         false => source.to_owned(),
@@ -53,7 +53,7 @@ async fn copy(source: &Path, destination: &Path) -> Result<()> {
 
 /// [`copy`], snapshotting the subvolumes of `volumes` as [`clone_tree`]
 /// snapshots btrfs ones.
-fn snapshotting(volumes: &FakeSubvolumes) -> impl AsyncFn(&Path, &Path) -> Result<()> {
+pub(super) fn snapshotting(volumes: &FakeSubvolumes) -> impl AsyncFn(&Path, &Path) -> Result<()> {
     async move |source: &Path, destination: &Path| {
         if volumes.is_root(source) && volumes.snapshot(source, destination).is_ok() {
             return Ok(());
@@ -74,7 +74,7 @@ async fn freeze(
 }
 
 /// [`freeze`], making subvolumes with `volumes`.
-async fn freeze_with(
+pub(super) async fn freeze_with(
     copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
     volumes: &impl Subvolumes,
     layout: &Layout,
@@ -98,7 +98,7 @@ fn settings() -> Settings {
 }
 
 /// A seed whose worktree built `files`, each holding its own path.
-fn built(root: &Path, files: &[&str]) -> Layout {
+pub(super) fn built(root: &Path, files: &[&str]) -> Layout {
     let layout = Layout::new(root, &"repo".into());
     layout.claim().unwrap();
     for file in files {
