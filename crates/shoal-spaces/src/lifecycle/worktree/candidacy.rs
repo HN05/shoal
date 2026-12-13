@@ -8,7 +8,7 @@ use crate::{
         self,
         default_branch::{DefaultBranch, DefaultBranchLookup},
     },
-    model::{CleanupReason, Workspace, Worktree},
+    model::{Checkout, CheckpointCause, CleanupReason, Workspace, Worktree},
     process,
     removal::{IdleRestore, Inspection, InspectionPolicy, RemovalCheck},
     {
@@ -19,6 +19,13 @@ use crate::{
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::HashMap, path::Path};
+
+async fn has_own_commits(workspace: &Workspace) -> Result<bool> {
+    let Checkout::Created { base, .. } = &workspace.checkout else {
+        return Ok(false);
+    };
+    Ok(git::status::commits_since(&workspace.path, base.commit.as_str()).await? > 0)
+}
 
 async fn worktree_cleanup_reason(check: &RemovalCheck) -> Result<Option<CleanupReason>> {
     Ok(if !off_runtime::is_dir(&check.workspace.path).await? {
@@ -210,6 +217,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: Workspace,
+        agent_blocked: bool,
         cancelled: &[IdleRestore],
         users: &process::DirectoryUsers,
     ) -> Result<Option<String>> {
@@ -227,9 +235,14 @@ impl Spaces {
             if !off_runtime::is_dir(&path).await?
                 || !Rule::Merged.allows(&check)
                 || git::status::operation_in_progress(&path).await?
+                || ((agent_blocked || check.dirty) && !has_own_commits(&check.workspace).await?)
                 || (check.dirty
                     && !self
-                        .unsaved_files_are_leftovers(daemon, &check.workspace)
+                        .checkpoint_keeps_unsaved_files(
+                            daemon,
+                            &check.workspace,
+                            CheckpointCause::Removal,
+                        )
                         .await?)
             {
                 return Ok(None);

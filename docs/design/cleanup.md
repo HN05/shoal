@@ -442,6 +442,10 @@ merged branch, and nothing using the workspace for the idle period.
 [Merged workspaces](../reference/removal.md#merged-workspaces) lists what keeps
 one. A link, a watch or a recorded `done` does not.
 
+A new branch can already match the default branch before the agent starts
+work. If the agent waits on a blocker and the branch has no commits of its
+own, cleanup keeps the workspace so the agent can resume.
+
 Merged cleanup is on by default. An agent that crashed, was killed or was quit
 leaves its merged workspace to no other rule: completion and PR cleanup wait for
 `done`, and idle cleanup keeps a workspace with an assigned issue or a saved

@@ -16,6 +16,11 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::SpaceState;
 use shoal_protocol::target_checks::cleanup::{self as claims, LiveCheck, Verdict};
 
+struct Candidate {
+    stopped_at: Option<UnixTime>,
+    agent_blocked: bool,
+}
+
 impl Spaces {
     /// What keeps the space from every unattended removal: the first such
     /// claim of its state, read fresh, else a thread it opened that waits on
@@ -65,17 +70,14 @@ impl Spaces {
         Ok(state.work.done.is_none() && daemon.hub().waiting_elsewhere(id).await > 0)
     }
 
-    /// When its agent last stopped, once what Shoal records leaves the space
-    /// to `rule`, or the first reason it does not: a claim of its state, then
-    /// what its state does not record. `cancelled` are the restores a
-    /// removal stopped.
+    /// `cancelled` lists the restores a removal stopped.
     async fn recorded_candidate(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         rule: Rule,
         cancelled: &[IdleRestore],
-    ) -> Result<Result<Option<UnixTime>, CleanupReason>> {
+    ) -> Result<Result<Candidate, CleanupReason>> {
         let id = &space.id;
         let state = self.recorded_state(id).await?;
         if let Some(reason) = (self.claimed(daemon, space, &state, rule, cancelled)).await? {
@@ -84,7 +86,10 @@ impl Spaces {
         if let Some(reason) = self.unrecorded_reason(daemon, space, &state, rule).await? {
             return Ok(Err(reason));
         }
-        Ok(Ok(self.agent_stopped_at(id).await?))
+        Ok(Ok(Candidate {
+            stopped_at: self.agent_stopped_at(id).await?,
+            agent_blocked: state.work.blocked && state.agent.own(),
+        }))
     }
 
     /// The first claim of `state` that keeps the space from cleanup by
@@ -182,7 +187,7 @@ impl Spaces {
             .recorded_candidate(daemon, space, Rule::Idle, cancelled)
             .await?
         {
-            Ok(stopped_at) => stopped_at,
+            Ok(candidate) => candidate.stopped_at,
             Err(reason) => return Ok(Err(reason)),
         };
         if self.has_spaces_below(daemon, &space.id, gone).await? {
@@ -213,7 +218,7 @@ impl Spaces {
         users: &process::DirectoryUsers,
         gone: &[SpaceId],
     ) -> Result<Option<u64>> {
-        let Ok(stopped_at) = self
+        let Ok(candidate) = self
             .recorded_candidate(daemon, space, Rule::Merged, cancelled)
             .await?
         else {
@@ -224,7 +229,7 @@ impl Spaces {
         }
         let head = match space.to_workspace() {
             Some(workspace) => match self
-                .merged_worktree(daemon, workspace, cancelled, users)
+                .merged_worktree(daemon, workspace, candidate.agent_blocked, cancelled, users)
                 .await?
             {
                 Some(head) => Some(head),
@@ -232,7 +237,11 @@ impl Spaces {
             },
             None => None,
         };
-        Ok(Some(self.signals_of(space, stopped_at, head.as_deref())))
+        Ok(Some(self.signals_of(
+            space,
+            candidate.stopped_at,
+            head.as_deref(),
+        )))
     }
 
     /// Compared on every pass, so a restore and a new stop between two
@@ -338,7 +347,7 @@ impl Spaces {
         space: &Space,
         users: &process::DirectoryUsers,
     ) -> Result<Option<u64>> {
-        let Ok(stopped_at) = self
+        let Ok(candidate) = self
             .recorded_candidate(daemon, space, Rule::Idle, &[])
             .await?
         else {
@@ -357,7 +366,11 @@ impl Spaces {
             },
             None => None,
         };
-        Ok(Some(self.signals_of(space, stopped_at, head.as_deref())))
+        Ok(Some(self.signals_of(
+            space,
+            candidate.stopped_at,
+            head.as_deref(),
+        )))
     }
 
     /// The later of its recorded activity and its agent's last stop. `None`

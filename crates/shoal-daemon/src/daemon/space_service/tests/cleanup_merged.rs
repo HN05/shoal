@@ -317,6 +317,45 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
 }
 
 #[tokio::test]
+async fn a_blocked_agent_keeps_a_workspace_without_commits_until_unblocked() {
+    use shoal_protocol::progress::{Blocker, ProgressChange};
+
+    let f = Fixture::new().await;
+    git(&f.workspace.path, &["reset", "-q", "--hard", "main"]);
+    let id = &f.workspace.id;
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
+    f.manager
+        .agents
+        .seed_saved_json(&*f.manager, id, &"saved".into(), record)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(id);
+    let blocker = Blocker::Pr("https://github.com/team/app/pull/8".parse().unwrap());
+    let add = ProgressChange::AddBlocker {
+        blocker: blocker.clone(),
+        step: None,
+        reason: "Needs the API".into(),
+    };
+    f.manager
+        .spaces
+        .set_progress(&*f.manager, &selector, add)
+        .await
+        .unwrap();
+    assert!(f.kept_after(5).await);
+
+    let remove = ProgressChange::RemoveBlocker {
+        blocker,
+        step: None,
+    };
+    f.manager
+        .spaces
+        .set_progress(&*f.manager, &selector, remove)
+        .await
+        .unwrap();
+    assert!(!f.kept_after(5).await);
+}
+
+#[tokio::test]
 async fn files_never_committed_keep_a_workspace_without_commits() {
     let f = Fixture::new().await;
     git(&f.workspace.path, &["reset", "-q", "--hard", "main"]);

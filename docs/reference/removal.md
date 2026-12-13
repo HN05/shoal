@@ -582,7 +582,9 @@ These also keep it:
 
 PR cleanup moves stacked workspaces once the base's PR merges.
 
-Saved agents and stopped commands do not keep a merged workspace. Removal drops
+When the branch has no commits of its own, Shoal keeps the workspace while
+its agent waits on a blocker. Other saved agents and stopped commands do
+not keep a merged workspace. Removal drops
 queued restores and keeps the agents for `shoal resume`.
 
 The idle period runs from the latest of these:

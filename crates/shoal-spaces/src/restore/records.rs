@@ -16,9 +16,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     git,
-    model::{
-        Checkout, Checkpoint, CheckpointCause, KeptWorktree, RemovedSpace, Workspace, Worktree,
-    },
+    model::{Checkpoint, CheckpointCause, KeptWorktree, RemovedSpace, Workspace, Worktree},
     time::UnixTime,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -191,28 +189,6 @@ impl Spaces {
             .cleanup
             .restore;
         Ok(bytes <= settings.archive_max_bytes())
-    }
-
-    /// The branch must have commits of its own, so the files are left over
-    /// from merged work rather than work never committed, and a checkpoint
-    /// must keep them.
-    pub async fn unsaved_files_are_leftovers(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-    ) -> Result<bool> {
-        let Checkout::Created { base, .. } = &workspace.checkout else {
-            return Ok(false);
-        };
-        Ok(
-            git::status::commits_since(&workspace.path, base.commit.as_str()).await? > 0
-                && (self.checkpoint_keeps_unsaved_files(
-                    daemon,
-                    workspace,
-                    CheckpointCause::Removal,
-                ))
-                .await?,
-        )
     }
 
     pub async fn removed_workspaces(&self) -> Result<Vec<RemovedSpace>> {
