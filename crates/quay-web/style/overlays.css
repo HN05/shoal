@@ -213,8 +213,8 @@
 .notices {
   display: flex;
   position: fixed;
+  top: calc(var(--topbar) + max(0.5rem, env(safe-area-inset-top)));
   right: max(1rem, env(safe-area-inset-right));
-  bottom: max(1rem, env(safe-area-inset-bottom));
   z-index: 60;
   flex-direction: column;
   gap: 0.5rem;
