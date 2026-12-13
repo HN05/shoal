@@ -366,6 +366,7 @@ response_bodies! {
     PooledSpace(Box<crate::hub::pool::PoolAnswer>),
     LaunchPooled(Box<super::launches::PooledLaunch>),
     LocatedSpace(Box<crate::model::Located>),
+    ContainingWorktree(Option<(shoal_ids::space_ids::SpaceId, shoal_ids::space_ids::SpaceNumber)>),
     Resolved(Box<crate::entities::Resolved>),
     Members(Box<crate::entities::Members>),
     StatusLines(Box<crate::status_lines::StatusLines>),

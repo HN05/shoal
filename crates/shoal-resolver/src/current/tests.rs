@@ -132,3 +132,15 @@ fn pr_dot_names_the_only_pr_of_the_space_s_repository_and_refuses_none_or_severa
     );
     assert!(several.contains("pr42, pr44"), "{several}");
 }
+
+#[tokio::test]
+async fn worktree_lookup_follows_the_directory_and_checks_access_to_the_match() {
+    let daemon = stand_in();
+    let caller = Caller::of_space(SpaceId::from("three".to_owned()));
+    let lookup = |path: &'static str| containing_worktree(&daemon, &caller, Path::new(path), None);
+    let (id, _) = lookup("/work/six/src").await.unwrap().unwrap();
+    assert_eq!(id.as_str(), "six");
+    assert_eq!(lookup("/tmp").await.unwrap(), None);
+    let denied = lookup("/work/four").await.unwrap_err();
+    assert!(denied.is::<OutsideReach>(), "{denied:#}");
+}

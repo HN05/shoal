@@ -74,6 +74,13 @@ pub(super) async fn handle(
                 shoal_resolver::resolve(&**manager, caller, context.as_ref(), selector).await?;
             Body::Resolved(Box::new(resolved))
         }
+        SpaceMethod::ContainingWorktree {
+            directory,
+            selected,
+        } => Body::ContainingWorktree(
+            shoal_resolver::containing_worktree(&**manager, caller, &directory, selected.as_ref())
+                .await?,
+        ),
         SpaceMethod::ResolveCurrent { current, directory } => {
             let resolved =
                 shoal_resolver::resolve_current(&**manager, caller, directory.as_deref(), current);
@@ -331,6 +338,7 @@ impl Checked for SpaceMethod {
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
+            | Self::ContainingWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
@@ -361,6 +369,7 @@ impl Scoped for SpaceMethod {
             // It answers only with what the caller reads.
             SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
+            | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. } => None,
             // A space comes to read only spaces the caller reads.
@@ -405,6 +414,7 @@ impl Scoped for SpaceMethod {
             SpaceMethod::SpaceStatus { .. }
             | SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
+            | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SpaceSessions { .. }

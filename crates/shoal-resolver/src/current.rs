@@ -13,6 +13,30 @@ use shoal_selectors::{Current, RepositoryItem, Selector};
 
 use crate::daemon::{Daemon, FoundRepository, SpaceFacts};
 use crate::resolution::Context;
+
+pub async fn containing_worktree(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    directory: &Path,
+    selected: Option<&shoal_protocol::space_names::SpaceSelector>,
+) -> Result<Option<(shoal_ids::space_ids::SpaceId, SpaceNumber)>> {
+    let Some(found) = daemon.spaces().at_directory(directory).await? else {
+        return Ok(None);
+    };
+    if selected.is_some_and(|target| !target.selects(&found.id, found.number)) {
+        return Ok(None);
+    }
+    daemon
+        .reach()
+        .ensure_reads(
+            caller,
+            &found.id,
+            "you cannot read the worktree containing this directory".to_owned(),
+        )
+        .await?;
+    Ok(Some((found.id, found.number)))
+}
+
 pub async fn resolve_current(
     daemon: &dyn Daemon,
     caller: &Caller,

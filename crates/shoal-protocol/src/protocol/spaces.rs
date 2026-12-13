@@ -45,6 +45,10 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
     },
+    ContainingWorktree {
+        directory: std::path::PathBuf,
+        selected: Option<SpaceSelector>,
+    },
     /// The entity `current` names for the caller, whose working directory
     /// is `directory`: `.` or the current entity of one kind, which the
     /// caller reads.
@@ -226,6 +230,7 @@ impl SpaceMethod {
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
+            | Self::ContainingWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
@@ -259,6 +264,7 @@ impl SpaceMethod {
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
+            | Self::ContainingWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
@@ -302,6 +308,7 @@ impl SpaceMethod {
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
+            | Self::ContainingWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
@@ -347,6 +354,7 @@ impl SpaceMethod {
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
+            | Self::ContainingWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
@@ -383,6 +391,7 @@ impl SpaceMethod {
             | Self::SelectSpaces { .. }
             | Self::Resolve { .. }
             | Self::ResolveCurrent { .. }
+            | Self::ContainingWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. } => None,
             Self::ListSpaces { .. }

@@ -10,7 +10,7 @@ mod sets;
 #[cfg(test)]
 mod stand_in;
 
-pub use current::resolve_current;
+pub use current::{containing_worktree, resolve_current};
 pub use lines::status_lines;
 pub use relations::relation_counts;
 pub use resolution::resolve;

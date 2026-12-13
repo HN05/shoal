@@ -156,6 +156,21 @@ pub async fn resolve(
     Ok(*resolved)
 }
 
+pub async fn containing_worktree(
+    daemon: &impl Daemon,
+    directory: std::path::PathBuf,
+    selected: Option<SpaceSelector>,
+) -> Result<Option<(SpaceId, shoal_ids::space_ids::SpaceNumber)>> {
+    request(
+        daemon,
+        SpaceMethod::ContainingWorktree {
+            directory,
+            selected,
+        },
+    )
+    .await
+}
+
 /// The entity `current` names for the caller, whose working directory is
 /// `directory`, as the daemon resolves it.
 pub async fn resolve_current(
