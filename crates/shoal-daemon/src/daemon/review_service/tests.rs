@@ -389,6 +389,57 @@ async fn viewed_unresolved(manager: &Manager, id: &SpaceId) -> Option<usize> {
     })
 }
 
+/// A reviewer's bare thread number counts in its own sequence, as any
+/// post's does, though the reviewed workspace gives another thread that
+/// number.
+#[tokio::test]
+async fn a_reviewer_reopens_a_finding_by_its_own_number() {
+    use shoal_protocol::threads::{NewPost, OutcomeKind, Resolving, ThreadNumber};
+    let fixture = fixture().await;
+    let (manager, workspace) = (&fixture.manager, &fixture.workspace);
+    crate::daemon::test_support::ask(manager, &workspace.id, "Which cache?").await;
+    commit(workspace, "one");
+    let first = request(manager, workspace).await.unwrap();
+    let reviewer = first.reviewer().unwrap().id.clone();
+    let reviewer = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    write_review(manager, &reviewer).await;
+    let finished = manager.reviews.review(manager.as_ref(), first.id).await;
+    let finding = finished.unwrap().threads.remove(0);
+    let own = finding.number_of(&reviewer.id).unwrap();
+    assert_ne!(own.item, finding.canonical().item);
+    let in_space = |id: &SpaceId| crate::daemon::test_support::caller_in(&SpaceSelector::id(id));
+    let fixed = Resolving {
+        outcome: Some(OutcomeKind::Fixed),
+        ..Resolving::default()
+    };
+    (manager.coordination)
+        .resolve_thread(
+            &**manager,
+            &in_space(&workspace.id),
+            ThreadNumber::Full(finding.canonical()),
+            fixed,
+        )
+        .await
+        .unwrap();
+    commit(workspace, "two");
+    let second = request(manager, workspace).await.unwrap();
+    assert_eq!(second.reviewer().map(|space| &space.id), Some(&reviewer.id));
+    let post = NewPost {
+        text: "Still unclear.".into(),
+        ..NewPost::default()
+    };
+    let reopened = (manager.reviews)
+        .reopen_finding(
+            manager.as_ref(),
+            second.id,
+            ThreadNumber::Own(own.item),
+            &post,
+        )
+        .await
+        .unwrap();
+    assert_eq!(reopened.map(|thread| thread.id), Some(finding.id));
+}
+
 /// A later review counts the finding it reopened, whose roles then both
 /// leave the reviewed workspace, until the finding is resolved.
 #[tokio::test]

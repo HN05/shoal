@@ -184,6 +184,16 @@ fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
         .collect()
 }
 
+/// The threads among `threads` that the space `id` numbers, each with the
+/// number that space gives it, so that another machine resolves the
+/// space's selectors for them.
+fn numbered_by(threads: &[Thread], id: &SpaceId) -> Vec<Thread> {
+    (threads.iter())
+        .filter(|thread| thread.space_id == *id || thread.number_of(id).is_some())
+        .map(|thread| thread.clone().read_by(Some(id)))
+        .collect()
+}
+
 fn summary(
     space: Space,
     parent: SpaceId,
@@ -212,10 +222,7 @@ fn summary(
         Ok(workspace) => ListStatus::of_queued(&workspace, &around.queued),
         Err(chat) => ListStatus::of_queued(&chat, &around.queued),
     };
-    let threads = (around.threads.iter())
-        .filter(|thread| thread.space_id == id)
-        .cloned()
-        .collect();
+    let threads = numbered_by(&around.threads, &id);
     let approvals = (around.approvals.iter())
         .filter(|request| request.space_id == id)
         .cloned()

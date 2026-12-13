@@ -87,3 +87,18 @@ async fn a_duplicate_of_a_thread_no_machine_has_is_refused_by_that_thread() {
     // machine of space 99, which has no thread of the child's.
     assert!(Refusal::absent_space(&error).is_none(), "{message}");
 }
+
+#[tokio::test]
+async fn a_thread_is_no_duplicate_of_itself_by_another_party_s_number() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let child = caller(&tree.child);
+    let thread = open(fixture, &child, None).await;
+    let theirs = thread.number_of(&tree.parent.id).unwrap();
+    assert_ne!(theirs, thread.number);
+    let error = resolve_duplicate(fixture, &child, &thread, theirs)
+        .await
+        .unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("no duplicate of itself"), "{message}");
+}

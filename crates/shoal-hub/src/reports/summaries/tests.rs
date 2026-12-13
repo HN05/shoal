@@ -265,3 +265,26 @@ async fn a_changed_origin_reaches_reports_once_the_read_one_goes_stale() {
     tokio::time::advance(ORIGIN_FRESH).await;
     assert_ne!(origins.of(&repository).await.origin, first);
 }
+
+#[test]
+fn a_space_reports_each_thread_it_numbers_by_its_own_number() {
+    let thread: Thread = serde_json::from_value(json!({
+        "id": 1, "space_number": 1, "item": 1, "space_id": "cache", "space": "cache",
+        "kind": "question", "name": "Which database?", "opener": "user",
+        "holder": {"kind": "space", "id": "cache"}, "created_at": 0, "posts": [],
+        "numbers": [
+            {"space_id": "cache", "space_number": 1, "item": 1},
+            {"space_id": "api", "space_number": 2, "item": 4},
+        ],
+    }))
+    .unwrap();
+    let numbers = |space: &str| -> Vec<String> {
+        let space = SpaceId::from(space.to_owned());
+        (numbered_by(std::slice::from_ref(&thread), &space).iter())
+            .map(|thread| thread.number.thread().to_string())
+            .collect()
+    };
+    assert_eq!(numbers("cache"), ["s1/t1"]);
+    assert_eq!(numbers("api"), ["s2/t4"]);
+    assert!(numbers("docs").is_empty());
+}

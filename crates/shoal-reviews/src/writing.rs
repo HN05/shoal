@@ -103,7 +103,7 @@ impl Reviews {
         post: &NewPost,
     ) -> Result<Option<Thread>> {
         let writing = self.writing(daemon, id).await?;
-        let number = number.resolve(Some(writing.reviewed.number))?;
+        let number = number.resolve(Some(writing.reviewer.number))?;
         let (records, workspace, reason) = (
             self.records.clone(),
             writing.reviewed.id.clone(),

@@ -136,9 +136,10 @@ impl Coordination {
     }
 
     /// The thread `of`, which `caller` reads, that `thread` duplicates:
-    /// one here, else one on the machine that has its space. Its refusal
-    /// names no absent space, so the daemon sends the request to no other
-    /// machine, where `thread` is unknown.
+    /// one here other than `thread` by any of its numbers, else one on the
+    /// machine that has its space. Its refusal names no absent space, so
+    /// the daemon sends the request to no other machine, where `thread` is
+    /// unknown.
     async fn duplicated(
         &self,
         daemon: &dyn Daemon,
@@ -147,18 +148,21 @@ impl Coordination {
         of: ThreadNumber,
     ) -> Result<ItemNumber> {
         let of = self.thread_number(daemon, caller, of).await?;
-        ensure!(of != thread.number, "a thread is no duplicate of itself");
         let read = match self
             .readable_thread(daemon, caller, ThreadNumber::Full(of))
             .await
         {
             Err(error) if Refusal::absent_space(&error).is_some() => {
-                thread_elsewhere(daemon, caller, of).await
+                thread_elsewhere(daemon, caller, of).await.map(|_| None)
             }
-            read => read,
+            read => read.map(|read| Some(read.id)),
         };
-        read.map(|_| of)
-            .map_err(|error| refused_duplicate(of, error))
+        let here = read.map_err(|error| refused_duplicate(of, error))?;
+        ensure!(
+            here != Some(thread.id),
+            "a thread is no duplicate of itself"
+        );
+        Ok(of)
     }
 }
 

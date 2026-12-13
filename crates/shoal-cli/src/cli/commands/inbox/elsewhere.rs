@@ -34,7 +34,10 @@ pub(super) fn items(view: Option<&HubView>, keeps: impl Fn(&Listed) -> bool) -> 
     };
     let each = || spaces.iter().zip(&bare);
     let threads = each().flat_map(|(remote, bare)| {
+        // A space reports each thread it numbers, so the thread waits
+        // once, under the space it was opened in.
         (remote.space.threads.iter())
+            .filter(|thread| thread.number == thread.canonical())
             .filter(|thread| thread.waits_for_user())
             .map(|thread| item(bare, Need::Thread(Box::new(thread.clone()))))
     });
