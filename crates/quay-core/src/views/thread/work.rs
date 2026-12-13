@@ -49,7 +49,10 @@ impl Detail {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Showing<'a> {
-    pub(crate) session_goes_on: bool,
+    /// The turn that made the calls is over, so one without a result no
+    /// longer runs: its tool never answered, as when the user interrupted
+    /// it or the agent stopped.
+    pub(crate) turn_over: bool,
     pub(crate) directory: &'a str,
 }
 
@@ -80,17 +83,17 @@ pub(crate) fn of_calls(calls: &[&Call], showing: Showing<'_>) -> Vec<Work> {
     works
 }
 
-fn state(call: &Call, session_goes_on: bool) -> WorkState {
+fn state(call: &Call, turn_over: bool) -> WorkState {
     match &call.result {
         Some(CallResult { failed: true, .. }) => WorkState::Failed,
         Some(_) => WorkState::Done,
-        None if session_goes_on => WorkState::Done,
+        None if turn_over => WorkState::Done,
         None => WorkState::Running,
     }
 }
 
 fn acted(call: &Call, acts: Acts, showing: Showing<'_>) -> Work {
-    let state = state(call, showing.session_goes_on);
+    let state = state(call, showing.turn_over);
     let running = state == WorkState::Running;
     let (verb, subject, change) = match acts {
         Acts::Command(command) => (verb(running, "Running", "Ran"), command, None),
@@ -162,7 +165,7 @@ fn explored(calls: Vec<(&Call, Looks)>, showing: Showing<'_>) -> Option<Work> {
     if calls.is_empty() {
         return None;
     }
-    let states = (calls.iter()).map(|(call, _)| state(call, showing.session_goes_on));
+    let states = (calls.iter()).map(|(call, _)| state(call, showing.turn_over));
     let state = state_of_all(states.collect());
     Some(Work {
         state,

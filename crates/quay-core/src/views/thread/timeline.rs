@@ -2,6 +2,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::Sender,
     item_numbers::ItemNumber,
+    space_state::AgentStage,
+    state::AgentState,
     threads::{Post, Thread},
     time::UnixTime,
 };
@@ -158,6 +160,7 @@ fn session_items(model: &Model, space: &SpaceId) -> Vec<Timed> {
         .map(|record| record.space.workdir.path().to_string_lossy().into_owned())
         .unwrap_or_default();
     let entries: Vec<&Entry> = transcript.entries().collect();
+    let turn_ended = !in_a_turn(model, space);
     let mut items = Vec::new();
     let mut calls: Vec<(&Entry, &Call)> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
@@ -171,24 +174,41 @@ fn session_items(model: &Model, space: &SpaceId) -> Vec<Timed> {
             EntryKind::Thinking(text) => Content::Thinking(text.clone()),
             EntryKind::Error(message) => Content::Error(message.clone()),
         };
-        // A prompt after a call without a result means the tool never
-        // answered, as when the user interrupted it.
-        let goes_on = entries[index..]
+        let prompted_again = entries[index..]
             .iter()
             .any(|later| matches!(later.kind, EntryKind::Prompt(_)));
         let showing = Showing {
-            session_goes_on: goes_on,
+            turn_over: prompted_again || turn_ended,
             directory: &directory,
         };
         items.extend(work_items(model, std::mem::take(&mut calls), showing));
         items.push((entry.at, session_item(model, entry, content)));
     }
     let showing = Showing {
-        session_goes_on: false,
+        turn_over: turn_ended,
         directory: &directory,
     };
     items.extend(work_items(model, calls, showing));
     items
+}
+
+/// Whether the agent of `space` can be in the middle of a call: it runs,
+/// and no hook reports its turn as ended.
+fn in_a_turn(model: &Model, space: &SpaceId) -> bool {
+    let Some(record) = model.replica.space(space) else {
+        return false;
+    };
+    match &record.space.space_state.agent {
+        AgentStage::Running { turn } => *turn != Some(AgentState::Idle),
+        AgentStage::Unknown => true,
+        AgentStage::None
+        | AgentStage::Queued { .. }
+        | AgentStage::Starting { .. }
+        | AgentStage::Failed
+        | AgentStage::Restarting
+        | AgentStage::Asleep { .. }
+        | AgentStage::Stopped { .. } => false,
+    }
 }
 
 fn work_items(model: &Model, calls: Vec<(&Entry, &Call)>, showing: Showing<'_>) -> Vec<Timed> {

@@ -8,7 +8,7 @@ use crate::{
 };
 
 const SHOWING: Showing<'static> = Showing {
-    session_goes_on: false,
+    turn_over: false,
     directory: "/work/app",
 };
 
@@ -80,7 +80,7 @@ fn calls_that_only_look_form_one_item_until_the_agent_acts() {
 }
 
 #[test]
-fn a_call_runs_until_its_tool_answers_or_the_session_goes_on_without_it() {
+fn a_call_runs_until_its_tool_answers_or_its_turn_is_over() {
     let command = json!({"command": "cargo test"});
     let running = one(call(command.clone()));
     assert_eq!(
@@ -92,11 +92,11 @@ fn a_call_runs_until_its_tool_answers_or_the_session_goes_on_without_it() {
         (failed.state, failed.verb.as_str()),
         (WorkState::Failed, "Ran")
     );
-    let gone_on = Showing {
-        session_goes_on: true,
+    let over = Showing {
+        turn_over: true,
         ..SHOWING
     };
-    let interrupted = &of_calls(&[&call(command)], gone_on)[0];
+    let interrupted = &of_calls(&[&call(command)], over)[0];
     assert_eq!(interrupted.state, WorkState::Done);
 }
 

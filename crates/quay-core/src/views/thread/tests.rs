@@ -1,5 +1,7 @@
 use serde_json::json;
-use shoal_protocol::{progress::Progress, subscriptions::records::Record};
+use shoal_protocol::{
+    progress::Progress, space_state::AgentStage, state::AgentState, subscriptions::records::Record,
+};
 
 use super::{
     Author, Content, PlanStep, Request, Said, StepState, ThreadView, TimelineItem, WorkState, plan,
@@ -314,9 +316,20 @@ fn session(model: &mut Model, kinds: Vec<serde_json::Value>) {
     });
 }
 
+/// The workspace `w1`, whose agent is at `stage`.
+fn at_stage(stage: AgentStage) -> Record {
+    let mut record = workspace("w1", 1, "fix", 0);
+    record.space.space_state.agent = stage;
+    space(record)
+}
+
+const WORKING: AgentStage = AgentStage::Running {
+    turn: Some(AgentState::Working),
+};
+
 #[test]
 fn the_session_shows_what_was_said_with_the_calls_between_as_work() {
-    let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);
+    let mut model = selected(vec![at_stage(WORKING)]);
     model.update(followed_session("w1", "one"));
     session(
         &mut model,
@@ -354,7 +367,7 @@ fn the_session_shows_what_was_said_with_the_calls_between_as_work() {
 
 #[test]
 fn a_call_without_a_result_no_longer_runs_once_the_agent_is_prompted_again() {
-    let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);
+    let mut model = selected(vec![at_stage(WORKING)]);
     session(
         &mut model,
         vec![
@@ -371,6 +384,50 @@ fn a_call_without_a_result_no_longer_runs_once_the_agent_is_prompted_again() {
         })
         .collect();
     assert_eq!(states, [WorkState::Done, WorkState::Done]);
+}
+
+/// The state of the call a session makes without a result, with the agent
+/// at `stage` and `after` as what the session holds after the call.
+fn unanswered_call(stage: AgentStage, after: Vec<serde_json::Value>) -> WorkState {
+    let mut model = selected(vec![at_stage(stage)]);
+    let sleep = called("a", "Bash", json!({"command": "sleep 99"}));
+    let entries = [prompted("Wait"), sleep].into_iter().chain(after);
+    session(&mut model, entries.collect());
+    let timeline = thread_view(&model).timeline;
+    let mut works = timeline.iter().filter_map(|item| match &item.content {
+        Content::Work(work) => Some(work.state),
+        _ => None,
+    });
+    works.next().expect("the call shows as work")
+}
+
+#[test]
+fn a_call_without_a_result_runs_only_while_the_agent_can_be_in_its_turn() {
+    let last = |stage| unanswered_call(stage, Vec::new());
+    let running = |turn| AgentStage::Running { turn };
+    assert_eq!(last(WORKING), WorkState::Running);
+    assert_eq!(
+        last(running(Some(AgentState::Waiting))),
+        WorkState::Running,
+        "a call can wait for its approval"
+    );
+    assert_eq!(
+        last(running(None)),
+        WorkState::Running,
+        "no hook reports this agent's turns"
+    );
+    assert_eq!(last(running(Some(AgentState::Idle))), WorkState::Done);
+    assert_eq!(last(AgentStage::Stopped { cause: None }), WorkState::Done);
+}
+
+#[test]
+fn a_call_the_agent_spoke_after_ends_with_its_turn_too() {
+    let spoken_after = |stage| unanswered_call(stage, vec![replied("Giving up")]);
+    assert_eq!(spoken_after(WORKING), WorkState::Running);
+    assert_eq!(
+        spoken_after(AgentStage::Stopped { cause: None }),
+        WorkState::Done
+    );
 }
 
 #[test]

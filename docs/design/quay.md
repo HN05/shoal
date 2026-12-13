@@ -112,8 +112,9 @@ The work log tells what a call did by the shape of its input, such as a
 command, a file with the text to put in it, or a pattern to search for,
 never by its tool's name. Each agent tool names its tools its own way, and
 the shapes are few. Calls that only look at things, between two things the
-agent said, show as one item. A call without a result runs, until the agent
-is prompted again, which means its tool never answered.
+agent said, show as one item. A call without a result runs until its turn
+is over, which means its tool never answered: the agent is prompted again,
+or it no longer runs, or its hook reports the turn as ended.
 
 The core cuts what an item shows, such as a command's output to its first
 and last lines, so every client shows the same. A client draws the lines it
