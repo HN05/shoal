@@ -1,7 +1,6 @@
-//! What each space's running containers use, as the runtime reads them:
-//! the containers Compose labelled with the project name Shoal gave a
-//! workspace's project, so no Compose file is read, and those Shoal
-//! labelled with a CI job's space.
+//! Containers are found by the project name Compose labelled them with, so
+//! no Compose file is read, and by the CI job's space Shoal labelled them
+//! with.
 use shoal_daemon_base::containers::{ContainerOwner, ContainerUsage, JobContainerHosts};
 use std::time::Duration;
 
@@ -21,10 +20,7 @@ mod sample;
 mod swap;
 
 impl Leases {
-    /// What the containers of each workspace whose project may run use,
-    /// and those of each CI job on the API at its `job_hosts` entry, or why
-    /// its runtime could not say, within `limit`, which stops the runtime
-    /// calls still running.
+    /// `limit` stops the runtime calls still running.
     pub async fn container_usage(
         &self,
         limit: Duration,
@@ -61,11 +57,10 @@ impl Leases {
     }
 }
 
-/// What the running containers of each CI job `owner` ran use, by the job's
-/// space, on the APIs at `job_hosts`, where the jobs started them. Fails
-/// when a running job's API does not answer, or an API cannot list them,
-/// since their usage would then be missing. An API that only ended jobs
-/// name and that does not answer is left out: nothing reads what it runs.
+/// Fails when a running job's API does not answer, or an API cannot list
+/// its containers, since their usage would then be missing. An API that
+/// only ended jobs name and that does not answer is left out: nothing reads
+/// what it runs.
 async fn read_jobs(
     job_hosts: &JobContainerHosts,
     owner: &ContainerOwner,
@@ -86,9 +81,6 @@ async fn read_jobs(
     Ok(usage)
 }
 
-/// What the running containers of each of `projects` on `runtime` use: as
-/// its API reads them where it serves one this machine reaches, else as its
-/// commands do.
 async fn read_runtime(
     runtime: ContainerRuntime,
     projects: Vec<ContainerProject>,

@@ -1,5 +1,3 @@
-//! A runtime's `compose`, run on one workspace's project by its name, with
-//! its file while the worktree has it.
 use std::{ffi::OsString, path::Path, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -14,14 +12,10 @@ use shoal_protocol::containers::{
     ContainerProject, ContainerRuntime, ContainerService, PublishedPort,
 };
 
-/// How long `up --wait` may pull, build and start the services.
 const UP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
-/// How long stopping, removing or listing the services may take.
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
-/// The Compose project name of the workspace `id`, which no other
-/// workspace's project has.
 pub(super) fn project_name(id: &SpaceId) -> String {
     // Compose takes lowercase letters, digits, dashes and underscores.
     let id: String = (id.as_str().chars())
@@ -31,7 +25,6 @@ pub(super) fn project_name(id: &SpaceId) -> String {
     format!("shoal-{id}")
 }
 
-/// The runtime the machine names, else the first one on `PATH`.
 pub(super) fn find_runtime(configured: Option<ContainerRuntime>) -> Result<ContainerRuntime> {
     let candidates = match configured {
         Some(runtime) => vec![runtime],
@@ -56,24 +49,19 @@ pub(super) fn tool(runtime: ContainerRuntime) -> Tool {
     }
 }
 
-/// `compose` of the runtime that runs `project`.
 pub(super) struct Compose<'a> {
     runtime: ContainerRuntime,
     project: &'a str,
     space: &'a SpaceId,
     launcher: &'a [OsString],
-    /// The worktree and its Compose file, while both exist.
     file: Option<(&'a Path, &'a str)>,
-    /// The workspace's reserved ports, which the file reads from their
-    /// variables.
     ports: Vec<PortReservation>,
 }
 
 impl<'a> Compose<'a> {
-    /// `compose` on `project` in its workspace's `worktree`, with `ports` in
-    /// their variables: with its file while the worktree has it, as
-    /// podman-compose needs, and by its name alone otherwise, as for a
-    /// deleted worktree.
+    /// The file goes along while the worktree has it, as podman-compose
+    /// needs, and the project's name alone otherwise, as for a deleted
+    /// worktree.
     pub(super) async fn at(
         project: &'a ContainerProject,
         worktree: Option<&'a Path>,
@@ -96,8 +84,6 @@ impl<'a> Compose<'a> {
         }
     }
 
-    /// Start the services of the file and wait until they run or report
-    /// healthy.
     pub(super) async fn up(&self) -> Result<()> {
         ensure!(
             self.file.is_some(),
@@ -108,27 +94,22 @@ impl<'a> Compose<'a> {
         self.run(command, UP_TIMEOUT).await.map(drop)
     }
 
-    /// Stop the services, keeping their containers and volumes.
     pub(super) async fn stop(&self) -> Result<()> {
         self.run_by_name_if_needed(&["stop"]).await
     }
 
-    /// Remove the services with their volumes, and containers the file no
-    /// longer names.
     pub(super) async fn down(&self) -> Result<()> {
         (self.run_by_name_if_needed(&["down", "--volumes", "--remove-orphans"])).await
     }
 
-    /// The services with the ports the runtime published for them.
     pub(super) async fn services(&self) -> Result<Vec<ContainerService>> {
         let mut command = self.command(true);
         command.args(["ps", "--all", "--format", "json"]);
         parse_services(&self.run(command, TIMEOUT).await?)
     }
 
-    /// Run `args` with the file, then by the project's name alone when that
-    /// fails, as it does for a file that no longer reads, so the project
-    /// still stops and goes.
+    /// A file that no longer reads fails, so the project's name alone still
+    /// stops it and takes it down.
     async fn run_by_name_if_needed(&self, args: &[&str]) -> Result<()> {
         let mut command = self.command(true);
         command.args(args);
@@ -147,9 +128,6 @@ impl<'a> Compose<'a> {
             .with_context(|| format!("and with its file: {error:#}"))
     }
 
-    /// `<runtime> compose --project-name <project>`, with the ports in their
-    /// variables, and with `-f <file>` in the worktree when `with_file` and
-    /// it has the file.
     fn command(&self, with_file: bool) -> Command {
         let mut command = Command::new(tool(self.runtime).program());
         shoal_core::env::hand_down(command.as_std_mut());
@@ -174,7 +152,6 @@ impl<'a> Compose<'a> {
     }
 }
 
-/// The arguments after `compose`, which say what it was asked.
 fn describe(command: &Command) -> String {
     let args: Vec<_> = command.as_std().get_args().skip(3).collect();
     args.iter()
@@ -183,7 +160,6 @@ fn describe(command: &Command) -> String {
         .join(" ")
 }
 
-/// One container of `compose ps --format json`.
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Listed {
@@ -203,14 +179,13 @@ struct Publisher {
     protocol: String,
 }
 
-/// The services `compose ps` lists, each published port once.
 fn parse_services(output: &str) -> Result<Vec<ContainerService>> {
     let listed: Vec<Listed> = parse_listing(output)?;
     Ok(listed.into_iter().map(service).collect())
 }
 
-/// What a runtime lists with `--format json`, as a JSON array or one
-/// object per line as its releases differ.
+/// Runtime releases list `--format json` as a JSON array or as one object
+/// per line.
 pub(super) fn parse_listing<T: DeserializeOwned>(output: &str) -> Result<Vec<T>> {
     let trimmed = output.trim();
     Ok(if trimmed.starts_with('[') {

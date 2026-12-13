@@ -1,13 +1,11 @@
-//! What one container uses, from the Engine API's stats sample of it,
-//! computed as `docker stats` computes it.
+//! Usage is computed as `docker stats` computes it.
 use std::collections::HashMap;
 
 use serde::Deserialize;
 use shoal_daemon_base::containers::ContainerUsage;
 
-/// One answer of `GET /containers/{id}/stats?stream=false`. Docker leaves out
-/// a field that is zero, and Podman sends `null` for what it does not read, so
-/// every field defaults.
+/// Docker leaves out a field that is zero, and Podman sends `null` for what
+/// it does not read, so every field defaults.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(super) struct Sample {
@@ -50,7 +48,6 @@ struct Memory {
     stats: HashMap<String, u64>,
 }
 
-/// A value, or its default for `null`.
 fn or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -59,9 +56,9 @@ where
     Ok(Option::deserialize(deserializer)?.unwrap_or_default())
 }
 
-/// What `sample` says its container uses: CPU over the time between its two
-/// readings, as a percent of one core, and memory without the inactive page
-/// cache, which the kernel reclaims first.
+/// CPU is over the time between the two readings, as a percent of one core.
+/// Memory leaves out the inactive page cache, which the kernel reclaims
+/// first.
 pub(super) fn usage(sample: &Sample) -> ContainerUsage {
     ContainerUsage {
         cpu_percent: cpu_percent(&sample.cpu_stats, &sample.precpu_stats),
@@ -95,17 +92,17 @@ fn memory_bytes(memory: &Memory) -> u64 {
     resident.saturating_add(swap_bytes(memory).unwrap_or(0))
 }
 
-/// What of its memory the container's removal frees no RAM of: what it
-/// swapped out and its active page cache, which cgroup v1 names
-/// `total_active_file` and v2 `active_file`.
+/// The container's removal frees no RAM of what it swapped out or of its
+/// active page cache, which cgroup v1 names `total_active_file` and v2
+/// `active_file`.
 fn outlasting_bytes(memory: &Memory) -> u64 {
     let stat = |name| memory.stats.get(name).copied();
     let active = stat("total_active_file").or_else(|| stat("active_file"));
     (active.unwrap_or(0)).saturating_add(swap_bytes(memory).unwrap_or(0))
 }
 
-/// What the container swapped out, where its stats say: cgroup v1 counts
-/// it with swap accounting on, and v2's stats leave it out.
+/// cgroup v1 counts swap with swap accounting on, and v2's stats leave it
+/// out.
 fn swap_bytes(memory: &Memory) -> Option<u64> {
     (memory
         .stats
@@ -115,7 +112,6 @@ fn swap_bytes(memory: &Memory) -> Option<u64> {
 }
 
 impl Sample {
-    /// Whether its stats say what the container swapped out.
     pub(super) fn reports_swap(&self) -> bool {
         swap_bytes(&self.memory_stats).is_some()
     }

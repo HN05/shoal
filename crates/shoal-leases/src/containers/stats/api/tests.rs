@@ -17,9 +17,6 @@ use super::*;
 use crate::env::Environment;
 use shoal_daemon_base::containers::JobContainerHosts;
 
-/// An Engine API on a socket in a temporary directory, which answers each
-/// path with its status and body, a ping with `OK`, else 404, after a
-/// delay, and keeps the paths it was asked.
 struct StandIn {
     _dir: tempfile::TempDir,
     environment: Environment,
@@ -31,8 +28,6 @@ impl StandIn {
         Self::serve_after(Duration::ZERO, answers)
     }
 
-    /// Serve `answers`, each stats sample `delay` after its request, as its
-    /// second reading comes.
     fn serve_after(delay: Duration, answers: &[(&str, u16, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("podman.sock");
@@ -72,8 +67,7 @@ fn podman_on(socket: &Path) -> Environment {
         .collect()
 }
 
-/// Answer the one request `stream` sends, if any: the check that the
-/// socket is reachable sends none.
+/// The check that the socket is reachable sends no request.
 async fn answer(
     mut stream: tokio::net::UnixStream,
     delay: Duration,
@@ -120,8 +114,6 @@ fn project(workspace: &str) -> ContainerProject {
 const LISTING: &str =
     "/containers/json?filters=%7B%22label%22%3A%5B%22com.docker.compose.project%22%5D%7D";
 
-/// Compose's containers: two of `shoal-a`, one of `shoal-b` and one of
-/// another project.
 const LISTED: &str = r#"[
     {"Id": "a1", "Names": ["/shoal-a-db-1"], "Labels": {"com.docker.compose.project": "shoal-a"}},
     {"Id": "a2", "Names": ["/shoal-a-web-1"], "Labels": {"com.docker.compose.project": "shoal-a",
@@ -130,8 +122,6 @@ const LISTED: &str = r#"[
     {"Id": "o1", "Labels": {"com.docker.compose.project": "other"}}
 ]"#;
 
-/// A sample of `cpu` nanoseconds of one core's second, using `memory`
-/// bytes.
 fn sample(cpu: u64, memory: u64) -> String {
     format!(
         r#"{{"cpu_stats": {{"cpu_usage": {{"total_usage": {cpu}}}, "system_cpu_usage": 1000000000, "online_cpus": 1}},
@@ -148,7 +138,6 @@ fn usage(cpu_percent: f64, memory_bytes: u64) -> ContainerUsage {
     }
 }
 
-/// Each workspace's usage, or the error's text.
 fn by_workspace(
     read: Vec<(SpaceId, Result<ContainerUsage>)>,
 ) -> Vec<(String, Result<ContainerUsage, String>)> {

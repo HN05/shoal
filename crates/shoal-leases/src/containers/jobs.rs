@@ -1,7 +1,6 @@
-//! The containers of the runner's CI jobs. forgejo-runner starts them
-//! through the runtime's API, and Shoal finds them by the labels it gave
-//! them, so it removes exactly a job's containers, with their volumes and
-//! networks.
+//! forgejo-runner starts CI jobs' containers through the runtime's API, and
+//! Shoal finds them by the labels it gave them, so it removes exactly a
+//! job's containers, with their volumes and networks.
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::{Context, Result};
@@ -15,18 +14,15 @@ use super::engine::Engine;
 use crate::{Leases, log};
 use shoal_protocol::containers::ContainerRuntime;
 
-/// The networks every runtime has, which no job removes.
 const SHARED_NETWORKS: [&str; 4] = ["bridge", "host", "none", "podman"];
 
-/// How long each request about CI jobs' containers may take: generous,
-/// since a container's deletion waits for it to stop, but bounded, so an
-/// API that stops answering never holds up the runner.
+/// Generous, since a container's deletion waits for it to stop, but bounded,
+/// so an API that stops answering never holds up the runner.
 const JOB_REQUEST_LIMIT: Duration = Duration::from_secs(120);
 
 impl Leases {
-    /// The runtime that runs CI jobs' containers: the machine's runtime, else the first that serves its API here. None
-    /// where no runtime does, since forgejo-runner starts containers only
-    /// through the API.
+    /// None where no runtime serves its API here, since forgejo-runner
+    /// starts containers only through the API.
     pub async fn job_runtime(&self) -> Option<JobRuntime> {
         let configured = self.config.current().machine.containers.runtime;
         let runtimes = match configured {
@@ -43,8 +39,6 @@ impl Leases {
         None
     }
 
-    /// What removing the containers of the CI job in `space` that `owner`
-    /// ran on the API at `docker_host` deletes, by what it lists now.
     pub async fn job_container_removal(
         &self,
         docker_host: &str,
@@ -62,10 +56,8 @@ impl Leases {
         .await
     }
 
-    /// The spaces of the CI jobs that `owner` ran whose containers a
-    /// runtime that serves its API here lists, running or not, with the
-    /// `DOCKER_HOST` of that API. A runtime that cannot list them is logged
-    /// and left out, so the others' still count.
+    /// A runtime that cannot list its containers is logged and left out, so
+    /// the others' still count.
     pub async fn job_container_spaces(&self, owner: &ContainerOwner) -> Vec<(String, SpaceId)> {
         let mut spaces = Vec::new();
         for runtime in ContainerRuntime::ALL {
@@ -83,8 +75,6 @@ impl Leases {
         spaces
     }
 
-    /// Delete the containers of `removal` on the API at `docker_host`, then
-    /// their volumes and networks.
     pub async fn remove_job_containers(
         &self,
         docker_host: &str,
@@ -98,7 +88,6 @@ impl Leases {
     }
 }
 
-/// `request`, which fails once it outlasts [`JOB_REQUEST_LIMIT`].
 async fn bounded<T>(request: impl Future<Output = Result<T>>) -> Result<T> {
     (tokio::time::timeout(JOB_REQUEST_LIMIT, request).await).with_context(|| {
         format!(
@@ -108,8 +97,6 @@ async fn bounded<T>(request: impl Future<Output = Result<T>>) -> Result<T> {
     })?
 }
 
-/// The IDs of the running containers of each CI job `owner` ran, by the
-/// job's space.
 pub(super) async fn running_job_containers(
     engine: &Engine,
     owner: &ContainerOwner,
@@ -124,18 +111,16 @@ pub(super) async fn running_job_containers(
         .collect())
 }
 
-/// Every container, running or not.
 async fn list(engine: &Engine) -> Result<Vec<Listed>> {
     let listed = engine.get("/containers/json?all=true").await?;
     Ok(listed.unwrap_or_default())
 }
 
-/// One container of `GET /containers/json`.
 #[derive(Debug, Clone, Deserialize)]
 pub(super) struct Listed {
     #[serde(rename = "Id")]
     id: String,
-    /// Its names, each after a `/`.
+    /// The API puts a `/` before each name.
     #[serde(rename = "Names", default)]
     names: Vec<String>,
     #[serde(rename = "Labels", default)]
@@ -172,8 +157,8 @@ impl Listed {
         (self.names.iter()).map(|name| name.strip_prefix('/').unwrap_or(name))
     }
 
-    /// What removing it deletes: it, with the named volumes it mounts and
-    /// the networks it joined, which forgejo-runner made for the job alone.
+    /// forgejo-runner made the container's named volumes and networks for
+    /// the job alone.
     fn removal(&self) -> JobContainerRemoval {
         let volumes = (self.mounts.iter())
             .filter(|mount| mount.kind == "volume")
@@ -190,15 +175,13 @@ impl Listed {
         }
     }
 
-    /// Whether no Shoal job's label marks it, as a step's container.
     fn unlabelled(&self) -> bool {
         self.label(JOB_SPACE_LABEL).is_none()
     }
 }
 
-/// The containers of each CI job `owner` ran, by the job's space: those
-/// labelled with it, and those named after one of them, such as a step's
-/// `docker://` container, which forgejo-runner starts without the labels.
+/// forgejo-runner starts a step's `docker://` container without the labels,
+/// so a container named after a labelled one belongs to its job too.
 fn job_containers<'a>(
     listed: &'a [Listed],
     owner: &ContainerOwner,
@@ -230,15 +213,14 @@ fn job_containers<'a>(
     jobs
 }
 
-/// What removing `containers` deletes, each once.
 fn removal_of(containers: &[&Listed]) -> JobContainerRemoval {
     (containers.iter())
         .map(|container| container.removal())
         .fold(JobContainerRemoval::default(), JobContainerRemoval::merged)
 }
 
-/// Delete the containers of `removal`, then their volumes and networks,
-/// which a container in use keeps.
+/// The containers go first, since a container in use keeps its volumes and
+/// networks.
 async fn remove(engine: &Engine, removal: &JobContainerRemoval) -> Result<()> {
     for id in &removal.containers {
         let path = format!("/containers/{id}?force=true&v=true");

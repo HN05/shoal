@@ -1,5 +1,4 @@
-//! The Unix sockets on which a container runtime may serve its API to this
-//! machine, found as its CLI finds the host it talks to.
+//! The sockets are found as each runtime's CLI finds the host it talks to.
 use std::{collections::HashMap, path::PathBuf};
 
 use serde::Deserialize;
@@ -14,9 +13,8 @@ const DOCKER_SOCKET: &str = "/var/run/docker.sock";
 /// The Docker context that stands for `DOCKER_HOST`, else [`DOCKER_SOCKET`].
 const DEFAULT_CONTEXT: &str = "default";
 
-/// The sockets of `runtime`, in the order to try them, given the daemon's
-/// `environment`. None where the CLI talks to a host only it reaches, such
-/// as one over SSH or TCP.
+/// None where the CLI talks to a host only it reaches, such as one over SSH
+/// or TCP.
 pub(super) async fn candidates(
     runtime: ContainerRuntime,
     environment: &Environment,
@@ -27,8 +25,6 @@ pub(super) async fn candidates(
     }
 }
 
-/// The socket of the host the Docker CLI talks to, reading its config and
-/// its contexts where the environment names no host.
 async fn docker(environment: &Environment) -> Option<PathBuf> {
     let config_dir = docker_config_dir(environment);
     let config = match &config_dir {
@@ -58,18 +54,14 @@ fn docker_config_dir(environment: &Environment) -> Option<PathBuf> {
     }
 }
 
-/// Where the Docker CLI looks for its host.
 #[derive(Debug, PartialEq)]
 enum DockerHost {
-    /// A host's URL, such as `unix:///var/run/docker.sock`.
     Url(String),
-    /// A context other than the default, which names its host.
     Context(String),
 }
 
-/// Where the Docker CLI looks for its host, by its precedence:
-/// `DOCKER_HOST`, `DOCKER_CONTEXT`, then the current context of its
-/// `config`, the text of its `config.json`.
+/// The Docker CLI's precedence: `DOCKER_HOST`, `DOCKER_CONTEXT`, then the
+/// current context of its `config.json`.
 fn docker_host(environment: &Environment, config: Option<&str>) -> DockerHost {
     if let Some(host) = environment.nonempty("DOCKER_HOST") {
         return DockerHost::Url(host.to_owned());
@@ -84,7 +76,6 @@ fn docker_host(environment: &Environment, config: Option<&str>) -> DockerHost {
     }
 }
 
-/// The context a Docker CLI `config.json` selects.
 fn current_context(config: &str) -> Option<String> {
     #[derive(Deserialize)]
     struct Config {
@@ -95,13 +86,12 @@ fn current_context(config: &str) -> Option<String> {
     config.current_context.filter(|context| !context.is_empty())
 }
 
-/// The directory of context `name` under `contexts/meta`, which the Docker
-/// CLI names by the SHA-256 of the name.
+/// The Docker CLI names a context's directory under `contexts/meta` by the
+/// SHA-256 of its name.
 fn context_directory(name: &str) -> String {
     hex::encode(Sha256::digest(name.as_bytes()))
 }
 
-/// The Docker host a context's `meta.json` names.
 fn context_host(meta: &str) -> Option<String> {
     #[derive(Deserialize)]
     struct Meta {
@@ -117,9 +107,9 @@ fn context_host(meta: &str) -> Option<String> {
     meta.endpoints.remove("docker")?.host
 }
 
-/// The sockets Podman's API may be on: `CONTAINER_HOST`, else its service's
-/// for this user on Linux, or its default machine's on macOS. None where
-/// `CONTAINER_CONNECTION` names a connection, which only the CLI reads.
+/// `CONTAINER_HOST`, else Podman's service for this user on Linux, or its
+/// default machine's on macOS. None where `CONTAINER_CONNECTION` names a
+/// connection, which only the CLI reads.
 async fn podman(environment: &Environment) -> Vec<PathBuf> {
     if let Some(host) = environment.nonempty("CONTAINER_HOST") {
         return unix_socket(host).into_iter().collect();
@@ -130,8 +120,7 @@ async fn podman(environment: &Environment) -> Vec<PathBuf> {
     podman_defaults(environment).await
 }
 
-/// This user's service, unless `containers.conf` puts the CLI in remote
-/// mode, or may.
+/// None when `containers.conf` puts the CLI in remote mode, or may.
 #[cfg(not(target_os = "macos"))]
 async fn podman_defaults(environment: &Environment) -> Vec<PathBuf> {
     if remote::configured(environment).await != Some(false) {
@@ -149,13 +138,11 @@ async fn podman_defaults(environment: &Environment) -> Vec<PathBuf> {
     machine::sockets(environment).await
 }
 
-/// The socket a host URL names, where it is `unix://<path>`.
 fn unix_socket(url: &str) -> Option<PathBuf> {
     let path = url.strip_prefix("unix://")?;
     (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
-/// The text of the file at `path`, or none where it cannot be read.
 async fn read(path: PathBuf) -> Option<String> {
     let read = move || Ok(std::fs::read_to_string(path).ok());
     off_runtime::run(read).await.ok().flatten()

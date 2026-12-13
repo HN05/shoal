@@ -2,8 +2,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::*;
 
-/// A running project `acquirer` holds, set up for the workspace's agent
-/// when `for_agent`.
 fn held(acquirer: Acquirer, for_agent: bool) -> Recorded {
     Recorded {
         project: ContainerProject {

@@ -1,4 +1,3 @@
-//! The store's record of each workspace's Compose project.
 use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -11,7 +10,6 @@ use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::containers::{ContainerProject, ContainerRuntime, ContainerState};
 
 shoal_store::stored_record! {
-    /// A space's Compose project, which goes with the space.
     pub(crate) ProjectKind(StoredProject) kind container_projects {
         const REFERENCES: &'static [Reference<StoredProject>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |project| Some(Key::new(project.workspace_id.as_str())),
@@ -53,15 +51,11 @@ const FAILED: ContainerState = ContainerState::Failed;
 const STOPPING: ContainerState = ContainerState::Stopping;
 const STOPPED: ContainerState = ContainerState::Stopped;
 
-/// The workspace whose project has each Compose name, of which there is one
-/// at most.
 const BY_PROJECT: Index<StoredProject> = Index {
     name: "by_project",
     key: |project| Some(Key::new(project.project.as_str())),
 };
 
-/// A project as its record keeps it: a [`ContainerProject`], with whether
-/// setup started it for the workspace's own agent.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredProject {
     workspace_id: SpaceId,
@@ -71,11 +65,9 @@ pub(crate) struct StoredProject {
     acquirer: Acquirer,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     for_agent: bool,
-    /// The Compose file it started from.
     compose: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
-    /// Why its last `compose up` failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
@@ -122,21 +114,16 @@ impl StoredProject {
     }
 }
 
-/// A project as recorded, with whether setup started it for the
-/// workspace's own agent, which takes it over when it starts.
 #[derive(Debug, Clone)]
 pub struct Recorded {
     pub project: ContainerProject,
     pub for_agent: bool,
 }
 
-/// The project of the workspace `id`.
 pub fn find(state: &State, id: &SpaceId) -> Option<Recorded> {
     (state.get::<ProjectKind>(&Key::new(id.as_str()))).map(StoredProject::recorded)
 }
 
-/// The projects of the workspace `owner`, or of every workspace, by
-/// workspace.
 pub fn list(state: &State, owner: Option<&SpaceId>) -> Vec<Recorded> {
     match owner {
         Some(owner) => find(state, owner).into_iter().collect(),
@@ -150,13 +137,10 @@ pub fn list(state: &State, owner: Option<&SpaceId>) -> Vec<Recorded> {
     }
 }
 
-/// The state of each workspace's project.
 pub(crate) fn states(state: &State) -> impl Iterator<Item = (&SpaceId, ContainerState)> {
     (state.all::<ProjectKind>()).map(|project| (&project.workspace_id, project.state))
 }
 
-/// Record `recorded` as starting, in place of a project that does not run,
-/// or as the workspace's first.
 pub fn record_starting(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     let idle = [
         ContainerState::Starting,
@@ -175,8 +159,6 @@ pub fn record_starting(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     }
 }
 
-/// Record how `compose up` ended for the starting project `recorded`, as
-/// its state says.
 pub fn record_started(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     match transition(db, recorded, &[ContainerState::Starting]) {
         Transition::Moved => {
@@ -190,7 +172,6 @@ pub fn record_started(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     }
 }
 
-/// Record who holds the running project `recorded` now.
 pub fn record_renewed(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     match transition(db, recorded, &[ContainerState::Running]) {
         Transition::Moved => {
@@ -204,9 +185,8 @@ pub fn record_renewed(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     }
 }
 
-/// Record the project `recorded` stopping, before `compose stop` runs, so
-/// a stop that a restart cuts off leaves a project the next start runs
-/// again.
+/// Call this before `compose stop` runs, so a stop that a restart cuts off
+/// leaves a project the next start runs again.
 pub fn record_stopping(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     let active = [
         ContainerState::Starting,
@@ -224,8 +204,6 @@ pub fn record_stopping(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     }
 }
 
-/// Record the stopping project `recorded` stopped, once `compose stop`
-/// finished.
 pub fn record_stopped(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     match transition(db, recorded, &[ContainerState::Stopping]) {
         Transition::Moved => {
@@ -239,8 +217,6 @@ pub fn record_stopped(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     }
 }
 
-/// Whether the project `recorded` replaces is in one of `from`: moved
-/// when it is, stale in another state, gone when there is none.
 fn transition(
     tx: &Write<'_>,
     recorded: &Recorded,
@@ -253,16 +229,13 @@ fn transition(
     }
 }
 
-/// Write `recorded` as the project of its workspace, in the state the
-/// store holds, which only the lifecycle's writers move.
+/// Keeps the state the store holds, which only the lifecycle's writers move.
 pub fn update(tx: &Write<'_>, recorded: &Recorded) {
     if let Some(current) = find(&tx.state(), &recorded.project.workspace_id) {
         put(tx, recorded, current.project.state);
     }
 }
 
-/// Write `recorded` as the project of its workspace in `state`, which the
-/// store checks against the one the write began with.
 fn put(tx: &Write<'_>, recorded: &Recorded, state: ContainerState) {
     let project = StoredProject {
         state,
@@ -271,7 +244,6 @@ fn put(tx: &Write<'_>, recorded: &Recorded, state: ContainerState) {
     tx.put(&ProjectWriter::new(), project);
 }
 
-/// Forget the project of the workspace `id`, once `compose down` removed it.
 pub fn delete(tx: &Write<'_>, id: &SpaceId) {
     tx.remove(&ProjectWriter::new(), &Key::new(id.as_str()));
 }

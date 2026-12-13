@@ -1,5 +1,3 @@
-//! What a workspace's running containers use, as the runtime's `ps` and
-//! `stats` commands read them.
 use anyhow::{Context, Result, anyhow, bail};
 use futures_util::{StreamExt, stream};
 use serde::Deserialize;
@@ -11,12 +9,10 @@ use super::PROJECT_LABEL;
 use crate::containers::compose;
 use shoal_protocol::containers::{ContainerProject, ContainerRuntime};
 
-/// How many projects' containers are listed with the runtime at once.
 const PROJECTS_LISTED_AT_ONCE: usize = 4;
 
-/// What the running containers of each of `projects` on `runtime` use:
-/// each project's listing, then one `stats` for all their containers, as
-/// it waits a while for each reading whatever their number.
+/// One `stats` reads every project's containers, since it waits a while for
+/// each reading whatever their number.
 pub(super) async fn read(
     runtime: ContainerRuntime,
     projects: Vec<ContainerProject>,
@@ -46,7 +42,6 @@ pub(super) async fn read(
         .collect()
 }
 
-/// The IDs of the running containers Compose labelled with `project`.
 async fn running_containers(program: &str, project: &str) -> Result<Vec<String>> {
     let mut list = Command::new(program);
     shoal_core::env::hand_down(list.as_std_mut());
@@ -56,7 +51,6 @@ async fn running_containers(program: &str, project: &str) -> Result<Vec<String>>
     Ok(listed.split_whitespace().map(str::to_owned).collect())
 }
 
-/// What each of `containers` uses, as one `stats` reads them.
 async fn read_stats(program: &str, containers: &[&String]) -> Result<Vec<Reading>> {
     if containers.is_empty() {
         return Ok(Vec::new());
@@ -76,7 +70,6 @@ async fn run(command: Command) -> Result<String> {
         .context(described)
 }
 
-/// The program with its first argument, which say what it was asked.
 fn describe(command: &Command) -> String {
     let command = command.as_std();
     let first = command.get_args().next().unwrap_or_default();
@@ -87,16 +80,13 @@ fn describe(command: &Command) -> String {
     )
 }
 
-/// One container's reading in `stats`.
 #[derive(Debug, PartialEq)]
 struct Reading {
-    /// Its ID, which `stats` may shorten.
+    /// `stats` may shorten the ID.
     id: String,
     usage: ContainerUsage,
 }
 
-/// What the `readings` of a project's `containers`, by their full IDs, add
-/// up to.
 fn project_usage(containers: &[String], readings: &[Reading]) -> ContainerUsage {
     let ours = |reading: &&Reading| {
         !reading.id.is_empty() && (containers.iter()).any(|id| id.starts_with(&reading.id))
@@ -106,20 +96,18 @@ fn project_usage(containers: &[String], readings: &[Reading]) -> ContainerUsage 
     })
 }
 
-/// One container of `stats --format json`, in Docker's spelling or
-/// Podman's.
+/// Docker and Podman spell these fields differently.
 #[derive(Deserialize)]
 struct Stats {
     #[serde(rename = "ID", alias = "id")]
     id: String,
     #[serde(rename = "CPUPerc", alias = "cpu_percent")]
     cpu: String,
-    /// What it uses, then its limit: `1.5MiB / 7.6GiB`.
+    /// Such as `1.5MiB / 7.6GiB`.
     #[serde(rename = "MemUsage", alias = "mem_usage")]
     memory: String,
 }
 
-/// The reading of each container `stats` lists.
 fn parse_stats(output: &str) -> Result<Vec<Reading>> {
     let listed: Vec<Stats> = compose::parse_listing(output)?;
     (listed.into_iter())
@@ -149,8 +137,8 @@ fn percent(text: &str) -> Result<f64> {
         .with_context(|| format!("{text:?} is not a percentage"))
 }
 
-/// A size in Docker's binary units or Podman's decimal ones, such as
-/// `1.5MiB` or `1.5MB`, or `--` for a container without a reading yet.
+/// Docker's binary units or Podman's decimal ones, such as `1.5MiB` or
+/// `1.5MB`, or `--` for a container without a reading yet.
 fn bytes(text: &str) -> Result<u64> {
     let text = text.trim();
     if text == "--" {

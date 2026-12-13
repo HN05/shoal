@@ -1,5 +1,5 @@
-//! Requests to the Docker Engine API that Docker and Podman both serve on a
-//! Unix socket, so reading what containers use starts no process.
+//! Docker and Podman both serve this API on a Unix socket, so reading what
+//! containers use starts no process.
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
@@ -15,23 +15,18 @@ use shoal_protocol::containers::ContainerRuntime;
 
 pub(super) mod sockets;
 
-/// How long a socket may take to answer before the runtime counts as
-/// serving no API there. A sample waits eight seconds for every runtime.
+/// A sample waits eight seconds for every runtime.
 const PING_LIMIT: Duration = Duration::from_secs(2);
 
-/// How long the runtime's info may take before Shoal counts the runtime as
-/// rootful, so an API that stops answering holds no poll of the runner up.
+/// A runtime whose info takes longer counts as rootful, so an API that stops
+/// answering holds no poll of the runner up.
 const INFO_LIMIT: Duration = Duration::from_secs(5);
 
-/// A runtime's API on the socket that answered.
 pub(super) struct Engine {
     socket: PathBuf,
 }
 
 impl Engine {
-    /// The API of `runtime` on the first of its sockets that answers, or
-    /// none when it serves none this machine reaches, such as a remote host
-    /// or a Podman without its service.
     pub(super) async fn reachable(
         runtime: ContainerRuntime,
         environment: &Environment,
@@ -45,7 +40,6 @@ impl Engine {
         None
     }
 
-    /// The API that `docker_host` names, which fails unless it answers.
     pub(super) async fn at(docker_host: &str) -> Result<Self> {
         let socket = (docker_host.strip_prefix("unix://"))
             .with_context(|| format!("{docker_host} names no Unix socket"))?;
@@ -58,16 +52,13 @@ impl Engine {
         Ok(engine)
     }
 
-    /// Whether the API answers its ping within [`PING_LIMIT`], so a socket
-    /// that accepts but never answers leaves time to run the commands.
+    /// A socket that accepts but never answers leaves time to run the
+    /// commands.
     async fn answers(&self) -> bool {
         let ping = tokio::time::timeout(PING_LIMIT, self.request(Method::GET, "/_ping")).await;
         matches!(ping, Ok(Ok((status, _))) if status.is_success())
     }
 
-    /// Whom the runtime's containers run as, by the security options its
-    /// info lists. One whose info cannot be read within [`INFO_LIMIT`]
-    /// counts as rootful.
     pub(super) async fn mode(&self) -> RuntimeMode {
         #[derive(Deserialize)]
         #[serde(rename_all = "PascalCase")]
@@ -81,13 +72,12 @@ impl Engine {
         }
     }
 
-    /// The `DOCKER_HOST` that names this API.
     pub(super) fn docker_host(&self) -> String {
         format!("unix://{}", self.socket.display())
     }
 
-    /// The JSON answer to `GET path`, or none for a thing the runtime does
-    /// not have, such as a container that has gone.
+    /// None for a thing the runtime does not have, such as a container that
+    /// has gone.
     pub(super) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>> {
         let (status, body) = (self.request(Method::GET, path).await)
             .with_context(|| format!("GET {path} on {}", self.socket.display()))?;
@@ -100,7 +90,7 @@ impl Engine {
         }
     }
 
-    /// `DELETE path`; a thing the runtime no longer has counts as deleted.
+    /// A thing the runtime no longer has counts as deleted.
     pub(super) async fn delete(&self, path: &str) -> Result<()> {
         let (status, body) = (self.request(Method::DELETE, path).await)
             .with_context(|| format!("DELETE {path} on {}", self.socket.display()))?;
@@ -111,8 +101,6 @@ impl Engine {
         }
     }
 
-    /// The status and body of the answer to `method path`, on a connection
-    /// of its own.
     async fn request(&self, method: Method, path: &str) -> Result<(StatusCode, Bytes)> {
         let stream = UnixStream::connect(&self.socket).await?;
         let (mut sender, connection) =
@@ -132,9 +120,8 @@ impl Engine {
     }
 }
 
-/// The mode a runtime runs in by its info's `security_options`, such as
-/// `name=seccomp,profile=builtin`: Docker and Podman both list
-/// `name=rootless` when they run rootless.
+/// Docker and Podman both list `name=rootless` among their info's
+/// `security_options` when they run rootless.
 fn mode_of(security_options: &[String]) -> RuntimeMode {
     let rootless = (security_options.iter())
         .any(|option| option.split(',').any(|field| field == "name=rootless"));
@@ -145,8 +132,7 @@ fn mode_of(security_options: &[String]) -> RuntimeMode {
     }
 }
 
-/// The message of an error answer, which the API sends as
-/// `{"message": "..."}`.
+/// The API sends an error as `{"message": "..."}`.
 fn message(body: &[u8]) -> String {
     #[derive(Deserialize)]
     struct Error {

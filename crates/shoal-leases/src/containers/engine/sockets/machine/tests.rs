@@ -2,7 +2,6 @@ use super::*;
 
 const MACHINE_SOCKET: &str = "/var/folders/x/T/podman/podman-machine-default-api.sock";
 
-/// What Podman 5 writes, with `default` as the default connection.
 fn connections(default: &str) -> String {
     format!(
         r#"{{"Connection": {{"Default": "{default}", "Connections": {{
@@ -16,7 +15,6 @@ fn connections(default: &str) -> String {
     )
 }
 
-/// A machine's config as Podman 5 writes it, running as root or not.
 fn machine(rootful: bool) -> String {
     format!(
         r#"{{"ConfigPath": {{"Path": "/Users/me/.config/containers/podman/machine/applehv/podman-machine-default.json"}},
@@ -25,9 +23,6 @@ fn machine(rootful: bool) -> String {
     )
 }
 
-/// The default machine's sockets under a config directory that holds the
-/// `connections` and the machine configs of `machines`, each under its
-/// provider.
 async fn sockets_with(connections: Option<&str>, machines: &[(&str, &str)]) -> Vec<PathBuf> {
     let config = tempfile::tempdir().unwrap();
     let containers = config.path().join("containers");

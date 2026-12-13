@@ -4,7 +4,6 @@ use shoal_protocol::containers::ContainerRuntime;
 
 use super::*;
 
-/// The project of the workspace `w` in `state`, which the user holds.
 fn project(state: ContainerState) -> Recorded {
     Recorded {
         project: ContainerProject {
@@ -21,8 +20,6 @@ fn project(state: ContainerState) -> Recorded {
     }
 }
 
-/// Projects as their records keep them, which take every part of their
-/// shape.
 pub(super) fn projects() -> Vec<StoredProject> {
     let projects = serde_json::json!([
         {
@@ -58,8 +55,6 @@ fn agent() -> Acquirer {
     }
 }
 
-/// Record the project of the workspace `w` and move it to `state` as
-/// Shoal does, returning it as read then.
 fn recorded_in(db: &Write<'_>, state: ContainerState) -> Result<Recorded> {
     shoal_store::test_support::seeds::ready_workspace(db, "repo", "w", "main")?;
     record_starting(db, &project(ContainerState::Starting))?;
@@ -72,7 +67,6 @@ fn recorded_in(db: &Write<'_>, state: ContainerState) -> Result<Recorded> {
     found(db)
 }
 
-/// Stop the project of the workspace `w` as a release does.
 fn stop(db: &Write<'_>) -> Result<()> {
     record_stopping(db, &project(ContainerState::Stopping))?;
     record_stopped(db, &project(ContainerState::Stopped))

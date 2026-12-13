@@ -1,5 +1,3 @@
-//! Starting a workspace's containers with its setup and its agent, where
-//! its repository sets `start = "setup"`.
 use anyhow::{Result, anyhow};
 
 use super::{ContainerAcquisition, Starter};
@@ -9,10 +7,8 @@ use crate::{
 use shoal_protocol::{acquirers::Acquirer, containers::ContainerState, space_names::SpaceSelector};
 
 impl Leases {
-    /// Start the containers of `selector`'s workspace after its setup
-    /// command unless they run, which leaves them to whoever holds them: for
-    /// its own agent when `for_agent` or an agent launch waits there, as one
-    /// does for a retried setup, else for `caller`, who created it. A
+    /// The containers start for the workspace's own agent when `for_agent`
+    /// or an agent launch waits there, as one does for a retried setup. A
     /// failure fails the workspace's setup.
     pub async fn set_up_containers(
         &self,
@@ -51,10 +47,6 @@ impl Leases {
         Ok(())
     }
 
-    /// Start the containers of `selector`'s workspace for the agent
-    /// `caller` runs, as it starts: one set up for the workspace's agent, or
-    /// held by an earlier agent whose release may still be pending, becomes
-    /// its own, and one that does not run starts as its own.
     pub async fn start_agent_containers(
         &self,
         daemon: &dyn Daemon,
@@ -77,14 +69,11 @@ impl Leases {
         started.and_then(started_or_refused)
     }
 
-    /// Whether the project of `workspace` runs.
     async fn containers_run(&self, workspace: &Workspace) -> Result<bool> {
         let recorded = self.container_project(&workspace.id);
         Ok(recorded.is_some_and(|recorded| recorded.project.state == ContainerState::Running))
     }
 
-    /// Whether the repository of `workspace` starts its containers with
-    /// setup.
     async fn starts_with_setup(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<bool> {
         let settings = self.settings(daemon, workspace).await?.into_settings();
         let containers = settings.containers;
@@ -92,8 +81,6 @@ impl Leases {
     }
 }
 
-/// A start that is not granted at once, since a port it reserves waits for
-/// approval or its preferred port is taken, as the error that says so.
 fn started_or_refused(acquisition: ContainerAcquisition) -> Result<()> {
     match acquisition {
         ContainerAcquisition::Started(_) => Ok(()),

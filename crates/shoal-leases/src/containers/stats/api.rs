@@ -1,6 +1,3 @@
-//! What each workspace's running containers use, as the runtime's Engine
-//! API reads them: one listing of the containers Compose labelled, then a
-//! stats sample of each.
 use std::collections::HashMap;
 
 use anyhow::{Result, anyhow};
@@ -13,8 +10,6 @@ use super::{PROJECT_LABEL, sample, swap};
 use crate::containers::engine::Engine;
 use shoal_protocol::containers::ContainerProject;
 
-/// What the running containers of each of `projects` use, as `engine` reads
-/// them.
 pub(super) async fn read(
     engine: &Engine,
     projects: &[ContainerProject],
@@ -36,8 +31,6 @@ pub(super) async fn read(
     grouped_usage(engine, groups).await
 }
 
-/// What the containers of each group use together, as `engine` reads them,
-/// each group with the space it counts for.
 pub(super) async fn grouped_usage(
     engine: &Engine,
     groups: Vec<(SpaceId, Vec<String>)>,
@@ -49,10 +42,9 @@ pub(super) async fn grouped_usage(
         .collect()
 }
 
-/// What each of `containers` uses, by its ID. Each sample waits for a
-/// second reading, a second apart on Docker, so they all run at once, as
-/// `docker stats` reads them, and the sample takes that second whatever
-/// their number.
+/// Each sample waits for a second reading, a second apart on Docker, so they
+/// all run at once, as `docker stats` reads them, and the sample takes that
+/// second whatever their number.
 async fn sample_each(
     engine: &Engine,
     containers: Vec<String>,
@@ -64,8 +56,6 @@ async fn sample_each(
     future::join_all(samples).await.into_iter().collect()
 }
 
-/// What a project's `containers` use together, as `samples` read them, or
-/// why one could not be read.
 fn project_usage(
     containers: &[String],
     samples: &HashMap<String, Result<ContainerUsage>>,
@@ -76,8 +66,7 @@ fn project_usage(
     })
 }
 
-/// What container `id` uses, its swap included, or nothing once it has
-/// gone. Its cgroup's swap counts where the sample does not say.
+/// The cgroup's swap counts where the sample does not say.
 async fn container_usage(engine: &Engine, id: &str) -> Result<ContainerUsage> {
     let path = format!("/containers/{id}/stats?stream=false");
     let Some(sample) = engine.get::<sample::Sample>(&path).await? else {
@@ -92,7 +81,6 @@ async fn container_usage(engine: &Engine, id: &str) -> Result<ContainerUsage> {
     Ok(usage)
 }
 
-/// One running container of `GET /containers/json`.
 #[derive(Deserialize)]
 struct Listed {
     #[serde(rename = "Id")]
@@ -101,8 +89,6 @@ struct Listed {
     labels: Option<HashMap<String, String>>,
 }
 
-/// The request that lists the running containers Compose labelled with a
-/// project, whichever it is.
 fn listing_path() -> String {
     let filters = format!(r#"{{"label":["{PROJECT_LABEL}"]}}"#);
     format!(
@@ -111,7 +97,6 @@ fn listing_path() -> String {
     )
 }
 
-/// The IDs of the containers of `listed` that Compose labelled `project`.
 fn project_containers(listed: &[Listed], project: &str) -> Vec<String> {
     let ours = |container: &&Listed| {
         (container.labels.as_ref())

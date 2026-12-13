@@ -1,5 +1,4 @@
-//! The API socket of Podman's default machine, in which Podman on macOS
-//! runs its containers.
+//! Podman on macOS runs its containers in its default machine.
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -16,9 +15,8 @@ const PODMAN_MACHINE: &str = "podman-machine-default";
 /// The directories Podman 5 keeps a machine's config in, one per provider.
 const PROVIDERS: [&str; 3] = ["applehv", "libkrun", "qemu"];
 
-/// The socket of the default machine's API, where Podman 5 serves it,
-/// while the CLI's default connection reaches the account that socket
-/// serves.
+/// Podman 5 serves this socket. It counts only while the CLI's default
+/// connection reaches the account the socket serves.
 pub(super) async fn sockets(environment: &Environment) -> Vec<PathBuf> {
     let tmp = environment.var_os("TMPDIR").filter(|dir| !dir.is_empty());
     let (Some(config), Some(tmp)) = (config_dir(environment), tmp) else {
@@ -50,11 +48,10 @@ fn config_dir(environment: &Environment) -> Option<PathBuf> {
     }
 }
 
-/// Whether the default machine's socket serves the default connection of
-/// `connections`, the text of `podman-connections.json`. The socket serves
-/// the account the machine runs as, which its config `machine` says, so the
-/// default must be the machine's connection to that account, as Podman
-/// marks it: rootful or rootless. Any other default, or none, which leaves
+/// The socket serves the account the machine runs as, which its config
+/// `machine` says, so the default connection in `podman-connections.json`
+/// must be the machine's connection to that account, as Podman marks it:
+/// rootful or rootless. Any other default, or none, which leaves
 /// `containers.conf` to name one, names a host only the CLI knows.
 fn serves_default(connections: &str, machine: &str) -> bool {
     let (Some(default), Some(rootful)) = (machine_default(connections), rootful(machine)) else {
@@ -66,8 +63,6 @@ fn serves_default(connections: &str, machine: &str) -> bool {
     }
 }
 
-/// The default connection of `connections`, where Podman made it for a
-/// machine.
 fn machine_default(connections: &str) -> Option<String> {
     #[derive(Deserialize)]
     struct File {
@@ -92,7 +87,6 @@ fn machine_default(connections: &str) -> Option<String> {
     machine.then_some(connection.default)
 }
 
-/// Whether the machine whose config is `machine` runs as root.
 fn rootful(machine: &str) -> Option<bool> {
     #[derive(Deserialize)]
     struct Machine {

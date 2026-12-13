@@ -1,5 +1,5 @@
-//! Whether Podman's `containers.conf` puts its CLI in remote mode, where it
-//! talks to its default connection instead of this user's service.
+//! In remote mode, Podman's CLI talks to its default connection instead of
+//! this user's service.
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -7,8 +7,6 @@ use serde::Deserialize;
 use super::read;
 use crate::{env::Environment, fsutil::off_runtime};
 
-/// Whether the CLI runs in remote mode, as the `containers.conf` files it
-/// reads say, or none where a file does not parse.
 pub(super) async fn configured(environment: &Environment) -> Option<bool> {
     let mut texts = Vec::new();
     for file in config_files(environment).await {
@@ -17,10 +15,10 @@ pub(super) async fn configured(environment: &Environment) -> Option<bool> {
     remote(&texts)
 }
 
-/// The files Podman reads, in order, a later one's value overriding an
-/// earlier one's: `CONTAINERS_CONF` alone where it is set, else the
-/// system's and then the user's, each followed by its drop-in directory,
-/// and `CONTAINERS_CONF_OVERRIDE` last.
+/// Podman reads these in order, a later one's value overriding an earlier
+/// one's: `CONTAINERS_CONF` alone where it is set, else the system's and then
+/// the user's, each followed by its drop-in directory, and
+/// `CONTAINERS_CONF_OVERRIDE` last.
 async fn config_files(environment: &Environment) -> Vec<PathBuf> {
     let mut files = Vec::new();
     match environment
@@ -58,8 +56,7 @@ fn user_config_dir(environment: &Environment) -> Option<PathBuf> {
     Some(config.join("containers"))
 }
 
-/// The `.conf` files of drop-in directory `dir`, in the order of their
-/// names.
+/// Podman reads drop-ins in the order of their names.
 async fn drop_ins(dir: PathBuf) -> Vec<PathBuf> {
     let list = move || {
         let mut files: Vec<PathBuf> = (std::fs::read_dir(dir).into_iter().flatten())
@@ -75,9 +72,8 @@ async fn drop_ins(dir: PathBuf) -> Vec<PathBuf> {
     off_runtime::run(list).await.unwrap_or_default()
 }
 
-/// Whether `texts`, the `containers.conf` files in Podman's order, put the
-/// CLI in remote mode: the last `[engine] remote` that sets it, else not.
-/// None where one does not parse, since the CLI's mode is then unknown.
+/// The last `[engine] remote` that sets it decides. None where a file does
+/// not parse, since the CLI's mode is then unknown.
 fn remote(texts: &[String]) -> Option<bool> {
     #[derive(Deserialize)]
     struct Config {

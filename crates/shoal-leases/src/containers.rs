@@ -1,4 +1,3 @@
-//! A workspace's service containers, one Compose project per workspace.
 //! Each project is recorded before any `compose` call, so Shoal never
 //! touches a project it has no record of.
 mod automatic;
@@ -40,18 +39,13 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// What acquiring a workspace's containers came to: the running project,
-/// or a port reservation it needs that is not granted yet.
 pub enum ContainerAcquisition {
     Started(Box<Containers>),
-    /// A port it reserves waits for approval.
     Approval(Box<ApprovalRequest>),
-    /// The preferred port of one it reserves is taken.
     Suggested(PortSuggestion),
 }
 
 impl ContainerAcquisition {
-    /// The reply to an acquisition.
     pub fn into_body(self) -> Body {
         match self {
             Self::Started(containers) => Body::Containers(containers),
@@ -61,22 +55,18 @@ impl ContainerAcquisition {
     }
 }
 
-/// How many projects an overview lists with the runtime at once.
 const PROJECTS_LISTED_AT_ONCE: usize = 4;
 
-/// Who a start makes the project's acquirer.
 struct Starter {
     acquirer: Acquirer,
-    /// Setup started it for the workspace's own agent.
     for_agent: bool,
-    /// An agent's start, which takes over a project another agent holds,
-    /// whose release may not have run yet.
+    /// An agent's start takes over a project another agent holds, whose
+    /// release may not have run yet.
     agent_start: bool,
     reason: Option<String>,
 }
 
 impl Leases {
-    /// The leases of the container projects that may hold running containers.
     pub(crate) fn container_leases(&self) -> Vec<Acquired> {
         let recorded = records::list(&self.store.state(), None);
         (recorded.into_iter())
@@ -89,8 +79,6 @@ impl Leases {
             .collect()
     }
 
-    /// The configuration of the containers of `selector`'s workspace, and
-    /// whether a runtime can run them.
     pub async fn container_catalog(
         &self,
         daemon: &dyn Daemon,
@@ -118,7 +106,6 @@ impl Leases {
         })
     }
 
-    /// The projects of `selector`'s workspace, or of every workspace.
     pub async fn container_overview(
         &self,
         daemon: &dyn Daemon,
@@ -134,13 +121,10 @@ impl Leases {
         Ok(ContainerOverview { projects })
     }
 
-    /// The project of the workspace `id`.
     pub fn container_project(&self, id: &SpaceId) -> Option<Recorded> {
         records::find(&self.store.state(), id)
     }
 
-    /// Start the containers of `selector`'s workspace for `caller`, or
-    /// return them when they run.
     pub async fn acquire_containers(
         &self,
         daemon: &dyn Daemon,
@@ -160,8 +144,6 @@ impl Leases {
             .await
     }
 
-    /// Reserve the ports of the project of `workspace`, then start it as
-    /// `starter` unless it runs, persisting it before `compose` runs.
     async fn start_containers(
         &self,
         daemon: &dyn Daemon,
@@ -203,8 +185,6 @@ impl Leases {
         )))
     }
 
-    /// Record `recorded` as starting, then run `compose up` and record how
-    /// it went, returning the running project.
     async fn run_project(
         &self,
         workspace: &Workspace,
@@ -225,8 +205,6 @@ impl Leases {
         Ok(recorded.project)
     }
 
-    /// Reserve each of `names` for the workspace as `shoal acquire port`
-    /// does, or return the first reservation that is not granted.
     async fn reserve_ports(
         &self,
         daemon: &dyn Daemon,
@@ -255,8 +233,6 @@ impl Leases {
         Ok(Ok(()))
     }
 
-    /// The running project `recorded` acquired again by `starter`, held as
-    /// [`holder_after`] decides; a reason replaces its own.
     async fn renew_containers(
         &self,
         mut recorded: Recorded,
@@ -280,11 +256,10 @@ impl Leases {
             .map(drop)
     }
 
-    /// Stop the project of `selector`'s workspace, keeping its volumes and
-    /// port reservations, unless `holder` names an acquirer it no longer
+    /// Stops nothing when `holder` names an acquirer the project no longer
     /// has, as when the user took over an agent's project since its release
     /// was decided. Only a release without `holder`, which someone asked
-    /// for, is activity. Whether it stopped them.
+    /// for, counts as activity.
     pub async fn release_containers_held_by(
         &self,
         daemon: &dyn Daemon,
@@ -318,9 +293,7 @@ impl Leases {
         Ok(true)
     }
 
-    /// Stop the project `recorded` in `worktree`, recording it stopping
-    /// before `compose stop` runs and stopped, as `stopped` leaves it, once
-    /// it finished.
+    /// The project is recorded as stopping before `compose stop` runs.
     async fn stop_project(
         &self,
         mut recorded: Recorded,
@@ -336,10 +309,9 @@ impl Leases {
         (self.record_containers(&recorded, records::record_stopped)).await
     }
 
-    /// Take the project of `workspace` down with its volumes: with its file
-    /// while the worktree has it, then by its name alone, so a deleted
-    /// worktree or a broken Compose file still removes it. A failure keeps
-    /// the record, and with it the workspace.
+    /// Falls back to the project's name alone, so a deleted worktree or a
+    /// broken Compose file still removes it. A failure keeps the record, and
+    /// with it the workspace.
     pub async fn remove_containers(&self, workspace: &Workspace) -> Result<()> {
         let _gate = self.gates.lock_containers(&workspace.id).await;
         let Some(recorded) = self.container_project(&workspace.id) else {
@@ -361,10 +333,9 @@ impl Leases {
             .await
     }
 
-    /// Stop the services a failed `up` left of the project of `workspace`,
-    /// which no release can stop while setup's failure leaves the workspace
-    /// unready; a stop that fails is only logged, and removal still takes
-    /// the project down.
+    /// No release can stop these services while setup's failure leaves the
+    /// workspace unready. A stop that fails is only logged, and removal
+    /// still takes the project down.
     async fn stop_failed_containers(&self, daemon: &dyn Daemon, workspace: &SpaceId) {
         let _gate = self.gates.lock_containers(workspace).await;
         let stopped = async {
@@ -388,7 +359,6 @@ impl Leases {
         }
     }
 
-    /// Make the project of `workspace` the user's.
     pub async fn give_containers_to_user(&self, workspace: &SpaceId) -> Result<()> {
         let _gate = self.gates.lock_containers(workspace).await;
         if let Some(mut recorded) = self.container_project(workspace) {
@@ -403,8 +373,6 @@ impl Leases {
         Ok(())
     }
 
-    /// `compose` on `project` in `worktree`, with its workspace's reserved
-    /// ports in their variables, as the file reads them.
     async fn compose<'a>(
         &self,
         project: &'a ContainerProject,
@@ -414,7 +382,6 @@ impl Leases {
         Ok(Compose::at(project, worktree, ports, self.config.inherited()).await)
     }
 
-    /// Record `recorded` with the store writer `record`.
     async fn record_containers(
         &self,
         recorded: &Recorded,
@@ -424,7 +391,6 @@ impl Leases {
         self.store.write(move |tx| record(tx, &recorded)).await
     }
 
-    /// `project` with its services as the runtime lists them.
     async fn describe_containers(
         &self,
         daemon: &dyn Daemon,
@@ -448,11 +414,8 @@ impl Leases {
     }
 }
 
-/// Who holds the running project `recorded` once `starter` acquires it
-/// again, and whether for the workspace's agent: one set up for that agent,
-/// started again for it, or held by an earlier agent whose release may not
-/// have run when another agent starts, goes to `starter`; otherwise the
-/// user's acquire makes it the user's.
+/// A project held by an earlier agent whose release may not have run goes to
+/// the agent that starts.
 fn holder_after(recorded: &Recorded, starter: &Starter) -> (Acquirer, bool) {
     let held_by_agent = matches!(recorded.project.acquirer, Acquirer::Agent { .. });
     let takes_over = starter.agent_start && held_by_agent;
@@ -465,7 +428,6 @@ fn holder_after(recorded: &Recorded, starter: &Starter) -> (Acquirer, bool) {
     }
 }
 
-/// The Compose file `[containers] compose` names for `workspace`.
 fn configured_compose(workspace: &Workspace, compose: Option<String>) -> Result<String> {
     compose.with_context(|| {
         format!(
@@ -475,8 +437,6 @@ fn configured_compose(workspace: &Workspace, compose: Option<String>) -> Result<
     })
 }
 
-/// The project of `workspace` from `compose` on `runtime`, as `starter`
-/// starts it.
 fn starting_project(
     workspace: &Workspace,
     compose: String,
