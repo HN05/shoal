@@ -6,14 +6,11 @@ use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Key, kinds::put_moved};
 
-/// Append a record for each review and for each reopen of a finding a
-/// review made, before their tables go.
 pub(super) fn move_reviews(db: &Connection) -> Result<()> {
     move_review_rows(db)?;
     move_reopens(db)
 }
 
-/// Append a record for each review, its IDs going on from the table's.
 fn move_review_rows(db: &Connection) -> Result<()> {
     let mut statement = db.prepare(
         "SELECT id,workspace_id,target,opener,opener_id,agent,state,verdict,posted,record
@@ -39,8 +36,6 @@ fn move_review_rows(db: &Connection) -> Result<()> {
     )
 }
 
-/// The record of the review in `row`: its columns beside its record's
-/// fields, leaving out the columns it holds none of.
 fn review_record(row: &Row<'_>) -> Result<Map<String, Value>> {
     let mut review = object(row, 9)?;
     review.insert("id".into(), Value::from(row.get::<_, i64>(0)?));
@@ -61,8 +56,6 @@ fn review_record(row: &Row<'_>) -> Result<Map<String, Value>> {
     Ok(review)
 }
 
-/// Append a record for each reopen, numbered in the order its rows were
-/// made, the order its review made them in.
 fn move_reopens(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT review_id,thread_id,rowid,record FROM review_reopens")?;
@@ -83,8 +76,6 @@ fn move_reopens(db: &Connection) -> Result<()> {
     )
 }
 
-/// Continue the IDs of `kind` from the last one `last` reads, unless it
-/// reads none.
 fn sequence_moved(db: &Connection, kind: &str, last: &str) -> Result<()> {
     let last: Option<Option<i64>> = db.query_row(last, [], |row| row.get(0)).optional()?;
     match last.flatten() {
@@ -93,7 +84,6 @@ fn sequence_moved(db: &Connection, kind: &str, last: &str) -> Result<()> {
     }
 }
 
-/// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;
     let Value::Object(object) = value else {

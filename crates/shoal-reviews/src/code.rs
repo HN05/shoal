@@ -1,5 +1,3 @@
-//! Where a reviewer's findings are in the commit it reviewed, which the
-//! opening posts of their threads point at.
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
@@ -8,9 +6,6 @@ use shoal_refs::CommitId;
 
 use crate::{daemon::FindingCode, git, log};
 
-/// Where each place in `code` is in the commit `head`, checked out at
-/// `checkout`, of the repository the worktree `worktree` belongs to, in
-/// order; refused for a place outside the checkout.
 pub(crate) async fn in_checkout(
     checkout: &Path,
     worktree: &Path,
@@ -25,10 +20,8 @@ pub(crate) async fn in_checkout(
     Ok(found)
 }
 
-/// The path of `path` relative to the checkout `checkout`, with `/`
-/// between its parts, as a commit names it; refused outside the checkout.
-/// The file need not exist there: a review of one commit of a series has
-/// the series' last commit checked out, which may lack it.
+/// The file need not exist in the checkout: a review of one commit of a
+/// series has the series' last commit checked out, which may lack it.
 fn within_checkout(checkout: &Path, path: &Path) -> Result<String> {
     let root = std::fs::canonicalize(checkout)
         .with_context(|| format!("{} cannot be read", checkout.display()))?;
@@ -47,9 +40,6 @@ fn within_checkout(checkout: &Path, path: &Path) -> Result<String> {
     Ok(parts.collect::<Result<Vec<_>>>()?.join("/"))
 }
 
-/// `path` with its nearest existing ancestor resolved and the parts below
-/// that ancestor kept as they are; refused when one of those parts is no
-/// plain name, such as `..`.
 fn resolved(path: &Path) -> Result<PathBuf> {
     let mut missing = Vec::new();
     let mut existing = path;
@@ -71,10 +61,6 @@ fn resolved(path: &Path) -> Result<PathBuf> {
     }
 }
 
-/// Where `path`'s `lines` are in the commit `head` of the repository the
-/// worktree `worktree` belongs to: within its file, and with the blob and
-/// snippet of its file there, which a file the commit lacks, or one a
-/// reference keeps no versions of, goes without.
 async fn at_commit(
     worktree: &Path,
     head: &CommitId,
@@ -103,8 +89,6 @@ async fn at_commit(
     }
 }
 
-/// The blob of the file `path` in the commit `head` and its text, when a
-/// reference keeps versions of it.
 async fn file_at(
     worktree: &Path,
     head: &CommitId,
@@ -117,7 +101,7 @@ async fn file_at(
     Ok(code::kept_text(text.into_bytes()).map(|text| (blob, text)))
 }
 
-/// `lines` cut to the lines `text` has, which a reviewer may overstate.
+/// A reviewer may overstate the lines.
 fn within(lines: Lines, text: &str) -> Lines {
     let count = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
     let end = lines.end.min(count);

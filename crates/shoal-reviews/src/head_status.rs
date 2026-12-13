@@ -16,10 +16,6 @@ use crate::{
 };
 
 impl Reviews {
-    /// The `shoal/review` status the reviews of `workspace` give `head`,
-    /// whose series they attest as a whole or, under the workspace's
-    /// `[review] unit = "commit"`, commit by commit; none when nobody asked
-    /// a reviewer to review it.
     pub async fn head_status(
         &self,
         daemon: &dyn Daemon,

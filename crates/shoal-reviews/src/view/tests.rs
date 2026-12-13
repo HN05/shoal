@@ -1,8 +1,6 @@
 use super::*;
 use crate::reviews::CommitPart;
 
-/// A review of the commit `commit`, of one commit of the series that ends
-/// at `series` when there is one.
 fn review(commit: &str, series: Option<&str>) -> Review {
     let mut review: Review = serde_json::from_value(serde_json::json!({
         "id": 4, "number": 1, "workspace_id": "work", "workspace": "fix-login",
@@ -28,7 +26,6 @@ fn a_review_is_outdated_once_head_moves_past_what_its_request_asked_for() {
     let head = CommitId::from("b");
     assert!(!is_outdated(&review("b", None), &head));
     assert!(is_outdated(&review("a", None), &head));
-    // A series' earlier commit stays current while HEAD is its last.
     assert!(!is_outdated(&review("a", Some("b")), &head));
     assert!(is_outdated(&review("a", Some("a")), &head));
 }

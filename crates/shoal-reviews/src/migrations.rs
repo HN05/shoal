@@ -1,7 +1,5 @@
-//! The reviews' schema: the tables of `shoal-reviews`, with the migrations
-//! that bring an older database to this build's version. They live apart
-//! from the rest of the subsystem so that two changes that each add a
-//! migration conflict here.
+//! The migrations live apart from the rest of the subsystem so that two
+//! changes that each add a migration conflict here.
 use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 
 use crate::influences::InfluencesKind;
@@ -10,7 +8,6 @@ use crate::store::{records::ReviewKind, reopens::ReopenKind};
 mod numbers;
 mod records;
 
-/// The reviews' schema.
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
     package: "crates/shoal-reviews",
@@ -22,8 +19,6 @@ pub static SCHEMA: Schema = Schema {
     kinds: &[InfluencesKind::INFO, ReviewKind::INFO, ReopenKind::INFO],
 };
 
-// Append schema changes in version order, each in
-// `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
     (8, include_str!("migrations/0008_series_reviews.sql"), None),
     (
