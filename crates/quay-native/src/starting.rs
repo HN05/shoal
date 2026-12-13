@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::{ffi::OsStr, ops::ControlFlow};
 
 use anyhow::Result;
 use quay_core::starts::StartChoices;
@@ -31,14 +31,26 @@ pub(crate) async fn choices(
         mode: modes.first().map(|mode| mode.name.clone()),
         ..launch_in(repository)
     };
-    let settled = launches::settle(connector, usual, Dialogue::default()).await?;
+    let default_agent = default_agent(connector, usual).await?;
     let target = ConfigTarget::Repository(repository.clone().into());
     let installed = config::installed_agents(connector, target, search_path).await?;
     Ok(StartChoices {
         modes,
         installed,
-        default_agent: default_agent(settled),
+        default_agent,
     })
+}
+
+/// The agent a start of `launch` that names none runs, on the machine the
+/// hub places it on.
+async fn default_agent(connector: &Connector, launch: Launch) -> Result<Option<Agent>> {
+    let mut dialogue = Dialogue::default();
+    loop {
+        let round = launches::settle(connector, launch.clone(), dialogue.clone()).await?;
+        if let ControlFlow::Break(agent) = answered(round, &mut dialogue) {
+            return Ok(agent);
+        }
+    }
 }
 
 pub(crate) fn launch_in(repository: &RepositoryId) -> Launch {
@@ -57,11 +69,23 @@ fn offered_modes(round: Settling) -> Vec<ModeOption> {
     }
 }
 
-/// The agent a round that picks nothing settled on.
-fn default_agent(round: Settling) -> Option<Agent> {
+/// The agent a `round` that answers nothing settled on, or none where it
+/// leaves a choice open. A round the hub's placement ends goes on in
+/// `dialogue`, which then names the machine placement chose, or skips the
+/// one that dropped out.
+fn answered(round: Settling, dialogue: &mut Dialogue) -> ControlFlow<Option<Agent>> {
     match round {
-        Settling::Settled(settled) => settled.agent,
-        _ => None,
+        Settling::Settled(settled) => ControlFlow::Break(settled.agent),
+        Settling::Open(_) => ControlFlow::Break(None),
+        Settling::Placed { decision } => {
+            dialogue.placed = Some(decision);
+            ControlFlow::Continue(())
+        }
+        Settling::DroppedOut { machine } => {
+            dialogue.skipped.push(machine);
+            dialogue.placed = None;
+            ControlFlow::Continue(())
+        }
     }
 }
 
