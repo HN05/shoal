@@ -197,6 +197,13 @@ summary.work-head:hover .work-verb {
   color: var(--accent);
 }
 
+.timeline-empty {
+  margin-top: 22dvh;
+  color: var(--faint);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 .working {
   display: flex;
   align-items: baseline;

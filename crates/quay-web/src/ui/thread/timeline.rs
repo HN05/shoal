@@ -3,7 +3,7 @@
 use leptos::{ev, html::Div, prelude::*};
 use quay_core::views::{
     status::Status,
-    thread::{Author, Content, EarlierSession, Said, TimelineItem},
+    thread::{Author, Content, EarlierSession, Said, ThreadView, TimelineItem},
 };
 
 use super::{
@@ -53,6 +53,7 @@ pub fn Timeline() -> impl IntoView {
                 <Show when=session>
                     <Working />
                     <SessionLost />
+                    <Empty shown=items />
                 </Show>
             </div>
         </div>
@@ -203,6 +204,25 @@ fn Working() -> impl IntoView {
     }
 }
 
+/// What a session with nothing in it says, in place of a blank page.
+#[component]
+fn Empty(shown: Memo<Vec<TimelineItem>>) -> impl IntoView {
+    let shell = Shell::expect();
+    let hint = shell.memo(move |screen| empty_hint(thread(screen)?, &shown.read()));
+    view! { {move || hint.get().map(|hint| view! { <p class="timeline-empty">{hint}</p> })} }
+}
+
+/// A working agent's line already says what happens.
+fn empty_hint(view: &ThreadView, shown: &[TimelineItem]) -> Option<&'static str> {
+    let blank = shown.is_empty() && view.earlier.is_none() && view.session_lost.is_none();
+    match view.header.status {
+        _ if !blank => None,
+        Status::Working => None,
+        Status::Queued => Some("The agent starts when the agent queue reaches it."),
+        _ => Some("Nothing here yet. What you and the agent write shows here."),
+    }
+}
+
 #[component]
 fn SessionLost() -> impl IntoView {
     let shell = Shell::expect();
@@ -214,3 +234,6 @@ fn SessionLost() -> impl IntoView {
         }}
     }
 }
+
+#[cfg(test)]
+mod tests;
