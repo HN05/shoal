@@ -1,6 +1,8 @@
 use super::{Listing, OUTPUTS, Snapshot, SnapshotFiles, Workspace};
 use anyhow::Result;
-use shoal_ids::{space_ids::SpaceId, worktree_ids::WorktreeId};
+use shoal_ids::{
+    checkpoint_numbers::CheckpointNumber, space_ids::SpaceId, worktree_ids::WorktreeId,
+};
 use shoal_protocol::events::EventKind;
 use shoal_store::{
     RecordedExecutionKind, Store,
@@ -17,6 +19,7 @@ pub struct Measurements {
 
 struct Measured {
     tree: WorktreeId,
+    starting_checkpoint: Option<CheckpointNumber>,
     seed: Arc<Snapshot>,
     bytes: u64,
 }
@@ -58,8 +61,10 @@ impl Measurements {
 
     pub(super) async fn bytes(&mut self, ws: &Workspace, seed: &mut SnapshotFiles) -> Result<u64> {
         let tree = &ws.repository.worktree.id;
+        let starting_checkpoint = ws.copied_from.as_ref().map(|copy| copy.starting_checkpoint);
         if let Some(measured) = self.sizes.get(&ws.id)
             && measured.tree == *tree
+            && measured.starting_checkpoint == starting_checkpoint
             && measured.seed == seed.snapshot
         {
             return Ok(measured.bytes);
@@ -80,6 +85,7 @@ impl Measurements {
             ws.id.clone(),
             Measured {
                 tree: tree.clone(),
+                starting_checkpoint,
                 seed: seed.snapshot.clone(),
                 bytes,
             },

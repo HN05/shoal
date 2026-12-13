@@ -62,16 +62,20 @@ pub struct FixtureRoot {
     _process_file_guard: std::fs::File,
 }
 
-// The estimate counts each path, so hard links keep a GiB-sized test small.
 pub fn output(ws: &crate::model::Workspace, gib: u64) -> PathBuf {
-    let dir = ws.path.join("out");
-    let file = dir.join("extra");
+    let file = ws.path.join("out/extra");
     fs::write(&file, vec![1; 4 << 20]).unwrap();
+    link_output(&file, gib);
+    file
+}
+
+// The estimate counts each path, so hard links keep a GiB-sized test small.
+pub(crate) fn link_output(file: &Path, gib: u64) {
+    let dir = file.parent().unwrap();
     let bytes = file.metadata().unwrap().blocks() * 512;
     for index in 1..(gib << 30).div_ceil(bytes) {
-        fs::hard_link(&file, dir.join(index.to_string())).unwrap();
+        fs::hard_link(file, dir.join(index.to_string())).unwrap();
     }
-    file
 }
 
 pub type Fixture = (

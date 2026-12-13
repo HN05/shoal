@@ -111,6 +111,59 @@ async fn measurements_survive_repeated_passes_until_a_command_runs() -> anyhow::
     Ok(())
 }
 
+#[tokio::test]
+async fn refreshing_a_copy_without_setup_invalidates_its_output_estimate() -> anyhow::Result<()> {
+    use crate::daemon::workspace::{CopyPlace, NewWorkspace};
+    use crate::protocol::{CopySource, CreationOptions};
+    use shoal_protocol::space_names::SpaceSelector;
+    use std::fs;
+
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["source"]).await;
+    let source = &spaces[0];
+    fs::write(source.path.join(".gitignore"), "out/\n")?;
+    let copy = manager
+        .spaces
+        .create_copy(
+            &*manager,
+            source.repository_id().into(),
+            &CopySource {
+                workspace: SpaceSelector::id(&source.id),
+                checkpoint: None,
+            },
+            CopyPlace::Branch(Some("copy".into())),
+            NewWorkspace {
+                options: CreationOptions {
+                    skip_setup: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .await?;
+    let mut monitor = Monitor::default();
+    let start = Instant::now();
+    let low = manager.config().machine.overload.disk.reset_free_bytes() - 1;
+    let available = |_: &Path| Ok(low);
+    monitor.check(&manager, start, available).await?;
+
+    fs::write(source.path.join("tracked"), "changed")?;
+    fs::write(source.path.join("out/extra"), vec![1; 4 << 20])?;
+    let refreshed = manager
+        .spaces
+        .refresh_workspace(&*manager, &SpaceSelector::id(&copy.id), Caller::root())
+        .await?;
+    assert!(!refreshed.up_to_date && !refreshed.setup, "{refreshed:?}");
+    let extra = copy.path.join("out/extra");
+    crate::daemon::test_support::overload::link_output(&extra, 1);
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, available)
+        .await?;
+    assert!(!extra.exists(), "{}", extra.display());
+    assert!(copy.path.join("out/seed").is_dir());
+    Ok(())
+}
+
 async fn command(
     manager: &Manager,
     ws: &Workspace,

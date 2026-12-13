@@ -508,8 +508,10 @@ candidate eligible.
 
 The monitor keeps each estimate across passes to avoid walking the output
 trees every 30 seconds. It checks the change log for executions and resets,
-including commands that ended between passes. A different worktree or seed
-also needs a new measurement. Eligibility checks still run on every pass.
+including commands that ended between passes. A different worktree, seed
+or starting checkpoint also needs a new measurement. Refreshing a copy
+replaces its ignored files and records a new starting checkpoint even when
+it skips setup. Eligibility checks still run on every pass.
 
 Below `cleanup_free_gib`, disk protection frees space in the order
 [Disk cleanup](../reference/load.md#disk-cleanup) gives. It removes idle
