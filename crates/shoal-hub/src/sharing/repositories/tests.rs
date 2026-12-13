@@ -42,10 +42,8 @@ fn a_shared_registration_is_an_item_as_the_hub_last_agreed_on_it() {
         repository("app", ssh, Some(ssh)),
         repository("other", "/checkouts/other", None),
     ];
-    // Shared here first, it is the registration's own.
     let items = shared(&repositories, &BTreeMap::new());
     assert_eq!(items, BTreeMap::from([(Origin::of(URL), app(ssh, "app"))]));
-    // Agreed on under another URL and name, the hub's is no edit.
     let agreed = BTreeMap::from([(Origin::of(URL), copy(Some(app(URL, "desk-app")), 3))]);
     let items = shared(&repositories, &agreed);
     assert_eq!(
@@ -68,7 +66,6 @@ async fn a_copy_shares_the_registration_of_its_origin_or_clones_one_where_there_
         None,
     )];
     assert_eq!(applying(&shared_copy, &elsewhere).await, Applying::Clone);
-    // A copy that unshares it leaves the registration, no longer shared.
     let sharing_here = [repository("mine", URL, Some(URL))];
     assert_eq!(
         applying(&copy(None, 3), &sharing_here).await,

@@ -1,6 +1,3 @@
-//! The hub's routing of a request by the space it names: it resolves the
-//! space in its directory and passes the request to the machine that has it,
-//! as `docs/design/hub.md` describes.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -31,18 +28,12 @@ use crate::{
     tree::reaches_in,
 };
 
-/// Where the hub sends a request for a space, once it resolved the space.
 pub(crate) enum Routed {
-    /// The request as it goes to the machine that has the space.
     To(Box<Passed>),
-    /// The hub's own answer, as what an offline machine last reported.
     Answered(Box<Body>),
-    /// No machine but the asker's has the space.
     NoSpace,
 }
 
-/// A request as the hub passes it on: to `machine`, delivered there with
-/// `delivery`.
 pub(crate) struct Passed {
     pub machine: Member,
     pub request: Forwarded,
@@ -50,10 +41,6 @@ pub(crate) struct Passed {
 }
 
 impl Hub {
-    /// The reply to `request`, which the member `from` sends for the space
-    /// `space` names: the answer of the machine that has it, a request held
-    /// for that machine while it is offline, or [`Reply::NoSpace`]. A
-    /// refusal is an answer, which keeps its reason.
     pub(crate) async fn route_to_space(
         &self,
         daemon: &dyn Daemon,
@@ -80,10 +67,6 @@ impl Hub {
         passed.await.or_else(|error| answered(refusal(&error)))
     }
 
-    /// The reply to `request`, whose answer goes on, which the member `from`
-    /// sends for the space `space` names on its call's stream `answering`:
-    /// [`Reply::Streaming`] once the machine that has the space
-    /// answers there, else as [`Self::route_to_space`] replies.
     pub(crate) async fn route_stream_to_space(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -110,10 +93,6 @@ impl Hub {
         passed.await.or_else(|error| answered(refusal(&error)))
     }
 
-    /// Where `request` from the member `from` for the space `space` names
-    /// goes, as the hub's directory lists the space: to the other machine
-    /// that has it, or for a removed space's record or files to the machine
-    /// that keeps them.
     pub(crate) async fn resolve_route(
         &self,
         daemon: &dyn Daemon,
@@ -147,9 +126,6 @@ impl Hub {
         }
     }
 
-    /// Send `request` from the member `from` to `machine` with `delivery`.
-    /// A refusal while that machine is offline names the takeover of the
-    /// space where the hub keeps a package of it.
     async fn send_to(
         &self,
         daemon: &dyn Daemon,
@@ -170,9 +146,6 @@ impl Hub {
         }
     }
 
-    /// `error`, the refusal of a request for the space `id` whose machine
-    /// is offline, naming `shoal restore`, which takes the space over on the
-    /// caller's machine, where the hub keeps a package of it.
     async fn naming_takeover(
         &self,
         daemon: &dyn Daemon,
@@ -193,9 +166,8 @@ impl Hub {
     }
 }
 
-/// The machine other than `asker` that `directory` lists the space `space`
-/// names on, with its listing; refused when several do, as while the hub
-/// renumbers one of them.
+/// Several machines may list the number while the hub renumbers one of
+/// them.
 pub(crate) fn listed_elsewhere(
     directory: &Directory,
     asker: &MemberId,
@@ -218,8 +190,6 @@ pub(crate) fn listed_elsewhere(
     Ok(machine.map(|machine| (machine, listed)))
 }
 
-/// The space `space` names among those that wait in the hub's pool, with
-/// the hub's machine, which lists them.
 pub(crate) fn pooled_in(directory: &Directory, space: &SpaceSelector) -> Option<(Member, Listed)> {
     let listed = (directory.pooled.iter())
         .find(|listed| space.selects(&listed.space.id, listed.space.number))?;
@@ -227,8 +197,6 @@ pub(crate) fn pooled_in(directory: &Directory, space: &SpaceSelector) -> Option<
     Some((machine, listed.clone()))
 }
 
-/// The other machine than `asker` that keeps what `keeps` says of the
-/// removed space `space` names by its ID, as `directory` lists it.
 pub(crate) fn kept_elsewhere(
     directory: &Directory,
     asker: &MemberId,
@@ -241,10 +209,6 @@ pub(crate) fn kept_elsewhere(
     directory.machine(&kept?.machine).cloned()
 }
 
-/// `request`, whose method is `operation`, as it goes to the machine of
-/// `owner`, which lists the space `space` names in `directory`, or the hub's
-/// own answer while that machine is offline, for a request that takes what
-/// it last reported.
 fn to_owner(
     directory: &Directory,
     (machine, listed): (Member, Listed),
@@ -278,8 +242,6 @@ fn to_owner(
     })))
 }
 
-/// `request`, whose method is `operation`, for what `machine` keeps of the
-/// removed space `space` names by its ID.
 fn to_keeper(
     machine: Member,
     space: &SpaceSelector,
@@ -297,9 +259,6 @@ fn to_keeper(
     })))
 }
 
-/// `request`, whose method is `operation`, as it goes to `machine` for the
-/// space `space`; refused for one that stays on the caller's machine or
-/// attaches files there.
 fn forwardable(
     operation: &Operation,
     request: Forwarded,
@@ -320,11 +279,6 @@ fn forwardable(
     Ok(request)
 }
 
-/// What the offline `machine` last reported of the space `space` names, as
-/// `directory` lists it in `listed`. The space's process that `caller`
-/// vouches for must control it, as the owning machine would check, which
-/// refuses it as one the command may ask to control where its
-/// `control_any_space` permission is `propose`.
 fn reported(
     directory: &Directory,
     listed: &Listed,
@@ -359,18 +313,14 @@ fn reported(
     })))
 }
 
-/// The request `operation` as it goes to the machine of `listed`, and
-/// whether it names every item it acts on as the hub lists it. An item the
-/// caller named by number alone gets the name the hub lists it by.
 fn prepared(mut operation: Operation, listed: &Listed) -> Result<(serde_json::Value, bool)> {
     operation.pin_item(&listed.space.approvals);
     let pinned = !operation.names_unpinned_item();
     Ok((serde_json::to_value(operation)?, pinned))
 }
 
-/// Name the space `selector` names in `method` by its ID `id`, in the
-/// request's own space or workspace field, never in what it carries, such
-/// as a workflow's inputs.
+/// Only the request's own space or workspace field changes, never what it
+/// carries, such as a workflow's inputs.
 fn bind_space(
     method: &mut serde_json::Value,
     selector: &SpaceSelector,
@@ -402,8 +352,6 @@ fn bind_space(
     Ok(())
 }
 
-/// Replace `named` with `bound` in the space and workspace fields of
-/// `fields`.
 fn bind_fields(
     fields: &mut serde_json::Map<String, serde_json::Value>,
     named: &serde_json::Value,
@@ -416,45 +364,33 @@ fn bind_fields(
     }
 }
 
-/// The hub's own answer `body`, as the reply that carries it.
 fn answered(body: Body) -> Result<Reply> {
     let frames = frames(body)?;
     Ok(Reply::Answered(Answered { frames }))
 }
 
-/// The hub's own answer `body`, as the frames a daemon would write: pages,
-/// or pieces of its JSON, where one frame cannot hold it.
 pub(crate) fn frames(body: Body) -> Result<Vec<serde_json::Value>> {
     let frames = Response::new(0, body).frames()?;
     let frames = frames.into_iter().map(serde_json::to_value);
     Ok(frames.collect::<Result<_, _>>()?)
 }
 
-/// The answer to a request the hub refused with `error`, with the code of
-/// its reason.
 pub(crate) fn refusal(error: &anyhow::Error) -> Body {
     let code = Reason::of(error).map_or(ErrorCode::OperationFailed, Reason::code);
     Body::error(code, format!("{error:#}"))
 }
 
-/// Whether `error` is a call that never left or was never answered on its
-/// way, which callers tell apart by its type, rather than a refusal.
+/// Callers tell these apart from a refusal by the error's type.
 fn in_transit(error: &anyhow::Error) -> bool {
     (error.chain()).any(|cause| cause.is::<session::Unsent>() || cause.is::<session::Unanswered>())
 }
 
-/// `error`, a refusal of a request for the offline machine's space that
-/// `space` selects, with its reason, naming `shoal restore`, which takes the
-/// space over.
 fn naming_restore(error: anyhow::Error, space: &SpaceSelector) -> anyhow::Error {
     let reason = Reason::of(&error).unwrap_or(Reason::NotReady);
     let message = format!("{error:#}, or take it over here with shoal restore {space}");
     Refusal::new(reason, message).into()
 }
 
-/// `error`, of a request for the space `space` that `machine` runs: where
-/// the machine received the request but did not answer in time, a refusal
-/// saying that it may still carry it out.
 fn unanswered(machine: &Member, space: &SpaceSelector, error: anyhow::Error) -> anyhow::Error {
     if !error.is::<session::Unanswered>() {
         return error;

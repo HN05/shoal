@@ -11,8 +11,6 @@ const APP: &str = "https://example.test/team/app.git";
 const OTHER: &str = "https://example.test/team/other.git";
 const VALID: &str = "[setup]\ncommand = \"make\"\n";
 
-/// The hub service over a temporary store and home, on the hub's own
-/// machine, with the stand-in daemon and `registered` repositories.
 async fn hub(
     root: &tempfile::TempDir,
     registered: Vec<Registered>,
@@ -22,8 +20,6 @@ async fn hub(
     (hub, Arc::new(StandIn::registering(registered)))
 }
 
-/// The repository `id` cloned from `source`, shared under `shared_url`,
-/// with the local config `local_config`.
 fn registered(
     id: &str,
     source: &str,
@@ -56,7 +52,6 @@ fn copy(url: &str, text: Option<&str>, revision: i64) -> Copy<SharedLocalConfigs
     }
 }
 
-/// The local config of each registration of `daemon`, by its ID.
 fn local_configs_of(daemon: &StandIn) -> Vec<(String, Option<String>)> {
     (daemon.registered().into_iter())
         .map(|r| (r.repository.id.to_string(), r.local_config))
@@ -71,7 +66,6 @@ async fn alerts_of(hub: &crate::Hub, kind: AlertKind) -> Vec<String> {
         .collect()
 }
 
-/// The hub's copy of every shared local config.
 async fn hub_copies(hub: &crate::Hub) -> Vec<Copy<SharedLocalConfigs>> {
     copies::list::<SharedLocalConfigs>(&hub.store.state()).unwrap()
 }
@@ -96,7 +90,6 @@ async fn only_a_shared_repository_s_local_config_goes_to_the_hub() {
 #[tokio::test]
 async fn a_file_no_longer_shared_is_no_edit() {
     let root = tempfile::tempdir().unwrap();
-    // Agreed on while shared, the file has changed since it was unshared.
     let registrations = vec![registered("app", APP, None, Some("[setup]\n"))];
     let (hub, daemon) = hub(&root, registrations).await;
     let agreed = Agreed::<SharedLocalConfigs>::from([(Origin::of(APP), copy(APP, Some(VALID), 4))]);
@@ -107,7 +100,6 @@ async fn a_file_no_longer_shared_is_no_edit() {
         items,
         Items::<SharedLocalConfigs>::from([(Origin::of(APP), VALID.to_owned())])
     );
-    // Removed, it is no edit either.
     let removed = Agreed::<SharedLocalConfigs>::from([(Origin::of(APP), copy(APP, None, 5))]);
     assert_eq!(
         local_configs(&*daemon, &removed, &BTreeSet::new())
@@ -179,7 +171,6 @@ async fn a_copy_one_registration_cannot_take_comes_again_without_holding_back_th
         [("app".into(), None), ("other".into(), Some(VALID.into()))]
     );
     assert_eq!(alerts_of(&hub, AlertKind::SharedFileKept).await.len(), 1);
-    // The next round reads the copy the registration could not take.
     stand_in.refuse_writes(&app, false);
     let own = To::Own(hub.own_member().await.unwrap());
     let round = hub.share_round::<SharedLocalConfigs>(&daemon, &own, true);
@@ -219,7 +210,6 @@ async fn a_registration_that_comes_to_be_shared_takes_the_hub_s_copy() {
             ("fresh".into(), Some(VALID.into()))
         ]
     );
-    // Only the file of its own that it replaced is kept.
     let [kept] = alerts_of(&hub, AlertKind::SharedFileKept)
         .await
         .try_into()
@@ -246,8 +236,6 @@ async fn a_registration_shared_without_a_copy_goes_only_once_the_hub_s_copies_ar
         .await
         .unwrap();
     (hub.shared_registration_joined(&*daemon, &id, &Origin::of(APP))).await;
-    // The round that reads the hub's copies, which may hold one on its way
-    // here, sends nothing; the next sends the file.
     round().await.unwrap();
     assert_eq!(hub_copies(&hub).await, []);
     round().await.unwrap();

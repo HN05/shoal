@@ -1,5 +1,3 @@
-//! The local configs of the repositories a hub's machines share, under the
-//! shared files' rules.
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -31,20 +29,12 @@ use crate::{
     },
 };
 
-/// The local configs of the shared repositories, by origin, with their
-/// text.
 pub(crate) struct SharedLocalConfigs;
 
-/// A machine's side of the shared local configs.
 #[derive(Default)]
 pub(crate) struct LocalConfigs {
     sharing: Sharing,
-    /// The problem with each shared local config the user last heard of,
-    /// which keeps it from the hub.
     problems: std::sync::Mutex<BTreeMap<Origin, String>>,
-    /// The origins of registrations that came to be shared while this
-    /// machine agreed on no copy of their local config, which wait for it
-    /// to read the hub's copies.
     joining: std::sync::Mutex<BTreeSet<Origin>>,
 }
 
@@ -121,15 +111,11 @@ impl Kind for SharedLocalConfigs {
 }
 
 impl LocalConfigs {
-    /// Have the file of `origin` wait for the hub's copies, which the next
-    /// round reads at once.
     fn wait_for_copies(&self, origin: &Origin) {
         self.joining.lock().unwrap().insert(origin.clone());
         self.sharing.reread();
     }
 
-    /// The machine read the hub's copies, so the files that waited for
-    /// them go on the next round, which starts at once.
     fn copies_read(&self) {
         if !std::mem::take(&mut *self.joining.lock().unwrap()).is_empty() {
             self.sharing.changed();
@@ -137,7 +123,6 @@ impl LocalConfigs {
     }
 }
 
-/// This machine's shared registrations, by origin.
 fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
     let mut shared = BTreeMap::<Origin, Vec<Repository>>::new();
     for repository in repositories {
@@ -148,11 +133,9 @@ fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<R
     shared
 }
 
-/// This machine's shared local configs, by origin. Each origin it shares
-/// gives the text of its local config, that of its first registration
-/// where several share one. Each other origin gives the copy it `agreed`
-/// on, since its file is no longer shared and so no edit. The origins
-/// `joining` wait for the hub's copies, so their files are no edit yet.
+/// An origin no longer shared gives the copy it `agreed` on, since its file
+/// is no edit. The origins `joining` wait for the hub's copies, so their
+/// files are no edit yet.
 async fn local_configs(
     daemon: &dyn Daemon,
     agreed: &Agreed<SharedLocalConfigs>,
@@ -185,16 +168,10 @@ async fn local_configs(
 }
 
 impl Hub {
-    /// Look at the shared local configs at once, since one changed.
     pub fn shared_local_configs_changed(&self) {
         self.shared_local_configs.sharing.changed();
     }
 
-    /// Have the registration `id` of `origin`, which has just come to be
-    /// shared, take the hub's copy of its local config that this machine agreed
-    /// on. As when a machine joins the hub, a file of its own that differs
-    /// stays as its backup. Without an agreed copy, its file waits for the
-    /// hub's copies, which the next round reads at once.
     pub async fn shared_registration_joined(
         &self,
         daemon: &dyn Daemon,
@@ -206,9 +183,6 @@ impl Hub {
         }
     }
 
-    /// Write the copy of `origin`'s local config this machine agreed on
-    /// with its hub into the registration `id`, telling the user of an edit
-    /// it replaced.
     async fn take_agreed_local_config(
         &self,
         daemon: &dyn Daemon,
@@ -230,11 +204,7 @@ impl Hub {
         Ok(())
     }
 
-    /// Write the hub's `copies` into this machine's shared registrations of
-    /// their origins, given the copies it `agreed` on and the edits it `sent`
-    /// for them. Tells the user of each edit a copy replaced. Returns the
-    /// copies it agrees on now, including those of origins it shares no
-    /// registration of. A copy a registration could not take is not agreed on,
+    /// A copy a registration could not take is not agreed on,
     /// so the next round reads it again.
     async fn take_local_config_copies(
         &self,
@@ -272,8 +242,6 @@ impl Hub {
         Ok(taken)
     }
 
-    /// Tell the user that the hub's copies replaced local config edits it
-    /// never got, which stay at the backups `kept`.
     async fn tell_local_configs_kept(&self, daemon: &dyn Daemon, kept: &[PathBuf]) {
         let kept: Vec<String> = (kept.iter())
             .map(|path| path.display().to_string())
@@ -291,8 +259,7 @@ impl Hub {
         .await;
     }
 
-    /// The `edits` of shared local configs that parse, telling the user
-    /// once of each new problem that keeps one from the hub. A local config
+    /// A local config
     /// without an edit holds the copy agreed on, which parsed, so the
     /// problem the user last heard of with it is gone.
     async fn valid_local_configs(
@@ -319,8 +286,6 @@ impl Hub {
         valid
     }
 
-    /// Tell the user that the local config of the repository of `origin`
-    /// has `problem`, so this machine sends the hub none of its edits.
     async fn tell_invalid(&self, daemon: &dyn Daemon, origin: &Origin, problem: &str) {
         let message = format!(
             "The local config of the shared repository {origin} is invalid, so this machine sends the hub none of its edits: {problem}; fix it, and Shoal sends it"
@@ -336,23 +301,16 @@ impl Hub {
     }
 }
 
-/// Why the local config `text` does not parse, none when it does.
 fn problem(text: &str) -> Option<String> {
     let parsed = shoal_core::config::repo::parse(text);
     parsed.err().map(|error| format!("{error:#}"))
 }
 
-/// What writing a copy into the registrations of its origin came to.
 struct Written {
-    /// The backups of the edits it replaced.
     kept: Vec<PathBuf>,
-    /// Whether every registration took it.
     all: bool,
 }
 
-/// Write the hub's `copy` into the local config of each of
-/// `registrations`, given the copy this machine `agreed` on before and the
-/// edit it `sent` for it. Logs each registration that could not take it.
 async fn take_into(
     daemon: &dyn Daemon,
     registrations: &[Repository],
@@ -380,9 +338,6 @@ async fn take_into(
     written
 }
 
-/// Write the hub's `copy` into the local config of the registration `id`,
-/// given the copy this machine `agreed` on before and the edit it `sent`
-/// for this copy; the backup of the edit it replaced, if any.
 async fn take_local_config(
     daemon: &dyn Daemon,
     id: &RepositoryId,
@@ -403,8 +358,6 @@ async fn take_local_config(
     }
 }
 
-/// Of `problems`, those the user has not heard of, as `told` lists those
-/// they last heard of.
 fn untold(
     told: &BTreeMap<Origin, String>,
     problems: BTreeMap<Origin, String>,

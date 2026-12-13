@@ -1,4 +1,4 @@
-//! The repositories a hub's machines share, each by its origin. Git data
+//! Git data
 //! never goes through the hub: machines clone from the origin.
 use std::{collections::HashMap, sync::Arc};
 
@@ -27,11 +27,8 @@ use crate::{
     },
 };
 
-/// The shared repositories, by origin, as the machine that shared each
-/// last has it.
 pub(crate) struct SharedRepositories;
 
-/// A machine's side of the shared repositories.
 #[derive(Default)]
 pub(crate) struct Repositories {
     sharing: Sharing,
@@ -110,8 +107,7 @@ impl Kind for SharedRepositories {
     }
 }
 
-/// The shared items that `repositories`, the registrations here, hold. Each
-/// shared one is keyed by its origin, as the copy agreed on with the hub
+/// Each shared item is keyed by its origin, as the copy agreed on with the hub
 /// has it, so a name or URL of its own here is no edit.
 pub(crate) fn shared(
     repositories: &[Repository],
@@ -131,22 +127,13 @@ pub(crate) fn shared(
         .collect()
 }
 
-/// What a copy that changes a machine's item does to its registrations.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Applying {
-    /// Share these registrations of its origin under its URL, or with
-    /// none, stop sharing them.
     Share(Vec<RepositoryId>, Option<String>),
-    /// Share this registration of its origin, which was not shared, under
-    /// its URL.
     Join(RepositoryId, String),
-    /// Register a clone of it, which no registration here has.
     Clone,
 }
 
-/// What the hub's `copy` does to `repositories`, the registrations here:
-/// a shared copy shares those of its origin, a shared one first, and
-/// clones it where there is none; one without a value unshares them.
 pub(crate) async fn applying(
     copy: &Copy<SharedRepositories>,
     repositories: &[Repository],
@@ -177,15 +164,10 @@ pub(crate) async fn applying(
 }
 
 impl Hub {
-    /// Look at the shared repositories at once, since they changed.
     pub fn shared_repositories_changed(&self) {
         self.shared_repositories.sharing.changed();
     }
 
-    /// Take the hub's `copies` into this machine's registrations, given the
-    /// copies it `agreed` on with the hub whose key is `key` and the edits
-    /// it `sent` for them; the copies it agrees on now, without those it
-    /// clones in the background, which it agrees on once cloned.
     async fn take_repository_copies(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -215,10 +197,6 @@ impl Hub {
         Ok(taken)
     }
 
-    /// Change this machine's registrations as `applied` says, for the
-    /// hub's `copy`, a registration that comes to be shared taking the
-    /// hub's copy of its local config; whether the machine agrees on it
-    /// now, or later, once the clone it starts is registered.
     async fn apply(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -251,9 +229,6 @@ impl Hub {
         }
     }
 
-    /// Register a clone of the shared repository `copy` names in the
-    /// background, unless a clone of its origin is under way, which then
-    /// takes this copy once it ends.
     fn clone_shared(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -274,9 +249,6 @@ impl Hub {
         });
     }
 
-    /// Register a clone of the shared repository of `origin`, as its newest
-    /// copy names it. Share it as the copy agreed on with the hub whose key is
-    /// `key`. Tell the user when it cannot.
     async fn register_shared(&self, daemon: &Arc<dyn Daemon>, key: &PublicKey, origin: Origin) {
         let cloning = &self.shared_repositories.cloning;
         let Some(SharedRepository { url, name }) = cloning.newest(&origin) else {
@@ -301,9 +273,7 @@ impl Hub {
         }
     }
 
-    /// Share `repository`, a clone of the shared repository `copy` names, with
-    /// the hub's copy of its local config. Agree on the copy with the hub whose
-    /// key is `key`, unless the machine agreed on a later copy meanwhile, such
+    /// Agrees on the copy unless the machine agreed on a later copy meanwhile, such
     /// as one that unshares it.
     async fn share_clone(
         &self,
@@ -328,8 +298,6 @@ impl Hub {
         self.agree::<SharedRepositories>(key, vec![copy]).await
     }
 
-    /// Tell the user that the shared repository `name` could not be
-    /// registered as a clone of `url`.
     async fn tell_clone_failed(
         &self,
         daemon: &dyn Daemon,
@@ -351,25 +319,20 @@ impl Hub {
     }
 }
 
-/// The newest copy of each origin whose clone is under way here.
 #[derive(Default)]
 struct Cloning(std::sync::Mutex<HashMap<Origin, Copy<SharedRepositories>>>);
 
 impl Cloning {
-    /// Take `copy` as its origin's newest; whether no clone of it was
-    /// under way, which then starts.
     fn start(&self, copy: Copy<SharedRepositories>) -> bool {
         let mut cloning = self.0.lock().unwrap();
         cloning.insert(copy.key.clone(), copy).is_none()
     }
 
-    /// What the newest copy of `origin` shares.
     fn newest(&self, origin: &Origin) -> Option<SharedRepository> {
         let cloning = self.0.lock().unwrap();
         cloning.get(origin).and_then(|copy| copy.value.clone())
     }
 
-    /// End the clone of `origin`, returning its newest copy.
     fn end(&self, origin: &Origin) -> Option<Copy<SharedRepositories>> {
         self.0.lock().unwrap().remove(origin)
     }

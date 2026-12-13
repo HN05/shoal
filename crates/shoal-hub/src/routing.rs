@@ -1,4 +1,3 @@
-//! The hub's routing of what one machine sends another.
 use std::sync::Arc;
 
 use anyhow::{Result, anyhow, bail};
@@ -23,8 +22,6 @@ mod spaces;
 pub(crate) use spaces::{Routed, frames, kept_elsewhere, listed_elsewhere, pooled_in, refusal};
 
 impl Hub {
-    /// The answer to `request`, which the member `from` forwards to the
-    /// machine `machine`.
     pub(super) async fn route_request(
         &self,
         daemon: &dyn Daemon,
@@ -38,11 +35,6 @@ impl Hub {
             .await
     }
 
-    /// Answer `request`, which a member forwards to the machine `machine`
-    /// and whose answer goes on, on the stream of its call, `answering`:
-    /// the hub's own machine writes it there, and any other's comes from
-    /// its link and is relayed, with what the member writes on a duplex
-    /// stream relayed the other way.
     pub(super) async fn route_stream(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -54,7 +46,6 @@ impl Hub {
         self.stream_to(daemon, &machine, request, answering).await
     }
 
-    /// Send `request` from the member `from` to `machine` with `delivery`.
     async fn pass_on(
         &self,
         daemon: &dyn Daemon,
@@ -73,7 +64,6 @@ impl Hub {
             .await
     }
 
-    /// Have `machine` answer `request` on the call's stream `answering`.
     async fn stream_to(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -92,8 +82,6 @@ impl Hub {
         Ok(Reply::Streaming)
     }
 
-    /// The answer to `told`, which the member `from` passes up the tree to
-    /// the machine of the space it is for.
     pub(super) async fn route_told(
         &self,
         daemon: &dyn Daemon,
@@ -118,7 +106,6 @@ impl Hub {
         self.send_or_hold(daemon, &machine, held, true).await
     }
 
-    /// The machine that has the space `above`, to which a told event goes.
     async fn told_owner(&self, daemon: &dyn Daemon, above: &SpaceId) -> Result<Member> {
         let own = self.own_member().await?;
         let Some(owner) = self.local_listed_owner(daemon, above, &own).await? else {
@@ -127,8 +114,6 @@ impl Hub {
         Ok(owner)
     }
 
-    /// Tell the machine `sender` what expired: answered at once for the
-    /// hub's own machine, held while it is offline.
     pub(super) async fn send_expired(
         &self,
         daemon: &dyn Daemon,
@@ -147,9 +132,6 @@ impl Hub {
             .map(drop)
     }
 
-    /// Send `held`'s call to `machine`, which answers it here when it is
-    /// the hub's own machine, and hold it while that machine is offline
-    /// when `waits`, or else refuse it.
     async fn send_or_hold(
         &self,
         daemon: &dyn Daemon,
@@ -169,7 +151,6 @@ impl Hub {
         Ok(Reply::Queued(self.hold_for(machine, held).await?))
     }
 
-    /// The member `id`, a machine the hub records.
     pub(super) async fn hub_machine(&self, daemon: &dyn Daemon, id: &MemberId) -> Result<Member> {
         let members = self.local_hub_overview(daemon).await?.members;
         (members.into_iter())
@@ -177,12 +158,6 @@ impl Hub {
             .ok_or_else(|| anyhow!("the network has no machine {id}"))
     }
 
-    /// This machine's answer to `call`, which the hub passes it, or which the
-    /// hub's own machine answers itself. Such a call carries a forwarded
-    /// request or an event for one of its spaces, or the expiry of what it
-    /// sent. It may also tell the machine its availability, the spaces it
-    /// retires, a space it continues, a CI job to rerun that another
-    /// machine cut off, or that the hub restarts.
     pub(super) async fn answer_hub_call(&self, daemon: &dyn Daemon, call: Call) -> Result<Reply> {
         match call {
             Call::Serve { request } => Ok(Reply::Answered(
@@ -255,8 +230,7 @@ impl Hub {
         }
     }
 
-    /// The answer a machine's daemon gives its link to the hub's `call`. It
-    /// comes with the daemon operation, held until the reply is written, so an
+    /// The daemon operation is held until the reply is written, so an
     /// update never exits between a change and the reply that reports it.
     pub(super) async fn answer_from_hub(
         self: Arc<Self>,
@@ -296,8 +270,6 @@ impl Hub {
     }
 }
 
-/// The space whose process `caller` is, which hears of a held request that
-/// expires; none for the user's.
 fn sender_space(caller: &Vouched) -> Option<SpaceId> {
     match caller {
         Vouched::Space(space) => Some(space.space.clone()),
@@ -305,9 +277,6 @@ fn sender_space(caller: &Vouched) -> Option<SpaceId> {
     }
 }
 
-/// Ask the machine whose link `calls` serves for the stream that answers
-/// `request`, and relay it to the caller's stream `answering`. On a duplex
-/// stream, what the caller writes is relayed back.
 async fn relay_stream(calls: &Calls, request: Forwarded, answering: Answering) -> Result<()> {
     let duplex = super::serving::duplex(&request)?;
     let call = Call::ServeStream { request };
@@ -323,8 +292,6 @@ async fn relay_stream(calls: &Calls, request: Forwarded, answering: Answering) -
     Ok(())
 }
 
-/// The refusal of a request for an offline machine's space, naming the
-/// machine and when the hub last saw it.
 pub(super) fn offline(machine: &Member) -> Refusal {
     let offline = machine.offline(UnixTime::now());
     Refusal::new(
@@ -333,9 +300,7 @@ pub(super) fn offline(machine: &Member) -> Refusal {
     )
 }
 
-/// The refusal of files attached here on what goes to `elsewhere`, which
-/// names where it runs, as "machine desk": that machine cannot read this
-/// one's files.
+/// The machine `elsewhere` names cannot read this one's files.
 pub fn files_stay_here(elsewhere: &str) -> anyhow::Error {
     let message = format!(
         "{elsewhere}, which cannot read files attached here; send it without them, or from that machine"

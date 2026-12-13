@@ -1,4 +1,3 @@
-//! The hub's copies of the shared items of a kind.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,7 +12,6 @@ use super::{
 };
 
 shoal_store::stored_record! {
-    /// The hub's copy of a shared item, a removed one's without a value.
     pub(crate) HubCopyKind(HubCopy) kind hub_shared_items {
         const UNIQUE: &'static [Index<HubCopy>] = &[BY_REVISION];
         const INDEXES: &'static [Index<HubCopy>] = &[BY_KIND];
@@ -27,13 +25,11 @@ shoal_store::stored_record! {
     samples = tests::copies();
 }
 
-/// The copy each revision names, of which there is one.
 const BY_REVISION: Index<HubCopy> = Index {
     name: "by_revision",
     key: |copy| Some(Key::new(copy.revision.to_string())),
 };
 
-/// The copies of each kind of shared item.
 const BY_KIND: Index<HubCopy> = Index {
     name: "by_kind",
     key: |copy| Some(Key::new(copy.kind.as_str())),
@@ -47,8 +43,6 @@ pub(crate) struct HubCopy {
     revision: i64,
 }
 
-/// Keep each of `edits` that changes an item's copy as its copy now,
-/// returning the copies it changed.
 pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec<Copy<S>>> {
     let mut changed = Vec::new();
     for sharing::Edit { key, value } in edits {
@@ -79,8 +73,6 @@ pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec
     Ok(changed)
 }
 
-/// The hub's copy of every shared item of `S`, a removed one's without a
-/// value.
 pub(crate) fn list<S: Kind>(state: &State) -> Result<Vec<Copy<S>>> {
     let mut stored: Vec<_> = state
         .find::<HubCopyKind>(&BY_KIND, &Key::new(S::NAME))

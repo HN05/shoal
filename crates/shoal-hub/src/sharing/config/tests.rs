@@ -9,8 +9,6 @@ use crate::{
     stand_in::{self, StandIn},
 };
 
-/// The hub service over a temporary store and home, with the stand-in
-/// daemon.
 async fn hub(root: &tempfile::TempDir) -> (Arc<crate::Hub>, Arc<dyn Daemon>) {
     let hub = stand_in::hub(root, Config::default()).await;
     (hub, Arc::new(StandIn::default().reloading()))
@@ -35,7 +33,6 @@ fn copy(key: FileName, text: Option<&str>, revision: i64) -> Copy<SharedFiles> {
     }
 }
 
-/// The hub's copy of every file.
 async fn hub_copies(hub: &crate::Hub) -> Vec<Copy<SharedFiles>> {
     copies::list::<SharedFiles>(&hub.store.state()).unwrap()
 }
@@ -63,7 +60,6 @@ async fn the_hub_keeps_the_last_edit_of_each_file_that_changes_it() {
         (&desk, edit(FileName::Config, Some("a"))),
         (&desk, edit(review.clone(), Some("m"))),
         (&laptop, edit(FileName::Config, Some("b"))),
-        // An edit to what the hub has already changes nothing.
         (&desk, edit(FileName::Config, Some("b"))),
         (&laptop, edit(review.clone(), None)),
     ];
@@ -96,8 +92,6 @@ async fn a_copy_that_replaces_an_unsent_edit_keeps_it_as_a_backup_once() {
         .try_into()
         .unwrap();
     assert!(kept.contains("shared.toml.backup"), "{kept}");
-    // A copy that replaces what the hub sent before keeps nothing, and an
-    // older copy changes nothing.
     take(vec![copy(FileName::Config, Some("later\n"), 3)])
         .await
         .unwrap();
@@ -107,7 +101,6 @@ async fn a_copy_that_replaces_an_unsent_edit_keeps_it_as_a_backup_once() {
     assert_eq!(read(&hub, "shared.toml").as_deref(), Some("later\n"));
     assert_eq!(read(&hub, "shared.toml.backup").as_deref(), Some("local\n"));
     assert_eq!(alerts_of(&hub, AlertKind::SharedFileKept).await.len(), 1);
-    // What the hub wrote is no edit to send back.
     let own = To::Own(hub.own_member().await.unwrap());
     hub.share_round::<SharedFiles>(&daemon, &own, true)
         .await
@@ -171,7 +164,6 @@ async fn a_copy_the_machine_could_not_take_comes_again_on_its_next_round() {
         .write(move |tx| copies::record::<SharedFiles>(tx, sent))
         .await
         .unwrap();
-    // A directory where the file goes fails the write.
     let path = Shared::file(&hub.paths, &review);
     std::fs::create_dir_all(&path).unwrap();
     let taken = hub

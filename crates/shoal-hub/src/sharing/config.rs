@@ -1,5 +1,3 @@
-//! The shared config across a hub's machines: `shared.toml` and the mode
-//! and rule files beside it.
 use std::sync::Arc;
 
 use futures_util::{FutureExt as _, future::BoxFuture};
@@ -23,15 +21,11 @@ use crate::{
 
 mod local;
 
-/// The shared config's files, by name, with their text.
 pub(crate) struct SharedFiles;
 
-/// A machine's side of the shared files.
 #[derive(Default)]
 pub(crate) struct Files {
     sharing: Sharing,
-    /// The problem with the shared files the user last heard of, which
-    /// keeps them from the hub.
     problem: std::sync::Mutex<Option<String>>,
 }
 
@@ -110,10 +104,6 @@ impl Kind for SharedFiles {
 }
 
 impl Hub {
-    /// Write the hub's `copies` into this machine's files, given the copies it
-    /// `agreed` on with the hub and the edits it `sent` for them. Then load the
-    /// config they make, and tell the user of each edit a copy replaced.
-    /// Returns the copies it agrees on now.
     async fn take_file_copies(
         &self,
         daemon: &dyn Daemon,
@@ -134,8 +124,6 @@ impl Hub {
         Ok(taken.agreed)
     }
 
-    /// Load the config the hub's copies make, telling the user when it
-    /// does not load, which leaves the previous settings in place.
     async fn reload_shared(&self, daemon: &dyn Daemon) {
         if let Err(error) = daemon.global_config().reload_config().await {
             let message = format!(
@@ -152,8 +140,6 @@ impl Hub {
         }
     }
 
-    /// Tell the user that the hub's copies replaced edits it never got,
-    /// which stay at the backups `kept`.
     async fn tell_kept(&self, daemon: &dyn Daemon, kept: &[std::path::PathBuf]) {
         let kept: Vec<String> = (kept.iter())
             .map(|path| path.display().to_string())
@@ -171,9 +157,7 @@ impl Hub {
         .await;
     }
 
-    /// Whether this machine's `edited` shared files may go to the hub: once
-    /// they load, telling the user once of each new problem that keeps them
-    /// from it. Without edits they hold the copies agreed on, which loaded,
+    /// Without edits they hold the copies agreed on, which loaded,
     /// so the problem the user last heard of is gone.
     async fn shared_files_valid(&self, daemon: &dyn Daemon, edited: bool) -> bool {
         let problem_told = &self.shared_files.problem;

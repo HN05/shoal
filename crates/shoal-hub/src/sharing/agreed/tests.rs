@@ -17,7 +17,6 @@ fn only_the_copies_agreed_with_this_hub_count() {
     assert_eq!(agreed_with(rows, &hub), [("here", (), 3)]);
 }
 
-/// Copies a machine agreed on, of each kind's shape.
 pub(super) fn agreed() -> Vec<AgreedCopy> {
     let [file, repository]: [SharedValue; 2] = values::tests::values().try_into().ok().unwrap();
     let copy = |kind: &str, key: &str, value, revision| AgreedCopy {

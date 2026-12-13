@@ -5,7 +5,6 @@ use shoal_protocol::hub::{
 
 use super::{Exchange, Keys};
 
-/// Each side's keys of one handshake: the member's, then the hub's.
 pub(crate) fn linked() -> (Keys, Keys) {
     let (member, hub) = (Exchange::new().unwrap(), Exchange::new().unwrap());
     let transcript = Transcript {

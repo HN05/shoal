@@ -1,15 +1,9 @@
-//! A machine's shared items of a kind against the copies it agreed on with
-//! the hub.
 use std::collections::BTreeSet;
 
 use shoal_protocol::hub::sharing;
 
 use super::{Agreed, Copy, Edit, Items, Kind};
 
-/// The edits `items`, this machine's shared items, hold against the copies
-/// it `agreed` on with the hub: each item that differs from its agreed
-/// copy, and, once it `knows` the hub's copies, each item without one,
-/// which the hub has none of.
 pub(super) fn edits<S: Kind>(items: &Items<S>, agreed: &Agreed<S>, knows: bool) -> Vec<Edit<S>> {
     let keys: BTreeSet<&S::Key> = items.keys().chain(agreed.keys()).collect();
     (keys.into_iter())
@@ -27,27 +21,21 @@ pub(super) fn edits<S: Kind>(items: &Items<S>, agreed: &Agreed<S>, knows: bool) 
         .collect()
 }
 
-/// What a copy from the hub does to a machine's item.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Taking {
-    /// Nothing: the machine agreed on this copy or a later one.
     Stale,
-    /// The machine agrees on it, which its item already holds, or which
-    /// is the edit it sent.
     Agree,
-    /// It replaces the item, whose value the kind may keep when `keep`,
-    /// since it holds an edit the hub never got.
-    Write { keep: bool },
+    /// The kind may keep the value it replaces, since it holds an edit the
+    /// hub never got.
+    Write {
+        keep: bool,
+    },
 }
 
-/// Whether the hub's `copy` is one the machine `agreed` on, or older.
 pub(crate) fn stale<S: Kind>(copy: &Copy<S>, agreed: Option<&Copy<S>>) -> bool {
     agreed.is_some_and(|agreed| agreed.revision >= copy.revision)
 }
 
-/// What the hub's `copy` does to the item that holds `item` here. `agreed`
-/// is the copy the machine agreed on before, and `sent` its edit for this
-/// copy, if any.
 pub(crate) fn taking<S: Kind>(
     copy: &Copy<S>,
     item: Option<&S::Value>,

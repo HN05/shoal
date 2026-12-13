@@ -1,4 +1,3 @@
-//! Writing the hub's copies of the shared files into a machine's own.
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -11,20 +10,13 @@ use crate::sharing::{
     items::{Taking, taking},
 };
 
-/// What taking the hub's copies came to.
 #[derive(Debug, Default)]
 pub(super) struct Taken {
-    /// The copies the machine now agrees on.
     pub agreed: Vec<Copy<SharedFiles>>,
-    /// The backups of the files that held edits the hub never got.
     pub kept: Vec<PathBuf>,
-    /// Whether a file changed.
     pub wrote: bool,
 }
 
-/// Take the hub's `copies` into this machine's shared files, given the
-/// copies it `agreed` on before and the edits it `sent` for them, under
-/// the shared config's edit lock.
 pub(super) fn take(
     paths: &Paths,
     copies: Vec<Copy<SharedFiles>>,

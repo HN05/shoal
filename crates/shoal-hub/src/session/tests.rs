@@ -24,7 +24,6 @@ async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
         async {
             let call = calls.call(Call::Members);
             tokio::pin!(call);
-            // The call is out; the other side then hangs up unanswered.
             tokio::select! {
                 biased;
                 result = &mut call => return result,
@@ -38,8 +37,6 @@ async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
     let error = call.unwrap_err();
     let shown = error.to_string();
     assert!(shown.contains("closed"), "{shown}");
-    // Cut off, the call refuses as an unreachable machine, which callers
-    // wait out; so does one that can no longer be sent.
     let unreachable = Some(Reason::MachineUnreachable);
     assert_eq!(Reason::of(&unreachable_if_cut(error)), unreachable);
     let unsent = calls.call(Call::Members).await.unwrap_err();
@@ -52,10 +49,6 @@ fn a_call_that_failed_otherwise_keeps_its_error() {
     assert_eq!(Reason::of(&unreachable_if_cut(refused)), None);
 }
 
-/// Both sides of a link over memory that carries `bytes` at a time, each
-/// serving it: the member's calls, and the hub's, which answer
-/// [`Call::Members`] with a reply of `reply` bytes and any other call with
-/// [`Reply::Left`].
 fn linked(bytes: usize, reply: usize) -> (Arc<Calls>, Arc<Calls>) {
     let (member, hub) = tokio::io::duplex(bytes);
     let side = |io, side, answer: fn(Call, usize) -> Reply| {
@@ -78,7 +71,7 @@ fn linked(bytes: usize, reply: usize) -> (Arc<Calls>, Arc<Calls>) {
     (member, hub)
 }
 
-/// `length` letters that compress to far more than a stream's first window.
+/// Compresses to far more than a stream's first window.
 fn incompressible(length: usize) -> String {
     (crate::compression::tests::noise(length).into_iter())
         .map(|byte| char::from(b'a' + byte % 26))
@@ -111,10 +104,8 @@ async fn a_ping_is_answered_with_a_pong() {
     assert!(matches!(pong, Reply::Pong), "{pong:?}");
 }
 
-/// How long a test waits for what must come, as a guard against a hang.
 const HANG: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// A request that `caller` forwards, for the space `space` when given.
 fn forwarded(caller: Vouched, space: Option<&str>) -> Call {
     forwarded_method(
         caller,
@@ -123,8 +114,6 @@ fn forwarded(caller: Vouched, space: Option<&str>) -> Call {
     )
 }
 
-/// The request `method` that `caller` forwards, for the space `space` when
-/// given.
 fn forwarded_method(caller: Vouched, space: Option<&str>, method: serde_json::Value) -> Call {
     let request = Forwarded {
         caller,
@@ -136,7 +125,6 @@ fn forwarded_method(caller: Vouched, space: Option<&str>, method: serde_json::Va
     Call::Serve { request }
 }
 
-/// The process of the space `space`, as its machine vouches for it.
 fn vouched(space: &str) -> Vouched {
     Vouched::Space(VouchedSpace {
         space: SpaceId::from(space),

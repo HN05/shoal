@@ -62,14 +62,12 @@ fn a_copy_replaces_an_edit_only_where_the_hub_never_got_it() {
     let local = "local".to_owned();
     let agreed = copy(FileName::Config, Some("agreed"), 4);
     let cases = [
-        // The machine agreed on this copy, or a later one.
         (
             Some(&local),
             Some(copy(FileName::Config, Some("x"), 5)),
             None,
             Taking::Stale,
         ),
-        // The item holds the copy, or the edit the copy is.
         (
             Some(&"hub's".to_owned()),
             Some(agreed.clone()),
@@ -82,14 +80,12 @@ fn a_copy_replaces_an_edit_only_where_the_hub_never_got_it() {
             Some(edit(FileName::Config, Some("hub's"))),
             Taking::Agree,
         ),
-        // The item holds what the machine agreed on before.
         (
             Some(&"agreed".to_owned()),
             Some(agreed.clone()),
             None,
             Taking::Write { keep: false },
         ),
-        // An edit since then, or an item the machine never agreed on.
         (
             Some(&local),
             Some(agreed.clone()),
@@ -97,7 +93,6 @@ fn a_copy_replaces_an_edit_only_where_the_hub_never_got_it() {
             Taking::Write { keep: true },
         ),
         (Some(&local), None, None, Taking::Write { keep: true }),
-        // A removed item has nothing to keep.
         (
             None,
             Some(agreed.clone()),

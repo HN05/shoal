@@ -1,6 +1,5 @@
 use super::*;
 
-/// The hub's copies of each kind's shape, and of a removed item.
 pub(super) fn copies() -> Vec<HubCopy> {
     let [file, repository]: [SharedValue; 2] = values::tests::values().try_into().ok().unwrap();
     vec![

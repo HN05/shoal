@@ -1,4 +1,3 @@
-//! Sealing a link, as [`shoal_protocol::hub::link`] describes.
 use anyhow::{Result, anyhow};
 use ring::{
     aead,
@@ -11,14 +10,11 @@ use shoal_protocol::hub::{
     link::{HUB_TO_MEMBER, MEMBER_TO_HUB, Signer, Transcript},
 };
 
-/// This side's ephemeral key for one link's exchange.
 pub struct Exchange {
     private: EphemeralPrivateKey,
     pub public: ExchangeKey,
 }
 
-/// The keys of one link: of the frames this side sends, and of those it
-/// receives.
 pub struct Keys {
     pub sending: Sealer,
     pub receiving: Opener,
@@ -37,7 +33,6 @@ impl Exchange {
         })
     }
 
-    /// The keys of the link whose handshake `transcript` holds, for `side`.
     pub fn keys(self, transcript: &Transcript, side: Signer) -> Result<Keys> {
         let theirs = match side {
             Signer::Hub => &transcript.hello.exchange,
@@ -67,7 +62,6 @@ impl Exchange {
     }
 }
 
-/// The key HKDF expands `secret` to with `info`.
 fn derive(secret: &hkdf::Prk, info: &[u8]) -> Result<aead::LessSafeKey> {
     let info = [info];
     let okm = (secret.expand(&info, &aead::CHACHA20_POLY1305))
@@ -75,12 +69,8 @@ fn derive(secret: &hkdf::Prk, info: &[u8]) -> Result<aead::LessSafeKey> {
     Ok(aead::LessSafeKey::new(aead::UnboundKey::from(okm)))
 }
 
-/// The channel every frame of a link goes on, until a carrier gives each
-/// stream a channel of its own.
 const CHANNEL: u32 = 0;
 
-/// The nonce of frame `seq` of `channel`: the channel, then the number,
-/// each big-endian.
 fn nonce(channel: u32, seq: u64) -> aead::Nonce {
     let mut nonce = [0; aead::NONCE_LEN];
     nonce[..4].copy_from_slice(&channel.to_be_bytes());
@@ -88,14 +78,12 @@ fn nonce(channel: u32, seq: u64) -> aead::Nonce {
     aead::Nonce::assume_unique_for_key(nonce)
 }
 
-/// Seals the frames one side sends, in order.
 pub struct Sealer {
     key: aead::LessSafeKey,
     next: u64,
 }
 
 impl Sealer {
-    /// `frame` encrypted, with its tag after it.
     pub fn seal(&mut self, mut frame: Vec<u8>) -> Vec<u8> {
         let seq = self.next;
         self.next += 1;
@@ -107,8 +95,7 @@ impl Sealer {
     }
 }
 
-/// Opens the frames one side receives, each once and in order: a frame
-/// opens only with the number of the one after the last that opened.
+/// A frame opens only with the number of the one after the last that opened.
 pub struct Opener {
     key: aead::LessSafeKey,
     next: u64,

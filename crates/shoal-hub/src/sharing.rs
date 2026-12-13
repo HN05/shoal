@@ -1,4 +1,3 @@
-//! What a hub's machines share, item by item, of each [`Kind`].
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use std::{
     collections::BTreeMap,
@@ -32,48 +31,34 @@ pub(crate) mod local_configs;
 pub(crate) mod repositories;
 mod values;
 
-/// How often a machine looks at its shared items for edits; a reload, or
-/// word that they changed, looks at once.
 const LOOK_EVERY: Duration = Duration::from_secs(10);
 
-/// A kind of item a hub's machines share, under keys of its own.
 pub(crate) trait Kind: Sized + Send + Sync + 'static {
     type Key: Clone + Ord + fmt::Debug + fmt::Display + FromStr<Err = anyhow::Error> + Send + Sync;
     type Value: Clone + PartialEq + fmt::Debug + Serialize + DeserializeOwned + Send + Sync;
 
-    /// How the store and the links name the kind.
     const NAME: &'static str;
 
-    /// This machine's side of the kind.
     fn sharing(hub: &Hub) -> &Sharing;
 
-    /// `edits` as a link carries them.
     fn edits(edits: Vec<Edit<Self>>) -> Edits;
 
-    /// `copies` as a link carries them.
     fn copies(copies: Vec<Copy<Self>>) -> Copies;
 
-    /// The copies of this kind among `copies`, none when they are of
-    /// another.
     fn of(copies: Copies) -> Option<Vec<Copy<Self>>>;
 
-    /// This machine's items, given the copies it `agreed` on with the hub.
     fn items<'a>(
         hub: &'a Hub,
         daemon: &'a dyn Daemon,
         agreed: &'a Agreed<Self>,
     ) -> BoxFuture<'a, Result<Items<Self>>>;
 
-    /// The `edits` of this machine's items that may go to the hub.
     fn sendable<'a>(
         hub: &'a Hub,
         daemon: &'a dyn Daemon,
         edits: Vec<Edit<Self>>,
     ) -> BoxFuture<'a, Vec<Edit<Self>>>;
 
-    /// Take the copies of the hub whose key is `key` into this machine's items,
-    /// given the copies it `agreed` on before and the edits it `sent` for them.
-    /// Returns the copies it agrees on now.
     fn take<'a>(
         hub: &'a Arc<Hub>,
         daemon: &'a Arc<dyn Daemon>,
@@ -83,60 +68,42 @@ pub(crate) trait Kind: Sized + Send + Sync + 'static {
         sent: &'a [Edit<Self>],
     ) -> BoxFuture<'a, Result<Vec<Copy<Self>>>>;
 
-    /// This machine has just read and taken every copy of the hub.
     fn read_copies(_: &Hub) {}
 
-    /// `value` as the store keeps it.
     fn stored(value: &Self::Value) -> values::SharedValue;
 
-    /// The value the store keeps as `stored`; refused in another kind's
-    /// shape.
     fn from_stored(stored: values::SharedValue) -> Result<Self::Value>;
 }
 
-/// A machine's edit of an item of `S`.
 pub(crate) type Edit<S> = sharing::Edit<<S as Kind>::Key, <S as Kind>::Value>;
 
-/// The hub's copy of an item of `S`.
 pub(crate) type Copy<S> = sharing::Copy<<S as Kind>::Key, <S as Kind>::Value>;
 
-/// A machine's items of `S`, by key.
 pub(crate) type Items<S> = BTreeMap<<S as Kind>::Key, <S as Kind>::Value>;
 
-/// The copies of `S` a machine agreed on with the hub, by key.
 pub(crate) type Agreed<S> = BTreeMap<<S as Kind>::Key, Copy<S>>;
 
-/// A machine's side of a kind of shared item.
 #[derive(Default)]
 pub(crate) struct Sharing {
-    /// Whether a copy the hub sent was not taken, so the next round reads
-    /// the hub's copies again.
     missed: std::sync::atomic::AtomicBool,
-    /// Wakes a round once the items change.
     changed: tokio::sync::Notify,
 }
 
 impl Sharing {
-    /// Look at the items at once, since they changed.
     pub(crate) fn changed(&self) {
         self.changed.notify_one();
     }
 
-    /// Read the hub's copies again on the next round, since one of them
-    /// was not taken.
     pub(crate) fn missed(&self) {
         self.missed.store(true, Ordering::SeqCst);
     }
 
-    /// Read the hub's copies on the next round, which starts at once.
     pub(crate) fn reread(&self) {
         self.missed();
         self.changed();
     }
 }
 
-/// Where a machine's edits go: over its link, or, on the hub's own
-/// machine, to the hub as its own machine's.
 pub(crate) enum To<'a> {
     Link(&'a Calls),
     Own(MemberId),
@@ -149,8 +116,6 @@ impl To<'_> {
 }
 
 impl Hub {
-    /// Share this machine's items over its link to the hub for as long as
-    /// it stays open.
     pub(super) async fn keep_sharing(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -159,7 +124,6 @@ impl Hub {
         self.keep_sharing_all(daemon, &To::Link(calls)).await
     }
 
-    /// Share the hub's own machine's items while this daemon is the hub.
     pub(super) async fn keep_sharing_own(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
         let mut reloaded = self.config.watch();
         loop {
@@ -184,7 +148,6 @@ impl Hub {
         }
     }
 
-    /// Resolves once a reload ends this daemon's hub role.
     pub(crate) async fn hub_role_ended(&self, daemon: &dyn Daemon) {
         let mut reloaded = self.config.watch();
         while self.is_hub(daemon) {
@@ -194,7 +157,6 @@ impl Hub {
         }
     }
 
-    /// Share this machine's items of every kind with `hub`.
     async fn keep_sharing_all(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -207,8 +169,6 @@ impl Hub {
         }
     }
 
-    /// Share this machine's items of `S` with `hub`: read its copies first,
-    /// then send each edit as it is seen.
     async fn keep_sharing_with<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -222,7 +182,6 @@ impl Hub {
                 .pass("hub sharing", self.share_round::<S>(daemon, hub, knows))
                 .await
             {
-                // Items the hub has none of go at once.
                 Ok(()) if !knows => {
                     knows = true;
                     continue;
@@ -242,7 +201,7 @@ impl Hub {
         }
     }
 
-    /// Hold off every round of `S` until the claim drops. A round claims
+    /// A round claims
     /// its kind while the machine compares its items with the hub's copies
     /// and takes them, so a copy the hub sends waits for a round that sent
     /// an edit of its item.
@@ -250,10 +209,6 @@ impl Hub {
         self.claim(ClaimKind::SharedRound, S::NAME).await
     }
 
-    /// Send `hub` this machine's edits of `S`, once they may go, and take
-    /// the copies it answers with; until the machine `knows` the hub's
-    /// copies, or after it missed one, it reads them, sending only edits of
-    /// items agreed on before until it knows them.
     pub(crate) async fn share_round<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -282,9 +237,6 @@ impl Hub {
         shared
     }
 
-    /// Send `hub` `edits` and take the copies it answers with into this
-    /// machine's items, which agreed on the copies `agreed` with the hub
-    /// whose key is `key`.
     async fn exchange_copies<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -303,7 +255,6 @@ impl Hub {
             .await
     }
 
-    /// Send `hub` `edits`, returning its copy of every item of `S`.
     async fn share_with<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -323,8 +274,7 @@ impl Hub {
         }
     }
 
-    /// The key of the hub, this daemon itself when `own`, which tells the
-    /// copies agreed on with it from those of another hub.
+    /// Tells the copies agreed on with this hub from those of another.
     async fn shared_hub_key(&self, own: bool) -> Result<PublicKey> {
         if own {
             return Ok(self.hub_identity().await?.public.clone());
@@ -334,7 +284,6 @@ impl Hub {
         Ok(joined.hub_key)
     }
 
-    /// The key of the hub this machine shares with, none in no hub.
     pub(crate) async fn sharing_hub_key(&self, daemon: &dyn Daemon) -> Result<Option<PublicKey>> {
         if self.is_hub(daemon) {
             return self.shared_hub_key(true).await.map(Some);
@@ -343,9 +292,6 @@ impl Hub {
         Ok(joined.map(|joined| joined.hub_key))
     }
 
-    /// Take the `copies` the hub sends this machine, or its own machine
-    /// when `own`; once that fails, the next round of their kind reads the
-    /// hub's copies again.
     pub(super) async fn take_sent(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -366,8 +312,6 @@ impl Hub {
         }
     }
 
-    /// Take the `copies` of `S` the hub sends this machine, or its own
-    /// machine when `own`.
     pub(crate) async fn take_sent_copies<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -389,9 +333,6 @@ impl Hub {
         taken
     }
 
-    /// Take the hub's `copies` into this machine's items, given the copies it
-    /// `agreed` on with the hub whose key is `key` and the edits it `sent` for
-    /// them. Record the copies it agrees on now.
     async fn take_copies<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -404,7 +345,6 @@ impl Hub {
         self.agree::<S>(key, taken).await
     }
 
-    /// Record `copies` of `S` as agreed with the hub whose key is `key`.
     pub(crate) async fn agree<S: Kind>(&self, key: &PublicKey, copies: Vec<Copy<S>>) -> Result<()> {
         let key = key.clone();
         (self.store)
@@ -415,14 +355,10 @@ impl Hub {
             .await
     }
 
-    /// The copies of `S` this machine agreed on with the hub whose key is
-    /// `key`.
     pub(crate) async fn agreed_copies<S: Kind>(&self, key: &PublicKey) -> Result<Agreed<S>> {
         agreed::load::<S>(&self.store.state(), key)
     }
 
-    /// As the hub: keep the `edits` of the machine `from`, of one kind,
-    /// and answer with its copy of every item of that kind.
     pub(super) async fn take_edits(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -443,10 +379,6 @@ impl Hub {
         })
     }
 
-    /// As the hub: keep the `edits` of `S` of the machine `from` that
-    /// change its copies, send what they changed to every other machine,
-    /// and return its copy of every item of `S`. From then on, `from`
-    /// receives the copies of `S` others change.
     pub(crate) async fn take_shared_edits<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -468,8 +400,6 @@ impl Hub {
         Ok(copies)
     }
 
-    /// As the hub: send `changed` to every machine but `from`, its own
-    /// included, without waiting for them.
     async fn send_copies<S: Kind>(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -509,7 +439,6 @@ impl Hub {
     }
 }
 
-/// Send the machine whose link `calls` serves the `copies` that changed.
 async fn send(calls: &Calls, copies: Copies) -> Result<()> {
     match calls.call(Call::Shared { copies }).await? {
         Reply::Delivered => Ok(()),

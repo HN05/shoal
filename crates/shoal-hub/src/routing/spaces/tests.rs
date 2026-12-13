@@ -12,7 +12,6 @@ fn a_forwarded_request_names_its_space_by_id() {
     bind_space(&mut method, &selector, &id).unwrap();
     let bound = serde_json::to_value(SpaceSelector::id(&id)).unwrap();
     assert_eq!(method["send_alert"]["to"]["space"]["space"], bound);
-    // Only what selects a space changes.
     assert_eq!(method["send_alert"]["message"], "7");
 }
 
@@ -61,9 +60,6 @@ fn a_call_unanswered_on_its_way_keeps_its_type_without_a_takeover() {
     assert!(in_transit(&unanswered.context("forwarding")));
 }
 
-/// A directory of the machines `desk` and `laptop`, which lists the space
-/// `coordinator` on `laptop`, `child` below it on `desk`, `stranger` on
-/// `desk`, and number 9 on both.
 fn directory() -> Directory {
     let machine = |id: &str, number: u32| {
         json!({
@@ -95,8 +91,6 @@ fn directory() -> Directory {
     .unwrap()
 }
 
-/// The process of the space `space`, which reads and controls every space
-/// when `everywhere`.
 fn vouched(space: &str, everywhere: bool) -> Vouched {
     Vouched::Space(shoal_protocol::hub::routing::VouchedSpace {
         space: SpaceId::from(space.to_owned()),
@@ -113,9 +107,6 @@ fn vouched(space: &str, everywhere: bool) -> Vouched {
     })
 }
 
-/// The status the offline machine of the space numbered `number` reported,
-/// as `caller` reads it from the hub, or the refusal of a space its command
-/// may ask to reach.
 fn reported_to(caller: &Vouched, number: u32) -> Result<Body> {
     let directory = directory();
     let space = SpaceSelector::Number(number.into());
@@ -135,8 +126,6 @@ fn an_offline_machine_s_report_reaches_a_caller_whose_scope_reaches_the_space() 
     assert!(reported_to(&vouched("coordinator", true), 3).is_ok());
 }
 
-/// An approval of the caller's command that let it reach a space outside
-/// its scope reaches that space's report too.
 #[test]
 fn an_offline_machine_s_report_reaches_a_space_the_caller_s_command_was_granted() {
     let Vouched::Space(mut space) = vouched("coordinator", false) else {
@@ -153,8 +142,6 @@ fn an_offline_machine_s_report_reaches_a_space_the_caller_s_command_was_granted(
     assert!(reported_to(&granted, 9).is_err());
 }
 
-/// Under `control_any_space = "propose"`, a space outside the scope on an
-/// offline machine is refused as one the command may ask to reach, by its ID.
 #[test]
 fn an_offline_machine_s_report_outside_the_scope_is_one_to_ask_to_reach() {
     let Vouched::Space(mut space) = vouched("coordinator", false) else {

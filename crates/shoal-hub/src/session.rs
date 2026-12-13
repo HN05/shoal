@@ -1,6 +1,3 @@
-//! An open link after its handshake, on either side: each call on a
-//! stream of its own, its reply and any stream that answers it after the
-//! call on the same stream.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow, bail};
@@ -21,29 +18,22 @@ use crate::{
     streams::{Answering, Asked, Exchange, FrameWriter, Incoming, Outgoing, split},
 };
 
-/// The error of a call answered with a `reply` of another kind.
 pub(crate) fn unexpected(reply: Reply) -> anyhow::Error {
     anyhow!("the hub answered with an unexpected {reply:?}")
 }
 
-/// How long a call waits for its reply.
 pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The calls this side sends over a link, each on a stream of its own.
 pub struct Calls {
     multiplexer: Multiplexer,
-    /// What the other side is, as failures name it: the hub, or a member.
     peer: String,
 }
 
-/// What serves a link's calls, which [`serve`] runs.
 pub struct Served {
     accepted: Accepted,
     driver: Driver,
 }
 
-/// The calls of a link over `io`, the bytes it carries, as `side`, to
-/// `peer`, and what serves them.
 pub fn open(
     io: impl AsyncRead + AsyncWrite + Send + Unpin + 'static,
     side: Side,
@@ -58,32 +48,23 @@ pub fn open(
 }
 
 impl Calls {
-    /// The other side's reply to `call`, failing as [`Reply::Failed`] does.
     pub async fn call(&self, call: Call) -> Result<Reply> {
         self.call_within(call, CALL_TIMEOUT).await
     }
 
-    /// The other side's reply to `call` within `limit`, failing as
-    /// [`Reply::Failed`] does.
     pub async fn call_within(&self, call: Call, limit: Duration) -> Result<Reply> {
         let (reply, _) = self.ask(call, limit).await?;
         Ok(reply)
     }
 
-    /// The stream the other side writes in answer to `call`, once it
-    /// replies that it does.
     pub async fn stream(&self, call: Call) -> Result<Incoming> {
         Ok(self.streaming(call).await?.incoming())
     }
 
-    /// The duplex stream the other side writes in answer to `call`, once it
-    /// replies that it does, with this side's writer of what goes up.
     pub async fn duplex(&self, call: Call) -> Result<(Incoming, Outgoing)> {
         Ok(self.streaming(call).await?.duplex())
     }
 
-    /// The reply to `call`, with the call's stream, on which a reply of
-    /// [`Reply::Streaming`] goes on.
     pub(crate) async fn exchange(&self, call: Call) -> Result<(Reply, Asked)> {
         self.ask(call, CALL_TIMEOUT).await
     }
@@ -98,7 +79,6 @@ impl Calls {
         }
     }
 
-    /// The reply to `call` within `limit`, with the call's stream.
     async fn ask(&self, call: Call, limit: Duration) -> Result<(Reply, Asked)> {
         let _timed = LinkCall::start(call.name());
         let message = Message::of(&call).map_err(|error| Unsent(format!("{error:#}")))?;
@@ -135,12 +115,11 @@ impl Calls {
     }
 }
 
-/// A call that never left this side, which the other side never ran.
+/// The other side never ran the call.
 #[derive(Debug)]
 pub struct Unsent(String);
 
-/// A call the other side received but never answered, which it may have
-/// run.
+/// The other side may have run the call.
 #[derive(Debug)]
 pub struct Unanswered(pub(crate) String);
 
@@ -160,18 +139,15 @@ impl std::fmt::Display for Unanswered {
 
 impl std::error::Error for Unanswered {}
 
-/// Whether the call that failed with `error` never reached the other side,
-/// which then ran nothing: it never left this side, or this side had no
-/// link to send it on. An unanswered call may have run.
+/// An unanswered call may have run.
 pub(crate) fn never_heard(error: &anyhow::Error) -> bool {
     let unlinked =
         crate::refusal::Reason::of(error) == Some(crate::refusal::Reason::MachineUnreachable);
     !error.is::<Unanswered>() && (error.is::<Unsent>() || unlinked)
 }
 
-/// `error`, a call's failure, as the refusal of an unreachable machine when
-/// the link broke off before the call was answered, which a caller waits out
-/// as it waits out a link that is down.
+/// A caller waits out an unreachable machine as it waits out a link that is
+/// down.
 pub(crate) fn unreachable_if_cut(error: anyhow::Error) -> anyhow::Error {
     if !error.is::<Unsent>() && !error.is::<Unanswered>() {
         return error;
@@ -180,19 +156,14 @@ pub(crate) fn unreachable_if_cut(error: anyhow::Error) -> anyhow::Error {
     crate::refusal::Refusal::new(reason, format!("{error:#}")).into()
 }
 
-/// A call the other side made, with its stream.
 struct Received {
     call: Call,
     answering: Answering,
     replying: Replying,
 }
 
-/// Serve the link `served` runs until it ends or `stop` resolves,
-/// answering the other side's calls with `answer`, each a unit of work in
-/// `record`, and pinging the other side on `calls` so that it hears from
-/// this side. An answer comes with what it holds until its reply went and
-/// the caller was done with it: the daemon operation it holds keeps an
-/// update from exiting between a change and the reply that reports it.
+/// The daemon operation an answer holds keeps an update from exiting
+/// between a change and the reply that reports it.
 pub async fn serve<A, F, H>(
     served: Served,
     calls: &Calls,
@@ -230,8 +201,6 @@ where
     }
 }
 
-/// Read the call that starts `stream` and pass it to `received`; drop a
-/// stream that starts with no call.
 async fn receive_call(stream: LinkStream, received: mpsc::UnboundedSender<Received>) {
     let (mut reader, writer, link) = split(stream);
     let Ok(call) = reader.message::<Call>(|| link.dropped()).await else {
@@ -246,8 +215,6 @@ async fn receive_call(stream: LinkStream, received: mpsc::UnboundedSender<Receiv
     });
 }
 
-/// Answer `received` in the background with `answer`, as a unit of work
-/// in `record`; a ping without it.
 fn answer_call<A, F, H>(received: Received, record: &Arc<SlowRecord>, answer: &A)
 where
     A: Fn(Call, Answering) -> F,
@@ -275,8 +242,7 @@ where
     });
 }
 
-/// Call [`Call::Ping`] every third of [`SILENCE`], so that the other side
-/// hears from this one while nothing else crosses the link.
+/// The other side hears from this one while nothing else crosses the link.
 async fn keep_pinging(calls: &Calls) -> std::convert::Infallible {
     let mut pings = tokio::time::interval(SILENCE / 3);
     loop {
@@ -285,18 +251,14 @@ async fn keep_pinging(calls: &Calls) -> std::convert::Infallible {
     }
 }
 
-/// The side of a call's stream that writes its reply.
 struct Replying {
     writer: FrameWriter,
     exchange: Arc<std::sync::Mutex<Exchange>>,
 }
 
 impl Replying {
-    /// Write `reply`, then hand the stream to the answer's writer, or else
-    /// close it and wait until the caller is done with it: at most
-    /// [`SILENCE`] in all, since an answer that changed something holds its
-    /// daemon operation until then.
-    /// A reply that cannot go by then resets the stream.
+    /// Bounded by [`SILENCE`], since an answer that changed something holds
+    /// its daemon operation until then.
     async fn reply(self, reply: Reply) {
         let resetter = self.writer.io().resetter();
         if tokio::time::timeout(SILENCE, self.deliver(reply))
@@ -331,8 +293,6 @@ impl Replying {
     }
 }
 
-/// The unit of work that answering `call` is, acting for the space the call
-/// acts for, with its profile span.
 fn answer_unit(call: &Call) -> (Unit, Option<profile::Span>) {
     let name = call.name();
     let span = profile::span("answer", || name.clone());
@@ -340,8 +300,6 @@ fn answer_unit(call: &Call) -> (Unit, Option<profile::Span>) {
     (unit, span)
 }
 
-/// A call on the link, timed until its reply as a step of the unit of
-/// work that makes it, and with a timing line when profiling.
 struct LinkCall {
     name: String,
     started: Instant,
@@ -365,7 +323,6 @@ impl Drop for LinkCall {
     }
 }
 
-/// The reply a call that failed with `result`'s error gets.
 pub fn reply(result: Result<Reply>) -> Reply {
     result.unwrap_or_else(|error| Reply::Failed {
         message: format!("{error:#}"),
