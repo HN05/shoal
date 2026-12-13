@@ -241,11 +241,50 @@
   overflow-y: auto;
 }
 
-.inbox-title {
+.inbox-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   margin-bottom: 0.5rem;
+}
+
+.inbox-title {
   color: var(--attention);
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.inbox-read-all {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.inbox-read-all:hover {
+  color: var(--text);
+}
+
+.inbox-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.inbox-told {
+  flex: 1;
+  min-width: 0;
+}
+
+.inbox-open {
+  display: block;
+  text-align: left;
+}
+
+.inbox-open:hover {
+  text-decoration: underline;
+}
+
+.inbox-read {
+  margin: -0.25rem -0.25rem 0 0;
 }
 
 .inbox-item + .inbox-item {

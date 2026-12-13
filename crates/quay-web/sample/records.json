@@ -827,5 +827,50 @@
    "message": "Stop at the first failed replay; do not skip an edit.",
    "read": true
   }
+ },
+ {
+  "kind": "alert",
+  "record": {
+   "id": 8,
+   "seq": 8,
+   "created_at": 1799998900,
+   "kind": "ready_marked",
+   "sender": "shoal",
+   "space": "Dark mode for the notes editor",
+   "space_id": "s4",
+   "number": 37,
+   "message": "Ready for review: the editor follows the system theme",
+   "read": false
+  }
+ },
+ {
+  "kind": "alert",
+  "record": {
+   "id": 9,
+   "seq": 9,
+   "created_at": 1799999500,
+   "kind": "agent_exited",
+   "sender": "shoal",
+   "space": "Cache search results",
+   "space_id": "s8",
+   "number": 28,
+   "message": "claude exited with status 1 after the cache benchmark ran out of memory",
+   "read": false
+  }
+ },
+ {
+  "kind": "alert",
+  "record": {
+   "id": 10,
+   "seq": 10,
+   "created_at": 1799999900,
+   "kind": "message",
+   "sender": "shoal",
+   "space": "Upgrade to Node 24",
+   "space_id": "s7",
+   "number": 31,
+   "message": "Node 24 needs the CI image rebuilt before its tests can run",
+   "read": false
+  }
  }
 ]
