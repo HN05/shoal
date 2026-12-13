@@ -1,0 +1,89 @@
+name: Publish a CI image
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        type: string
+        required: true
+      containerfile:
+        type: string
+        default: .forgejo/ci-image/Containerfile
+      tag:
+        type: string
+        default: ''
+      paths:
+        type: string
+        default: .
+      build_args:
+        type: string
+        default: ''
+    secrets:
+      CI_IMAGE_TOKEN:
+        required: true
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: [shoal, linux-x86_64]
+    timeout-minutes: 120
+    env:
+      CONTEXT_PATHS: ${{ inputs.paths }}
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
+        shell: bash
+    steps:
+      - name: Build from the caller's commit
+        id: build
+        env:
+          FILE: ${{ inputs.containerfile }}
+          TAG: ${{ inputs.tag }}
+          NAME: ${{ inputs.image }}
+          BUILD_ARGS: ${{ inputs.build_args }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          [[ "$OWNER" =~ ^[A-Za-z0-9_-]+$ && "$NAME" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]
+          if [[ -z "$TAG" ]]; then
+            TAG=$(sed -n 's/^ARG RUST=//p' -- "$FILE")
+          fi
+          [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]
+          args=()
+          while IFS= read -r arg; do
+            [[ -n "$arg" ]] || continue
+            [[ "$arg" =~ ^[A-Za-z_][A-Za-z0-9_]*=.+$ ]]
+            args+=(--build-arg "$arg")
+          done <<< "$BUILD_ARGS"
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          mapfile -t paths <<< "$CONTEXT_PATHS"
+          git archive HEAD -- "${paths[@]}" |
+            docker build --pull --iidfile "$DOCKER_CONFIG/id" -f "$FILE" "${args[@]}" -
+          echo "id=$(cat "$DOCKER_CONFIG/id")" >> "$GITHUB_OUTPUT"
+          echo "image=git.henriknordvik.com/${OWNER,,}/$NAME:$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Push the image
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          IMAGE_ID: ${{ steps.build.outputs.id }}
+          OWNER: ${{ github.repository_owner }}
+          CI_IMAGE_TOKEN: ${{ secrets.CI_IMAGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${CI_IMAGE_TOKEN:?Set CI_IMAGE_TOKEN in the repository Actions secrets}"
+          export -n CI_IMAGE_TOKEN
+          mapfile -t paths <<< "$CONTEXT_PATHS"
+          git diff --quiet HEAD...origin/main -- "${paths[@]}" \
+            .forgejo/workflows/{ci-image,publish-ci-image}.yml || {
+            echo "The local origin/main has newer changes. Run the publisher on current main." >&2
+            exit 1
+          }
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          docker tag "$IMAGE_ID" "$IMAGE"
+          auth=$(printf '%s:%s' "$OWNER" "$CI_IMAGE_TOKEN" | base64 -w0)
+          printf '{"auths":{"git.henriknordvik.com":{"auth":"%s"}}}\n' "$auth" > "$DOCKER_CONFIG/config.json"
+          docker push "$IMAGE"

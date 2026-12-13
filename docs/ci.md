@@ -174,13 +174,86 @@ and runs such a job in its image, as
 
 The Docker jobs run in the image built from `.forgejo/ci-image/Containerfile`,
 `git.henriknordvik.com/hn05/ci-shoal:<rust version>`, so a run installs
-nothing. New tooling for them goes into the Containerfile. Only the owner
-rebuilds the image, with `.forgejo/ci-image/build.sh` on the runner host. The
-same change then updates:
+nothing. New tooling for them goes into the Containerfile. Keep the workspace's
+`rust-version` in `Cargo.toml`, the Containerfile's `ARG RUST` and all workflow
+image tags in sync.
 
-- `workspace.package.rust-version` in `Cargo.toml`,
-- the Containerfile's `ARG RUST`,
-- the `image:` tag in every workflow.
+### Publish the CI image
+
+[`ci-image.yml`](../.forgejo/workflows/ci-image.yml) builds on pushes to
+`main` that change the image directory, release targets or publisher workflow.
+It runs directly on a Linux x86_64 Shoal host with Docker and Buildx.
+The job archives the tracked image directory and release target list from
+the commit. Shoal may schedule a seed build first.
+It needs neither a previous CI image nor Cargo build outputs.
+
+Create a Forgejo access token for `hn05` with only `write:package` under
+**User Settings → Applications**. Store it as `CI_IMAGE_TOKEN` under
+**Repository Settings → Actions → Secrets**. Only the push step receives
+the secret. It writes Docker authentication in a private temporary directory
+and removes the directory on exit. This workflow has no pull request trigger.
+Restrict workflow edits to trusted contributors who may use repository secrets.
+
+To bootstrap or refresh the registry, run **Publish Shoal CI image** from
+Actions on `main`. The job tags the image with the Containerfile's Rust version.
+With `force_pull: false`, runners reuse local tags. After a same-tag update,
+pull the published tag into each other runner's image store before rerunning
+jobs. The build updates the publishing host's Docker tag directly.
+
+For a Rust upgrade, merge the Containerfile change first. Wait for the
+publisher to succeed and verify that runners can pull the new tag. Then
+update the workspace Rust version, host toolchains and workflow image tags.
+Ordinary CI runs independently and may start before publishing finishes.
+The publisher refuses to tag a stale build if the host's local `origin/main`
+already has newer image inputs. Run it again on current `main` if needed.
+
+### Publish from another repository
+
+[Forgejo 17](https://forgejo.org/docs/v17.0/user/actions/reference/#jobsjob_iduses)
+supports calls to workflows in public repositories. Register a Shoal runner
+with the same host tools and labels, and set the caller's repository secret
+for its owner. Save this example as `.forgejo/workflows/ci-image.yml`,
+replace `COMMIT` with the full reviewed Shoal commit ID and include all
+build inputs in the push filter.
+
+```yaml
+on:
+  push:
+    branches: [main]
+    paths:
+      - .forgejo/ci-image/**
+      - .forgejo/workflows/ci-image.yml
+      - '**/package.json'
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - patches/**
+  workflow_dispatch:
+
+concurrency:
+  group: publish-ci-quay
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    uses: HN05/shoal/.forgejo/workflows/publish-ci-image.yml@COMMIT
+    with:
+      image: ci-quay
+      tag: node26.12.1-rust1.99
+      build_args: PNPM=12.14.0
+    secrets:
+      CI_IMAGE_TOKEN: ${{ secrets.CI_IMAGE_TOKEN }}
+```
+
+The [publisher](../.forgejo/workflows/publish-ci-image.yml) pushes under
+the caller's owner on `git.henriknordvik.com`. It defaults to
+`.forgejo/ci-image/Containerfile` and its `ARG RUST` tag. Set `containerfile`
+to override the path. List one nonsecret `KEY=value` per line in `build_args`.
+Keep Quay's PNPM version in sync with `package.json`. Quay copies the entire
+workspace, so the example omits `with.paths` to archive the full commit.
+For a smaller context, pass one tracked path per line as Shoal does.
+
+### Rust and Cargo caches
 
 Rust follows current stable, so the code can use its newest features. CI
 builds with the locked dependencies.

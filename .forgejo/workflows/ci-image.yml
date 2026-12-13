@@ -1,0 +1,27 @@
+name: Publish Shoal CI image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .forgejo/ci-image/**
+      - .forgejo/scripts/release-targets.txt
+      - .forgejo/workflows/ci-image.yml
+      - .forgejo/workflows/publish-ci-image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: publish-ci-shoal
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.forgejo/workflows/publish-ci-image.yml
+    with:
+      image: ci-shoal
+      paths: |-
+        .forgejo/ci-image
+        .forgejo/scripts/release-targets.txt
+    secrets:
+      CI_IMAGE_TOKEN: ${{ secrets.CI_IMAGE_TOKEN }}
