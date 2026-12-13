@@ -1,7 +1,7 @@
 use super::pass::Pass;
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use futures_util::{StreamExt, stream};
 use shoal_forge::updates::Snapshot;
 use shoal_protocol::{hub::polls::Follow, model::Space, state::WorkspaceState, time::UnixTime};
@@ -34,8 +34,20 @@ impl Links {
         // A space busy for a while, such as one updating, keeps its guard.
         self.observed.keep_spaces(&present);
         self.watch_starts().keep_spaces(&present, listed);
-        let pass = &Pass::new(self.poll_start());
-        let mut polls = stream::iter(polled(present)?)
+        let pass = Pass::new(self.poll_start(), self.poll_history.take());
+        let result = self.poll_spaces(daemon, polled(present)?, &pass).await;
+        self.poll_for_others(&hosts, UnixTime::now(), &pass).await;
+        pass.save(&self.poll_history);
+        result
+    }
+
+    async fn poll_spaces(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        spaces: Vec<LinkSpace>,
+        pass: &Pass,
+    ) -> Result<()> {
+        let mut polls = stream::iter(spaces)
             .map(|space| async move {
                 let polled = self.poll_in_pass(daemon, &space, pass).await;
                 (space, polled)
@@ -57,7 +69,6 @@ impl Links {
             });
         }
         self.announce_follows(follows);
-        self.poll_for_others(&hosts, UnixTime::now()).await;
         failure.map_or(Ok(()), Err)
     }
 
@@ -76,8 +87,12 @@ impl Links {
         daemon: &dyn Daemon,
         space: &LinkSpace,
     ) -> SpacePoll {
-        self.poll_in_pass(daemon, space, &Pass::new(self.poll_start()))
-            .await
+        self.poll_in_pass(
+            daemon,
+            space,
+            &Pass::new(self.poll_start(), Default::default()),
+        )
+        .await
     }
 
     async fn poll_in_pass(

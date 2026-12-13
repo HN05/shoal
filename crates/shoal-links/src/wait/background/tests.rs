@@ -7,6 +7,7 @@ use shoal_store::test_support::seeds;
 use super::*;
 use crate::{follow_ups::FollowUp, stand_in::service};
 
+mod changes;
 mod polled;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";

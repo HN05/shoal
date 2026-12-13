@@ -98,7 +98,7 @@ impl Links {
     /// Read the items other machines follow on `hosts`, which this machine
     /// polls for them, whose turn is this machine's at `now`. Each read
     /// shares itself; a failed one shares its failure.
-    pub async fn poll_for_others(&self, hosts: &[String], now: UnixTime) {
+    pub(super) async fn poll_for_others(&self, hosts: &[String], now: UnixTime, pass: &Pass) {
         let due = (self.shared_polls.followed_elsewhere(hosts).into_iter())
             .filter(|follow| {
                 let item = self.shared_polls.item(follow, now);
@@ -108,7 +108,7 @@ impl Links {
             .map(Lookup::from);
         let reads = stream::iter(due)
             .map(|lookup| async move {
-                let read = self.polled_item_activity(&lookup).await;
+                let (_, read) = pass.activity(self, vec![lookup]).await;
                 // A rate limit withdraws this machine as the forge's poller
                 // with the next poll's announcement.
                 if let Err(error) = read.as_ref()

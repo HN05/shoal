@@ -1,0 +1,147 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+use serde_json::json;
+use shoal_forge::test_support::Server;
+use shoal_forge_types::updates::UpdateKind;
+
+use crate::stand_in::{StandInRecords, fixture::Fixture};
+
+async fn poll(fixture: &Fixture, server: &Server) -> Vec<String> {
+    let offset = server.received().len();
+    fixture
+        .links
+        .poll_linked_item_activity(&fixture.daemon)
+        .await
+        .unwrap();
+    server
+        .received()
+        .into_iter()
+        .skip(offset)
+        .map(|r| {
+            r.line
+                .strip_prefix("GET /api/v1/repos/team/repo/")
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn unchanged_pr_reads_only_pending_checks_and_restarts_with_a_full_read() {
+    let attempts = AtomicUsize::new(0);
+    let server = Server::start(move |request| {
+        let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v1/repos/team/repo/pulls/1" => {
+                json!({"number":1,"title":"Fix","state":"open","mergeable":true,
+                "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}})
+            }
+            "GET /api/v1/repos/team/repo/commits/abc/status" => {
+                let status = if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                    "pending"
+                } else {
+                    "success"
+                };
+                json!({"statuses":[{"context":"build","status":status}],"total_count":1})
+            }
+            _ => json!([]),
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    fixture.origin(&format!("http://{host}/team/repo"));
+    let id = fixture.workspace("worker", "topic").await.id;
+    let url = format!("http://{host}/team/repo/pulls/1");
+    fixture.watch(&id, &url).await;
+    let item_reads = |requests: Vec<String>| {
+        let mut reads: Vec<_> = requests
+            .into_iter()
+            .filter(|r| {
+                r.starts_with("commits/") || r.starts_with("pulls/1") || r.starts_with("issues/1")
+            })
+            .collect();
+        reads.sort();
+        reads
+    };
+    let first = item_reads(poll(&fixture, &server).await);
+    assert_eq!(first.len(), 4, "{first:?}");
+    let pending = item_reads(poll(&fixture, &server).await);
+    assert_eq!(pending, ["commits/abc/status?limit=50"]);
+    let updates = fixture.links.pending_activity(&id, &[url]).await.unwrap();
+    assert!(
+        updates
+            .iter()
+            .any(|update| update.kind == UpdateKind::CiCompleted),
+        "{updates:?}"
+    );
+    let settled = item_reads(poll(&fixture, &server).await);
+    assert!(settled.is_empty(), "{settled:?}");
+    fixture.restart(StandInRecords::default()).await;
+    assert_eq!(item_reads(poll(&fixture, &server).await), first);
+}
+
+#[tokio::test]
+async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
+    let phase = Arc::new(AtomicUsize::new(0));
+    let during = phase.clone();
+    let server = Server::start(move |request| {
+        let phase = during.load(Ordering::SeqCst);
+        let line = &request.line;
+        let body = if line.contains("issues?state=all&since=") {
+            if phase == 3 {
+                return (400, vec![], vec![]);
+            }
+            json!([{"number":2,"updated_at":"2026-12-10T20:00:00Z"}])
+        } else if line.contains("issues/comments?since=") && phase == 2 {
+            json!([{"id":7,"issue_url":"https://forge/team/repo/issues/1","updated_at":"2026-12-10T20:01:00Z"}])
+        } else if line.ends_with("/issues/1") || line.ends_with("/issues/2") {
+            json!({"number":1,"title":"Fix","state":"open"})
+        } else {
+            json!([])
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    fixture.origin(&format!("http://{host}/team/repo"));
+    let id = fixture.workspace("worker", "topic").await.id;
+    let repo = format!("http://{host}/team/repo");
+    fixture
+        .store
+        .write(move |tx| {
+            for number in 1..=2 {
+                crate::issue::details::link(tx, &id, &format!("{repo}/issues/{number}"));
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    for (i, expected) in [vec![1, 2], vec![2], vec![1], vec![1, 2]]
+        .into_iter()
+        .enumerate()
+    {
+        phase.store(i, Ordering::SeqCst);
+        let requests = poll(&fixture, &server).await;
+        let read: Vec<_> = (1..=2)
+            .filter(|n| requests.contains(&format!("issues/{n}")))
+            .collect();
+        assert_eq!(read, expected, "{requests:?}");
+        if i > 0 {
+            assert_eq!(
+                requests
+                    .iter()
+                    .filter(|line| line.starts_with("issues?"))
+                    .count(),
+                1,
+                "{requests:?}"
+            );
+        }
+    }
+}

@@ -15,15 +15,16 @@ use shoal_forge_types::{
 use shoal_protocol::alerts::AlertKind;
 use tokio::time::Instant;
 
+use super::background::history::{Previous, Reuse};
 use crate::Links;
 
 /// Who reads an item: whether a space links it, so a failure leaves an
 /// unread snapshot, and whether the read is shared with the machines that
 /// follow it.
 #[derive(Clone, Copy)]
-struct Reader {
+struct Reader<'a> {
     linked: bool,
-    shared: bool,
+    previous: Option<&'a Previous>,
 }
 
 /// How many of one space's items a poll reads at once, each with several
@@ -43,6 +44,27 @@ impl From<ItemRef> for Lookup {
     }
 }
 
+impl Reader<'_> {
+    async fn activity(
+        &self,
+        forge: &ForgeRepo,
+        account: &Account,
+        lookup: &Lookup,
+    ) -> Result<Snapshot> {
+        let reuse = match self.previous {
+            Some(previous) => previous.reuse(forge, account, &lookup.item).await,
+            None => None,
+        };
+        match reuse {
+            Some(Reuse::Whole(snapshot)) => Ok(snapshot.clone()),
+            Some(Reuse::RefreshChecks(number, snapshot)) => {
+                forge.refresh_head_checks(account, number, snapshot.clone()).await
+            }
+            None => forge.item_activity(account, &lookup.item, lookup.known.as_ref()).await,
+        }
+    }
+}
+
 impl Links {
     /// The activity of `items`, each read from the forge its URL names, so
     /// a worktree Git cannot read holds none of it back.
@@ -53,7 +75,7 @@ impl Links {
     ) -> Result<Vec<(String, Snapshot)>> {
         let reader = Reader {
             linked: selection.input.is_none(),
-            shared: false,
+            previous: None,
         };
         let account = &self.forges.user_account();
         stream::iter(items)
@@ -66,10 +88,14 @@ impl Links {
             .await
     }
 
-    pub(super) async fn polled_item_activity(&self, lookup: &Lookup) -> Result<Snapshot> {
+    pub(super) async fn polled_item_activity(
+        &self,
+        lookup: &Lookup,
+        previous: &Previous,
+    ) -> Result<Snapshot> {
         let reader = Reader {
             linked: true,
-            shared: true,
+            previous: Some(previous),
         };
         self.read_item_activity(&self.forges.user_account(), lookup, reader)
             .await
@@ -83,7 +109,7 @@ impl Links {
             .map(|lookup| async move {
                 let reader = Reader {
                     linked: false,
-                    shared: false,
+                    previous: None,
                 };
                 let read = self
                     .read_item_activity(account, &lookup, reader)
@@ -108,16 +134,14 @@ impl Links {
         &self,
         account: &Account,
         lookup: &Lookup,
-        reader: Reader,
+        reader: Reader<'_>,
     ) -> Result<Snapshot> {
         let item = &lookup.item;
         let linked = reader.linked;
         let began = Instant::now();
         let forge = self.linked_forge(item, reader, began).await?;
-        let read = match forge
-            .item_activity(account, item, lookup.known.as_ref())
-            .await
-        {
+        let result = reader.activity(&forge, account, lookup).await;
+        let read = match result {
             Err(error) if linked && rate_limited(&error).is_none() => {
                 Ok(Snapshot::unread_item(item.kind(), &error))
             }
@@ -125,7 +149,7 @@ impl Links {
         };
         // A rate limit withdraws this machine as the forge's poller instead.
         if let Ok(snapshot) = &read
-            && reader.shared
+            && reader.previous.is_some()
         {
             self.share_read(item, snapshot, began);
         }
@@ -138,12 +162,12 @@ impl Links {
     async fn linked_forge(
         &self,
         item: &ItemRef,
-        reader: Reader,
+        reader: Reader<'_>,
         began: Instant,
     ) -> Result<ForgeRepo> {
         let forge = self.forges.item_forge(item).await;
         if let Err(error) = &forge
-            && reader.shared
+            && reader.previous.is_some()
             && rate_limited(error).is_none()
         {
             self.share_read(item, &Snapshot::unread_item(item.kind(), error), began);

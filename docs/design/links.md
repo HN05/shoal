@@ -218,6 +218,25 @@ The same poll queues each change on the space's watch cursor and wakes a
 running watch. An agent thus receives activity without watching for it, as
 [Alerts, threads and edits](coordination.md) says.
 
+### Choosing what to read
+
+Each machine keeps the complete issue and PR reads it made in the last
+pass in memory. It reads an item in full after a restart, after a failed
+or partial read, or when it takes over polling the item. Linked CI runs
+keep their own reads since a finished run can start another attempt.
+
+For the other items the machine lists changes once per repository. It
+starts two minutes before the previous pass began to allow for clock skew
+and updates during that pass. It reads every page. An item or comment
+timestamp already seen in the overlap costs no new item read. A failed
+list makes the poll read the repository's items in full.
+
+A change to an item or its discussion calls for a full read. Otherwise
+the poll refreshes only pending checks on an open PR's head, until all
+finish. It uses the last complete read for the rest. A cursor waiting
+for acknowledgement can thus catch up on the next pass even if the
+item stays unchanged.
+
 ### Shared polls
 
 On a machine joined to a hub, each linked item is read by one machine of the
@@ -296,7 +315,7 @@ user's. Writes stay with the machine that makes them.
 ### Reads
 
 Polls and watches read with the user's own logins. Their reads go through the
-forge's request layer, where an unchanged item costs only a conditional request,
+forge's request layer, which sends conditional requests where supported,
 as [Repeated reads](forge.md#repeated-reads) says.
 
 A poll reads spaces, their items, an item's independent parts and the agent
@@ -378,7 +397,7 @@ Changes no read reports, such as requested reviewers, are not followed.
 
 An issue's poll also reads the items the forge records as blocking it, its
 "blocked by" dependencies, and reports those added and removed as an edit that
-names each item. One more request per poll reads them as a set, so a
+names each item. Each full read lists them as a set, so a
 dependency added and removed between two polls goes unreported, as an edit
 undone in between does. The issue's agent decides whether a dependency blocks
 its work and adds it with `shoal progress --add-blocker`. A dependency someone

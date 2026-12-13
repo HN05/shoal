@@ -416,6 +416,15 @@ back only those requests, never the watches and reads the others serve. A pause
 the forge puts on the whole account, such as a `Retry-After`, holds back every
 request.
 
+### Lists of changes
+
+For the [background poll](links.md#choosing-what-to-read), Forgejo and
+GitHub list issues in every state with `since`. The list includes PRs.
+Both also list repository comments with `since`, since a comment edit can
+leave the issue timestamp unchanged. GitHub lists inline comments
+separately. GitLab filters issues and merge requests by `updated_after`.
+Bitbucket filters issues and pull requests by `updated_on`.
+
 ### Repeated reads
 
 Forge reads go through one request layer in the daemon. Polls repeat the same
