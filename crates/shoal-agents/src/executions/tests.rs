@@ -61,7 +61,7 @@ async fn a_wrapper_between_runs_reattaches_after_its_child_was_forgotten() {
     let id = started.plan.id.clone();
     let request = reattach(&started, &wrapper);
     drop(started);
-    fixture.agents.detach_execution(&id).await;
+    fixture.agents.detach_execution(&*fixture.daemon, &id).await;
     // The daemon released the exited child, then went away before answering.
     let forget = id.clone();
     (fixture.agents.store)
@@ -106,7 +106,10 @@ async fn setup_executions_cannot_reattach() {
         )
         .await
         .unwrap();
-    fixture.agents.detach_execution(&started.plan.id).await;
+    fixture
+        .agents
+        .detach_execution(&*fixture.daemon, &started.plan.id)
+        .await;
     let request = Reattach {
         child: None,
         ..reattach(&started, &wrapper)
@@ -141,9 +144,11 @@ async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
     // A signal stop saved the agent, which leaves a background command
     // it started running in a process group of its own.
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
-    (fixture.agents.seed_stopping(&workspace.id, &id, &agent))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .seed_stopping(&*fixture.daemon, &workspace.id, &id, &agent))
+    .await
+    .unwrap();
     let mut command = background_process(background.then_some(id.as_str()));
 
     // The agent's exit stops that command before the execution ends.

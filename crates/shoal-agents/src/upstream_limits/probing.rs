@@ -37,12 +37,12 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         // A key's command and a probe wait on what no daemon stop waits for.
         match pass {
             Ok(Pass { due, unknown }) => {
-                agents.learn_proxy_accounts(unknown).await;
+                agents.learn_proxy_accounts(&*daemon, unknown).await;
                 for chosen in due {
                     tokio::time::sleep(agents.probe_delay()).await;
                     // Another machine of the hub may have probed meanwhile.
                     if agents.still_due(&chosen, UnixTime::now()) {
-                        agents.probe(chosen).await;
+                        agents.probe(&*daemon, chosen).await;
                     }
                 }
             }
@@ -150,12 +150,12 @@ impl Agents {
 
     /// Send the request `chosen` names to its key's upstream, and act on
     /// what the upstream did with it.
-    async fn probe(&self, chosen: Chosen) {
+    async fn probe(&self, daemon: &dyn crate::daemon::Daemon, chosen: Chosen) {
         let now = UnixTime::now();
         // A probe that cannot go counts too, so it waits for the next one.
         self.change_upstream_limits(now, |limits| limits.probed(&chosen.key, now));
         match self.send_probe(&chosen).await {
-            Ok(probed) => self.probed(&chosen, probed, now).await,
+            Ok(probed) => self.probed(daemon, &chosen, probed, now).await,
             Err(error) => log!("{} not sent: {error:#}", Probe(&chosen)),
         }
     }
@@ -193,7 +193,13 @@ impl Agents {
     /// Act on `probed`, the outcome at `now` of the probe `chosen`: an
     /// answer lifts the limit, a limit's refusal keeps it standing until
     /// the end it names, and any other failure changes nothing.
-    async fn probed(&self, chosen: &Chosen, probed: Probed, now: UnixTime) {
+    async fn probed(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        chosen: &Chosen,
+        probed: Probed,
+        now: UnixTime,
+    ) {
         match probed {
             Probed::Answered => {
                 let why = format!("{} got an answer", Probe(chosen));
@@ -201,7 +207,7 @@ impl Agents {
                     at: now,
                     by: LiftedBy::Probe,
                 };
-                self.lift_upstream_limit(&chosen.key, why, Some(found))
+                self.lift_upstream_limit(daemon, &chosen.key, why, Some(found))
                     .await;
             }
             Probed::Limited {
@@ -209,7 +215,7 @@ impl Agents {
                 wait,
                 retry_after,
             } => {
-                (self.keep_probed_limit(chosen, failure, wait, retry_after, now)).await;
+                (self.keep_probed_limit(daemon, chosen, failure, wait, retry_after, now)).await;
             }
             Probed::Failed(failure) => log!("{} failed: {failure:?}", Probe(chosen)),
         }
@@ -221,6 +227,7 @@ impl Agents {
     /// for.
     async fn keep_probed_limit(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         chosen: &Chosen,
         failure: shoal_proxy::Failure,
         wait: Option<Duration>,
@@ -234,8 +241,9 @@ impl Agents {
         });
         let until = met.until.local_seconds();
         log!("{} refused until {until}", Probe(chosen));
-        (self.hold_limited_retries(&chosen.execution, &chosen.key, met.until)).await;
-        self.follow_up(crate::follow_ups::FollowUps::wake_queue());
+        (self.hold_limited_retries(daemon, &chosen.execution, &chosen.key, met.until)).await;
+        self.follow_up(daemon, crate::follow_ups::FollowUps::wake_queue())
+            .await;
     }
 
     /// The limit a probe of `chosen` met at `now`: refused for `failure`,

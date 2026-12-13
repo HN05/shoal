@@ -334,12 +334,14 @@ async fn a_space_whose_restore_waits_for_the_queue_has_something_to_do() {
     let (fixture, working, idle) = handing_over().await;
     let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
-    (fixture.agents.seed_saved_json(&idle.id, &stopped, record))
-        .await
-        .unwrap();
     (fixture
         .agents
-        .seed_restore_request(&stopped, Default::default()))
+        .seed_saved_json(&*fixture.daemon, &idle.id, &stopped, record))
+    .await
+    .unwrap();
+    (fixture
+        .agents
+        .seed_restore_request(&*fixture.daemon, &stopped, Default::default()))
     .await
     .unwrap();
     let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
@@ -356,12 +358,12 @@ async fn a_done_space_s_restore_request_waits_for_resume() {
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
     (fixture
         .agents
-        .seed_saved_json(&finished.id, &stopped, record))
+        .seed_saved_json(&*fixture.daemon, &finished.id, &stopped, record))
     .await
     .unwrap();
     (fixture
         .agents
-        .seed_restore_request(&stopped, Default::default()))
+        .seed_restore_request(&*fixture.daemon, &stopped, Default::default()))
     .await
     .unwrap();
     let open = Space::from(finished.clone());

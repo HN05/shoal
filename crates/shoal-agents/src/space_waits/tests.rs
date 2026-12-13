@@ -81,9 +81,11 @@ async fn a_space_below_whose_agent_exited_is_nothing_to_wait_on() {
     fixture.place_below(&exited, &id).await;
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
     let execution = shoal_ids::execution_ids::ExecutionId::from("exited-agent");
-    (fixture.agents.seed_exited(&exited, &execution, &agent))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .seed_exited(&*fixture.daemon, &exited, &execution, &agent))
+    .await
+    .unwrap();
     assert!(fixture.agents.own_agents().await.unwrap().has(&exited));
     assert!(!waits(&fixture, &id).await);
 }

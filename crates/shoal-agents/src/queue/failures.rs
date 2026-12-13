@@ -481,7 +481,7 @@ impl Agents {
                     end_waiting(tx, &entry, error, &moving)
                 })
                 .await?;
-            self.follow_up(follow_ups);
+            self.follow_up(daemon, follow_ups).await;
             if let Some(failed) = failed {
                 self.tell_failed(daemon, id, &failed, error).await;
             }
@@ -507,7 +507,7 @@ impl Agents {
         daemon.links().settle_agent(&space);
         // The pass it wakes waits for the gate, so none admits it before
         // it starts as asked.
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         match start {
             RetryStart::Queued => {}
             RetryStart::Now => {
@@ -527,11 +527,15 @@ impl Agents {
     /// Set the launches waiting to start the agent of `space`, which leaves
     /// this machine, aside as its failed launch, as [`set_waiting_aside`]
     /// says.
-    pub async fn set_launch_aside(&self, space: &SpaceId) -> Result<()> {
+    pub async fn set_launch_aside(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        space: &SpaceId,
+    ) -> Result<()> {
         let _gate = self.claim_admission().await?;
         let space = space.clone();
         let set_aside = move |tx: &Write<'_>| Ok(((), set_waiting_aside(tx, &space)?));
-        self.write_saved(set_aside).await
+        self.write_saved(daemon, set_aside).await
     }
 
     /// Keep `kept`, the launch the removal record of `space` kept, as

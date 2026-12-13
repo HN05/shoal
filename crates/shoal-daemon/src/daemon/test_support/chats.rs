@@ -117,9 +117,11 @@ impl Manager {
                     use crate::execution::recovery::{self, RecordExt};
                     let stage = shoal_protocol::executions::Stage::Stopped;
                     let record = recovery::Record::new(&agent, Some(&request.cause), stage, None);
-                    (manager.agents.seed_saved_record(&space, &id, record, None))
-                        .await
-                        .unwrap();
+                    (manager
+                        .agents
+                        .seed_saved_record(&*manager, &space, &id, record, None))
+                    .await
+                    .unwrap();
                 }
                 manager.agents.end_test_execution(&*manager, id).await;
             }

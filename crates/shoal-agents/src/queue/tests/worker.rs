@@ -217,7 +217,7 @@ async fn stopped_agent(fixture: &Fixture, workspace: &Workspace) -> ExecutionId 
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
     (fixture
         .agents
-        .seed_stopping(&workspace.id, &execution, &agent))
+        .seed_stopping(&*fixture.daemon, &workspace.id, &execution, &agent))
     .await
     .unwrap();
     execution
@@ -230,9 +230,11 @@ async fn a_stopped_agent_refuses_another_worker_until_it_is_resumed_or_forgotten
     let stopped = stopped_agent(&fixture, &workspace).await;
     let refused = queue_worker(&fixture, &workspace).await;
     assert!(refused_for_stopped_agent(&refused), "{refused:?}");
-    (fixture.agents.forget_saved_for_test(&[stopped]))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .forget_saved_for_test(&*fixture.daemon, &[stopped]))
+    .await
+    .unwrap();
     queue_worker(&fixture, &workspace).await.unwrap();
 }
 

@@ -157,7 +157,7 @@ pub async fn execute(
     let response = Response::new(request_id, Body::Execution(plan));
     let delivered = listening && protocol::write(&mut stream, &response).await.is_ok();
     if !delivered && registration::cancels_undelivered(&execution) {
-        return registration::cancel(&agents, execution).await;
+        return registration::cancel(&agents, &*daemon, execution).await;
     }
     serve(stream, &agents, &*daemon, execution, None, operation).await
 }
@@ -332,7 +332,7 @@ async fn complete(
     }
     let (result, stopped) = match result {
         Ok(Ended::Detached) => {
-            agents.detach_execution(&execution.id).await;
+            agents.detach_execution(daemon, &execution.id).await;
             return Ok(());
         }
         Ok(Ended::Finished { exit, stopped }) => {
@@ -348,7 +348,7 @@ async fn complete(
             // An update is restarting the daemon; the wrapper reports its
             // exit to the replacement.
             None if execution.reattach && result.is_ok() => {
-                agents.detach_execution(&execution.id).await;
+                agents.detach_execution(daemon, &execution.id).await;
                 return Ok(());
             }
             None => agents.gates.owned_operation().await,

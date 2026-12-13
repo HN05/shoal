@@ -241,14 +241,16 @@ pub fn cancels_undelivered(execution: &Connected) -> bool {
 
 /// Forget the registered `execution`, whose wrapper left before it received
 /// its plan, so its command never ran.
-pub async fn cancel(agents: &Agents, execution: Connected) -> Result<()> {
+pub async fn cancel(agents: &Agents, daemon: &dyn Daemon, execution: Connected) -> Result<()> {
     log!(
         "{} execution {} in {} was not delivered: its wrapper left before the daemon registered it",
         execution.kind,
         execution.id,
         &execution.space.name
     );
-    agents.cancel_execution(&execution.id, execution.kind).await
+    agents
+        .cancel_execution(daemon, &execution.id, execution.kind)
+        .await
 }
 
 #[cfg(test)]

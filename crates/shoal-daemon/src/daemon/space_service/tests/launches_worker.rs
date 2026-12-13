@@ -36,6 +36,7 @@ async fn stopped_workspace(
     let workspace = workspace.await.unwrap();
     let execution = ExecutionId::from("stopped-agent".to_owned());
     (manager.agents.seed_stopping(
+        manager,
         &workspace.id,
         &execution,
         &shoal_protocol::executions::TrackedAgent::named("claude"),

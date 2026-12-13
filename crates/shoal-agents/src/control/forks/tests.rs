@@ -43,7 +43,7 @@ async fn agent(
     if let Some(session) = session {
         (fixture
             .agents
-            .seed_reported_session(&workspace.id, &id, session))
+            .seed_reported_session(&*fixture.daemon, &workspace.id, &id, session))
         .await
         .unwrap();
     }
@@ -73,7 +73,7 @@ async fn a_fork_starts_from_the_callers_agent_or_the_only_one() {
 
     (fixture
         .agents
-        .seed_reported_session(&workspace.id, &quiet, "s1"))
+        .seed_reported_session(&*fixture.daemon, &workspace.id, &quiet, "s1"))
     .await
     .unwrap();
     let only = AgentSession {

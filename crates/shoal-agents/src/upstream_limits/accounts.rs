@@ -50,7 +50,11 @@ pub fn unknown(limits: &Limits, senders: &[QueuedSender]) -> Vec<Unknown> {
 impl Agents {
     /// Learn the account each of `unknown` sends from its key, and let the
     /// queue decide again once one is learned.
-    pub(crate) async fn learn_proxy_accounts(&self, unknown: Vec<Unknown>) {
+    pub(crate) async fn learn_proxy_accounts(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        unknown: Vec<Unknown>,
+    ) {
         let mut learned = false;
         for Unknown {
             tool,
@@ -79,7 +83,7 @@ impl Agents {
             }
         }
         if learned {
-            self.follow_up(FollowUps::wake_queue());
+            self.follow_up(daemon, FollowUps::wake_queue()).await;
         }
     }
 }

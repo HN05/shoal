@@ -156,6 +156,7 @@ impl Agents {
     /// regardless.
     pub(crate) async fn hold_limited_retries(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         execution: &ExecutionId,
         key: &Key,
         until: UnixTime,
@@ -168,21 +169,21 @@ impl Agents {
             .write(move |tx| hold(tx, &execution, &key, until))
             .await;
         match held {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("hold the turn retries of an upstream limit: {error:#}"),
         }
     }
 
     /// Make the pending turn retries that wait for `key` due now, since it
     /// lifted. Failures only log, as the lift's other effects go on.
-    pub(crate) async fn lift_limited_retries(&self, key: &Key) {
+    pub(crate) async fn lift_limited_retries(&self, daemon: &dyn crate::daemon::Daemon, key: &Key) {
         let Some(key) = WaitedKey::of(key) else {
             return;
         };
         let now = UnixTime::now();
         let lifted = (self.store).write(move |tx| lift(tx, &key, now)).await;
         match lifted {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("retry the turns of a lifted upstream limit: {error:#}"),
         }
     }

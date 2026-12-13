@@ -34,11 +34,15 @@ impl Agents {
     /// `shoal resume`, which this returns. An agent that cannot be saved
     /// fails its execution's connection, so the execution stays recorded
     /// for reconciliation to save once its processes are proven stopped.
-    pub async fn save_paused_agent(&self, paused: PausedAgent<'_>) -> Result<Restorer> {
+    pub async fn save_paused_agent(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        paused: PausedAgent<'_>,
+    ) -> Result<Restorer> {
         let (space, execution) = (paused.space.clone(), paused.execution.clone());
         let (agent, halt) = (paused.agent.clone(), paused.halt.clone());
         let (restores, environment) = (paused.restores, paused.environment);
-        let saved = self.write_saved(move |tx| {
+        let saved = self.write_saved(daemon, move |tx| {
             let recorded = shoal_store::find_execution(&tx.state(), &execution)?;
             let (place, wrapper) = match recorded {
                 Some(recorded) => (recorded.origin, recorded.wrapper),
@@ -72,11 +76,14 @@ impl Agents {
     /// `environment`. An agent that saved nothing has nothing to restore.
     pub async fn leave_restore_to_queue(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         execution: &ExecutionId,
         environment: &BTreeMap<String, String>,
     ) -> Restorer {
         let (execution, environment) = (execution.clone(), environment.clone());
-        let left = self.write_saved(move |tx| rows::request_restore(tx, &execution, environment));
+        let left = self.write_saved(daemon, move |tx| {
+            rows::request_restore(tx, &execution, environment)
+        });
         match left.await {
             Ok(true) => Restorer::Queue,
             Ok(false) => Restorer::User,
@@ -91,6 +98,7 @@ impl Agents {
     /// `shoal resume` to report.
     pub async fn save_stopped_command(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         execution: &ExecutionId,
         (argv, report): (Vec<String>, ReportId),
@@ -98,7 +106,7 @@ impl Agents {
         let (space, execution) = (space.clone(), execution.clone());
         // A report sent again after a lost answer keeps nothing more, even
         // once a resume took the command it kept.
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let key = (&space, &execution);
             let saved = apply_once(tx, &report, |tx| {
                 rows::save_command(tx, key, argv, UnixTime::now())

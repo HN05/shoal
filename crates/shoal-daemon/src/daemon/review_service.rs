@@ -219,7 +219,7 @@ impl Messages for Manager {
         kind: AlertKind,
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.queue_agent_message(id, kind, message))
+        Box::pin(self.agents.queue_agent_message(self, id, kind, message))
     }
 }
 

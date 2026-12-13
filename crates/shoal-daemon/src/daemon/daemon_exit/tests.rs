@@ -94,6 +94,7 @@ impl Running {
             .unwrap();
         assert!(matches!(read(&mut connection).await, Control::Started));
         (manager.agents.seed_stopping(
+            &*manager,
             &workspace.id,
             &ExecutionId::from("earlier"),
             &shoal_protocol::executions::TrackedAgent::named("claude"),

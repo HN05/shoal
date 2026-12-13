@@ -39,7 +39,7 @@ async fn queue_about(
         ..NewAlert::shoal(AlertKind::Message, about, text.into())
     };
     (manager.agents)
-        .queue_alert(&workspace.id, alert, false)
+        .queue_alert(manager, &workspace.id, alert, false)
         .await
         .unwrap();
 }

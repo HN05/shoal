@@ -44,11 +44,15 @@ impl Agents {
         // between its publication here and its insertion.
         let gate = match self.claim_admission().await {
             Ok(gate) => gate,
-            Err(error) => return self.fail_renewal(execution, format!("{error:#}")).await,
+            Err(error) => {
+                return self
+                    .fail_renewal(daemon, execution, format!("{error:#}"))
+                    .await;
+            }
         };
         let renewed = execution.to_owned();
         let starts = move |tx: &Write<'_>, entry: &QueueEntryId| record_start(tx, &renewed, entry);
-        let admitted = (self.admit_stopped_restore(space, execution, entry, starts)).await;
+        let admitted = (self.admit_stopped_restore(daemon, space, execution, entry, starts)).await;
         drop(gate);
         let started = match admitted {
             Ok(start) => self.spawn_restore(daemon, &start).await,
@@ -56,7 +60,8 @@ impl Agents {
             Err(error) => Err(error),
         };
         if let Err(error) = started {
-            self.fail_renewal(execution, format!("{error:#}")).await;
+            self.fail_renewal(daemon, execution, format!("{error:#}"))
+                .await;
         }
     }
 
@@ -95,7 +100,7 @@ impl Agents {
                     (self.restart_in_new_wrapper(daemon, &space, &renewal.execution, true)).await;
                 }
                 Err(error) => {
-                    self.fail_renewal(&renewal.execution, format!("{error:#}"))
+                    self.fail_renewal(daemon, &renewal.execution, format!("{error:#}"))
                         .await
                 }
             }
@@ -122,51 +127,76 @@ impl Agents {
         }
         let (space_id, name) = (&space.id, &space.name);
         (self.track_agent(daemon, id, agent, space_id, name, recover, Duration::ZERO)).await;
-        self.continue_restart(entry, id).await;
+        self.continue_restart(daemon, entry, id).await;
     }
 
     /// The agent of `id`, which the queue entry `entry` started, continues
     /// the restart whose start that entry is, which its registration
     /// applied, as do the restarts recorded for the agent.
-    pub async fn continue_restart(&self, entry: &QueueEntryId, id: &ExecutionId) {
+    pub async fn continue_restart(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        entry: &QueueEntryId,
+        id: &ExecutionId,
+    ) {
         let (entry, to) = (entry.to_owned(), id.to_owned());
         let continued = (self.store)
             .write(move |tx| record::registered(tx, &entry, &to))
             .await;
         match continued {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("restart not continued as execution {id}: {error:#}"),
         }
     }
 
     /// End the restart of the agent that ran as `execution` without
     /// starting it again, answering it with `reason`.
-    pub async fn fail_renewal(&self, execution: &ExecutionId, reason: String) {
+    pub async fn fail_renewal(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        execution: &ExecutionId,
+        reason: String,
+    ) {
         let execution = execution.to_owned();
-        (self.end_renewals(move |renewal| renewal.execution == execution, reason)).await;
+        (self.end_renewals(
+            daemon,
+            move |renewal| renewal.execution == execution,
+            reason,
+        ))
+        .await;
     }
 
     /// Cancel the restarts that would start an agent of `workspace_id` in a
     /// new wrapper, leaving its record for `shoal resume`. Requires the
     /// queue gate, which a restart holds while it records its restore.
-    pub async fn cancel_renewals(&self, workspace_id: &SpaceId) {
+    pub async fn cancel_renewals(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        workspace_id: &SpaceId,
+    ) {
         let workspace_id = workspace_id.to_owned();
         let cancelled = move |renewal: &Renewal| renewal.space_id == workspace_id;
-        self.end_renewals(cancelled, record::CANCELLED.into()).await;
+        self.end_renewals(daemon, cancelled, record::CANCELLED.into())
+            .await;
     }
 
     /// End the restart whose new wrapper the queue entry `entry` started,
     /// which ended with `reason` before the agent registered.
-    pub async fn fail_renewal_started_by(&self, entry: &QueueEntryId, reason: &str) {
+    pub async fn fail_renewal_started_by(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        entry: &QueueEntryId,
+        reason: &str,
+    ) {
         let entry = entry.to_owned();
         let started = move |renewal: &Renewal| renewal.entry.as_ref() == Some(&entry);
-        self.end_renewals(started, reason.to_owned()).await;
+        self.end_renewals(daemon, started, reason.to_owned()).await;
     }
 
     /// End the restarts whose new wrapper's start left the agent queue
     /// before the agent registered, as a stop that cancels it or an expired
     /// start does. The restarts and the queue are read in one transaction.
-    pub async fn fail_lost_renewals(&self) -> Result<()> {
+    pub async fn fail_lost_renewals(&self, daemon: &dyn crate::daemon::Daemon) -> Result<()> {
         let follow_ups = (self.store)
             .write(|tx| {
                 let queued = queued_ids(&tx.state());
@@ -177,18 +207,23 @@ impl Agents {
                 end_renewals(tx, lost, reason)
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 
     /// End the restarts in a new wrapper that `ends` picks, answering them
     /// with `reason`. A failure is logged, and leaves them recorded.
-    async fn end_renewals(&self, ends: impl Fn(&Renewal) -> bool + Send + 'static, reason: String) {
+    async fn end_renewals(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        ends: impl Fn(&Renewal) -> bool + Send + 'static,
+        reason: String,
+    ) {
         let ended = (self.store)
             .write(move |tx| end_renewals(tx, ends, &reason))
             .await;
         match ended {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("restarts in a new wrapper not ended: {error:#}"),
         }
     }

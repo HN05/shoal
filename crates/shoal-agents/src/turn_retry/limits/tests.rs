@@ -276,7 +276,7 @@ async fn delivered(
 ) -> Vec<String> {
     fixture
         .agents
-        .deliver_turn_retries(UnixTime::now())
+        .deliver_turn_retries(&*fixture.daemon, UnixTime::now())
         .await
         .unwrap();
     (fixture.agents)

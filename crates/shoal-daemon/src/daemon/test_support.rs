@@ -172,7 +172,11 @@ pub(crate) async fn save_last_session(manager: &Manager, id: &SpaceId) {
         converted: false,
         handoff: None,
     };
-    manager.agents.save_last_session(id, last).await.unwrap();
+    manager
+        .agents
+        .save_last_session(manager, id, last)
+        .await
+        .unwrap();
 }
 
 /// The last sessions the space `id` keeps.
@@ -278,7 +282,7 @@ pub async fn report_session(manager: &Manager, id: &SpaceId, session: &str) {
     };
     (manager
         .agents
-        .seed_reported_session(id, &execution.id, session))
+        .seed_reported_session(manager, id, &execution.id, session))
     .await
     .unwrap();
 }

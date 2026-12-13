@@ -27,15 +27,17 @@ fn herdr() -> BTreeMap<String, String> {
 /// Save the record of an agent stopped as `execution` in the space `id`.
 async fn stop(manager: &Manager, id: &SpaceId, execution: &str, record: &str) {
     let execution = ExecutionId::from(execution);
-    (manager.agents.seed_saved_json(id, &execution, record))
-        .await
-        .unwrap();
+    (manager
+        .agents
+        .seed_saved_json(manager, id, &execution, record))
+    .await
+    .unwrap();
 }
 
 /// Forget what `execution` saved, as a restore that took it does.
 async fn restored(manager: &Manager, execution: &str) {
     let execution = ExecutionId::from(execution);
-    (manager.agents.forget_saved_for_test(&[execution]))
+    (manager.agents.forget_saved_for_test(manager, &[execution]))
         .await
         .unwrap();
 }
@@ -47,7 +49,7 @@ async fn signal_stop(manager: &Manager, id: &SpaceId, execution: &str) {
     stop(manager, id, execution, STOPPED).await;
     (manager
         .agents
-        .seed_restore_request(&execution.into(), herdr()))
+        .seed_restore_request(manager, &execution.into(), herdr()))
     .await
     .unwrap();
 }

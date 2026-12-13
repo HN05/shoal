@@ -91,7 +91,7 @@ async fn save_stop(
     };
     (manager
         .agents
-        .seed_saved_record(&workspace.id, execution, record, Some(restore)))
+        .seed_saved_record(manager, &workspace.id, execution, record, Some(restore)))
     .await
     .unwrap();
 }
@@ -239,7 +239,7 @@ async fn forgetting_a_stopped_agent_leaves_the_issue_it_gave_up() {
     save_stop(manager, workspace, &execution, false).await;
     finish(manager, execution.clone()).await;
     (manager.agents)
-        .forget_saved_for_test(std::slice::from_ref(&execution))
+        .forget_saved_for_test(&**manager, std::slice::from_ref(&execution))
         .await
         .unwrap();
     // Another space's link settles the issue again.

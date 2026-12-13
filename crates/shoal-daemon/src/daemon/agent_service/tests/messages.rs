@@ -539,6 +539,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         manager
             .agents
             .queue_agent_message(
+                &*manager,
                 &full.id,
                 crate::daemon::alerts::AlertKind::Message,
                 format!("Message {n}"),

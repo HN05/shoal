@@ -19,7 +19,7 @@ async fn stopping(
     let (workspace, started, child) = running(manager, root).await;
     let connections = manager.agents.executions().connections().await;
     let request = StopRequest::manual();
-    let asked = (manager.agents).request_stop(&connections, &started.plan.id, &request);
+    let asked = (manager.agents).request_stop(manager, &connections, &started.plan.id, &request);
     assert!(asked.await.unwrap());
     drop(connections);
     (workspace, started.plan, child)
@@ -214,7 +214,7 @@ async fn saved_for_stop(
     let stage = shoal_protocol::executions::Stage::Stopped;
     let record = recovery::Record::new(&agent, Some(cause), stage, None);
     (manager.agents)
-        .seed_saved_record(&workspace.id, &plan.id, record, None)
+        .seed_saved_record(manager, &workspace.id, &plan.id, record, None)
         .await
         .unwrap();
 }
@@ -330,7 +330,7 @@ async fn an_exit_after_a_handoff_saved_since_the_reattach_stays_the_agents_own()
     // exited on its own before the restart's stop reached it.
     let agent = TrackedAgent::named("claude");
     (reopened.agents)
-        .seed_stopping(&workspace.id, &plan.id, &agent)
+        .seed_stopping(&*reopened, &workspace.id, &plan.id, &agent)
         .await
         .unwrap();
     report_exit(&mut wrapper_side).await;

@@ -103,6 +103,7 @@ impl Agents {
     #[cfg(any(test, feature = "test-support"))]
     pub async fn restart_agent(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         execution: &ExecutionId,
         in_place: bool,
         change: Option<crate::config::permissions::PermissionChange>,
@@ -123,7 +124,7 @@ impl Agents {
             begun: false,
         };
         let request = (None, Waiter::Request, Adopted::default());
-        let answer = (self.request_restart(&recorded, None, request)).await?;
+        let answer = (self.request_restart(daemon, &recorded, None, request)).await?;
         crate::restarts::answers::restarted(answer.answers()?).await
     }
 
@@ -137,6 +138,7 @@ impl Agents {
     /// that does not begin ends again.
     pub async fn request_restart(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         recorded: &Recorded,
         generation: Option<OperationId>,
         (claim, waiter, adopted): (Option<ClaimId>, Waiter, Adopted),
@@ -158,17 +160,17 @@ impl Agents {
                 record::request(tx, &request, generation, claim, waiting)
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         let (attempt, answer) = match taken {
             Taken::Begun(attempt, answer) => (attempt, answer),
             Taken::Joined(answer) => return Ok(Requested::Answers(answer)),
             Taken::Settled(adopted) => return Ok(Requested::Settled(adopted)),
         };
-        match (self.stop_for_restart(id, stopped, connection.as_ref())).await {
+        match (self.stop_for_restart(daemon, id, stopped, connection.as_ref())).await {
             Ok(Delivery::Sent) => Ok(Requested::Answers(answer)),
             // The restart waits to begin again, and the request with it.
             Ok(Delivery::Reconnected) => {
-                self.reset_undelivered(id, attempt).await;
+                self.reset_undelivered(daemon, id, attempt).await;
                 Ok(Requested::Answers(answer))
             }
             Err(error) => {
@@ -176,7 +178,7 @@ impl Agents {
                 let generation = attempt.generation;
                 let ended = (self.store).write(move |tx| record::fail(tx, generation, &reason));
                 match ended.await {
-                    Ok(follow_ups) => self.follow_up(follow_ups),
+                    Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
                     Err(error) => log!("restart of execution {id} not ended: {error:#}"),
                 }
                 Err(error)
@@ -191,12 +193,13 @@ impl Agents {
     /// wrapper that reconnected since reset the restart, or will.
     pub(crate) async fn stop_for_restart(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         stopped: Option<AgentStop>,
         connection: Option<&tokio::sync::watch::Sender<bool>>,
     ) -> Result<Delivery> {
         let turn = self.reported_turn(id).await;
-        let handoff = (self.save_restart_handoff(id, stopped.as_ref(), turn)).await?;
+        let handoff = (self.save_restart_handoff(daemon, id, stopped.as_ref(), turn)).await?;
         let sent = (self.executions)
             .with_agent(id, |agent| {
                 if connection.is_none_or(|connection| !agent.stop.same_channel(connection)) {
@@ -215,7 +218,7 @@ impl Agents {
             .with_context(|| format!("no connected agent runs execution {id}"))
             .flatten();
         if !matches!(sent, Ok(Delivery::Sent)) && handoff {
-            self.discard_restart_handoff(id).await;
+            self.discard_restart_handoff(daemon, id).await;
         }
         sent
     }
@@ -225,6 +228,7 @@ impl Agents {
     /// already or nothing resumes its session. Whether it saved one.
     async fn save_restart_handoff(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         stopped: Option<&AgentStop>,
         turn: Option<AgentState>,
@@ -239,7 +243,7 @@ impl Agents {
             return Ok(false);
         };
         let id = id.clone();
-        let saved = self.write_saved(move |tx| {
+        let saved = self.write_saved(daemon, move |tx| {
             if crate::saved_agents::rows::of_execution(&tx.state(), &id).is_some() {
                 return Ok((false, FollowUps::default()));
             }
@@ -258,10 +262,11 @@ impl Agents {
 
     /// Discard the record a restart of `id` saved before a stop it never
     /// sent.
-    async fn discard_restart_handoff(&self, id: &ExecutionId) {
+    async fn discard_restart_handoff(&self, daemon: &dyn crate::daemon::Daemon, id: &ExecutionId) {
         let id = id.clone();
-        let discarded = (self
-            .write_saved(move |tx| crate::saved_agents::rows::discard_undelivered(tx, &id)))
+        let discarded = (self.write_saved(daemon, move |tx| {
+            crate::saved_agents::rows::discard_undelivered(tx, &id)
+        }))
         .await;
         if let Err(error) = discarded {
             log!("the handoff of a restart that did not begin stays: {error:#}");
@@ -305,7 +310,11 @@ impl Agents {
     /// Continue the restart of the agent of `id`, whose wrapper reattached
     /// waiting for the restart's restore: as the restart the daemon recorded
     /// and began says, or else in a new wrapper.
-    pub async fn continue_reattached_restart(&self, id: &ExecutionId) {
+    pub async fn continue_reattached_restart(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+    ) {
         let space = (self.executions)
             .with_agent(id, |agent| agent.workspace_id.clone())
             .await;
@@ -317,7 +326,7 @@ impl Agents {
             .write(move |tx| record::reattached(tx, &space, &execution))
             .await;
         match continued {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("restart of reattached execution {id} not recorded: {error:#}"),
         }
     }
@@ -341,6 +350,7 @@ impl Agents {
     /// space's restarts meanwhile.
     pub async fn restart_undelivered(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         id: &ExecutionId,
         attempt: Option<Attempt>,
@@ -349,19 +359,24 @@ impl Agents {
             return;
         };
         match self.claim_restart_decision(space).await {
-            Ok(_deciding) => self.reset_undelivered(id, attempt).await,
+            Ok(_deciding) => self.reset_undelivered(daemon, id, attempt).await,
             Err(error) => log!("undelivered restart of execution {id} not reset: {error:#}"),
         }
     }
 
     /// [`Self::restart_undelivered`] for a caller that holds the space's
     /// decision claim.
-    async fn reset_undelivered(&self, id: &ExecutionId, attempt: Attempt) {
+    async fn reset_undelivered(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+        attempt: Attempt,
+    ) {
         let reset = (self.store)
             .write(move |tx| record::undelivered(tx, attempt))
             .await;
         match reset {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("undelivered restart of execution {id} not reset: {error:#}"),
         }
     }
@@ -379,6 +394,7 @@ impl Agents {
     /// what it changes in the permissions the agent was given.
     pub async fn settle_restart(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
     ) -> Result<(bool, Option<crate::config::permissions::PermissionChange>)> {
         let execution = id.to_owned();
@@ -386,7 +402,7 @@ impl Agents {
             .write(move |tx| record::settle(tx, &execution))
             .await?;
         let (restart, follow_ups) = settled.context("the restart was cancelled")?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok((restart.in_place, restart.change))
     }
 
@@ -414,10 +430,11 @@ impl Agents {
     /// the agent to a stop.
     pub async fn hand_over_restart(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         change: Option<crate::config::permissions::PermissionChange>,
     ) -> Result<()> {
-        self.give_restart_change(id, change).await?;
+        self.give_restart_change(daemon, id, change).await?;
         let agent = (self.executions)
             .with_agent(id, |agent| agent.name.clone())
             .await
@@ -430,7 +447,7 @@ impl Agents {
                 record::step(tx, &execution, &Event::HandOver(&agent, &earlier))
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         ensure!(
             self.restart_continues_elsewhere(id).await,
             "the restart was cancelled"
@@ -442,6 +459,7 @@ impl Agents {
     /// permissions it was given, in the record it restores from.
     pub async fn give_restart_change(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         change: Option<crate::config::permissions::PermissionChange>,
     ) -> Result<()> {
@@ -449,7 +467,7 @@ impl Agents {
             return Ok(());
         };
         self.release_abandoned_claims().await;
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             Ok((
                 (),
                 crate::saved_agents::rows::change_permission(tx, &id, &change)?,
@@ -467,12 +485,12 @@ impl Agents {
     /// The wrapper of `id` started its child: once a restart resumed the
     /// agent, that child is the restarted agent, which runs in the
     /// wrapper's place.
-    pub async fn agent_started(&self, id: &ExecutionId) {
+    pub async fn agent_started(&self, daemon: &dyn crate::daemon::Daemon, id: &ExecutionId) {
         if !self.restart_at(id, &[RestartState::Resumed]).await {
             return;
         }
         let place = self.execution_place(id).await;
-        (self.restart_step(id, move |tx, execution| {
+        (self.restart_step(daemon, id, move |tx, execution| {
             record::step(tx, execution, &Event::Started(place.as_ref()))
         }))
         .await;
@@ -493,8 +511,13 @@ impl Agents {
     }
 
     /// The restart of `id` ends without the agent running again.
-    pub async fn fail_restart(&self, id: &ExecutionId, reason: String) {
-        (self.restart_step(id, move |tx, execution| {
+    pub async fn fail_restart(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+        reason: String,
+    ) {
+        (self.restart_step(daemon, id, move |tx, execution| {
             record::step(tx, execution, &Event::Failed(&reason))
         }))
         .await;
@@ -504,9 +527,14 @@ impl Agents {
     /// because of `issue`, which may last until the user ends them. Its
     /// requests are answered with that now, and later ones at once, while the
     /// restart continues.
-    pub async fn restart_waits(&self, id: &ExecutionId, issue: &str) {
+    pub async fn restart_waits(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+        issue: &str,
+    ) {
         let issue = issue.to_owned();
-        (self.restart_step(id, move |tx, execution| {
+        (self.restart_step(daemon, id, move |tx, execution| {
             record::step(tx, execution, &Event::Waits(&issue))
         }))
         .await;
@@ -516,13 +544,14 @@ impl Agents {
     /// logged, and leaves the restart where its record says it stands.
     async fn restart_step(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         step: impl FnOnce(&Write<'_>, &ExecutionId) -> Result<FollowUps> + Send + 'static,
     ) {
         let execution = id.to_owned();
         let stepped = self.store.write(move |tx| step(tx, &execution)).await;
         match stepped {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("restart of execution {id} not recorded: {error:#}"),
         }
     }

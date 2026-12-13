@@ -348,8 +348,8 @@ impl Agents {
         self.return_failed_starts().await?;
         self.adopt_orphaned_restores().await?;
         self.forget_resolved_restores().await?;
-        self.fail_lost_renewals().await?;
-        self.queue_requested_restores().await;
+        self.fail_lost_renewals(daemon).await?;
+        self.queue_requested_restores(daemon).await;
         self.leave_unrecovered_restores(daemon).await?;
         self.admit_waiting(daemon, None).await?;
         Ok(())
@@ -983,7 +983,7 @@ impl Agents {
         for failure in expired {
             self.report_expired_start(daemon, failure).await;
         }
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 

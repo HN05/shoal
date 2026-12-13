@@ -231,7 +231,7 @@ impl Files for Manager {
                         let source = FileSource::Message;
                         crate::daemon::workspace_files::record(tx, id, source, &attacher, &copies)
                     });
-                    self.agents.queue_copied(&id, alert, record)
+                    self.agents.queue_copied(self, &id, alert, record)
                 })
                 .await
         })
@@ -255,7 +255,7 @@ impl Messages for Manager {
         alert: NewAlert,
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>> {
-        Box::pin(self.agents.queue_alert(id, alert, for_user))
+        Box::pin(self.agents.queue_alert(self, id, alert, for_user))
     }
 
     fn alert_party<'a>(
@@ -264,7 +264,7 @@ impl Messages for Manager {
         alert: NewAlert,
         for_user: bool,
     ) -> BoxFuture<'a, Result<Option<i64>>> {
-        Box::pin(self.agents.alert_party(id, alert, for_user))
+        Box::pin(self.agents.alert_party(self, id, alert, for_user))
     }
 
     fn mark_messages_delivered<'a>(

@@ -99,7 +99,7 @@ async fn report(fixture: &Fixture, workspace: &Workspace, execution: &str, state
 async fn deliver_now(fixture: &Fixture) -> Option<UnixTime> {
     fixture
         .agents
-        .deliver_turn_retries(UnixTime::MAX)
+        .deliver_turn_retries(&*fixture.daemon, UnixTime::MAX)
         .await
         .unwrap()
 }
@@ -156,11 +156,13 @@ async fn a_failed_turn_retries_by_default_and_asks_the_idle_agent_to_continue() 
     // Nothing is delivered before it is due.
     let early = fixture
         .agents
-        .deliver_turn_retries(pending.due_at - secs(1));
+        .deliver_turn_retries(&*fixture.daemon, pending.due_at - secs(1));
     assert_eq!(early.await.unwrap(), Some(pending.due_at));
     assert!(messages(&fixture, &workspace).await.is_empty());
 
-    let due = fixture.agents.deliver_turn_retries(pending.due_at);
+    let due = fixture
+        .agents
+        .deliver_turn_retries(&*fixture.daemon, pending.due_at);
     assert_eq!(due.await.unwrap(), None);
     assert_eq!(
         messages(&fixture, &workspace).await,
@@ -245,9 +247,12 @@ async fn a_full_message_queue_defers_only_its_own_retry() {
     let (open, open_execution) = another_agent(&fixture, "open").await;
     for n in 0..shoal_daemon_base::alerts::MAX_UNREAD {
         let kind = AlertKind::Message;
-        (fixture
-            .agents
-            .queue_agent_message(&full.id, kind, format!("unread {n}")))
+        (fixture.agents.queue_agent_message(
+            &*fixture.daemon,
+            &full.id,
+            kind,
+            format!("unread {n}"),
+        ))
         .await
         .unwrap();
     }
@@ -268,7 +273,7 @@ async fn a_full_message_queue_defers_only_its_own_retry() {
     let at = now();
     let next = fixture
         .agents
-        .deliver_turn_retries(at + secs(3600))
+        .deliver_turn_retries(&*fixture.daemon, at + secs(3600))
         .await
         .unwrap();
     assert_eq!(messages(&fixture, &open).await.len(), 1);
@@ -534,7 +539,10 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
     assert_eq!(get(reloaded.state(), &workspace.id), Some(pending.clone()));
     drop(reloaded);
     drop(reopened);
-    fixture.agents.deliver_turn_retries(pending.due_at).await?;
+    fixture
+        .agents
+        .deliver_turn_retries(&*fixture.daemon, pending.due_at)
+        .await?;
     assert_eq!(
         messages(&fixture, &workspace).await,
         [continuation(TurnFailure::RateLimited, pending.attempt)]
@@ -731,9 +739,15 @@ async fn a_retry_waits_past_the_reset_the_upstream_named() {
     assert_eq!(stored_reset(&fixture, &execution).await, Some(reset));
     // A wrapper that only lost its connection may come back, and the reset
     // still holds for it; an execution that ended waits for nothing.
-    fixture.agents.forget_proxy_reports(&execution, false).await;
+    fixture
+        .agents
+        .forget_proxy_reports(&*fixture.daemon, &execution, false)
+        .await;
     assert_eq!(stored_reset(&fixture, &execution).await, Some(reset));
-    fixture.agents.forget_proxy_reports(&execution, true).await;
+    fixture
+        .agents
+        .forget_proxy_reports(&*fixture.daemon, &execution, true)
+        .await;
     assert_eq!(stored_reset(&fixture, &execution).await, None);
 }
 

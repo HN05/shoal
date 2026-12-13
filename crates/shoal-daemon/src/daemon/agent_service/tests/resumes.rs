@@ -45,7 +45,7 @@ async fn stop(manager: &Manager, workspace: &Workspace, execution: &str) {
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
     (manager
         .agents
-        .seed_saved_json(&workspace.id, &execution.into(), record))
+        .seed_saved_json(manager, &workspace.id, &execution.into(), record))
     .await
     .unwrap();
 }
@@ -54,7 +54,7 @@ async fn stop(manager: &Manager, workspace: &Workspace, execution: &str) {
 async fn stop_command(manager: &Manager, workspace: &Workspace, argv: &[&str]) {
     (manager
         .agents
-        .seed_stopped_command(&workspace.id, &"make".into(), argv))
+        .seed_stopped_command(manager, &workspace.id, &"make".into(), argv))
     .await
     .unwrap();
 }
@@ -249,7 +249,7 @@ async fn a_last_session_resumed_alone_continues_at_once() {
         let execution = ExecutionId::from(execution);
         (manager
             .agents
-            .seed_exited(&workspace.id, &execution, &agent))
+            .seed_exited(&*manager, &workspace.id, &execution, &agent))
         .await
         .unwrap();
     }
@@ -406,7 +406,12 @@ async fn a_discard_leaves_an_agent_its_wrapper_waits_to_restore() {
         "agent": "claude", "mode": "worker", "stage": "stopped", "waiting": wrapper,
     });
     (manager.agents)
-        .seed_saved_json(&workspace.id, &"asleep-agent".into(), &record.to_string())
+        .seed_saved_json(
+            &*manager,
+            &workspace.id,
+            &"asleep-agent".into(),
+            &record.to_string(),
+        )
         .await
         .unwrap();
 

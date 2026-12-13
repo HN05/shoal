@@ -96,6 +96,7 @@ impl Warnings {
             let (message, delivery) = warning.for_space(worktree);
             if let Err(error) = agents
                 .queue_agent_message_delivered(
+                    daemon,
                     &key.0,
                     shoal_daemon_base::alerts::AlertKind::LoadWarning,
                     message,

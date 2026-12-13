@@ -101,11 +101,12 @@ impl Agents {
     /// queues it, for the agent of the space `id`. Returns the alert's ID.
     pub async fn queue_copied(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         alert: NewAlert,
         record: Box<RecordCopies>,
     ) -> Result<i64> {
-        self.queue(id, alert, false, Delivery::Wake, Some(record))
+        self.queue(daemon, id, alert, false, Delivery::Wake, Some(record))
             .await
     }
 
@@ -115,8 +116,15 @@ impl Agents {
     /// running receives it once its agent starts. It reads the space as
     /// recorded, stopping no chat, so a caller holding the approval
     /// announcement claim may queue one. Returns the alert's ID.
-    pub async fn queue_alert(&self, id: &SpaceId, alert: NewAlert, for_user: bool) -> Result<i64> {
-        self.queue(id, alert, for_user, Delivery::Wake, None).await
+    pub async fn queue_alert(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> Result<i64> {
+        self.queue(daemon, id, alert, for_user, Delivery::Wake, None)
+            .await
     }
 
     /// Queue `alert`, sent up, for the party `id`: a space's agent, as
@@ -125,12 +133,16 @@ impl Agents {
     /// the alert's ID, none where the party took nothing.
     pub async fn alert_party(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         alert: NewAlert,
         for_user: bool,
     ) -> Result<Option<i64>> {
         match (id.is_root(), for_user) {
-            (false, _) => self.queue_alert(id, alert, for_user).await.map(Some),
+            (false, _) => self
+                .queue_alert(daemon, id, alert, for_user)
+                .await
+                .map(Some),
             (true, true) => self.notifications.record_for_user(alert).await.map(Some),
             (true, false) => Ok(None),
         }
@@ -140,22 +152,24 @@ impl Agents {
     /// of the space `id`.
     pub async fn queue_agent_message(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         kind: AlertKind,
         message: String,
     ) -> Result<()> {
-        (self.queue_agent_message_delivered(id, kind, message, Delivery::Wake)).await
+        (self.queue_agent_message_delivered(daemon, id, kind, message, Delivery::Wake)).await
     }
 
     pub async fn queue_agent_message_delivered(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         kind: AlertKind,
         message: String,
         delivery: Delivery,
     ) -> Result<()> {
         let alert = NewAlert::shoal(kind, About::default(), message);
-        self.queue(id, alert, false, delivery, None).await?;
+        self.queue(daemon, id, alert, false, delivery, None).await?;
         Ok(())
     }
 
@@ -163,6 +177,7 @@ impl Agents {
     /// `copied`, then wake the waits for it. Returns the alert's ID.
     async fn queue(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         alert: NewAlert,
         for_user: bool,
@@ -178,7 +193,7 @@ impl Agents {
                 Ok((queued.id, queued.follow_ups()))
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(alert_id)
     }
 
@@ -237,7 +252,7 @@ impl Agents {
         let follow_ups = (self.store)
             .write(move |tx| mark_delivered(tx, &space, alerts))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 }

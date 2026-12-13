@@ -118,7 +118,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
         .record_execution_child(detaching.clone(), Some(wrapper.clone()), wrapper.pid)
         .await
         .unwrap();
-    manager.agents.detach_execution(&detaching).await;
+    manager.agents.detach_execution(&*manager, &detaching).await;
     let (client, server) = UnixStream::pair().unwrap();
     let reattached = tokio::spawn(reattach(
         server,
@@ -195,7 +195,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     assert!(matches!(read(&mut legacy).await, Control::Started));
     let shutdown = tokio::spawn({
         let manager = manager.clone();
-        async move { manager.agents.stop_for_shutdown().await }
+        async move { manager.agents.stop_for_shutdown(&*manager).await }
     });
     assert!(matches!(read(&mut capable).await, Control::Detach));
     bounded(reattached).await.unwrap().unwrap();
@@ -894,7 +894,7 @@ async fn running_agent_from(
         let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
         (manager
             .agents
-            .seed_saved_json(&workspace.id, &stopped, record))
+            .seed_saved_json(&**manager, &workspace.id, &stopped, record))
         .await
         .unwrap();
         // The restore that starts it claimed it first.

@@ -50,9 +50,11 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         let execution = ExecutionId::from(format!("{name}-agent"));
         if name != "running" {
             let agent = TrackedAgent::named("claude");
-            (manager.agents.seed_exited(space, &execution, &agent))
-                .await
-                .unwrap();
+            (manager
+                .agents
+                .seed_exited(&*manager, space, &execution, &agent))
+            .await
+            .unwrap();
         }
         agents.push(SavedAgent {
             workspace: SpaceSelector::id(space),
@@ -119,7 +121,7 @@ async fn saved_work_larger_than_a_frame_is_read_whole() {
     let argv = ["sh", "-c", &"x".repeat(2 * crate::protocol::MAX_FRAME)];
     (manager
         .agents
-        .seed_stopped_command(&workspace.id, &"long".into(), &argv))
+        .seed_stopped_command(&*manager, &workspace.id, &"long".into(), &argv))
     .await
     .unwrap();
 
@@ -145,9 +147,12 @@ async fn a_chats_stopped_agent_is_its_saved_work() {
         .unwrap();
     let talk = chat(&manager, "talk", "chat", Some(&repo), None).await;
     let execution = ExecutionId::from("agent");
-    (manager
-        .agents
-        .seed_stopping(&talk.id, &execution, &TrackedAgent::named("claude")))
+    (manager.agents.seed_stopping(
+        &*manager,
+        &talk.id,
+        &execution,
+        &TrackedAgent::named("claude"),
+    ))
     .await
     .unwrap();
 

@@ -458,7 +458,7 @@ async fn stopping_a_demo_whose_wrapper_is_away_stops_its_processes() {
         .unwrap();
     // As after a daemon restart, before the wrapper reconnects.
     drop(started);
-    manager.agents.detach_execution(&id).await;
+    manager.agents.detach_execution(&*manager, &id).await;
     manager
         .demos
         .stop(&*manager, &SpaceSelector::id(&first.id), None)
@@ -498,7 +498,7 @@ async fn stopping_an_away_demo_between_runs_ends_its_record() {
     let id = started.plan.id.clone();
     // The last run was released, so the record names no child.
     drop(started);
-    manager.agents.detach_execution(&id).await;
+    manager.agents.detach_execution(&*manager, &id).await;
     manager
         .demos
         .stop(&*manager, &SpaceSelector::id(&first.id), None)

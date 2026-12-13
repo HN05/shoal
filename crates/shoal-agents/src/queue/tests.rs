@@ -274,7 +274,7 @@ async fn forget(fixture: &Fixture, execution: &ExecutionId) {
         .unwrap();
     (fixture
         .agents
-        .forget_saved_for_test(std::slice::from_ref(execution)))
+        .forget_saved_for_test(&*fixture.daemon, std::slice::from_ref(execution)))
     .await
     .unwrap();
 }
@@ -478,7 +478,7 @@ async fn each_agent_execution_uses_its_own_slot() {
     let record = r#"{"agent":"claude","mode":"worker"}"#;
     (fixture
         .agents
-        .seed_saved_json(&workspace.id, &first, record))
+        .seed_saved_json(&*fixture.daemon, &workspace.id, &first, record))
     .await
     .unwrap();
     assert_eq!(occupied(&fixture).await.len(), 2);
@@ -692,9 +692,11 @@ async fn lowered_limits_hold_restores_until_a_stopped_agent_is_forgotten() {
         .unwrap();
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await, [("first".into(), Restore, Queued)]);
-    (fixture.agents.forget_saved_for_test(&[agents[1].0.clone()]))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .forget_saved_for_test(&*fixture.daemon, &[agents[1].0.clone()]))
+    .await
+    .unwrap();
     dispatch(&fixture).await;
     bounded(restoring).await.unwrap().unwrap();
     assert_eq!(queue(&fixture).await, [("first".into(), Restore, Starting)]);
@@ -1117,9 +1119,11 @@ pub(crate) async fn queue_saved_restore(fixture: &Fixture, id: &SpaceId, mode: &
         mode: mode.into(),
         ..shoal_protocol::executions::TrackedAgent::named("claude")
     };
-    (fixture.agents.seed_stopping(id, &execution, &agent))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .seed_stopping(&*fixture.daemon, id, &execution, &agent))
+    .await
+    .unwrap();
     let env = BTreeMap::from([("HERDR_ENV".into(), "1".into())]);
     (fixture.agents)
         .queue_stopped_restore(
@@ -1306,7 +1310,10 @@ async fn heard_from_fedora(
         report: LimitsReport { keys: vec![report] },
     }));
     let machines = shared.elsewhere().borrow().clone();
-    fixture.agents.take_elsewhere(&machines).await;
+    fixture
+        .agents
+        .take_elsewhere(&*fixture.daemon, &machines)
+        .await;
 }
 
 #[tokio::test]
@@ -1367,7 +1374,10 @@ async fn a_limit_another_machine_met_on_another_account_holds_nothing_here() {
         &fixture.agents.upstream_limits().lock().unwrap(),
         &senders,
     );
-    fixture.agents.learn_proxy_accounts(unknown).await;
+    fixture
+        .agents
+        .learn_proxy_accounts(&*fixture.daemon, unknown)
+        .await;
     dispatch(&fixture).await;
     assert!(started(&claude.id));
 }

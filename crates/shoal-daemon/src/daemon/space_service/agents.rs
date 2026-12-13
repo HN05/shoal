@@ -103,7 +103,7 @@ impl shoal_spaces::daemon::Agents for Manager {
     }
 
     fn forget_last_sessions<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(self.agents.forget_last_sessions(workspace_id))
+        Box::pin(self.agents.forget_last_sessions(self, workspace_id))
     }
 
     fn forget_reports(&self, id: &SpaceId) {
@@ -111,7 +111,7 @@ impl shoal_spaces::daemon::Agents for Manager {
     }
 
     fn forget_saved<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(self.agents.forget_space_saved(id))
+        Box::pin(self.agents.forget_space_saved(self, id))
     }
 
     fn save_restored<'a>(
@@ -120,7 +120,7 @@ impl shoal_spaces::daemon::Agents for Manager {
         agents: Vec<StoppedAgent>,
         last_sessions: Vec<LastSession>,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.save_restored(id, agents, last_sessions))
+        Box::pin(self.agents.save_restored(self, id, agents, last_sessions))
     }
 
     fn save_last_session<'a>(
@@ -128,7 +128,7 @@ impl shoal_spaces::daemon::Agents for Manager {
         id: &'a SpaceId,
         last: LastSession,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.save_last_session(id, last))
+        Box::pin(self.agents.save_last_session(self, id, last))
     }
 
     fn idle_restores<'a>(
@@ -434,10 +434,13 @@ impl shoal_spaces::daemon::Messages for Manager {
         kind: AlertKind,
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(
-            self.agents
-                .queue_agent_message_delivered(id, kind, message, Delivery::NextTurn),
-        )
+        Box::pin(self.agents.queue_agent_message_delivered(
+            self,
+            id,
+            kind,
+            message,
+            Delivery::NextTurn,
+        ))
     }
 
     fn queue_alert<'a>(
@@ -446,7 +449,7 @@ impl shoal_spaces::daemon::Messages for Manager {
         alert: crate::daemon::alerts::NewAlert,
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>> {
-        Box::pin(self.agents.queue_alert(id, alert, for_user))
+        Box::pin(self.agents.queue_alert(self, id, alert, for_user))
     }
 
     fn queue_agent_message<'a>(
@@ -455,6 +458,6 @@ impl shoal_spaces::daemon::Messages for Manager {
         kind: AlertKind,
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.queue_agent_message(id, kind, message))
+        Box::pin(self.agents.queue_agent_message(self, id, kind, message))
     }
 }

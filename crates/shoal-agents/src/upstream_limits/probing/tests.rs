@@ -58,7 +58,7 @@ async fn an_answered_probe_lifts_the_limit_and_forgets_its_requests() {
     let fixture = limited(now).await;
     fixture
         .agents
-        .probed(&chosen(), Probed::Answered, now)
+        .probed(&*fixture.daemon, &chosen(), Probed::Answered, now)
         .await;
     let limits = fixture.agents.upstream_limits().lock().unwrap();
     assert!(limits.standing(now).is_empty());
@@ -75,7 +75,10 @@ async fn a_refused_probe_keeps_the_limit_until_the_end_it_names() {
         retry_after: Some(Duration::from_secs(1200)),
     };
     let later = now + Duration::from_secs(600);
-    fixture.agents.probed(&chosen(), refused, later).await;
+    fixture
+        .agents
+        .probed(&*fixture.daemon, &chosen(), refused, later)
+        .await;
     let limits = fixture.agents.upstream_limits().lock().unwrap();
     let standing = limits.standing(later);
     let until = standing
@@ -92,7 +95,10 @@ async fn another_failure_leaves_the_limit_as_it_was() {
     let now = UnixTime::now();
     let fixture = limited(now).await;
     let failed = Probed::Failed(shoal_proxy::Failure::ServerError);
-    fixture.agents.probed(&chosen(), failed, now).await;
+    fixture
+        .agents
+        .probed(&*fixture.daemon, &chosen(), failed, now)
+        .await;
     let limits = fixture.agents.upstream_limits().lock().unwrap();
     let until = (limits.standing(now).get(&chosen().key)).map(|standing| standing.met.until);
     assert_eq!(until, Some(now + Duration::from_secs(3600)));

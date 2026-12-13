@@ -18,7 +18,9 @@ impl Links for Recorded {
         Box::pin(async move { Ok(updated) })
     }
 
-    fn settle_agent(&self, _: &SpaceId) {}
+    fn settle_agent(&self, id: &SpaceId) {
+        self.settled.lock().unwrap().push(id.clone());
+    }
 
     fn acknowledge_item_updates<'a>(
         &'a self,

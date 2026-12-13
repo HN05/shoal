@@ -476,13 +476,13 @@ impl Agents {
     /// executions. Requests already accepted cannot register afterwards, and
     /// wrappers that miss the bound are left for the startup audit. Returns the
     /// spaces of the executions that stopped.
-    pub async fn stop_for_shutdown(&self) -> HashSet<SpaceId> {
+    pub async fn stop_for_shutdown(&self, daemon: &dyn crate::daemon::Daemon) -> HashSet<SpaceId> {
         let deadline = Instant::now() + timing::WORKSPACE_STOP_TIMEOUT;
         let request = StopRequest {
             save: Save::Everything,
             ..StopRequest::shutdown(EndCause::DaemonStop)
         };
-        let stopping = self.ask_to_stop_for_shutdown(&request).await;
+        let stopping = self.ask_to_stop_for_shutdown(daemon, &request).await;
         while Instant::now() < deadline && self.executions.has_connections().await {
             sleep(timing::WORKSPACE_STOP_POLL_INTERVAL).await;
         }
@@ -493,13 +493,17 @@ impl Agents {
     /// one whose wrapper stops with the daemon for `request`, recorded as
     /// any stop is, and the rest to detach, which leaves the next daemon no
     /// stop to resume. Returns the spaces of those that stop.
-    async fn ask_to_stop_for_shutdown(&self, request: &StopRequest) -> HashSet<SpaceId> {
+    async fn ask_to_stop_for_shutdown(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        request: &StopRequest,
+    ) -> HashSet<SpaceId> {
         let connections = self.executions.shut_down().await;
         let stopping = registrations::stopping_with_daemon(&self.store.state());
         for id in connections.connected() {
             let asked = match stopping.contains_key(&id) {
                 true => self
-                    .request_stop(&connections, &id, request)
+                    .request_stop(daemon, &connections, &id, request)
                     .await
                     .map(drop),
                 false => connections.ask_to_stop(&id).await,
@@ -528,6 +532,7 @@ impl Agents {
     /// execution ends, so a stop waits for its end.
     pub async fn request_stop(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         connections: &Connections<'_>,
         id: &ExecutionId,
         request: &StopRequest,
@@ -542,7 +547,7 @@ impl Agents {
                 Ok((ends, crate::restarts::record::cancel(tx, &record_id)?))
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         if ends {
             connections.ask_to_stop(id).await?;
         }
@@ -580,7 +585,7 @@ impl Agents {
         // Its wrapper is gone and saved nothing, so the stop saves its agent
         // for `shoal resume`, or for the removal record to keep, before the
         // execution goes.
-        (self.save_unreported_stop(execution, &EndCause::UserStop)).await?;
+        (self.save_unreported_stop(daemon, execution, &EndCause::UserStop)).await?;
         if policy == StopPolicy::ForRemoval {
             return Ok(());
         }
@@ -715,7 +720,7 @@ impl Agents {
                 if !connections.is_connected(&execution.id) {
                     disconnected.push(execution);
                 } else if self
-                    .stop_connected(&connections, &execution.id, request, protected)
+                    .stop_connected(daemon, &connections, &execution.id, request, protected)
                     .await?
                 {
                     waiting.push(execution);
@@ -769,6 +774,7 @@ impl Agents {
     /// execution ends, so the stop waits for its end.
     async fn stop_connected(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         connections: &Connections<'_>,
         id: &ExecutionId,
         request: &StopRequest,
@@ -780,7 +786,7 @@ impl Agents {
             }
             self.forget_agent_stop(id).await;
         }
-        self.request_stop(connections, id, request).await
+        self.request_stop(daemon, connections, id, request).await
     }
 }
 

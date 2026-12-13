@@ -107,7 +107,7 @@ impl Agents {
             &unstarted.space.name
         );
         // The execution no longer takes a heavy slot.
-        self.follow_up(FollowUps::wake_queue());
+        self.follow_up(daemon, FollowUps::wake_queue()).await;
         Ok(())
     }
 }

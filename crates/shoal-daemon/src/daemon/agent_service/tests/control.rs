@@ -340,7 +340,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
         assert!(record.for_load);
         (manager
             .agents
-            .forget_saved_for_test(std::slice::from_ref(id)))
+            .forget_saved_for_test(&*manager, std::slice::from_ref(id)))
         .await
         .unwrap();
         let events = manager.notifications.list(false, 1).await.unwrap();
@@ -941,9 +941,11 @@ async fn an_agent_records_its_mode_with_its_execution_workspace_and_last_session
         .with_agent(&id, |agent| agent.tracked())
         .await
         .unwrap();
-    (manager.agents.seed_exited(&workspace.id, &id, &tracked))
-        .await
-        .unwrap();
+    (manager
+        .agents
+        .seed_exited(&*manager, &workspace.id, &id, &tracked))
+    .await
+    .unwrap();
     let saved = manager.agents.saved_last_session(&id).await.unwrap();
     assert_eq!(saved.mode, "plan");
     // One saved before modes started in the default mode.

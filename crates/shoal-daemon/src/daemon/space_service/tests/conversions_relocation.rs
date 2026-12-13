@@ -371,9 +371,11 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
         mode: ModeName::DEFAULT,
         narrowing: Default::default(),
     };
-    (manager.agents.save_last_session(&workspace.id, exited))
-        .await
-        .unwrap();
+    (manager
+        .agents
+        .save_last_session(&*manager, &workspace.id, exited))
+    .await
+    .unwrap();
     let chat = crate::daemon::conversions::pending::ConvertedChat {
         agent: "claude".into(),
         execution,

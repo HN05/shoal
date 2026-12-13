@@ -18,13 +18,14 @@ impl Agents {
     /// `restore` names, else as before.
     pub async fn seed_saved_record(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         execution: &ExecutionId,
         record: Record,
         restore: Option<Restore>,
     ) -> Result<()> {
         let (space, execution) = (space.clone(), execution.clone());
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let key = (&space, &execution);
             Ok((
                 (),
@@ -38,19 +39,22 @@ impl Agents {
     /// it before it is delivered.
     pub async fn seed_stopping(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         execution: &ExecutionId,
         agent: &shoal_protocol::executions::TrackedAgent,
     ) -> Result<()> {
         use crate::execution::recovery::{RecordExt as _, Stage};
         let record = Record::new(agent, None, Stage::Stopping, None);
-        self.seed_saved_record(space, execution, record, None).await
+        self.seed_saved_record(daemon, space, execution, record, None)
+            .await
     }
 
     /// Save `agent`, which exited on its own as `execution` in `space`, as a
     /// last session.
     pub async fn seed_exited(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         execution: &ExecutionId,
         agent: &shoal_protocol::executions::TrackedAgent,
@@ -70,20 +74,21 @@ impl Agents {
             mode: agent.mode.clone(),
             narrowing: agent.narrowing,
         };
-        self.save_last_session(space, last).await
+        self.save_last_session(daemon, space, last).await
     }
 
     /// Save the record `json`, as a stop's file kept it, as what
     /// `execution` saved in `space`.
     pub async fn seed_saved_json(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         execution: &ExecutionId,
         json: &str,
     ) -> Result<()> {
         let record: Record = serde_json::from_str(json)?;
         let restore = record.waiting.clone().map(Restore::Wrapper);
-        self.seed_saved_record(space, execution, record, restore)
+        self.seed_saved_record(daemon, space, execution, record, restore)
             .await
     }
 
@@ -91,24 +96,29 @@ impl Agents {
     /// `environment`.
     pub async fn seed_restore_request(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         execution: &ExecutionId,
         environment: BTreeMap<String, String>,
     ) -> Result<()> {
         let execution = execution.clone();
-        (self.write_saved(move |tx| rows::request_restore(tx, &execution, environment))).await?;
+        (self.write_saved(daemon, move |tx| {
+            rows::request_restore(tx, &execution, environment)
+        }))
+        .await?;
         Ok(())
     }
 
     /// Save the command `argv`, which a pause stopped as `execution`.
     pub async fn seed_stopped_command(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         execution: &ExecutionId,
         argv: &[&str],
     ) -> Result<()> {
         let argv = argv.iter().map(|arg| (*arg).to_owned()).collect();
         let report = shoal_ids::report_ids::ReportId::generate();
-        self.save_stopped_command(space, execution, (argv, report))
+        self.save_stopped_command(daemon, space, execution, (argv, report))
             .await
     }
 
@@ -116,13 +126,14 @@ impl Agents {
     /// in `space` reported.
     pub async fn seed_reported_session(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         execution: &ExecutionId,
         session: &str,
     ) -> Result<()> {
         let (space, execution) = (space.clone(), execution.clone());
         let session = AgentSessionId::from(session);
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             sessions::report(tx, (&space, &execution), &session)?;
             Ok(((), crate::follow_ups::FollowUps::default()))
         }))
@@ -134,13 +145,14 @@ impl Agents {
     /// the start of a restore does.
     pub async fn carry_restored_session(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space_id: &SpaceId,
         execution: &ExecutionId,
         restored_from: &[ExecutionId],
     ) -> Result<()> {
         let (space, restoring) = (space_id.clone(), execution.clone());
         let restored_from = restored_from.to_vec();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let key = (&space, &restoring);
             super::sessions::carry_restored(tx, key, &restored_from)?;
             Ok(((), crate::follow_ups::FollowUps::default()))
@@ -158,9 +170,13 @@ impl Agents {
     }
 
     /// Forget what `executions` saved, as a restore that took it does.
-    pub async fn forget_saved_for_test(&self, executions: &[ExecutionId]) -> Result<()> {
+    pub async fn forget_saved_for_test(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        executions: &[ExecutionId],
+    ) -> Result<()> {
         let executions = executions.to_vec();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let mut follow_ups = crate::follow_ups::FollowUps::default();
             for execution in &executions {
                 follow_ups = follow_ups.and(rows::forget_tracked(tx, execution)?);

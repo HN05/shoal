@@ -126,7 +126,7 @@ async fn report(manager: &Manager, workspace: &Workspace, execution: &str, state
 async fn deliver_now(manager: &Manager) -> Option<UnixTime> {
     manager
         .agents
-        .deliver_turn_retries(UnixTime::MAX)
+        .deliver_turn_retries(manager, UnixTime::MAX)
         .await
         .unwrap()
 }
@@ -314,7 +314,11 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
         .unwrap();
     assert!(idle.is_empty(), "its retry keeps the workspace: {idle:?}");
 
-    manager.agents.deliver_turn_retries(reset).await.unwrap();
+    manager
+        .agents
+        .deliver_turn_retries(&*manager, reset)
+        .await
+        .unwrap();
     assert!(messages(&manager, &workspace).await.is_empty());
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let state = |entries: Vec<crate::model::QueueEntry>| {
@@ -324,7 +328,9 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
     let asleep = state(manager.agents.queue_entries(&*manager).await.unwrap());
     assert_eq!(asleep, crate::state::QueueState::Queued);
 
-    let after = manager.agents.deliver_turn_retries(reset + RESET_MARGIN);
+    let after = manager
+        .agents
+        .deliver_turn_retries(&*manager, reset + RESET_MARGIN);
     assert_eq!(after.await.unwrap(), None);
     assert_eq!(
         messages(&manager, &workspace).await,
@@ -451,7 +457,11 @@ async fn an_agent_asleep_for_its_keys_limit_is_restored_once_the_key_lifts() {
         entry.state
     };
 
-    manager.agents.deliver_turn_retries(now()).await.unwrap();
+    manager
+        .agents
+        .deliver_turn_retries(&*manager, now())
+        .await
+        .unwrap();
     assert!(messages(&manager, &workspace).await.is_empty());
     assert_eq!(state().await, crate::state::QueueState::Queued);
 
@@ -464,7 +474,11 @@ async fn an_agent_asleep_for_its_keys_limit_is_restored_once_the_key_lifts() {
         )
         .await
         .unwrap();
-    manager.agents.deliver_turn_retries(now()).await.unwrap();
+    manager
+        .agents
+        .deliver_turn_retries(&*manager, now())
+        .await
+        .unwrap();
     assert_eq!(
         messages(&manager, &workspace).await,
         [continuation(TurnFailure::RateLimited, 1)]

@@ -16,13 +16,17 @@ async fn only_stopped_agents_or_commands_are_unfinished_work() {
     let (stopped, exited) = (&ids[0], &ids[1]);
     let agent = TrackedAgent::named("claude");
     let execution = ExecutionId::from("agent");
-    (fixture.agents.seed_stopping(stopped, &execution, &agent))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .seed_stopping(&*fixture.daemon, stopped, &execution, &agent))
+    .await
+    .unwrap();
     let last = ExecutionId::from("last");
-    (fixture.agents.seed_exited(exited, &last, &agent))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .seed_exited(&*fixture.daemon, exited, &last, &agent))
+    .await
+    .unwrap();
 
     let summaries = fixture
         .agents

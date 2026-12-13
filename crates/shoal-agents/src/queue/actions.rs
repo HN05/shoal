@@ -218,7 +218,7 @@ impl Agents {
         }
         let wrapper = self.waiting_wrapper(&entry).await?;
         if let Some(execution) = &wrapper {
-            self.stop_waiting_wrapper(&entry, execution).await?;
+            self.stop_waiting_wrapper(daemon, &entry, execution).await?;
         }
         // A stopped wrapper removes its entry as it finishes, which may come first.
         let deleted = match &entry.job {
@@ -237,7 +237,7 @@ impl Agents {
             entry.name
         );
         if wrapper.is_none() {
-            self.name_cancelled_restore(&entry).await;
+            self.name_cancelled_restore(daemon, &entry).await;
         }
         if let Some(space) = entry.space() {
             daemon.links().settle_agent(space);
@@ -305,12 +305,13 @@ impl Agents {
     /// refused.
     pub async fn stop_waiting_wrapper(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         entry: &QueueEntry,
         execution: &ExecutionId,
     ) -> Result<()> {
         let connections = self.executions.connections().await;
         let request = StopRequest::queue_cancel();
-        let stopped = (self.request_stop(&connections, execution, &request)).await?;
+        let stopped = (self.request_stop(daemon, &connections, execution, &request)).await?;
         drop(connections);
         if stopped {
             self.forget_agent_stop(execution).await;

@@ -44,9 +44,11 @@ async fn request(
         crate::restarts::answers::Waiter::Request,
         Default::default(),
     );
-    (fixture.agents.request_restart(&recorded, None, request))
-        .await
-        .unwrap()
+    (fixture
+        .agents
+        .request_restart(&*fixture.daemon, &recorded, None, request))
+    .await
+    .unwrap()
 }
 
 async fn track(
@@ -108,7 +110,10 @@ async fn agents_list_connected_agents_and_executions_whose_wrapper_is_gone() {
         .await
         .unwrap();
     track(&fixture, &workspace, &agent.plan.id, "claude", true).await;
-    fixture.agents.detach_execution(&gone.plan.id).await;
+    fixture
+        .agents
+        .detach_execution(&*fixture.daemon, &gone.plan.id)
+        .await;
     // A report from the agent is its own state, unlike one from a command.
     fixture
         .agents
@@ -229,7 +234,7 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
 
     fixture
         .agents
-        .restart_agent(&custom.plan.id, true, None)
+        .restart_agent(&*fixture.daemon, &custom.plan.id, true, None)
         .await
         .unwrap_err();
     assert!(!*custom.stop.borrow());
@@ -238,7 +243,7 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
     // The agent waits for its restore, which is no stop in progress.
     let refused = fixture
         .agents
-        .restart_agent(&stopped.plan.id, true, None)
+        .restart_agent(&*fixture.daemon, &stopped.plan.id, true, None)
         .await
         .unwrap_err()
         .to_string();
@@ -247,7 +252,7 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
     assert!(!fixture.agents.restart_requested(&stopped.plan.id).await);
     fixture
         .agents
-        .restart_agent(&ExecutionId::from("unknown"), true, None)
+        .restart_agent(&*fixture.daemon, &ExecutionId::from("unknown"), true, None)
         .await
         .unwrap_err();
 }
@@ -281,7 +286,12 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
     let restarting = tokio::spawn({
         let fixture = fixture.clone();
         let id = id.clone();
-        async move { fixture.agents.restart_agent(&id, true, None).await }
+        async move {
+            fixture
+                .agents
+                .restart_agent(&*fixture.daemon, &id, true, None)
+                .await
+        }
     });
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
@@ -295,7 +305,7 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
     );
     // A first start that registers only now is not the fixture agent, so
     // the wrapper still receives the restart's stop.
-    fixture.agents.agent_started(&id).await;
+    fixture.agents.agent_started(&*fixture.daemon, &id).await;
     assert!(fixture.agents.restart_requested(&id).await);
     // The restore resumes the agent without the queue, and its start answers.
     assert!(
@@ -308,7 +318,7 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
     assert!(!*stop.borrow_and_update());
     assert!(!fixture.agents.restart_requested(&id).await);
     assert!(fixture.agents.restarting(&id).await);
-    fixture.agents.agent_started(&id).await;
+    fixture.agents.agent_started(&*fixture.daemon, &id).await;
     // It answers with the place of the wrapper that runs the agent.
     assert_eq!(restarting.await.unwrap().unwrap(), Some(place));
     assert!(!fixture.agents.restarting(&id).await);
@@ -325,10 +335,18 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
     let restarting = tokio::spawn({
         let fixture = fixture.clone();
         let id = id.clone();
-        async move { fixture.agents.restart_agent(&id, true, None).await }
+        async move {
+            fixture
+                .agents
+                .restart_agent(&*fixture.daemon, &id, true, None)
+                .await
+        }
     });
     stop.wait_for(|stopping| *stopping).await.unwrap();
-    fixture.agents.fail_restart(&id, "cancelled".into()).await;
+    fixture
+        .agents
+        .fail_restart(&*fixture.daemon, &id, "cancelled".into())
+        .await;
     let error = restarting.await.unwrap().unwrap_err();
     assert_eq!(format!("{error}"), "cancelled");
 }
@@ -353,7 +371,12 @@ async fn a_restart_waiting_for_processes_answers_at_once_and_still_resumes() {
     let restarting = tokio::spawn({
         let fixture = fixture.clone();
         let id = id.clone();
-        async move { fixture.agents.restart_agent(&id, true, None).await }
+        async move {
+            fixture
+                .agents
+                .restart_agent(&*fixture.daemon, &id, true, None)
+                .await
+        }
     });
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
@@ -375,7 +398,7 @@ async fn a_restart_waiting_for_processes_answers_at_once_and_still_resumes() {
             .await
             .unwrap()
     );
-    fixture.agents.agent_started(&id).await;
+    fixture.agents.agent_started(&*fixture.daemon, &id).await;
     assert!(!fixture.agents.restarting(&id).await);
 }
 
@@ -399,7 +422,12 @@ async fn a_second_request_joins_the_restart_in_progress() {
     let first = tokio::spawn({
         let fixture = fixture.clone();
         let id = id.clone();
-        async move { fixture.agents.restart_agent(&id, true, None).await }
+        async move {
+            fixture
+                .agents
+                .restart_agent(&*fixture.daemon, &id, true, None)
+                .await
+        }
     });
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
@@ -415,7 +443,7 @@ async fn a_second_request_joins_the_restart_in_progress() {
             .await
             .unwrap()
     );
-    fixture.agents.agent_started(&id).await;
+    fixture.agents.agent_started(&*fixture.daemon, &id).await;
     first.await.unwrap().unwrap();
     second.await.unwrap().unwrap();
     assert!(!fixture.agents.restarting(&id).await);
@@ -443,7 +471,7 @@ async fn a_failed_restart_answers_with_why() {
         .unwrap();
     fixture
         .agents
-        .fail_restart(&id, "automatic restore failed".into())
+        .fail_restart(&*fixture.daemon, &id, "automatic restore failed".into())
         .await;
     let error = failed.await.unwrap().unwrap_err();
     assert_eq!(format!("{error}"), "automatic restore failed");
@@ -472,9 +500,11 @@ async fn a_cancelled_restart_answers_that_it_was() {
         .unwrap();
     let connections = fixture.agents.executions().connections().await;
     let stop = crate::executions::StopRequest::manual();
-    (fixture.agents.request_stop(&connections, &id, &stop))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .request_stop(&*fixture.daemon, &connections, &id, &stop))
+    .await
+    .unwrap();
     drop(connections);
     let error = cancelled.await.unwrap().unwrap_err();
     assert!(format!("{error}").contains("cancelled"), "{error}");
@@ -501,7 +531,12 @@ async fn a_request_joining_a_waiting_restart_is_answered_with_what_it_waits_for_
     let restarting = tokio::spawn({
         let fixture = fixture.clone();
         let id = id.clone();
-        async move { fixture.agents.restart_agent(&id, true, None).await }
+        async move {
+            fixture
+                .agents
+                .restart_agent(&*fixture.daemon, &id, true, None)
+                .await
+        }
     });
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
@@ -511,11 +546,14 @@ async fn a_request_joining_a_waiting_restart_is_answered_with_what_it_waits_for_
         .await;
     restarting.await.unwrap().unwrap_err();
     // Other processes keep it waiting now.
-    fixture.agents.restart_waits(&id, "PID 8 survives").await;
+    fixture
+        .agents
+        .restart_waits(&*fixture.daemon, &id, "PID 8 survives")
+        .await;
 
     let error = fixture
         .agents
-        .restart_agent(&id, true, None)
+        .restart_agent(&*fixture.daemon, &id, true, None)
         .await
         .unwrap_err();
     assert!(error.downcast_ref::<RestartWaits>().is_some());
@@ -554,7 +592,11 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
     let merged = change(&["issue_open=propose", "push=direct"]);
     assert_eq!(fixture.agents.restart_change(&id).await, merged);
     // Once the wrapper settled it, a newer request waits for the agent to run.
-    let settled = fixture.agents.settle_restart(&id).await.unwrap();
+    let settled = fixture
+        .agents
+        .settle_restart(&*fixture.daemon, &id)
+        .await
+        .unwrap();
     assert_eq!(settled, (true, merged));
     let later = request(&fixture, &workspace, &id, false, None).await;
     assert!(matches!(later, Requested::Settled(_)));
@@ -572,13 +614,22 @@ async fn hand_over(
     track(fixture, workspace, id, "claude", true).await;
     let restarting = tokio::spawn({
         let (agents, id) = (fixture.agents.clone(), id.to_owned());
-        async move { agents.restart_agent(&id, false, None).await }
+        let daemon = fixture.daemon.clone();
+        async move { agents.restart_agent(&*daemon, &id, false, None).await }
     });
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
-    let (in_place, change) = fixture.agents.settle_restart(id).await.unwrap();
+    let (in_place, change) = fixture
+        .agents
+        .settle_restart(&*fixture.daemon, id)
+        .await
+        .unwrap();
     assert!(!in_place);
-    fixture.agents.hand_over_restart(id, change).await.unwrap();
+    fixture
+        .agents
+        .hand_over_restart(&*fixture.daemon, id, change)
+        .await
+        .unwrap();
     // A stop sees the restart before the execution's record goes, so no
     // moment shows it neither.
     let renewing = (fixture.agents.store)
@@ -711,7 +762,7 @@ async fn an_unverified_end_keeps_the_restart_for_the_wrapper_that_reattaches() {
         .record_execution_completion(&id, command, Some(0), issue)
         .await
         .unwrap();
-    fixture.agents.follow_up(follow_ups);
+    fixture.agents.follow_up(&*fixture.daemon, follow_ups).await;
     let kept = fixture.agents.restart_under_way(&id).await.unwrap();
     assert_eq!(kept.restart.change, change);
     assert!(kept.restart.in_place);
@@ -741,24 +792,35 @@ async fn a_resume_that_never_reached_the_wrapper_settles_the_restart_again() {
     let answer = (request(&fixture, &workspace, &id, true, change.clone()).await)
         .answers()
         .unwrap();
-    fixture.agents.settle_restart(&id).await.unwrap();
+    fixture
+        .agents
+        .settle_restart(&*fixture.daemon, &id)
+        .await
+        .unwrap();
     let resumed = fixture
         .agents
         .resume_agent_execution(&*fixture.daemon, &id, None);
     assert!(resumed.await.unwrap());
 
-    fixture.agents.continue_reattached_restart(&id).await;
+    fixture
+        .agents
+        .continue_reattached_restart(&*fixture.daemon, &id)
+        .await;
     let settled = fixture.agents.restart_under_way(&id).await.unwrap();
     assert_eq!(settled.state, crate::restarts::steps::RestartState::Settled);
     assert_eq!(
-        fixture.agents.settle_restart(&id).await.unwrap(),
+        fixture
+            .agents
+            .settle_restart(&*fixture.daemon, &id)
+            .await
+            .unwrap(),
         (true, change)
     );
     let resumed = fixture
         .agents
         .resume_agent_execution(&*fixture.daemon, &id, None);
     assert!(resumed.await.unwrap());
-    fixture.agents.agent_started(&id).await;
+    fixture.agents.agent_started(&*fixture.daemon, &id).await;
     crate::restarts::answers::restarted(answer).await.unwrap();
 }
 
@@ -783,8 +845,16 @@ async fn a_hand_over_whose_end_is_unverified_keeps_the_restart() {
     let id = execution.plan.id.clone();
     track(&fixture, &workspace, &id, "claude", true).await;
     let _answer = request(&fixture, &workspace, &id, false, None).await;
-    let (_, change) = fixture.agents.settle_restart(&id).await.unwrap();
-    fixture.agents.hand_over_restart(&id, change).await.unwrap();
+    let (_, change) = fixture
+        .agents
+        .settle_restart(&*fixture.daemon, &id)
+        .await
+        .unwrap();
+    fixture
+        .agents
+        .hand_over_restart(&*fixture.daemon, &id, change)
+        .await
+        .unwrap();
 
     (fixture
         .agents

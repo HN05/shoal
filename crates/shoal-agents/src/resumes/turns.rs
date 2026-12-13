@@ -31,11 +31,12 @@ impl Agents {
     /// that wakes it.
     pub(super) async fn continue_turn(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &Space,
         agent: RunningAgent,
     ) -> Result<ResumeOutcome> {
         let message = CONTINUE_MESSAGE.to_owned();
-        (self.queue_agent_message(&space.id, AlertKind::AgentResumed, message)).await?;
+        (self.queue_agent_message(daemon, &space.id, AlertKind::AgentResumed, message)).await?;
         Ok(ResumeOutcome::Continued { agent: agent.agent })
     }
 }

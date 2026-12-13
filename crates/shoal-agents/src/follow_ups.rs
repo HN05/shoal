@@ -5,12 +5,19 @@ use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_store::operations::OperationId;
 
 use crate::Agents;
+use shoal_ids::space_ids::SpaceId;
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Call {
+    Settle(SpaceId),
+}
 use crate::restarts::answers::Answer;
 
 /// The follow-ups of one or more changes.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
+    calls: Vec<Call>,
     wakes: Wakes,
     /// Wake the agent queue's dispatcher: a slot may have freed or a
     /// launch may go.
@@ -20,6 +27,17 @@ pub struct FollowUps {
 }
 
 impl FollowUps {
+    pub(crate) fn call(call: Call) -> Self {
+        Self {
+            calls: vec![call],
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn settle(space: &SpaceId) -> Self {
+        Self::call(Call::Settle(space.clone()))
+    }
+
     pub fn wake(wake: Wake) -> Self {
         Self {
             wakes: wake.into(),
@@ -52,19 +70,22 @@ impl FollowUps {
 
     /// `self`'s follow-ups and `later`'s.
     pub fn and(self, later: Self) -> Self {
+        let mut calls = self.calls;
+        calls.extend(later.calls);
         let mut answers = self.answers;
         answers.extend(later.answers);
         Self {
             wakes: self.wakes | later.wakes,
             queue: self.queue || later.queue,
             answers,
+            calls,
         }
     }
 }
 
 impl Agents {
     /// Runs `follow_ups` after the commit of the change that returned them.
-    pub fn follow_up(&self, follow_ups: FollowUps) {
+    pub async fn follow_up(&self, daemon: &dyn crate::daemon::Daemon, follow_ups: FollowUps) {
         self.signals.wake(follow_ups.wakes);
         if follow_ups.queue {
             self.agent_queue.wake();
@@ -72,5 +93,13 @@ impl Agents {
         for (generation, answer) in &follow_ups.answers {
             self.restarts.answers.answer(*generation, answer);
         }
+        for call in follow_ups.calls {
+            match call {
+                Call::Settle(space) => daemon.links().settle_agent(&space),
+            }
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

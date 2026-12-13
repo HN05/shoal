@@ -889,7 +889,8 @@ impl Agents {
         exit_code: Option<i32>,
         cleared: Option<process::Scan>,
     ) -> Result<Option<String>> {
-        self.forget_proxy_reports(id, exit_code.is_some()).await;
+        self.forget_proxy_reports(daemon, id, exit_code.is_some())
+            .await;
         let scan = match (exit_code, cleared) {
             (None, _) => None,
             (Some(_), Some(cleared)) => Some(Ok(cleared)),
@@ -982,9 +983,9 @@ impl Agents {
             }
         }
         if connections.disconnect(id).await {
-            self.follow_up(FollowUps::wake_queue());
+            self.follow_up(daemon, FollowUps::wake_queue()).await;
         }
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         self.close_demo_session(daemon, completed.demo).await;
         daemon.job_stops().wake_runner_for_ended_job(id).await;
     }
@@ -1017,9 +1018,9 @@ impl Agents {
         // A wrapper awaiting a restore has received its stop and paused.
         match request.awaiting_restore {
             None => {
-                (self.discard_undelivered_stop(&space, &request.execution)).await;
+                (self.discard_undelivered_stop(daemon, &space, &request.execution)).await;
             }
-            Some(_) => self.record_unheard_pause(&request.execution).await,
+            Some(_) => self.record_unheard_pause(daemon, &request.execution).await,
         }
         // A stopped agent stays stopped until its restore.
         let stop = connections
@@ -1065,11 +1066,11 @@ impl Agents {
             match &request.awaiting_restore {
                 Some(protection) => {
                     let protection = protection.clone();
-                    self.await_agent_restore(&request.execution, protection)
+                    self.await_agent_restore(daemon, &request.execution, protection)
                         .await
                 }
                 None => {
-                    (self.restart_undelivered(&space.id, &request.execution, begun)).await;
+                    (self.restart_undelivered(daemon, &space.id, &request.execution, begun)).await;
                 }
             }
         }
@@ -1085,7 +1086,8 @@ impl Agents {
         }
         daemon.spaces().touch(&space.id).await;
         // The reports its hooks left while the daemon was away wait for it.
-        self.follow_up(FollowUps::wake(Wake::LostReports));
+        self.follow_up(daemon, FollowUps::wake(Wake::LostReports))
+            .await;
         Ok(ReattachedExecution {
             space,
             stop,
@@ -1129,10 +1131,16 @@ impl Agents {
 
     /// A reattaching wrapper still runs its command, so a stop the previous
     /// daemon saved but never delivered no longer describes the agent.
-    async fn discard_undelivered_stop(&self, space: &Space, execution: &ExecutionId) {
+    async fn discard_undelivered_stop(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        space: &Space,
+        execution: &ExecutionId,
+    ) {
         let id = execution.clone();
-        let discarded =
-            self.write_saved(move |tx| crate::saved_agents::rows::discard_undelivered(tx, &id));
+        let discarded = self.write_saved(daemon, move |tx| {
+            crate::saved_agents::rows::discard_undelivered(tx, &id)
+        });
         match discarded.await {
             Ok(true) => {
                 log!(
@@ -1150,10 +1158,15 @@ impl Agents {
     /// A reattaching wrapper holds its agent paused, though the previous
     /// daemon may have gone before it heard the pause: the record the stop
     /// saved then shows the agent stopped, so no update waits for it.
-    async fn record_unheard_pause(&self, execution: &ExecutionId) {
+    async fn record_unheard_pause(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        execution: &ExecutionId,
+    ) {
         let id = execution.clone();
-        let recorded =
-            self.write_saved(move |tx| crate::saved_agents::rows::paused_unheard(tx, &id));
+        let recorded = self.write_saved(daemon, move |tx| {
+            crate::saved_agents::rows::paused_unheard(tx, &id)
+        });
         if let Err(error) = recorded.await {
             log!("pause of reattached execution {execution} not recorded: {error:#}");
         }
@@ -1161,9 +1174,9 @@ impl Agents {
 
     /// Drop a wrapper's connection without recording completion, so its
     /// execution awaits reattachment.
-    pub async fn detach_execution(&self, id: &ExecutionId) {
+    pub async fn detach_execution(&self, daemon: &dyn crate::daemon::Daemon, id: &ExecutionId) {
         if self.executions.disconnect(id).await {
-            self.follow_up(FollowUps::wake_queue());
+            self.follow_up(daemon, FollowUps::wake_queue()).await;
         }
     }
 
@@ -1241,7 +1254,7 @@ impl Agents {
         let spawning = daemon.viewers().viewer_spawn_lock(id);
         let _spawning = spawning.lock().await;
         daemon.viewers().retire_execution_viewer(id).await?;
-        self.keep_stopped_turn(id, None).await;
+        self.keep_stopped_turn(daemon, id, None).await;
         daemon.leases().release_execution_leases(id).await;
         // Before its record and its demo's session go, so a start waiting on
         // the demo it never ran learns so, as on the wrapper's own end.

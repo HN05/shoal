@@ -78,9 +78,11 @@ async fn stopped_workspace(root: &Path, manager: &Arc<Manager>) -> Workspace {
         mode: ModeName::DEFAULT,
         narrowing: Default::default(),
     };
-    (manager.agents.save_last_session(&workspace.id, exited))
-        .await
-        .unwrap();
+    (manager
+        .agents
+        .save_last_session(&**manager, &workspace.id, exited))
+    .await
+    .unwrap();
     workspace
 }
 

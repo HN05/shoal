@@ -56,7 +56,7 @@ async fn a_stopped_light_agent_waiting_for_its_restore_holds_no_slot() {
         let execution = ExecutionId::from(execution);
         (fixture
             .agents
-            .seed_saved_json(&workspace.id, &execution, &record))
+            .seed_saved_json(&*fixture.daemon, &workspace.id, &execution, &record))
         .await
         .unwrap();
     }

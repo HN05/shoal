@@ -20,17 +20,21 @@ fn herdr() -> BTreeMap<String, String> {
 /// Save the record of an agent stopped as `execution` in the space `id`.
 async fn stop(fixture: &Fixture, id: &SpaceId, execution: &str, record: &str) {
     let execution = ExecutionId::from(execution);
-    (fixture.agents.seed_saved_json(id, &execution, record))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .seed_saved_json(&*fixture.daemon, id, &execution, record))
+    .await
+    .unwrap();
 }
 
 /// Forget what `execution` saved, as a restore that took it does.
 async fn restored(fixture: &Fixture, execution: &str) {
     let execution = ExecutionId::from(execution);
-    (fixture.agents.forget_saved_for_test(&[execution]))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .forget_saved_for_test(&*fixture.daemon, &[execution]))
+    .await
+    .unwrap();
 }
 
 /// Whether the agent stopped as `execution` is still saved.
@@ -46,7 +50,7 @@ async fn signal_stop(fixture: &Fixture, id: &SpaceId, execution: &str) {
     stop(fixture, id, execution, STOPPED).await;
     (fixture
         .agents
-        .seed_restore_request(&execution.into(), herdr()))
+        .seed_restore_request(&*fixture.daemon, &execution.into(), herdr()))
     .await
     .unwrap();
 }
@@ -736,9 +740,11 @@ async fn a_last_session_queues_and_takes_a_slot_once_admitted() {
             converted: false,
             handoff: None,
         };
-        (fixture.agents.save_last_session(&workspace.id, last))
-            .await
-            .unwrap();
+        (fixture
+            .agents
+            .save_last_session(&*fixture.daemon, &workspace.id, last))
+        .await
+        .unwrap();
         let entry = fixture
             .agents
             .queue_stopped_restore(

@@ -313,7 +313,7 @@ pub async fn run(
     });
     spawn_supervised(&mut background, &manager, "idle sleep", idle_sleep::run);
     spawn_supervised(&mut background, &manager, "wake timers", |manager| {
-        wake_timers::run(manager.agents.clone())
+        wake_timers::run(manager.agents.clone(), manager.clone())
     });
     spawn_supervised(&mut background, &manager, "place watchers", |manager| {
         shoal_agents::place_watchers::run(manager.agents.clone())
@@ -350,7 +350,7 @@ pub async fn run(
         manager.usage.run(&*manager).await;
     });
     spawn_supervised(&mut background, &manager, "turn retries", |manager| {
-        turn_retry::run(manager.agents.clone())
+        turn_retry::run(manager.agents.clone(), manager.clone())
     });
     spawn_supervised(&mut background, &manager, "upstream probes", |manager| {
         shoal_agents::upstream_limits::probing::run(manager.agents.clone(), manager)
@@ -359,7 +359,12 @@ pub async fn run(
         &mut background,
         &manager,
         "shared upstream limits",
-        |manager| shoal_agents::upstream_limits::elsewhere::follow(manager.agents.clone()),
+        |manager| {
+            shoal_agents::upstream_limits::elsewhere::follow(
+                manager.agents.clone(),
+                manager.clone(),
+            )
+        },
     );
     spawn_supervised(&mut background, &manager, "interrupted moves", |manager| {
         moves::finish_interrupted(manager.daemon())

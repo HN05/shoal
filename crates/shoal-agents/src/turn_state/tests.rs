@@ -291,7 +291,7 @@ async fn a_forgotten_execution_keeps_its_turn_in_the_record_it_saved() {
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
     (fixture
         .agents
-        .seed_stopping(&workspace.id, &"stopped".into(), &agent))
+        .seed_stopping(&*fixture.daemon, &workspace.id, &"stopped".into(), &agent))
     .await
     .unwrap();
     for execution in [ExecutionId::from("stopped"), ExecutionId::from("exited")] {

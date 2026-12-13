@@ -240,12 +240,12 @@ async fn stop_saved_one_mid_turn() -> (Fixture, crate::model::Workspace) {
         };
         (fixture
             .agents
-            .seed_saved_record(&space.id, &execution, record, None))
+            .seed_saved_record(&*fixture.daemon, &space.id, &execution, record, None))
         .await
         .unwrap();
         (fixture
             .agents
-            .seed_restore_request(&execution, Default::default()))
+            .seed_restore_request(&*fixture.daemon, &execution, Default::default()))
         .await
         .unwrap();
     }

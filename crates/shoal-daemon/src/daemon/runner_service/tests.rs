@@ -1164,7 +1164,7 @@ async fn a_signal_to_the_daemon_leaves_a_jobs_runner_running_for_the_next_daemon
     manager.end_work(Ending::Save).await;
     // The exit's last step detaches what the signal's stop left running,
     // the first control the runner hears.
-    manager.agents.stop_for_shutdown().await;
+    manager.agents.stop_for_shutdown(&**manager).await;
     let control: Control = read(&mut connection).await;
     assert!(matches!(control, Control::Detach), "{control:?}");
     executing.await.unwrap().unwrap();

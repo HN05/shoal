@@ -221,7 +221,7 @@ impl Agents {
             .write(move |db| Ok(release_setup_blockers(db, &released)))
             .await?;
         self.start_released_at_once(daemon, workspace).await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 

@@ -104,7 +104,7 @@ async fn record(
         unclaimed: restores_unclaimed && agent.is_some(),
         sessions: agent.is_some().then_some(child.restored),
     };
-    record_child(agents, execution_id, &space.id, &child, takes).await?;
+    record_child(daemon, agents, execution_id, &space.id, &child, takes).await?;
     if let Some(agent) = agent {
         record_agent_start(agents, daemon, execution_id, space, agent, &child).await;
     }
@@ -130,6 +130,7 @@ struct Takes {
 /// takes what it restores in `space`, as `docs/design/agent-lifecycle.md`
 /// says: a crash leaves either both or neither.
 async fn record_child(
+    daemon: &dyn Daemon,
     agents: &Agents,
     execution: &ExecutionId,
     space: &SpaceId,
@@ -176,7 +177,7 @@ async fn record_child(
             ))
         })
         .await?;
-    agents.follow_up(follow_ups);
+    agents.follow_up(daemon, follow_ups).await;
     if killed {
         agents.overload_recovery.reset();
     }
@@ -198,7 +199,7 @@ async fn record_agent_start(
     if child.restored && !agent.resumed_here && agent.unqueued {
         daemon.completions().reopen_for_resume(&space.id).await;
     }
-    agents.agent_started(execution_id).await;
+    agents.agent_started(daemon, execution_id).await;
     let started = AgentEvent {
         source: agent.source,
         ..agent_event(agent.tracked, execution_id, None)

@@ -55,7 +55,11 @@ async fn messages(manager: &Manager, selector: &SpaceSelector) -> Vec<String> {
 /// Fire the timers due `minutes` from now.
 async fn fire_in(manager: &Manager, minutes: u32) -> Option<UnixTime> {
     let later = UnixTime::now() + MINUTE * minutes;
-    manager.agents.fire_wake_timers(later).await.unwrap()
+    manager
+        .agents
+        .fire_wake_timers(manager, later)
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

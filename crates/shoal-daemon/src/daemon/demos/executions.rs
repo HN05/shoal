@@ -104,7 +104,7 @@ impl Stops for Manager {
             for id in executions {
                 if connections.is_connected(&id) {
                     let _ = (self.agents)
-                        .request_stop(&connections, &id, &request)
+                        .request_stop(self, &connections, &id, &request)
                         .await;
                 } else {
                     disconnected.push(id);

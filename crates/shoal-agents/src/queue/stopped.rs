@@ -591,6 +591,7 @@ impl Agents {
     /// transaction, and its error refuses the entry. Requires the queue gate.
     pub async fn admit_stopped_restore(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &Space,
         execution: &ExecutionId,
         id: QueueEntryId,
@@ -619,7 +620,7 @@ impl Agents {
                 Ok(follow_ups)
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(start)
     }
 
@@ -629,6 +630,7 @@ impl Agents {
     #[cfg(any(test, feature = "test-support"))]
     pub async fn requeue_failed_restore_for_test(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &Space,
         agent: &crate::agent::Agent,
         execution: &ExecutionId,
@@ -636,7 +638,7 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         let (space, agent, execution) = (space.clone(), agent.clone(), execution.clone());
         let inherited = self.config.inherited().clone();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let follow_ups = requeue_failed_restore(tx, &space, &agent, &execution, &inherited)?;
             Ok(((), follow_ups))
         }))
@@ -658,7 +660,7 @@ impl Agents {
     /// Queue the restores that stopped agents request once their execution
     /// has ended. A done space's agent waits until `shoal resume` names its
     /// space.
-    pub async fn queue_requested_restores(&self) {
+    pub async fn queue_requested_restores(&self, daemon: &dyn crate::daemon::Daemon) {
         let requested = requested_restores(&self.store.state(), &*self.records);
         for RequestedRestore {
             space,
@@ -666,7 +668,8 @@ impl Agents {
             env,
         } in requested
         {
-            self.queue_requested_restore(space, execution, env).await;
+            self.queue_requested_restore(daemon, space, execution, env)
+                .await;
         }
     }
 
@@ -676,11 +679,12 @@ impl Agents {
     /// others.
     async fn queue_requested_restore(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: Target,
         execution: ExecutionId,
         env: BTreeMap<String, String>,
     ) {
-        let queued = self.write_saved(move |tx| {
+        let queued = self.write_saved(daemon, move |tx| {
             let Some(record) = saved_record(&tx.state(), &execution) else {
                 return Ok(((), crate::follow_ups::FollowUps::default()));
             };
@@ -799,10 +803,10 @@ impl Agents {
         cause: &EndCause,
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
-        self.cancel_renewals(workspace_id).await;
+        self.cancel_renewals(daemon, workspace_id).await;
         let id = workspace_id.to_owned();
         let cause = cause.clone();
-        (self.write_saved(move |db| {
+        (self.write_saved(daemon, move |db| {
             let mut follow_ups = crate::follow_ups::FollowUps::default();
             let mut cancelled = Vec::new();
             for (execution, _) in crate::saved_agents::rows::restore_requests(&db.state(), &id) {
@@ -825,14 +829,18 @@ impl Agents {
 
     /// Name `shoal queue cancel` in the record of the agent whose restore
     /// the removed `entry` started.
-    pub(crate) async fn name_cancelled_restore(&self, entry: &QueueEntry) {
+    pub(crate) async fn name_cancelled_restore(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        entry: &QueueEntry,
+    ) {
         if entry.kind != QueueKind::Restore {
             return;
         }
         let Some(execution) = entry.execution.clone() else {
             return;
         };
-        let named = self.write_saved(move |db| {
+        let named = self.write_saved(daemon, move |db| {
             let cause = EndCause::RestoreCancelled;
             let follow_ups = crate::saved_agents::rows::name_cancellation(db, &execution, &cause)?;
             Ok(((), follow_ups))

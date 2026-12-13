@@ -74,7 +74,12 @@ impl Agents {
     /// Forget execution `id` of `kind`, whose wrapper never received its
     /// plan, so its command never ran. A setup leaves its preparing workspace
     /// failed with that, rather than with a setup failure.
-    pub async fn cancel_execution(&self, id: &ExecutionId, kind: ExecutionKind) -> Result<()> {
+    pub async fn cancel_execution(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+        kind: ExecutionKind,
+    ) -> Result<()> {
         let connections = self.executions.connections().await;
         let (record_id, records) = (id.to_owned(), self.records.clone());
         let follow_ups = (self.store)
@@ -85,9 +90,9 @@ impl Agents {
                 record_execution_end(tx, &record_id, true)
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         if connections.disconnect(id).await {
-            self.follow_up(FollowUps::wake_queue());
+            self.follow_up(daemon, FollowUps::wake_queue()).await;
         }
         Ok(())
     }
@@ -110,7 +115,7 @@ impl Agents {
                 Ok((demo, agent_space, follow_ups.and(lost)))
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         if let Some(space) = &agent_space {
             daemon.links().settle_agent(space);
         }

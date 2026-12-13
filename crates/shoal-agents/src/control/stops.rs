@@ -304,7 +304,11 @@ impl Agents {
     /// Forget the stop of the agent of `id`, which its wrapper resumes for
     /// its restart, with its turn state, and record that the restart's
     /// options are applied.
-    pub async fn resume_restarted(&self, id: &ExecutionId) -> Result<()> {
+    pub async fn resume_restarted(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+    ) -> Result<()> {
         let execution = id.to_owned();
         let follow_ups = (self.store)
             .write(move |tx| {
@@ -313,7 +317,7 @@ impl Agents {
                 crate::restarts::record::step(tx, &execution, &event)
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 
@@ -339,7 +343,12 @@ impl Agents {
     /// stop can still be resumed. A daemon update waits while the handoff
     /// awaits the wrapper's pause. A stop that another stop overtakes leaves
     /// the handoff to it. Whether the handoff was saved.
-    pub async fn deliver_stop(&self, id: &ExecutionId, handoff: Handoff<'_>) -> Result<bool> {
+    pub async fn deliver_stop(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+        handoff: Handoff<'_>,
+    ) -> Result<bool> {
         let stopping = (self.executions)
             .with_agent(id, |agent| {
                 anyhow::ensure!(agent.running(), "{} is already stopping", agent.name);
@@ -347,7 +356,7 @@ impl Agents {
             })
             .await
             .context("the agent disconnected")??;
-        let saved = self.save_handoff(id, stopping, &handoff).await?;
+        let saved = self.save_handoff(daemon, id, stopping, &handoff).await?;
         let sent = self
             .executions
             .with_agent(id, |agent| {
@@ -366,7 +375,7 @@ impl Agents {
             Sent::Overtaken(name) => anyhow::bail!("{name} is already stopping"),
             Sent::Disconnected => {
                 if saved {
-                    self.discard_handoff(id).await;
+                    self.discard_handoff(daemon, id).await;
                 }
                 anyhow::bail!("the agent disconnected")
             }
@@ -378,6 +387,7 @@ impl Agents {
     /// not require it goes without.
     async fn save_handoff(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         (space, tracked): (SpaceId, shoal_protocol::executions::TrackedAgent),
         handoff: &Handoff<'_>,
@@ -388,7 +398,7 @@ impl Agents {
             for_load: handoff.for_load,
             ..Record::new(&tracked, Some(handoff.cause), Stage::Stopping, None)
         };
-        let saved = self.write_saved(move |tx| {
+        let saved = self.write_saved(daemon, move |tx| {
             let follow_ups = rows::save_agent(tx, (&space, &id), record, None, UnixTime::now())?;
             Ok(((), follow_ups))
         });
@@ -404,9 +414,9 @@ impl Agents {
 
     /// Remove the recovery handoff of a stop of `id` that could not be
     /// delivered.
-    async fn discard_handoff(&self, id: &ExecutionId) {
+    async fn discard_handoff(&self, daemon: &dyn crate::daemon::Daemon, id: &ExecutionId) {
         let id = id.clone();
-        let discarded = self.write_saved(move |tx| rows::discard_undelivered(tx, &id));
+        let discarded = self.write_saved(daemon, move |tx| rows::discard_undelivered(tx, &id));
         if let Err(error) = discarded.await {
             log!("unused recovery handoff not removed: {error:#}");
         }
@@ -417,9 +427,14 @@ impl Agents {
     /// the request that asked for it, which ended with the previous daemon:
     /// as the restart the daemon recorded and began says, or else in a new
     /// wrapper.
-    pub async fn await_agent_restore(&self, id: &ExecutionId, protection: Protection) {
+    pub async fn await_agent_restore(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+        protection: Protection,
+    ) {
         if protection.is_restart() {
-            self.continue_reattached_restart(id).await;
+            self.continue_reattached_restart(daemon, id).await;
             return;
         }
         let execution = id.to_owned();

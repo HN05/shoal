@@ -1623,6 +1623,7 @@ async fn messages_for_the_next_turn_come_with_the_next_updates() {
     manager
         .agents
         .queue_agent_message_delivered(
+            &*manager,
             &workspace.id,
             crate::daemon::alerts::AlertKind::Message,
             "Memory is low".into(),
@@ -1712,6 +1713,7 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
     manager
         .agents
         .queue_agent_message_delivered(
+            &*manager,
             &parent.id,
             crate::daemon::alerts::AlertKind::Message,
             "Memory is low".into(),
@@ -2216,6 +2218,7 @@ async fn updates_leave_settling_messages_for_a_later_delivery() {
     manager
         .agents
         .queue_agent_message_delivered(
+            &*manager,
             &workspace.id,
             crate::daemon::alerts::AlertKind::Message,
             "Memory is low".into(),

@@ -99,7 +99,8 @@ async fn shutdown_stops_connected_executions_and_refuses_new_ones() {
     let id = running.plan.id.clone();
     let shutdown = tokio::spawn({
         let agents = fixture.agents.clone();
-        async move { agents.stop_for_shutdown().await }
+        let daemon = fixture.daemon.clone();
+        async move { agents.stop_for_shutdown(&*daemon).await }
     });
     bounded(running.stop.wait_for(|stop| *stop)).await.unwrap();
     let request = fixture.agents.stop_request(&id).await;
@@ -120,11 +121,12 @@ async fn shutdown_leaves_no_stop_for_a_wrapper_that_reattaches() {
     let id = running.plan.id.clone();
     let shutdown = tokio::spawn({
         let agents = fixture.agents.clone();
-        async move { agents.stop_for_shutdown().await }
+        let daemon = fixture.daemon.clone();
+        async move { agents.stop_for_shutdown(&*daemon).await }
     });
     bounded(running.stop.wait_for(|stop| *stop)).await.unwrap();
     assert_eq!(fixture.agents.stop_request(&id).await, None);
-    fixture.agents.detach_execution(&id).await;
+    fixture.agents.detach_execution(&*fixture.daemon, &id).await;
     let stopping = bounded(shutdown).await.unwrap();
     assert!(stopping.is_empty(), "{stopping:?}");
 }

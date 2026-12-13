@@ -38,7 +38,11 @@ async fn messages(fixture: &Fixture, selector: &SpaceSelector) -> Vec<String> {
 /// Fire the timers due `minutes` from now.
 async fn fire_in(fixture: &Fixture, minutes: u32) -> Option<UnixTime> {
     let later = UnixTime::now() + MINUTE * minutes;
-    fixture.agents.fire_wake_timers(later).await.unwrap()
+    fixture
+        .agents
+        .fire_wake_timers(&*fixture.daemon, later)
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

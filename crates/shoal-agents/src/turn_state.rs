@@ -226,7 +226,12 @@ impl Agents {
     /// saved, before the state goes with the execution's record, judged by
     /// `scan` when its processes were scanned. A failure leaves the turn
     /// unknown.
-    pub async fn keep_stopped_turn(&self, id: &ExecutionId, scan: Option<&Scan>) {
+    pub async fn keep_stopped_turn(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &ExecutionId,
+        scan: Option<&Scan>,
+    ) {
         let kept = async {
             let reported = reported_by(&self.store.state(), id)?;
             let Some(turn) = reported else {
@@ -238,7 +243,7 @@ impl Agents {
             };
             let (scan, id) = (scan.zip(agents.as_ref()), id.clone());
             let kept = turn.kept(scan);
-            (self.write_saved(move |tx| {
+            (self.write_saved(daemon, move |tx| {
                 Ok(((), crate::saved_agents::rows::keep_turn(tx, &id, kept)?))
             }))
             .await
@@ -529,7 +534,7 @@ impl Agents {
     ) -> Result<Option<AgentStatus>> {
         let space = daemon.spaces().space(selector).await?;
         if let Some(session) = session {
-            (self.record_agent_session(&space.id, execution.as_ref(), session)).await?;
+            (self.record_agent_session(daemon, &space.id, execution.as_ref(), session)).await?;
         }
         let made = made.unwrap_or_else(SystemTime::now);
         // A late turn's prompt cache, too, lives from when the turn ended.
@@ -549,7 +554,7 @@ impl Agents {
             .write(move |tx| save(tx, &*records, &report))
             .await?;
         self.report_times.arrived(&space.id, made);
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(status)
     }
 
@@ -559,6 +564,7 @@ impl Agents {
     /// runs no agent of the space's.
     async fn record_agent_session(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         execution: Option<&ExecutionId>,
         session: AgentSessionId,
@@ -583,7 +589,7 @@ impl Agents {
                 record_handoff_session(tx, &space, &execution, &session)
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 

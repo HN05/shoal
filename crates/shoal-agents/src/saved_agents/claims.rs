@@ -123,13 +123,14 @@ impl Agents {
     /// its arguments: the daemon forgets them.
     pub async fn take_commands(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         commands: &[SavedCommand],
     ) -> Result<Vec<Vec<String>>> {
         self.release_abandoned_claims().await;
         let space = space.clone();
         let wanted: Vec<ExecutionId> = commands.iter().map(|command| command.id.clone()).collect();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let mut taken = Vec::new();
             for execution in &wanted {
                 let Some(entry) = rows::of_execution_in(&tx.state(), &space, execution) else {
@@ -164,7 +165,7 @@ impl Agents {
         let space = daemon.spaces().space(selector).await?;
         self.release_abandoned_claims().await;
         let wanted = executions.to_vec();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let commands: Vec<SavedEntry> = (rows::of_space(&tx.state(), &space.id).into_iter())
                 .filter(|entry| entry.kind() == SavedKind::Command && !entry.claimed)
                 .filter(|entry| wanted.contains(&entry.execution))

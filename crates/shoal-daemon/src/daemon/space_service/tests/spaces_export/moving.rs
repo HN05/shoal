@@ -85,7 +85,7 @@ async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -
         let execution = ExecutionId::from("stopped-agent");
         (manager
             .agents
-            .seed_saved_record(&workspace.id, &execution, record, None))
+            .seed_saved_record(manager, &workspace.id, &execution, record, None))
         .await
         .unwrap();
     }

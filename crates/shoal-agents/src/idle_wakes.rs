@@ -103,7 +103,7 @@ impl Agents {
                 },
             )
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         woken.0.insert(id.to_owned(), now);
         Ok(())
     }

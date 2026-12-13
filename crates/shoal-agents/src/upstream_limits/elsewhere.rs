@@ -15,11 +15,11 @@ use crate::time::UnixTime;
 
 /// Take the hub's news of the other machines' upstream limits as it comes,
 /// until the daemon stops.
-pub async fn follow(agents: Arc<Agents>) {
+pub async fn follow(agents: Arc<Agents>, daemon: Arc<dyn crate::daemon::Daemon>) {
     let mut elsewhere = agents.shared_limits.elsewhere();
     loop {
         let machines = elsewhere.borrow_and_update().clone();
-        agents.take_elsewhere(&machines).await;
+        agents.take_elsewhere(&*daemon, &machines).await;
         if elsewhere.changed().await.is_err() {
             return;
         }
@@ -30,7 +30,11 @@ impl Agents {
     /// Take what the hub told of `machines`' upstream limits: log the
     /// limits that newly stand, lift this machine's limits that a new lift
     /// came after, and let the queue decide again.
-    pub(crate) async fn take_elsewhere(&self, machines: &Elsewhere) {
+    pub(crate) async fn take_elsewhere(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        machines: &Elsewhere,
+    ) {
         let now = UnixTime::now();
         let elsewhere = sharing::elsewhere(machines);
         let taken =
@@ -39,9 +43,10 @@ impl Agents {
             log!("{}", Reported(key, heard));
         }
         for (key, lift) in taken.lifts {
-            self.lift_upstream_limit(&key, Lifted(&lift), None).await;
+            self.lift_upstream_limit(daemon, &key, Lifted(&lift), None)
+                .await;
         }
-        self.follow_up(FollowUps::wake_queue());
+        self.follow_up(daemon, FollowUps::wake_queue()).await;
     }
 }
 

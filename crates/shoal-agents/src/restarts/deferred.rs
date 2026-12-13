@@ -130,7 +130,8 @@ impl Agents {
         // The requests stay for the restart, which waits to begin again.
         let answers = !super::undelivered(&outcome);
         let ended = super::ended(&outcome);
-        let waiting = (self.end_recorded_restart(id, generation, (answers, ended), acting)).await;
+        let waiting =
+            (self.end_recorded_restart(daemon, id, generation, (answers, ended), acting)).await;
         let ran = matches!(outcome, Ok(RestartOutcome::Restarted { .. }));
         if !answer_all(waiting, &outcome)
             && let Err(error) = &outcome
@@ -188,7 +189,7 @@ impl Agents {
                     answers::Waiter::Action,
                     Adopted::default(),
                 );
-                match (self.request_restart(&request, Some(generation), claim)).await {
+                match (self.request_restart(daemon, &request, Some(generation), claim)).await {
                     Ok(Requested::Answers(answer)) => Begun::Restarting(agent, answer),
                     Ok(Requested::Settled(_)) => return Ok(None),
                     Err(error) => Begun::Ended(Err(error)),
@@ -243,6 +244,7 @@ impl Agents {
     /// the requests it took.
     async fn end_recorded_restart(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         generation: OperationId,
         (answers, ended): (bool, bool),
@@ -256,7 +258,7 @@ impl Agents {
                         waiting = self.restarts.take_waiters(id, generation);
                     }
                     if ended {
-                        self.forget_ended_restart(id, generation).await;
+                        self.forget_ended_restart(daemon, id, generation).await;
                     }
                 }
                 Err(error) => log!("ended restart of {id} not forgotten: {error:#}"),
@@ -266,7 +268,7 @@ impl Agents {
             log!("restart of {id} still claimed: {error:#}");
         }
         // A newer restart recorded meanwhile waits for the watcher.
-        self.follow_up(FollowUps::wake(Wake::Agents));
+        self.follow_up(daemon, FollowUps::wake(Wake::Agents)).await;
         waiting
     }
 

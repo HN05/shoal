@@ -52,7 +52,9 @@ impl Steps<'_, '_> {
             Step::RegisterAgain { origin } => Some(self.register_again(origin).await),
             Step::KeepCommand { argv, report } => Some(self.keep_command(argv, report).await),
             Step::LeaveRestoreToQueue { environment } => {
-                let left = agents.leave_restore_to_queue(id, &environment).await;
+                let left = agents
+                    .leave_restore_to_queue(daemon, id, &environment)
+                    .await;
                 Some(Event::RestoreLeft(left))
             }
             Step::RecordPause {
@@ -81,7 +83,7 @@ impl Steps<'_, '_> {
                 None
             }
             Step::RestartWaits { issue } => {
-                agents.restart_waits(id, &issue).await;
+                agents.restart_waits(daemon, id, &issue).await;
                 None
             }
             Step::Checkpoint => {
@@ -95,7 +97,7 @@ impl Steps<'_, '_> {
             Step::ResumeAdmitted { grant } => Some(self.resumes().admitted(grant).await),
             Step::HandOver { change } => Some(restore.hand_over(change).await),
             Step::FailRestart { reason } => {
-                agents.fail_restart(id, reason).await;
+                agents.fail_restart(daemon, id, reason).await;
                 None
             }
             Step::RecordInteraction => {
@@ -117,7 +119,9 @@ impl Steps<'_, '_> {
         report: shoal_ids::report_ids::ReportId,
     ) -> Event {
         let (space, id) = (self.restore.workspace_id, self.restore.execution_id);
-        let kept = self.agents.save_stopped_command(space, id, (argv, report));
+        let kept = self
+            .agents
+            .save_stopped_command(self.daemon, space, id, (argv, report));
         let kept = kept.await.map_err(|error| {
             crate::log!("stopped command of {id} not kept: {error:#}");
             text(error)
@@ -146,7 +150,12 @@ impl Steps<'_, '_> {
             restores: self.execution.recover,
             environment,
         };
-        Event::AgentSaved(self.agents.save_paused_agent(paused).await.map_err(text))
+        Event::AgentSaved(
+            self.agents
+                .save_paused_agent(self.daemon, paused)
+                .await
+                .map_err(text),
+        )
     }
 
     /// What resumes the waiting agent in this wrapper.

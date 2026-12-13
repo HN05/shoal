@@ -63,7 +63,7 @@ async fn interrupted(
     });
     (manager
         .agents
-        .seed_saved_json(&workspace_id, &id, &saved.to_string()))
+        .seed_saved_json(manager, &workspace_id, &id, &saved.to_string()))
     .await
     .unwrap();
 }

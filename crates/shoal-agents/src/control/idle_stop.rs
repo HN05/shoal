@@ -204,12 +204,18 @@ impl Agents {
             if !turns.get(&id).is_some_and(Turn::idle) {
                 continue;
             }
-            let protected = self.protect(&id, &stop.protection, Some(stop.turn), stop.kept_by());
+            let protected = self.protect(
+                daemon,
+                &id,
+                &stop.protection,
+                Some(stop.turn),
+                stop.kept_by(),
+            );
             stopped.extend(protected.await);
         }
         for agent in &stopped {
             if agent.protection.is_blocked() {
-                self.leave_blocked_message(agent).await;
+                self.leave_blocked_message(daemon, agent).await;
             }
             self.notify_protection_stop(daemon, agent).await;
         }
@@ -218,10 +224,16 @@ impl Agents {
     /// Leave the agent `agent`, stopped because its space is blocked, a
     /// message its restore finds waiting, so the restore starts its turn
     /// whatever cleared the space.
-    async fn leave_blocked_message(&self, agent: &StoppedAgent) {
+    async fn leave_blocked_message(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        agent: &StoppedAgent,
+    ) {
         let message = crate::queue::blockers::STOPPED_BLOCKED.to_owned();
         let kind = shoal_daemon_base::alerts::AlertKind::SpaceBlocked;
-        if let Err(error) = (self.queue_agent_message(&agent.workspace_id, kind, message)).await {
+        if let Err(error) =
+            (self.queue_agent_message(daemon, &agent.workspace_id, kind, message)).await
+        {
             crate::log!("blocked agent {} untold: {error:#}", agent.id);
         }
     }

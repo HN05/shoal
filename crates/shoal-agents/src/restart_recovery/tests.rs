@@ -95,7 +95,12 @@ async fn interrupted(
         "mode": "worker",
     });
     (locked.fixture.agents)
-        .seed_saved_json(&workspace_id, &id, &saved.to_string())
+        .seed_saved_json(
+            &*locked.fixture.daemon,
+            &workspace_id,
+            &id,
+            &saved.to_string(),
+        )
         .await
         .unwrap();
 }
@@ -110,9 +115,12 @@ async fn unstarted(locked: &Locked, id: &str, wrapper: &Identity) {
 /// Forget what the executions `ids` saved.
 async fn forgotten(locked: &Locked, ids: &[&str]) {
     let ids: Vec<ExecutionId> = ids.iter().map(|id| (*id).into()).collect();
-    (locked.fixture.agents.forget_saved_for_test(&ids))
-        .await
-        .unwrap();
+    (locked
+        .fixture
+        .agents
+        .forget_saved_for_test(&*locked.fixture.daemon, &ids))
+    .await
+    .unwrap();
 }
 
 /// `identity` as a process born just before the one now at its PID.
@@ -204,17 +212,27 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
     };
     forgotten(&locked, &["unrecorded", "sessionless", "kept"]).await;
     let agents = &locked.fixture.agents;
-    (agents.save_last_session(&workspace.id, kept_session.clone()))
+    (agents.save_last_session(&*locked.fixture.daemon, &workspace.id, kept_session.clone()))
         .await
         .unwrap();
     let unrecorded = ExecutionId::from("unrecorded");
-    (agents.seed_reported_session(&workspace.id, &unrecorded, "rebooted-session"))
-        .await
-        .unwrap();
+    (agents.seed_reported_session(
+        &*locked.fixture.daemon,
+        &workspace.id,
+        &unrecorded,
+        "rebooted-session",
+    ))
+    .await
+    .unwrap();
     let rebooted = ExecutionId::from("rebooted");
-    (agents.seed_reported_session(&workspace.id, &rebooted, "half-stopped"))
-        .await
-        .unwrap();
+    (agents.seed_reported_session(
+        &*locked.fixture.daemon,
+        &workspace.id,
+        &rebooted,
+        "half-stopped",
+    ))
+    .await
+    .unwrap();
     // The reboot ended its agent mid-turn, which its last session keeps.
     let selector = SpaceSelector::id(&workspace.id);
     let fixture = &locked.fixture;
@@ -294,7 +312,12 @@ async fn an_earlier_boots_agent_keeps_its_place() {
     ended_in_place(&locked, "stopping", &earlier, &origin).await;
     let stopping = serde_json::json!({"agent": "fixture", "stage": "stopping", "mode": "worker"});
     (locked.fixture.agents)
-        .seed_saved_json(&workspace.id, &"stopping".into(), &stopping.to_string())
+        .seed_saved_json(
+            &*locked.fixture.daemon,
+            &workspace.id,
+            &"stopping".into(),
+            &stopping.to_string(),
+        )
         .await
         .unwrap();
 
@@ -326,12 +349,22 @@ async fn an_earlier_boots_agent_its_wrapper_waited_to_restore_is_requested() {
         "waiting": earlier,
     });
     let agents = &locked.fixture.agents;
-    (agents.seed_saved_json(&workspace.id, &"waited".into(), &waited.to_string()))
-        .await
-        .unwrap();
-    (agents.seed_reported_session(&workspace.id, &"waited".into(), "session"))
-        .await
-        .unwrap();
+    (agents.seed_saved_json(
+        &*locked.fixture.daemon,
+        &workspace.id,
+        &"waited".into(),
+        &waited.to_string(),
+    ))
+    .await
+    .unwrap();
+    (agents.seed_reported_session(
+        &*locked.fixture.daemon,
+        &workspace.id,
+        &"waited".into(),
+        "session",
+    ))
+    .await
+    .unwrap();
 
     reconcile_once(&locked.fixture).await;
 
@@ -359,7 +392,12 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
         .unwrap();
     let workspace = &locked.workspace.id;
     (locked.fixture.agents)
-        .seed_reported_session(workspace, &"started".into(), "session")
+        .seed_reported_session(
+            &*locked.fixture.daemon,
+            workspace,
+            &"started".into(),
+            "session",
+        )
         .await
         .unwrap();
     let pending = reconcile_once(&locked.fixture).await;

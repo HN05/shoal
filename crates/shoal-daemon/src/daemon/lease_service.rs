@@ -214,9 +214,13 @@ impl Messages for Manager {
     fn tell_agent<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let kind = AlertKind::LeaseTaken;
-            let told =
-                self.agents
-                    .queue_agent_message_delivered(id, kind, message, Delivery::NextTurn);
+            let told = self.agents.queue_agent_message_delivered(
+                self,
+                id,
+                kind,
+                message,
+                Delivery::NextTurn,
+            );
             if let Err(error) = told.await {
                 log!("the agent of {id} was not told of a lease taken back: {error:#}");
             }

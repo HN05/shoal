@@ -13,16 +13,21 @@ async fn a_stopped_command_sent_again_after_a_resume_took_it_stays_taken() {
     let execution = ExecutionId::from("command");
     let report = ReportId::generate();
     let agents = &fixture.agents;
-    (agents.save_stopped_command(&space, &execution, (make_test(), report.clone())))
-        .await
-        .unwrap();
+    (agents.save_stopped_command(
+        &*fixture.daemon,
+        &space,
+        &execution,
+        (make_test(), report.clone()),
+    ))
+    .await
+    .unwrap();
     // A resume takes it.
-    (agents.forget_saved_for_test(std::slice::from_ref(&execution)))
+    (agents.forget_saved_for_test(&*fixture.daemon, std::slice::from_ref(&execution)))
         .await
         .unwrap();
 
     // The wrapper sends it again, its answer lost to a disconnect.
-    (agents.save_stopped_command(&space, &execution, (make_test(), report)))
+    (agents.save_stopped_command(&*fixture.daemon, &space, &execution, (make_test(), report)))
         .await
         .unwrap();
 
@@ -48,7 +53,12 @@ async fn a_stopped_command_the_store_refuses_fails_to_be_kept() {
         .unwrap();
 
     let kept = (fixture.agents)
-        .save_stopped_command(&space, &execution, (make_test(), ReportId::generate()))
+        .save_stopped_command(
+            &*fixture.daemon,
+            &space,
+            &execution,
+            (make_test(), ReportId::generate()),
+        )
         .await;
 
     assert!(kept.is_err(), "{kept:?}");

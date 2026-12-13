@@ -538,19 +538,20 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
     let stopped_notice = crate::daemon::alerts::AlertKind::SpaceBlocked;
     let notice = shoal_agents::queue::blockers::STOPPED_BLOCKED.to_owned();
     (manager.agents)
-        .queue_agent_message(&workspace.id, stopped_notice, notice)
+        .queue_agent_message(&*manager, &workspace.id, stopped_notice, notice)
         .await
         .unwrap();
     assert!(!due().await, "its stop's notice restores it");
     let reminder = "You have been idle for 60 minutes.".to_owned();
     (manager.agents)
-        .queue_agent_message(&workspace.id, AlertKind::IdleWake, reminder)
+        .queue_agent_message(&*manager, &workspace.id, AlertKind::IdleWake, reminder)
         .await
         .unwrap();
     assert!(!due().await, "an idle reminder restores it");
     manager
         .agents
         .queue_agent_message(
+            &*manager,
             &workspace.id,
             crate::daemon::alerts::AlertKind::Message,
             "A question from the coordinator".into(),
@@ -626,7 +627,7 @@ async fn a_restored_blocked_agent_answers_its_waking_alert_before_it_stops_again
         .unwrap();
     let question = "A question from the coordinator".to_owned();
     (manager.agents)
-        .queue_agent_message(&workspace.id, AlertKind::Message, question)
+        .queue_agent_message(&*manager, &workspace.id, AlertKind::Message, question)
         .await
         .unwrap();
     (manager.agents)
@@ -894,7 +895,11 @@ async fn an_asleep_agents_timer_keeps_its_workspace_and_restores_it() {
         .restore_due(&*manager, &workspace.id, &execution.plan.id);
     assert!(!due.await.unwrap());
 
-    manager.agents.fire_wake_timers(at).await.unwrap();
+    manager
+        .agents
+        .fire_wake_timers(&*manager, at)
+        .await
+        .unwrap();
     let due = manager
         .agents
         .restore_due(&*manager, &workspace.id, &execution.plan.id);

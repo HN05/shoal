@@ -174,7 +174,10 @@ async fn a_restore_whose_wrapper_must_reattach_is_not_cancelled() {
     limit_globally(&fixture, 1);
     let workspace = fixture.workspace("stopped").await;
     let agents = stopped_agents(&fixture, &[&workspace]).await;
-    fixture.agents.detach_execution(&agents[0].0).await;
+    fixture
+        .agents
+        .detach_execution(&*fixture.daemon, &agents[0].0)
+        .await;
     remove(&fixture, "stopped").await.unwrap_err();
     assert_eq!(waiting(&fixture).await, ["stopped"]);
 }

@@ -149,7 +149,7 @@ impl Agents {
         let (sleep, wake_at, follow_ups) = (self.store)
             .write(move |tx| record(tx, &id, sleep, timer))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(Slept {
             space: space.name.to_owned(),
             sleep,

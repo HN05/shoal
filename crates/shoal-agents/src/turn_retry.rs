@@ -462,7 +462,7 @@ impl Agents {
         let follow_ups = (self.store)
             .write(move |tx| record_failure(tx, &standing, &id, &execution, failed, attempt))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 
@@ -471,13 +471,14 @@ impl Agents {
     /// it; `None` forgets it.
     pub async fn record_upstream_reset(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         execution: ExecutionId,
         reset: Option<UnixTime>,
     ) -> Result<()> {
         let follow_ups = (self.store)
             .write(move |tx| record_reset(tx, &execution, reset))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 
@@ -513,22 +514,31 @@ impl Agents {
     /// own, so one that cannot be delivered, such as to a full message
     /// queue, holds up no other and waits the first delay again. When the
     /// next one is due.
-    pub async fn deliver_turn_retries(&self, now: UnixTime) -> Result<Option<UnixTime>> {
+    pub async fn deliver_turn_retries(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        now: UnixTime,
+    ) -> Result<Option<UnixTime>> {
         for space_id in due_spaces(&self.store.state(), now) {
-            self.deliver_turn_retry(space_id, now).await?;
+            self.deliver_turn_retry(daemon, space_id, now).await?;
         }
         Ok(next_due(&self.store.state()))
     }
 
     /// Deliver the space's retry due at `now`, or postpone it by the first
     /// delay when that fails.
-    async fn deliver_turn_retry(&self, space_id: SpaceId, now: UnixTime) -> Result<()> {
+    async fn deliver_turn_retry(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        space_id: SpaceId,
+        now: UnixTime,
+    ) -> Result<()> {
         let (records, id) = (self.records.clone(), space_id.clone());
         match (self.store)
             .write(move |tx| deliver(tx, &*records, &id, now))
             .await
         {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => {
                 log!("turn retry for {space_id} not delivered: {error:#}");
                 let due_at = now + FIRST_DELAY;
@@ -545,11 +555,11 @@ impl Agents {
 }
 
 /// Deliver each retry when it is due, waking early when one is scheduled.
-pub async fn run(agents: Arc<Agents>) {
+pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn crate::daemon::Daemon>) {
     loop {
         let next = {
             let _operation = agents.gates.operation().await;
-            let delivered = agents.deliver_turn_retries(UnixTime::now());
+            let delivered = agents.deliver_turn_retries(&*daemon, UnixTime::now());
             agents.slow_record.pass("turn retries", delivered).await
         };
         let wait = match next {

@@ -103,6 +103,7 @@ async fn an_exit_answers_again_with_the_spaces_of_the_work_it_stopped() {
     for name in ["stopped", "earlier"] {
         let chat = test_support::chat(&manager, name, "chat", None, None).await;
         (manager.agents.seed_stopping(
+            &*manager,
             &chat.id,
             &format!("{name}-agent").into(),
             &shoal_protocol::executions::TrackedAgent::named("claude"),
@@ -148,6 +149,7 @@ async fn a_restart_answers_with_the_spaces_of_the_work_it_cut_off() {
     for name in ["cut-off", "earlier"] {
         let chat = test_support::chat(&manager, name, "chat", None, None).await;
         (manager.agents.seed_stopping(
+            &*manager,
             &chat.id,
             &format!("{name}-agent").into(),
             &shoal_protocol::executions::TrackedAgent::named("claude"),

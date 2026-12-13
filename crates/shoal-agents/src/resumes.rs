@@ -35,7 +35,7 @@ impl Agents {
                     resume.change.is_none(),
                     "resuming an interrupted turn keeps the agent's current permissions. Use shoal restart with --permission to change them"
                 );
-                return self.continue_turn(&space, agent).await;
+                return self.continue_turn(daemon, &space, agent).await;
             }
             if let Some(launch) = self.failed_launch_of(&space.id).await? {
                 let outcome = self.retry_launch(daemon, caller, &space, launch, &resume);

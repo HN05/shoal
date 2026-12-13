@@ -23,7 +23,7 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
     };
     (fixture
         .agents
-        .save_last_session(&SpaceId::from("workspace"), last))
+        .save_last_session(&*fixture.daemon, &SpaceId::from("workspace"), last))
     .await
     .unwrap();
     let state = if starting {

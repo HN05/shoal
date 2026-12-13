@@ -572,6 +572,7 @@ async fn a_restored_agent_forks_the_session_another_space_holds() {
         .await
         .unwrap();
     (manager.agents.seed_saved_json(
+        &*manager,
         &workspace.id,
         &"saved".into(),
         r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"s1"}"#,

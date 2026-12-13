@@ -26,7 +26,7 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
         let cause = shoal_protocol::agent_ends::EndCause::Unknown;
         let record = Record::new(&agent, Some(&cause), Stage::Stopped, Some(origin));
         let execution = format!("saved-{block}").into();
-        (agents.seed_saved_record(&workspace.id, &execution, record, None))
+        (agents.seed_saved_record(&*fixture.daemon, &workspace.id, &execution, record, None))
             .await
             .unwrap();
         if block != "waiting" {

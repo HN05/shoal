@@ -83,6 +83,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
 
     // An agent stopped earlier whose restore is already in the queue.
     (manager.agents.seed_stopping(
+        &*manager,
         &workspace.id,
         &ExecutionId::from("earlier"),
         &shoal_protocol::executions::TrackedAgent::named("claude"),
@@ -124,6 +125,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
     );
     // The wrapper saves its agent and requests the restore.
     (manager.agents.seed_stopping(
+        &*manager,
         &workspace.id,
         &plan.id,
         &shoal_protocol::executions::TrackedAgent::named("claude"),
@@ -132,7 +134,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
     .unwrap();
     (manager
         .agents
-        .seed_restore_request(&plan.id, Default::default()))
+        .seed_restore_request(&*manager, &plan.id, Default::default()))
     .await
     .unwrap();
     let finished = ExecutionEvent::Finished {

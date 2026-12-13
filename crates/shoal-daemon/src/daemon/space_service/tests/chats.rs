@@ -475,6 +475,7 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
         .unwrap();
     let state = manager.paths.space_state(&chat.id);
     (manager.agents.seed_saved_json(
+        &*manager,
         &chat.id,
         &"stopped".into(),
         r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#,

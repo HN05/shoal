@@ -65,7 +65,7 @@ impl Agents {
             .map(|agent| agent.id)
             .filter(|id| !executions.iter().any(|execution| execution.id == *id))
             .collect();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let mut follow_ups = crate::follow_ups::FollowUps::default();
             for id in &ended {
                 let (_, kept) = crate::saved_agents::rows::keep_as_last_session(tx, id)?;
@@ -93,7 +93,7 @@ impl Agents {
             !saved.is_empty(),
             "no stopped agents or commands for this space"
         );
-        let executions = self.forget_saved(&space, &saved, None).await?;
+        let executions = self.forget_saved(daemon, &space, &saved, None).await?;
         Ok(DiscardedAgent {
             space: space.name.clone(),
             executions,
@@ -124,7 +124,7 @@ impl Agents {
         };
         let executions = match saved.is_empty() {
             true => Vec::new(),
-            false => self.forget_saved(&space, &saved, None).await?,
+            false => self.forget_saved(daemon, &space, &saved, None).await?,
         };
         if let Some(launch) = &launch {
             self.drop_failed_launch(&launch.id).await?;
@@ -141,6 +141,7 @@ impl Agents {
     /// the executions forgotten.
     async fn forget_saved(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &Space,
         saved: &Saved,
         then: Option<LastSession>,
@@ -155,7 +156,7 @@ impl Agents {
             );
         }
         let (id, ids) = (space.id.clone(), saved.execution_ids());
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             use crate::saved_agents::rows;
             rows::refuse_claimed(&tx.state(), &ids)?;
             let mut follow_ups = rows::forget(tx, &id, &ids)?;
@@ -179,7 +180,7 @@ impl Agents {
     ) -> Result<()> {
         let space = daemon.spaces().space(selector).await?;
         let saved = self.saved(&space.id).await?;
-        self.forget_saved(&space, &saved, Some(taking))
+        self.forget_saved(daemon, &space, &saved, Some(taking))
             .await
             .map(drop)
     }
@@ -218,7 +219,7 @@ impl Agents {
         let change = change.clone();
         // Every target changes in one transaction, refusing them all when a
         // restore holds an agent or a launch started or went since.
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             crate::saved_agents::rows::refuse_claimed(&tx.state(), &agents)?;
             crate::queue::setup_waits::give_launches(tx, waiting, failed)?;
             let mut follow_ups = crate::follow_ups::FollowUps::default();

@@ -11,10 +11,15 @@ impl Agents {
     /// Record `chat` as the one the launch `id` starts its agent in, whether
     /// it starts or waits, unless a launch already holds the chat's agent,
     /// and let admission take a launch kept for this.
-    pub async fn attach_chat(&self, id: &QueueEntryId, chat: &SpaceId) -> Result<()> {
+    pub async fn attach_chat(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: &QueueEntryId,
+        chat: &SpaceId,
+    ) -> Result<()> {
         let attached = self.attach_chat_row(id, chat).await;
         self.agent_queue.end_attach_keep(id);
-        self.follow_up(FollowUps::wake_queue());
+        self.follow_up(daemon, FollowUps::wake_queue()).await;
         attached
     }
 

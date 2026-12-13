@@ -50,18 +50,24 @@ impl Agents {
     /// it commits.
     pub(crate) async fn write_saved<T: Send + 'static>(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         write: impl FnOnce(&shoal_store::Write<'_>) -> Result<(T, FollowUps)> + Send + 'static,
     ) -> Result<T> {
         let (value, follow_ups) = self.store.write(write).await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(value)
     }
 
     /// Save `last` as one of the space's last sessions, replacing what its
     /// execution saved before.
-    pub async fn save_last_session(&self, space: &SpaceId, last: LastSession) -> Result<()> {
+    pub async fn save_last_session(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        space: &SpaceId,
+        last: LastSession,
+    ) -> Result<()> {
         let space = space.clone();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let follow_ups = rows::save_last_session(tx, &space, last, UnixTime::now())?;
             Ok(((), follow_ups))
         }))
@@ -72,12 +78,13 @@ impl Agents {
     /// resume`, and its `last_sessions`.
     pub async fn save_restored(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         space: &SpaceId,
         agents: Vec<StoppedAgent>,
         last_sessions: Vec<LastSession>,
     ) -> Result<()> {
         let space = space.clone();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let mut follow_ups = FollowUps::default();
             for agent in agents {
                 let record = Record {
@@ -100,9 +107,9 @@ impl Agents {
 
     /// Forget what the space's agents saved and the sessions its running
     /// agents report, as its state goes.
-    pub async fn forget_space_saved(&self, space: &SpaceId) {
+    pub async fn forget_space_saved(&self, daemon: &dyn crate::daemon::Daemon, space: &SpaceId) {
         let id = space.clone();
-        let forgotten = self.write_saved(move |tx| {
+        let forgotten = self.write_saved(daemon, move |tx| {
             sessions::forget_space(tx, &id);
             let executions: Vec<ExecutionId> = (rows::of_space(&tx.state(), &id).into_iter())
                 .map(|entry| entry.execution)

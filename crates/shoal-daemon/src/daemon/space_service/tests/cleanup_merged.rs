@@ -183,12 +183,14 @@ async fn saved_work_keeps_idle_and_unmerged_workspaces_only(saved: Saved) {
     match saved {
         Saved::Command => {
             agents
-                .seed_stopped_command(space, execution, &["cargo", "test"])
+                .seed_stopped_command(&*f.manager, space, execution, &["cargo", "test"])
                 .await
         }
         Saved::Agent => {
             let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
-            agents.seed_saved_json(space, execution, record).await
+            agents
+                .seed_saved_json(&*f.manager, space, execution, record)
+                .await
         }
     }
     .unwrap();
@@ -242,7 +244,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
     let execution = ExecutionId::from("saved");
     (f.manager
         .agents
-        .seed_saved_json(&f.workspace.id, &execution, record))
+        .seed_saved_json(&*f.manager, &f.workspace.id, &execution, record))
     .await
     .unwrap();
     let saved = f.manager.agents.saved_record(&execution).await.unwrap();

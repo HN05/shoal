@@ -30,6 +30,7 @@ async fn a_message_for_the_next_turn_wakes_only_once_queued_to_wake() {
     let workspace = fixture.workspace("receiver").await;
     let queue = |delivery| {
         fixture.agents.queue_agent_message_delivered(
+            &*fixture.daemon,
             &workspace.id,
             AlertKind::Message,
             "Memory is high".into(),
@@ -76,7 +77,7 @@ async fn unread_alerts_that_json_escapes_still_fit_one_delivery() {
         let alert = NewAlert::shoal(AlertKind::Message, Default::default(), text);
         if fixture
             .agents
-            .queue_alert(&workspace.id, alert, false)
+            .queue_alert(&*fixture.daemon, &workspace.id, alert, false)
             .await
             .is_err()
         {
@@ -167,12 +168,16 @@ async fn space_0_takes_what_is_for_the_user_as_the_users_alert() {
     let workspace = fixture.workspace("worker").await;
     let alert = |text: &str| NewAlert::shoal(AlertKind::SpaceDone, Default::default(), text.into());
     let (agents, root) = (&fixture.agents, shoal_ids::space_ids::SpaceId::root());
-    let marked = agents.alert_party(&root, alert("marked"), false).await;
+    let marked = agents
+        .alert_party(&*fixture.daemon, &root, alert("marked"), false)
+        .await;
     assert_eq!(marked.unwrap(), None);
-    let done = agents.alert_party(&root, alert("done"), true).await;
+    let done = agents
+        .alert_party(&*fixture.daemon, &root, alert("done"), true)
+        .await;
     assert!(done.unwrap().is_some());
     let told = agents
-        .alert_party(&workspace.id, alert("told"), false)
+        .alert_party(&*fixture.daemon, &workspace.id, alert("told"), false)
         .await;
     assert!(told.unwrap().is_some());
     let user = agents.notifications.list(false, 10).await.unwrap();
@@ -221,17 +226,33 @@ async fn waking_unread_tells_shoals_notices_from_alerts_to_answer() {
     assert_eq!(waking().await, super::WakingUnread::Nothing);
     let notice = crate::queue::blockers::STOPPED_BLOCKED.to_owned();
     (fixture.agents)
-        .queue_agent_message(&workspace.id, AlertKind::SpaceBlocked, notice)
+        .queue_agent_message(
+            &*fixture.daemon,
+            &workspace.id,
+            AlertKind::SpaceBlocked,
+            notice,
+        )
         .await
         .unwrap();
     let reminder = "You have been idle for 60 minutes.".to_owned();
     (fixture.agents)
-        .queue_agent_message(&workspace.id, AlertKind::IdleWake, reminder)
+        .queue_agent_message(
+            &*fixture.daemon,
+            &workspace.id,
+            AlertKind::IdleWake,
+            reminder,
+        )
         .await
         .unwrap();
     let next_turn = Delivery::NextTurn;
     (fixture.agents)
-        .queue_agent_message_delivered(&workspace.id, AlertKind::Message, "Later".into(), next_turn)
+        .queue_agent_message_delivered(
+            &*fixture.daemon,
+            &workspace.id,
+            AlertKind::Message,
+            "Later".into(),
+            next_turn,
+        )
         .await
         .unwrap();
     let notices = waking().await;
@@ -246,7 +267,7 @@ async fn waking_unread_tells_shoals_notices_from_alerts_to_answer() {
     };
     let blocked_below = NewAlert::shoal(AlertKind::SpaceBlocked, about, "Child is blocked".into());
     (fixture.agents)
-        .queue_alert(&workspace.id, blocked_below, false)
+        .queue_alert(&*fixture.daemon, &workspace.id, blocked_below, false)
         .await
         .unwrap();
     let below = waking().await;
@@ -283,8 +304,14 @@ async fn read_all(fixture: &Fixture, workspace: &Workspace) {
 async fn a_delivery_sent_again_after_its_agent_read_it_queues_nothing() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("receiver").await;
-    let queue =
-        || (fixture.agents).queue_alert(&workspace.id, delivered("overlap: space receiver"), false);
+    let queue = || {
+        (fixture.agents).queue_alert(
+            &*fixture.daemon,
+            &workspace.id,
+            delivered("overlap: space receiver"),
+            false,
+        )
+    };
     let first = queue().await.unwrap();
     read_all(&fixture, &workspace).await;
 
@@ -305,17 +332,17 @@ async fn a_delivery_an_identical_unread_alert_took_queues_nothing_once_read() {
         ..delivered("")
     };
     agents
-        .queue_alert(&workspace.id, plain, false)
+        .queue_alert(&*fixture.daemon, &workspace.id, plain, false)
         .await
         .unwrap();
     let alert = delivered("overlap: space receiver");
-    (agents.queue_alert(&workspace.id, alert.clone(), false))
+    (agents.queue_alert(&*fixture.daemon, &workspace.id, alert.clone(), false))
         .await
         .unwrap();
     read_all(&fixture, &workspace).await;
 
     agents
-        .queue_alert(&workspace.id, alert, false)
+        .queue_alert(&*fixture.daemon, &workspace.id, alert, false)
         .await
         .unwrap();
 
@@ -328,12 +355,12 @@ async fn another_delivery_of_the_same_text_is_queued_once_the_first_was_read() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("receiver").await;
     let agents = &fixture.agents;
-    (agents.queue_alert(&workspace.id, delivered("first"), false))
+    (agents.queue_alert(&*fixture.daemon, &workspace.id, delivered("first"), false))
         .await
         .unwrap();
     read_all(&fixture, &workspace).await;
 
-    (agents.queue_alert(&workspace.id, delivered("second"), false))
+    (agents.queue_alert(&*fixture.daemon, &workspace.id, delivered("second"), false))
         .await
         .unwrap();
 
@@ -349,7 +376,7 @@ async fn only_an_unread_alert_the_user_sent_makes_a_restore_theirs() {
         || async { super::user_alert_unread(&fixture.agents.store.state(), &workspace.id) };
     let shoals = NewAlert::shoal(AlertKind::Message, alerts::About::default(), "CI".into());
     (fixture.agents)
-        .queue_alert(&workspace.id, shoals, false)
+        .queue_alert(&*fixture.daemon, &workspace.id, shoals, false)
         .await
         .unwrap();
     assert!(!from_user().await, "Shoal's alert is not the user's");
@@ -359,7 +386,7 @@ async fn only_an_unread_alert_the_user_sent_makes_a_restore_theirs() {
         ..NewAlert::shoal(AlertKind::Message, alerts::About::default(), "Go on".into())
     };
     (fixture.agents)
-        .queue_alert(&workspace.id, users, false)
+        .queue_alert(&*fixture.daemon, &workspace.id, users, false)
         .await
         .unwrap();
     assert!(from_user().await, "the user's alert waits unread");

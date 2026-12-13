@@ -154,7 +154,8 @@ impl Agents {
         let entries = self.queue_entries(daemon).await?.into_iter();
         for entry in entries.filter(|entry| restores.contains(&entry.id)) {
             if let Some(execution) = self.waiting_wrapper(&entry).await? {
-                self.stop_waiting_wrapper(&entry, &execution).await?;
+                self.stop_waiting_wrapper(daemon, &entry, &execution)
+                    .await?;
                 self.await_execution_end(&space.id, &execution).await?;
             }
         }

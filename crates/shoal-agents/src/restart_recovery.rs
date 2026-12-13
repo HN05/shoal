@@ -294,6 +294,7 @@ impl Agents {
     /// something already.
     pub(crate) async fn save_unreported_stop(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         execution: &Execution,
         cause: &EndCause,
     ) -> Result<()> {
@@ -301,7 +302,7 @@ impl Agents {
             return Ok(());
         }
         match self.unsaved_agent_record(execution, cause).await? {
-            Some(record) => self.save_for_resume(execution, record).await,
+            Some(record) => self.save_for_resume(daemon, execution, record).await,
             None => Ok(()),
         }
     }
@@ -309,11 +310,16 @@ impl Agents {
     /// Save `record` of the agent `execution` ran, whose wrapper ended
     /// without saving it, for `shoal resume` alone: the daemon cannot tell
     /// that end from its user quitting the agent.
-    async fn save_for_resume(&self, execution: &Execution, record: Record) -> Result<()> {
+    async fn save_for_resume(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        execution: &Execution,
+        record: Record,
+    ) -> Result<()> {
         let (space, id) = (execution.space_id.clone(), execution.id.clone());
         let place = execution.origin.clone();
         let inherited = self.config.inherited().clone();
-        (self.write_saved(move |tx| {
+        (self.write_saved(daemon, move |tx| {
             let ended = (place, &inherited);
             let follow_ups = earlier_boot::save_ended(tx, (&space, &id), ended, record, false)?;
             Ok(((), follow_ups))
@@ -328,13 +334,14 @@ impl Agents {
     ) -> Result<()> {
         if !interrupted.saved {
             let record = interrupted.record.clone();
-            self.save_for_resume(&interrupted.execution, record).await?;
+            self.save_for_resume(daemon, &interrupted.execution, record)
+                .await?;
         }
-        self.keep_stopped_turn(&interrupted.execution.id, None)
+        self.keep_stopped_turn(daemon, &interrupted.execution.id, None)
             .await;
         let (id, records) = (interrupted.execution.id.clone(), self.records.clone());
         let forgotten = self
-            .write_saved(move |tx| {
+            .write_saved(daemon, move |tx| {
                 let forgotten = forget_unknown_execution(tx, &*records, &id)?;
                 let released = match forgotten {
                     Some(_) => crate::saved_agents::rows::release_with_execution(tx, &id)?

@@ -89,7 +89,10 @@ impl Restore<'_> {
             (self.agents)
                 .verify_restore_space(self.daemon, self.workspace_id)
                 .await?;
-            let (in_place, change) = self.agents.settle_restart(self.execution_id).await?;
+            let (in_place, change) = self
+                .agents
+                .settle_restart(self.daemon, self.execution_id)
+                .await?;
             anyhow::Ok(Settled { in_place, change })
         };
         Event::Settled(settled.await.map_err(failure))
@@ -99,7 +102,9 @@ impl Restore<'_> {
     /// `change` made to its permissions, which a new wrapper restores once
     /// this one finished.
     pub async fn hand_over(self, change: Option<PermissionChange>) -> Event {
-        let handed = self.agents.hand_over_restart(self.execution_id, change);
+        let handed = self
+            .agents
+            .hand_over_restart(self.daemon, self.execution_id, change);
         Event::HandedOver(handed.await.map_err(failure))
     }
 
@@ -208,7 +213,9 @@ impl Resumes<'_> {
     pub async fn restarted(self, change: Option<PermissionChange>) -> Event {
         let (agents, execution_id) = (self.restore.agents, self.restore.execution_id);
         let resumed = async {
-            agents.give_restart_change(execution_id, change).await?;
+            agents
+                .give_restart_change(self.restore.daemon, execution_id, change)
+                .await?;
             self.resume(None).await
         };
         Event::Resumed(resumed.await.map_err(failure))

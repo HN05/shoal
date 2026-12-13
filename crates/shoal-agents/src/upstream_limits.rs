@@ -68,10 +68,10 @@ impl Agents {
     ) -> Result<()> {
         daemon.spaces().space(selector).await?;
         match limit {
-            Some(limit) => self.keep_upstream_limit(execution, limit).await?,
+            Some(limit) => self.keep_upstream_limit(daemon, execution, limit).await?,
             None => self.forget_upstream_limit(&execution, "its proxy is replaced or gone"),
         }
-        self.follow_up(FollowUps::wake_queue());
+        self.follow_up(daemon, FollowUps::wake_queue()).await;
         Ok(())
     }
 
@@ -97,7 +97,8 @@ impl Agents {
             at: UnixTime::now(),
             by: LiftedBy::Answer,
         };
-        self.lift_upstream_limit(&key, why, Some(found)).await;
+        self.lift_upstream_limit(daemon, &key, why, Some(found))
+            .await;
         Ok(())
     }
 
@@ -108,6 +109,7 @@ impl Agents {
     /// goes to the hub's other machines too.
     pub(crate) async fn lift_upstream_limit(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         key: &Key,
         why: impl Display,
         found: Option<ReportedLift>,
@@ -115,14 +117,14 @@ impl Agents {
         let now = UnixTime::now();
         let lifted = self.change_upstream_limits(now, |limits| limits.lift(key, found, now));
         self.forget_refused_requests(key).await;
-        self.lift_limited_retries(key).await;
+        self.lift_limited_retries(daemon, key).await;
         if lifted.is_empty() {
             return;
         }
         for (reporter, met) in lifted {
             log!("{} lifted: {why}", Reported(&reporter, key, met));
         }
-        self.follow_up(FollowUps::wake_queue());
+        self.follow_up(daemon, FollowUps::wake_queue()).await;
     }
 
     /// Remove the requests proxies kept of `key`, whose limit lifted.
@@ -142,6 +144,7 @@ impl Agents {
     /// it holds, and log it when it changed.
     async fn keep_upstream_limit(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         execution: ExecutionId,
         limit: UpstreamLimit,
     ) -> Result<()> {
@@ -160,7 +163,8 @@ impl Agents {
         if changed {
             log!("{}", Reported(&execution, &key, met));
         }
-        self.hold_limited_retries(&execution, &key, met.until).await;
+        self.hold_limited_retries(daemon, &execution, &key, met.until)
+            .await;
         Ok(())
     }
 

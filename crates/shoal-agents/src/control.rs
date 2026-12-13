@@ -251,9 +251,13 @@ pub fn end_agent_session(
 
 impl Agents {
     /// A new agent or a finished assignment replaces the last sessions.
-    pub async fn forget_last_sessions(&self, workspace_id: &SpaceId) {
+    pub async fn forget_last_sessions(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        workspace_id: &SpaceId,
+    ) {
         let space = workspace_id.clone();
-        let forgotten = self.write_saved(move |tx| {
+        let forgotten = self.write_saved(daemon, move |tx| {
             Ok((
                 (),
                 crate::saved_agents::rows::forget_last_sessions(tx, &space)?,
@@ -298,7 +302,7 @@ impl Agents {
         }
         // A completion or forge transition may have happened while the agent
         // was running. Retry cleanup once the exit hook is finished.
-        self.follow_up(FollowUps::wake(Wake::Cleanup));
+        self.follow_up(daemon, FollowUps::wake(Wake::Cleanup)).await;
     }
 
     /// `running` is how long the agent has already run, so a reattached
@@ -318,7 +322,8 @@ impl Agents {
         running: Duration,
     ) {
         self.record_execution_agent(id, tracked).await;
-        daemon.links().settle_agent(workspace_id);
+        self.follow_up(daemon, FollowUps::settle(workspace_id))
+            .await;
         let connections = self.executions.connections().await;
         let Some(stop) = connections.stop_channel(id) else {
             return;
@@ -343,7 +348,7 @@ impl Agents {
             .await;
         // Once tracked, the agent takes its slot in what this machine's
         // capacity reads.
-        self.follow_up(FollowUps::wake(Wake::Agents));
+        self.follow_up(daemon, FollowUps::wake(Wake::Agents)).await;
     }
 
     /// Track `name` as the agent of the execution `id` in `space`, named
@@ -484,7 +489,7 @@ impl Agents {
             let record = shoal_store::find_execution(&self.store.state(), id)?
                 .ok_or_else(|| anyhow::anyhow!("execution no longer exists"))?;
             let scan = self.scan_processes(&record).await?;
-            self.keep_stopped_turn(id, Some(&scan)).await;
+            self.keep_stopped_turn(daemon, id, Some(&scan)).await;
             let processes = self.inspect_execution(daemon, &record, &scan).await?;
             if processes.command_stopped() {
                 return Ok(Some(scan));
@@ -571,7 +576,7 @@ impl Agents {
             format!("Automatic restore of {name} waits until its remaining processes exit: {issue}; shoal stop {space} cancels the restore"),
         )
         .await;
-        self.restart_waits(id, issue).await;
+        self.restart_waits(daemon, id, issue).await;
     }
 
     /// Resume the stopped agent `id`, which `grant` admitted when its
@@ -594,7 +599,7 @@ impl Agents {
         let restarting = self.restart_requested(id).await;
         if restarting {
             // Its wrapper resumes it in place with the restart's options.
-            self.resume_restarted(id).await?;
+            self.resume_restarted(daemon, id).await?;
         } else if protected {
             self.forget_resumed_stop(id).await?;
         }
@@ -864,7 +869,7 @@ impl Agents {
             .cloned()
             .collect();
         let (stopped, raced) = self
-            .stop_agents_in(order, &chosen, &protection, turns)
+            .stop_agents_in(daemon, order, &chosen, &protection, turns)
             .await;
         let outcome = match (stopped.is_empty(), raced) {
             (false, _) => AgentStop::Stopped,
@@ -939,7 +944,7 @@ impl Agents {
         turns: &HashMap<ExecutionId, Turn>,
     ) -> (Vec<StoppedAgent>, bool) {
         let (order, chosen) = self.choose_stops(daemon, select, turns).await;
-        self.stop_agents_in(&order, &chosen, protection, turns)
+        self.stop_agents_in(daemon, &order, &chosen, protection, turns)
             .await
     }
 
@@ -949,6 +954,7 @@ impl Agents {
     /// running.
     async fn stop_agents_in(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         order: &StopOrder,
         chosen: &[Stop],
         protection: &Protection,
@@ -966,7 +972,7 @@ impl Agents {
                 continue;
             }
             let turn = turns.get(id).copied();
-            match self.protect(id, protection, turn, None).await {
+            match self.protect(daemon, id, protection, turn, None).await {
                 Some(agent) => stopped.push(agent),
                 None => {
                     raced |= turn.is_some_and(|turn| turn.idle());
@@ -1018,6 +1024,7 @@ impl Agents {
     /// the agent from, their interaction with it since it was `interacted`.
     pub async fn protect(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         protection: &Protection,
         chosen: Option<Turn>,
@@ -1037,7 +1044,7 @@ impl Agents {
             for_load: protection.follows_overload_recovery(),
             required: protection.is_idle(),
         };
-        match (self.decide_stop(id, &stopped.protection, between, handoff)).await {
+        match (self.decide_stop(daemon, id, &stopped.protection, between, handoff)).await {
             Ok(saved) => {
                 stopped.handoff_saved = saved;
                 Some(stopped)
@@ -1045,7 +1052,7 @@ impl Agents {
             // Load and disk space press, so a store that cannot record the
             // stop, as on a full disk, does not keep the agent running.
             Err(error) if error.is::<stops::Unrecorded>() && !protection.is_idle() => {
-                self.stop_unrecorded(stopped, &error).await
+                self.stop_unrecorded(daemon, stopped, &error).await
             }
             Err(error) => {
                 let (name, cause) = (&stopped.name, &protection.cause);
@@ -1060,6 +1067,7 @@ impl Agents {
     /// an automatic restore.
     async fn stop_unrecorded(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         mut stopped: StoppedAgent,
         error: &anyhow::Error,
     ) -> Option<StoppedAgent> {
@@ -1067,7 +1075,10 @@ impl Agents {
         log!("{name} stops for {cause} without automatic restore: {error:#}");
         let request = crate::executions::StopRequest::unrecorded(cause);
         let connections = self.executions.connections().await;
-        let asked = match self.request_stop(&connections, &stopped.id, &request).await {
+        let asked = match self
+            .request_stop(daemon, &connections, &stopped.id, &request)
+            .await
+        {
             Err(error) if connections.is_connected(&stopped.id) => {
                 log!("{name} stops without its stop recorded: {error:#}");
                 (self.executions)
@@ -1119,6 +1130,7 @@ impl Agents {
     /// was saved.
     async fn decide_stop(
         &self,
+        daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         protection: &Protection,
         between: Option<stops::Between>,
@@ -1128,7 +1140,7 @@ impl Agents {
             self.record_agent_stop(id, protection, between).await?,
             "it is stopped already or no longer idle in the turn it was chosen in"
         );
-        let delivered = self.deliver_stop(id, handoff).await;
+        let delivered = self.deliver_stop(daemon, id, handoff).await;
         if delivered.is_err() {
             self.forget_agent_stop(id).await;
         }

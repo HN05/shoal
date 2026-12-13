@@ -103,8 +103,10 @@ async fn an_agent_a_stop_saved_stands_as_started() {
         converted: false,
         handoff: None,
     };
-    (fixture.agents.save_last_session(&child.id, last))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .save_last_session(&*fixture.daemon, &child.id, last))
+    .await
+    .unwrap();
     assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Started));
 }

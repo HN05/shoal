@@ -149,9 +149,13 @@ impl Agents {
 
     /// Fire the timers due at `now`, each on its own; when the next one is
     /// due.
-    pub async fn fire_wake_timers(&self, now: UnixTime) -> Result<Option<UnixTime>> {
+    pub async fn fire_wake_timers(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        now: UnixTime,
+    ) -> Result<Option<UnixTime>> {
         for id in due_spaces(&self.store.state(), now) {
-            self.fire_wake_timer(id, now).await?;
+            self.fire_wake_timer(daemon, id, now).await?;
         }
         Ok(next_due(&self.store.state()))
     }
@@ -159,7 +163,12 @@ impl Agents {
     /// Fire the timer of the space `id` due at `now`, or hold it back
     /// [`RETRY_DELAY`] when its message cannot be queued, such as to a full
     /// message queue, so it holds up no other timer.
-    async fn fire_wake_timer(&self, id: SpaceId, now: UnixTime) -> Result<()> {
+    async fn fire_wake_timer(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        id: SpaceId,
+        now: UnixTime,
+    ) -> Result<()> {
         let space = id.clone();
         let records = self.records.clone();
         match self
@@ -167,7 +176,7 @@ impl Agents {
             .write(move |tx| fire(tx, &*records, &space, now))
             .await
         {
-            Ok(follow_ups) => self.follow_up(follow_ups),
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => {
                 log!("wake timer of space {id}: {error:#}");
                 let later = now + RETRY_DELAY;
@@ -184,13 +193,16 @@ impl Agents {
 }
 
 /// Fire each timer when it is due, waking early when one is set.
-pub async fn run(agents: Arc<Agents>) {
+pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn crate::daemon::Daemon>) {
     loop {
         let next = {
             let _operation = agents.gates.operation().await;
             agents
                 .slow_record
-                .pass("wake timers", agents.fire_wake_timers(UnixTime::now()))
+                .pass(
+                    "wake timers",
+                    agents.fire_wake_timers(&*daemon, UnixTime::now()),
+                )
                 .await
         };
         let wait = match next {

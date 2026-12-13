@@ -127,7 +127,7 @@ async fn an_agents_files_name_its_kind_and_session() {
     );
     (manager
         .agents
-        .seed_reported_session(&workspace.id, &execution, "s1"))
+        .seed_reported_session(&*manager, &workspace.id, &execution, "s1"))
     .await
     .unwrap();
     let attacher = manager.spaces.attacher(&*manager, &caller).await;
@@ -818,7 +818,7 @@ async fn a_chats_agent_attaches_as_an_agent_with_its_execution_and_session() {
     let execution = caller.execution_id().unwrap().to_owned();
     (manager
         .agents
-        .seed_reported_session(&chat.id, &execution, "s1"))
+        .seed_reported_session(&*manager, &chat.id, &execution, "s1"))
     .await
     .unwrap();
     let as_agent = Attacher::Agent {

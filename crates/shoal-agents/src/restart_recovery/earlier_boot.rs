@@ -29,7 +29,7 @@ impl Agents {
             execution.state == ExecutionState::Unknown && ran_in_earlier_boot(execution)
         });
         for execution in ended {
-            self.save_ended_agent(&execution).await?;
+            self.save_ended_agent(daemon, &execution).await?;
             self.forget_execution(daemon, &execution.id).await?;
             log!("forgot execution {} of an earlier boot", execution.id);
         }
@@ -40,14 +40,18 @@ impl Agents {
     /// [`save_ended`] saves it. A record a stop, or an interrupted pass, left
     /// half done is saved so too, as is one a waiting wrapper was to
     /// restore; a finished stop's, and a last session, stay.
-    async fn save_ended_agent(&self, execution: &Execution) -> Result<()> {
+    async fn save_ended_agent(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        execution: &Execution,
+    ) -> Result<()> {
         let unsaved = self
             .unsaved_agent_record(execution, &EndCause::MachineDown)
             .await?;
         let (space, id) = (execution.space_id.clone(), execution.id.clone());
         let place = execution.origin.clone();
         let inherited = self.config.inherited().clone();
-        let saved = self.write_saved(move |tx| {
+        let saved = self.write_saved(daemon, move |tx| {
             let record = match rows::of_execution(&tx.state(), &id) {
                 Some((_, entry)) => match entry.value {
                     SavedValue::Stopped(record)

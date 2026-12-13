@@ -61,7 +61,7 @@ impl Manager {
     /// Stop what still runs as a shutdown does, and count the spaces of what
     /// it stopped, which could not reattach, among those `stopped`.
     pub(crate) async fn stop_remaining_work(&self, stopped: &mut StoppedSpaces) {
-        let cut_off = self.agents.stop_for_shutdown().await;
+        let cut_off = self.agents.stop_for_shutdown(self).await;
         self.count_stopped(stopped, cut_off).await;
     }
 

@@ -93,7 +93,7 @@ async fn a_protection_stop_is_recorded_until_the_agent_runs_again() {
     // The recorded stop refuses another.
     let restart = fixture
         .agents
-        .restart_agent(id, true, None)
+        .restart_agent(&*fixture.daemon, id, true, None)
         .await
         .unwrap_err();
     assert!(restart.to_string().contains("is stopped"), "{restart:#}");
@@ -126,9 +126,11 @@ async fn a_stop_request_cancels_the_recorded_stop() {
     let connections = fixture.agents.executions().connections().await;
     let request = StopRequest::queue_cancel();
     assert!(
-        (fixture.agents.request_stop(&connections, id, &request))
-            .await
-            .unwrap()
+        (fixture
+            .agents
+            .request_stop(&*fixture.daemon, &connections, id, &request))
+        .await
+        .unwrap()
     );
     drop(connections);
     // A daemon shutdown leaves the record for the next daemon, which the
@@ -177,7 +179,7 @@ async fn a_stop_that_loses_leaves_the_winners_handoff() {
     );
     let lost = fixture
         .agents
-        .protect(id, &Protection::restart(), None, None)
+        .protect(&*fixture.daemon, id, &Protection::restart(), None, None)
         .await;
     assert!(lost.is_none());
     let record = fixture.agents.saved_record(id).await.unwrap();
@@ -207,9 +209,11 @@ async fn a_resume_after_a_stop_request_leaves_the_agent_stopped() {
     let connections = fixture.agents.executions().connections().await;
     let request = StopRequest::queue_cancel();
     assert!(
-        (fixture.agents.request_stop(&connections, id, &request))
-            .await
-            .unwrap()
+        (fixture
+            .agents
+            .request_stop(&*fixture.daemon, &connections, id, &request))
+        .await
+        .unwrap()
     );
     drop(connections);
     assert!(

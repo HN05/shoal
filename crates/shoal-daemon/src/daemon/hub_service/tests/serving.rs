@@ -100,7 +100,7 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
     .await;
     (manager
         .agents
-        .seed_reported_session(&workspace.id, &execution, "followed"))
+        .seed_reported_session(&**manager, &workspace.id, &execution, "followed"))
     .await
     .unwrap();
     let repository = Some(&daemon.repository.id);

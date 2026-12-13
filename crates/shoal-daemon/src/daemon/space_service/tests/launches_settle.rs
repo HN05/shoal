@@ -316,6 +316,7 @@ async fn a_stopped_agent_is_resumed_or_replaced() {
         manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
     let workspace = workspace.await.unwrap();
     (manager.agents.seed_stopping(
+        &*manager,
         &workspace.id,
         &shoal_ids::execution_ids::ExecutionId::from("stopped-agent".to_owned()),
         &shoal_protocol::executions::TrackedAgent::named("claude"),

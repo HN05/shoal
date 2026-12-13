@@ -268,7 +268,7 @@ impl Agents for Manager {
     }
 
     fn set_launch_aside<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.set_launch_aside(id))
+        Box::pin(self.agents.set_launch_aside(self, id))
     }
 }
 
@@ -328,7 +328,7 @@ impl Messages for Manager {
         kind: AlertKind,
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.queue_agent_message(id, kind, message))
+        Box::pin(self.agents.queue_agent_message(self, id, kind, message))
     }
 
     fn message_next_turn<'a>(
@@ -340,7 +340,7 @@ impl Messages for Manager {
         let next_turn = messages::Delivery::NextTurn;
         Box::pin(
             self.agents
-                .queue_agent_message_delivered(id, kind, message, next_turn),
+                .queue_agent_message_delivered(self, id, kind, message, next_turn),
         )
     }
 
@@ -351,7 +351,7 @@ impl Messages for Manager {
         for_user: bool,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
-            let queued = self.agents.alert_party(id, alert, for_user).await?;
+            let queued = self.agents.alert_party(self, id, alert, for_user).await?;
             Ok(queued.is_some())
         })
     }

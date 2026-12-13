@@ -132,14 +132,14 @@ async fn standing(manager: &Manager, id: &ExecutionId) -> Option<RestartState> {
 /// Resume the agent of `id` in its wrapper, as the wrapper's connection
 /// does for its restart, and start it, which ends the restart.
 async fn resume_in_place(manager: &Arc<Manager>, id: &ExecutionId) {
-    let (in_place, change) = manager.agents.settle_restart(id).await.unwrap();
+    let (in_place, change) = manager.agents.settle_restart(&**manager, id).await.unwrap();
     assert!(in_place);
     // The new daemon starts the agent with the change the request asked for.
     assert_eq!(change, Some(self::change()));
     let resumed = manager.agents.resume_agent_execution(&**manager, id, None);
     assert!(resumed.await.unwrap());
     assert_eq!(standing(manager, id).await, Some(RestartState::Resumed));
-    manager.agents.agent_started(id).await;
+    manager.agents.agent_started(&**manager, id).await;
     assert_eq!(standing(manager, id).await, None);
 }
 
@@ -166,7 +166,11 @@ async fn a_daemon_restart_before_the_wrapper_settles_a_restart_leaves_it_to_the_
 async fn a_daemon_restart_after_the_wrapper_settled_a_restart_keeps_how_it_settled() {
     let (root, manager) = manager().await;
     let (workspace, plan, requested) = restarting(&manager, root.path(), true, true).await;
-    manager.agents.settle_restart(&plan.id).await.unwrap();
+    manager
+        .agents
+        .settle_restart(&*manager, &plan.id)
+        .await
+        .unwrap();
 
     let reopened = restart(&manager).await;
     requested.abort();
@@ -206,11 +210,17 @@ async fn a_daemon_restart_after_the_wrapper_settled_a_restart_keeps_how_it_settl
 async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_one() {
     let (root, manager) = manager().await;
     let (workspace, plan, requested) = restarting(&manager, root.path(), false, false).await;
-    let (in_place, change) = manager.agents.settle_restart(&plan.id).await.unwrap();
-    assert!(!in_place);
-    (manager.agents.hand_over_restart(&plan.id, change))
+    let (in_place, change) = manager
+        .agents
+        .settle_restart(&*manager, &plan.id)
         .await
         .unwrap();
+    assert!(!in_place);
+    (manager
+        .agents
+        .hand_over_restart(&*manager, &plan.id, change))
+    .await
+    .unwrap();
     // The wrapper finished; the daemon exits before it starts the new one.
     let finished = (manager.agents).finish_execution(
         &*manager,
@@ -258,11 +268,14 @@ async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_o
             std::time::Duration::ZERO,
         )
         .await;
-    reopened.agents.continue_restart(&entry, &id).await;
+    reopened
+        .agents
+        .continue_restart(&*reopened, &entry, &id)
+        .await;
     assert_eq!(standing(&reopened, &id).await, Some(RestartState::Resumed));
     let agents = reopened.agents.running_agents().await.unwrap();
     let agent = agents.iter().find(|agent| agent.execution == id).unwrap();
     assert_eq!(agent.restarted_from, std::slice::from_ref(&plan.id));
-    reopened.agents.agent_started(&id).await;
+    reopened.agents.agent_started(&*reopened, &id).await;
     assert_eq!(standing(&reopened, &id).await, None);
 }

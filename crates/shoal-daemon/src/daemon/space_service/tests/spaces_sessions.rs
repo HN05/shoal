@@ -26,7 +26,7 @@ pub(crate) async fn agent(
     let id = tracked(manager, workspace, name).await?;
     (manager
         .agents
-        .seed_reported_session(&workspace.id, &id, session))
+        .seed_reported_session(manager, &workspace.id, &id, session))
     .await?;
     Ok(id)
 }
@@ -91,15 +91,18 @@ async fn a_restored_agent_lists_the_session_it_carries_until_it_reports_one() ->
     let restored = last.execution.clone();
     manager
         .agents
-        .save_last_session(&workspace.id, last)
+        .save_last_session(&*manager, &workspace.id, last)
         .await?;
     let restoring = tracked(&manager, &workspace, "claude").await?;
     let from = std::slice::from_ref(&restored);
     (manager
         .agents
-        .carry_restored_session(&workspace.id, &restoring, from))
+        .carry_restored_session(&*manager, &workspace.id, &restoring, from))
     .await?;
-    manager.agents.forget_saved_for_test(from).await?;
+    manager
+        .agents
+        .forget_saved_for_test(&*manager, from)
+        .await?;
 
     let sessions = manager
         .spaces
@@ -160,7 +163,7 @@ async fn a_workspace_lists_each_reported_session_once_the_running_ones_first() -
         };
         manager
             .agents
-            .save_last_session(&workspace.id, last)
+            .save_last_session(&*manager, &workspace.id, last)
             .await?;
     }
 

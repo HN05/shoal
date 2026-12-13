@@ -118,6 +118,7 @@ async fn remove_below(manager: &Manager, opened: &Workspace) {
 async fn save_agent(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> ExecutionId {
     let execution = ExecutionId::from("saved");
     (manager.agents.seed_saved_json(
+        manager,
         id,
         &execution,
         r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#,
@@ -1260,7 +1261,7 @@ async fn a_chat_shoal_saved_or_with_assignment_state_is_kept_from_idle_cleanup()
     // Once its agent exited instead, its completion still keeps it from
     // idle cleanup, which merged cleanup disregards, but not the workspace
     // below it.
-    (manager.agents.forget_saved_for_test(&[saved]))
+    (manager.agents.forget_saved_for_test(&*manager, &[saved]))
         .await
         .unwrap();
     assert_eq!(idle().await, CleanupReason::Completed { integrated: false });

@@ -503,6 +503,7 @@ async fn a_removed_workspace_gives_the_user_the_events_it_had_not_received() {
     manager
         .agents
         .queue_agent_message(
+            &*manager,
             &parent.id,
             crate::daemon::alerts::AlertKind::Message,
             "from Shoal".into(),

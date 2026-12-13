@@ -432,7 +432,7 @@ impl Agents {
         let space_id = space.id.clone();
         match space.into_workspace() {
             Ok(workspace) => self.attach_workspace(id, workspace).await,
-            Err(chat) => self.attach_chat(id, &chat.id).await,
+            Err(chat) => self.attach_chat(daemon, id, &chat.id).await,
         }?;
         // Its queued agent works its issues.
         daemon.links().settle_agent(&space_id);
@@ -495,7 +495,7 @@ impl Agents {
         let (failed, follow_ups) = (self.store)
             .write(move |tx| super::failures::end_start(tx, &entry, &text))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         let Some(failed) = failed else {
             return Ok(());
         };
@@ -513,7 +513,7 @@ impl Agents {
         failed: &super::failures::Failed,
         error: &str,
     ) {
-        self.fail_renewal_started_by(id, error).await;
+        self.fail_renewal_started_by(daemon, id, error).await;
         if let Some(space) = &failed.space {
             daemon.links().settle_agent(space);
         }

@@ -42,7 +42,8 @@ impl Agents {
         resets_at: Option<crate::time::UnixTime>,
     ) -> Result<()> {
         daemon.spaces().space(selector).await?;
-        self.record_upstream_reset(execution, resets_at).await
+        self.record_upstream_reset(daemon, execution, resets_at)
+            .await
     }
 
     /// Forget the retry `execution`'s proxy waits to make and the limit it
@@ -50,13 +51,20 @@ impl Agents {
     /// reports the execution's end, its upstream's reset. A wrapper that
     /// only lost its connection may come back with its proxy, and the reset
     /// still holds for it.
-    pub async fn forget_proxy_reports(&self, execution: &ExecutionId, ended: bool) {
+    pub async fn forget_proxy_reports(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        execution: &ExecutionId,
+        ended: bool,
+    ) {
         self.proxy_retries.lock().unwrap().remove(execution);
         self.forget_upstream_limit(execution, "its wrapper is gone");
         if !ended {
             return;
         }
-        let forgot = self.record_upstream_reset(execution.to_owned(), None).await;
+        let forgot = self
+            .record_upstream_reset(daemon, execution.to_owned(), None)
+            .await;
         if let Err(error) = forgot {
             crate::log!("forget the upstream reset of an ended execution: {error:#}");
         }

@@ -183,9 +183,12 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     let head = git(&workspace.path, &["rev-parse", "HEAD"]);
     fs::write(workspace.path.join("scratch"), "notes\n").unwrap();
     let status = git(&workspace.path, &["status", "--porcelain"]);
-    (exporting
-        .agents
-        .seed_reported_session(&workspace.id, &"stopped-agent".into(), "s1"))
+    (exporting.agents.seed_reported_session(
+        &*exporting,
+        &workspace.id,
+        &"stopped-agent".into(),
+        "s1",
+    ))
     .await
     .unwrap();
     {
@@ -200,7 +203,7 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
         let execution = ExecutionId::from("stopped-agent");
         (exporting
             .agents
-            .seed_saved_record(&workspace.id, &execution, record, None))
+            .seed_saved_record(&*exporting, &workspace.id, &execution, record, None))
         .await
         .unwrap();
     }
@@ -523,10 +526,11 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
         .unwrap();
     (manager
         .agents
-        .seed_reported_session(&workspace.id, &"stopped-agent".into(), "s1"))
+        .seed_reported_session(&*manager, &workspace.id, &"stopped-agent".into(), "s1"))
     .await
     .unwrap();
     (manager.agents.seed_stopping(
+        &*manager,
         &workspace.id,
         &ExecutionId::from("stopped-agent"),
         &shoal_protocol::executions::TrackedAgent::named("claude"),

@@ -136,7 +136,7 @@ async fn a_space_named_restart_answers_once_its_agent_runs_again() {
             .await
             .unwrap()
     );
-    fixture.agents.agent_started(&id).await;
+    fixture.agents.agent_started(&*fixture.daemon, &id).await;
     let RestartOutcome::Restarted { agent, .. } = restarting.await.unwrap().unwrap() else {
         panic!("expected the agent restarted");
     };
@@ -288,7 +288,7 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
     assert!(
         fixture
             .agents
-            .settle_restart(&execution.plan.id)
+            .settle_restart(&*fixture.daemon, &execution.plan.id)
             .await
             .unwrap()
             .0
@@ -399,7 +399,7 @@ async fn a_recorded_restart_waits_for_the_agent_of_a_reattaching_wrapper() {
     // A daemon that took over connects the wrapper before it tracks the
     // agent again.
     let id = &execution.plan.id;
-    fixture.agents.detach_execution(id).await;
+    fixture.agents.detach_execution(&*fixture.daemon, id).await;
     let token = execution.plan.scope_token.clone();
     let kind = ExecutionKind::Command;
     let mut connections = fixture.agents.executions().connections().await;
@@ -438,7 +438,10 @@ async fn fail_after_the_turn(
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
     let id = &execution.plan.id;
-    fixture.agents.fail_restart(id, FAILURE.into()).await;
+    fixture
+        .agents
+        .fail_restart(&*fixture.daemon, id, FAILURE.into())
+        .await;
     assert!(!acting.await.unwrap());
 }
 
@@ -509,7 +512,7 @@ async fn a_sequential_restart_answers_once_in_the_line_which_restarts_its_agent(
             .await
             .unwrap()
     );
-    fixture.agents.agent_started(&id).await;
+    fixture.agents.agent_started(&*fixture.daemon, &id).await;
     while !recorded(&fixture).await.is_empty() {
         tokio::task::yield_now().await;
     }
@@ -519,7 +522,11 @@ async fn a_sequential_restart_answers_once_in_the_line_which_restarts_its_agent(
 /// Start the fixture agent of `id` again, as its wrapper does once it
 /// stopped.
 async fn run_again(fixture: &Fixture, id: &ExecutionId) {
-    fixture.agents.settle_restart(id).await.unwrap();
+    fixture
+        .agents
+        .settle_restart(&*fixture.daemon, id)
+        .await
+        .unwrap();
     assert!(
         fixture
             .agents
@@ -527,7 +534,7 @@ async fn run_again(fixture: &Fixture, id: &ExecutionId) {
             .await
             .unwrap()
     );
-    fixture.agents.agent_started(id).await;
+    fixture.agents.agent_started(&*fixture.daemon, id).await;
 }
 
 #[tokio::test]
@@ -599,7 +606,14 @@ async fn a_request_after_the_restart_settled_restarts_the_agent_again_once_it_ru
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
     let id = execution.plan.id.clone();
-    assert!(fixture.agents.settle_restart(&id).await.unwrap().0);
+    assert!(
+        fixture
+            .agents
+            .settle_restart(&*fixture.daemon, &id)
+            .await
+            .unwrap()
+            .0
+    );
     let second = request(in_place.clone());
     // The second waits for the agent the first starts, recorded in place
     // of the first's begun record.
@@ -704,7 +718,14 @@ async fn the_end_of_a_recorded_restart_keeps_an_identical_newer_one() {
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
     let id = execution.plan.id.clone();
-    assert!(fixture.agents.settle_restart(&id).await.unwrap().0);
+    assert!(
+        fixture
+            .agents
+            .settle_restart(&*fixture.daemon, &id)
+            .await
+            .unwrap()
+            .0
+    );
     // The same request again, once the first settled, restarts the agent
     // again after it runs.
     (fixture
@@ -747,7 +768,7 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     assert!(
         fixture
             .agents
-            .settle_restart(&execution.plan.id)
+            .settle_restart(&*fixture.daemon, &execution.plan.id)
             .await
             .unwrap()
             .0
@@ -1166,7 +1187,10 @@ async fn take_over(
     fixture: &Fixture,
     request: &crate::protocol::Reattach,
 ) -> tokio::sync::watch::Receiver<bool> {
-    fixture.agents.detach_execution(&request.execution).await;
+    fixture
+        .agents
+        .detach_execution(&*fixture.daemon, &request.execution)
+        .await;
     (fixture.agents.reattach_execution(&*fixture.daemon, request))
         .await
         .unwrap()
@@ -1198,7 +1222,14 @@ async fn a_restart_waiting_for_processes_keeps_its_options_through_takeovers() {
         );
         assert!(recorded(&fixture).await[0].begun);
     }
-    assert!(fixture.agents.settle_restart(id).await.unwrap().0);
+    assert!(
+        fixture
+            .agents
+            .settle_restart(&*fixture.daemon, id)
+            .await
+            .unwrap()
+            .0
+    );
     let resumed = fixture
         .agents
         .resume_agent_execution(daemon, id, None)
@@ -1206,7 +1237,7 @@ async fn a_restart_waiting_for_processes_keeps_its_options_through_takeovers() {
     assert!(resumed.unwrap());
     assert!(!*wrapper.unwrap().borrow());
     // It ends once the agent it resumed runs.
-    fixture.agents.agent_started(id).await;
+    fixture.agents.agent_started(&*fixture.daemon, id).await;
     assert!(recorded(&fixture).await.is_empty());
 }
 
@@ -1239,7 +1270,14 @@ async fn a_restart_begun_at_once_keeps_its_options_through_a_takeover() {
     take_over(&fixture, &request).await;
     let id = &request.execution;
     assert_eq!(fixture.agents.restart_change(id).await, Some(change));
-    assert!(fixture.agents.settle_restart(id).await.unwrap().0);
+    assert!(
+        fixture
+            .agents
+            .settle_restart(&*fixture.daemon, id)
+            .await
+            .unwrap()
+            .0
+    );
 }
 
 #[tokio::test]
@@ -1271,7 +1309,14 @@ async fn a_restart_under_way_keeps_the_options_of_a_request_it_took_through_a_ta
     let id = &request.execution;
     let merged = PermissionChange::then(Some(earlier), Some(newer));
     assert_eq!(fixture.agents.restart_change(id).await, merged);
-    assert!(fixture.agents.settle_restart(id).await.unwrap().0);
+    assert!(
+        fixture
+            .agents
+            .settle_restart(&*fixture.daemon, id)
+            .await
+            .unwrap()
+            .0
+    );
 }
 
 #[tokio::test]
@@ -1374,7 +1419,7 @@ async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
 
     let begun = fixture.agents.restart_attempt(&execution.plan.id).await;
     (fixture.agents)
-        .restart_undelivered(&workspace.id, &execution.plan.id, begun)
+        .restart_undelivered(&*fixture.daemon, &workspace.id, &execution.plan.id, begun)
         .await;
     assert!(!acting.await.unwrap());
     assert!(!recorded(&fixture).await[0].begun);
@@ -1603,7 +1648,7 @@ async fn a_restart_stop_never_reaches_a_wrapper_that_reconnected() {
 
     let delivery = fixture
         .agents
-        .stop_for_restart(&id, None, Some(&connection))
+        .stop_for_restart(&*fixture.daemon, &id, None, Some(&connection))
         .await;
     assert_eq!(
         delivery.unwrap(),
@@ -1613,7 +1658,7 @@ async fn a_restart_stop_never_reaches_a_wrapper_that_reconnected() {
     let begun = fixture.agents.restart_attempt(&id).await;
     fixture
         .agents
-        .restart_undelivered(&workspace.id, &id, begun)
+        .restart_undelivered(&*fixture.daemon, &workspace.id, &id, begun)
         .await;
     assert!(!recorded(&fixture).await[0].begun);
 }
@@ -1629,6 +1674,7 @@ async fn an_undelivered_reset_waits_for_the_decision_on_the_space() {
         .await
         .unwrap();
     let resetting = (fixture.agents).restart_undelivered(
+        &*fixture.daemon,
         &workspace.id,
         &execution.plan.id,
         Some(begin_space_restart(&fixture, &workspace.id, &execution.plan.id).await),
@@ -1677,7 +1723,7 @@ async fn an_undelivered_reset_leaves_a_restart_begun_since_alone() {
     let _begun = begin_space_restart(&fixture, &workspace.id, id).await;
 
     (fixture.agents)
-        .restart_undelivered(&workspace.id, id, Some(earlier))
+        .restart_undelivered(&*fixture.daemon, &workspace.id, id, Some(earlier))
         .await;
     assert!(recorded(&fixture).await[0].begun);
 }
@@ -1692,7 +1738,7 @@ async fn a_late_reset_leaves_the_restart_begun_again_alone() {
     let id = &execution.plan.id;
     let first = begin_space_restart(&fixture, &workspace.id, id).await;
     (fixture.agents)
-        .restart_undelivered(&workspace.id, id, Some(first))
+        .restart_undelivered(&*fixture.daemon, &workspace.id, id, Some(first))
         .await;
     assert!(!recorded(&fixture).await[0].begun);
     let _ = (fixture.agents.store)
@@ -1701,7 +1747,7 @@ async fn a_late_reset_leaves_the_restart_begun_again_alone() {
         .unwrap();
 
     (fixture.agents)
-        .restart_undelivered(&workspace.id, id, Some(first))
+        .restart_undelivered(&*fixture.daemon, &workspace.id, id, Some(first))
         .await;
     assert!(recorded(&fixture).await[0].begun);
 }
