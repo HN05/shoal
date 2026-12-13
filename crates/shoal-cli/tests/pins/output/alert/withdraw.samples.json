@@ -810,5 +810,14 @@
     "read": false,
     "sender": "shoal",
     "seq": 2000
+  },
+  {
+    "created_at": 1795902460,
+    "id": 1001,
+    "kind": "disk_outputs_reset",
+    "message": "message 41",
+    "read": false,
+    "sender": "shoal",
+    "seq": 2001
   }
 ]

@@ -475,6 +475,15 @@
       "read": false,
       "sender": "space",
       "seq": 2000
+    },
+    {
+      "created_at": 1795900780,
+      "id": 1001,
+      "kind": "disk_outputs_reset",
+      "message": "message 13",
+      "read": false,
+      "sender": "shoal",
+      "seq": 2001
     }
   ],
   {
