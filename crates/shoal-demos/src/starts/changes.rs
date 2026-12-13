@@ -1,12 +1,9 @@
-//! What wakes a request that waits for its start: a change to the store,
-//! where starts move on; and what ends its wait: its client's hangup.
 use anyhow::{Result, bail};
 use tokio::sync::watch;
 
 use crate::{Demos, time::UnixTime};
 
-/// What tells a start its client hung up: the sender of this channel,
-/// which the request's answer holds, drops.
+/// The request's answer holds the sender, whose drop says the client hung up.
 pub type Client = watch::Receiver<()>;
 
 pub(super) struct Changes {
@@ -22,13 +19,12 @@ impl Changes {
         }
     }
 
-    /// Note that the request read everything changed so far; it calls this
-    /// before it reads, so a change while it reads wakes its next wait.
+    /// Call this before reading, so a change during the read wakes the next
+    /// wait.
     pub(super) fn mark_seen(&mut self) {
         self.store.borrow_and_update();
     }
 
-    /// Wait for a change; fails once the client hung up.
     pub(super) async fn wait(&mut self) -> Result<()> {
         tokio::select! {
             _ = self.store.changed() => Ok(()),
@@ -36,7 +32,6 @@ impl Changes {
         }
     }
 
-    /// [`Self::wait`], or until `until`.
     pub(super) async fn wait_until(&mut self, until: UnixTime) -> Result<()> {
         let left = until.duration_since(UnixTime::now());
         tokio::select! {
@@ -46,7 +41,6 @@ impl Changes {
     }
 }
 
-/// Wait until the client hangs up.
 pub(super) async fn hung_up(client: &mut Client) {
     while client.changed().await.is_ok() {}
 }

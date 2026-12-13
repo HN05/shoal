@@ -63,7 +63,6 @@ fn a_placing_start_runs_once_its_demo_ran_its_command() {
         advance(&placing, &ran, now),
         Some(Move::To(State::Running, Some(Effect::Announce)))
     );
-    // Another launch's demo of its name is not its own.
     let theirs = [recorded("other", "theirs", true)];
     assert_eq!(advance(&placing, &theirs, now), None);
 }
@@ -77,11 +76,9 @@ fn a_placing_start_times_out_only_while_its_demo_is_not_recorded() {
         advance(&placing, &[], began + LIMIT),
         Some(Move::TimedOut(None))
     );
-    // Its recorded demo's end fails it instead.
     let unrun = [recorded("new", LAUNCH, false)];
     assert_eq!(deadline(&placing, &unrun), None);
     assert_eq!(advance(&placing, &unrun, began + LIMIT), None);
-    // Another launch's demo is not its own.
     let theirs = [recorded("other", "theirs", false)];
     assert_eq!(
         advance(&placing, &theirs, began + LIMIT),
@@ -126,10 +123,8 @@ fn a_stop_fails_a_start_that_claims_its_name_until_its_demo_is_recorded() {
     };
     assert!(stops_start(&placing, &[], &reach));
     assert!(stops_start(&placing, &[], &Reach::default()));
-    // Its demo's stop ends it once recorded.
     let recorded = [recorded("new", LAUNCH, false)];
     assert!(!stops_start(&placing, &recorded, &reach));
-    // A stop of another demo or another workspace leaves it.
     let other = Reach {
         name: Some("web".into()),
         ..reach.clone()
@@ -176,7 +171,6 @@ fn a_request_stops_the_running_demo_of_its_name_and_waits_for_it_to_end() {
         replacement(Some(&old), Some((&old, now)), now + LIMIT),
         Replacement::Fail
     );
-    // Another demo that took the name since is stopped too.
     let newer = ExecutionId::from("newer");
     assert_eq!(
         replacement(Some(&newer), Some((&old, now)), now),

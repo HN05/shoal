@@ -1,7 +1,3 @@
-//! The driver of demo starts: each pass moves the starts that claim their
-//! demo's name on, in one transaction, then starts the effects of what it
-//! moved; it passes again on each change to the store and at the earliest
-//! deadline.
 use anyhow::Result;
 use futures_util::future::{Either, pending};
 
@@ -11,7 +7,6 @@ use super::records::{self, Step};
 use crate::{Demos, daemon::Daemon, log, time::UnixTime};
 
 impl Demos {
-    /// Drive the demo starts for as long as the daemon runs.
     pub async fn run_starts(&self, daemon: &dyn Daemon) {
         let mut changes = self.store.watch_changes();
         loop {
@@ -34,9 +29,6 @@ impl Demos {
         }
     }
 
-    /// One pass, under the operation guard from before its transaction
-    /// until its effects start; returns the earliest deadline of the starts
-    /// that still wait.
     async fn drive_starts(&self, daemon: &dyn Daemon) -> Result<Option<UnixTime>> {
         let _operation = self.gates.operation().await;
         let (follow_ups, next) = self
@@ -72,9 +64,8 @@ impl Demos {
         Ok(next)
     }
 
-    /// Fail the start of `launch` with `error`, while it still times out
-    /// as its transaction reads it: its wrapper may have recorded its demo
-    /// while the pass read its screen.
+    /// The wrapper may have recorded its demo while the pass read its screen,
+    /// so the transaction checks the timeout again.
     pub(super) async fn time_out(&self, launch: &str, error: String) -> Result<()> {
         let launch = launch.to_owned();
         (self.store)

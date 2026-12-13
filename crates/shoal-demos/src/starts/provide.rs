@@ -1,5 +1,3 @@
-//! What a demo's preset needs before it starts: its ports reserved and its
-//! simulator leased, as the variables its command receives.
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -19,32 +17,23 @@ use crate::{
     daemon::{Daemon, Reserved},
 };
 
-/// The workspace's lease `shoal acquire sim` takes by default, so the demo
-/// shows the device the agent installed on.
+/// The lease `shoal acquire sim` takes by default, so the demo shows the
+/// device the agent installed on.
 const SIM_LEASE: &str = "default";
 
-/// How often a start that waits for a busy simulator asks for it again,
-/// which keeps its place in the simulators' queue as every queued lease
-/// request does.
+/// Asking again keeps the start's place in the simulators' queue, as every
+/// queued lease request does.
 const SIMULATOR_RETRY: Duration = Duration::from_secs(1);
 
-/// What a start reserves for the demo it starts in a workspace, as
-/// `caller` reserves it.
 pub(super) struct Provider<'a> {
     pub daemon: &'a dyn Daemon,
     pub caller: &'a Caller,
-    /// What each reservation holds an operation of while it runs, and a
-    /// queued wait for a simulator releases.
     pub gates: &'a Gates,
     pub workspace: &'a SpaceId,
-    /// Ends a queued wait for a simulator once the client hangs up.
     pub client: Client,
 }
 
 impl Provider<'_> {
-    /// The variables `chosen`'s preset gives its command, once its ports
-    /// are reserved and its simulator leased, waiting for a busy simulator
-    /// when `queue`.
     pub(super) async fn provide(
         &self,
         chosen: &Chosen,
@@ -72,9 +61,8 @@ impl Provider<'_> {
         Ok(Allocation::Granted(given.into_iter().collect()))
     }
 
-    /// Reserve each port `chosen` names, taking another free port when the
-    /// configured one is in use, since a demo needs a port, not that
-    /// number.
+    /// A demo needs a port, not the configured number, so a port in use
+    /// gives way to another free one.
     async fn reserve_ports(&self, chosen: &Chosen) -> Result<Allocation<Vec<u16>>> {
         let _operation = self.gates.operation().await;
         let mut ports = Vec::new();
@@ -98,9 +86,6 @@ impl Provider<'_> {
         Ok(Allocation::Granted(ports))
     }
 
-    /// The workspace's simulator for the demo `name`, waiting while it is
-    /// busy when `queue`. The daemon gives the demo the lease when an agent
-    /// acquired it, so it ends with the demo.
     async fn lease_simulator(&self, name: &str, queue: bool) -> Result<Allocation<Box<Simulator>>> {
         let request = SimRequest {
             reason: Some(format!("Demo {name}")),

@@ -1,43 +1,32 @@
-//! What a demo start's transitions leave to do once their transaction
-//! commits, which the service runs in one place.
 use shoal_protocol::demos::Launch;
 
 use super::decide::{Effect, Failure};
 use super::records::Start;
 use crate::{Demos, daemon::Daemon, log};
 
-/// The effects a committed transaction starts.
 #[must_use = "a transition's effects start only through `Demos::follow_up`"]
 #[derive(Default)]
 pub(crate) struct FollowUps(Vec<FollowUp>);
 
 enum FollowUp {
-    /// Start this effect of the start.
     Apply(Box<Start>, Effect),
-    /// Fail the start, whose wrapper did not record its demo in time, with
-    /// what the place of its launch shows.
     TimeOut(Box<Start>, Option<Box<Launch>>),
 }
 
 impl FollowUps {
-    /// Start `effect` of `start`.
     pub(crate) fn apply(start: Start, effect: Effect) -> Self {
         Self(vec![FollowUp::Apply(Box::new(start), effect)])
     }
 
-    /// Fail `start`, whose wrapper did not record its demo in time, with
-    /// what the place of `launch` shows.
     pub(crate) fn time_out(start: Start, launch: Option<Box<Launch>>) -> Self {
         Self(vec![FollowUp::TimeOut(Box::new(start), launch)])
     }
 
-    /// These and `more`.
     pub(crate) fn and(mut self, more: Self) -> Self {
         self.0.extend(more.0);
         self
     }
 
-    /// Whether they start nothing, which tests read.
     #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -45,9 +34,8 @@ impl FollowUps {
 }
 
 impl Demos {
-    /// Run `follow_ups`, under the operation guard the caller holds since
-    /// before their transaction; a failure is logged, since what they
-    /// follow committed.
+    /// The caller holds the operation guard since before their transaction.
+    /// What they follow committed, so a failure is only logged.
     pub(crate) async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) {
         for follow_up in follow_ups.0 {
             match follow_up {

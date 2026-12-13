@@ -33,8 +33,6 @@ fn start(launch: &str) -> Asked {
     }
 }
 
-/// A fixture whose workspace configures the web demo `site`, with the
-/// driver of starts running.
 async fn configured() -> (Fixture, Workspace) {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("first").await;
@@ -44,21 +42,17 @@ async fn configured() -> (Fixture, Workspace) {
     (fixture, workspace)
 }
 
-/// The user's own caller, the root at space 0.
 fn root() -> Caller {
     Caller::root().clone()
 }
 
 type Answer = JoinHandle<Result<Allocation<Box<Running>>>>;
 
-/// Run `start` in `workspace` as `caller` until it answers.
 fn spawn(fixture: &Fixture, workspace: &Workspace, caller: Caller, start: Asked) -> Answer {
     let (connected, client) = tokio::sync::watch::channel(());
     spawn_for(fixture, workspace, caller, start, client, connected)
 }
 
-/// [`spawn`], for the client `client` stays connected while the start holds
-/// `connected`.
 fn spawn_for<T: Send + 'static>(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -75,8 +69,6 @@ fn spawn_for<T: Send + 'static>(
     })
 }
 
-/// The demo `answer`'s start asked to place, failing with its answer when
-/// it ends before.
 async fn placed(fixture: &Fixture, answer: &mut Answer) -> Placement {
     tokio::select! {
         mut placements = fixture.placements(1) => placements.remove(0),
@@ -87,8 +79,6 @@ async fn placed(fixture: &Fixture, answer: &mut Answer) -> Placement {
     }
 }
 
-/// Record the demo `placement` placed as its wrapper does, returning its
-/// execution.
 async fn record(fixture: &Fixture, placement: &Placement) -> ExecutionId {
     let origin = shoal_terminal::sessions::Origin::created(
         shoal_terminal::sessions::HostName::Zmx,
@@ -101,7 +91,6 @@ async fn record(fixture: &Fixture, placement: &Placement) -> ExecutionId {
         .execution_id
 }
 
-/// Note that the demo `execution` runs its command.
 async fn run(fixture: &Fixture, execution: &ExecutionId) {
     let execution = execution.clone();
     (fixture.demos.store)
@@ -125,7 +114,6 @@ fn failed(answer: Result<Allocation<Box<Running>>>) -> String {
     }
 }
 
-/// The state of the start of `launch`.
 async fn state(fixture: &Fixture, launch: &str) -> Option<State> {
     records::find(&fixture.demos.store.state(), launch).map(|start| start.state)
 }
@@ -189,8 +177,7 @@ async fn a_start_fails_with_what_its_worker_reports_and_answers_so_again() {
         .unwrap();
     let error = failed(answer.await.unwrap());
     assert!(error.contains("no terminal host"), "{error}");
-    // Sent again, as after a restart that cut off its answer, it answers
-    // the same and places nothing.
+    // As after a restart that cut off the answer.
     let again = spawn(&fixture, &workspace, root(), start("launch"));
     assert_eq!(failed(again.await.unwrap()), error);
     assert_eq!(fixture.placements(1).await.len(), 1);
@@ -213,7 +200,6 @@ async fn a_wrapper_that_ends_unrun_fails_its_start_with_what_its_place_showed() 
     let (fixture, workspace) = configured().await;
     let mut first = spawn(&fixture, &workspace, root(), start("launch"));
     let placement = placed(&fixture, &mut first).await;
-    // Whether or not a request still waits for the start.
     first.abort();
     let execution = record(&fixture, &placement).await;
     fixture.show("error: no config\n\n");
@@ -259,7 +245,6 @@ async fn a_start_sent_again_after_its_start_was_forgotten_finds_its_running_demo
     let execution = record(&fixture, &placement).await;
     run(&fixture, &execution).await;
     granted(first.await.unwrap().unwrap());
-    // Its record went, and the demo is no longer configured.
     let forget = (fixture.demos.store).write(|tx| {
         records::forget_ended(tx, UnixTime::now() + std::time::Duration::from_secs(1));
         Ok(())
@@ -286,7 +271,6 @@ async fn a_later_start_of_the_name_takes_the_place_of_one_still_placing() {
         ended = &mut second => panic!("the start ended: {:?}", ended.unwrap().err()),
     };
     assert_eq!(placement.demo.id, "second");
-    // The first start's wrapper, should it come, may not register.
     let mut late = placement.demo.clone();
     late.id = "first".into();
     let registered = record_launch(&fixture, &workspace, late).await;
@@ -313,7 +297,6 @@ async fn a_stop_fails_a_start_still_placing_and_refuses_its_wrapper() {
     assert!(registered.is_err());
 }
 
-/// Register `demo` as the wrapper of a new execution does.
 async fn record_launch(fixture: &Fixture, workspace: &Workspace, demo: Unplaced) -> Result<()> {
     let origin = shoal_terminal::sessions::Origin::created(
         shoal_terminal::sessions::HostName::Zmx,
@@ -360,12 +343,9 @@ async fn a_start_whose_client_hangs_up_ends_once_it_placed_its_demo() {
     drop(connected);
     let error = failed(answer.await.unwrap());
     assert!(error.contains("hung up"), "{error}");
-    // Its start goes on, so the request sent again waits for it.
     assert_eq!(state(&fixture, "launch").await, Some(State::Placing));
 }
 
-/// A start of `launch` placing the demo `name` in `workspace` since well
-/// past its limit, which no driver moves on.
 async fn expired(fixture: &Fixture, workspace: &Workspace, launch: &str, name: &str) -> Placement {
     let placed = Placed {
         demo: Unplaced {
@@ -410,7 +390,6 @@ async fn expired(fixture: &Fixture, workspace: &Workspace, launch: &str, name: &
 async fn a_timeout_fails_an_expired_start_only_while_its_demo_is_not_recorded() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("first").await;
-    // Its wrapper recorded its demo before the timeout committed.
     let recorded = expired(&fixture, &workspace, "recorded", "site").await;
     record(&fixture, &recorded).await;
     let error = "the demo did not start";
@@ -418,7 +397,6 @@ async fn a_timeout_fails_an_expired_start_only_while_its_demo_is_not_recorded() 
         .await
         .unwrap();
     assert_eq!(state(&fixture, "recorded").await, Some(State::Placing));
-    // Its wrapper has not recorded it.
     expired(&fixture, &workspace, "late", "tui").await;
     fixture.demos.time_out("late", error.into()).await.unwrap();
     assert_eq!(
@@ -427,8 +405,6 @@ async fn a_timeout_fails_an_expired_start_only_while_its_demo_is_not_recorded() 
     );
 }
 
-/// A fixture whose workspace configures the simulator demo `app`, with the
-/// driver of starts running.
 async fn simulator_demo() -> (Fixture, Workspace) {
     let (fixture, workspace) = configured().await;
     fixture.configure(
@@ -457,7 +433,6 @@ fn queued(launch: &str) -> Asked {
 async fn a_queued_start_waits_for_a_busy_simulator_then_places_its_demo_on_it() {
     let (fixture, workspace) = simulator_demo().await;
     let mut answer = spawn(&fixture, &workspace, root(), queued("launch"));
-    // It asks again while the simulator is busy.
     fixture.simulator_requests(2).await;
     assert!(fixture.placements(0).await.is_empty());
     fixture.grant_simulator();

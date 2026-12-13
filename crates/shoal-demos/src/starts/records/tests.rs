@@ -4,8 +4,6 @@ use shoal_store::test_support::{migrated_with, seeds, write_with};
 
 use super::*;
 
-/// Starts as their records keep them, which take every part of their
-/// shape.
 pub(super) fn starts() -> Vec<StoredStart> {
     let starts = serde_json::json!([
         {
@@ -80,13 +78,10 @@ fn start(workspace: &SpaceId, launch: &str, name: &str, state: State, at: UnixTi
     }
 }
 
-/// Whether `start` was recorded, which starts its placement.
 fn began(tx: &Write<'_>, start: &Start) -> bool {
     !begin(tx, start, Effect::Place).unwrap().is_empty()
 }
 
-/// Whether the start of `launch` moved from placing to running at `at`,
-/// which tells the space above.
 fn ran(tx: &Write<'_>, launch: &str, at: UnixTime) -> bool {
     let moved = transition(
         tx,
@@ -107,7 +102,6 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
     let at = UnixTime::now();
     let placing = start(&workspace, "first", "site", State::Placing, at);
     assert!(began(&tx, &placing));
-    // A start of the same launch recorded before stays.
     let again = start(&workspace, "first", "site", State::Running, at);
     assert!(!began(&tx, &again));
     assert_eq!(find(&tx.state(), "first"), Some(placing.clone()));
@@ -229,7 +223,6 @@ fn a_start_keeps_the_place_its_worker_opened_while_it_places() {
         find(&tx.state(), "first").unwrap().place,
         Some(origin.clone())
     );
-    // A start that ran keeps no later place.
     assert!(ran(&tx, "first", at));
     let other = Origin::created(shoal_protocol::sessions::HostName::Zmx, "other".into());
     placed_in(&tx, "first", other).unwrap();

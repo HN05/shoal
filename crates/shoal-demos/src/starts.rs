@@ -1,7 +1,3 @@
-//! Starting a demo in place of the running demo of its name, as
-//! `docs/design/demos.md` describes: a request chooses the demo, reserves
-//! what its preset needs and records the start, which the driver then moves
-//! on through its states until the demo runs or the start fails.
 mod changes;
 mod choice;
 mod decide;
@@ -40,13 +36,9 @@ pub(crate) use records::Step;
 use records::{Placed, Start, State};
 
 impl Demos {
-    /// Start the demo `asked` names in `selector`'s workspace, as `caller`
-    /// starts it, in place of the running demo of its name, and answer once
-    /// it runs; busy or waiting for an approval when what its preset needs
-    /// is. A request sent again finds the start it began, by its launch.
-    /// Once `client` says its client hung up, the request ends at its next
-    /// wait; a step that changes something finishes first, so the caller
-    /// runs it apart from the request.
+    /// Once `client` hangs up, the request ends at its next wait. A step that
+    /// changes something finishes first, so the caller runs this apart from
+    /// the request.
     pub async fn start(
         &self,
         daemon: &dyn Daemon,
@@ -87,8 +79,6 @@ impl Demos {
         Ok(Allocation::Granted(demo))
     }
 
-    /// Record that the worker placing the demo start `launch` failed with
-    /// `error`, which that start answers.
     pub async fn fail_start(
         &self,
         daemon: &dyn Daemon,
@@ -107,8 +97,6 @@ impl Demos {
         self.fail(&launch, Step::Placing, error).await
     }
 
-    /// Record `place`, which the worker placing the demo start `launch`
-    /// opened, whose screen the start reads should its demo not run.
     pub async fn record_place(
         &self,
         daemon: &dyn Daemon,
@@ -127,16 +115,13 @@ impl Demos {
             .await
     }
 
-    /// Note that `execution` ends, before its record goes: when its demo's
-    /// command never ran, its start fails with what its place showed.
+    /// Call this before the execution's record goes.
     pub async fn execution_ending(&self, daemon: &dyn Daemon, execution: &ExecutionId) {
         if let Err(error) = self.fail_unrun(daemon, execution).await {
             log!("demo of execution {execution}: {error:#}");
         }
     }
 
-    /// Fail the start of the demo `execution` runs, while its command has
-    /// not run.
     async fn fail_unrun(&self, daemon: &dyn Daemon, execution: &ExecutionId) -> Result<()> {
         let Some(launch) = self.unrun_launch(execution) else {
             return Ok(());
@@ -150,8 +135,6 @@ impl Demos {
         self.fail(&launch.id, Step::Placing, error).await
     }
 
-    /// Fail the start of the demo `execution` runs, while its command has
-    /// not run, with `error`.
     pub async fn fail_start_of(&self, execution: &ExecutionId, error: String) -> Result<()> {
         let Some(launch) = self.unrun_launch(execution) else {
             return Ok(());
@@ -160,16 +143,12 @@ impl Demos {
         self.fail(&launch.id, Step::Placing, error).await
     }
 
-    /// The launch of the demo `execution` runs, while its command has not
-    /// run.
     fn unrun_launch(&self, execution: &ExecutionId) -> Option<Launch> {
         crate::records::unrun_launch(&self.store.state(), execution)
     }
 
-    /// Stop the running demo of `name` other than `launch`'s, and wait until
-    /// it ends: the demo releases what it leased, such as the workspace's
-    /// simulator, only as it ends. Safe to repeat, since nothing of the
-    /// start is recorded yet.
+    /// A demo releases what it leased, such as the workspace's simulator,
+    /// only as it ends.
     async fn replace_running(
         &self,
         daemon: &dyn Daemon,
@@ -205,7 +184,6 @@ impl Demos {
         }
     }
 
-    /// Whether the launch `launch` began a start, recorded or running.
     async fn started(
         &self,
         daemon: &dyn Daemon,
@@ -218,10 +196,8 @@ impl Demos {
         Ok(self.running(daemon, workspace, launch).await?.is_some())
     }
 
-    /// Record the start of what `placed` places, in place of an earlier
-    /// start of its name, and start its first effect, holding the operation
-    /// guard from before the record until the effect starts; a start of its
-    /// launch recorded before stays as it is.
+    /// Holds the operation guard from before the record until the effect
+    /// starts.
     async fn begin(
         &self,
         daemon: &dyn Daemon,
@@ -268,8 +244,6 @@ impl Demos {
         }
     }
 
-    /// Wait until the start of `launch` runs its demo, which it answers
-    /// with, or fails.
     async fn outcome(
         &self,
         daemon: &dyn Daemon,
@@ -295,10 +269,8 @@ impl Demos {
         }
     }
 
-    /// Start `effect` of `start`, which a transition just recorded, under
-    /// the operation guard the caller holds since before it recorded the
-    /// transition. A failure to place the demo fails the start; others are
-    /// logged.
+    /// The caller holds the operation guard since before it recorded the
+    /// transition.
     async fn apply(&self, daemon: &dyn Daemon, start: &Start, effect: Effect) {
         let applied = match effect {
             Effect::Place => {
@@ -316,8 +288,6 @@ impl Demos {
         }
     }
 
-    /// Tell the space above the start's caller that its demo runs and how
-    /// to open it.
     async fn announce(&self, daemon: &dyn Daemon, start: &Start) -> Result<()> {
         let Some(tells) = &start.placed.tells else {
             return Ok(());
@@ -336,9 +306,8 @@ impl Demos {
             .await
     }
 
-    /// Fail the starts a stop that reaches `reach` fails, before it asks the
-    /// recorded demos to stop: a wrapper whose start ended is refused, and
-    /// one recorded before is among those demos.
+    /// Call this before asking the recorded demos to stop: a wrapper whose
+    /// start ended is refused, and one recorded before is among those demos.
     pub(crate) async fn fail_stopped_starts(&self, reach: Reach) -> Result<()> {
         (self.store)
             .write(move |tx| {
@@ -356,7 +325,6 @@ impl Demos {
             .await
     }
 
-    /// Fail the start of `launch`, while it is in `from`, with `error`.
     async fn fail(&self, launch: &str, from: Step, error: String) -> Result<()> {
         let launch = launch.to_owned();
         (self.store)
@@ -368,7 +336,6 @@ impl Demos {
         records::find(&self.store.state(), launch)
     }
 
-    /// The running demo of `launch` in `workspace`.
     async fn running(
         &self,
         daemon: &dyn Daemon,
@@ -382,22 +349,14 @@ impl Demos {
     }
 }
 
-/// How a request's attempt to record its start went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Begun {
-    /// It recorded the start and started its first effect.
     Recorded,
-    /// A request for its launch recorded the start before.
     Before,
     /// A demo took its name since it replaced the earlier one.
     Raced,
 }
 
-/// What the start of `chosen`, which `asked` asks for, places, its preset
-/// giving its command `environment`. A start from no terminal opens where a
-/// queued agent from no terminal does, from the daemon that inherited
-/// `inherited`, and only a caller whose space above hears of what it starts
-/// names that space.
 fn placed(
     (caller, inherited): (&Caller, &shoal_core::env::Environment),
     chosen: &Chosen,
@@ -420,10 +379,8 @@ fn placed(
     }
 }
 
-/// The variables of the terminal whose host opens a start's place: `env`,
-/// the caller's, over those of a start from no terminal of the daemon that
-/// inherited `inherited`. A caller outside any place thus names none, so
-/// the worker never takes the daemon's own place for the caller's.
+/// A caller outside any place names no place, so the worker never takes the
+/// daemon's own place for the caller's.
 fn terminal_env(
     env: Option<BTreeMap<String, String>>,
     inherited: &shoal_core::env::Environment,
@@ -433,7 +390,6 @@ fn terminal_env(
     terminal
 }
 
-/// The placement of `start`'s demo.
 fn placement(start: &Start) -> Placement {
     Placement {
         workspace: start.workspace.clone(),
@@ -443,9 +399,8 @@ fn placement(start: &Start) -> Placement {
     }
 }
 
-/// Refuses a demo in `space` when it is the machine's own work: a PR's
-/// worktree config names the demo's command and its viewer, which the daemon
-/// would run as the user.
+/// A PR's worktree config names the demo's command and its viewer, which the
+/// daemon would run as the user.
 fn ensure_starts_demos(space: &Space) -> Result<()> {
     if space.is_machine_work() {
         bail!(

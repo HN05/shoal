@@ -26,7 +26,6 @@ fn a_command_names_an_ad_hoc_demo_and_otherwise_the_configuration_decides() {
     let ad_hoc = choose(&one, None, words(&["./prototype"])).unwrap();
     assert_eq!(ad_hoc.name, DEFAULT_NAME);
     assert_eq!(ad_hoc.command, words(&["./prototype"]));
-    // A command under a configured name keeps the rest of its definition.
     let mut web = demo(&["npm", "run", "dev"]);
     web.preset = Some(Preset::Web);
     let two = BTreeMap::from([

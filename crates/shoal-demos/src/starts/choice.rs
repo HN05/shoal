@@ -1,12 +1,8 @@
-//! Which demo a start runs: the command it gives, else the configured demo
-//! it names or the only one configured, with what the start replaces of its
-//! definition.
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::demos::{Demo, Overrides, Start, validate_name};
 
-/// The name of a demo whose command a start gives without one.
 const DEFAULT_NAME: &str = "demo";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -16,7 +12,6 @@ pub(crate) struct Chosen {
     pub command: Vec<String>,
 }
 
-/// The demo `start` runs among those `configured`, checked whole.
 pub(crate) fn chosen(configured: &BTreeMap<String, Demo>, start: &Start) -> Result<Chosen> {
     start.overrides.validate()?;
     let chosen = choose(configured, start.name.clone(), start.command.clone())?;
@@ -97,8 +92,6 @@ impl Chosen {
         self
     }
 
-    /// The ports the demo reserves: those configured, else one named after
-    /// the demo for a preset that serves.
     pub(crate) fn port_names(&self) -> Vec<String> {
         match (&self.demo.ports, self.demo.preset) {
             (Some(ports), _) => ports.clone(),
