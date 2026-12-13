@@ -117,19 +117,21 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
     let server = Server::start(move |request| {
         let phase = during.load(Ordering::SeqCst);
         let line = &request.line;
+        let issue = |number, edited| {
+            let title = if edited { "Edited" } else { "Fix" };
+            json!({"number":number,"title":title,"state":"open","comments":0})
+        };
         let body = if line.contains("issues?state=all&since=") {
             if phase == 3 {
                 return (400, vec![], vec![]);
             }
             json!([{"number":2,"updated_at":"2026-12-10T20:00:00Z"}])
         } else if line.contains("issues?state=all&sort=latest") {
-            json!([{"number":1,"comments":0},{"number":2,"comments":0}])
+            json!([issue(1, phase >= 5), issue(2, phase >= 5)])
         } else if line.contains("issues/comments?since=") && phase == 2 {
             json!([{"id":7,"issue_url":"https://forge/team/repo/issues/1","updated_at":"2026-12-10T20:01:00Z"}])
         } else if line.ends_with("/issues/1") || line.ends_with("/issues/2") {
-            let title = if phase >= 4 { "Edited" } else { "Fix" };
-            let number = if line.ends_with("/1") { 1 } else { 2 };
-            json!({"number":number,"title":title,"state":"open"})
+            issue(if line.ends_with("/1") { 1 } else { 2 }, phase >= 4)
         } else {
             json!([])
         };
@@ -187,7 +189,7 @@ async fn merged_pr_refreshes_pending_checks_without_rereading_the_discussion() {
     let server = Server::start(move |request| {
         let body = match request.line.split('?').next().unwrap() {
             "GET /api/v1/repos/team/repo/issues" if request.line.contains("sort=latest") => {
-                json!([{"number":1,"pull_request":{"merged":true},"comments":0}])
+                json!([{"number":1,"title":"Fix","state":"closed","pull_request":{"merged":true},"comments":0}])
             }
             "GET /api/v1/repos/team/repo/pulls/1" => json!({
                 "number":1,"title":"Fix","state":"closed","merged":true,
@@ -236,7 +238,7 @@ async fn a_deleted_comment_on_a_merged_pr_reaches_the_watching_chat() {
         let comments = visible.load(Ordering::SeqCst);
         let body = match request.line.split('?').next().unwrap() {
             "GET /api/v1/repos/team/repo/issues" if request.line.contains("sort=latest") => {
-                json!([{"number":1,"pull_request":{"merged":true},"comments":comments}])
+                json!([{"number":1,"title":"Fix","state":"closed","pull_request":{"merged":true},"comments":comments}])
             }
             "GET /api/v1/repos/team/repo/pulls/1" => json!({
                 "number":1,"title":"Fix","state":"closed","merged":true,"comments":comments,
@@ -333,7 +335,8 @@ async fn deleting_a_closed_merge_request_reports_a_lookup_failure() {
         } else if line.ends_with("/approvals") {
             json!({"approved_by":[]})
         } else if line.contains("/merge_requests?scope=all&state=all") && !missing {
-            json!([{"iid":1,"state":"closed","user_notes_count":0}])
+            json!([{"iid":1,"title":"Fix","state":"closed","source_branch":"topic",
+                "target_branch":"main","user_notes_count":0}])
         } else {
             json!([])
         };
@@ -372,4 +375,54 @@ async fn deleting_a_closed_merge_request_reports_a_lookup_failure() {
     let updates = fixture.pending_pr_activity(&id).await.unwrap();
     assert_eq!(updates.len(), 1, "{updates:?}");
     assert_eq!(updates[0].kind, UpdateKind::LookupFailed);
+}
+
+#[tokio::test]
+async fn a_label_rename_reaches_a_chat_even_when_the_issue_timestamp_stays_put() {
+    let renamed = Arc::new(AtomicBool::new(false));
+    let visible = renamed.clone();
+    let server = Server::start(move |request| {
+        let label = if visible.load(Ordering::SeqCst) {
+            "ready"
+        } else {
+            "review"
+        };
+        let issue = json!({"number":1,"title":"Fix","state":"open","comments":0,
+            "labels":[{"id":7,"name":label}],"updated_at":"2026-12-01T10:00:00Z"});
+        let body = if request.line.ends_with("/issues/1") {
+            issue
+        } else if request.line.contains("issues?state=all&sort=latest") {
+            json!([issue])
+        } else {
+            json!([])
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    let id = fixture.chat("chat", Some("repo"), "chat").await.id;
+    let url = format!("http://{host}/team/repo/issues/1");
+    let (owner, issue) = (id.clone(), url.clone());
+    fixture
+        .store
+        .write(move |tx| {
+            crate::issue::details::link(tx, &owner, &issue);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    poll(&fixture, &server).await;
+    renamed.store(true, Ordering::SeqCst);
+    poll(&fixture, &server).await;
+    let updates = fixture.links.pending_activity(&id, &[url]).await.unwrap();
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::Edited);
+    assert!(updates[0].message.contains("ready"), "{updates:?}");
+    let settled = poll(&fixture, &server).await;
+    assert!(
+        !settled.iter().any(|path| path == "issues/1"),
+        "{settled:?}"
+    );
 }

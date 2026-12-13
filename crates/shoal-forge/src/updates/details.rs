@@ -46,6 +46,16 @@ impl ItemDetails {
         }
     }
 
+    pub(crate) fn matches_listing(&self, listed: &Self) -> bool {
+        self.title == listed.title
+            && self.body == listed.body
+            && self.labels == listed.labels
+            && self.assignees == listed.assignees
+            && self.milestone == listed.milestone
+            && (listed.base.is_none() || self.base == listed.base)
+            && (listed.draft.is_none() || self.draft == listed.draft)
+    }
+
     pub(crate) fn summary(&self, next: &Self) -> Option<String> {
         let mut edits = Vec::new();
         if next.title != self.title {

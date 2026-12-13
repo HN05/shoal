@@ -9,7 +9,7 @@ use shoal_forge_types::{
     updates::SnapshotState,
 };
 
-use super::{ChangeFeeds, Changes, item_number, shared_numbers};
+use super::{ChangeFeeds, Changes, Listed, item_number, shared_numbers};
 use crate::{
     items::ItemShapes,
     transport::{account::Account, api::TransportRequests},
@@ -63,7 +63,7 @@ impl Followed {
 
 #[derive(Default)]
 pub(super) struct Scan {
-    comments: HashMap<ItemNumber, u64>,
+    listed: HashMap<ItemNumber, Listed>,
     unseen: HashSet<ItemNumber>,
     next_page: Option<usize>,
 }
@@ -73,18 +73,16 @@ impl Scan {
         let missing = self.next_page.is_none() && self.unseen.contains(&item);
         missing
             || self
-                .comments
+                .listed
                 .get(&item)
-                .is_some_and(|listed| *listed != snapshot.comment_count())
+                .is_some_and(|listed| listed.differs(snapshot))
     }
 
     fn record(&mut self, repo: &ForgeRepo, rows: &[Value], page: usize, more: bool) -> Result<()> {
         for row in rows {
             for item in shared_numbers(item_number(repo, row)?) {
-                if self.unseen.remove(&item)
-                    && let Some(count) = repo.kind().comment_count(row)
-                {
-                    self.comments.insert(item, count);
+                if self.unseen.remove(&item) {
+                    self.listed.insert(item, listed_item(repo, item, row)?);
                 }
             }
         }
@@ -93,6 +91,16 @@ impl Scan {
         }
         Ok(())
     }
+}
+
+fn listed_item(repo: &ForgeRepo, item: ItemNumber, row: &Value) -> Result<Listed> {
+    // A combined issue list represents even a PR without its branches.
+    let kind = match item {
+        ItemNumber::Pr(_) if !repo.kind().numbers_items_together() => ItemKind::Pr,
+        _ => ItemKind::Issue,
+    };
+    let current = repo.kind().listed_item(repo, kind, item.get(), row)?;
+    Ok(Listed::of(&current))
 }
 
 async fn read_page(

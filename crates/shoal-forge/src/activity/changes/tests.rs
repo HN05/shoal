@@ -70,6 +70,8 @@ fn a_base_push_changes_mergeability_and_a_head_push_requires_a_full_read() -> Re
     let pull = ItemNumber::Pr(PullNumber::new(5));
     let mut seen = Snapshot::default().with_state(Some(SnapshotState::Open));
     seen.details = Some(crate::updates::ItemDetails {
+        title: "Fix".into(),
+        draft: Some(false),
         base: Some("main".into()),
         ..Default::default()
     });
@@ -104,8 +106,8 @@ async fn the_next_page_reveals_deleted_comments_on_an_issue_and_a_closed_pr() ->
             )
         } else {
             json!([
-                {"number":2,"pull_request":{},"comments":0},
-                {"number":1,"comments":0}
+                {"number":2,"title":"Fix","state":"closed","pull_request":{},"comments":0},
+                {"number":1,"title":"Fix","state":"open","comments":0}
             ])
         };
         (200, vec![], body.to_string().into())
@@ -113,7 +115,12 @@ async fn the_next_page_reveals_deleted_comments_on_an_issue_and_a_closed_pr() ->
     let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
     let account = agent_on(&server, "reader");
     let issue = ItemNumber::Issue(IssueNumber::new(1));
-    let mut snapshot = Snapshot::default();
+    let mut snapshot = Snapshot::item(&repo.kind().current(
+        &repo,
+        ItemKind::Issue,
+        1,
+        &json!({"number":1,"title":"Fix","state":"open"}),
+    )?);
     snapshot
         .comments
         .insert("discussion:7".into(), "old".into());
@@ -200,7 +207,7 @@ async fn an_issue_cannot_hide_a_missing_merge_request_with_the_same_number() -> 
     let server = Server::start(|request| {
         let line = &request.line;
         let body = if line.contains("/issues?scope=all&state=all") {
-            json!([{"iid":7,"user_notes_count":0}])
+            json!([{"iid":7,"title":"Fix","state":"opened","user_notes_count":0}])
         } else if line.contains("/merge_requests?scope=all&state=all") && line.ends_with("&page=1")
         {
             Value::Array((10..110).map(|n| json!({"iid":n})).collect())
@@ -212,6 +219,12 @@ async fn an_issue_cannot_hide_a_missing_merge_request_with_the_same_number() -> 
     let repo = repo_on(&server, ForgeKind::GitLab, "team/repo");
     let account = agent_on(&server, "reader");
     let [issue, pull] = shared_numbers(7);
+    let seen = Snapshot::item(&repo.kind().current(
+        &repo,
+        ItemKind::Issue,
+        7,
+        &json!({"iid":7,"title":"Fix","state":"opened"}),
+    )?);
     let merged = Snapshot::default().with_state(Some(SnapshotState::Merged));
     let items = || [(issue, None), (pull, merged.state())].into_iter();
     let first = repo
@@ -222,10 +235,24 @@ async fn an_issue_cannot_hide_a_missing_merge_request_with_the_same_number() -> 
         .changes_since(&account, UnixTime::EPOCH, Some(&first), items())
         .await?;
     assert!(second.unchanged(pull, Some(&first), &merged).is_none());
-    assert!(
-        second
-            .unchanged(issue, Some(&first), &Snapshot::default())
-            .is_some()
-    );
+    assert!(second.unchanged(issue, Some(&first), &seen).is_some());
+    Ok(())
+}
+
+#[test]
+fn an_open_pr_with_a_renamed_label_requires_a_full_read() -> Result<()> {
+    let repo = ForgeRepo::parse("https://forge.example/team/repo")?;
+    let pull = ItemNumber::Pr(PullNumber::new(5));
+    let mut row = json!({"number":5,"title":"Fix","state":"open","labels":[{"name":"old"}],
+        "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}});
+    let current = repo.kind().current(&repo, ItemKind::Pr, 5, &row)?;
+    let mut seen = Snapshot::pull(&repo, &current);
+    seen.record_checks(&current, Ok(vec![]));
+    let mut changes = Changes::default();
+    changes.record(&repo, Source::OpenPulls, &row)?;
+    assert!(changes.unchanged(pull, None, &seen).is_some());
+    row["labels"][0]["name"] = json!("new");
+    changes.record(&repo, Source::OpenPulls, &row)?;
+    assert!(changes.unchanged(pull, None, &seen).is_none());
     Ok(())
 }

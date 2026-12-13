@@ -12,7 +12,7 @@ use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
     ci::{run_action::Run, run_view::RunFilter},
-    items::{link::ItemKind, reference::ItemNumber},
+    items::{item::Current, link::ItemKind, reference::ItemNumber},
     numbers::{IssueNumber, PullNumber},
     updates::SnapshotState,
 };
@@ -26,7 +26,7 @@ use crate::{
         account::Account,
         api::{TransportRequests, encode},
     },
-    updates::{MergeRevision, Snapshot},
+    updates::{ItemDetails, MergeRevision, Snapshot},
 };
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
@@ -63,10 +63,32 @@ pub struct Changes {
 struct OpenPull {
     head: Option<CommitId>,
     base: Option<CommitId>,
-    base_branch: Option<BranchName>,
+    listed: Listed,
     local_head_branch: Option<BranchName>,
     conflict: Option<bool>,
+}
+
+struct Listed {
+    details: ItemDetails,
     comments: Option<u64>,
+}
+
+impl Listed {
+    fn of(current: &Current) -> Self {
+        Self {
+            details: ItemDetails::of(current),
+            comments: current.comments,
+        }
+    }
+
+    fn differs(&self, snapshot: &Snapshot) -> bool {
+        self.comments
+            .is_some_and(|count| snapshot.comment_count() != count)
+            || snapshot
+                .details
+                .as_ref()
+                .is_none_or(|seen| !seen.matches_listing(&self.details))
+    }
 }
 
 impl Changes {
@@ -99,11 +121,8 @@ impl Changes {
         };
         if snapshot.state() != Some(SnapshotState::Open)
             || pull.head != snapshot.head
-            || pull.base_branch.as_ref() != snapshot.base_branch()
+            || pull.listed.differs(snapshot)
             || pull.local_head_branch != snapshot.local_head_branch
-            || pull
-                .comments
-                .is_some_and(|count| snapshot.comment_count() != count)
         {
             return None;
         }
@@ -117,12 +136,11 @@ impl Changes {
         self.open.insert(
             PullNumber::new(number),
             OpenPull {
+                listed: Listed::of(&pull),
                 head: pull.head_sha,
                 base: pull.base_sha,
                 local_head_branch,
-                base_branch: pull.item.pr.map(|pr| pr.base),
                 conflict: pull.conflict,
-                comments: pull.comments,
             },
         );
         Ok(())

@@ -221,15 +221,11 @@ impl ItemShapes for GitLab {
         "iid"
     }
 
-    fn comment_count(&self, value: &Value) -> Option<u64> {
-        value["user_notes_count"].as_u64()
-    }
-
     fn commit_field(&self) -> &'static str {
         "id"
     }
 
-    fn current(
+    fn listed_item(
         &self,
         repo: &ForgeRepo,
         kind: ItemKind,
@@ -292,7 +288,7 @@ impl ItemShapes for GitLab {
             head_repository: (kind == ItemKind::Pr && same_project).then(|| repo.path.clone()),
             maintainer_edits: value["allow_collaboration"].as_bool(),
             body: text(&value["description"]).unwrap_or_default(),
-            comments: self.comment_count(value),
+            comments: value["user_notes_count"].as_u64(),
             author: text(&value["author"]["username"]),
             head_sha: text(&value["sha"]).map(Into::into),
             base_sha: None,

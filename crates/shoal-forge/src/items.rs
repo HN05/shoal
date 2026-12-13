@@ -48,11 +48,19 @@ pub(crate) trait ItemShapes {
 
     fn number_field(&self) -> &'static str;
 
-    fn comment_count(&self, value: &Value) -> Option<u64>;
-
     fn commit_field(&self) -> &'static str;
 
     fn current(
+        &self,
+        repo: &ForgeRepo,
+        kind: ItemKind,
+        number: u64,
+        value: &Value,
+    ) -> Result<Current> {
+        self.listed_item(repo, kind, number, value)
+    }
+
+    fn listed_item(
         &self,
         repo: &ForgeRepo,
         kind: ItemKind,

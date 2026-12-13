@@ -76,10 +76,6 @@ impl<T: GitHubShapes> ItemShapes for T {
         "number"
     }
 
-    fn comment_count(&self, value: &Value) -> Option<u64> {
-        value["comments"].as_u64()
-    }
-
     fn commit_field(&self) -> &'static str {
         "sha"
     }
@@ -99,6 +95,16 @@ impl<T: GitHubShapes> ItemShapes for T {
                 ItemKind::Pr.selector(number)
             );
         }
+        self.listed_item(repo, kind, number, value)
+    }
+
+    fn listed_item(
+        &self,
+        repo: &ForgeRepo,
+        kind: ItemKind,
+        number: u64,
+        value: &Value,
+    ) -> Result<Current> {
         let url = repo.item_url(kind, number)?;
         let title = text(&value["title"]).context("item has no title")?;
         let state = item_state(value)?;
@@ -142,7 +148,7 @@ impl<T: GitHubShapes> ItemShapes for T {
             head_repository: text(&value["head"]["repo"]["full_name"]),
             maintainer_edits: value[self.maintainer_edit_field()].as_bool(),
             body: text(&value["body"]).unwrap_or_default(),
-            comments: self.comment_count(value),
+            comments: value["comments"].as_u64(),
             author: text(&value["user"]["login"]),
             head_sha: text(&value["head"]["sha"]).map(Into::into),
             base_sha: text(&value["base"]["sha"]).map(Into::into),

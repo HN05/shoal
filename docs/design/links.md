@@ -244,7 +244,12 @@ GitHub list both together. GitLab and Bitbucket list them separately.
 Each pass reads one page of each list that covers a followed item.
 Each scan starts over once it finds all the items it tracks or reaches
 the last page. The poll reads missing items directly to report lookup
-failures. A changed comment count also triggers a full read.
+failures.
+
+The poll compares listed details and comment counts with the last full
+read, including on the open PR list. A difference triggers a full read.
+For example, renaming a repository label on Forgejo changes the label
+name on each item without advancing the item's timestamp.
 
 The poll also lists open PRs. A push to the base can change a PR's
 mergeability without changing its timestamp. Where the list reports
