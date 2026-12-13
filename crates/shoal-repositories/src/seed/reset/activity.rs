@@ -14,7 +14,7 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_store::{State, Write};
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub(super) struct Activity {
@@ -28,7 +28,6 @@ pub(super) struct Swap {
     pub workspace: Workspace,
     pub staging: Staging,
     pub snapshot: Arc<Snapshot>,
-    pub changed: HashSet<String>,
     pub bytes: u64,
 }
 
@@ -48,14 +47,11 @@ impl Activity {
         }
     }
 
-    pub fn busy(&self, state: &State, ws: &Workspace) -> Option<Skip> {
+    pub fn busy(&self, state: &State, ws: &Workspace, expected: WorkspaceState) -> Option<Skip> {
         let Some(tree) = shoal_store::spaces::workspace_row(state, &ws.id) else {
             return Some(Skip::NoWorktree);
         };
-        if tree.state != WorkspaceState::Ready
-            || tree.id != ws.repository.worktree.id
-            || tree.path != ws.path
-        {
+        if tree.state != expected || tree.id != ws.repository.worktree.id || tree.path != ws.path {
             return Some(Skip::NotReady);
         }
         for id in self
@@ -97,11 +93,10 @@ impl Activity {
 
     pub fn apply(&self, tx: &Write<'_>, swap: Swap) -> Result<OutputOutcome> {
         let ws = &swap.workspace;
-        if let Some(reason) = self.busy(&tx.state(), ws) {
+        if let Some(reason) = self.busy(&tx.state(), ws, WorkspaceState::Updating) {
             return Ok(OutputOutcome::Skipped(reason));
         }
-        swap.snapshot
-            .install_reset(&swap.staging, &ws.path, &swap.changed)?;
+        swap.staging.swap(&ws.path, &swap.snapshot.paths)?;
         self.record(tx, ws, swap.bytes)?;
         Ok(OutputOutcome::Reset { bytes: swap.bytes })
     }

@@ -329,7 +329,9 @@ from the requesting workspace's own agent. Shoal also checks for processes
 in the worktree, excluding that agent's command and its ancestors.
 
 Under the shared snapshot lock, Shoal takes a spare or clones into staging
-beside the snapshot. A store write checks executions again and swaps the
+beside the snapshot. Shoal reserves the worktree for an update while it
+checks inputs and adjusts timestamps outside the store writer. A short
+store write checks executions again and swaps the
 outputs before another execution can register. Shoal moves old outputs out
 of the worktree so checkpoints cannot capture them. It purges staging after
 the swap, before another reset and at daemon startup. If a crash interrupts

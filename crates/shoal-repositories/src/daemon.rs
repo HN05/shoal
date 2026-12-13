@@ -21,6 +21,7 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_refs::BranchName;
+use shoal_store::lifecycle::Reservation;
 use tokio::sync::watch;
 
 /// The rest of the daemon, which each operation that reaches beyond the
@@ -79,6 +80,18 @@ pub trait Removals: Send + Sync {
 /// carries along.
 #[interface]
 pub trait Worktrees: Send + Sync {
+    fn reserve_lifecycle<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        state: WorkspaceState,
+    ) -> BoxFuture<'a, Result<Reservation>>;
+
+    fn release_lifecycle(
+        &self,
+        reservation: Reservation,
+        error: Option<String>,
+    ) -> BoxFuture<'_, Result<()>>;
+
     /// Refuse a workspace its repository's move cannot take: one whose
     /// worktree is not verifiably its own, or was moved.
     fn ensure_movable_workspace<'a>(

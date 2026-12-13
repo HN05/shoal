@@ -11,6 +11,7 @@ use shoal_repositories::{
     daemon::{OutsideChats, Removals, Spaces, Worktrees},
     moves::{Running, chats::OutsideChat},
 };
+use shoal_store::lifecycle::Reservation;
 
 use crate::{
     daemon::{Manager, log},
@@ -53,6 +54,22 @@ impl Removals for Manager {
 }
 
 impl Worktrees for Manager {
+    fn reserve_lifecycle<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        state: WorkspaceState,
+    ) -> BoxFuture<'a, Result<Reservation>> {
+        Box::pin(self.spaces.reserve_lifecycle(id, state))
+    }
+
+    fn release_lifecycle(
+        &self,
+        reservation: Reservation,
+        error: Option<String>,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.spaces.release_lifecycle(reservation, error))
+    }
+
     fn ensure_movable_workspace<'a>(
         &'a self,
         workspace: &'a Workspace,

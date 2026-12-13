@@ -1,17 +1,29 @@
-use super::super::{Snapshot, displaced::Staging, ensure_no_symlink, with_directories};
+use super::super::{Snapshot, ensure_no_symlink, with_directories};
 use anyhow::Result;
+use shoal_core::fsutil::off_runtime;
+use shoal_protocol::cleanup::OutputOutcome;
+use std::sync::Arc;
 use std::{collections::HashSet, fs, path::Path, time::SystemTime};
 
 impl Snapshot {
-    pub(in crate::seed) fn install_reset(
-        &self,
-        staging: &Staging,
+    pub(in crate::seed) async fn install_reset(
+        self: &Arc<Self>,
         root: &Path,
-        changed: &HashSet<String>,
-    ) -> Result<()> {
-        self.touch_changes(root, changed)?;
-        staging.swap(root, &self.paths)?;
-        self.restore_times(root, changed)
+        changed: HashSet<String>,
+        swap: impl AsyncFnOnce() -> Result<OutputOutcome>,
+    ) -> Result<OutputOutcome> {
+        let snapshot = self.clone();
+        let root = root.to_owned();
+        let (snapshot, root, changed) = off_runtime::run(move || {
+            snapshot.touch_changes(&root, &changed)?;
+            Ok((snapshot, root, changed))
+        })
+        .await?;
+        let outcome = swap().await?;
+        if matches!(outcome, OutputOutcome::Reset { .. }) {
+            off_runtime::run(move || snapshot.restore_times(&root, &changed)).await?;
+        }
+        Ok(outcome)
     }
 
     fn touch_changes(&self, root: &Path, changed: &HashSet<String>) -> Result<()> {

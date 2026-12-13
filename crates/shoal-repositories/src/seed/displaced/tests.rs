@@ -2,7 +2,8 @@ use super::*;
 use crate::seed::Snapshot;
 use crate::seed::tests::{built, copy, freeze_with, set_time, snapshotting, time};
 use shoal_core::test_support::subvolumes::{Call, FakeSubvolumes};
-use std::collections::HashSet;
+use shoal_protocol::cleanup::OutputOutcome;
+use std::{collections::HashSet, sync::Arc};
 
 #[tokio::test]
 async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build() -> Result<()> {
@@ -39,11 +40,16 @@ async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build(
     snapshot
         .clone_outputs_with(&copy, &layout, &destination, &paths)
         .await?;
-    snapshot.install_reset(
-        &staging,
-        &root,
-        &HashSet::from(["src/file".into(), "src/extra".into()]),
-    )?;
+    Arc::new(snapshot)
+        .install_reset(
+            &root,
+            HashSet::from(["src/file".into(), "src/extra".into()]),
+            async || {
+                staging.swap(&root, &paths)?;
+                Ok(OutputOutcome::Reset { bytes: 0 })
+            },
+        )
+        .await?;
     staging.purge().await?;
     assert_eq!(fs::read_to_string(root.join("target/app"))?, "target/app");
     assert_eq!(
@@ -125,8 +131,12 @@ async fn partial_swap_leaves_changed_sources_newer_than_installed_artifacts() ->
         .clone_outputs_with(&copy, &layout, &destination, &paths)
         .await?;
     fs::create_dir_all(staging.0.join("old/dist/occupied"))?;
-    snapshot
-        .install_reset(&staging, &root, &HashSet::from(["source".into()]))
+    Arc::new(snapshot)
+        .install_reset(&root, HashSet::from(["source".into()]), async || {
+            staging.swap(&root, &paths)?;
+            Ok(OutputOutcome::Reset { bytes: 0 })
+        })
+        .await
         .unwrap_err();
     staging.purge().await?;
     let source = time(&root.join("source"));

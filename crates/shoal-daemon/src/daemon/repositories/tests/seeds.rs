@@ -315,12 +315,18 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
             .cleanup_outputs(&*manager, request)
             .await
     };
+    let lifecycle = || shoal_store::lifecycle::lifecycle(&manager.store.state(), &ws.id).unwrap();
+    let before = lifecycle().generation;
     let preview = reset(true).await;
+    assert_eq!(lifecycle().generation, before);
     let OutputOutcome::Reset { bytes } = preview[0].outcome else {
         panic!("{preview:?}")
     };
     assert!(out.join("extra").exists());
     let result = reset(false).await;
+    let released = lifecycle();
+    assert_ne!(released.generation, before);
+    assert_eq!(released.state, shoal_protocol::state::WorkspaceState::Ready);
     assert!(
         matches!(result[0].outcome, OutputOutcome::Reset { bytes: returned } if returned == bytes),
         "{result:?}"

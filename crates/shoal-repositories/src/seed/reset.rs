@@ -11,6 +11,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     cleanup::{OutputCleanup, OutputOutcome, OutputSkip as Skip},
     model::{Repository, Space, Workspace},
+    state::WorkspaceState,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -76,7 +77,7 @@ impl Repositories {
                 && let OutputOutcome::Reset { bytes } = plan.report.outcome
             {
                 plan.report.outcome = self
-                    .reset_outputs(&plan, &activity, &inspection.snapshots, bytes)
+                    .reset_outputs(daemon, &plan, &activity, &inspection.snapshots, bytes)
                     .await
                     .unwrap_or_else(failed);
             }
@@ -130,7 +131,7 @@ impl Repositories {
         };
         let activity = inspection.activity;
         let snapshots = &mut inspection.snapshots;
-        if let Some(reason) = activity.busy(&self.store.state(), ws) {
+        if let Some(reason) = activity.busy(&self.store.state(), ws, WorkspaceState::Ready) {
             return Ok(OutputOutcome::Skipped(reason));
         }
         let slot = self.seeds.slot(&repo.id);
@@ -181,6 +182,7 @@ impl Repositories {
 
     async fn reset_outputs(
         &self,
+        daemon: &dyn Daemon,
         plan: &Planned,
         activity: &Activity,
         snapshots: &HashMap<RepositoryId, Option<SnapshotFiles>>,
@@ -203,7 +205,7 @@ impl Repositories {
             "seed changed during cleanup, retry the reset"
         );
         let result = self
-            .install_outputs(seed, ws, activity, &staging, bytes)
+            .install_outputs(daemon, seed, ws, activity, &staging, bytes)
             .await;
         staging.purge().await?;
         result
@@ -211,6 +213,7 @@ impl Repositories {
 
     async fn install_outputs(
         &self,
+        daemon: &dyn Daemon,
         seed: &SnapshotFiles,
         ws: &Workspace,
         activity: &Activity,
@@ -228,6 +231,34 @@ impl Repositories {
             &seed.snapshot.paths,
         )
         .await?;
+        let worktrees = daemon.worktrees();
+        let reservation = worktrees
+            .reserve_lifecycle(&ws.id, WorkspaceState::Updating)
+            .await?;
+        let result = if reservation.previous() == WorkspaceState::Ready {
+            self.install_reserved(seed, ws, activity, staging, bytes)
+                .await
+        } else {
+            Ok(OutputOutcome::Skipped(Skip::NotReady))
+        };
+        worktrees
+            .release_lifecycle(reservation, ws.error.clone())
+            .await?;
+        result
+    }
+
+    async fn install_reserved(
+        &self,
+        seed: &SnapshotFiles,
+        ws: &Workspace,
+        activity: &Activity,
+        staging: &Staging,
+        bytes: u64,
+    ) -> Result<OutputOutcome> {
+        if let Some(reason) = activity.busy(&self.store.state(), ws, WorkspaceState::Updating) {
+            return Ok(OutputOutcome::Skipped(reason));
+        }
+        let layout = &seed.layout;
         if let Some(reason) = check_outputs(layout, &ws.path, &seed.snapshot.paths).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
@@ -242,11 +273,14 @@ impl Repositories {
             workspace: ws.clone(),
             staging: staging.clone(),
             snapshot: seed.snapshot.clone(),
-            changed,
             bytes,
         };
         let activity = activity.clone();
-        self.store.write(move |tx| activity.apply(tx, swap)).await
+        seed.snapshot
+            .install_reset(&ws.path, changed, async move || {
+                self.store.write(move |tx| activity.apply(tx, swap)).await
+            })
+            .await
     }
 }
 
