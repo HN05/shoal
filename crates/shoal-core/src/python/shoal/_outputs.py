@@ -160,6 +160,7 @@ OUTPUTS = {
     "cleanup": Report,
     "cleanup branches": Report,
     "cleanup caches": Report,
+    "cleanup outputs": Report,
     "cleanup spaces": Report,
     "config check": ConfigCheck,
     "config install": ConfigInstalled,

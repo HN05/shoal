@@ -4,11 +4,11 @@ use shoal_protocol::reach::Question;
 use crate::{
     cli::{
         args::lifecycle::{
-            CleanupArgs, CleanupBranchesArgs, CleanupCachesArgs, CleanupKind, CleanupSpacesArgs,
+            CleanupArgs, CleanupBranchesArgs, CleanupCachesArgs, CleanupKind, CleanupOutputsArgs,
+            CleanupSpacesArgs,
         },
-        context::{CommandContext, Context},
-        leaf::{Effect, LeafCommand, Prints},
-        output::{Palette, Style},
+        context::Context,
+        leaf::{Effect, LeafCommand},
         ui,
     },
     model::KeptBranch,
@@ -19,8 +19,18 @@ use super::branches;
 use crate::client::output::cleanup::Report;
 use shoal_protocol::space_names::SpaceSelector;
 
+mod outputs;
+mod render;
+use render::show;
+
 impl LeafCommand for CleanupArgs {
     const PATH: &'static [&'static str] = &["cleanup"];
+    const EFFECT: Effect = Effect::Action;
+    type Output = Report;
+}
+
+impl LeafCommand for CleanupOutputsArgs {
+    const PATH: &'static [&'static str] = &["cleanup", "outputs"];
     const EFFECT: Effect = Effect::Action;
     type Output = Report;
 }
@@ -51,33 +61,25 @@ pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupAr
             show(&ctx, report)
         }
         Some(CleanupKind::Spaces(spaces)) => {
-            // A dry run removes nothing, so it asks nothing either.
-            let answer = Some(args.yes || args.dry_run);
-            let ctx = ctx.answering(answer).typed(&spaces);
-            // An unknown repository is refused before a picker asks for a space.
-            if let Some(repo) = &args.repo {
-                super::items::named_repository(&ctx, repo).await?;
-            }
-            let named = ui::given_spaces_here(&ctx, spaces.spaces, spaces.by_item).await?;
-            let spaces = match named.is_empty() {
-                true => Pick::All,
-                false => Pick::Only(space_ids(&ctx, &named).await?),
-            };
-            let selection = selection(&args, spaces, Pick::None);
-            let report = Report {
-                cleanup: clean(&ctx, args.dry_run, selection).await?,
-                branches: Vec::new(),
-            };
-            show(&ctx, report)
+            let ctx = ctx.answering(Some(args.yes || args.dry_run)).typed(&spaces);
+            let pick = space_pick(&ctx, &args, spaces.spaces, spaces.by_item).await?;
+            run_selection(&ctx, &args, selection(&args, pick, Pick::None, Pick::None)).await
+        }
+        Some(CleanupKind::Outputs(outputs)) => {
+            let ctx = ctx
+                .answering(Some(args.yes || args.dry_run))
+                .typed(&outputs);
+            let pick = space_pick(&ctx, &args, outputs.spaces, outputs.by_item).await?;
+            run_selection(&ctx, &args, selection(&args, Pick::None, Pick::None, pick)).await
         }
         Some(CleanupKind::Caches(caches)) => {
             let ctx = ctx.typed(&caches);
-            let selection = selection(&args, Pick::None, Pick::All);
-            let report = Report {
-                cleanup: clean(&ctx, args.dry_run, selection).await?,
-                branches: Vec::new(),
-            };
-            show(&ctx, report)
+            run_selection(
+                &ctx,
+                &args,
+                selection(&args, Pick::None, Pick::All, Pick::None),
+            )
+            .await
         }
         Some(CleanupKind::Branches(named)) => {
             let ctx = ctx.typed(&named);
@@ -87,11 +89,43 @@ pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupAr
     }
 }
 
-fn selection(args: &CleanupArgs, spaces: Pick, caches: Pick) -> Selection {
+async fn run_selection<C: crate::cli::leaf::Prints<Report>>(
+    ctx: &crate::cli::context::CommandContext<C>,
+    args: &CleanupArgs,
+    selection: Selection,
+) -> Result<i32> {
+    let cleanup = clean(ctx, args.dry_run, selection).await?;
+    show(
+        ctx,
+        Report {
+            cleanup,
+            branches: Vec::new(),
+        },
+    )
+}
+
+async fn space_pick(
+    ctx: &Context,
+    args: &CleanupArgs,
+    spaces: Vec<crate::cli::args::space_arg::SpaceArg>,
+    by_item: crate::cli::args::space_arg::ItemSpace,
+) -> Result<Pick> {
+    if let Some(repo) = &args.repo {
+        super::items::named_repository(ctx, repo).await?;
+    }
+    let named = ui::given_spaces_here(ctx, spaces, by_item).await?;
+    if named.is_empty() {
+        Ok(Pick::All)
+    } else {
+        Ok(Pick::Only(space_ids(ctx, &named).await?))
+    }
+}
+
+fn selection(args: &CleanupArgs, spaces: Pick, caches: Pick, outputs: Pick) -> Selection {
     Selection {
         spaces,
         caches,
-        outputs: Pick::None,
+        outputs,
         requester: std::process::id(),
         repository: args.repo.clone(),
     }
@@ -120,7 +154,7 @@ async fn clean(ctx: &Context, dry_run: bool, selection: Selection) -> Result<Man
 
 async fn everything(ctx: &Context, args: &CleanupArgs) -> Result<Report> {
     let listing = Report {
-        cleanup: clean(ctx, true, selection(args, Pick::All, Pick::All)).await?,
+        cleanup: clean(ctx, true, selection(args, Pick::All, Pick::All, Pick::All)).await?,
         branches: branches::kept(ctx, args.repo.as_deref()).await?,
     };
     let choices = choices(&listing);
@@ -131,21 +165,36 @@ async fn everything(ctx: &Context, args: &CleanupArgs) -> Result<Report> {
     ensure!(!ids.is_empty(), "nothing selected");
     let picked = Picked::resolve(&ids, listing.branches);
     branches::confirm(ctx, &picked.branches, args.yes)?;
-    let cleanup = if picked.spaces.is_empty() && picked.caches.is_empty() {
-        ManualCleanup::default()
-    } else {
-        let selection = selection(args, Pick::Only(picked.spaces), Pick::Only(picked.caches));
-        clean(ctx, false, selection).await?
-    };
+    let cleanup =
+        if picked.spaces.is_empty() && picked.caches.is_empty() && picked.outputs.is_empty() {
+            ManualCleanup::default()
+        } else {
+            let selection = selection(
+                args,
+                picked_items(picked.spaces),
+                picked_items(picked.caches),
+                picked_items(picked.outputs),
+            );
+            clean(ctx, false, selection).await?
+        };
     Ok(Report {
         cleanup,
         branches: branches::delete(ctx, &picked.branches).await?,
     })
 }
 
+fn picked_items(ids: Vec<String>) -> Pick {
+    if ids.is_empty() {
+        Pick::None
+    } else {
+        Pick::Only(ids)
+    }
+}
+
 struct Picked {
     spaces: Vec<String>,
     caches: Vec<String>,
+    outputs: Vec<String>,
     branches: Vec<KeptBranch>,
 }
 
@@ -161,6 +210,7 @@ impl Picked {
         Self {
             spaces: chosen(SPACE),
             caches: chosen(CACHES),
+            outputs: chosen(OUTPUTS),
             branches: kept
                 .into_iter()
                 .enumerate()
@@ -200,11 +250,9 @@ async fn delete_branches(
 
 const SPACE: &str = "space:";
 const BRANCH: &str = "branch:";
+const OUTPUTS: &str = "outputs:";
 const CACHES: &str = "caches:";
 
-/// The picker's rows: the spaces to remove, kept branches, and caches
-/// nothing is using, each labelled with its kind. Spaces and caches go by
-/// ID, and a name another listed one shares carries its ID too.
 fn choices(listing: &Report) -> Vec<(String, String)> {
     let removed = &listing.cleanup.removed;
     let spaces = (removed.iter().zip(&listing.cleanup.removed_ids)).map(|(name, id)| {
@@ -239,139 +287,9 @@ fn choices(listing: &Report) -> Vec<(String, String)> {
             format!("caches     {label}  {}", caches.join(", ")),
         ))
     });
-    spaces.chain(branches).chain(caches).collect()
-}
-
-fn show<C: Prints<Report>>(ctx: &CommandContext<C>, report: Report) -> Result<i32> {
-    let failed = (report.cleanup.caches.iter())
-        .any(|caches| matches!(caches.emptying, Emptying::Failed { .. }));
-    let code = match report.cleanup.retained.is_empty() && !failed {
-        true => 0,
-        false => 1,
-    };
-    ctx.show(report, |report| {
-        let cleanup = &report.cleanup;
-        if cleanup.dry_run {
-            show_listing(report);
-        } else {
-            show_outcome(report, ctx.json);
-        }
-        show_kept(cleanup);
-        let palette = Palette::stderr(ctx.json);
-        for retained in &cleanup.retained {
-            eprintln!(
-                "{}",
-                palette.paint(
-                    Style::Error,
-                    format!("Retained {}: {}", retained.space, retained.error)
-                )
-            );
-        }
-        for caches in &cleanup.caches {
-            if let Emptying::Failed { error } = &caches.emptying {
-                eprintln!(
-                    "{}",
-                    palette.paint(
-                        Style::Error,
-                        format!("Could not empty caches of {}: {error}", caches.repository)
-                    )
-                );
-            }
-        }
-    })?;
-    Ok(code)
-}
-
-fn show_listing(report: &Report) {
-    let cleanup = &report.cleanup;
-    let caches = |busy: bool| -> Vec<String> {
-        cleanup
-            .caches
-            .iter()
-            .filter_map(|cleanup| match &cleanup.emptying {
-                Emptying::Emptied { caches } if !busy => Some((cleanup, caches)),
-                Emptying::Busy { caches } if busy => Some((cleanup, caches)),
-                _ => None,
-            })
-            .map(|(cleanup, caches)| format!("{}  {}", cleanup.repository, caches.join(", ")))
-            .collect()
-    };
-    let groups = [
-        ("Spaces to remove", cleanup.removed.clone()),
-        ("Kept branches", branches::lines(&report.branches)),
-        ("Caches to empty", caches(false)),
-        ("Caches in use", caches(true)),
-    ];
-    if groups[..3].iter().all(|(_, lines)| lines.is_empty()) {
-        outln!("Nothing to clean up");
-    }
-    for (heading, lines) in groups {
-        if lines.is_empty() {
-            continue;
-        }
-        outln!("{heading}:");
-        for line in lines {
-            outln!("  {line}");
-        }
-    }
-}
-
-fn show_outcome(report: &Report, json: bool) {
-    let cleanup = &report.cleanup;
-    let palette = Palette::stdout(json);
-    let mut done = cleanup
-        .removed
-        .iter()
-        .map(|name| format!("Removed {name}"))
-        .chain(
-            report
-                .branches
-                .iter()
-                .map(|kept| format!("Deleted branch {} in {}", kept.branch, kept.repository)),
-        )
-        .chain(
-            cleanup
-                .caches
-                .iter()
-                .filter_map(|caches| match &caches.emptying {
-                    Emptying::Emptied { caches: names } => Some(format!(
-                        "Emptied caches of {}: {}",
-                        caches.repository,
-                        names.join(", ")
-                    )),
-                    _ => None,
-                }),
-        )
-        .peekable();
-    if done.peek().is_none() && cleanup.retained.is_empty() {
-        outln!("Nothing to clean up");
-    }
-    for line in done {
-        outln!("{}", palette.paint(Style::Success, line));
-    }
-    for caches in &cleanup.caches {
-        if let Emptying::Busy { caches: names } = &caches.emptying {
-            outln!(
-                "Kept caches of {}: {} (an execution or seed build is running)",
-                caches.repository,
-                names.join(", ")
-            );
-        }
-    }
-}
-
-fn show_kept(cleanup: &ManualCleanup) {
-    if cleanup.kept.is_empty() {
-        return;
-    }
-    outln!("Kept spaces:");
-    let width = cleanup
-        .kept
-        .iter()
-        .map(|kept| shoal_text::width(&kept.space))
-        .max()
-        .unwrap_or(0);
-    for kept in &cleanup.kept {
-        outln!("  {}  {}", shoal_text::pad(&kept.space, width), kept.reason);
-    }
+    spaces
+        .chain(branches)
+        .chain(caches)
+        .chain(outputs::choices(&listing.cleanup))
+        .collect()
 }

@@ -601,6 +601,7 @@ shoal cleanup                        # Pick what to remove; Tab selects several
 shoal cleanup --dry-run              # List what is left behind, and why other spaces stay
 shoal cleanup spaces                 # Remove every idle and merged space now
 shoal cleanup spaces 3               # Remove one, or report why it stays
+shoal cleanup outputs --dry-run      # Preview resets and estimated savings
 shoal cleanup caches --repo project  # Empty one repository's shared caches
 ```
 
@@ -609,6 +610,7 @@ shoal cleanup caches --repo project  # Empty one repository's shared caches
 - `removed`: the idle and merged spaces it would remove now, without their idle
   periods and also where those rules are disabled. `removed_ids` gives their
   IDs in the same order.
+- `outputs`: [build output resets](#build-outputs) and reasons for skipping spaces.
 - `branches`: [kept branches](#kept-branches).
 - `caches`: [shared caches](setup.md#shared-caches), each repository's with the
   `outcome` `emptied`, `busy` or `failed`.
@@ -616,11 +618,11 @@ shoal cleanup caches --repo project  # Empty one repository's shared caches
   or `agent_running` for one whose agent runs.
 
 Without a terminal, or with `--dry-run`, it stops there. On a terminal, a
-picker offers the spaces, kept branches and caches nothing is using, with
+picker offers spaces, kept branches, output resets and unused caches, with
 nothing selected. Tab selects several. Deleting kept branches asks first,
 unless `--yes` is given.
 
-`shoal cleanup spaces`, `branches` and `caches` each act on one kind alone.
+`shoal cleanup spaces`, `branches`, `outputs` and `caches` each act on one kind alone.
 Only `branches` opens a picker, and only without names or `--all`.
 `spaces` takes spaces by number or ID. It removes the deepest spaces first, so
 a space whose children all go in the same run goes too, and `--dry-run` lists
@@ -631,6 +633,22 @@ repository.
 Removals record the `manual` event cause. Scoped processes run
 `shoal cleanup` as their space's
 [`admin` permission](modes.md#permitted-actions) allows.
+
+### Build outputs
+
+`shoal cleanup outputs [space...] [--dry-run] [--repo R]` replaces idle
+workspaces’ build outputs with clones of the current [seed](setup.md#seed-builds).
+It needs control of each space. Without spaces, it resets local workspaces
+that would return at least 1 GiB, largest first. Name a space to reset it
+even with less to gain or a missing output.
+
+`--dry-run` shows the estimated bytes and each skip reason. Shoal skips
+chats, workspaces without a compatible snapshot, outputs with tracked files
+or on another filesystem, and worktrees in use. An agent can reset its
+own workspace while its session runs. A background build still blocks it.
+
+Shoal records the reset in the [space log](log.md#entries). It alerts
+the workspace's agent without waking it unless that agent requested the reset.
 
 ### Kept branches
 

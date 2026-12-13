@@ -1082,6 +1082,8 @@ shoal restore [workspace] --checkpoint [<number>]
 shoal cleanup spaces
 shoal cleanup --dry-run
 shoal cleanup caches
+shoal cleanup outputs --dry-run
+shoal cleanup outputs s3
 shoal move <space> --machine <machine> --yes
 shoal move <space> --ssh <host> --yes
 shoal move <space> -o - --yes | ssh <host> shoal restore --from -
@@ -1115,7 +1117,12 @@ they copy the spaces instead. An agent's move of its own space starts once its
 turn ends, and the agent continues there. `restore --from` opens the spaces
 that `shoal move` wrote to a file.
 
-`cleanup`, `restore --from`, `move --ssh` and `move -o` follow the space's
+`cleanup outputs` resets idle local workspaces you control to the seed build,
+largest first, from 1 GiB of estimated savings. Name spaces to include smaller
+or missing outputs. Your own agent session can keep running during a reset.
+Use `--dry-run` to see sizes and what keeps a worktree busy.
+
+Other forms of `cleanup`, `restore --from`, `move --ssh` and `move -o` follow the space's
 `admin` permission. `move --machine` needs none, except for a `--keep` copy of
 your own space.
 

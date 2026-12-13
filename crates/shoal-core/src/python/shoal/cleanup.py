@@ -64,6 +64,29 @@ def caches(
     )
 
 
+def outputs(
+    *spaces: Text,
+    dry_run: bool = False,
+    repo: Optional[Text] = None,
+    yes: bool = False,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Report:
+    return _runtime.call(
+        "cleanup outputs",
+        [
+            _runtime.switch("--dry-run", dry_run),
+            _runtime.value("--repo", repo),
+            _runtime.switch("--yes", yes),
+            _runtime.value("--pr", pr),
+            _runtime.value("--issue", issue),
+        ],
+        [*spaces],
+        stdin=stdin,
+    )
+
+
 def spaces(
     *spaces: Text,
     dry_run: bool = False,

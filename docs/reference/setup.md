@@ -305,6 +305,10 @@ same name in its own config whole.
 
 ## Seed builds
 
+[`shoal cleanup outputs`](removal.md#build-outputs) gives existing workspaces
+fresh copies of the current seed outputs. The next build reuses the seed’s
+artifacts and rebuilds what the branch changed.
+
 A seed is a build of the repository's default branch that new workspaces start
 from. A branch then rebuilds only what it changed, and shares the rest on disk.
 [`[setup.seed]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)

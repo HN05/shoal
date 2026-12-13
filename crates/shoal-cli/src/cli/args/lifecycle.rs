@@ -41,7 +41,7 @@ pub enum LifecycleCommand {
     /// finished, needs `--force`, which stops their agents first. Its removal keeps a
     /// checkpoint, from which `shoal restore` reopens its files.
     Absorb(AbsorbArgs),
-    /// Clean up eligible spaces, retained branches and caches.
+    /// Clean up eligible spaces, retained branches, build outputs and caches.
     ///
     /// Without a kind, lists them; on a terminal, a picker offers them, where Tab selects several
     /// and nothing starts selected.
@@ -91,6 +91,15 @@ pub enum CleanupKind {
     Branches(CleanupBranchesArgs),
     /// Empty the shared caches of repositories without running executions.
     Caches(CleanupCachesArgs),
+    /// Reset idle workspaces to the seed build, largest first. Name spaces to include gains below 1 GiB.
+    Outputs(CleanupOutputsArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CleanupOutputsArgs {
+    pub spaces: Vec<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -113,10 +122,10 @@ pub struct CleanupCachesArgs {}
 
 #[derive(Debug, Args)]
 pub struct CleanupArgs {
-    /// List what would be removed without removing anything.
+    /// Preview cleanup without changing anything.
     #[arg(long, global = true)]
     pub dry_run: bool,
-    /// Only this repository's spaces, kept branches and caches, by number, name or ID.
+    /// Limit cleanup to a repository by number, name or ID.
     #[arg(short = 'r', long, global = true)]
     pub repo: Option<String>,
     /// Delete kept branches, and act on each member of a set, without asking.

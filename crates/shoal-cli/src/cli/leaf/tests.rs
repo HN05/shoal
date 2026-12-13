@@ -95,6 +95,7 @@ pins! {
     cleanup: lifecycle::CleanupArgs,
     cleanup_branches: lifecycle::CleanupBranchesArgs,
     cleanup_caches: lifecycle::CleanupCachesArgs,
+    cleanup_outputs: lifecycle::CleanupOutputsArgs,
     cleanup_spaces: lifecycle::CleanupSpacesArgs,
     config_check: service::ConfigCheckArgs,
     config_install: service::ConfigInstallArgs,
