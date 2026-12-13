@@ -9,6 +9,7 @@ use ratatui::{
 use super::{text, theme};
 
 const UNSENT_INDENT: &str = "   ";
+const KEYS_GAP: &str = "  ";
 
 /// The most lines of what the user wrote that a notice shows.
 const UNSENT_ROWS: usize = 4;
@@ -42,21 +43,40 @@ pub fn below(
     }
 }
 
-/// A notice at `columns`: what it tells and its keys, then what the user
-/// wrote that it keeps, which `ctrl+y` copies whole.
+/// A notice at `columns`: what it tells, wrapped under its mark, and its
+/// keys, then what the user wrote that it keeps, which `ctrl+y` copies
+/// whole.
 fn notice(notice: &NoticeView, columns: usize, copied: bool) -> Vec<Line<'static>> {
     let keys = match (&notice.unsent, copied) {
-        (None, _) => "  ctrl+x dismiss",
-        (Some(_), false) => "  ctrl+y copy what you wrote · ctrl+x dismiss",
-        (Some(_), true) => "  copied · ctrl+x dismiss",
+        (None, _) => "ctrl+x dismiss",
+        (Some(_), false) => "ctrl+y copy what you wrote · ctrl+x dismiss",
+        (Some(_), true) => "copied · ctrl+x dismiss",
     };
-    let told = Line::from(vec![
-        Span::styled(format!(" ✗ {}: ", notice.title), theme::tone_danger()),
+    let told = [
+        Span::styled(format!("{}: ", notice.title), theme::tone_danger()),
         Span::raw(notice.detail.clone()),
-        Span::styled(keys, theme::dim()),
-    ]);
+    ];
+    let mark = [Span::styled(" ✗ ", theme::tone_danger())];
+    let told = text::wrap(&told, columns, &mark, &[Span::raw(UNSENT_INDENT)]);
     let unsent = notice.unsent.iter().flat_map(|text| unsent(text, columns));
-    std::iter::once(told).chain(unsent).collect()
+    with_keys(told, keys, columns)
+        .into_iter()
+        .chain(unsent)
+        .collect()
+}
+
+/// `lines` with `keys` after the last of them where they fit whole, else
+/// on a line of their own.
+fn with_keys(mut lines: Vec<Line<'static>>, keys: &str, columns: usize) -> Vec<Line<'static>> {
+    let keys = Span::styled(keys.to_owned(), theme::dim());
+    match lines.last_mut() {
+        Some(last) if last.width() + KEYS_GAP.len() + keys.width() <= columns => {
+            last.push_span(KEYS_GAP);
+            last.push_span(keys);
+        }
+        _ => lines.push(Line::from(vec![Span::raw(UNSENT_INDENT), keys])),
+    }
+    lines
 }
 
 /// The first lines of the `text` a notice keeps, and how many more it has.

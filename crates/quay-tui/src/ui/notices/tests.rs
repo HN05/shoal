@@ -67,24 +67,44 @@ fn shown(notice_shown: &NoticeView, copied: bool) -> Vec<String> {
 #[test]
 fn a_notice_shows_what_the_user_wrote_under_the_key_that_copies_it() {
     let lines = shown(&kept("first\nsecond"), false);
-    assert!(lines[0].contains("ctrl+y copy"), "{}", lines[0]);
-    assert_eq!(lines[1..], ["   first", "   second"]);
+    let (told, unsent) = lines.split_at(lines.len() - 2);
+    assert!(told.concat().contains("ctrl+y copy"), "{told:?}");
+    assert_eq!(unsent, ["   first", "   second"]);
 }
 
 #[test]
 fn a_notice_shows_the_first_lines_of_a_long_text_and_how_many_more_it_has() {
     let lines = shown(&kept("1\n2\n3\n4\n5\n6"), false);
     assert_eq!(
-        lines[1..],
+        lines[lines.len() - 5..],
         ["   1", "   2", "   3", "   4", "   … 2 more lines"]
     );
 }
 
 #[test]
 fn a_notice_tells_that_its_text_was_copied() {
-    let line = shown(&kept("first"), true).remove(0);
+    let told = shown(&kept("first"), true).concat();
     assert!(
-        line.contains("copied") && !line.contains("ctrl+y"),
-        "{line}"
+        told.contains("copied") && !told.contains("ctrl+y"),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_notice_longer_than_the_columns_wraps_and_keeps_its_keys() {
+    let long = NoticeView {
+        detail: "no agent selected ".repeat(8),
+        unsent: None,
+        ..kept("first")
+    };
+    let lines = shown(&long, false);
+    assert!(lines.len() > 1, "{lines:?}");
+    assert!(
+        lines.iter().all(|line| line.chars().count() <= 80),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.contains("ctrl+x dismiss")),
+        "{lines:?}"
     );
 }
