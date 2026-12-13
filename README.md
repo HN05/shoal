@@ -443,25 +443,9 @@ Shoal found and the command that fixes it. See
 
 ## Join your machines into a network
 
-One machine's daemon can be the hub of a network that your other machines
-join. On that machine:
-
-```toml
-# ~/.config/shoal/config.toml, then shoal config reload
-[machine.hub]
-enabled = true
-url = "https://desk.example.ts.net"   # What a tunnel or proxy with TLS serves the listener at
-```
-
-```sh
-shoal network pair                   # On the hub: a code
-shoal network join '<code>'          # On the machine that joins
-shoal network join --connect "ssh desk shoal daemon connect"   # Or over SSH, without a code or proxy
-shoal network ls                     # Every machine, and whether it is connected
-```
-
-The listener stays on loopback until something with TLS is in front of it.
-See [network](docs/reference/network.md).
+Choose one machine as the hub. [Pair and join](docs/reference/network.md#pair-and-join)
+shows how to connect another machine over SSH or through an HTTPS tunnel
+and verify the connection with `shoal network ls`.
 
 ## Update
 

@@ -3,44 +3,122 @@
 This file says what the `network` commands do and how the machines of a
 network work together. [Hub](../design/hub.md) gives the reasons.
 
+## Pair and join
+
+Choose one machine as the hub. These examples use the host names `desk`
+for the hub and `laptop` for the machine joining it. Only your own terminal
+can pair, join, leave, revoke or rename machines.
+
+1. **On both machines**, [install Shoal](../../README.md#install) and start
+   the daemon. Use the same release on both machines.
+2. **On desk**, enable the hub in its global config. `config set` reloads
+   the config for you.
+
+   ```sh
+   shoal config set machine.hub.enabled true
+   ```
+
+3. Join [over SSH](#join-over-ssh) or [through a URL](#join-through-a-url),
+   then [check the connection](#check-the-connection).
+
+### Join over SSH
+
+Use SSH if you can log in to desk as the user running its daemon. You need
+no pairing code, hub URL or proxy.
+
+1. **On laptop**, check that SSH can run `shoal` on desk without prompting
+   for a password. Replace `desk` with your SSH host. If the remote `PATH`
+   lacks `shoal`, use its absolute path in both SSH commands.
+
+   ```sh
+   ssh desk shoal --version
+   ```
+
+2. **On laptop**, join through the same host.
+
+   ```sh
+   shoal network join --connect "ssh desk shoal daemon connect"
+   ```
+
+### Join through a URL
+
+This example uses [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
+to give the hub's local HTTP listener an HTTPS address. Sign in to the
+same tailnet on both machines.
+
+1. **On desk**, forward requests to the default listener. Follow any prompt
+   from Tailscale to enable HTTPS.
+
+   ```sh
+   tailscale serve --bg 7474
+   ```
+
+2. **On desk**, set `machine.hub.url` in the global config to the HTTPS
+   URL Serve prints. Do this before running `shoal network pair` because
+   it puts that URL in the code. With the default URL, laptop would try
+   to connect to its own loopback address (`127.0.0.1:7474`).
+
+   ```sh
+   shoal config set machine.hub.url https://desk.example.ts.net
+   shoal network pair
+   ```
+
+3. **On laptop**, run the complete `shoal network join` command that
+   `pair` printed, including the quotes. The code admits one machine
+   within ten minutes. If it expires, run `shoal network pair` again on desk.
+
+   ```sh
+   shoal network join 'https://desk.example.ts.net/pair#code=<secret>&key=<fingerprint>'
+   ```
+
+### Check the connection
+
+**On desk**, list the machines after either join.
+
 ```sh
-shoal network pair                     # On the hub or a joined machine: a code to join with
-shoal network join <code> [--name N]   # Join this machine with that code
-shoal network join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
-shoal network ls                       # The hub's listener, and every machine
-shoal network ls --devices             # The clients that reach Shoal through a gateway, with their devices
-shoal network revoke <machine>         # By the number or name network ls shows
-shoal network revoke <device or client>   # By a device's ID, or a client's origin or app ID
-shoal network revoke --devices --all   # Every device
-shoal network rename <machine> <name>  # Selected as revoke selects it
-shoal network leave
+shoal network ls
 ```
+
+Look for `hub` beside desk and `connected` beside laptop. If the connection
+fails, run `shoal status` **on laptop** to see why.
 
 ## The hub and its members
 
-A network is your machines. One of your daemons takes the hub
-role, which
-[`[machine.hub] enabled`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
-turns on. Your other machines join it. The hub stays the machine
-of its own spaces. A hub without repositories serves only as the hub.
-
-Each joined machine keeps one link to the hub. It opens the link again with
+The hub runs its own spaces. A hub without repositories serves only as
+the hub. Each joined machine opens one link to the hub and reconnects with
 backoff after a sleep or a network change. The hub never connects to a
 machine.
 
-`shoal status` shows the role the daemon takes. On the hub, it shows the
-listener. On a joined machine, it shows the membership, whether the link is
-open, and why not.
+`shoal network join` uses the host name by default. Pass `--name <name>`
+with either route to choose another name. Shoal refuses a name made only
+of digits or of lowercase letters followed by digits, such as `m2`, since
+these names read as selectors. A machine that left or was revoked joins
+again as a new member.
+
+`shoal status` shows the daemon's role and, on a joined machine, its
+membership and connection state.
+
+## Join through a command
+
+`--connect` checks that the command answers and saves it as the machine's
+route to the hub. The daemon uses the command's standard input and output
+as the link. It restarts the command with backoff and logs its standard
+error. [`[machine.hub] connect`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
+overrides the route a machine joined by.
+
+The command ends in `shoal daemon connect` on the hub. It relays standard
+input and output to the running daemon's socket, byte for byte. It fails
+when no daemon runs there and never starts one.
 
 ## Listener and encryption
 
-The hub's listener serves HTTP on `[machine.hub] listen`, on loopback by
-default. It serves the link as a WebSocket at `/hub`. Shoal handles no TLS, so
-`shoal status` and `shoal network ls` show the listener as unencrypted. Put a
-tunnel or reverse proxy in front of it, as the
-[configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
-describes. Set `[machine.hub] url` to the address machines reach the hub at
-there.
+The hub serves HTTP on `[machine.hub] listen` and WebSocket connections at
+`/hub`. A tunnel or reverse proxy handles TLS, so `shoal status` on the hub
+and `shoal network ls` still show the local listener as unencrypted.
+
+You can also run `shoal network pair` on any joined machine. The code is
+the whole quoted URL, including the hub's key fingerprint and a secret.
+`pair` warns when the URL uses `http://` to reach another machine.
 
 The hub and every member hold a key pair of their own, which pairing
 exchanges. Each link opens with both sides signing what the other sent. That
@@ -48,31 +126,6 @@ includes a key exchange, whose keys then encrypt and authenticate every frame.
 A joiner proves its pairing code without sending it. So nothing between the
 two sides, a proxy included, can pose as either side or use a code it saw. Nor
 can it read, change, add or replay a frame.
-
-## Pair and join
-
-`shoal network pair` runs on the hub or on a joined machine. It prints a code,
-as the command to run on the machine that joins:
-
-```sh
-shoal network join '<hub url>/pair#code=<secret>&key=<fingerprint>'
-```
-
-The code is that whole URL, quoted for the shell. It holds the hub's URL, its
-key's fingerprint and a secret.
-The secret admits one join within ten minutes. `network pair` warns when the URL
-is `http://` to another machine.
-
-`shoal network join <code>` joins this machine under its host's name, or the
-name `--name` gives. A name made only of digits is refused, since digits select
-a member by its number. So is a name of lowercase letters followed by digits,
-such as `m2`, which reads as a selector. Only machines join: an app without
-Shoal reaches it through a gateway.
-
-Each join gives the machine a key pair of its own. A machine that left or was
-revoked joins again as a new member.
-
-Only your own terminal pairs, joins, leaves, revokes and renames.
 
 ## Install Shoal from the hub
 
@@ -95,26 +148,16 @@ Run `shoal network join` there instead. It installs neither the
 [runtime dependencies](../../README.md#runtime-dependencies) nor agent tools
 and their logins. A machine clones a repository once a start there needs it.
 
-## Join through a command
-
-A machine can reach the hub through a command instead of a URL. Its daemon
-uses the command's standard input and output as the link. It restarts the
-command with backoff and logs its standard error.
-
-The command ends in `shoal daemon connect` on the hub, such as
-`ssh desk shoal daemon connect`. `shoal daemon connect` relays its standard
-input and output to the daemon's socket there, byte for byte. It fails when no
-daemon runs there, and never starts one.
-
-`shoal network join --connect "<command>"` joins without a code, since running
-commands on the hub as you proves more than a code does. It checks that the
-command answers. When the command fails, it suggests naming `shoal` by its
-absolute path, for a remote side whose `PATH` lacks it. The machine keeps the
-command as its route to the hub.
-[`[machine.hub] connect`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
-overrides the route a machine joined by.
-
 ## List, rename, revoke and leave
+
+```sh
+shoal network ls --devices             # The clients that reach Shoal through a gateway, with their devices
+shoal network revoke <machine>         # By the number or name network ls shows
+shoal network revoke <device or client>   # By a device's ID, or a client's origin or app ID
+shoal network revoke --devices --all   # Every device
+shoal network rename <machine> <name>  # Selected as revoke selects it
+shoal network leave
+```
 
 The hub gives each machine an ID and a number at pairing. The
 number is the smallest one free, as a space's is. `shoal network ls` lists them
