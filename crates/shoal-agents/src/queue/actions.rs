@@ -1,6 +1,7 @@
 //! What `shoal queue` does to a waiting entry: start it now or cancel it. Each
 //! operation holds the queue gate, so dispatch cannot start the entry
 //! meanwhile.
+use crate::follow_ups::{Call, FollowUps};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
@@ -153,7 +154,8 @@ impl Agents {
                 self.start_launches(daemon, start.into_iter().collect(), caller)
                     .await?;
                 if entry.kind == QueueKind::Job {
-                    daemon.job_admission().wake_jobs();
+                    self.follow_up(daemon, FollowUps::call(Call::WakeJobs))
+                        .await;
                 }
             }
         }
@@ -239,9 +241,7 @@ impl Agents {
         if wrapper.is_none() {
             self.name_cancelled_restore(daemon, &entry).await;
         }
-        if let Some(space) = entry.space() {
-            daemon.links().settle_agent(space);
-        }
+        self.follow_up(daemon, cancellation(&entry)).await;
         Ok(entry)
     }
 
@@ -255,12 +255,10 @@ impl Agents {
     ) -> Result<Vec<QueueEntry>> {
         let _gate = self.claim_admission().await?;
         let id = workspace_id.to_owned();
-        let cancelled = (self.store)
+        let (cancelled, follow_ups) = (self.store)
             .write(move |tx| delete_launches(tx, &id))
             .await?;
-        if !cancelled.is_empty() {
-            daemon.links().settle_agent(workspace_id);
-        }
+        self.follow_up(daemon, follow_ups).await;
         Ok(cancelled)
     }
 
@@ -276,26 +274,21 @@ impl Agents {
     ) -> Result<Option<Vec<QueueEntry>>> {
         let _gate = self.claim_admission().await?;
         let (id, records) = (workspace_id.to_owned(), self.records.clone());
-        let cancelled = (self.store)
+        let (cancelled, follow_ups) = (self.store)
             .write(move |tx| {
                 if records
                     .setups()
                     .preparation_waits(&tx.read(), &id)?
                     .is_none()
                 {
-                    return Ok(None);
+                    return Ok((None, FollowUps::default()));
                 }
-                let cancelled = delete_launches(tx, &id)?;
+                let (cancelled, follow_ups) = delete_launches(tx, &id)?;
                 records.setups().note_preparation_stopped(tx, &id)?;
-                Ok(Some(cancelled))
+                Ok((Some(cancelled), follow_ups))
             })
             .await?;
-        if cancelled
-            .as_ref()
-            .is_some_and(|cancelled| !cancelled.is_empty())
-        {
-            daemon.links().settle_agent(workspace_id);
-        }
+        self.follow_up(daemon, follow_ups).await;
         Ok(cancelled)
     }
 
@@ -360,7 +353,7 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
 
 /// Delete the launches waiting or starting in `workspace_id`, returning them
 /// in queue order.
-fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEntry>> {
+fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<(Vec<QueueEntry>, FollowUps)> {
     let state = tx.state();
     let launches: Vec<_> = (record::of_space(&state, workspace_id).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Launch)
@@ -371,7 +364,12 @@ fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEn
     for launch in launches {
         record::remove(tx, launch.id());
     }
-    Ok(entries)
+    let follow_ups = entries.first().map(cancellation).unwrap_or_default();
+    Ok((entries, follow_ups))
+}
+
+fn cancellation(entry: &QueueEntry) -> FollowUps {
+    entry.space().map(FollowUps::settle).unwrap_or_default()
 }
 
 /// `entry`, refused unless it waits; `starting` says what to do with one

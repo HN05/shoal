@@ -1,5 +1,6 @@
 //! Operations on one queue entry, from its admission to the agent that takes
 //! its slot, or its failure.
+use crate::follow_ups::FollowUps;
 use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
 use shoal_store::State;
 use shoal_store::agent_queue::EntryState;
@@ -29,16 +30,12 @@ use crate::model::QueuedPlan;
 use crate::model::Workspace;
 use crate::state::QueueKind;
 use crate::state::QueueState;
-use shoal_daemon_base::alerts::AlertKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::rank::QueueRank;
 use shoal_protocol::runs::Estimate;
-use shoal_protocol::{
-    space_names::{SpaceName, SpaceSelector},
-    time::UnixTime,
-};
+use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use shoal_schedule::scheduler::Ranked;
 
 pub(crate) fn queued_agent_workspaces(state: &State) -> HashSet<SpaceId> {
@@ -112,11 +109,11 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         self.take_worker(daemon, &space, &launch, replace).await?;
         let (records, removals) = (self.records.clone(), self.removals.clone());
-        self.store
+        let follow_ups = self
+            .store
             .write(move |tx| insert_launch(tx, &*records, &*removals, &launch))
             .await?;
-        // Its queued agent works the space's issues.
-        daemon.links().settle_agent(&space.id);
+        self.follow_up(daemon, follow_ups).await;
         let admitted = now || self.admit_waiting(daemon, Some(&id)).await?;
         // Kept before the gate opens, so no pass starts it in the background
         // before its caller holds it.
@@ -429,39 +426,35 @@ impl Agents {
         space: &SpaceSelector,
     ) -> Result<()> {
         let space = daemon.spaces().space(space).await?;
-        let space_id = space.id.clone();
         match space.into_workspace() {
-            Ok(workspace) => self.attach_workspace(id, workspace).await,
+            Ok(workspace) => {
+                let follow_ups = self.attach_workspace(id, workspace).await?;
+                self.follow_up(daemon, follow_ups).await;
+                Ok(())
+            }
             Err(chat) => self.attach_chat(daemon, id, &chat.id).await,
-        }?;
-        // Its queued agent works its issues.
-        daemon.links().settle_agent(&space_id);
-        Ok(())
+        }
     }
 
     /// Record `workspace` as the one the starting entry `id` started its
     /// agent in, which must be the one the launch names.
-    async fn attach_workspace(&self, id: &QueueEntryId, workspace: Workspace) -> Result<()> {
+    async fn attach_workspace(&self, id: &QueueEntryId, workspace: Workspace) -> Result<FollowUps> {
         let id = id.to_owned();
-        let attached = self
-            .store
+        self.store
             .write(move |tx| {
                 let started =
                     shoal_store::agent_queue::get(&tx.state(), &id).is_some_and(|entry| {
                         entry.state == EntryState::Starting
                             && entry.space_id.as_ref() == Some(&workspace.id)
                     });
-                if started {
-                    blockers::replace_launch(tx, &id, &workspace.id);
-                }
-                Ok(started)
+                ensure!(
+                    started,
+                    "queue entry no longer starts, or starts its agent in another workspace"
+                );
+                blockers::replace_launch(tx, &id, &workspace.id);
+                Ok(FollowUps::settle(&workspace.id))
             })
-            .await?;
-        ensure!(
-            attached,
-            "queue entry no longer starts, or starts its agent in another workspace"
-        );
-        Ok(())
+            .await
     }
 
     /// Whether an agent launch in the space, or one of a chat its scoped
@@ -492,63 +485,11 @@ impl Agents {
         error: &str,
     ) -> Result<()> {
         let (entry, text) = (id.to_owned(), error.to_owned());
-        let (failed, follow_ups) = (self.store)
-            .write(move |tx| super::failures::end_start(tx, &entry, &text))
+        let outcome = (self.store)
+            .write(move |tx| super::failures::fail_start(tx, &entry, &text))
             .await?;
-        self.follow_up(daemon, follow_ups).await;
-        let Some(failed) = failed else {
-            return Ok(());
-        };
-        self.tell_failed(daemon, id, &failed, error).await;
+        self.finish_failure(daemon, id, error, outcome).await;
         Ok(())
-    }
-
-    /// Settle what the entry `id`, which `failed` ended with `error`, leaves
-    /// behind, and tell its space's coordinator, or the user, why it did not
-    /// start.
-    pub(super) async fn tell_failed(
-        &self,
-        daemon: &dyn Daemon,
-        id: &QueueEntryId,
-        failed: &super::failures::Failed,
-        error: &str,
-    ) {
-        self.fail_renewal_started_by(daemon, id, error).await;
-        if let Some(space) = &failed.space {
-            daemon.links().settle_agent(space);
-        }
-        match (&failed.space, failed.kept) {
-            (Some(space), true) => self.tell_launch_failed(daemon, space, error).await,
-            (space, _) => {
-                (self.tell_queue_failed(daemon, &failed.name, space.as_ref(), error)).await;
-            }
-        }
-    }
-
-    /// Tell that the launch named `name`, of `space` when it opened one,
-    /// did not start from the queue with `error`.
-    async fn tell_queue_failed(
-        &self,
-        daemon: &dyn Daemon,
-        name: &SpaceName,
-        space: Option<&SpaceId>,
-        error: &str,
-    ) {
-        // A launch that opened no workspace has its name alone, which no
-        // workspace's identifies since names repeat.
-        let (kind, message) = (
-            AlertKind::QueueFailed,
-            format!("{name} did not start from the agent queue: {error}"),
-        );
-        match space {
-            Some(space) => {
-                daemon
-                    .alerts()
-                    .notify_space(name, space, kind, message)
-                    .await
-            }
-            None => daemon.alerts().notify(Some(name), kind, message).await,
-        }
     }
 
     /// The agent a queued launch started takes over the slot its entry kept,

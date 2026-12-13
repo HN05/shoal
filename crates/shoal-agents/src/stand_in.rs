@@ -103,6 +103,7 @@ pub(crate) struct State {
     pub(crate) state_failures: Mutex<Vec<(SpaceSelector, String)>>,
     /// The spaces an update waits for.
     pub(crate) updated: Mutex<Vec<SpaceId>>,
+    pub(crate) reopened: Mutex<Vec<(SpaceId, usize)>>,
     pub(crate) settled: Mutex<Vec<SpaceId>>,
     /// The spaces whose agents' turns usage was asked to read.
     pub(crate) turns_read: Mutex<Vec<SpaceId>>,

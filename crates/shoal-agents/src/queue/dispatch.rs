@@ -38,6 +38,7 @@ use super::{
 use crate::Agents;
 use crate::capacity::MachineCap;
 use crate::daemon::Daemon;
+use crate::follow_ups::{Call, FollowUps};
 use crate::model::{HeldBy, QueueEntry};
 use crate::state::QueueKind;
 use shoal_daemon_base::alerts::AlertKind;
@@ -389,7 +390,10 @@ impl Agents {
         }
         self.tell_alerted_restores(daemon, &work, &admitted).await?;
         let agent_memory = admission.agent_memory;
-        let Some(granted) = self.grant_admission(daemon, &work, admitted, published) else {
+        let Some(granted) = self
+            .grant_admission(daemon, &work, admitted, published)
+            .await
+        else {
             return Ok(false);
         };
         self.mark_backfilled(&granted, &admission.backfilled);
@@ -440,10 +444,11 @@ impl Agents {
                 && (self.restore_alerted(daemon, &restore.space, &restore.execution)).await?
             {
                 let why = StillBlocked::Alerted;
-                daemon
-                    .alerts()
-                    .tell_still_blocked(&restore.space, why)
-                    .await;
+                self.follow_up(
+                    daemon,
+                    FollowUps::call(Call::StillBlocked(restore.space.clone(), why)),
+                )
+                .await;
             }
         }
         Ok(())
@@ -672,7 +677,7 @@ impl Agents {
     /// `published`, which a restore the daemon starts keeps for its agent to
     /// check. Returns what it granted, or none when a stop, reload or unsafe
     /// reading withdrew the readings since; the pass it wakes decides again.
-    fn grant_admission(
+    async fn grant_admission(
         &self,
         daemon: &dyn Daemon,
         work: &WaitingWork,
@@ -680,7 +685,8 @@ impl Agents {
         published: Option<u64>,
     ) -> Option<Granted> {
         if work.admits(&admitted, |work| matches!(work, Work::Job { .. })) {
-            daemon.job_admission().wake_jobs();
+            self.follow_up(daemon, FollowUps::call(Call::WakeJobs))
+                .await;
         }
         let epoch = match work.needs_recovery(&admitted) {
             true => Some(published.and_then(|epoch| self.overload_recovery.consume(epoch))?),
@@ -952,14 +958,15 @@ impl Agents {
             }
             match crate::queued_starts::spawn_start(&self.operations, &self.paths, &start) {
                 Ok(()) => {
-                    daemon
-                        .alerts()
-                        .notify(
+                    self.follow_up(
+                        daemon,
+                        FollowUps::notify(
                             Some(&start.name),
                             AlertKind::QueueStarted,
                             format!("Starting {} from the agent queue", start.name),
-                        )
-                        .await;
+                        ),
+                    )
+                    .await;
                 }
                 Err(error) => {
                     self.fail_queue_entry(daemon, &start.id, &format!("{error:#}"))
@@ -981,35 +988,10 @@ impl Agents {
             .write(move |tx| expiry::expire_starts(tx, &held, cutoff))
             .await?;
         for failure in expired {
-            self.report_expired_start(daemon, failure).await;
+            self.follow_up(daemon, failure).await;
         }
         self.follow_up(daemon, follow_ups).await;
         Ok(())
-    }
-
-    /// Tell of `failure`: a failed launch to its space's starter, a restore
-    /// by its space's identity and a launch that recorded no space by name
-    /// alone, which no space's name identifies since names repeat.
-    async fn report_expired_start(&self, daemon: &dyn Daemon, failure: expiry::FailedStart) {
-        let kind = AlertKind::QueueFailed;
-        match failure {
-            expiry::FailedStart::KeptLaunch(space) => {
-                self.tell_launch_failed(daemon, &space, expiry::ENDED).await;
-            }
-            expiry::FailedStart::UnopenedLaunch(name) => {
-                let reason = "its launch ended without opening the workspace";
-                let message = format!("{name} did not start from the agent queue: {reason}");
-                daemon.alerts().notify(Some(&name), kind, message).await;
-            }
-            expiry::FailedStart::UnstartedRestore(name, workspace) => {
-                let reason = "its restore ended before the agent started";
-                let message = format!("{name} did not start from the agent queue: {reason}");
-                daemon
-                    .alerts()
-                    .notify_space(&name, &workspace, kind, message)
-                    .await;
-            }
-        }
     }
 
     /// Restart every starting entry's grace period, since no holder could

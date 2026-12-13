@@ -5,19 +5,28 @@ use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_store::operations::OperationId;
 
 use crate::Agents;
+use crate::restarts::answers::Answer;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{alerts::AlertKind, space_names::SpaceName};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Call {
     Settle(SpaceId),
+    Reopen(SpaceId),
+    WakeJobs,
+    StillBlocked(SpaceId, crate::queue::wake::StillBlocked),
+    Notify(Option<SpaceName>, AlertKind, String),
+    NotifySpace(SpaceName, SpaceId, AlertKind, String),
+    LaunchFailed(SpaceId, String),
 }
-use crate::restarts::answers::Answer;
 
 /// The follow-ups of one or more changes.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
     calls: Vec<Call>,
+    /// Coalesce local wakes and answers at the first local change.
+    local_at: Option<usize>,
     wakes: Wakes,
     /// Wake the agent queue's dispatcher: a slot may have freed or a
     /// launch may go.
@@ -38,8 +47,27 @@ impl FollowUps {
         Self::call(Call::Settle(space.clone()))
     }
 
+    pub(crate) fn notify(name: Option<&SpaceName>, kind: AlertKind, message: String) -> Self {
+        Self::call(Call::Notify(name.cloned(), kind, message))
+    }
+
+    pub(crate) fn notify_space(
+        name: &SpaceName,
+        space: &SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> Self {
+        Self::call(Call::NotifySpace(
+            name.clone(),
+            space.clone(),
+            kind,
+            message,
+        ))
+    }
+
     pub fn wake(wake: Wake) -> Self {
         Self {
+            local_at: Some(0),
             wakes: wake.into(),
             ..Self::default()
         }
@@ -47,6 +75,7 @@ impl FollowUps {
 
     pub fn wake_queue() -> Self {
         Self {
+            local_at: Some(0),
             queue: true,
             ..Self::default()
         }
@@ -55,6 +84,7 @@ impl FollowUps {
     /// Answer the requests for the restart of `generation`.
     pub fn answer(generation: OperationId, answer: Answer) -> Self {
         Self {
+            local_at: Some(0),
             answers: vec![(generation, answer)],
             ..Self::default()
         }
@@ -70,6 +100,9 @@ impl FollowUps {
 
     /// `self`'s follow-ups and `later`'s.
     pub fn and(self, later: Self) -> Self {
+        let local_at = self
+            .local_at
+            .or_else(|| later.local_at.map(|index| self.calls.len() + index));
         let mut calls = self.calls;
         calls.extend(later.calls);
         let mut answers = self.answers;
@@ -79,13 +112,40 @@ impl FollowUps {
             queue: self.queue || later.queue,
             answers,
             calls,
+            local_at,
         }
     }
 }
 
 impl Agents {
+    async fn report_launch_failure(
+        &self,
+        daemon: &dyn crate::daemon::Daemon,
+        space: &SpaceId,
+        error: &str,
+    ) {
+        use shoal_protocol::space_names::SpaceSelector;
+        use shoal_selectors::Selector;
+        let Ok(space) = daemon.spaces().space(&SpaceSelector::id(space)).await else {
+            return;
+        };
+        let (name, number) = (&space.name, space.number);
+        let message = format!(
+            "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the space",
+            number = Selector::from(number)
+        );
+        (daemon
+            .alerts()
+            .notify_space(name, &space.id, AlertKind::StartFailed, message))
+        .await;
+    }
+
     /// Runs `follow_ups` after the commit of the change that returned them.
     pub async fn follow_up(&self, daemon: &dyn crate::daemon::Daemon, follow_ups: FollowUps) {
+        let mut calls = follow_ups.calls.into_iter();
+        for call in calls.by_ref().take(follow_ups.local_at.unwrap_or_default()) {
+            self.dispatch_call(daemon, call).await;
+        }
         self.signals.wake(follow_ups.wakes);
         if follow_ups.queue {
             self.agent_queue.wake();
@@ -93,10 +153,29 @@ impl Agents {
         for (generation, answer) in &follow_ups.answers {
             self.restarts.answers.answer(*generation, answer);
         }
-        for call in follow_ups.calls {
-            match call {
-                Call::Settle(space) => daemon.links().settle_agent(&space),
+        for call in calls {
+            self.dispatch_call(daemon, call).await;
+        }
+    }
+
+    async fn dispatch_call(&self, daemon: &dyn crate::daemon::Daemon, call: Call) {
+        match call {
+            Call::Reopen(space) => daemon.completions().reopen_for_resume(&space).await,
+            Call::StillBlocked(space, why) => daemon.alerts().tell_still_blocked(&space, why).await,
+            Call::WakeJobs => daemon.job_admission().wake_jobs(),
+            Call::Notify(name, kind, message) => {
+                daemon.alerts().notify(name.as_ref(), kind, message).await
             }
+            Call::NotifySpace(name, space, kind, message) => {
+                daemon
+                    .alerts()
+                    .notify_space(&name, &space, kind, message)
+                    .await
+            }
+            Call::LaunchFailed(space, error) => {
+                self.report_launch_failure(daemon, &space, &error).await
+            }
+            Call::Settle(space) => daemon.links().settle_agent(&space),
         }
     }
 }

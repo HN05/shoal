@@ -9,21 +9,9 @@ use super::store::record;
 use crate::follow_ups::FollowUps;
 use crate::state::QueueKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceName;
 
 /// Why a launch that expired failed.
 pub const ENDED: &str = "its launch ended before its agent started";
-
-/// A start that expired without completing its handoff: a launch that its
-/// recorded space keeps as failed, one that recorded none, by its name
-/// alone, or a restore with its space's ID.
-#[derive(Debug, PartialEq, Eq)]
-pub enum FailedStart {
-    KeptLaunch(SpaceId),
-    UnopenedLaunch(SpaceName),
-    UnstartedRestore(SpaceName, SpaceId),
-}
 
 /// End unheld, daemon-started entries older than `cutoff`: a launch stays
 /// on its recorded space as failed, and anything else goes. Return
@@ -33,7 +21,7 @@ pub fn expire_starts(
     tx: &Write<'_>,
     held: &HashSet<QueueEntryId>,
     cutoff: crate::time::UnixTime,
-) -> Result<(Vec<FailedStart>, FollowUps)> {
+) -> Result<(Vec<FollowUps>, FollowUps)> {
     let state = tx.state();
     let starting = (record::entries(&state).into_iter())
         .filter(|entry| entry.core.state == EntryState::Starting)
@@ -63,7 +51,11 @@ pub fn expire_starts(
                 follow_ups = follow_ups.and(ended);
                 failure
             }
-            (QueueKind::Restore, Some(space)) => Some(FailedStart::UnstartedRestore(name, space)),
+            (QueueKind::Restore, Some(space)) => Some(super::failures::queue_failure(
+                name,
+                Some(space),
+                "its restore ended before the agent started",
+            )),
             // Jobs carry no start environment, a restore is always of a
             // space's agent, and the queue keeps no command's entry.
             (
@@ -78,11 +70,17 @@ pub fn expire_starts(
 }
 
 /// End the expired launch `id`, which its recorded space keeps as failed.
-fn expire_launch(tx: &Write<'_>, id: &QueueEntryId) -> Result<(Option<FailedStart>, FollowUps)> {
+fn expire_launch(tx: &Write<'_>, id: &QueueEntryId) -> Result<(Option<FollowUps>, FollowUps)> {
     let (failed, follow_ups) = super::failures::end_start(tx, id, ENDED)?;
     let failure = failed.map(|failed| match (failed.space, failed.kept) {
-        (Some(space), true) => FailedStart::KeptLaunch(space),
-        _ => FailedStart::UnopenedLaunch(failed.name),
+        (Some(space), true) => {
+            FollowUps::call(crate::follow_ups::Call::LaunchFailed(space, ENDED.into()))
+        }
+        _ => super::failures::queue_failure(
+            failed.name,
+            None,
+            "its launch ended without opening the workspace",
+        ),
     });
     Ok((failure, follow_ups))
 }

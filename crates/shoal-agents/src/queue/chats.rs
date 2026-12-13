@@ -20,15 +20,15 @@ impl Agents {
         let attached = self.attach_chat_row(id, chat).await;
         self.agent_queue.end_attach_keep(id);
         self.follow_up(daemon, FollowUps::wake_queue()).await;
-        attached
+        self.follow_up(daemon, attached?).await;
+        Ok(())
     }
 
     /// Record `chat` on the launch `id`'s row as [`Self::attach_chat`] does.
-    async fn attach_chat_row(&self, id: &QueueEntryId, chat: &SpaceId) -> Result<()> {
+    async fn attach_chat_row(&self, id: &QueueEntryId, chat: &SpaceId) -> Result<FollowUps> {
         let _gate = self.claim_admission().await?;
         let (id, chat) = (id.to_owned(), chat.to_owned());
-        let attached = self
-            .store
+        self.store
             .write(move |tx| {
                 ensure!(
                     !store::queues_launch_in(&tx.state(), &chat),
@@ -38,18 +38,15 @@ impl Agents {
                     shoal_store::agent_queue::get(&tx.state(), &id).is_some_and(|entry| {
                         entry.kind() == QueueKind::Launch && entry.space_id.is_none()
                     });
-                if attached {
-                    store::record::update_row(tx, &id, |entry| entry.space_id = Some(chat.clone()));
-                    blockers::replace_launch(tx, &id, &chat);
-                    super::failures::replace(tx, &chat);
-                }
-                Ok(attached)
+                ensure!(
+                    attached,
+                    "queue entry no longer starts or waits, or starts its agent in another space"
+                );
+                store::record::update_row(tx, &id, |entry| entry.space_id = Some(chat.clone()));
+                blockers::replace_launch(tx, &id, &chat);
+                super::failures::replace(tx, &chat);
+                Ok(FollowUps::settle(&chat))
             })
-            .await?;
-        ensure!(
-            attached,
-            "queue entry no longer starts or waits, or starts its agent in another space"
-        );
-        Ok(())
+            .await
     }
 }

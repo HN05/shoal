@@ -97,6 +97,16 @@ async fn resumed_agents_start_from_the_daemon_as_slots_free() {
         );
         entries.push(entry);
     }
+    let order: Vec<_> = workspaces
+        .iter()
+        .enumerate()
+        .map(|(i, w)| (w.id.clone(), i))
+        .collect();
+    assert_eq!(*fixture.recorded.reopened.lock().unwrap(), order);
+    assert_eq!(
+        *fixture.recorded.settled.lock().unwrap(),
+        workspaces.iter().map(|w| w.id.clone()).collect::<Vec<_>>()
+    );
     // Queueing again keeps the restore's place.
     let again = fixture
         .agents

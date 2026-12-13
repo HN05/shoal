@@ -1,5 +1,6 @@
 use super::*;
 use crate::time::UnixTime;
+use shoal_ids::space_ids::SpaceId;
 use shoal_store::Store;
 use shoal_store::agent_queue::EntryState;
 use shoal_store::test_support::seeds;
@@ -105,12 +106,12 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
             // An ended launch frees its place in the queue.
             assert_eq!(follow_ups, FollowUps::wake_queue());
             assert!(
-                failures.contains(&FailedStart::UnopenedLaunch("launch".into())),
+                failures.contains(&FollowUps::notify(Some(&"launch".into()), shoal_protocol::alerts::AlertKind::QueueFailed, "launch did not start from the agent queue: its launch ended without opening the workspace".into())),
                 "{failures:?}"
             );
             // A launch in a recorded space stays there as failed.
             assert!(
-                failures.contains(&FailedStart::KeptLaunch("workspace".into())),
+                failures.contains(&FollowUps::call(crate::follow_ups::Call::LaunchFailed("workspace".into(), ENDED.into()))),
                 "{failures:?}"
             );
             let state = tx.state();
@@ -119,10 +120,7 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
                 .collect();
             assert_eq!(kept, ["opened"]);
             assert!(
-                failures.contains(&FailedStart::UnstartedRestore(
-                    "restore".into(),
-                    "workspace".into()
-                )),
+                failures.contains(&FollowUps::notify_space(&"restore".into(), &"workspace".into(), shoal_protocol::alerts::AlertKind::QueueFailed, "restore did not start from the agent queue: its restore ended before the agent started".into())),
                 "{failures:?}"
             );
             assert_eq!(
@@ -131,6 +129,42 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
             );
             let again = expire_starts(tx, &held, UnixTime::from_seconds(100))?;
             assert_eq!(again, (Vec::new(), FollowUps::default()));
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
+async fn explicit_failure_settles_only_known_spaces_and_reports_once() -> Result<()> {
+    use crate::follow_ups::Call;
+    use crate::queue::failures::{FailureEffects, fail_start};
+    let (_root, store) = database().await?;
+    store
+        .write(|tx| {
+            let opened = "opened".into();
+            let space = SpaceId::from("workspace");
+            assert_eq!(
+                fail_start(tx, &opened, "error")?,
+                FailureEffects {
+                    before_renewal: FollowUps::wake_queue(),
+                    after_renewal: Some(
+                        FollowUps::settle(&space)
+                            .and(FollowUps::call(Call::LaunchFailed(space, "error".into())))
+                    ),
+                }
+            );
+            assert_eq!(fail_start(tx, &opened, "error")?, FailureEffects::default());
+            assert_eq!(
+                fail_start(tx, &"launch".into(), "error")?,
+                FailureEffects {
+                    before_renewal: FollowUps::wake_queue(),
+                    after_renewal: Some(FollowUps::notify(
+                        Some(&"launch".into()),
+                        shoal_protocol::alerts::AlertKind::QueueFailed,
+                        "launch did not start from the agent queue: error".into()
+                    )),
+                }
+            );
             Ok(())
         })
         .await

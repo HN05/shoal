@@ -1,4 +1,5 @@
 //! The queue's rows.
+use crate::follow_ups::FollowUps;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, ensure};
@@ -548,7 +549,7 @@ pub fn insert_launch(
     records: &dyn Records,
     removals: &dyn Removals,
     launch: &Launch,
-) -> Result<()> {
+) -> Result<FollowUps> {
     let waits_for_setup = ensure_recordable(&tx.read(), removals, launch)?;
     let workspace = launch_workspace(&tx.state(), launch)?;
     if let (Some(workspace), Awaits::FailedSetup) = (workspace, launch.awaits)
@@ -606,7 +607,11 @@ pub fn insert_launch(
     {
         blockers::wait_for_setup(tx, &launch.id, workspace);
     }
-    Ok(())
+    Ok(launch
+        .space
+        .as_ref()
+        .map(FollowUps::settle)
+        .unwrap_or_default())
 }
 
 /// The space `launch` starts its agent in when that space has a worktree,

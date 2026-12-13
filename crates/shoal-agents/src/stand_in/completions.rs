@@ -16,8 +16,11 @@ impl Completions for Recorded {
         Box::pin(async { Ok(None) })
     }
 
-    fn reopen_for_resume<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn reopen_for_resume<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let settled = self.settled.lock().unwrap().len();
+            self.reopened.lock().unwrap().push((id.clone(), settled));
+        })
     }
 
     fn space_blocked<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {

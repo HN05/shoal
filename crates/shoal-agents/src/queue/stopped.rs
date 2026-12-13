@@ -1,6 +1,7 @@
 //! Restores of stopped agents and last sessions that the daemon starts, rather
 //! than a waiting wrapper. `docs/design/queue.md` says what each waits for.
 use crate::execution::recovery::RecordExt;
+use crate::follow_ups::{Call, FollowUps};
 use shoal_core::env::Environment;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -545,13 +546,15 @@ impl Agents {
         let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
         // Read before the restored agent reads its messages.
-        (daemon.alerts())
-            .tell_still_blocked(&id, StillBlocked::Resumed)
-            .await;
-        let entry = (self.record_stopped_restore(daemon, &space, execution, env, start)).await?;
-        daemon.completions().reopen_for_resume(&id).await;
-        // The queued agent works its issues again.
-        daemon.links().settle_agent(&id);
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::StillBlocked(id, StillBlocked::Resumed)),
+        )
+        .await;
+        let (entry, follow_ups) = self
+            .record_stopped_restore(daemon, &space, execution, env, start)
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(entry)
     }
 
@@ -564,24 +567,32 @@ impl Agents {
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
         StoppedStart { now, by_user }: StoppedStart,
-    ) -> Result<QueueEntry> {
+    ) -> Result<(QueueEntry, FollowUps)> {
         let agent = saved_agent(&self.store.state(), execution)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let restore =
             Restore::new(Target::of(space), execution, &agent, &env, None)?.asked(by_user);
         // Read the entry before dispatch can start it and its agent take it.
         let _gate = self.claim_admission().await?;
-        self.store.write(move |tx| insert(tx, &restore)).await?;
+        let id = space.id.clone();
+        let follow_ups = self
+            .store
+            .write(move |tx| {
+                insert(tx, &restore)?;
+                Ok(FollowUps::call(Call::Reopen(id.clone())).and(FollowUps::settle(&id)))
+            })
+            .await?;
         let entry = self
             .queue_entries(daemon)
             .await?
             .into_iter()
             .find(|entry| entry.execution.as_ref() == Some(execution))
             .context("the restore already left the agent queue")?;
-        match now && entry.state == QueueState::Queued {
+        let entry = match now && entry.state == QueueState::Queued {
             true => self.start_waiting(daemon, entry, false).await,
             false => Ok(entry),
-        }
+        }?;
+        Ok((entry, follow_ups))
     }
 
     /// Record the restore of the agent stopped as `execution` in `workspace`
@@ -729,10 +740,18 @@ impl Agents {
             return Ok(());
         }
         let ids: Vec<_> = left.iter().map(|restore| restore.id.clone()).collect();
-        self.store.write(move |db| delete_waiting(db, &ids)).await?;
-        for restore in left {
-            self.tell_restore_left(daemon, &restore).await;
-        }
+        let notices = left
+            .iter()
+            .map(|restore| self.restore_left(restore))
+            .fold(FollowUps::default(), FollowUps::and);
+        let follow_ups = self
+            .store
+            .write(move |db| {
+                delete_waiting(db, &ids)?;
+                Ok(notices)
+            })
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 
@@ -769,17 +788,14 @@ impl Agents {
 
     /// Tell the space of `restore`, which recovery no longer restores, that
     /// its agent stays stopped and what restores it.
-    async fn tell_restore_left(&self, daemon: &dyn Daemon, restore: &AutomaticRestore) {
+    fn restore_left(&self, restore: &AutomaticRestore) -> FollowUps {
         let space = self.shown_space(&restore.space);
         let message = format!(
             "Automatic recovery is disabled, so {} stays stopped; `shoal resume {space}` restores it",
             restore.agent
         );
         let kind = AlertKind::RecoveryBlocked;
-        (daemon
-            .alerts()
-            .notify_space(&restore.name, &restore.space, kind, message))
-        .await;
+        FollowUps::notify_space(&restore.name, &restore.space, kind, message)
     }
 
     /// Forget the waiting restores whose stopped agent's record is gone, as
@@ -819,11 +835,9 @@ impl Agents {
                 let named = crate::saved_agents::rows::name_cancellation(db, execution, &cause)?;
                 follow_ups = follow_ups.and(named);
             }
-            Ok(((), follow_ups))
+            Ok(((), follow_ups.and(FollowUps::settle(&id))))
         }))
         .await?;
-        // An agent no longer asleep no longer works its issues.
-        daemon.links().settle_agent(workspace_id);
         Ok(())
     }
 

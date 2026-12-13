@@ -200,3 +200,37 @@ fn a_launch_queued_for_a_chat_not_yet_recorded_counts_for_its_scope() {
     let queued = queued_launches(&db.state(), &among);
     assert_eq!(queued, HashSet::from([scope, launching]));
 }
+
+#[tokio::test]
+async fn inserting_a_launch_settles_only_its_recorded_space() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("worker").await;
+    let request = crate::queue::tests::launch_in(&workspace, false);
+    let records = fixture.agents.records.clone();
+    let removals = fixture.agents.removals.clone();
+    fixture
+        .agents
+        .store
+        .write(move |tx| {
+            for space in [None, Some(workspace.id.clone())] {
+                let launch = Launch {
+                    id: QueueEntryId::generate(),
+                    repository: None,
+                    request: request.clone().into(),
+                    state: EntryState::Queued,
+                    space: space.clone(),
+                    scope: None,
+                    awaits: Awaits::FailedSetup,
+                };
+                let effects = insert_launch(tx, &*records, &*removals, &launch)?;
+                assert_eq!(
+                    effects,
+                    space.as_ref().map(FollowUps::settle).unwrap_or_default()
+                );
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(fixture.recorded.settled.lock().unwrap().is_empty());
+}

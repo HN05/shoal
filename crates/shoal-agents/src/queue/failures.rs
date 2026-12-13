@@ -2,7 +2,7 @@
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
 use super::store::Entry;
 use shoal_daemon_base::callers::Caller;
-use shoal_selectors::Selector;
+
 use shoal_store::agent_queue::EntryState;
 use shoal_store::among::Among;
 use shoal_store::{State, Write};
@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::RetryStart;
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_names::SpaceName;
 
 use super::limits::Unadmittable;
 use super::store::{
@@ -24,7 +24,7 @@ use crate::agent::Agent;
 use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{Call, FollowUps};
 use crate::forge::items::reference::ItemRef;
 use crate::model::KeptLaunch;
 use crate::model::QueueEntry;
@@ -390,7 +390,7 @@ pub(crate) fn failed_spaces(state: &State, among: &Among) -> HashSet<SpaceId> {
 }
 
 /// Queue the failed launch `id` again as it was, behind the work already
-/// waiting, returning its space and its new entry's ID. A new ID keeps what
+/// waiting, returning its new entry's ID. A new ID keeps what
 /// the failed start's worker sends later, such as its failure, from
 /// reaching the new start.
 fn requeue(
@@ -398,7 +398,7 @@ fn requeue(
     id: &QueueEntryId,
     records: &dyn Records,
     removals: &dyn Removals,
-) -> Result<(SpaceId, QueueEntryId, FollowUps)> {
+) -> Result<(QueueEntryId, FollowUps)> {
     let state = tx.state();
     let failed = stored::get(&state, id).context("the launch no longer waits to be restored")?;
     let space = failed.space_id.clone();
@@ -408,8 +408,8 @@ fn requeue(
         id: QueueEntryId::generate(),
         ..failed_launch(failed)?
     };
-    insert_launch(tx, records, removals, &launch)?;
-    Ok((space, launch.id, FollowUps::wake_queue()))
+    let settlement = insert_launch(tx, records, removals, &launch)?;
+    Ok((launch.id, settlement.and(FollowUps::wake_queue())))
 }
 
 /// The launch `failed` keeps, waiting in the queue again.
@@ -464,7 +464,58 @@ fn failed_start(failed: &stored::StoredFailedLaunch) -> Result<QueuedStart> {
     planned.start()
 }
 
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct FailureEffects {
+    pub before_renewal: FollowUps,
+    pub after_renewal: Option<FollowUps>,
+}
+
+pub(super) fn fail_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<FailureEffects> {
+    Ok(failure(end_start(tx, id, error)?, error))
+}
+
+fn failure((failed, before_renewal): (Option<Failed>, FollowUps), error: &str) -> FailureEffects {
+    let after_renewal = failed.map(|failed| {
+        let settlement = failed
+            .space
+            .as_ref()
+            .map(FollowUps::settle)
+            .unwrap_or_default();
+        let notice = match (failed.space, failed.kept) {
+            (Some(space), true) => FollowUps::call(Call::LaunchFailed(space, error.to_owned())),
+            (space, _) => queue_failure(failed.name, space, error),
+        };
+        settlement.and(notice)
+    });
+    FailureEffects {
+        before_renewal,
+        after_renewal,
+    }
+}
+
+pub(super) fn queue_failure(name: SpaceName, space: Option<SpaceId>, error: &str) -> FollowUps {
+    let message = format!("{name} did not start from the agent queue: {error}");
+    match space {
+        Some(space) => FollowUps::notify_space(&name, &space, AlertKind::QueueFailed, message),
+        None => FollowUps::notify(Some(&name), AlertKind::QueueFailed, message),
+    }
+}
+
 impl Agents {
+    pub(super) async fn finish_failure(
+        &self,
+        daemon: &dyn Daemon,
+        id: &QueueEntryId,
+        error: &str,
+        outcome: FailureEffects,
+    ) {
+        self.follow_up(daemon, outcome.before_renewal).await;
+        if let Some(notices) = outcome.after_renewal {
+            self.fail_renewal_started_by(daemon, id, error).await;
+            self.follow_up(daemon, notices).await;
+        }
+    }
+
     /// Fail each launch of `unadmittable`, which the machine's limits never
     /// admit, as a failed start fails. Requires the queue gate.
     pub(super) async fn fail_unadmittable(
@@ -475,16 +526,13 @@ impl Agents {
         for (id, never) in unadmittable {
             let (entry, error) = (id.clone(), never.error());
             let records = self.records.clone();
-            let (failed, follow_ups) = (self.store)
+            let outcome = (self.store)
                 .write(move |tx| {
                     let moving = records.spaces().moving_spaces(&tx.state());
-                    end_waiting(tx, &entry, error, &moving)
+                    Ok(failure(end_waiting(tx, &entry, error, &moving)?, error))
                 })
                 .await?;
-            self.follow_up(daemon, follow_ups).await;
-            if let Some(failed) = failed {
-                self.tell_failed(daemon, id, &failed, error).await;
-            }
+            self.finish_failure(daemon, id, error, outcome).await;
         }
         Ok(())
     }
@@ -501,10 +549,9 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         let (owned, records, removals) =
             (id.to_owned(), self.records.clone(), self.removals.clone());
-        let (space, entry, follow_ups) = (self.store)
+        let (entry, follow_ups) = (self.store)
             .write(move |tx| requeue(tx, &owned, &*records, &*removals))
             .await?;
-        daemon.links().settle_agent(&space);
         // The pass it wakes waits for the gate, so none admits it before
         // it starts as asked.
         self.follow_up(daemon, follow_ups).await;
@@ -566,17 +613,10 @@ impl Agents {
     /// agent of the nearest space above it with one, or else the user,
     /// naming what starts its agent again and what removes it.
     pub async fn tell_launch_failed(&self, daemon: &dyn Daemon, space: &SpaceId, error: &str) {
-        let Ok(space) = daemon.spaces().space(&SpaceSelector::id(space)).await else {
-            return;
-        };
-        let (name, number) = (&space.name, space.number);
-        let message = format!(
-            "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the space",
-            number = Selector::from(number)
-        );
-        (daemon
-            .alerts()
-            .notify_space(name, &space.id, AlertKind::StartFailed, message))
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::LaunchFailed(space.clone(), error.to_owned())),
+        )
         .await;
     }
 }
