@@ -7,7 +7,6 @@ use super::*;
 use crate::attestation::fixtures::{influenced, review, reviewer};
 use crate::reviews::ReviewState;
 
-/// The whole change of `commits` commits, which `reviews` review.
 fn whole(reviews: &[Review], commits: u64) -> Vec<Part<'_>> {
     vec![Part {
         reviews: reviews.iter().collect(),
@@ -15,8 +14,6 @@ fn whole(reviews: &[Review], commits: u64) -> Vec<Part<'_>> {
     }]
 }
 
-/// A series reviewed commit by commit, each commit by the reviews given
-/// for it.
 fn by_commit(reviews: &[Vec<Review>]) -> Vec<Part<'_>> {
     (reviews.iter())
         .map(|reviews| Part {
@@ -26,7 +23,6 @@ fn by_commit(reviews: &[Vec<Review>]) -> Vec<Part<'_>> {
         .collect()
 }
 
-/// The state and description the reviews of `parts` give their head.
 fn shown(parts: &[Part<'_>]) -> Option<(StatusState, String)> {
     let status = head_review(parts)?.status();
     Some((status.state, status.description))
@@ -165,7 +161,6 @@ fn a_commit_with_only_a_cancelled_review_fails_the_head_while_another_runs() {
             "0/2 commits reviewed, review cancelled".into()
         ))
     );
-    // A new review of the cancelled commit runs in its place.
     let retried = [cancelled[0].clone(), running[0].clone()];
     assert_eq!(
         shown(&by_commit(&[retried.to_vec(), running])).map(|(state, _)| state),
@@ -202,8 +197,6 @@ fn the_status_links_the_deciding_review_where_it_was_posted() {
 /// reviewer, and whether it reopened an earlier review's first finding.
 type Given = (bool, u8, (u32, u32), bool, bool);
 
-/// The reviews `given` describes, each finding's thread ID unique to its
-/// review unless reopened.
 fn generated(given: &[Given]) -> Vec<Review> {
     let mut reviews: Vec<Review> = Vec::new();
     for (index, &(by_reviewer, state, (findings, resolved), steered, reopens)) in
@@ -236,7 +229,6 @@ fn generated(given: &[Given]) -> Vec<Review> {
     reviews
 }
 
-/// The reviews of each part of a series, a part per entry.
 fn given() -> impl Strategy<Value = Vec<Vec<Given>>> {
     let review = (
         any::<bool>(),
@@ -251,8 +243,6 @@ fn given() -> impl Strategy<Value = Vec<Vec<Given>>> {
 proptest! {
     #![proptest_config(config())]
 
-    /// A head with open findings fails, naming each open thread once,
-    /// however many of its reviews raised or reopened it.
     #[test]
     fn open_findings_fail_the_head_counting_each_thread_once(given in given()) {
         let reviews: Vec<Vec<Review>> = given.iter().map(|part| generated(part)).collect();
@@ -274,8 +264,6 @@ proptest! {
         }
     }
 
-    /// The commits reviewed are those of the parts a review of finished,
-    /// out of every commit of the series.
     #[test]
     fn the_series_counts_each_commit_a_finished_review_read(given in given()) {
         let reviews: Vec<Vec<Review>> = given.iter().map(|part| generated(part)).collect();
@@ -288,7 +276,6 @@ proptest! {
         }
     }
 
-    /// Success needs every part attested.
     #[test]
     fn a_head_succeeds_only_once_every_part_is_attested(given in given()) {
         let reviews: Vec<Vec<Review>> = given.iter().map(|part| generated(part)).collect();

@@ -108,8 +108,6 @@ fn only_an_uninfluenced_covering_review_of_another_commit_may_carry_over() {
     assert!(!may_carry_over(&without_base, &head));
 }
 
-/// The commit `name` of a series, after `parent`, making the changes
-/// `patch_id`.
 fn series_commit(name: &str, parent: &str, patch_id: &str) -> SeriesCommit {
     SeriesCommit {
         commit: name.into(),
@@ -119,8 +117,6 @@ fn series_commit(name: &str, parent: &str, patch_id: &str) -> SeriesCommit {
     }
 }
 
-/// Review `id` by the reviewer of the commit `commit` after `parent` on
-/// its own, making the changes `patch_id`, in `state` with `findings`.
 fn of_one(
     id: i64,
     (commit, parent, patch_id): (&str, &str, &str),
@@ -143,7 +139,6 @@ fn of_one(
     }
 }
 
-/// The commit of `series` its `reviews` leave unattested, and how.
 fn first_unattested(
     series: &[SeriesCommit],
     whole: &[&Review],
@@ -191,7 +186,6 @@ fn a_commit_s_review_carries_over_to_a_commit_with_its_changes_and_no_other() {
         first_unattested(&changed, &[], &reviews),
         Some(("n1".to_owned(), ("unattested", None)))
     );
-    // An influenced review attests no other commit.
     let steered = [influenced(reviews[0].clone()), reviews[1].clone()];
     assert_eq!(
         first_unattested(&rebased, &[], &steered),
@@ -212,7 +206,6 @@ fn a_review_of_the_whole_change_counts_for_each_commit_and_its_findings_fail_the
         first_unattested(&series, &[&whole, &open], &[]),
         Some(("c1".to_owned(), ("failure", Some(4))))
     );
-    // A review of the last commit on its own covers only that commit.
     let last = of_one(5, ("a1b2c3d", "c1", "p2"), ReviewState::Finished, (0, 0));
     assert_eq!(
         first_unattested(&series, &[], &[last]),
@@ -220,8 +213,6 @@ fn a_review_of_the_whole_change_counts_for_each_commit_and_its_findings_fail_the
     );
 }
 
-/// An earlier review of one commit as a generator gives it: the changes it
-/// saw, 0 to 3, and how it ended.
 #[derive(Debug, Clone, Copy)]
 enum Earlier {
     Clean,
@@ -243,8 +234,6 @@ fn earlier_reviews() -> impl proptest::strategy::Strategy<Value = Vec<(u8, Earli
     proptest::collection::vec((0..4u8, ended), 0..8)
 }
 
-/// The review `id` of an earlier commit `old-<id>` that made the changes
-/// `patch`, ending as `ended`.
 fn earlier(id: i64, (patch, ended): (u8, Earlier)) -> Review {
     let (state, findings) = match ended {
         Earlier::Clean | Earlier::Influenced => (ReviewState::Finished, (1, 1)),
@@ -268,10 +257,6 @@ fn earlier(id: i64, (patch, ended): (u8, Earlier)) -> Review {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A series of new commits, as after a rebase, is attested by earlier
-    /// reviews exactly where each commit's changes have a finished, resolved
-    /// review nobody but the user influenced; the first commit without one
-    /// is the one named, and nothing else of those reviews decides it.
     #[test]
     fn earlier_reviews_attest_exactly_the_commits_whose_changes_they_saw(
         patches in proptest::collection::vec(0..4u8, 1..6),

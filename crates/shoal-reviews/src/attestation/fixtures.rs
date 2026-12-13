@@ -5,8 +5,6 @@ use crate::stand_in::finding;
 use crate::time::UnixTime;
 use shoal_protocol::threads::{Outcome, Resolution, Sender, ThreadSpace};
 
-/// Review `id` of `author`, in `state`, with `findings` findings, of which
-/// the first `resolved` are resolved.
 pub(crate) fn review(
     id: i64,
     author: Author,
@@ -59,7 +57,6 @@ pub(crate) fn reviewer() -> Author {
     }
 }
 
-/// `review` as one whose reviewer the reviewed agent messaged.
 pub(crate) fn influenced(mut review: Review) -> Review {
     review.influences.push(Influence {
         kind: InfluenceKind::Message,
