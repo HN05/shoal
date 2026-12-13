@@ -1,5 +1,5 @@
 //! The settings, over everything else.
-use leptos::prelude::*;
+use leptos::{ev, prelude::*};
 use quay_core::views::settings::{Control, SettingRow, SettingsView};
 
 use super::{icons, shell::Shell};
@@ -8,11 +8,22 @@ use super::{icons, shell::Shell};
 pub fn Settings() -> impl IntoView {
     let shell = Shell::expect();
     let settings = shell.shown(|screen| screen.settings.clone());
-    view! { {move || settings.get().value.map(dialog)} }
+    view! { {move || settings.get().value.map(|settings| view! { <Dialog settings /> })} }
 }
 
-fn dialog(settings: SettingsView) -> impl IntoView {
+/// The settings while they show. Escape closes them from anywhere in the
+/// page, since no field of theirs holds the focus, unless what lies over
+/// them took the key, as the palette does.
+#[component]
+fn Dialog(settings: SettingsView) -> impl IntoView {
     let shell = Shell::expect();
+    let close = settings.close.msg.clone();
+    let escape = window_event_listener(ev::keydown, move |event| {
+        if event.key() == "Escape" && !event.is_composing() && !event.default_prevented() {
+            shell.send(close.clone());
+        }
+    });
+    on_cleanup(move || escape.remove());
     view! {
         <div class="overlay" on:click=shell.on(&settings.close)>
             <section class="dialog" on:click=|event| event.stop_propagation()>
