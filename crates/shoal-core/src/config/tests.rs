@@ -573,3 +573,80 @@ fn the_hub_forwards_a_path_to_the_longest_prefix_that_covers_it() {
     assert_eq!(port("/hub"), None);
     assert!(Config::from_toml("[machine.hub.forward]\n\"quay\" = \"127.0.0.1:1\"\n").is_err());
 }
+
+#[test]
+fn profiles_inherit_layered_commands_and_environment_before_shared_defaults() {
+    let global = Config::from_toml(
+        "[agents]\ncommand = ['global']\nresume_command = ['resume']\nenabled = false\n\
+         env = { A = 'global', B = 'shared', C = 'remove' }\nenv_remove = ['D']\n\
+         [agents.profiles.claude]\nenabled = true\ncommand = ['specific']\n\
+         [agents.profiles.work]\nbase = 'claude'\nenv_remove = ['C']\nenv.D = 'set'\n\
+         [agents.profiles.child]\nbase = 'work'\nenv.B = 'child'\n\
+         [agents.profiles.notes]\nskill_dir = '/skills'",
+    )
+    .unwrap();
+    let worktree = repo::parse(
+        "[agents]\ncommand = ['shared']\nenv.A = 'repo'\n\
+         [agents.profiles.work]\nresume_command = ['continue']\nenv.E = 'extra'\n\
+         [agents.profiles.child]\nenv_remove = ['B']\nenv.B = 'kept'",
+    )
+    .unwrap();
+    let settings = global.effective(&worktree).unwrap();
+    assert_eq!(settings.launchers["codex"], ["shared"]);
+    assert_eq!(settings.launchers["child"], ["specific"]);
+    assert_eq!(settings.resume_commands["codex"], ["resume"]);
+    assert_eq!(settings.resume_commands["child"], ["continue"]);
+    assert!(settings.turned_off(&"codex".into()));
+    assert!(!settings.turned_off(&"child".into()));
+    assert!(!settings.launchers.contains_key("notes"));
+    assert!(!settings.resume_commands.contains_key("notes"));
+    let env = &settings.launch(&"child".into()).environment;
+    let values = env.values(Path::new("/home"));
+    for (key, value) in [("A", "repo"), ("B", "kept"), ("D", "set"), ("E", "extra")] {
+        assert_eq!(values[key], value, "{key}");
+    }
+    assert!(env.remove.contains("C"), "{env:?}");
+    assert!(!env.remove.contains("D"), "{env:?}");
+}
+
+#[test]
+fn a_shared_base_skips_its_target_and_skill_directories_and_rejects_cycles() {
+    let config = Config::from_toml(
+        "agents.base = 'claude'\n[agents.profiles.custom]\ncommand = ['custom']\n\
+         [agents.profiles.notes]\nskill_dir = '/skills'",
+    )
+    .unwrap();
+    let settings = config.resolve(&Default::default()).unwrap();
+    assert_eq!(settings.launchers["claude"], ["claude"]);
+    assert_eq!(settings.launchers["pi"], ["claude"]);
+    assert_eq!(settings.launchers["custom"], ["custom"]);
+    assert_eq!(
+        settings.integration(&"custom".into()),
+        crate::ai::IntegrationKind::Claude
+    );
+    assert!(!settings.launchers.contains_key("notes"));
+    let cycle = repo::parse("agents.profiles.claude.base = 'pi'").unwrap();
+    let error = format!("{:#}", config.effective(&cycle).unwrap_err());
+    assert!(error.contains("cycle"), "{error}");
+    for base in ["missing", "notes"] {
+        let layer = repo::parse(&format!("agents.base = '{base}'")).unwrap();
+        let error = format!("{:#}", config.effective(&layer).unwrap_err());
+        assert!(error.contains("agents.base"), "{error}");
+    }
+}
+
+#[test]
+fn shared_launch_options_use_profile_validation() {
+    for setting in [
+        "command = []",
+        "resume_command = ['']",
+        "effort_args = ['missing']",
+        "env_remove = ['CODEX_HOME']",
+        "prompt_cache_minutes = 0",
+        "proxy = 'missing'",
+    ] {
+        let global = Config::from_toml(&format!("[agents]\n{setting}")).unwrap();
+        let error = format!("{:#}", global.resolve(&Default::default()).unwrap_err());
+        assert!(error.contains("agents"), "{setting}: {error}");
+    }
+}

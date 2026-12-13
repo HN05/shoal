@@ -11,9 +11,7 @@ use serde::Serialize;
 
 use crate::agent::Agent;
 use crate::config::{
-    Config,
-    agents::AgentTool,
-    modes,
+    Config, modes,
     options::{self, Entry, Merge, Options},
     repo::{ConfigLayer as Layer, ConfigLayers, RepoConfig, Settings},
     same_as,
@@ -91,6 +89,10 @@ impl Stack {
             repository.local_config.clone(),
         ];
         follow_references(&mut configs)?;
+        let [built_in, layers @ ..] = &mut configs;
+        built_in
+            .agents
+            .add_launchers(layers.iter().map(|layer| &layer.agents))?;
         let [
             built_in,
             shared_config,
@@ -253,16 +255,13 @@ impl Effective {
         proxies: BTreeMap<String, crate::proxy::Proxy>,
         agent_secrets: crate::secrets::Secrets,
     ) -> Self {
-        let commands = |command: fn(&AgentTool) -> &Option<Vec<String>>| {
-            settings
-                .agents
-                .profiles
+        let commands = |command: fn(&crate::ai::Tool) -> &Option<Vec<String>>| {
+            tools
                 .iter()
                 .filter_map(|(name, agent)| Some((name.clone(), command(agent).clone()?)))
                 .collect::<crate::named_commands::Commands>()
         };
-        let mut launchers = commands(|agent| &agent.command);
-        crate::ai::inherit_launchers(&tools, &mut launchers);
+        let launchers = commands(|agent| &agent.command);
         let resume_commands = commands(|agent| &agent.resume_command);
         Self {
             agent_secrets,
@@ -355,7 +354,11 @@ impl Effective {
     }
 
     pub fn turned_off(&self, agent: &Agent) -> bool {
-        (self.agents.profiles.get(agent.name())).and_then(|agent| agent.enabled) == Some(false)
+        self.tools
+            .get(agent.name())
+            .and_then(|tool| tool.enabled)
+            .or(self.agents.enabled)
+            == Some(false)
     }
 
     pub fn integration(&self, agent: &Agent) -> crate::ai::IntegrationKind {

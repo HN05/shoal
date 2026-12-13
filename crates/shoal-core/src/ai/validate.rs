@@ -5,63 +5,87 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 
-use super::{Agent, Agents, resolve::runs_as_agent};
+use super::{Agent, Agents};
 use crate::named_commands::{self, Commands};
 
-pub(crate) fn validate(agents: &Agents) -> Result<()> {
-    for (name, agent) in agents {
-        entry(name, agent)?;
-        if let Some(argv) = &agent.command {
-            validate_command(name, argv)
-                .with_context(|| format!("agents.profiles.{name}.command"))?;
-        }
-        if let Some(base) = &agent.base {
+pub(crate) fn layer(agents: &Agents) -> Result<()> {
+    for (path, agent) in agents.entries() {
+        entry(&path, agent)?;
+    }
+    for (name, agent) in &agents.profiles {
+        crate::validate::name("AI tool", name)?;
+        if agent.command.is_some() || agent.base.is_some() || agent.resume_command.is_some() {
             agent_name(name).with_context(|| format!("agents.profiles.{name}"))?;
-            validate_base(agents, name, base)
-                .with_context(|| format!("agents.profiles.{name}.base"))?;
+        }
+        ensure_no_cycle(agents, name).with_context(|| format!("agents.profiles.{name}.base"))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate(agents: &Agents) -> Result<()> {
+    layer(agents)?;
+    for (path, agent) in agents.entries() {
+        if let Some(base) = &agent.base {
+            ensure!(
+                agents.runs_as_agent(base),
+                "{path}.base: {base:?} is not a built-in AI tool or one configured with a command or base"
+            );
+        }
+    }
+    for (name, agent) in &agents.profiles {
+        if agents.runs_as_agent(name) {
+            continue;
         }
         ensure!(
-            (agent.env.is_empty() && agent.env_remove.is_empty()) || runs_as_agent(agents, name),
+            agent.env.is_empty() && agent.env_remove.as_ref().is_none_or(Vec::is_empty),
             "agents.profiles.{name}: env and env_remove need a command or base, or a built-in AI tool"
         );
         ensure!(
-            agent.retry.is_none() || runs_as_agent(agents, name),
+            agent.retry.is_none(),
             "agents.profiles.{name}.retry needs a command or base, or a built-in AI tool"
         );
         ensure!(
-            (agent.model.is_none() && agent.effort.is_none()) || runs_as_agent(agents, name),
+            agent.model.is_none() && agent.effort.is_none(),
             "agents.profiles.{name}: model and effort need a command or base, or a built-in AI tool"
         );
         ensure!(
-            agent.proxy.is_none() || runs_as_agent(agents, name),
+            agent.proxy.is_none(),
             "agents.profiles.{name}.proxy needs a command or base, or a built-in AI tool"
         );
         ensure!(
-            agent.prompt_cache_minutes.is_none() || runs_as_agent(agents, name),
+            agent.prompt_cache_minutes.is_none(),
             "agents.profiles.{name}.prompt_cache_minutes needs a command or base, or a built-in AI tool"
         );
     }
     Ok(())
 }
 
-/// The check reads no other tool, so a single layer can be checked before it is
-/// saved.
-pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
-    crate::validate::name("AI tool", name)?;
+fn entry(path: &str, agent: &Agent) -> Result<()> {
+    if let Some(base) = &agent.base {
+        agent_name(base).with_context(|| format!("{path}.base"))?;
+    }
+    for (key, command) in [
+        ("command", &agent.command),
+        ("resume_command", &agent.resume_command),
+    ] {
+        if let Some(argv) = command {
+            named_commands::validate(&Commands::from([("agent".to_owned(), argv.clone())]))
+                .with_context(|| format!("{path}.{key}"))?;
+        }
+    }
     ensure!(
         agent.prompt_cache_minutes != Some(0),
-        "agents.profiles.{name}.prompt_cache_minutes must be at least 1"
+        "{path}.prompt_cache_minutes must be at least 1"
     );
-    environment(agent).with_context(|| format!("agents.profiles.{name}"))?;
+    environment(agent).with_context(|| path.to_owned())?;
     if let Some(directory) = &agent.skill_dir {
-        written_skill_dir(directory)
-            .with_context(|| format!("agents.profiles.{name}.skill_dir"))?;
+        written_skill_dir(directory).with_context(|| format!("{path}.skill_dir"))?;
     }
     crate::agent::ModelChoice {
         model: agent.model.clone(),
         effort: agent.effort.clone(),
     }
-    .validate(&format!("agents.profiles.{name}"))?;
+    .validate(path)?;
     for (key, argv, placeholders) in [
         (
             "instructions",
@@ -75,8 +99,7 @@ pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
         ("effort_args", &agent.effort_args, &["{effort}"][..]),
     ] {
         if let Some(argv) = argv {
-            validate_arguments(argv, placeholders)
-                .with_context(|| format!("agents.profiles.{name}.{key}"))?;
+            validate_arguments(argv, placeholders).with_context(|| format!("{path}.{key}"))?;
         }
     }
     let schema = ["{schema}", "{schema_json}"];
@@ -93,22 +116,16 @@ pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
                 true => validate_arguments(argv, &["{session}"]),
                 false => Ok(()),
             })
-            .with_context(|| format!("agents.profiles.{name}.{key}"))?;
+            .with_context(|| format!("{path}.{key}"))?;
     }
     // An empty `add_dir` turns the built-in one off.
     if let Some(argv) = agent.add_dir.as_ref().filter(|argv| !argv.is_empty()) {
-        validate_arguments(argv, &["{directory}"])
-            .with_context(|| format!("agents.profiles.{name}.add_dir"))?;
+        validate_arguments(argv, &["{directory}"]).with_context(|| format!("{path}.add_dir"))?;
     }
     Ok(())
 }
 
-fn validate_command(name: &str, argv: &[String]) -> Result<()> {
-    agent_name(name)?;
-    named_commands::validate(&Commands::from([(name.to_owned(), argv.to_vec())]))
-}
-
-pub(crate) fn agent_name(name: &str) -> Result<()> {
+fn agent_name(name: &str) -> Result<()> {
     ensure!(
         name.parse::<crate::agent::Agent>().is_ok(),
         "{name:?} cannot name an agent; use lowercase letters, digits, '-' or '_'"
@@ -116,19 +133,15 @@ pub(crate) fn agent_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_base(agents: &Agents, name: &str, base: &str) -> Result<()> {
-    ensure!(
-        runs_as_agent(agents, base),
-        "{base:?} is not a built-in AI tool or one configured with a command or base"
-    );
+fn ensure_no_cycle(agents: &Agents, name: &str) -> Result<()> {
     let mut seen = BTreeSet::from([name]);
-    let mut next = Some(base);
+    let mut next = agents.base(name);
     while let Some(tool) = next {
         ensure!(
             seen.insert(tool),
             "bases of {name:?} form a cycle through {tool:?}"
         );
-        next = agents.get(tool).and_then(|agent| agent.base.as_deref());
+        next = agents.base(tool);
     }
     Ok(())
 }
@@ -143,7 +156,7 @@ fn environment(agent: &Agent) -> Result<()> {
             "env value for {variable} contains NUL"
         );
     }
-    for variable in &agent.env_remove {
+    for variable in agent.env_remove.iter().flatten() {
         crate::env::validate_configured_name("env_remove", variable)?;
         ensure!(
             !crate::env::AGENT_CONFIG_VARIABLES.contains(&variable.as_str()),

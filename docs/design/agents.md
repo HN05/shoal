@@ -21,11 +21,11 @@ the demo session and wakes the job runner.
 
 ## AI tools
 
-Shoal runs AI tools as agents. The tools Shoal includes and each
-`[agents.profiles.<name>]` table are AI tools alike. One table holds every setting of
-the tool: its launcher, its resume commands, its argument templates, its skill
-directory and the proxy it uses. Its options merge one by one across config
-layers, so a repository can replace `command` and keep the global `resume`.
+Shoal runs built-in and custom AI tools as agents. Each named profile
+under `[agents.profiles.<name>]` can configure the tool's launcher, resume
+commands, argument templates, skill directory and proxy. The
+[configuration stack](config.md#one-schema-for-every-file) resolves each
+option at each path before Shoal follows a profile's bases.
 Only a proxy's definition, its upstream and key, belongs to the machine, under
 `[machine.proxies.<name>]`.
 
@@ -44,10 +44,15 @@ one. A new such tool thus takes only a config table.
 
 ### Launch profiles
 
-A `base` makes a table a launch profile of another tool. The profile runs with
-the integration its chain of bases ends at, unless a `transport` along the
-chain makes it an ACP agent. One tool can thus run with several environments,
-such as a second login, and keep that setup.
+For each launch option, the profile wins, followed by its bases from nearest
+to farthest, shared settings in `[agents]` and finally built-in defaults.
+Only built-ins and profiles with their own `command` or `base` take shared
+launch settings. This keeps a skill directory alone from creating an agent.
+
+A shared `base` applies to agents without an explicit base except the shared
+base itself. Shoal rejects missing bases and cycles. The profile runs with
+the integration at the end of the chain unless its effective `transport`
+selects ACP.
 
 A profile's `env` and `env_remove` apply to its launches after `[env]`. Shoal
 reads from them where the agent keeps its config. A profile can therefore move

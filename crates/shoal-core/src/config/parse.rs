@@ -14,6 +14,8 @@ use super::{
     same_as::References,
 };
 
+pub(crate) mod agents;
+
 const MACHINE: &str = "machine";
 
 /// The key a file's root may not set, since its layer keeps the file's
@@ -91,27 +93,7 @@ fn refuse_removed(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
     for (path, message) in REMOVED {
         refuse(root, path, message)?;
     }
-    refuse_old_agents(root)
-}
-
-fn refuse_old_agents(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
-    refuse(root, &["agent"], super::agents::MOVE_AGENT)?;
-    let Some(DeValue::Table(agents)) = root.get_ref().get("agents").map(Spanned::get_ref) else {
-        return Ok(());
-    };
-    for (name, value) in agents {
-        let DeValue::Table(profile) = value.get_ref() else {
-            continue;
-        };
-        if profile.len() == 1 && profile.contains_key(SAME_AS) {
-            continue;
-        }
-        let name = name.get_ref().as_ref();
-        if let Some(message) = super::agents::move_profile(name) {
-            refuse(root, &["agents", name], &message)?;
-        }
-    }
-    Ok(())
+    agents::refuse_old_paths(root)
 }
 
 #[derive(Debug, Default)]

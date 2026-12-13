@@ -8,7 +8,6 @@ use std::{
 use anyhow::Result;
 
 use super::*;
-use crate::named_commands::Commands;
 
 fn parse(text: &str) -> Result<Tools> {
     let config = crate::config::Config::from_toml(text)?;
@@ -288,7 +287,6 @@ fn launch_profiles_inherit_along_their_bases() {
     .unwrap();
     assert!(runs_as_agent(&agents, "claude-fast"));
     assert_eq!(agents["claude-fast"].integration, IntegrationKind::Claude);
-    assert_eq!(agents["claude-fast"].bases, ["claude-direct", "claude"]);
     let fast = arguments(&agents, "claude-fast");
     assert_eq!(
         fast.resume_args(Some(&"s1".into())),
@@ -324,16 +322,10 @@ fn launch_profiles_inherit_along_their_bases() {
 
 #[test]
 fn launch_profiles_follow_the_launcher_in_effect() {
-    let agents = parse(
-        "[agents.profiles.droid]\ncommand = ['droid']\n[agents.profiles.droid-direct]\nbase = 'droid'\n[agents.profiles.claude-direct]\nbase = 'claude'\n[agents.profiles.claude-own]\nbase = 'claude'\ncommand = ['claude-own']\n",
-    )
-    .unwrap();
-    let mut commands = Commands::from([
-        ("claude".to_owned(), vec!["repo-claude".to_owned()]),
-        ("droid".to_owned(), vec!["droid".to_owned()]),
-        ("claude-own".to_owned(), vec!["claude-own".to_owned()]),
-    ]);
-    inherit_launchers(&agents, &mut commands);
+    let settings = crate::config::Config::from_toml(
+        "[agents.profiles.droid]\ncommand = ['droid']\n[agents.profiles.droid-direct]\nbase = 'droid'\n[agents.profiles.claude-direct]\nbase = 'claude'\n[agents.profiles.claude-own]\nbase = 'claude'\ncommand = ['claude-own']\n[agents.profiles.claude]\ncommand = ['repo-claude']\n",
+    ).unwrap().resolve(&Default::default()).unwrap();
+    let commands = settings.launchers;
     assert_eq!(commands["claude-direct"], ["repo-claude"]);
     assert_eq!(commands["droid-direct"], ["droid"]);
     assert_eq!(commands["claude-own"], ["claude-own"]);

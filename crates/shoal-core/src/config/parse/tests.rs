@@ -103,3 +103,16 @@ fn old_agent_tables_and_dotted_keys_name_their_replacements() {
         }
     }
 }
+
+#[test]
+fn agent_options_reject_unknown_fields_at_the_key() {
+    for text in [
+        "[agents]\neffrot = 'high'",
+        "[agents.profiles.codex]\neffrot = 'high'",
+        "[agents.profiles.codex]\ndefault = 'claude'",
+    ] {
+        let error = message(repository(text).unwrap_err());
+        assert!(error.contains("line 2, column 1"), "{error}");
+        assert!(error.contains("unknown field"), "{error}");
+    }
+}

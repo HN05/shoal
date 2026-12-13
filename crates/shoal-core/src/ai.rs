@@ -1,7 +1,8 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::path::PathBuf;
 
 mod builtin;
 mod launch;
+mod profiles;
 mod resolve;
 pub(crate) mod validate;
 
@@ -9,12 +10,12 @@ pub use builtin::PROVIDERS;
 pub use builtin::default_commands;
 pub(crate) use launch::Arguments;
 pub use launch::{Environment, ReviewFields, Schema, oneshot_command};
+pub use profiles::Agents;
+pub(crate) use profiles::{Agent, profile_fields};
 pub use resolve::{DEFAULT_PROMPT_CACHE, Tool, tools};
-pub(crate) use resolve::{LaunchProfile, Tools, inherit_launchers};
+pub(crate) use resolve::{LaunchProfile, Tools};
 pub use shoal_protocol::integrations::IntegrationKind;
 pub(crate) use validate::validate;
-
-pub(crate) type Agents = BTreeMap<String, Agent>;
 
 shoal_states::states! {
     /// How Shoal runs a tool's agents: in a terminal, or detached with the
@@ -23,30 +24,6 @@ shoal_states::states! {
         Terminal => "terminal",
         Acp => "acp",
     }
-}
-
-#[derive(Debug, Default)]
-pub struct Agent {
-    pub(crate) skill_dir: Option<PathBuf>,
-    pub(crate) command: Option<Vec<String>>,
-    pub(crate) instructions: Option<Vec<String>>,
-    pub(crate) resume: Option<Vec<String>>,
-    pub(crate) resume_latest: Option<Vec<String>>,
-    pub(crate) fork: Option<Vec<String>>,
-    pub(crate) add_dir: Option<Vec<String>>,
-    pub(crate) model: Option<String>,
-    pub(crate) effort: Option<String>,
-    pub(crate) model_args: Option<Vec<String>>,
-    pub(crate) effort_args: Option<Vec<String>>,
-    pub(crate) gate: Option<Vec<String>>,
-    pub(crate) gate_resume: Option<Vec<String>>,
-    pub(crate) base: Option<String>,
-    pub(crate) env: BTreeMap<String, String>,
-    pub(crate) env_remove: Vec<String>,
-    pub(crate) retry: Option<bool>,
-    pub(crate) prompt_cache_minutes: Option<u64>,
-    pub(crate) proxy: Option<crate::proxy::Choice>,
-    pub(crate) transport: Option<Transport>,
 }
 
 pub fn efforts(tool: Option<&str>) -> Vec<&'static str> {

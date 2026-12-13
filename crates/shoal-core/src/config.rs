@@ -13,6 +13,7 @@ pub mod memory_limit;
 pub mod modes;
 pub mod overload;
 mod parse;
+pub(crate) use parse::agents as agent_paths;
 pub mod permissions;
 pub mod presets;
 pub(crate) mod proxies;
@@ -244,9 +245,7 @@ impl Config {
 
     pub fn tools(&self) -> Result<crate::ai::Tools> {
         let settings = self.global_settings()?;
-        Ok(crate::ai::tools(&agents::describe(
-            &settings.agents.profiles,
-        )))
+        Ok(crate::ai::tools(&settings.agents.describe()))
     }
 
     #[cfg(test)]
@@ -349,12 +348,9 @@ impl Config {
 
     fn resolve_over(&self, global: [GlobalLayer; 2], layers: &ConfigLayers) -> Result<Effective> {
         let settings = resolve::Stack::over(global, layers)?.resolve()?;
-        let agents = agents::describe(&settings.agents.profiles);
+        let agents = settings.agents.describe();
         crate::ai::validate(&agents)?;
-        crate::config::proxies::validate_references(
-            &settings.agents.profiles,
-            &self.machine.proxies,
-        )?;
+        crate::config::proxies::validate_references(&agents, &self.machine.proxies)?;
         let tools = crate::ai::tools(&agents);
         crate::config::proxies::validate_routes(&tools, &self.machine.proxies)?;
         let proxies = crate::config::proxies::routes(&tools, &self.machine.proxies);

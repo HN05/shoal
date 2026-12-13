@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use crate::config::{hooks::HookCommand, options::Options};
 
-mod agent;
 mod alerts;
 mod app;
 mod caches;
@@ -26,7 +25,7 @@ mod simulators;
 mod sleep;
 mod terminal;
 
-pub(crate) use agent::*;
+pub use crate::config::agents::{AgentConfig, AgentSettings};
 pub(crate) use alerts::*;
 pub use app::*;
 pub use caches::*;
@@ -169,7 +168,7 @@ impl RepoConfig {
     /// [`Stack::resolve`](crate::config::resolve::Stack::resolve) checks again.
     pub(crate) fn validate(&self) -> Result<()> {
         crate::named_commands::validate(&self.commands)?;
-        crate::config::agents::validate(&self.agents.profiles)?;
+        self.agents.validate()?;
         crate::config::modes::validate(self)?;
         for name in [&self.git_profile, &self.agents.git_profile]
             .into_iter()
@@ -200,11 +199,6 @@ impl RepoConfig {
         crate::triggers::validate(&self.triggers)?;
         crate::env::validate_configured_environment(&self.env)?;
         crate::config::validate_agent_dirs(self.agents.dirs.as_deref().unwrap_or_default())?;
-        crate::agent::ModelChoice {
-            model: self.agents.model.clone(),
-            effort: self.agents.effort.clone(),
-        }
-        .validate("agents")?;
         validate_caches(&self.caches)?;
         crate::config::mcp::validate(&self.mcp)?;
         shoal_protocol::demos::validate(&self.demos)?;

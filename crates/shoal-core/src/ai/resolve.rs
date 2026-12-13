@@ -26,9 +26,9 @@ pub struct Tool {
     pub(crate) runs_as_agent: bool,
     pub launch: LaunchProfile,
     pub integration: IntegrationKind,
-    /// The bases are listed nearest first. A launcher is resolved per config
-    /// layer, so it is looked up along them there.
-    pub(crate) bases: Vec<String>,
+    pub(crate) command: Option<Vec<String>>,
+    pub(crate) resume_command: Option<Vec<String>>,
+    pub(crate) enabled: Option<bool>,
     skill_dir: Option<SkillDir>,
     pub retry: bool,
     pub(crate) proxy: crate::proxy::Choice,
@@ -101,42 +101,25 @@ pub fn tools(entries: &Agents) -> Tools {
     builtin::PROVIDERS
         .iter()
         .map(|provider| provider.name)
-        .chain(entries.keys().map(String::as_str))
+        .chain(entries.profiles.keys().map(String::as_str))
         .map(|name| (name.to_owned(), tool(entries, name)))
         .collect()
 }
 
-pub(super) fn runs_as_agent(entries: &Agents, name: &str) -> bool {
-    builtin::find(name).is_some()
-        || entries
-            .get(name)
-            .is_some_and(|agent| agent.command.is_some() || agent.base.is_some())
-}
-
-/// A profile takes its nearest base's launcher, so it follows whatever layer
-/// set it.
-pub(crate) fn inherit_launchers<T: Clone>(tools: &Tools, commands: &mut BTreeMap<String, T>) {
-    for (name, tool) in tools {
-        if commands.contains_key(name) {
-            continue;
-        }
-        let inherited = tool
-            .bases
-            .iter()
-            .find_map(|base| commands.get(base))
-            .cloned();
-        if let Some(argv) = inherited {
-            commands.insert(name.clone(), argv);
-        }
-    }
-}
-
 fn tool(entries: &Agents, name: &str) -> Tool {
     let lineage = lineage(entries, name);
-    let configured: Vec<&Agent> = lineage
+    let runs_as_agent = entries.runs_as_agent(name);
+    let mut configured: Vec<&Agent> = lineage
         .iter()
-        .filter_map(|name| entries.get(*name))
+        .filter_map(|name| entries.profiles.get(*name))
         .collect();
+    let model = ModelChoice {
+        model: configured.iter().find_map(|agent| agent.model.clone()),
+        effort: configured.iter().find_map(|agent| agent.effort.clone()),
+    };
+    if runs_as_agent {
+        configured.push(&entries.defaults);
+    }
     let builtin = lineage.last().and_then(|root| builtin::find(root));
     let launch = LaunchProfile {
         arguments: arguments(&configured, builtin),
@@ -146,10 +129,14 @@ fn tool(entries: &Agents, name: &str) -> Tool {
     let integration = integration(&configured, builtin);
     Tool {
         name: name.to_owned(),
-        runs_as_agent: runs_as_agent(entries, name),
+        runs_as_agent,
         launch,
         integration,
-        bases: lineage[1..].iter().map(|base| (*base).to_owned()).collect(),
+        command: configured.iter().find_map(|agent| agent.command.clone()),
+        resume_command: configured
+            .iter()
+            .find_map(|agent| agent.resume_command.clone()),
+        enabled: configured.iter().find_map(|agent| agent.enabled),
         skill_dir: skill_directory(&configured, builtin),
         retry: retries(&configured, integration),
         proxy: proxy(&configured, integration),
@@ -160,18 +147,15 @@ fn tool(entries: &Agents, name: &str) -> Tool {
         default_prompt_cache: builtin
             .and_then(|provider| provider.prompt_cache_minutes)
             .map_or(DEFAULT_PROMPT_CACHE, minutes),
-        model: ModelChoice {
-            model: configured.iter().find_map(|agent| agent.model.clone()),
-            effort: configured.iter().find_map(|agent| agent.effort.clone()),
-        },
+        model,
         review_result: builtin.map_or(&output::PLAIN, |provider| provider.review_result),
     }
 }
 
 /// Validation rejects cycles; the bound keeps an unvalidated one finite.
 fn lineage<'a>(entries: &'a Agents, name: &'a str) -> Vec<&'a str> {
-    std::iter::successors(Some(name), |name| entries.get(*name)?.base.as_deref())
-        .take(entries.len() + 1)
+    std::iter::successors(Some(name), |name| entries.base(name))
+        .take(entries.profiles.len() + 2)
         .collect()
 }
 
@@ -271,7 +255,7 @@ fn arguments(configured: &[&Agent], builtin: Option<&Provider>) -> Arguments {
 fn environment(configured: &[&Agent]) -> Environment {
     let mut environment = Environment::default();
     for agent in configured.iter().rev() {
-        for variable in &agent.env_remove {
+        for variable in agent.env_remove.iter().flatten() {
             environment.set.remove(variable);
             environment.remove.insert(variable.clone());
         }

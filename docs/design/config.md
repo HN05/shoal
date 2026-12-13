@@ -39,9 +39,12 @@ and validation, and never reads `config`. `config` declares their fields,
 calls their validation and resolves their values. A check that combines
 sections, such as which secrets agents receive, lives in `config`.
 
-`[agents]` keeps its schema in `config`, because it merges field by field
-across layers through its option declarations. `config` hands `ai` each tool
-as that table describes it.
+The [agent profile](agents.md#launch-profiles) fields in `ai` generate both
+the named profile schema and the shared fields under `[agents]`. Both use
+strict deserialization so a misspelled key keeps its source position. The
+stack supplies a built-in launcher only when the agent inherits no launcher
+from a base or shared command. This keeps the built-in layer from masking
+a shared command in either launches or `config show`.
 
 ### References between options
 

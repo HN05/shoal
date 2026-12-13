@@ -109,6 +109,7 @@ fn a_scoped_config_edit_sets_only_permissions_its_space_holds() {
 fn old_agent_edits_name_the_new_paths_even_when_unset() {
     for (key, replacement) in [
         ("agent.default", "[agents]"),
+        ("agents.claude", "[agents.profiles.claude]"),
         ("agents.'my-tool'.model", "[agents.profiles.my-tool]"),
     ] {
         for value in [Some("codex"), None] {
