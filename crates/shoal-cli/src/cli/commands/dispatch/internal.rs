@@ -37,6 +37,9 @@ pub(in crate::cli::commands) async fn run(
         InternalCommand::ApprovalRows(ApprovalRowsArgs { space }) => {
             approvals::print_rows(&ctx, space).await
         }
+        InternalCommand::SpaceOverview(args) => {
+            super::super::overview::preview(&ctx, &args.space).await
+        }
         InternalCommand::ApprovalDecide(args) => {
             approvals::decide_row(&ctx.typed(&args), &args.row, args.decision).await
         }

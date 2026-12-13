@@ -283,6 +283,7 @@ fn text() -> BTreeSet<String> {
         integration::ShellInitArgs,
         integration::ShellRecoverArgs,
         internal::ApprovalRowsArgs,
+        internal::SpaceOverviewArgs,
         internal::EditHookArgs,
         internal::CopyIgnoredArgs,
         internal::DeliverArgs,

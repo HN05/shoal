@@ -76,6 +76,23 @@ pub fn pick_with_header(
     Ok(run_picker(ctx, prompt, entries, args, false)?.id)
 }
 
+/// Pick an entry while `preview`, given the highlighted entry's id as its
+/// last argument, shows it beside the list.
+pub fn pick_previewed(
+    ctx: &Context,
+    prompt: &str,
+    entries: Entries,
+    preview: &str,
+) -> Result<String> {
+    let args = vec![
+        "--preview".into(),
+        format!("{preview} {{1}}"),
+        "--preview-window".into(),
+        "right,50%,wrap".into(),
+    ];
+    Ok(run_picker(ctx, prompt, entries, args, false)?.id)
+}
+
 pub fn pick_with_keys<T: Clone>(
     ctx: &Context,
     prompt: &str,

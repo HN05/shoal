@@ -35,6 +35,9 @@ pub enum InternalCommand {
     /// Decide the request a `shoal approvals` picker row names, and print the outcome.
     #[command(name = workers::APPROVAL_DECIDE)]
     ApprovalDecide(ApprovalDecideArgs),
+    /// Print the overview of a space a picker previews.
+    #[command(name = workers::SPACE_OVERVIEW)]
+    SpaceOverview(SpaceOverviewArgs),
     /// Relay a report or wake wait for an agent wrapper after an upgrade.
     #[command(name = workers::PROXY_REPORT)]
     ProxyReport(ProxyReportArgs),
@@ -200,6 +203,12 @@ pub struct ApprovalRowsArgs {
 pub struct ApprovalDecideArgs {
     pub decision: crate::cli::args::approvals::Decision,
     pub row: String,
+}
+
+#[derive(Debug, Args)]
+pub struct SpaceOverviewArgs {
+    /// The space's ID, as a picker's row names it.
+    pub space: String,
 }
 
 #[derive(Debug, Args)]
@@ -634,6 +643,12 @@ impl LeafCommand for ApprovalDecideArgs {
     const PATH: &'static [&'static str] = internal!(workers::APPROVAL_DECIDE);
     const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::approvals::ApprovalRequest;
+}
+
+impl LeafCommand for SpaceOverviewArgs {
+    const PATH: &'static [&'static str] = internal!(workers::SPACE_OVERVIEW);
+    const EFFECT: Effect = Effect::Read;
+    type Output = Text;
 }
 
 impl LeafCommand for ProxyReportArgs {

@@ -208,6 +208,21 @@ fn menu_workers_round_trip_their_view() {
 }
 
 #[test]
+fn the_space_overview_worker_takes_the_id_its_picker_appends() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(root.path());
+    let mut args = internal_command(&paths, false, Worker::SpaceOverview).unwrap();
+    args.push("8399cf16-eaf4-4b70-8fa5-d29d48557f96".into());
+    let Some(Command::Internal {
+        command: InternalCommand::SpaceOverview(SpaceOverviewArgs { space }),
+    }) = Cli::try_parse_from(args).unwrap().command
+    else {
+        panic!("expected space overview worker");
+    };
+    assert_eq!(space, "8399cf16-eaf4-4b70-8fa5-d29d48557f96");
+}
+
+#[test]
 fn approval_workers_round_trip_their_space_and_decision() {
     for space in [None, Some(SpaceSelector::from("3"))] {
         let InternalCommand::ApprovalRows(ApprovalRowsArgs { space: parsed }) = parse(

@@ -1,3 +1,4 @@
+use shoal_core::workers::Worker;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
 use std::collections::HashMap;
@@ -7,7 +8,7 @@ use anyhow::{Result, ensure};
 use super::{
     Acting, Cell, Entries, chat_entries, elsewhere_entries,
     offers::Offers,
-    pick, pick_many, picker_width, require_argument, rows_with_status,
+    pick, pick_many, pick_previewed, picker_width, require_argument, rows_with_status,
     workspaces::{
         ALL_ID, Fallback, NoCurrentWorkspace, Resolution, resolve_workspace, workspace_entries,
     },
@@ -345,7 +346,13 @@ pub async fn pick_space(
     let entries = space_entries(ctx, workspaces, chats, offered, acting).await;
     ensure!(!entries.is_empty(), "{NO_SPACE}");
     require_argument(ctx, "space", argument)?;
-    Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
+    // The preview names this executable, which a process started in a
+    // deleted directory cannot find, so the picker opens without it then.
+    let picked = match crate::cli::internal::shell_command(&ctx.paths, Worker::SpaceOverview) {
+        Ok(preview) => pick_previewed(ctx, "Space> ", entries, &preview)?,
+        Err(_) => pick(ctx, "Space> ", entries)?,
+    };
+    Ok(SpaceId::from(picked))
 }
 
 async fn space_entries(

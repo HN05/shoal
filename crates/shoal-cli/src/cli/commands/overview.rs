@@ -61,6 +61,27 @@ pub(super) async fn show(
     Ok(0)
 }
 
+/// The overview of the space `id` names, as a picker previews it. A space
+/// another machine runs, or one gone since the picker listed it, says why.
+pub(super) async fn preview(ctx: &crate::cli::context::Context, id: &str) -> Result<i32> {
+    let space = shoal_protocol::space_names::SpaceSelector::id(&id.to_owned().into());
+    let palette = Palette::picker();
+    let shown = async {
+        let located = crate::client::spaces::locate(&ctx.paths, space).await?;
+        let selector = shoal_selectors::Selector::Space(located.number());
+        crate::client::overviews::overview(&ctx.paths, selector, None).await
+    };
+    match shown.await {
+        Ok(overview) => {
+            for line in overview_lines(&overview, palette) {
+                outln!("{line}");
+            }
+        }
+        Err(error) => outln!("{}", palette.paint(Style::Warning, format!("{error:#}"))),
+    }
+    Ok(0)
+}
+
 /// The entity's status line, then a line per relation and per section,
 /// each starting with the relative selector that shows more.
 fn overview_lines(overview: &Overview, palette: Palette) -> Vec<String> {
