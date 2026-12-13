@@ -222,12 +222,11 @@ pub fn record_post(
     }
     match poster.side {
         Some(Side::Holder) => records::ensure_held_by(&thread, &poster.seen)?,
-        Some(Side::Opener) if thread.opener == Sender::Space => {
-            outside
-                .spaces()
-                .require_taking_work(&tx.read(), &thread.space_id)?;
+        Some(Side::Opener) => {
+            if let Some(opener) = records::opener_here(&tx.state(), &thread) {
+                outside.spaces().require_taking_work(&tx.read(), opener)?;
+            }
         }
-        Some(Side::Opener) => {}
         None => {
             if let Some(space) = &poster.space {
                 records::link_here(tx, &space.id, id)?;

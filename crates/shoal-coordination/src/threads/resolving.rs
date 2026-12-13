@@ -94,10 +94,9 @@ impl Coordination {
                 let thread = records::reread(tx, id)?;
                 // A reopened thread that waits keeps the space that opened
                 // it, which a space reserved for removal takes no more.
-                if thread.is_waiting() && thread.opener == Sender::Space {
-                    outside
-                        .spaces()
-                        .require_taking_work(&tx.read(), &thread.space_id)?;
+                let opener = records::opener_here(&tx.state(), &thread);
+                if let Some(opener) = opener.filter(|_| thread.is_waiting()) {
+                    outside.spaces().require_taking_work(&tx.read(), opener)?;
                 }
                 let follow_ups = tell_resolution(tx, &*outside, &thread, side, &by)?;
                 Ok((thread, follow_ups))

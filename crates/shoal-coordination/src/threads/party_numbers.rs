@@ -37,13 +37,11 @@ shoal_store::stored_record! {
     samples = tests::records();
 }
 
-/// The numbers each thread has.
 const NUMBERS_BY_THREAD: Index<StoredPartyNumber> = Index {
     name: "by_thread",
     key: |number| Some(ids::key(number.thread_id)),
 };
 
-/// The numbers each space gives.
 const NUMBERS_BY_SPACE: Index<StoredPartyNumber> = Index {
     name: "by_space",
     key: |number| Some(Key::new(number.space_id.as_str())),
@@ -119,6 +117,13 @@ pub(super) fn take(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Option<u32> 
     let number = given(&tx.state(), space, thread)?;
     tx.remove(&PartyNumberWriter::new(), &number_key(space, number));
     Some(number)
+}
+
+/// The threads the space `space` numbers but did not open.
+pub(super) fn threads_of(state: &State, space: &SpaceId) -> Vec<i64> {
+    (state.find::<PartyNumberKind>(&NUMBERS_BY_SPACE, &Key::new(space.as_str())))
+        .map(|number| number.thread_id)
+        .collect()
 }
 
 /// Drop the numbers the space `id` gives, once this machine keeps no

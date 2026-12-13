@@ -528,7 +528,6 @@ pub struct Thread {
     pub edits: Vec<crate::edits::EditEntry>,
 }
 
-/// The number a space that takes part in a thread gives it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PartyNumber {
     pub space_id: SpaceId,
@@ -538,8 +537,6 @@ pub struct PartyNumber {
 }
 
 impl Thread {
-    /// The number the space `space` gives it, none for a space that
-    /// numbers it not.
     pub fn number_of(&self, space: &SpaceId) -> Option<ItemNumber> {
         (self.numbers.iter())
             .find(|party| party.space_id == *space)

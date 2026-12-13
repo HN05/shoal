@@ -82,3 +82,40 @@ async fn a_forward_numbers_the_thread_for_its_new_party_and_changes_no_number() 
     );
     assert_eq!(forwarded.canonical(), thread.canonical());
 }
+
+#[tokio::test]
+async fn a_thread_outlives_the_space_it_was_opened_in_while_a_party_numbers_it() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    let numbered = thread.number_of(&tree.child.id).unwrap();
+    let parent = tree.parent.id.clone();
+    (fixture.store())
+        .write(move |tx| crate::threads::forget_space(tx, &parent))
+        .await
+        .unwrap();
+    // The child still names the thread by its number, which its next
+    // thread does not take.
+    let kept = own(fixture, &caller(&tree.child), numbered.item).await;
+    assert_eq!(kept.id, thread.id);
+    let next = open(fixture, &caller(&tree.child), None).await;
+    assert_ne!(next.number, numbered);
+}
+
+#[tokio::test]
+async fn a_link_returns_the_thread_with_the_linker_s_new_number() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
+    let linked = (fixture.coordination.link_thread(
+        &**fixture,
+        Caller::root(),
+        &shoal_protocol::space_names::SpaceSelector::id(&tree.beside.id),
+        thread.number,
+        true,
+    ))
+    .await
+    .unwrap();
+    assert_eq!(thread.number_of(&tree.beside.id), None);
+    assert!(linked.number_of(&tree.beside.id).is_some(), "{linked:?}");
+}

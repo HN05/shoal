@@ -157,7 +157,8 @@ impl Coordination {
     }
 
     /// Deliver the new posts of the thread `number` to the space
-    /// `selector` names, which `caller` reads, or stop delivering them.
+    /// `selector` names, which `caller` reads, or stop delivering them:
+    /// the thread as the change leaves it.
     pub async fn link_thread(
         &self,
         daemon: &dyn Daemon,
@@ -169,9 +170,12 @@ impl Coordination {
         let space = daemon.spaces().space(selector).await?;
         let thread = (self.readable_thread(daemon, caller, ThreadNumber::Full(number))).await?;
         let id = thread.id;
-        let changed = self
+        let (changed, thread) = self
             .store
-            .write(move |tx| records::set_link(tx, &space.id, id, linked))
+            .write(move |tx| {
+                let changed = records::set_link(tx, &space.id, id, linked)?;
+                Ok((changed, records::reread(tx, id)?))
+            })
             .await?;
         ensure!(
             changed,

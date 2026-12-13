@@ -19,8 +19,13 @@ use shoal_protocol::threads::Thread;
 
 /// `thread` as a body for `reader`, numbered as its space numbers it.
 fn thread(reader: &Caller, thread: Thread) -> Body {
+    Body::SpaceThread(Box::new(read_by(reader, thread)))
+}
+
+/// `thread` numbered as the space of `reader` numbers it.
+fn read_by(reader: &Caller, thread: Thread) -> Thread {
     let reader = reader.space_id.clone().unless_root();
-    Body::SpaceThread(Box::new(thread.read_by(reader.as_ref())))
+    thread.read_by(reader.as_ref())
 }
 
 pub(super) async fn handle(
@@ -54,7 +59,7 @@ pub(super) async fn handle(
                         awaited.await
                     }
                 };
-                Ok(Body::SpaceThread(Box::new(awaited?)))
+                Ok(thread(&caller, awaited?))
             }));
         }
         ThreadMethod::OpenThread {
@@ -180,7 +185,11 @@ pub(super) async fn handle(
             let listed = manager
                 .coordination
                 .listed(&**manager, caller, threads, for_user);
-            Body::SpaceThreads(listed.await?)
+            let mut listing = listed.await?;
+            listing.threads = (listing.threads.into_iter())
+                .map(|listed| read_by(caller, listed))
+                .collect();
+            Body::SpaceThreads(listing)
         }
         ThreadMethod::ShowThread { thread: number } => thread(
             caller,
@@ -207,14 +216,14 @@ pub(super) async fn handle(
                 .coordination
                 .switch_thread(&**manager, caller, &space, number)
                 .await?;
-            Body::CurrentThread(switched.map(Box::new))
+            Body::CurrentThread(switched.map(|switched| Box::new(read_by(caller, switched))))
         }
         ThreadMethod::CurrentThread { space } => Body::CurrentThread(
             manager
                 .coordination
                 .current_thread(&**manager, &space)
                 .await?
-                .map(Box::new),
+                .map(|current| Box::new(read_by(caller, current))),
         ),
         ThreadMethod::AddEdits {
             thread: number,

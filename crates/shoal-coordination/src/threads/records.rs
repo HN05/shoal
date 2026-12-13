@@ -399,10 +399,11 @@ pub(super) fn of_space(
 }
 
 /// Whether the space `space` takes part in the thread `stored`: as the
-/// space it is numbered in, its holder, an earlier holder or opener, or a
-/// space that linked it.
+/// space it was opened in, its opener or holder, an earlier holder or
+/// opener, or a space that linked it.
 fn takes_part(state: &State, stored: &StoredThread, space: &SpaceId) -> bool {
     stored.space_id == *space
+        || stored.opener_id.as_ref() == Some(space)
         || stored.holder_id == *space
         || stored::holders(state, stored.id).contains(space)
         || (stored::posts(state, stored.id).iter())
@@ -452,9 +453,10 @@ pub fn shown_parties(state: &State, id: i64) -> Vec<SpaceId> {
 }
 
 /// The spaces that take part in the thread `stored`, as [`takes_part`]
-/// tells them, the space it is numbered in first.
+/// tells them, the space it was opened in first.
 fn parties(state: &State, stored: &StoredThread) -> Vec<SpaceId> {
     let mut parties = vec![stored.space_id.clone(), stored.holder_id.clone()];
+    parties.extend(stored.opener_id.clone());
     parties.extend(stored::holders(state, stored.id));
     let forwarders = (stored::posts(state, stored.id).into_iter())
         .filter(|post| forwards_opener(post))
@@ -695,7 +697,6 @@ fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
     id
 }
 
-/// `party` as a post's record names it.
 fn stored_party(party: &Holder) -> StoredParty {
     let space = party.space();
     StoredParty {
@@ -1003,11 +1004,34 @@ fn ids_of_space(state: &State, id: &SpaceId) -> Vec<i64> {
         .collect()
 }
 
-/// Delete the threads of the space `id`, with their posts and the edits
-/// made for them, once this machine keeps no record of the space.
+/// Drop the numbers the space `id` gives threads, once this machine keeps
+/// no record of the space, and delete each thread it took part in that no
+/// space numbers any more, with its posts and the edits made for it.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let state = tx.state();
+    let mut touched = ids_of_space(&state, id);
+    touched.extend(party_numbers::threads_of(&state, id));
     party_numbers::forget_space(tx, id);
-    delete(tx, &ids_of_space(&tx.state(), id))
+    let state = tx.state();
+    let unnumbered: Vec<i64> = (touched.into_iter())
+        .filter(|thread| !numbered_by_any(&state, *thread, id))
+        .collect();
+    delete(tx, &unnumbered)
+}
+
+/// The space of this machine that opened `thread`, none for the user or a
+/// space of another machine, whose machine guards its removal.
+pub(super) fn opener_here<'a>(state: &State, thread: &'a Thread) -> Option<&'a SpaceId> {
+    (thread.opener_id()).filter(|opener| shoal_store::spaces::exists(state, opener))
+}
+
+/// Whether a space other than `forgotten` numbers the thread `id`: the
+/// space it was opened in, while this machine keeps it, or a party.
+fn numbered_by_any(state: &State, id: i64, forgotten: &SpaceId) -> bool {
+    let opened_in = stored::get(state, id).map(|thread| &thread.space_id);
+    let kept = opened_in
+        .is_some_and(|space| space != forgotten && shoal_store::spaces::exists(state, space));
+    kept || !party_numbers::of_thread(state, id).is_empty()
 }
 
 /// Delete the threads `ids`, with what goes with each. An edit for one is

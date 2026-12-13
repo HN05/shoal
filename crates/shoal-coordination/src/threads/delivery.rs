@@ -36,7 +36,6 @@ impl Party {
         }
     }
 
-    /// The party `holder` is.
     pub(super) fn of_holder(holder: &Holder) -> Self {
         match holder {
             Holder::User => Self::User,
@@ -44,7 +43,6 @@ impl Party {
         }
     }
 
-    /// The space it is, none for the user.
     fn space(&self) -> Option<&SpaceId> {
         match self {
             Self::Space(id) => Some(id),

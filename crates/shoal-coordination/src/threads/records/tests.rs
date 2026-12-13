@@ -28,11 +28,13 @@ async fn a_space_s_threads_follow_its_number_and_lose_it_with_none() {
 }
 
 #[tokio::test]
-async fn forgetting_a_space_deletes_its_threads_alone() {
+async fn forgetting_a_space_deletes_the_threads_only_it_numbers() {
     let tree = tree().await;
-    let forgotten = open(&tree.fixture, &caller(&tree.child), None).await;
+    // The space beside the tree has no coordinator, so it asks the user,
+    // who numbers no thread.
+    let forgotten = open(&tree.fixture, &caller(&tree.beside), None).await;
     let kept = open(&tree.fixture, &caller(&tree.sibling), None).await;
-    let space = tree.child.id.clone();
+    let space = tree.beside.id.clone();
     tree.fixture
         .store()
         .write(move |tx| forget_space(tx, &space))
