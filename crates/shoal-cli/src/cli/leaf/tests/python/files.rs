@@ -15,7 +15,7 @@ use super::{
 const HEADER: &str = "# Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.\n";
 
 /// The package's files that no test generates.
-const HANDWRITTEN: [&str; 2] = ["_parse.py", "_runtime.py"];
+const HANDWRITTEN: [&str; 3] = ["_parse.py", "_runtime.py", "_stream.py"];
 
 /// The package's directory below `src/python`.
 const PACKAGE: &str = "shoal";

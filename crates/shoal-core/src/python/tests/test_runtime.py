@@ -16,7 +16,7 @@ import shoal  # noqa: E402
 from shoal import _runtime  # noqa: E402
 
 STUB = """#!{python}
-import json, os, sys
+import json, os, signal, sys
 if sys.argv[1:] == ["--version"]:
     print("shoal 9.9.9")
     sys.exit(0)
@@ -24,6 +24,14 @@ with open(os.environ["STUB_ARGV"], "w") as argv:
     json.dump(sys.argv[1:], argv)
 with open(os.environ["STUB_ARGV"] + ".stdin", "w") as stdin:
     stdin.write(sys.stdin.read())
+if "STUB_WAIT" in os.environ:
+    signal.alarm(60)
+    with open(os.environ["STUB_ARGV"] + ".pid", "w") as pid:
+        pid.write(str(os.getpid()))
+    sys.stderr.write("x" * 1024 * 1024)
+    sys.stdout.write(os.environ["STUB_STDOUT"])
+    sys.stdout.flush()
+    signal.pause()
 sys.stdout.write(os.environ.get("STUB_STDOUT", ""))
 sys.stderr.write(os.environ.get("STUB_STDERR", ""))
 sys.exit(int(os.environ.get("STUB_STATUS", "0")))
@@ -32,6 +40,10 @@ sys.exit(int(os.environ.get("STUB_STATUS", "0")))
 
 def sample(name, index=0):
     return json.loads((PINS / f"{name}.samples.json").read_text())[index]
+
+
+def follow_log(**kwargs):
+    return _runtime.call("log", [["--follow"]], stream_item=shoal.types.LogEntry, **kwargs)
 
 
 class Encoding(unittest.TestCase):
@@ -161,6 +173,71 @@ class Calls(unittest.TestCase):
         entries = [sample("output/log", 0), sample("output/log", 1)]
         self.prints("".join(json.dumps(entry) + "\n" for entry in entries))
         self.assertEqual(len(shoal.log()), 2)
+
+    def waiting_child(self, line):
+        self.prints(line + "\n")
+        os.environ["STUB_WAIT"] = "1"
+
+    def child_pid(self):
+        return int(Path(f"{self.argv_file}.pid").read_text())
+
+    def assert_reaped(self):
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(self.child_pid(), os.WNOHANG)
+
+    def test_closing_before_iteration_starts_no_child(self):
+        entries = follow_log()
+        entries.close()
+        self.assertEqual(list(entries), [])
+        self.assertFalse(self.argv_file.exists())
+
+    def test_closing_a_live_log_reaps_the_child(self):
+        entry = sample("output/log")
+        self.waiting_child(json.dumps(entry))
+        entries = follow_log(stdin="input")
+        self.addCleanup(entries.close)
+        self.assertEqual(next(entries).id, entry["id"])
+        self.assertEqual(os.waitpid(self.child_pid(), os.WNOHANG), (0, 0))
+        self.assertEqual(self.read_stdin(), "input")
+        entries.close()
+        self.assert_reaped()
+
+    def test_a_json_error_after_an_entry_raises_its_exception(self):
+        error = {"error": {"code": "approval_denied", "message": "denied"}}
+        self.prints(json.dumps(sample("output/log")) + "\n",
+                    "warning\n" + json.dumps(error), status=1)
+        entries = follow_log()
+        self.assertIsInstance(next(entries), shoal.types.LogEntryEventCreated)
+        with self.assertRaises(shoal.ApprovalDenied) as raised:
+            next(entries)
+        self.assertEqual(raised.exception.message, "denied")
+
+    def test_a_failed_stream_without_json_reports_its_exit(self):
+        self.prints(status=101)
+        with self.assertRaises(shoal.ShoalError) as raised:
+            next(follow_log())
+        self.assertEqual(raised.exception.code, "command_failed")
+        self.assertIn("101", raised.exception.message)
+
+    def test_a_stream_raises_an_approval_with_its_request(self):
+        approval = sample("approval")
+        self.prints(json.dumps(approval), status=2)
+        with self.assertRaises(shoal.ApprovalPending) as raised:
+            next(follow_log())
+        self.assertEqual(raised.exception.request.selector, approval["request"]["selector"])
+
+    def test_a_held_stream_raises_held(self):
+        self.prints(json.dumps(sample("held")))
+        with self.assertRaises(shoal.Held):
+            next(follow_log())
+
+    def test_invalid_stream_output_reaps_the_child(self):
+        for line in ["invalid JSON", "[]"]:
+            with self.subTest(line=line):
+                self.waiting_child(line)
+                with self.assertRaises(shoal.OutputMismatch):
+                    next(follow_log())
+                self.assert_reaped()
 
     def test_the_json_error_raises_its_code(self):
         self.prints(stderr="warning: slow\n" + json.dumps(sample("error")) + "\n", status=1)

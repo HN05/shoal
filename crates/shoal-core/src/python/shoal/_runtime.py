@@ -8,9 +8,10 @@ import subprocess
 import sys
 import types
 from pathlib import Path
-from typing import Any, Dict, List, NoReturn, Optional, Union
+from typing import Any, Dict, Generator, Iterator, List, NoReturn, Optional, Union
 
 from ._parse import _Mismatch, field, parse
+from ._stream import Stream, finish, running
 
 Text = Union[str, int]
 PathArg = Union[str, "os.PathLike[str]"]
@@ -137,7 +138,7 @@ class Passed:
 def call(path: str, options: List[List[str]], positionals: Any = (),
          trailing: Optional[Any] = None, separated: bool = True,
          missing: bool = False, stdin: Optional[Union[str, bytes]] = None,
-         passthrough: bool = False) -> Any:
+         passthrough: bool = False, stream_item: Any = None) -> Any:
     """Run `shoal <path>` with `options`, the encoded flags, `positionals`
     and the `trailing` values, and read what it prints as the command's
     output.
@@ -150,6 +151,8 @@ def call(path: str, options: List[List[str]], positionals: Any = (),
     command prints what it runs or fetches, which returns as it is."""
     words = _positionals(positionals, missing)
     argv = _argv(path, options, words, trailing, separated)
+    if stream_item is not None:
+        return Stream(_follow(path, argv, stdin, stream_item))
     ran = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          **_input(stdin))
     if passthrough:
@@ -232,23 +235,18 @@ def _passed(status: int, stdout: bytes, stderr: bytes) -> Passed:
 def result(path: str, status: int, stdout: str, stderr: str) -> Any:
     """What `shoal <path>` returns or raises, from how it exited and what it
     printed."""
+    try:
+        documents = _documents(stdout)
+    except ValueError:
+        _check_exit(status, stderr, [])
+        _mismatch(path, "$", "JSON", stdout[:200])
+    _check_exit(status, stderr, documents)
+    return _read_output(path, documents)
+
+
+def _read_output(path: str, documents: List[Any]) -> Any:
     from . import _outputs
 
-    if status != 0:
-        error = _json_error(stderr)
-        if error is not None:
-            raise _error(error)
-    try:
-        documents: Optional[List[Any]] = _documents(stdout)
-    except ValueError:
-        documents = None
-    if status != 0 and not documents:
-        raise ShoalError("command_failed", stderr.strip() or f"exit status {status}")
-    if documents is None:
-        _mismatch(path, "$", "JSON", stdout[:200])
-    if stderr.strip():
-        sys.stderr.write(stderr)
-    _raise_approvals(status, documents)
     held = [entry for entry in map(_held, documents) if entry is not None]
     outputs = [document for document in documents if _held(document) is None]
     read = _reader(path, _outputs.OUTPUTS[path])
@@ -263,6 +261,43 @@ def result(path: str, status: int, stdout: str, stderr: str) -> Any:
     if held:
         raise Held(held, parsed)
     return parsed
+
+
+def _check_exit(status: int, stderr: str, documents: List[Any]) -> None:
+    if status != 0:
+        error = _json_error(stderr)
+        if error is not None:
+            raise _error(error)
+        if not documents:
+            raise ShoalError("command_failed", stderr.strip() or f"exit status {status}")
+    if stderr.strip():
+        sys.stderr.write(stderr)
+    _raise_approvals(status, documents)
+
+
+def _follow(path: str, argv: List[str], stdin: Optional[Union[str, bytes]],
+            item: Any) -> Generator[Any, None, None]:
+    read = _reader(path, item)
+    pending = []
+    with running(argv, stdin) as (child, errors):
+        assert child.stdout is not None
+        for document in _stream_documents(path, child.stdout):
+            if _approval_code(document) or _held(document) is not None:
+                pending.append(document)
+            else:
+                yield read(document)
+        status, stderr = finish(child, errors)
+    _check_exit(status, stderr, pending)
+    if pending:
+        _read_output(path, pending)
+
+
+def _stream_documents(path: str, lines: Iterator[bytes]) -> Iterator[Any]:
+    for line in lines:
+        try:
+            yield json.loads(line)
+        except ValueError:
+            _mismatch(path, "$", "JSON", line[:200])
 
 
 def _reader(path: str, output: Any) -> Any:
@@ -303,10 +338,14 @@ def _raise_approvals(status: int, documents: List[Any]) -> None:
             _raise_approval(document)
 
 
+def _approval_code(document: Any) -> bool:
+    return isinstance(document, dict) and document.get("code") in APPROVAL_CODES
+
+
 def _raise_approval(document: Any) -> None:
     from . import _outputs
 
-    if not (isinstance(document, dict) and document.get("code") in APPROVAL_CODES):
+    if not _approval_code(document):
         return
     try:
         outcome = parse(_outputs.APPROVAL, document)
