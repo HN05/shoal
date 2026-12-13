@@ -1,4 +1,3 @@
-//! The agents a test records: every scoped caller is its space's agent.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;

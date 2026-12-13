@@ -1,4 +1,3 @@
-//! The hooks a test configures, in a worktree that is the workspace's own.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
@@ -11,7 +10,6 @@ use crate::{
     model::Workspace,
 };
 
-/// A configured hook, and whether running it fails.
 pub(crate) struct StandInHook {
     pub(crate) executable: PathBuf,
     pub(crate) fails: bool,

@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the tests
-//! of leases build, with one ready workspace. Each interface is `Absent`
-//! unless the fixture's records stand in for it.
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -44,28 +41,20 @@ mod spaces;
 pub(crate) use approval_records::Requests;
 pub(crate) use hooks::StandInHook;
 
-/// The service over the stand-ins of the fixture's records, with one ready
-/// workspace.
 pub(crate) struct Fixture {
     _root: tempfile::TempDir,
     pub(crate) leases: Leases,
     pub(crate) daemon: Supplied,
-    /// What the stand-ins record of the rest of the daemon.
     pub(crate) recorded: Recorded,
-    /// The approval requests the service recorded, which a test decides.
     pub(crate) records: Arc<Requests>,
     pub(crate) workspace: Workspace,
 }
 
 impl Fixture {
-    /// A workspace whose repository's worktree file is `repo` under the
-    /// global config `global`.
     pub(crate) async fn new(global: &str, repo: &str) -> Self {
         Self::supplying(global, repo, |_| {}).await
     }
 
-    /// [`Self::new`] over the stand-ins `supply` puts in place of the
-    /// fixture's own.
     pub(crate) async fn supplying(
         global: &str,
         repo: &str,
@@ -128,13 +117,10 @@ impl Fixture {
         }
     }
 
-    /// Make `repo` the worktree file of the workspace's repository.
     pub(crate) fn configure(&self, repo: &str) {
         *self.recorded.layers.lock().unwrap() = layers(repo);
     }
 
-    /// Record the agent of the space `id`, besides the workspace, as asleep
-    /// since `since`.
     pub(crate) fn sleep(&self, id: &SpaceId, since: UnixTime) {
         if *id != self.workspace.id {
             self.recorded.spaces.lock().unwrap().insert(id.clone());
@@ -146,7 +132,6 @@ impl Fixture {
             .insert(id.clone(), since);
     }
 
-    /// Rank `ranking` in the agent queue, the first to start first.
     pub(crate) fn rank(&self, ranking: &[(&SpaceId, Priority)]) {
         let ranking = ranking
             .iter()
@@ -158,16 +143,11 @@ impl Fixture {
         SpaceSelector::id(&self.workspace.id)
     }
 
-    /// Record a leased simulator named `name` of the workspace that
-    /// `acquirer` acquired, without a device, so releasing it runs no
-    /// simctl.
     pub(crate) async fn lease_simulator(&self, name: &str, acquirer: Acquirer) {
         let leased = shoal_protocol::sim::SimulatorState::Leased;
         self.record_simulator(name, acquirer, leased).await;
     }
 
-    /// Record a simulator named `name` of the workspace in `state` that
-    /// `acquirer` claimed, without a device.
     pub(crate) async fn record_simulator(
         &self,
         name: &str,
@@ -192,7 +172,6 @@ impl Fixture {
         self.leases.record_simulator(&sim).await.unwrap();
     }
 
-    /// The names of the workspace's simulator leases.
     pub(crate) async fn simulators(&self) -> Vec<String> {
         let sims = self.leases.list_simulators(Some(&self.workspace.id));
         let mut names: Vec<_> = (sims.into_iter())
@@ -203,7 +182,6 @@ impl Fixture {
         names
     }
 
-    /// The notifications recorded for the user, as kind and message.
     pub(crate) async fn notified(&self) -> Vec<(AlertKind, String)> {
         let listed = self.leases.notifications.list(false, 100).await.unwrap();
         (listed.into_iter())
@@ -212,7 +190,6 @@ impl Fixture {
     }
 }
 
-/// The layers of a repository whose worktree file is `repo`.
 fn layers(repo: &str) -> ConfigLayers {
     ConfigLayers {
         worktree_file: crate::config::repo::parse(repo).unwrap(),
@@ -220,7 +197,6 @@ fn layers(repo: &str) -> ConfigLayers {
     }
 }
 
-/// A ready workspace with its worktree at `path`.
 fn workspace(path: PathBuf) -> Workspace {
     serde_json::from_value(serde_json::json!({
         "id": "workspace",
@@ -245,7 +221,6 @@ fn workspace(path: PathBuf) -> Workspace {
     .unwrap()
 }
 
-/// Record `workspace` and its repository in `store`.
 async fn record(store: &shoal_store::Store, workspace: &Workspace) {
     let recorded = workspace.clone();
     store
@@ -259,34 +234,21 @@ async fn record(store: &shoal_store::Store, workspace: &Workspace) {
         .unwrap();
 }
 
-/// What the fixture records of the rest of the daemon, as its workspace
-/// sees it, which its own stand-ins read.
 #[derive(Clone)]
 pub(crate) struct Recorded(Arc<State>);
 
 pub(crate) struct State {
     workspace: Workspace,
     layers: Mutex<ConfigLayers>,
-    /// The hooks configured by kind.
     pub(crate) hooks: Mutex<HashMap<HookKind, StandInHook>>,
-    /// The executables of the hooks run, in order.
     pub(crate) hooks_run: Mutex<Vec<PathBuf>>,
-    /// The spaces whose agent has not ended.
     pub(crate) agents: Mutex<HashSet<SpaceId>>,
-    /// The executions with a record.
     pub(crate) executions: Mutex<HashSet<ExecutionId>>,
-    /// The spaces besides the workspace.
     spaces: Mutex<HashSet<SpaceId>>,
-    /// Each asleep agent's space, with when it fell asleep.
     pub(crate) asleep: Mutex<HashMap<SpaceId, UnixTime>>,
-    /// The spaces in the order the agent queue starts their agents, each
-    /// with its priority.
     ranking: Mutex<Vec<(SpaceId, Priority)>>,
-    /// What each space's agent was told, in order.
     pub(crate) told: Mutex<Vec<(SpaceId, String)>>,
-    /// The workspaces whose requests counted as their activity.
     pub(crate) touched: Mutex<Vec<SpaceId>>,
-    /// The approval requests announced to whoever decides them.
     pub(crate) announced: Mutex<Vec<ApprovalRequest>>,
 }
 
@@ -298,7 +260,6 @@ impl std::ops::Deref for Recorded {
     }
 }
 
-/// One stand-in per interface leases take of the rest of the daemon.
 pub(crate) struct Supplied {
     spaces: Box<dyn Spaces>,
     hooks: Box<dyn Hooks>,
@@ -313,10 +274,6 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    /// The fixture's records for the spaces, their hooks and settings, the
-    /// agents, the queue's ranking and the approvals, space 0, whose alerts
-    /// are `notifications`, as the workspace's coordinator, and `Absent` for
-    /// the rest.
     fn recorded(recorded: &Recorded, notifications: Arc<Notifications>) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -333,7 +290,6 @@ impl Supplied {
     }
 }
 
-/// Supply demos that no execution runs.
 pub(crate) fn no_demos(daemon: &mut Supplied) {
     daemon.demos = Box::new(demos::NoDemos);
 }
@@ -380,7 +336,6 @@ impl Daemon for Supplied {
     }
 }
 
-/// One stand-in per subsystem whose records leases read and write.
 struct SuppliedRecords {
     approvals: Arc<Requests>,
 }

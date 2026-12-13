@@ -1,4 +1,3 @@
-//! The agent queue's ranking, which a test sets.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -13,8 +12,6 @@ impl Queue for Recorded {
         Absent.has_queued_launch(id)
     }
 
-    /// `ids` in the ranking's order, then those it leaves out, in the
-    /// order given, at normal priority.
     fn ranked_spaces<'a>(
         &'a self,
         ids: &'a [SpaceId],

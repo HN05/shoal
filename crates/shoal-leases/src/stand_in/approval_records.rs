@@ -1,4 +1,3 @@
-//! The approval requests the service records, which a test decides.
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,17 +10,13 @@ use shoal_store::{Read, Write};
 
 use crate::daemon::ApprovalRecords;
 
-/// Approval requests by owner, target and name, each bound to its settings
-/// as the daemon's are, which a test decides.
 #[derive(Default)]
 pub(crate) struct Requests {
     requests: Mutex<HashMap<(SpaceId, Target, String), ApprovalRequest>>,
-    /// How many requests it recorded, which numbers their keys.
     made: AtomicUsize,
 }
 
 impl Requests {
-    /// Decide the request for `name` of `target`.
     pub(crate) fn decide(&self, target: &Target, name: &str, status: DecisionStatus) {
         let mut requests = self.requests.lock().unwrap();
         let key = (SpaceId::from("workspace"), target.clone(), name.to_owned());

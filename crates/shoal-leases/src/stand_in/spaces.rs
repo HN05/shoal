@@ -1,4 +1,3 @@
-//! The fixture's one workspace, and the other spaces a test records.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -21,8 +20,6 @@ impl Spaces for Recorded {
         })
     }
 
-    /// The workspace, or a copy of it under the ID of another recorded
-    /// space.
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
         let other = (self.spaces.lock().unwrap().iter())
             .find(|id| *selector == SpaceSelector::id(id))

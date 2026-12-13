@@ -1,13 +1,9 @@
-//! No space above another with an agent, so space 0, the user, coordinates
-//! every space.
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::{NewAlert, Sent};
 use shoal_daemon_base::notifications::{Coordinators, Notifications, Source};
 
-/// No space above any other has an agent: what goes up reaches the
-/// user's `notifications`.
 pub(super) struct Uncoordinated(pub(super) Arc<Notifications>);
 
 impl Coordinators for Uncoordinated {

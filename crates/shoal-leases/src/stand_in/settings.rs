@@ -1,4 +1,3 @@
-//! The settings of the workspace's repository, whose layers a test gives.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 

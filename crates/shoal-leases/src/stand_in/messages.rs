@@ -1,4 +1,3 @@
-//! What the agents were told, which the fixture records.
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 

@@ -1,4 +1,3 @@
-//! The approval requests announced, which the fixture records.
 use futures_util::future::BoxFuture;
 use shoal_protocol::approvals::ApprovalRequest;
 
