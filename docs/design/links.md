@@ -223,14 +223,15 @@ running watch. An agent thus receives activity without watching for it, as
 Each machine keeps the complete issue and PR reads it made in the last
 pass in memory. It reads an item in full after a restart, after a failed
 or partial read, when a watch saw different activity, or when the
-machine takes over polling the item. Linked CI runs
-keep their own reads since a finished run can start another attempt.
+machine takes over polling the item. Linked CI runs keep their own
+reads since a finished run can start another attempt.
 
 For the other items the machine lists changes once per repository. It
 starts two minutes before the previous pass began to allow for clock skew
-and updates during that pass. It reads every page. An item or comment
-timestamp already seen in the overlap costs no new item read. A failed
-list makes the poll read the repository's items in full.
+and updates during that pass. It reads every page. The poll compares
+timestamps and listed fields in the overlap so it can catch two edits
+in one second without reading the same update twice. A failed list
+makes the poll read the repository's items in full.
 
 Forgejo can delete a comment without advancing the issue timestamp.
 For issues with comments, the poll compares comment counts on one page

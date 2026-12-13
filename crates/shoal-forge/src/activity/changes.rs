@@ -1,6 +1,9 @@
 mod counts;
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 use anyhow::{Context, Result};
 use futures_util::future::try_join_all;
@@ -55,8 +58,8 @@ pub struct Changes {
     open: HashMap<PullNumber, OpenPull>,
     runs: Vec<Run>,
     counts: counts::Counts,
-    items: HashMap<ItemNumber, String>,
-    comments: HashMap<ItemNumber, HashMap<(Source, u64), String>>,
+    items: HashMap<ItemNumber, u64>,
+    comments: HashMap<ItemNumber, HashMap<(Source, u64), u64>>,
 }
 
 struct OpenPull {
@@ -139,30 +142,34 @@ impl Changes {
         if matches!(source, Source::Comments | Source::Inline) {
             return self.record_comment(source, row, updated);
         }
-        self.record_item(source, item_number(repo, row)?, updated);
+        self.record_item(
+            source,
+            item_number(repo, row)?,
+            item_fingerprint(row, updated),
+        );
         Ok(())
     }
 
     fn record_comment(&mut self, source: Source, row: &Value, updated: &str) -> Result<()> {
         let number = comment_item(row)?;
         let id = row["id"].as_u64().context("comment has no ID")?;
-        let stamp = format!("{updated}:{}", row["body"]);
+        let stamp = fingerprint((updated, &row["body"]));
         for item in shared_numbers(number) {
             self.comments
                 .entry(item)
                 .or_default()
-                .insert((source, id), stamp.clone());
+                .insert((source, id), stamp);
         }
         Ok(())
     }
 
-    fn record_item(&mut self, source: Source, number: u64, updated: &str) {
+    fn record_item(&mut self, source: Source, number: u64, stamp: u64) {
         let [issue, pull] = shared_numbers(number);
         if matches!(source, Source::Issues | Source::Both) {
-            self.items.insert(issue, updated.to_owned());
+            self.items.insert(issue, stamp);
         }
         if matches!(source, Source::Pulls | Source::Both) {
-            self.items.insert(pull, updated.to_owned());
+            self.items.insert(pull, stamp);
         }
     }
 }
@@ -182,6 +189,31 @@ impl OpenPull {
         };
         Some(next)
     }
+}
+
+// Two edits can share the same second on the forge.
+fn item_fingerprint(row: &Value, updated: &str) -> u64 {
+    let fields = [
+        "state",
+        "title",
+        "body",
+        "description",
+        "content",
+        "draft",
+        "assignees",
+        "assignee",
+        "labels",
+        "milestone",
+        "comments",
+        "user_notes_count",
+    ];
+    fingerprint((updated, fields.map(|field| &row[field])))
+}
+
+fn fingerprint(value: impl Hash) -> u64 {
+    let mut hash = DefaultHasher::new();
+    value.hash(&mut hash);
+    hash.finish()
 }
 
 fn item_number(repo: &ForgeRepo, row: &Value) -> Result<u64> {

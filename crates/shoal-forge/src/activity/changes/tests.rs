@@ -117,3 +117,17 @@ async fn a_deleted_comment_on_an_older_issue_appears_on_the_next_page() -> Resul
     assert!(second.unchanged(issue, Some(&first), &snapshot).is_none());
     Ok(())
 }
+
+#[test]
+fn two_label_edits_in_one_second_both_trigger_a_read() -> Result<()> {
+    let repo = ForgeRepo::parse("https://forge.example/team/repo")?;
+    let issue = ItemNumber::Issue(IssueNumber::new(7));
+    let row = |name| json!({"number":7,"updated_at":UPDATED,"labels":[{"name":name}]});
+    let mut first = Changes::default();
+    let mut second = Changes::default();
+    first.record(&repo, Source::Both, &row("review"))?;
+    second.record(&repo, Source::Both, &row("ready"))?;
+    assert!(second.changed(issue, Some(&first)));
+    assert!(!second.changed(issue, Some(&second)));
+    Ok(())
+}
