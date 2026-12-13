@@ -29,7 +29,7 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
 use shoal_protocol::reach::Question;
-use shoal_protocol::threads::{Holder, Thread, ThreadKind, ThreadSpace};
+use shoal_protocol::threads::{Holder, PartyNumber, Thread, ThreadKind, ThreadSpace};
 use shoal_protocol::time::UnixTime;
 
 use crate::daemon::{
@@ -214,7 +214,8 @@ pub(crate) fn thread(number: (u32, u32), opener: &str, holder: &str) -> Thread {
 /// Space 3 works PR 42 on branch `fix` and relates to issue 7, which
 /// space 5 works and is done. Space 6 is blocked. PR 43 stacks on PR 42,
 /// whose run 2765 failed, and PR 40 is merged. Space 3 numbers thread
-/// s3/t2 with space 6, and takes part in s4/t9; space 5, on machine m2,
+/// s3/t2 with space 6, and takes part in s4/t9; spaces 6 and 3 both number
+/// the thread s6/t1, which space 3 numbers s3/t8; space 5, on machine m2,
 /// reported its thread s5/t1.
 pub(crate) fn stand_in() -> StandIn {
     let three = SpaceFacts {
@@ -252,13 +253,26 @@ pub(crate) fn stand_in() -> StandIn {
         space: SpaceNumber::new(space),
         item,
     };
-    let threads = HashMap::from([(
-        three.id.clone(),
-        vec![
-            thread((3, 2), "three", "six"),
-            thread((4, 9), "four", "three"),
-        ],
-    )]);
+    let shared = Thread {
+        numbers: [("six", (6, 1)), ("three", (3, 8))]
+            .map(|(space, (space_number, item))| PartyNumber {
+                space_id: SpaceId::from(space.to_owned()),
+                number: number(space_number, item),
+            })
+            .into(),
+        ..thread((6, 1), "six", "three")
+    };
+    let threads = HashMap::from([
+        (
+            three.id.clone(),
+            vec![
+                thread((3, 2), "three", "six"),
+                thread((4, 9), "four", "three"),
+                shared.clone().read_by(Some(&three.id)),
+            ],
+        ),
+        (six.id.clone(), vec![shared]),
+    ]);
     StandIn {
         spaces: vec![three, five, six, seven],
         unreachable: None,
@@ -292,6 +306,8 @@ pub(crate) fn stand_in() -> StandIn {
         numbered: HashMap::from([
             (number(3, 2), ItemKind::Thread),
             (number(3, 5), ItemKind::Approval),
+            (number(3, 8), ItemKind::Thread),
+            (number(6, 1), ItemKind::Thread),
         ]),
         items: vec![
             pr(43, "open", "fix-ui", "fix"),

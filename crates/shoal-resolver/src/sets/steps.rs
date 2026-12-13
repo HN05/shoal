@@ -350,11 +350,26 @@ async fn thread_spaces(at: &Stepping<'_>, number: ItemNumber) -> Result<Vec<Cand
         return Ok(Vec::new());
     };
     let threads = listed_threads(at, owner).await?;
-    let numbered = threads.iter().any(|thread| thread.number == number);
-    Ok(numbered
-        .then(|| graph::space_candidate(owner))
-        .into_iter()
-        .collect())
+    let Some(thread) = threads.iter().find(|thread| thread.number == number) else {
+        return Ok(Vec::new());
+    };
+    Ok(numbering_spaces(at, thread, owner))
+}
+
+/// The spaces the caller reads that number `thread`, which `owner` lists:
+/// `owner` alone when the thread names no others.
+fn numbering_spaces<'a>(
+    at: &'a Stepping<'_>,
+    thread: &Thread,
+    owner: &'a SpaceFacts,
+) -> Vec<Candidate> {
+    let mut spaces: Vec<&SpaceFacts> = (thread.numbers.iter())
+        .filter_map(|party| at.graph.space(&party.space_id))
+        .collect();
+    if spaces.is_empty() {
+        spaces.push(owner);
+    }
+    graph::spaces(spaces)
 }
 
 async fn pr_spaces<'a>(
@@ -390,6 +405,7 @@ async fn threads(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
         .filter(|thread| thread.number.space == space.number)
         .map(|thread| Candidate {
             holds: states::of_thread(thread),
+            thread: Some(thread.canonical()),
             ..numbered(ItemKind::Thread, thread.number)
         })
         .collect())
@@ -427,6 +443,7 @@ fn numbered(kind: ItemKind, number: ItemNumber) -> Candidate {
         ItemKind::Approval => (Selector::Approval(item), Entity::Approval { number }),
     };
     Candidate {
+        thread: None,
         selector,
         entity,
         holds: Vec::new(),
@@ -439,6 +456,7 @@ pub(crate) fn alert(alert: &Alert) -> Candidate {
         selector: Selector::Alert(number),
         entity: Entity::Alert { number },
         holds: vec![states::of_alert(alert.read)],
+        thread: None,
     }
 }
 

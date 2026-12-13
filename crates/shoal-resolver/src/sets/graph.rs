@@ -3,6 +3,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::entities::Entity;
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::model::Relation;
 use shoal_selectors::{Filter, RepositoryItem, Selector};
 
@@ -14,6 +15,9 @@ pub(crate) struct Candidate {
     pub selector: Selector,
     pub entity: Entity,
     pub holds: Vec<Filter>,
+    /// The canonical number of a thread, which each space that numbers it
+    /// names by a selector of its own.
+    pub thread: Option<ItemNumber>,
 }
 
 pub(crate) struct Graph {
@@ -109,6 +113,7 @@ impl Graph {
 
 pub(crate) fn space_candidate(space: &SpaceFacts) -> Candidate {
     Candidate {
+        thread: None,
         selector: Selector::Space(space.number),
         entity: Entity::Space {
             id: space.id.clone(),
@@ -124,6 +129,7 @@ pub(crate) fn spaces(spaces: Vec<&SpaceFacts>) -> Vec<Candidate> {
 
 pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
     Candidate {
+        thread: None,
         selector: Selector::Machine(machine.number),
         entity: Entity::Machine {
             id: machine.id.clone(),
@@ -135,6 +141,7 @@ pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
 
 pub(crate) fn repository_candidate(repository: &FoundRepository) -> Candidate {
     Candidate {
+        thread: None,
         selector: Selector::Repository(repository.number),
         entity: Entity::Repository {
             id: repository.id.clone(),
@@ -159,6 +166,7 @@ pub(crate) fn item_candidate(
         LinkKind::Ci => Selector::Ci(item),
     };
     Candidate {
+        thread: None,
         selector,
         entity: Entity::Item { url },
         holds,

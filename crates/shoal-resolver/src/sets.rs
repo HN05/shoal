@@ -69,6 +69,7 @@ pub(crate) async fn paged(
                 let (entity, selector) = one(daemon, caller, &context, *selector).await?;
                 let holds = Vec::new();
                 found.push(Candidate {
+                    thread: None,
                     selector,
                     entity,
                     holds,

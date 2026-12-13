@@ -22,6 +22,9 @@ pub(crate) fn paged(
     let mut found = found;
     found.sort_by_key(|candidate| order(&candidate.selector));
     found.dedup_by(|later, earlier| later.selector == earlier.selector);
+    // A thread several spaces number is one member, under its first selector.
+    let mut threads = std::collections::HashSet::new();
+    found.retain(|candidate| candidate.thread.is_none_or(|thread| threads.insert(thread)));
     let total = found.len();
     let start = match &page.after {
         Some(after) => {

@@ -131,7 +131,7 @@ async fn a_space_the_caller_does_not_read_is_refused_before_its_step() {
 
 #[tokio::test]
 async fn a_space_holds_only_the_threads_it_numbers() {
-    assert_eq!(named(&["s3/t"]).await, "s3/t2");
+    assert_eq!(named(&["s3/t"]).await, "s3/t8 s3/t2");
 }
 
 #[tokio::test]
@@ -180,6 +180,19 @@ async fn an_item_of_a_repository_only_another_machine_registers_steps_on() {
 #[tokio::test]
 async fn a_thread_steps_to_the_space_numbering_it_not_its_holder() {
     assert_eq!(named(&["s3/t2/s"]).await, "s3");
+}
+
+#[tokio::test]
+async fn a_thread_steps_to_every_space_numbering_it_from_either_number() {
+    assert_eq!(named(&["s6/t1/s"]).await, named(&["s3/t8/s"]).await);
+    assert_eq!(named(&["s6/t1/s"]).await, "s6 s3");
+}
+
+#[tokio::test]
+async fn a_thread_two_spaces_number_is_one_member_of_their_set() {
+    let members = named(&["m1/t"]).await;
+    let shared = (members.split(' ')).filter(|member| ["s6/t1", "s3/t8"].contains(member));
+    assert_eq!(shared.count(), 1, "{members}");
 }
 
 #[tokio::test]

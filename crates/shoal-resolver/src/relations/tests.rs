@@ -15,7 +15,7 @@ async fn counts(selector: &str) -> Vec<(Kind, usize, usize)> {
 async fn a_space_counts_each_step_that_holds_entities_and_notes_blocked_children() {
     let counts = counts("s3").await;
     assert!(counts.contains(&(Kind::Space, 2, 1)), "{counts:?}");
-    assert!(counts.contains(&(Kind::Thread, 1, 0)), "{counts:?}");
+    assert!(counts.contains(&(Kind::Thread, 2, 0)), "{counts:?}");
     let steps: Vec<Kind> = counts.iter().map(|count| count.0).collect();
     assert!(
         !steps.contains(&Kind::Approval),
