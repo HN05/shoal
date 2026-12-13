@@ -5873,6 +5873,7 @@ dependencies = [
  "shoal-retry",
  "shoal-selectors",
  "shoal-store",
+ "shoal-subprocess",
  "shoal-terminal",
  "shoal-text",
  "tempfile",

@@ -22,13 +22,13 @@ async fn a_report_the_upgraded_daemon_refuses_goes_through_the_installed_release
     };
     let (daemon, _) = daemon_speaking(&paths, crate::protocol::VERSION + 1);
     // Before the upgrade replaced it, there is nothing to hand it to.
-    send_from(&paths, &origin, report()).await;
+    send_from(&paths, &origin, report()).await.unwrap_err();
     assert!(!received.exists());
     install(&format!(
         "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n",
         received.display()
     ));
-    send_from(&paths, &origin, report()).await;
+    send_from(&paths, &origin, report()).await.unwrap();
     let args = std::fs::read_to_string(&received).unwrap();
     let args: Vec<_> = args.lines().collect();
     assert_eq!(
@@ -41,18 +41,18 @@ async fn a_report_the_upgraded_daemon_refuses_goes_through_the_installed_release
     std::fs::remove_file(&received).unwrap();
     daemon.abort();
     std::fs::remove_file(&paths.socket).unwrap();
-    send_from(&paths, &origin, report()).await;
+    send_from(&paths, &origin, report()).await.unwrap();
     assert!(received.exists());
     // A wrapper the daemon never refused needs no relay.
     std::fs::remove_file(&received).unwrap();
     let origin = Origin::at(crate::installed::Executable::at(binary.clone()));
     let _daemon = daemon_speaking(&paths, crate::protocol::VERSION);
-    send_from(&paths, &origin, report()).await;
+    send_from(&paths, &origin, report()).await.unwrap();
     assert!(!received.exists());
 }
 
 #[tokio::test]
-async fn the_proxy_report_worker_sends_only_a_wrappers_reports() {
+async fn the_relay_refuses_requests_outside_the_wrappers_allowlist() {
     let root = tempfile::tempdir().unwrap();
     let paths = crate::client::connection::CommandPaths::new(
         crate::paths::Paths::for_test(root.path()),
@@ -71,4 +71,95 @@ async fn the_proxy_report_worker_sends_only_a_wrappers_reports() {
     let input = r#"{"report_input":{"workspace":"w","execution":"e","at":1700000000}}"#;
     assert_eq!(send_relayed(&paths, input).await.unwrap(), 0);
     assert_eq!(*methods.lock().unwrap(), ["report_input"]);
+}
+
+#[tokio::test]
+async fn an_upgrade_preserves_the_wake_wait_phase_scope_and_hook() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::new(
+        crate::paths::Paths::for_test(root.path()),
+        Some("token".into()),
+    );
+    let binary = root.path().join("shoal");
+    let received = root.path().join("received");
+    crate::test_support::install_test_script(&binary, "#!/bin/sh\nexit 1\n");
+    let origin = Origin::at(Executable::at(binary.clone()));
+    let (_daemon, methods) = daemon_speaking(&paths, crate::protocol::VERSION + 1);
+    crate::test_support::install_test_script(
+        &binary,
+        format!(
+            "#!/bin/sh\ntest \"$SHOAL_SCOPE_TOKEN\" = token || exit 1\nfor arg do :; done\nprintf '%s' \"$arg\" > '{}'\n",
+            received.display()
+        ),
+    );
+    for (due, hooked) in [(true, None), (false, Some("e".into()))] {
+        let wait = AgentMethod::AwaitAgentWake {
+            workspace: "chat".into(),
+            due,
+            hooked,
+        };
+        let expected = serde_json::to_value(&wait).unwrap();
+        send_from(&paths, &origin, wait).await.unwrap();
+        let request = std::fs::read_to_string(&received).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&request).unwrap(),
+            expected
+        );
+    }
+    assert_eq!(*methods.lock().unwrap(), ["await_agent_wake"]);
+}
+
+#[tokio::test]
+async fn a_relayed_wait_wakes_an_idle_chat_and_leaves_its_timer_for_the_prompt_hook() {
+    use shoal_daemon::test_daemon::{HANG, TestDaemon, overload::chat_fixture};
+    use shoal_protocol::{
+        sleep::WakeTimer,
+        space_names::SpaceSelector,
+        state::{AgentState, Sleep},
+        time::UnixTime,
+    };
+
+    let mut daemon = TestDaemon::start().await;
+    let workspace = daemon.workspace("child").await;
+    let manager = daemon.manager.clone();
+    let (chat, _) = chat_fixture(&manager, &workspace).await;
+    let paths = CommandPaths::new(manager.paths.clone(), None);
+    let space = SpaceSelector::id(&chat.id);
+    let at = UnixTime::now() + std::time::Duration::from_secs(3600);
+    let timer = WakeTimer {
+        at,
+        message: Some("Check child launches".into()),
+    };
+    manager
+        .agents
+        .sleep(&*manager, &space, Some(Sleep::Turn), Some(timer))
+        .await
+        .unwrap();
+    agents::set_state(&paths, space.clone(), AgentState::Idle, None, None, None)
+        .await
+        .unwrap();
+    daemon.restart().await;
+    manager
+        .agents
+        .fire_wake_timers(&*manager, at)
+        .await
+        .unwrap();
+
+    let wait = serde_json::to_string(&AgentMethod::AwaitAgentWake {
+        workspace: space.clone(),
+        due: true,
+        hooked: None,
+    })
+    .unwrap();
+    tokio::time::timeout(HANG, send_relayed(&paths, &wait))
+        .await
+        .unwrap()
+        .unwrap();
+    let updates = crate::client::agent_updates::updates(&paths, space)
+        .await
+        .unwrap();
+    let [alert] = updates.alerts.as_slice() else {
+        panic!("{updates:?}")
+    };
+    assert!(alert.message.contains("Check child launches"), "{alert:?}");
 }

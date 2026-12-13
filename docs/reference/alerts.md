@@ -368,7 +368,7 @@ Shoal: new alerts or activity on this workspace's issues and PRs.
 ```
 
 It does so once until Codex starts another turn, and Codex's prompt hook
-delivers the updates.
+delivers the updates. The wrapper keeps waiting across daemon upgrades.
 
 Claude Code's wake hook does not follow a turn `shoal stop --interrupt` ended.
 Shoal wakes such a Claude Code the same way while it idles after one. It also
@@ -384,7 +384,7 @@ A chat registers the same alert and [turn-state](agents.md#agent-state) hooks,
 and for Claude Code the wake hook. A chat's agent runs outside any workspace
 scope. Its hooks and `shoal alert list` deliver the chat's alerts about the
 workspaces it [coordinates](create.md#coordinators), and those Shoal sends it for the user.
-A Codex chat receives them after its next tool call or prompt.
+An idle Codex chat receives a [wake prompt](#wake-prompts) like a workspace.
 
 ## Settle alerts
 

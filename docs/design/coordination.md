@@ -209,6 +209,12 @@ fixed prompt into the place it runs in, where its host types into its places.
 It does so once Codex is idle with updates, at most once per idle stretch. The
 prompt's hook then delivers the updates.
 
+A wrapper can [reattach](execution.md#reattachment) to a daemon that refuses
+its other requests after an upgrade. The wrapper then runs the installed
+Shoal to wait for updates or for the agent to take them. The wrapper keeps
+the phase of the wait so an upgrade after submission cannot prompt twice.
+Dropping the wait ends the helper when the agent exits.
+
 The space log records a wrapper's failed wake attempt with its error. The
 agent owns the terminal, so the user may never see the wrapper's stderr.
 

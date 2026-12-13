@@ -149,7 +149,6 @@ pub enum Worker<'a> {
     /// This worker serves a wrapper of an older release that the upgraded
     /// daemon no longer speaks to.
     ProxyReport {
-        /// The JSON of a proxy's report.
         report: &'a str,
     },
     /// This worker serves a place whose host cannot set its environment.

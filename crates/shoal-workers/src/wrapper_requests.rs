@@ -1,114 +1,103 @@
-use anyhow::Result;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 
-use crate::client::connection::CommandPaths;
+use anyhow::{Context, Result, bail};
 
-/// The binary an agent's wrapper started from, and whether an upgraded
-/// daemon refused its protocol. After that, its reports go to the installed
-/// release at once, rather than to a call bound to fail.
+use crate::{
+    client::{
+        agents,
+        connection::{CommandPaths, Daemon as _},
+    },
+    installed::Executable,
+    protocol::{AgentMethod, WakeEnd},
+    workers::{Worker, internal_arguments},
+};
+
 struct Origin {
-    executable: crate::installed::Executable,
-    upgraded: std::sync::atomic::AtomicBool,
+    executable: Executable,
+    upgraded: AtomicBool,
 }
 
 impl Origin {
-    fn at(executable: crate::installed::Executable) -> Self {
+    fn at(executable: Executable) -> Self {
         Self {
             executable,
-            upgraded: std::sync::atomic::AtomicBool::new(false),
+            upgraded: AtomicBool::new(false),
         }
     }
 }
 
-/// Send a wrapper's `report` to the daemon, through the installed release
-/// when an upgrade changed the daemon's protocol under this wrapper;
-/// whether the daemon took it.
-pub(crate) async fn send_report(
-    paths: &CommandPaths,
-    report: crate::protocol::AgentMethod,
-) -> bool {
-    send_from(paths, origin(), report).await
+pub(crate) async fn send_report(paths: &CommandPaths, report: AgentMethod) -> bool {
+    send(paths, report).await.is_ok()
 }
 
-/// [`send_report`] from the wrapper `origin` describes.
-async fn send_from(
-    paths: &CommandPaths,
-    origin: &Origin,
-    report: crate::protocol::AgentMethod,
-) -> bool {
-    use std::sync::atomic::Ordering;
-    let Ok(json) = serde_json::to_string(&report) else {
-        return false;
-    };
+pub(crate) async fn send(paths: &CommandPaths, method: AgentMethod) -> Result<()> {
+    static ORIGIN: OnceLock<Origin> = OnceLock::new();
+    let origin = ORIGIN.get_or_init(|| Origin::at(crate::installed::started().clone()));
+    send_from(paths, origin, method).await
+}
+
+async fn send_from(paths: &CommandPaths, origin: &Origin, method: AgentMethod) -> Result<()> {
+    let json = serde_json::to_string(&method)?;
     if !origin.upgraded.load(Ordering::Relaxed) {
-        match crate::client::agents::report(paths, report).await {
-            Ok(()) => return true,
+        match send_direct(paths, method).await {
             Err(error) if error.is::<shoal_protocol::connection::ProtocolMismatch>() => {
                 origin.upgraded.store(true, Ordering::Relaxed);
             }
-            Err(_) => return false,
+            result => return result,
         }
     }
     relay(paths, &origin.executable, &json).await
 }
 
-/// The wrapper's own [`Origin`], the binary it started from.
-fn origin() -> &'static Origin {
-    static ORIGIN: std::sync::OnceLock<Origin> = std::sync::OnceLock::new();
-    ORIGIN.get_or_init(|| Origin::at(crate::installed::started().clone()))
-}
-
-/// Hand `report`, a proxy report's JSON, to the binary installed over
-/// `executable`, whose protocol the upgraded daemon speaks; whether it sent
-/// it. Nothing runs when nothing replaced it.
-async fn relay(
-    paths: &CommandPaths,
-    executable: &crate::installed::Executable,
-    report: &str,
-) -> bool {
-    let Some(installed) = executable.installed() else {
-        return false;
-    };
-    let worker = crate::workers::Worker::ProxyReport { report };
-    let Ok(argv) = crate::workers::internal_command(paths, true, worker) else {
-        return false;
-    };
+async fn relay(paths: &CommandPaths, executable: &Executable, report: &str) -> Result<()> {
+    let installed = executable
+        .installed()
+        .context("no replacement Shoal for the new daemon protocol")?;
+    let worker = Worker::ProxyReport { report };
     let mut relay = tokio::process::Command::new(installed);
     crate::env::hand_down(relay.as_std_mut());
-    relay
-        .args(&argv[1..])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
+    if let Some(scope) = paths.scope() {
+        relay.env(crate::env::SCOPE_TOKEN, scope.expose());
+    }
+    relay.args(internal_arguments(paths, false, worker));
+    shoal_subprocess::Run::new(relay)
+        .checked()
         .await
-        .is_ok_and(|status| status.success())
+        .context("run the installed Shoal for the agent wrapper")?;
+    Ok(())
 }
 
-/// Send `report`, the JSON of a report a wrapper of an older release could
-/// not, as the `proxy-report` worker does. Only the wrapper's own reports,
-/// its proxy's and the keys its agent reads and Shoal types, go through it.
-pub async fn send_relayed(paths: &CommandPaths, report: &str) -> Result<i32> {
-    use crate::protocol::AgentMethod;
-    let report: AgentMethod = serde_json::from_str(report).map_err(anyhow::Error::from)?;
-    anyhow::ensure!(
-        matches!(
-            report,
-            AgentMethod::ReportProxyRetry { .. }
-                | AgentMethod::ReportSubagentRequest { .. }
-                | AgentMethod::ReportUpstreamReset { .. }
-                | AgentMethod::ReportUpstreamLimit { .. }
-                | AgentMethod::ReportUpstreamAnswered { .. }
-                | AgentMethod::ReportTurnFailure {
-                    execution: Some(_),
-                    ..
-                }
-                | AgentMethod::ReportInput { .. }
-                | AgentMethod::ReportTyping { .. }
-        ),
-        "the proxy-report worker sends only a wrapper's reports"
-    );
-    crate::client::agents::report(paths, report).await?;
+pub async fn send_relayed(paths: &CommandPaths, request: &str) -> Result<i32> {
+    send_direct(paths, serde_json::from_str(request)?).await?;
     Ok(0)
+}
+
+async fn send_direct(paths: &CommandPaths, method: AgentMethod) -> Result<()> {
+    match method {
+        AgentMethod::AwaitAgentWake {
+            workspace,
+            due,
+            hooked,
+        } => agents::await_wake(paths, workspace, due, hooked).await,
+        AgentMethod::ReportWakeEnd {
+            space,
+            ended: ended @ WakeEnd::Failed { .. },
+        } => agents::report_wake_end(paths, space, ended).await,
+        AgentMethod::ReportProxyRetry { .. }
+        | AgentMethod::ReportSubagentRequest { .. }
+        | AgentMethod::ReportUpstreamReset { .. }
+        | AgentMethod::ReportUpstreamLimit { .. }
+        | AgentMethod::ReportUpstreamAnswered { .. }
+        | AgentMethod::ReportTurnFailure {
+            execution: Some(_), ..
+        }
+        | AgentMethod::ReportInput { .. }
+        | AgentMethod::ReportTyping { .. } => agents::report(paths, method).await,
+        _ => bail!("the proxy-report worker sends only a wrapper's requests"),
+    }
 }
 
 #[cfg(test)]

@@ -502,6 +502,7 @@ dependencies = [
     "shoal-refs",
     "shoal-retry",
     "shoal-selectors",
+    "shoal-subprocess",
     "shoal-terminal",
     "shoal-text",
 ]

@@ -35,8 +35,7 @@ pub enum InternalCommand {
     /// Decide the request a `shoal approvals` picker row names, and print the outcome.
     #[command(name = workers::APPROVAL_DECIDE)]
     ApprovalDecide(ApprovalDecideArgs),
-    /// Send a proxy's report for an agent wrapper of an older release, which
-    /// an upgraded daemon's protocol no longer accepts.
+    /// Relay a report or wake wait for an agent wrapper after an upgrade.
     #[command(name = workers::PROXY_REPORT)]
     ProxyReport(ProxyReportArgs),
     /// Report the agent's turn state; Shoal's agent hooks call it.

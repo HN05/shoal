@@ -10,7 +10,7 @@ use anyhow::Result;
 use crate::{
     agents::PromptWake,
     caller::Caller,
-    client::{agents, connection::CommandPaths},
+    client::connection::CommandPaths,
     model::ExecutionPlan,
     protocol::AgentMethod,
     terminal::{PromptSession, WAKE_PROMPT},
@@ -107,8 +107,12 @@ pub(super) async fn await_wake(
     hooked: Option<ExecutionId>,
 ) {
     loop {
-        let workspace = SpaceSelector::id(workspace);
-        match agents::await_wake(paths, workspace, due, hooked.clone()).await {
+        let wait = AgentMethod::AwaitAgentWake {
+            workspace: SpaceSelector::id(workspace),
+            due,
+            hooked: hooked.clone(),
+        };
+        match crate::wrapper_requests::send(paths, wait).await {
             Ok(()) => return,
             Err(_) => tokio::time::sleep(RETRY_INTERVAL).await,
         }
