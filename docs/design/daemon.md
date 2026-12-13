@@ -435,8 +435,13 @@ such as an operation's. A claim's release clears each such reference.
 
 A claim names the daemon run that made it. Startup releases the claims of
 earlier runs before it serves requests, so a crash never leaves anything
-claimed. A wait for a claim subscribes to `Signals` before each attempt, and
-each release wakes it. Nothing waits on an in-memory lock for a claim.
+claimed.
+
+Before trying to take a claim or write while its subjects are free, the
+caller subscribes to releases through `Signals`. Each release wakes every
+waiter. A waiter checks the [live state](#live-state) and skips the write
+while any subject still conflicts. The write checks again in its transaction
+because another caller can take a claim after the read.
 
 A release the store refuses, as while the disk is full, fails only the
 operation that released it. The daemon then tries the release again, backing

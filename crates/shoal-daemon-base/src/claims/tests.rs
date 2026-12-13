@@ -62,18 +62,32 @@ async fn shared_claims_exclude_an_exclusive_one() {
     assert!(claims.try_take(exclusive).await.unwrap().is_some());
 }
 
+async fn assert_skips_retry(claims: &Claims, waiting: impl Future) {
+    tokio::select! {
+        _ = waiting => panic!("completed with a conflicting claim"),
+        _ = claims.refused.notified() => panic!("retried the write with a conflicting claim"),
+        _ = claims.skipped_retry.notified() => {}
+    }
+}
+
 #[tokio::test]
-async fn a_release_wakes_the_wait_for_the_claim() {
+async fn a_take_skips_unrelated_releases_until_all_subjects_are_free() {
     let (_dir, claims) = claims().await;
-    let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
-    let waiting = claims.take(items(&["a"]));
+    let first = claims.take(items(&["a"])).await.unwrap();
+    let second = claims.take(items(&["b"])).await.unwrap();
+    let unrelated = claims.take(items(&["c"])).await.unwrap();
+    let waiting = claims.take(items(&["a", "b"]));
     tokio::pin!(waiting);
 
     tokio::select! {
         _ = &mut waiting => panic!("took a claim another holds"),
         _ = claims.refused.notified() => {}
     }
-    held.release().await.unwrap();
+    unrelated.release().await.unwrap();
+    assert_skips_retry(&claims, &mut waiting).await;
+    first.release().await.unwrap();
+    assert_skips_retry(&claims, &mut waiting).await;
+    second.release().await.unwrap();
 
     drop(waiting.await.unwrap());
 }
@@ -144,9 +158,13 @@ async fn a_wait_for_creation_ends_once_its_claim_is_released() {
 }
 
 #[tokio::test]
-async fn an_unclaimed_write_waits_for_a_conflicting_claim() {
+async fn an_unclaimed_write_skips_an_unrelated_release() {
     let (_dir, claims) = claims().await;
     let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+    let unrelated = claims
+        .take(Wanted::exclusive(ClaimKind::Creation, ["a"]))
+        .await
+        .unwrap();
     let writing = claims.write_unclaimed(items(&["a"]), |tx| {
         Ok(super::records::held(
             &tx.state(),
@@ -160,6 +178,8 @@ async fn an_unclaimed_write_waits_for_a_conflicting_claim() {
         _ = &mut writing => panic!("wrote while a conflicting claim held its subject"),
         _ = claims.refused.notified() => {}
     }
+    unrelated.release().await.unwrap();
+    assert_skips_retry(&claims, &mut writing).await;
     held.release().await.unwrap();
 
     assert!(

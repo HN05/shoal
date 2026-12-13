@@ -102,6 +102,8 @@ pub struct Claims {
     /// one only once a caller saw it held.
     #[cfg(any(test, feature = "test-support"))]
     pub refused: tokio::sync::Notify,
+    #[cfg(test)]
+    skipped_retry: tokio::sync::Notify,
 }
 
 impl Claims {
@@ -112,6 +114,8 @@ impl Claims {
             run: DaemonRun::new(),
             #[cfg(any(test, feature = "test-support"))]
             refused: tokio::sync::Notify::new(),
+            #[cfg(test)]
+            skipped_retry: tokio::sync::Notify::new(),
         }
     }
 
