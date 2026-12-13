@@ -456,6 +456,7 @@ fn changing_an_inferred_worktree_requires_terminal_confirmation() {
         (&["branch", "create", "bad..name"], "valid Git branch"),
         (&["branch", "rename", "HEAD"], "ambiguous"),
         (&["checkpoint", "--name", &long_name], "at most"),
+        (&["merge", "--auto"], "applies to a PR merge"),
     ] {
         let (output, text) =
             fixture.interactive_command(fixture.command().current_dir(root).args(args), "n\n");

@@ -83,27 +83,42 @@ async fn merge_named(
     pull::merge(ctx, target, item, args).await
 }
 
-async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result<i32> {
+async fn merge_target(
+    ctx: &CommandContext<MergeArgs>,
+    args: &MergeArgs,
+) -> Result<ui::WorktreeTarget> {
     let merging = merging_work();
-    let space = match ui::maybe_space_of(ctx, args.space.clone()).await? {
-        Some(space) => ui::select_space(ctx, Some(space), Fallback::Picker(&merging)).await?,
-        None => ui::select_worktree(ctx, None, &merging, Some("Merge work")).await?,
+    if let Some(space) = ui::maybe_space_of(ctx, args.space.clone()).await? {
+        let selected = ui::select_space(ctx, Some(space), Fallback::Picker(&merging)).await?;
+        return Ok(ui::WorktreeTarget::named(selected));
+    }
+    let target = match ui::worktree_target(ctx, None).await? {
+        Some(target) => target,
+        None => ui::WorktreeTarget::named(ui::pick_worktree(ctx, &merging).await?),
     };
-    match crate::client::merging::merge_path(space.clone())
+    ui::record_workspace(ctx, &target.workspace).await;
+    Ok(target)
+}
+
+async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result<i32> {
+    let selected = merge_target(ctx, args).await?;
+    match crate::client::merging::merge_path(selected.workspace.clone())
         .send(&ctx.paths)
         .await?
     {
         MergePath::Pr { pr } => {
             args.ensure_pull_flags(&pr.selector().to_string())?;
+            selected.confirm(ctx, "Merge the PR")?;
             let target = RepoTarget {
-                context: Some(ItemContext::space(space)),
+                context: Some(ItemContext::space(selected.workspace)),
                 repository: None,
             };
             pull::merge(ctx, target, Some(pr.into()), args).await
         }
         MergePath::Local => {
             args.ensure_local_flags(&named_space(args))?;
-            local::merge(ctx, space, args).await
+            selected.confirm(ctx, "Merge the branch")?;
+            local::merge(ctx, selected.workspace, args).await
         }
     }
 }
