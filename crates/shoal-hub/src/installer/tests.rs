@@ -12,11 +12,6 @@ use shoal_core::test_support::{install_test_script, printed};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// A release of this version for this platform under `root`, served
-/// through `file://`, whose `shoal` reports the version and records every
-/// other run's arguments in `calls`; `checksum` is what `SHA256SUMS` says
-/// of its asset, the asset's own when none. macOS's asset is the archive
-/// holding `Shoal.app`, every other platform's the bare binary.
 fn publish(root: &Path, calls: &Path, checksum: Option<&str>) -> String {
     let platform = shoal_core::update::platform().unwrap();
     let bundle = cfg!(target_os = "macos");
@@ -57,8 +52,6 @@ fn publish(root: &Path, calls: &Path, checksum: Option<&str>) -> String {
     format!("file://{}", root.join("releases").display())
 }
 
-/// Run the installer of the releases under `releases` with `code`, as
-/// `curl … | sh -s -- <code>` does, in `home`.
 fn install(home: &Path, releases: &str, code: &str) -> Output {
     let path = std::env::var_os("PATH").unwrap_or_default();
     Command::new("sh")

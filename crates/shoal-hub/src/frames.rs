@@ -1,8 +1,3 @@
-//! The frames inside one stream of a link: a call or reply as a message,
-//! a stream's bytes as chunks, and the end of what one side writes. Each
-//! frame is its length in 4 bytes, big-endian, a byte that says what it is
-//! and whether it is compressed, then its bytes. `docs/design/hub.md`
-//! (Compression) says what is compressed and how.
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_protocol::encoding;
@@ -10,16 +5,12 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
 use crate::compression::{self, Kind};
 
-/// The most a message holds, compressed or not.
 pub const MESSAGE: usize = 256 << 20;
 
-/// The most of a stream's bytes a chunk holds, compressed or not.
 pub const CHUNK: usize = 64 << 10;
 
-/// The bit of a frame's kind byte that says its bytes are compressed.
 const COMPRESSED: u8 = 0x80;
 
-/// What a frame is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Is {
     Message,
@@ -45,7 +36,6 @@ impl Is {
         }
     }
 
-    /// The most bytes a frame of this kind holds.
     fn limit(self) -> usize {
         match self {
             Self::Message => MESSAGE,
@@ -54,15 +44,12 @@ impl Is {
     }
 }
 
-/// A message as it crosses the link: its MessagePack, compressed when that
-/// makes it smaller.
 pub struct Message {
     bytes: Vec<u8>,
     compressed: bool,
 }
 
 impl Message {
-    /// `value` as a message, refused when it holds more than [`MESSAGE`].
     pub fn of(value: &impl Serialize) -> Result<Self> {
         let encoded = encoding::encode(value).context("write a hub link message")?;
         #[cfg(debug_assertions)]
@@ -70,8 +57,6 @@ impl Message {
         Self::within(encoded, MESSAGE)
     }
 
-    /// The message of the MessagePack `encoded`, refused when it holds more
-    /// than `limit` bytes, which a reader refuses once decompressed.
     fn within(encoded: Vec<u8>, limit: usize) -> Result<Self> {
         ensure!(
             encoded.len() <= limit,
@@ -90,7 +75,6 @@ impl Message {
         })
     }
 
-    /// The value the message holds.
     fn value<T: DeserializeOwned>(&self) -> Result<T> {
         let decompressed;
         let encoded = match self.compressed {
@@ -104,16 +88,12 @@ impl Message {
     }
 }
 
-/// Some of a stream's bytes, as they cross the link: compressed, or as they
-/// are.
 pub struct Chunk {
     bytes: Vec<u8>,
     compressed: bool,
 }
 
 impl Chunk {
-    /// The chunk of `bytes`, at most [`CHUNK`] of them, compressed when that
-    /// makes it smaller.
     pub fn of(bytes: &[u8]) -> Self {
         match compression::compress(bytes, Kind::Chunk) {
             Some(compressed) => Self {
@@ -127,7 +107,6 @@ impl Chunk {
         }
     }
 
-    /// The stream's bytes it carries.
     pub fn open(self) -> Result<Vec<u8>> {
         match self.compressed {
             true => compression::decompress(&self.bytes, CHUNK),
@@ -136,20 +115,16 @@ impl Chunk {
     }
 }
 
-/// A frame as a reader takes it.
 pub enum Frame {
     Message(Message),
     Chunk(Chunk),
-    /// The end of what the other side writes, with why it failed, if it
-    /// did.
     End(Option<String>),
 }
 
-/// Writes frames on one stream.
 pub struct Writer<W> {
     io: W,
-    /// Whether a frame went only partway, as when a write was cancelled,
-    /// so that no frame can follow it.
+    /// A cancelled write can leave a frame partway, so that no frame can
+    /// follow it.
     partway: bool,
 }
 
@@ -158,13 +133,10 @@ impl<W: AsyncWrite + Unpin> Writer<W> {
         Self { io, partway: false }
     }
 
-    /// What it writes to.
     pub fn io(&self) -> &W {
         &self.io
     }
 
-    /// Whether a frame went only partway, which leaves the stream unable
-    /// to carry another.
     pub fn partway(&self) -> bool {
         self.partway
     }
@@ -178,8 +150,6 @@ impl<W: AsyncWrite + Unpin> Writer<W> {
         self.frame(Is::Chunk, chunk.compressed, &chunk.bytes).await
     }
 
-    /// The end of what this side writes, with `error` when it failed, cut
-    /// to what a frame holds.
     pub async fn end(&mut self, error: Option<&str>) -> Result<()> {
         let error = error.map(|error| shoal_text::cut_bytes(error.to_owned(), CHUNK));
         let bytes = error.unwrap_or_default();
@@ -205,23 +175,19 @@ impl<W: AsyncWrite + Unpin> Writer<W> {
         Ok(())
     }
 
-    /// Close this side of the stream for writing, once what it wrote went.
     pub async fn close(&mut self) {
         let _ = self.io.shutdown().await;
     }
 }
 
-/// The length and kind byte that start a frame.
 const HEADER: usize = 5;
 
-/// Reads frames from one stream. Cancelling a read loses nothing: the
+/// Cancelling a read loses nothing: the
 /// next read goes on where it stopped.
 pub struct Reader<R> {
     io: R,
     header: [u8; HEADER],
-    /// How much of the header came.
     read: usize,
-    /// The bytes of the frame whose header came, as far as they came.
     body: Vec<u8>,
 }
 
@@ -235,8 +201,6 @@ impl<R: AsyncRead + Unpin> Reader<R> {
         }
     }
 
-    /// The next frame. A stream that ends before its end frame fails with
-    /// `dropped`, which says why.
     pub async fn next(&mut self, dropped: impl FnOnce() -> String) -> Result<Frame> {
         match self.frame().await {
             Ok(Some(frame)) => Ok(frame),
@@ -245,7 +209,6 @@ impl<R: AsyncRead + Unpin> Reader<R> {
         }
     }
 
-    /// The next frame, which must be a message, as the value it holds.
     pub async fn message<T: DeserializeOwned>(
         &mut self,
         dropped: impl FnOnce() -> String,
@@ -258,8 +221,6 @@ impl<R: AsyncRead + Unpin> Reader<R> {
         }
     }
 
-    /// The next frame, none once the stream ended, as after its other side
-    /// dropped it.
     async fn frame(&mut self) -> Result<Option<Frame>> {
         while self.read < HEADER {
             let read = self.io.read(&mut self.header[self.read..]).await?;
@@ -295,10 +256,7 @@ impl<R: AsyncRead + Unpin> Reader<R> {
         }))
     }
 
-    /// Resolves once the stream ends, as once its other side dropped it,
-    /// dropping whatever still comes: once a reader that wants nothing more
-    /// hears of its other side's going. Cancelling it loses nothing it
-    /// keeps.
+    /// Cancelling it loses nothing it keeps.
     pub async fn ended(&mut self) {
         let mut dropped = vec![0; CHUNK];
         while let Ok(1..) = self.io.read(&mut dropped).await {}

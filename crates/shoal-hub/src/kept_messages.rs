@@ -1,16 +1,10 @@
-//! What the hub keeps as a machine sent it over the link: a link message's
-//! wire JSON with the release that wrote it. `docs/design/hub.md` says why
-//! these records read only their own release's.
 use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-/// The release that writes what this machine keeps.
 const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
-/// A link message's wire JSON, with the release that wrote it: none for a
-/// row written before releases were recorded.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Kept {
@@ -19,7 +13,6 @@ pub struct Kept {
     message: Value,
 }
 
-/// `message` kept as this release writes it.
 pub fn keep<T: Serialize>(message: &T) -> Result<Kept> {
     Ok(Kept {
         release: Some(RELEASE.to_owned()),
@@ -27,7 +20,6 @@ pub fn keep<T: Serialize>(message: &T) -> Result<Kept> {
     })
 }
 
-/// The message `kept` holds; refused when another release wrote it.
 pub fn take<T: DeserializeOwned>(kept: &Kept) -> Result<T> {
     match kept.release.as_deref() {
         Some(RELEASE) => {
@@ -38,8 +30,6 @@ pub fn take<T: DeserializeOwned>(kept: &Kept) -> Result<T> {
     }
 }
 
-/// `message` kept as `release` wrote it, or as one written before releases
-/// were recorded without one.
 #[cfg(test)]
 pub fn kept_by<T: Serialize>(release: Option<&str>, message: &T) -> Kept {
     Kept {

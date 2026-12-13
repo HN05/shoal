@@ -1,5 +1,4 @@
-//! The key pairs links prove: the hub's own, and one per membership. Both
-//! stay in the store, never leaving it.
+//! The key pairs stay in the store, never leaving it.
 use anyhow::{Result, anyhow};
 use ring::{
     rand::{SecureRandom as _, SystemRandom},
@@ -11,7 +10,6 @@ use shoal_protocol::hub::{Nonce, PublicKey, Signature};
 use shoal_store::{Key, Write};
 
 shoal_store::stored_record! {
-    /// The hub's own key pair.
     pub(crate) HubKeyKind(StoredHubKey) kind hub_identity {
         fn key(_: &StoredHubKey) -> Key {
             Key::new(HUB_KEY)
@@ -22,7 +20,6 @@ shoal_store::stored_record! {
     samples = vec![StoredHubKey { key: KeyPair(vec![0x30, 0x51, 0x02]) }];
 }
 
-/// The key of the one record of [`HubKeyKind`].
 const HUB_KEY: &str = "hub_key";
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -31,8 +28,6 @@ pub(crate) struct StoredHubKey {
     key: KeyPair,
 }
 
-/// A key pair as PKCS#8, which the store keeps; its `Debug` leaves the key
-/// out.
 #[derive(Clone, PartialEq, Eq)]
 pub struct KeyPair(Vec<u8>);
 
@@ -54,7 +49,6 @@ impl From<Vec<u8>> for KeyPair {
     }
 }
 
-/// The bytes as lowercase hex text, as the store's records keep them.
 impl Serialize for KeyPair {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         serializer.serialize_str(&hex::encode(&self.0))
@@ -76,7 +70,6 @@ impl std::fmt::Debug for KeyPair {
     }
 }
 
-/// A key pair and its public half as members and the hub exchange it.
 pub struct Identity {
     pair: Ed25519KeyPair,
     pub public: PublicKey,
@@ -101,12 +94,10 @@ pub fn verify(key: &PublicKey, bytes: &[u8], signature: &Signature) -> bool {
         .is_ok()
 }
 
-/// New random bytes for the other side of a link to sign.
 pub fn nonce() -> Nonce {
     Nonce::try_from(random::<32>().as_slice()).expect("32 bytes")
 }
 
-/// `N` random bytes from the system's generator.
 pub fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     SystemRandom::new()
@@ -115,8 +106,6 @@ pub fn random<const N: usize>() -> [u8; N] {
     bytes
 }
 
-/// The hub's key pair the store keeps, after keeping a new one when it has
-/// none.
 pub fn stored_or_new_key(tx: &Write<'_>) -> Result<KeyPair> {
     if let Some(stored) = tx.state().get::<HubKeyKind>(&Key::new(HUB_KEY)) {
         return Ok(stored.key.clone());

@@ -1,5 +1,3 @@
-//! Passing a thread or approval request past a coordinator on a machine
-//! that is offline or lost its agent.
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -24,8 +22,6 @@ use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// A thread passed on past its offline holder for the post it waits
-    /// on since.
     pub(crate) EscalationKind(Escalated) kind hub_escalated_threads {
         fn key(escalated: &Escalated) -> Key {
             escalated.key()
@@ -40,8 +36,6 @@ shoal_store::stored_record! {
     samples = tests::escalations();
 }
 
-/// A thread's escalation: its space, its number in the space and when the
-/// post it was passed on for was made.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Escalated {
     space_id: SpaceId,
@@ -56,16 +50,11 @@ impl Escalated {
     }
 }
 
-/// How often a machine looks for what waits for an offline coordinator,
-/// besides once its stored state settles after a change.
 const SWEEP: Duration = Duration::from_secs(60);
 
-/// Lets a burst of changes settle into one look.
 const SETTLE: Duration = Duration::from_secs(1);
 
 impl Hub {
-    /// Pass on what waits too long for an offline coordinator, every
-    /// [`SWEEP`] and after each change, until the daemon stops.
     pub(super) async fn escalate_waiting(&self, daemon: &dyn Daemon) {
         let mut stored = self.store.watch_changes();
         let mut sweep = tokio::time::interval(SWEEP);
@@ -145,8 +134,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Tell the next party above `waiting`'s space with an agent on a
-    /// connected machine, which space 0 ends, of its latest post, once.
     async fn pass_thread_on(&self, daemon: &dyn Daemon, waiting: &Waiting) -> Result<()> {
         let thread = &waiting.thread;
         let online = self
@@ -184,14 +171,12 @@ impl Hub {
             .await
     }
 
-    /// Whether `waiting` went on past its offline holder already.
     fn escalated(&self, waiting: &Waiting) -> bool {
         let key = waiting.escalation().key();
         (self.store.state()).get::<EscalationKind>(&key).is_some()
     }
 }
 
-/// A thread that waits for its holder, since its opener's latest post.
 #[derive(Debug, Clone)]
 struct Waiting {
     thread: Thread,
@@ -204,7 +189,6 @@ impl Waiting {
         thread.is_waiting().then_some(Self { thread, since })
     }
 
-    /// The escalation that passes the thread on for its latest post.
     fn escalation(&self) -> Escalated {
         Escalated {
             space_id: self.thread.space_id.clone(),
@@ -214,7 +198,6 @@ impl Waiting {
     }
 }
 
-/// The hub's directory as this machine, `own`, sees deciders in it.
 struct Deciders<'a> {
     own: &'a shoal_ids::member_ids::MemberId,
     directory: &'a Directory,
@@ -223,12 +206,6 @@ struct Deciders<'a> {
 }
 
 impl Deciders<'_> {
-    /// Whether `decider`, a space elsewhere that a request made at
-    /// `created` waits for, cannot decide it, so the next party above
-    /// decides it: it no longer has an agent, is gone, or its machine has
-    /// been away for too long, as [`Member::away_since`] counts it.
-    ///
-    /// [`Member::away_since`]: shoal_protocol::hub::Member::away_since
     fn unavailable(&self, decider: &SpaceId, created: UnixTime) -> bool {
         let listed = (self.directory.spaces.iter()).find(|listed| &listed.space.id == decider);
         let Some(listed) = listed else {
@@ -248,10 +225,6 @@ impl Deciders<'_> {
     }
 }
 
-/// Since when the machine of each space on a machine away at `now` is
-/// away, as [`Member::away_since`] counts it.
-///
-/// [`Member::away_since`]: shoal_protocol::hub::Member::away_since
 fn offline_since(directory: &Directory, now: UnixTime) -> HashMap<SpaceId, UnixTime> {
     (directory.spaces.iter())
         .filter_map(|listed| {
@@ -266,8 +239,6 @@ fn record_escalated(tx: &Write<'_>, waiting: &Waiting) -> Result<()> {
     Ok(())
 }
 
-/// Forget the escalations of the threads that no longer wait since the
-/// post they were passed on for.
 fn forget_answered(tx: &Write<'_>, waiting: &[Waiting]) -> Result<()> {
     let waiting: HashSet<_> = waiting.iter().map(Waiting::escalation).collect();
     for answered in escalations(&tx.state()).difference(&waiting) {
@@ -276,7 +247,6 @@ fn forget_answered(tx: &Write<'_>, waiting: &[Waiting]) -> Result<()> {
     Ok(())
 }
 
-/// Every recorded escalation.
 fn escalations(state: &State) -> HashSet<Escalated> {
     state.all::<EscalationKind>().cloned().collect()
 }

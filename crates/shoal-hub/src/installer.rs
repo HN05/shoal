@@ -1,5 +1,3 @@
-//! The install script the hub's listener serves, which `shoal network pair`
-//! names.
 use http_body_util::{BodyExt as _, Full};
 use hyper::{
     Response,
@@ -11,7 +9,6 @@ use super::app_servers::Body;
 
 const SCRIPT: &str = include_str!("installer/install.sh");
 
-/// The installer of this hub's version, from the releases under `releases`.
 fn script(releases: &str) -> String {
     SCRIPT
         .replace("@VERSION@", env!("CARGO_PKG_VERSION"))

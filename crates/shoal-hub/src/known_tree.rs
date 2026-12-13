@@ -1,7 +1,3 @@
-//! What a joined machine last learned of the other machines' spaces and how
-//! they hang together. A removal and a restore go by it while the hub
-//! cannot be asked, so a removal never takes a space whose children
-//! elsewhere it cannot reach.
 use crate::log;
 use anyhow::Result;
 use schemars::JsonSchema;
@@ -24,8 +20,6 @@ use shoal_store::{Key, State, Write};
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
 shoal_store::stored_record! {
-    /// The tree of the hub's machines and spaces, as this machine last
-    /// learned it.
     pub(crate) KnownTree(Known) kind hub_known_tree {
         fn key(_: &Known) -> Key {
             Key::new(TREE)
@@ -36,11 +30,8 @@ shoal_store::stored_record! {
     samples = tests::trees();
 }
 
-/// The key of the one record of [`KnownTree`].
 const TREE: &str = "tree";
 
-/// The tree as a machine keeps it: its own ID at the hub, the machines,
-/// and every space with the machine it runs on and the space above it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Known {
     machine: MemberId,
@@ -48,8 +39,7 @@ pub(crate) struct Known {
     spaces: Vec<KnownSpace>,
 }
 
-/// A machine as the tree keeps it, with its number, so a selector by
-/// number names it while the hub cannot be asked.
+/// The tree keeps a machine's number, so a selector by number names it while the hub cannot be asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct KnownMachine {
     id: MemberId,
@@ -67,9 +57,6 @@ struct KnownSpace {
     repository: Option<RepositoryOrigin>,
     parent: SpaceId,
     machine: MemberId,
-    /// What it was doing where that keeps it from taking children, as while
-    /// it is prepared or removed, else none, so the tree changes only as
-    /// that does.
     unready: Option<ListStatus>,
 }
 
@@ -102,8 +89,6 @@ impl Known {
         }
     }
 
-    /// The directory this tree holds, as offline machines' spaces it knows
-    /// no more of.
     fn directory(self) -> (MemberId, Directory) {
         let machines = (self.machines.into_iter())
             .map(|KnownMachine { id, number, name }| Member {
@@ -159,8 +144,6 @@ fn listed(space: KnownSpace) -> Listed {
 }
 
 impl Hub {
-    /// Keep what `directory`, which the hub answered this machine,
-    /// `machine`, with, holds of the tree, when it changed.
     pub(super) async fn remember_tree(&self, machine: &MemberId, directory: &Directory) {
         let known = Known::of(machine, directory);
         if load(&self.store.state()) == Some(&known) {
@@ -171,10 +154,9 @@ impl Hub {
         }
     }
 
-    /// This machine's ID at the hub and the hub's directory. While the hub
-    /// cannot be asked, the tree this machine last learned stands in for them,
-    /// so a removal or restore never takes the other machines' spaces for none.
-    /// A machine that never reached the hub knows of none.
+    /// While the hub cannot be asked, the tree this machine last learned
+    /// stands in, so a removal or restore never takes the other machines'
+    /// spaces for none.
     pub(super) async fn directory_or_known(
         &self,
         daemon: &dyn Daemon,
@@ -193,8 +175,6 @@ impl Hub {
         }
     }
 
-    /// This machine's ID at the hub and the directory the tree it last
-    /// learned holds, if it learned one.
     pub(super) fn recall_tree(&self) -> Option<(MemberId, Directory)> {
         load(&self.store.state()).cloned().map(Known::directory)
     }

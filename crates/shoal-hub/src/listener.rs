@@ -1,5 +1,4 @@
-//! The hub's HTTP listener on `[machine.hub] listen`. It handles no TLS,
-//! which a proxy or tunnel in front of it provides.
+//! The listener handles no TLS, which a proxy or tunnel in front of it provides.
 use shoal_daemon_base::notifications::About;
 use shoal_protocol::alerts::AlertKind;
 use std::{
@@ -39,20 +38,13 @@ use super::{
 };
 use crate::{Hub, daemon::Daemon, log};
 
-/// How long a client may take to send a request's headers, and then the
-/// request that opens its link; and how long an HTTP/2 client has to answer
-/// a ping.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The most connections the listener serves at once; more wait.
 const MAX_CONNECTIONS: usize = 256;
 
-/// Where the listener is bound, or why it is not, none while the daemon is
-/// not the hub.
 #[derive(Default)]
 pub(super) struct Bound(Mutex<Option<Result<SocketAddr, String>>>);
 
-/// Serve the listener while this daemon is the hub, until the daemon stops.
 pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
     let mut reloaded = hub.config.watch();
     let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
@@ -87,8 +79,6 @@ pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Hub {
-    /// A listener on `address`, none when it cannot bind, which the user
-    /// hears of.
     async fn bind_hub(&self, daemon: &dyn Daemon, address: SocketAddr) -> Option<TcpListener> {
         let bound = TcpListener::bind(address)
             .await
@@ -117,8 +107,6 @@ impl Hub {
         listener
     }
 
-    /// The hub's listener as members see it: the address it is bound to and
-    /// the URL it advertises.
     pub(crate) fn hub_listener(&self, daemon: &dyn Daemon) -> Listener {
         let settings = self.hub_settings(daemon).unwrap_or_default();
         let bound = self.listener.0.lock().unwrap().clone();
@@ -134,7 +122,6 @@ impl Hub {
         }
     }
 
-    /// Take the link a member opens on `channel` with its first message.
     async fn open_listener_link(self: &Arc<Self>, daemon: &Arc<dyn Daemon>, mut channel: Channel) {
         let first = tokio::time::timeout(READ_TIMEOUT, channel.expect::<Value>()).await;
         let opening = match first {
@@ -158,8 +145,7 @@ impl Hub {
     }
 }
 
-/// The protocol and hello of the request that opens a link, read without
-/// the rest of its shape, which a member of another release may change.
+/// Reads the request without the rest of its shape, which a member of another release may change.
 fn opening(mut request: Value) -> Result<(u32, Value)> {
     let protocol = (request["protocol"].as_u64())
         .and_then(|protocol| u32::try_from(protocol).ok())
@@ -172,8 +158,6 @@ fn opening(mut request: Value) -> Result<(u32, Value)> {
     Ok((protocol, hello))
 }
 
-/// Serve each connection to `listener`, holding one of the `connections`
-/// permits each; none never accepts.
 async fn accept(
     hub: &Arc<Hub>,
     daemon: &Arc<dyn Daemon>,
@@ -201,9 +185,6 @@ async fn accept(
     }
 }
 
-/// Answer the requests on `stream`, in HTTP/1.1 or HTTP/2, until it closes
-/// or upgrades, holding `permit` until then and through the link an upgrade
-/// carries.
 pub async fn serve(
     hub: Arc<Hub>,
     daemon: Arc<dyn Daemon>,
@@ -227,8 +208,7 @@ pub async fn serve(
     }
 }
 
-/// The listener's protocols: HTTP/1.1, whose upgrades carry links, and
-/// HTTP/2 without TLS, which a proxy may speak to it.
+/// A proxy may speak HTTP/2 without TLS to the listener.
 fn builder() -> auto::Builder<TokioExecutor> {
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder
@@ -245,8 +225,7 @@ fn builder() -> auto::Builder<TokioExecutor> {
     builder
 }
 
-/// Wait until `READ_TIMEOUT` passes before `requested` names a request, and
-/// forever once one does. Neither telling the protocols apart nor HTTP/2
+/// Neither telling the protocols apart nor HTTP/2
 /// times out a client that sends nothing, so this ends its connection.
 async fn unrequested(requested: &Notify) {
     if tokio::time::timeout(READ_TIMEOUT, requested.notified())
@@ -257,9 +236,6 @@ async fn unrequested(requested: &Notify) {
     }
 }
 
-/// The response to `request`: a WebSocket upgrade at the link's path, whose
-/// link a task then serves, the installer at its path, the server's under a
-/// forwarded path prefix, and `404` for anything else.
 async fn respond(
     hub: Arc<Hub>,
     daemon: Arc<dyn Daemon>,
@@ -282,8 +258,6 @@ async fn respond(
     }
 }
 
-/// The response to `request` at the link's path: a WebSocket upgrade, whose
-/// link a task then serves, and `404` for anything else.
 fn open_link(
     hub: Arc<Hub>,
     daemon: Arc<dyn Daemon>,

@@ -1,5 +1,3 @@
-//! A machine's side of a request for a space another joined machine owns,
-//! which it forwards there through the hub.
 use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::callers::{Access, Caller, Requester};
 use std::sync::Arc;
@@ -32,32 +30,20 @@ use crate::{
     },
 };
 
-/// A request for a space this machine has none of, as its caller sent it.
 pub struct Unanswered<'a> {
     pub method: serde_json::Value,
     pub forwarding: Forwarding,
     pub caller: &'a Caller,
 }
 
-/// How another machine answered a forwarded request.
 pub enum Elsewhere {
-    /// The frames its daemon wrote, or the hub's own answer, as a refusal or
-    /// what an offline machine last reported of the space.
     Answered(Vec<serde_json::Value>),
-    /// The hub holds it until the machine connects.
     Queued(shoal_protocol::hub::routing::Queued),
-    /// The frames its daemon writes come on this stream.
     Streamed(Incoming),
-    /// Its daemon's answer comes on this duplex stream, followed by the
-    /// bytes its connection carries, and the caller's go on its writer.
     Duplex(Incoming, Outgoing),
 }
 
 impl Hub {
-    /// The answer to `request`, which named `space` that this machine does
-    /// not have, from the machine the hub routes it to. Returns none when no
-    /// other machine has it, or when the hub cannot be asked for an answer
-    /// that comes at once, so the request's handling here stands.
     pub async fn answer_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -82,9 +68,6 @@ impl Hub {
         }
     }
 
-    /// `request` for the space `space` names as it goes to the hub, which
-    /// routes it, vouching for its caller and without what belongs to this
-    /// machine.
     async fn routed_request(
         &self,
         daemon: &dyn Daemon,
@@ -102,10 +85,6 @@ impl Hub {
         })
     }
 
-    /// The answer to `request` for the space `space` names, which the hub
-    /// routes: this daemon's own routing on the hub, else this machine's link
-    /// to it. None when no other machine has the space, or the hub cannot be
-    /// asked.
     pub(crate) async fn forward_routed(
         &self,
         daemon: &dyn Daemon,
@@ -142,11 +121,6 @@ impl Hub {
         }
     }
 
-    /// What answers `request`, whose answer goes on, for the space `space`
-    /// names, which the hub routes: the stream the machine that has the
-    /// space writes it on, on a duplex stream when `duplex`, or the hub's
-    /// own refusal. None when no other machine has the space; it fails while
-    /// the hub or that machine cannot be reached.
     async fn stream_routed(
         &self,
         daemon: &dyn Daemon,
@@ -174,9 +148,6 @@ impl Hub {
         )
     }
 
-    /// What answers `request` for the space `space` names, as the hub
-    /// routes it from this machine's link, on a stream this machine opens
-    /// there, a duplex one when `duplex`.
     async fn stream_through_hub(
         &self,
         space: &SpaceSelector,
@@ -204,9 +175,6 @@ impl Hub {
         })
     }
 
-    /// The other joined machine whose space `selector` names, as the hub's
-    /// directory lists it, or the hub's machine for a space that waits in
-    /// its pool; none on a machine in no hub.
     pub async fn machine_of(
         &self,
         daemon: &dyn Daemon,
@@ -221,8 +189,6 @@ impl Hub {
         }
     }
 
-    /// The other joined machine that keeps what `keeps` says of the removed
-    /// space `selector` names by its ID, as the hub's directory lists it.
     pub async fn keeper_of(
         &self,
         daemon: &dyn Daemon,
@@ -238,9 +204,6 @@ impl Hub {
         Ok(kept_elsewhere(&directory, &own, selector, keeps))
     }
 
-    /// The answer the joined machine `machine` gives `operation` from
-    /// `caller`, as [`Self::ask_machine`]; it fails at once while the hub
-    /// lists no such machine.
     pub async fn ask_member(
         &self,
         daemon: &dyn Daemon,
@@ -255,9 +218,6 @@ impl Hub {
         self.ask_machine(daemon, &member, operation, caller).await
     }
 
-    /// The answer `machine` gives `operation` from `caller`, which this
-    /// machine forwards there through the hub, leaving out what belongs to
-    /// this machine; it fails at once while that machine is offline.
     pub async fn ask_machine(
         &self,
         daemon: &dyn Daemon,
@@ -277,12 +237,6 @@ impl Hub {
         }
     }
 
-    /// The answer `machine` gives `operation` from `caller`, which this
-    /// machine forwards there through the hub, leaving out what belongs to
-    /// this machine; it fails with [`Queued`] while the hub holds it for
-    /// that machine, which is offline, as messages and decisions wait.
-    ///
-    /// [`Queued`]: shoal_protocol::hub::routing::Queued
     pub async fn ask_machine_or_hold(
         &self,
         daemon: &dyn Daemon,
@@ -303,11 +257,8 @@ impl Hub {
         }
     }
 
-    /// Have `machine` carry out `operation` for the user, through the hub. The
-    /// hub holds it while that machine is offline, and this machine's outbox
-    /// keeps it while the hub cannot be reached. An error that machine answers
-    /// fails it; one held or kept succeeds. The user hears nothing if a held
-    /// one expires or fails there, since it only keeps that machine in step.
+    /// The user hears nothing if a held operation expires or fails there,
+    /// since it only keeps that machine in step.
     pub async fn tell_machine(
         &self,
         daemon: &dyn Daemon,
@@ -339,10 +290,6 @@ impl Hub {
         }
     }
 
-    /// The duplex stream `machine` answers `operation` from `caller` on,
-    /// which this machine forwards there through the hub, with the stream
-    /// that carries what this machine writes there; it fails at once while
-    /// that machine is offline.
     pub async fn open_duplex(
         &self,
         daemon: &dyn Daemon,
@@ -362,8 +309,6 @@ impl Hub {
         }
     }
 
-    /// `operation` from `caller` as this machine forwards it to `machine`,
-    /// without what belongs to this machine.
     async fn forwarded_to(
         &self,
         daemon: &dyn Daemon,
@@ -384,8 +329,6 @@ impl Hub {
         })
     }
 
-    /// Send `request` to `machine` through the hub: this daemon's own
-    /// routing on the hub, else this machine's link to it.
     pub(super) async fn send_forwarded(
         &self,
         daemon: &dyn Daemon,
@@ -405,8 +348,6 @@ impl Hub {
         self.through_hub(call).await
     }
 
-    /// The stream `machine` answers `request` on, through the hub, which
-    /// also carries what the caller writes when `duplex`.
     async fn stream_forwarded(
         &self,
         daemon: &dyn Daemon,
@@ -424,10 +365,6 @@ impl Hub {
         })
     }
 
-    /// The link a stream that answers `request` goes on, with the call
-    /// that asks `machine` for it: from the hub, the
-    /// link to that machine; else, this machine's link to the hub, which
-    /// passes it on. Either fails at once while that machine is offline.
     async fn stream_route(
         &self,
         daemon: &dyn Daemon,
@@ -446,9 +383,6 @@ impl Hub {
         Ok((calls, Call::ServeStream { request }))
     }
 
-    /// What this machine vouches for `caller`: the user, a device, or a
-    /// space's process with whether it reads and controls every space and
-    /// its effective permissions.
     pub async fn vouch(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vouched> {
         if let Some(device) = &caller.device {
             return Ok(Vouched::Device(device.clone()));
@@ -488,10 +422,6 @@ impl Hub {
     }
 }
 
-/// The answer `frames` carry, what another machine's daemon wrote after any
-/// it sent while it still prepared it: one body, a list's pages joined,
-/// which a closing `Ok` ends, each page first joined from the frames it
-/// took, such as pieces of its JSON; its refusal as an error.
 pub(crate) fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
     let mut answered: Option<Body> = None;
     let mut taking: Option<Body> = None;
@@ -522,9 +452,6 @@ pub(crate) fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
         .into_result()
 }
 
-/// A client's request `method` as this machine vouches for it: without
-/// what belongs to this machine, such as an environment, which another
-/// machine has its own of. Refuses a start whose source the client names.
 fn without_caller_machine(method: serde_json::Value) -> Result<serde_json::Value> {
     let mut operation: Operation = serde_json::from_value(method)?;
     refuse_named_source(&operation)?;
@@ -532,8 +459,7 @@ fn without_caller_machine(method: serde_json::Value) -> Result<serde_json::Value
     Ok(serde_json::to_value(operation)?)
 }
 
-/// Refuses a start whose source the client that sent `operation`
-/// names: only the machine that forwards a start vouches for its source.
+/// Only the machine that forwards a start vouches for its source.
 pub(crate) fn refuse_named_source(operation: &Operation) -> Result<()> {
     if let Operation::Launch(launch) = operation {
         ensure!(
@@ -544,8 +470,6 @@ pub(crate) fn refuse_named_source(operation: &Operation) -> Result<()> {
     Ok(())
 }
 
-/// `error`, of a request for the space `space` that the hub received but
-/// did not answer in time: a refusal saying that it may still go on.
 fn unanswered_through_hub(space: &SpaceSelector, error: anyhow::Error) -> anyhow::Error {
     let message = format!(
         "the hub did not answer in time ({error:#}); the request may go on, which shoal status {space} shows"
@@ -553,8 +477,6 @@ fn unanswered_through_hub(space: &SpaceSelector, error: anyhow::Error) -> anyhow
     Refusal::new(Reason::MachineUnreachable, message).into()
 }
 
-/// Refuse the request `method` when it attaches files, as
-/// [`files_stay_here`] refuses them.
 fn refuse_attached(method: &serde_json::Value, elsewhere: &str) -> Result<()> {
     match attaches_files(method) {
         true => Err(files_stay_here(elsewhere)),

@@ -33,8 +33,6 @@ fn a_request_that_opens_no_link_is_refused() {
     assert!(opening(json!({"method": {"hub_link": {}}})).is_err());
 }
 
-/// A connection to the listener serving `hub`, from a client that holds it
-/// open.
 async fn connect(hub: &Arc<Hub>) -> TcpStream {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -47,7 +45,6 @@ async fn connect(hub: &Arc<Hub>) -> TcpStream {
     TcpStream::connect(address).await.unwrap()
 }
 
-/// The listener's response to `request`, sent over HTTP/2 without TLS.
 pub(crate) async fn over_h2<B>(hub: &Arc<Hub>, request: Request<B>) -> Response<Incoming>
 where
     B: hyper::body::Body<Data = Bytes, Error: std::error::Error + Send + Sync>
@@ -87,8 +84,6 @@ async fn an_h2c_client_gets_the_installer() {
 async fn a_connection_that_sends_no_request_ends() {
     let (_root, hub) = hub().await;
     let preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
-    // Nothing; part of HTTP/2's preface, before the listener can tell the
-    // protocols apart; and the whole preface, without a request.
     for sent in [&b""[..], &preface[..10], &preface[..]] {
         let mut client = connect(&hub).await;
         client.write_all(sent).await.unwrap();

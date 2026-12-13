@@ -3,7 +3,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::*;
 
-/// The frame a response with `body` travels in.
 fn frame(body: Body) -> serde_json::Value {
     serde_json::to_value(Response::new(1, body)).unwrap()
 }
@@ -109,8 +108,6 @@ async fn a_request_told_while_the_hub_cannot_be_reached_waits_in_the_outbox() {
     assert!(request.unheard, "the user hears nothing of it: {request:?}");
 }
 
-/// A client's start this machine passes on as sent names no source of its
-/// own: only the machine that forwards a start vouches for one.
 #[test]
 fn a_client_s_start_passed_on_names_no_source_of_its_own() {
     use shoal_protocol::launches::{Carried, Launch, LaunchSource};

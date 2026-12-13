@@ -4,7 +4,6 @@ use tokio::io::{AsyncWriteExt as _, DuplexStream};
 use super::{CHUNK, COMPRESSED, Chunk, Frame, MESSAGE, Message, Reader, Writer};
 use crate::compression::{self, Kind};
 
-/// A writer and a reader of one stream over memory.
 fn pipe() -> (Writer<DuplexStream>, Reader<DuplexStream>) {
     let (ours, theirs) = tokio::io::duplex(1 << 20);
     (Writer::new(ours), Reader::new(theirs))
@@ -62,7 +61,6 @@ async fn a_stream_that_stops_before_its_end_fails_as_dropped() {
     assert_eq!(error, "dropped");
 }
 
-/// The header of a frame of `length` bytes of the kind `kind`.
 fn header(length: usize, kind: u8) -> Vec<u8> {
     [&(length as u32).to_be_bytes()[..], &[kind]].concat()
 }
@@ -123,7 +121,6 @@ async fn a_read_cancelled_partway_through_a_frame_goes_on_where_it_stopped() {
 
 #[test]
 fn a_message_past_its_limit_is_refused_before_it_is_compressed() {
-    // It would compress far below the limit.
     let encoded = vec![0; 1000];
     let error = Message::within(encoded.clone(), 999).err().unwrap();
     assert!(error.to_string().contains("past the 999"), "{error}");

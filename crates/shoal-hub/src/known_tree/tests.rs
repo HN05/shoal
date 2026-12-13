@@ -44,8 +44,6 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
     assert_eq!(kept.spaces[1].space.parent, SpaceId::root());
 }
 
-/// Trees as machines keep them, which take every part of their shape, a
-/// space unready in each status.
 pub(super) fn trees() -> Vec<Known> {
     let unready = (ListStatus::ALL.iter()).enumerate().map(|(index, status)| {
         json!({
