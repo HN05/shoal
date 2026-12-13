@@ -39,7 +39,7 @@ fn a_diff_numbers_each_line_in_the_file_it_is_in() {
         }],
     };
     assert_eq!(
-        printed(diff::lines(&view, 40)),
+        printed(diff::lines(&view, Palette::default(), 40)),
         [
             "• src/b.rs → src/a.rs +1 −1",
             "  @@ -9,2 +9,2 @@",
@@ -63,8 +63,31 @@ fn a_diff_line_is_cut_to_the_columns() {
             ..DiffFile::default()
         }],
     };
-    let shown = printed(diff::lines(&view, 12));
+    let shown = printed(diff::lines(&view, Palette::default(), 12));
     assert_eq!(shown[2], "  1 + 01234…");
+}
+
+#[test]
+fn a_changed_line_fills_the_columns_where_the_terminal_gives_a_fill() {
+    let view = DiffView {
+        summary: String::new(),
+        files: vec![DiffFile {
+            path: "a".to_owned(),
+            hunks: vec![Hunk {
+                header: "@@".to_owned(),
+                lines: vec![
+                    line(LineKind::Context, Some(1), Some(1), "kept"),
+                    line(LineKind::Added, None, Some(2), "new"),
+                ],
+            }],
+            ..DiffFile::default()
+        }],
+    };
+    let palette = Palette::over(Some((0, 0, 0)));
+    let lines = diff::lines(&view, palette, 12);
+    assert_eq!(printed(lines.clone())[3], "  2 + new   ");
+    let fills = |line: &Line| line.spans.iter().all(|span| span.style.bg == palette.added);
+    assert!(fills(&lines[3]) && !fills(&lines[2]), "{:?}", lines[3]);
 }
 
 #[test]

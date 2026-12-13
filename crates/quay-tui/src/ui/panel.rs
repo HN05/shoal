@@ -154,7 +154,7 @@ fn shown(content: &Content, cursor: usize, palette: Palette, columns: usize) -> 
     match content {
         Content::Diff(diff) => Shown::plain(loaded(diff, |diff| match diff.files.is_empty() {
             true => vec![note("No changes against the base")],
-            false => diff::lines(diff, columns),
+            false => diff::lines(diff, palette, columns),
         })),
         Content::Files(files) => Shown::plain(loaded(files, |files| match files.is_empty() {
             true => vec![note("No files were handed back")],

@@ -56,6 +56,33 @@ pub struct Palette {
     pub raised: Option<Color>,
     /// What fills the row the cursor is on in what is raised.
     pub highlight: Option<Color>,
+    /// What fills a line a diff adds.
+    pub added: Option<Color>,
+    /// What fills a line a diff removes.
+    pub removed: Option<Color>,
+}
+
+type Rgb = (u8, u8, u8);
+
+/// How much of a diff's green or red its fills take.
+const DIFF_TINT: f32 = 0.16;
+const GREEN: Rgb = (64, 190, 96);
+const RED: Rgb = (224, 72, 72);
+const BLACK: Rgb = (0, 0, 0);
+const WHITE: Rgb = (255, 255, 255);
+
+fn is_light((red, green, blue): Rgb) -> bool {
+    u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114 > 128_000
+}
+
+fn mixed(from: Rgb, toward: Rgb, share: f32) -> Color {
+    let part =
+        |from: u8, toward: u8| (f32::from(from) * (1.0 - share) + f32::from(toward) * share) as u8;
+    Color::Rgb(
+        part(from.0, toward.0),
+        part(from.1, toward.1),
+        part(from.2, toward.2),
+    )
 }
 
 /// How far a block's content stands from its left edge, after its bar.
@@ -66,23 +93,25 @@ pub const BLOCK_EDGE: usize = 1;
 impl Palette {
     /// The palette over a terminal with `background`: fills a little
     /// lighter than a dark background, and a little darker than a light one.
-    pub fn over(background: Option<(u8, u8, u8)>) -> Self {
-        let Some((red, green, blue)) = background else {
+    pub fn over(background: Option<Rgb>) -> Self {
+        let Some(background) = background else {
             return Self::default();
         };
-        let light = u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114 > 128_000;
         // Darkening a light background shows more than lightening a dark one.
-        let (toward, strength) = if light { (0.0, 0.6) } else { (255.0, 1.0) };
-        let blend = |share: f32| {
-            let share = share * strength;
-            let part = |part: u8| (f32::from(part) * (1.0 - share) + toward * share) as u8;
-            Some(Color::Rgb(part(red), part(green), part(blue)))
+        let (toward, strength) = if is_light(background) {
+            (BLACK, 0.6)
+        } else {
+            (WHITE, 1.0)
         };
+        let blend = |share: f32| Some(mixed(background, toward, share * strength));
+        let tint = |toward: Rgb| Some(mixed(background, toward, DIFF_TINT));
         Self {
             band: blend(0.10),
             panel: blend(0.04),
             raised: blend(0.16),
             highlight: blend(0.28),
+            added: tint(GREEN),
+            removed: tint(RED),
         }
     }
 
