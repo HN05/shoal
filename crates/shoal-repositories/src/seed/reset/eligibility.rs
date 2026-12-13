@@ -29,31 +29,14 @@ fn dependency_change(paths: &[String], changed: &HashSet<String>) -> Option<Skip
     }
     changed
         .iter()
-        .filter(|path| dependency_input(path))
+        .filter(|path| {
+            !paths
+                .iter()
+                .any(|output| Path::new(path).starts_with(output))
+        })
         .min()
         .cloned()
         .map(Skip::DependencyInput)
-}
-
-fn dependency_input(path: &str) -> bool {
-    matches!(
-        path.rsplit('/').next(),
-        Some(
-            "package.json"
-                | "package-lock.json"
-                | "npm-shrinkwrap.json"
-                | ".npmrc"
-                | "pnpm-lock.yaml"
-                | "pnpm-workspace.yaml"
-                | ".pnpmfile.cjs"
-                | "yarn.lock"
-                | ".yarnrc"
-                | ".yarnrc.yml"
-                | "bun.lock"
-                | "bun.lockb"
-                | "bunfig.toml"
-        )
-    ) || path.ends_with(".patch")
 }
 
 pub(super) async fn check_outputs(

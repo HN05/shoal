@@ -25,6 +25,8 @@ fn changed_package_inputs_block_only_package_installations() {
         "bun.lockb",
         ".npmrc",
         "patches/lib.patch",
+        "prisma/schema.prisma",
+        "app.js",
     ] {
         let changed = HashSet::from([file.to_owned()]);
         assert_eq!(
@@ -33,8 +35,12 @@ fn changed_package_inputs_block_only_package_installations() {
         );
         assert_eq!(dependency_change(&["target".into()], &changed), None);
     }
+    assert_eq!(dependency_change(&outputs, &HashSet::new()), None);
     assert_eq!(
-        dependency_change(&outputs, &HashSet::from(["app.js".into()])),
+        dependency_change(
+            &outputs,
+            &HashSet::from(["web/node_modules/lib/index.js".into()])
+        ),
         None
     );
 }

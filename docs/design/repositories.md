@@ -322,9 +322,11 @@ from a retired snapshot. Exclusive extent counts would miss those files.
 
 A reset requires compatible settings and untracked outputs on the same
 filesystem. Ordinary builds may use installed packages without reinstalling
-them. For outputs named `node_modules`, Shoal checks package manifests,
-lockfiles and package manager configuration against the seed commit during
-planning and again before installation.
+them. Install scripts can generate code in `node_modules` from any project
+file, such as a database schema. When a reset includes `node_modules`,
+Shoal skips the workspace if Git reports any change outside the outputs
+since the seed commit. Shoal checks during planning and again before
+installation.
 Shoal skips changed symbolic links, changed submodules and untracked nested
 repositories because updating a link or directory time cannot invalidate
 artifacts built from its contents.

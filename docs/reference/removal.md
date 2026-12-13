@@ -645,10 +645,13 @@ even with less to gain or a missing output.
 `--dry-run` shows the estimated bytes and each skip reason. Shoal skips
 chats, workspaces without a compatible snapshot, outputs with tracked files
 or on another filesystem, worktrees in use and worktrees with changed symbolic
-links, changed submodules or untracked nested repositories. Shoal also skips resets of
-`node_modules` when package manifests, lockfiles or package manager settings
-differ from the seed commit. An agent can reset its
-own workspace while its session runs. A background build still blocks it.
+links, changed submodules or untracked nested repositories. If the outputs
+include `node_modules`, any tracked change since the seed commit or unignored
+new file outside the outputs blocks the reset. Install scripts may use those
+files to generate code.
+
+An agent can reset its own workspace while its session runs. A background
+build still blocks it.
 For named spaces, Shoal asks for control when `control_any_space` is
 `propose`. Automatic selection includes only spaces you already control.
 
