@@ -1,7 +1,7 @@
 use shoal_ids::space_ids::SpaceNumber;
 use std::path::PathBuf;
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::{
@@ -50,7 +50,9 @@ async fn containing_worktree(
     ctx: &Context,
     selected: Option<SpaceSelector>,
 ) -> Result<Option<(SpaceSelector, SpaceNumber, PathBuf)>> {
-    let directory = current_directory()?.context("cannot locate the current directory")?;
+    let Some(directory) = current_directory()? else {
+        return Ok(None);
+    };
     let found =
         crate::client::spaces::containing_worktree(&ctx.paths, directory.clone(), selected).await?;
     Ok(found.map(|(id, number)| (SpaceSelector::Id(id), number, directory)))

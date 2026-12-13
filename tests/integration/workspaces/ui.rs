@@ -901,7 +901,7 @@ fn workspace_commands_select_from_a_deleted_current_directory() {
     use std::{ffi::CString, os::unix::process::CommandExt};
 
     let fixture = Fixture::new();
-    fixture.add("available");
+    let workspace = fixture.add("available");
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
     let picked = fixture.root.path().join("picked");
@@ -916,6 +916,9 @@ fn workspace_commands_select_from_a_deleted_current_directory() {
     let mut agent = Some(agent_in_session(&fixture, "available", "available"));
 
     for args in [
+        vec!["run"],
+        vec!["run", "-w", workspace["id"].as_str().unwrap(), "--", "pwd"],
+        vec!["run", "--", "pwd"],
         vec!["rename", "Renamed"],
         vec!["attach"],
         vec!["rm", "--wait", "--yes"],
@@ -961,7 +964,15 @@ fn workspace_commands_select_from_a_deleted_current_directory() {
         } else {
             assert!(transcript.is_empty(), "{transcript}");
         }
-        if args[0] == "rename" {
+        if args[0] == "run" {
+            if args.len() > 1 {
+                assert_eq!(stdout.trim(), workspace["path"].as_str().unwrap());
+            }
+            if args.get(1) != Some(&"--") {
+                assert!(!picked.exists(), "{args:?}");
+                continue;
+            }
+        } else if args[0] == "rename" {
             assert!(stdout.contains("1 available to Renamed"), "{stdout}");
         } else if args[0] == "attach" {
             assert!(stdout.is_empty(), "{stdout}");
