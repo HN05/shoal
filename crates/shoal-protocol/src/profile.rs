@@ -52,19 +52,24 @@ pub fn span(kind: &'static str, subject: impl FnOnce() -> String) -> Option<Span
     })
 }
 
-/// Do `work` as a unit of work, the work of `span`, and return the tally
-/// of the steps it took on this task. The spans it opens name `span`. A
-/// task it spawns works for no unit.
+#[cfg(any(test, feature = "test-support"))]
 pub async fn within<F: Future>(span: &Option<Span>, work: F) -> (F::Output, Tally) {
-    let unit = Unit {
-        within: (span.as_ref()).map(|span| format!("{} {}", span.kind, span.subject)),
-        tally: RefCell::default(),
-    };
-    let tallied = async {
-        let output = work.await;
-        (output, UNIT.with(|unit| unit.tally.take()))
-    };
-    UNIT.scope(unit, tallied).await
+    Tally::default().within(span, work).await
+}
+
+impl Tally {
+    /// Only steps on this task contribute. Spawned tasks inherit no tally.
+    pub async fn within<F: Future>(self, span: &Option<Span>, work: F) -> (F::Output, Self) {
+        let unit = Unit {
+            within: (span.as_ref()).map(|span| format!("{} {}", span.kind, span.subject)),
+            tally: RefCell::new(self),
+        };
+        let tallied = async {
+            let output = work.await;
+            (output, UNIT.with(|unit| unit.tally.take()))
+        };
+        UNIT.scope(unit, tallied).await
+    }
 }
 
 pub fn step(kind: Kind, elapsed: Duration, source: impl FnOnce() -> Source) {

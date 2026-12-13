@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    profile::{self, Span},
+    profile::{Span, Tally},
     slow_units::{THRESHOLD, UnitKind},
 };
 use tokio::time::Instant;
@@ -87,22 +87,49 @@ impl Unit {
             ..self
         }
     }
+
+    pub fn start(self) -> Timing {
+        Timing {
+            unit: self,
+            started: Instant::now(),
+            tally: Tally::default(),
+        }
+    }
+}
+
+#[must_use]
+pub struct Timing {
+    unit: Unit,
+    started: Instant,
+    tally: Tally,
+}
+
+impl Timing {
+    /// Each part of the unit contributes to the same tally. Elapsed time
+    /// includes the interval between parts.
+    pub async fn run<F: Future>(&mut self, span: &Option<Span>, work: F) -> F::Output {
+        // Boxing the work keeps nested units within a debug worker's stack.
+        let tally = std::mem::take(&mut self.tally);
+        let (output, tally) = tally.within(span, Box::pin(work)).await;
+        self.tally = tally;
+        output
+    }
 }
 
 impl SlowRecord {
-    /// Do `work` as `unit`, the work of `span`, and keep it when it is slow.
-    pub async fn timed<F: Future>(
-        &self,
-        mut unit: Unit,
-        span: &Option<Span>,
-        work: F,
-    ) -> F::Output {
-        let started = Instant::now();
-        // Boxed, so a unit holds a pointer instead of its work's state: units
-        // nest inside loops and connections whose futures would otherwise
-        // overflow a debug build's worker stack.
-        let work = Box::pin(work);
-        let (output, tally) = profile::within(span, work).await;
+    pub async fn timed<F: Future>(&self, unit: Unit, span: &Option<Span>, work: F) -> F::Output {
+        let mut timing = unit.start();
+        let output = timing.run(span, work).await;
+        self.record(timing).await;
+        output
+    }
+
+    pub async fn record(&self, timing: Timing) {
+        let Timing {
+            mut unit,
+            started,
+            tally,
+        } = timing;
         let space = unit.learned.get().or(unit.space.take());
         let total = match unit.counted {
             Counted::Elapsed => started.elapsed(),
@@ -113,7 +140,6 @@ impl SlowRecord {
             (space, _) => space,
         };
         self.finish(unit, space, total, &tally);
-        output
     }
 
     /// [`Self::timed`] for a pass of the background loop `name`, without a span.

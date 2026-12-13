@@ -45,6 +45,28 @@ async fn a_slow_unit_is_kept_with_where_its_time_went() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_unit_keeps_the_steps_of_each_part_in_one_tally() {
+    let record = SlowRecord::default();
+    let mut timing = Unit::pass("scan").start();
+    for source in ["read", "write"] {
+        let part = async {
+            profile::step(Kind::StoreRun, millis(60), || Source::Named(source));
+            sleep(millis(60)).await;
+        };
+        timing.run(&None, part).await;
+    }
+    record.record(timing).await;
+
+    let units = record.newest_first();
+    let [unit] = units.as_slice() else {
+        panic!("{units:?}");
+    };
+    assert_eq!(unit.total_ms, 120.0);
+    assert_eq!(unit.kinds[0].ms, 120.0);
+    assert_eq!(unit.steps.len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_unit_within_the_threshold_is_not_kept() {
     let record = SlowRecord::default();
     record

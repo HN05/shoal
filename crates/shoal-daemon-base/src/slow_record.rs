@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use crate::log;
 use log_lines::LogLimit;
 
-pub use units::{ActsFor, Counted, Owner, Unit};
+pub use units::{ActsFor, Counted, Owner, Timing, Unit};
 
 mod log_lines;
 mod units;
