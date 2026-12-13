@@ -396,8 +396,8 @@ impl Hub {
         self.record_link_end(&member.id, link).await;
         self.member_seen(&member.id, &version).await;
         // A link that another of the same installation replaced did not drop.
-        if !self.links.connected().contains(&member.id) {
-            let unlinked = || !self.links.connected().contains(&member.id);
+        let unlinked = || !self.links.connected().contains(&member.id);
+        if unlinked() {
             self.poll_relay.leave_while(&member.id, unlinked);
             self.limit_relay.forget_while(&member.id, unlinked);
             self.hear_link_end(&**daemon, &member.id, &end).await;
