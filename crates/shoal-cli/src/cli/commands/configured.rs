@@ -52,8 +52,9 @@ pub(super) async fn list(
 }
 
 async fn listing_target(ctx: &Context, workspace: Option<SpaceSelector>) -> Result<ConfigTarget> {
-    match ui::worktree_target(ctx, workspace, None).await? {
-        Some(workspace) => {
+    match ui::worktree_target(ctx, workspace).await? {
+        Some(target) => {
+            let workspace = target.workspace;
             ui::record_workspace(ctx, &workspace).await;
             Ok(ConfigTarget::Space(workspace))
         }
@@ -114,19 +115,19 @@ pub(crate) async fn run(
     now: bool,
     args: Vec<OsString>,
 ) -> Result<i32> {
-    let workspace =
-        match ui::worktree_target(ctx, workspace, Some("Run the configured command")).await? {
-            Some(workspace) => workspace,
-            None => pick_command(ctx, name).await?,
-        };
-    ui::record_workspace(ctx, &workspace).await;
-    let inspection = crate::client::workspaces::inspect(workspace)
+    let selected = match ui::worktree_target(ctx, workspace).await? {
+        Some(target) => target,
+        None => ui::WorktreeTarget::named(pick_command(ctx, name).await?),
+    };
+    let inspection = crate::client::workspaces::inspect(selected.workspace.clone())
         .send(&ctx.paths)
         .await?;
     let target = ConfigTarget::Space(SpaceSelector::id(&inspection.workspace.id));
     let Some(argv) = command_of(ctx, target.clone(), name).await? else {
         return Err(not_configured(ctx, name, target).await);
     };
+    selected.confirm(ctx, "Run the configured command")?;
+    ui::record_workspace(ctx, &selected.workspace).await;
     let configured = Configured {
         definition: argv.clone(),
         forwarded_arguments: !args.is_empty(),

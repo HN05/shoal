@@ -35,18 +35,10 @@ async fn execution_target(
     ctx: &Context,
     explicit: Option<SpaceSelector>,
 ) -> Result<(SpaceSelector, Option<std::path::PathBuf>)> {
-    let selected = match explicit {
-        Some(selector) => Some(ui::named_space(ctx, selector).await?),
-        None => None,
+    let Some(target) = ui::worktree_target(ctx, explicit).await? else {
+        return Ok((ui::pick_worktree(ctx, &running()).await?, None));
     };
-    if let Some(found) =
-        ui::containing_worktree(ctx, selected.clone(), Some("Run the command")).await?
-    {
-        return Ok((found.workspace, Some(found.directory)));
-    }
-    let workspace = match selected {
-        Some(selector) => selector,
-        None => ui::pick_worktree(ctx, &running()).await?,
-    };
-    Ok((workspace, None))
+    target.confirm(ctx, "Run the command")?;
+    let directory = target.process_directory(ctx).await?;
+    Ok((target.workspace, directory))
 }

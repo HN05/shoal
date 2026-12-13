@@ -224,6 +224,15 @@ fn undefined_commands_fail_as_unknown_in_every_form() {
         "[commands]\nlocal-check = ['printf', '%s', 'repository command']\n",
     )
     .unwrap();
+    let (output, transcript) = fixture.interactive_command(
+        fixture.command().current_dir(path).args(["run", "bogus"]),
+        "n\n",
+    );
+    assert!(!output.status.success(), "{}", printed(&output));
+    assert!(
+        transcript.contains("unknown command") && !transcript.contains("[y/N]"),
+        "{transcript}"
+    );
     for directory in [fixture.root.path(), path] {
         for (format, json) in [("--text", false), ("--json", true)] {
             for args in [
