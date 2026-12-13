@@ -55,9 +55,9 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
     for (launch, refusal) in [
         (
             on_pr(|l| l.issue = Some(ItemChoice::Named("3".parse().unwrap()))),
-            "--pr cannot",
+            "--pr, cannot",
         ),
-        (on_pr(|l| l.branch = Some("fix".into())), "--pr cannot"),
+        (on_pr(|l| l.branch = Some("fix".into())), "--pr, cannot"),
         (
             on_pr(|l| l.repository = Some("repo".into())),
             "positional repository",
