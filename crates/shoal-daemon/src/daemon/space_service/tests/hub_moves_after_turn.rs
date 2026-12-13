@@ -73,7 +73,7 @@ async fn a_move_that_left_its_space_here_tells_its_agent_once_it_ended() {
         .unwrap();
     let space = chat.id.clone();
     (manager.store)
-        .write(move |tx| records::started(tx, &space, Some("op")))
+        .write(move |tx| records::started(tx, &space, Some((&order(&[&space], false), "op"))))
         .await
         .unwrap();
     let question = "Move chat planner to machine desk".to_owned();
@@ -118,7 +118,13 @@ async fn a_move_whose_worker_a_restart_cut_off_before_it_took_the_space_starts_a
     let space = chat.id.clone();
     // As an operation of the daemon before a restart.
     (manager.store)
-        .write(move |tx| records::started(tx, &space, Some("before-restart")))
+        .write(move |tx| {
+            records::started(
+                tx,
+                &space,
+                Some((&order(&[&space], false), "before-restart")),
+            )
+        })
         .await
         .unwrap();
 

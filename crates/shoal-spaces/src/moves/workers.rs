@@ -24,7 +24,7 @@ pub fn carry_move(
     }
     match work {
         MoveWorker::Start(_) => Ok(()),
-        MoveWorker::AfterTurn(_) => records::started(tx, caller, Some(worker)),
+        MoveWorker::AfterTurn(order) => records::started(tx, caller, Some((order, worker))),
         MoveWorker::Finish(record) => {
             ensure!(
                 records::read(&tx.state(), &record.space)?.as_ref() == Some(record.as_ref()),

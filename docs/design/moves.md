@@ -216,8 +216,9 @@ their agents stopped.
 A [claim](daemon.md#claims) of the daemon run carries out each step. The
 daemon checks the exclusive claim against the spaces in the worker's
 order. In the same write it records the claim on existing moves and the
-worker ID on a move that waited for a turn. A finisher also checks that
-the recorded move still matches its order. The daemon holds the claim
+worker ID on a move that waited for a turn. A worker that starts after a
+turn or finishes an interrupted move requires a matching order. A failed
+start leaves any replacement order in place. The daemon holds the claim
 until the worker and each step it asked for end. A read of a package Shoal
 holds for its reader, and the end that the command or machine that read it
 asks for, each wait for and run under a claim the daemon takes for the

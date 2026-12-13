@@ -284,7 +284,7 @@ pub struct MoveRecord {
 
 pub type StoppedExecutions = BTreeMap<SpaceId, BTreeSet<ExecutionId>>;
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoveOrder {
     pub spaces: Vec<SpaceId>,
     pub destination: MoveDestination,

@@ -47,7 +47,7 @@ impl Spaces {
 
     /// Acts with the scope of that agent's space.
     pub async fn start_moves_after_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        for (space, waiting) in records::all_waiting(&self.store.state()) {
+        for (space, mut waiting) in records::all_waiting(&self.store.state()) {
             if waiting.worker.is_some()
                 || !daemon
                     .executions()
@@ -58,7 +58,7 @@ impl Spaces {
             }
             let caller = Caller::of_space(space.clone());
             let recorded = self
-                .record_move_after_turn(daemon, waiting.order, &caller)
+                .record_move_after_turn(daemon, waiting.order.clone(), &caller)
                 .await;
             let (worker, error) = match recorded {
                 Ok(None) => continue,
@@ -71,7 +71,8 @@ impl Spaces {
                 }
                 Err(error) => (None, error),
             };
-            self.forget_move_after_turn(&space, worker.as_deref()).await;
+            waiting.worker = worker;
+            self.forget_move_after_turn(&space, waiting).await;
             let text = format!("The move of your space did not start: {error:#}");
             self.tell_mover(daemon, &space, text).await;
         }
@@ -101,12 +102,13 @@ impl Spaces {
     pub async fn tell_move_after_turn(&self, daemon: &dyn Daemon, id: &str, ended: &Ended) {
         let waiting = records::all_waiting(&self.store.state());
         let mut movers = waiting.into_iter();
-        let Some((space, _)) = movers.find(|(_, waiting)| waiting.worker.as_deref() == Some(id))
+        let Some((space, waiting)) =
+            movers.find(|(_, waiting)| waiting.worker.as_deref() == Some(id))
         else {
             return;
         };
         // Taken in one write, so only one of those who read the end tells.
-        if self.forget_move_after_turn(&space, Some(id)).await {
+        if self.forget_move_after_turn(&space, waiting).await {
             self.tell_mover(daemon, &space, stayed_message(&space, ended))
                 .await;
         }
@@ -135,12 +137,15 @@ impl Spaces {
         Ok(())
     }
 
-    /// Returns whether it forgot it: a move of the space that waits for
-    /// `worker`, or with none, one that never started.
-    async fn forget_move_after_turn(&self, space: &SpaceId, worker: Option<&str>) -> bool {
-        let (mover, worker) = (space.clone(), worker.map(str::to_owned));
-        let forgetting =
-            (self.store).write(move |tx| records::forget_untaken(tx, &mover, worker.as_deref()));
+    async fn forget_move_after_turn(
+        &self,
+        space: &SpaceId,
+        expected: records::WaitingMove,
+    ) -> bool {
+        let mover = space.clone();
+        let forgetting = self
+            .store
+            .write(move |tx| records::forget_untaken(tx, &mover, &expected));
         match forgetting.await {
             Ok(forgotten) => forgotten,
             Err(error) => {

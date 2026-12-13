@@ -63,7 +63,7 @@ pub struct StoredMove {
 
 /// A move that waits for the turn of the agent of its space, which asked
 /// for it, with the worker that runs it once it started.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WaitingMove {
     pub order: MoveOrder,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -256,14 +256,21 @@ pub fn wait(tx: &Write<'_>, mover: &SpaceId, order: MoveOrder) -> Result<()> {
     }
 }
 
-/// Record that the worker `worker` runs the move that waits on the space
-/// `mover` until the worker takes the space, or with none that no worker
-/// runs it.
-pub fn started(tx: &Write<'_>, mover: &SpaceId, worker: Option<&str>) -> Result<()> {
+pub fn started(
+    tx: &Write<'_>,
+    mover: &SpaceId,
+    assignment: Option<(&MoveOrder, &str)>,
+) -> Result<()> {
     let Some((id, mut waiting_move)) = waiting(&tx.state(), mover)? else {
         bail!("no move of space {mover} waits");
     };
-    waiting_move.worker = worker.map(str::to_owned);
+    waiting_move.worker = match assignment {
+        Some((order, worker)) if waiting_move.worker.is_none() && &waiting_move.order == order => {
+            Some(worker.to_owned())
+        }
+        Some(_) => bail!("the waiting move of space {mover} changed before its worker started"),
+        None => None,
+    };
     let record = SpaceOperation::Waiting(Box::new(waiting_move));
     SpaceOperations::rewrite(tx, id, record)
 }
@@ -280,12 +287,13 @@ pub fn all_waiting(state: &State) -> Vec<(SpaceId, WaitingMove)> {
     found
 }
 
-/// Forgets the move that waits on the space `mover` for the worker
-/// `worker`, which ended without taking the space, or with none, one that
-/// never started. Returns whether there was one.
-pub fn forget_untaken(tx: &Write<'_>, mover: &SpaceId, worker: Option<&str>) -> Result<bool> {
+pub(crate) fn forget_untaken(
+    tx: &Write<'_>,
+    mover: &SpaceId,
+    expected: &WaitingMove,
+) -> Result<bool> {
     match waiting(&tx.state(), mover)? {
-        Some((id, waiting_move)) if waiting_move.worker.as_deref() == worker => {
+        Some((id, waiting_move)) if &waiting_move == expected => {
             end(tx, id);
             Ok(true)
         }

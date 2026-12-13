@@ -115,9 +115,9 @@ module moves {
 
   // The agent's turn ends, and the move's worker takes the space
   // (`start_moves_after_turns`, `take_waiting`).
-  action turnEnds = all {
+  action turnEnds(a: int): bool = all {
     m.phase == WaitingForTurn,
-    m' = { ...m, phase: Packing, claimed: true },
+    m' = if (m.owner == a) { ...m, phase: Packing, claimed: true } else m,
   }
 
   // The worker stops the agents and writes the package
@@ -269,7 +269,7 @@ module moves {
     any {
       moveStarts(a, flag),
       attemptFails(a),
-      turnEnds,
+      turnEnds(a),
       packs,
       delivers,
       hearsArrived,
@@ -389,7 +389,10 @@ module moves {
     init
       .then(moveStarts(1, true))
       .expect(m.sourceRuns and not(maySweep))
-      .then(turnEnds)
+      .then(turnEnds(2))
+      .then(attemptFails(2))
+      .expect(m.phase == WaitingForTurn and not(m.claimed))
+      .then(turnEnds(1))
       .then(packs)
       .expect(not(m.sourceRuns) and m.claimed)
 }

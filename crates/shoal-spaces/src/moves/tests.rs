@@ -216,3 +216,56 @@ async fn a_move_after_a_turn_starts_with_the_id_on_the_waiting_move() {
         .unwrap();
     assert_eq!(waiting[0].1.worker, Some(fake::take(&id).order.id));
 }
+
+#[tokio::test]
+async fn a_replaced_move_cannot_assign_a_worker_or_forget_the_new_order() {
+    use crate::spaces::export::records;
+    use shoal_daemon_base::operations::MoveWorker;
+
+    let manager = Fixture::new().await;
+    let chat = manager.chat("talk", "chat", None, None).await;
+    let caller = Caller::of_space(chat.id.clone());
+    let old = held_move(&chat.id);
+    let new = MoveOrder {
+        keep: true,
+        ..old.clone()
+    };
+    manager
+        .spaces
+        .move_after_turn(&caller, new.clone())
+        .await
+        .unwrap();
+    let claim = manager
+        .spaces
+        .claim_move(&old.spaces)
+        .await
+        .unwrap()
+        .unwrap();
+    let result = manager
+        .spaces
+        .operations
+        .record_move(MoveWorker::AfterTurn(old.clone()), claim, &caller)
+        .await;
+    let error = result.err().unwrap();
+    assert!(error.to_string().contains("changed"), "{error}");
+    let expected = records::WaitingMove {
+        order: old,
+        worker: None,
+    };
+    let mover = chat.id.clone();
+    let forgotten = manager
+        .store
+        .write(move |tx| records::forget_untaken(tx, &mover, &expected))
+        .await
+        .unwrap();
+    assert!(!forgotten);
+    let waiting = records::all_waiting(&manager.store.state());
+    assert_eq!(
+        waiting[0].1,
+        records::WaitingMove {
+            order: new,
+            worker: None
+        }
+    );
+    assert!(!manager.spaces.operations.runs_in(&chat.id));
+}
