@@ -24,7 +24,7 @@ async fn admitted_command_child() {
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     // `--now` starts the first run at once, but not the one after a stop.
     let run = CommandRun {
-        directory: Some(std::env::current_dir().unwrap()),
+        directory: Some(std::env::var_os("SHOAL_TEST_RUN_DIRECTORY").unwrap().into()),
         key: CommandKey::Named("build".into()),
         configured: None,
         now: true,
@@ -44,7 +44,7 @@ fn counted_command(
     fs::create_dir(&directory).unwrap();
     let test = "execution::tests::overload::admitted_commands::admitted_command_child";
     let mut command = child_command(manager, workspace, test);
-    command.current_dir(directory);
+    command.env("SHOAL_TEST_RUN_DIRECTORY", directory);
     command
 }
 
