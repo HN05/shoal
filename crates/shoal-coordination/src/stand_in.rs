@@ -263,6 +263,20 @@ impl Fixture {
         self.recorded.find(id).unwrap()
     }
 
+    /// Forget the space `id`, as a removal that keeps no removal record
+    /// does, with what coordination keeps of it.
+    pub(crate) async fn forget(&self, id: &SpaceId) {
+        (self.recorded.0.spaces.lock().unwrap()).retain(|space| space.id != *id);
+        let id = id.clone();
+        (self.store())
+            .write(move |tx| {
+                shoal_store::test_support::seeds::forget_space(tx, &id)?;
+                crate::threads::forget_space(tx, &id)
+            })
+            .await
+            .unwrap();
+    }
+
     /// Say that the agent of the space `id` runs.
     pub(crate) fn run_agent(&self, id: &SpaceId) {
         self.recorded.0.agents.lock().unwrap().insert(id.clone());

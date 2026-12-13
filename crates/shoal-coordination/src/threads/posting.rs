@@ -325,25 +325,33 @@ impl Coordination {
     }
 
     /// The space whose attached files keep the files `poster` sends in
-    /// `thread`: the poster's own, or the thread's for the user or a
-    /// poster on another machine.
+    /// `thread`: the poster's own, or for the user or a poster on another
+    /// machine the first space here that takes part in the thread, the one
+    /// it was opened in first.
     async fn files_space(
         &self,
         daemon: &dyn Daemon,
         poster: &Poster,
         thread: &Thread,
     ) -> Result<Space> {
-        let own = match &poster.space {
-            Some(space) => daemon.spaces().find_space(&space.id).await?,
-            None => None,
-        };
-        match own {
-            Some(space) => Ok(space),
-            None => Ok(daemon
-                .spaces()
-                .space(&SpaceSelector::id(&thread.space_id))
-                .await?),
+        let parties = (thread.numbers.iter().map(|party| &party.space_id))
+            .chain(thread.opener_id())
+            .chain(thread.holder.space().map(|holder| &holder.id));
+        let candidates = poster
+            .space
+            .iter()
+            .map(|space| &space.id)
+            .chain(std::iter::once(&thread.space_id))
+            .chain(parties);
+        for candidate in candidates {
+            if let Some(space) = daemon.spaces().find_space(candidate).await? {
+                return Ok(space);
+            }
         }
+        daemon
+            .spaces()
+            .space(&SpaceSelector::id(&thread.space_id))
+            .await
     }
 
     /// Who posts for `caller` on `side`, none for a participant, checked

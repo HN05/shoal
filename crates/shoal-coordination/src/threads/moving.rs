@@ -28,11 +28,13 @@ fn move_open(
     copies: &HashMap<i64, i64>,
 ) -> Result<(Vec<ItemNumber>, FollowUps)> {
     let read = tx.read();
-    let moving = stored::all(read.state()).filter(|thread| {
-        let ours = thread.space_id == *from || thread.holder_id == *from;
-        let theirs = thread.space_id == *to || thread.holder_id == *to;
-        thread.is_open() && ours && !theirs
-    });
+    let takes_part = |thread: &stored::StoredThread, space: &SpaceId| {
+        thread.space_id == *space
+            || thread.holder_id == *space
+            || thread.opener_id.as_ref() == Some(space)
+    };
+    let moving = stored::all(read.state())
+        .filter(|thread| thread.is_open() && takes_part(thread, from) && !takes_part(thread, to));
     let open: Vec<Thread> = (records::query(&read, moving)?.into_iter())
         .filter(records::is_numbered)
         .collect();
@@ -43,9 +45,14 @@ fn move_open(
     let mut moved = Vec::new();
     let mut follow_ups = delivery::changed();
     for before in open {
-        let numbered_here = &before.space_id == from;
-        if numbered_here {
+        if &before.space_id == from {
             records::renumber(tx, before.id, to)?;
+        }
+        // A forward may have given the opener's role to a space other than
+        // the one the thread is numbered in.
+        let opened_by_from = before.opener_id() == Some(from);
+        if records::reread(tx, before.id)?.opener_id() == Some(from) {
+            records::set_opener(tx, before.id, Some(&ThreadSpace::here(to.clone())))?;
         }
         if before
             .holder
@@ -57,7 +64,7 @@ fn move_open(
         repoint_files(tx, before.id, from, to, copies)?;
         let after = records::reread(tx, before.id)?;
         // The side that stays hears where the thread went.
-        let stays = if numbered_here {
+        let stays = if opened_by_from {
             Side::Holder
         } else {
             Side::Opener

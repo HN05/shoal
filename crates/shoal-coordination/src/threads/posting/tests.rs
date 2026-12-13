@@ -132,3 +132,31 @@ async fn a_post_in_a_finding_keeps_its_code_s_versions_and_wakes_its_reviewer() 
         .then(FollowUp::KeepCodeVersions(repository, spaces));
     assert_eq!(follow_ups, expected);
 }
+
+#[tokio::test]
+async fn the_user_posts_after_the_space_a_thread_was_opened_in_goes() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let root = crate::scope::Caller::root();
+    let thread = open(fixture, root, Some(&tree.child)).await;
+    let forwarded =
+        crate::threads::tests::forward(fixture, &caller(&tree.child), &thread, Some(&tree.sibling))
+            .await
+            .unwrap();
+    let theirs = forwarded.number_of(&tree.sibling.id).unwrap();
+    fixture.forget(&tree.child.id).await;
+    let posted = fixture
+        .coordination
+        .post_to_thread(
+            &**fixture,
+            root,
+            shoal_protocol::threads::ThreadNumber::Full(theirs),
+            post("Which port?"),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(posted.posts.last().unwrap().post.text, "Which port?");
+}
