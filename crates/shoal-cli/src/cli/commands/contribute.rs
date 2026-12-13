@@ -36,6 +36,7 @@ pub(super) async fn contribute(
         args,
     } = args;
     super::start::ensure_scope_token(ctx)?;
+    let target = ui::named_start_target(ctx, target).await?;
     let source = match target.linked_repository() {
         Some(linked) => linked.repository_url(),
         None => target.to_string(),

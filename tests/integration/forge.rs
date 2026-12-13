@@ -2683,10 +2683,20 @@ fn the_current_pr_selects_the_linked_pull_for_comments_and_space_lookup() {
         "GET repos/team/project/pulls/8": {"body": pull(8, "open", "Fix", &[])},
         "POST repos/team/project/issues/8/comments": {"body": {"id": 1}},
     }));
-    let missing = fixture.run_in_topic(&["review", "request", "--pr", "pr."]);
-    assert!(!missing.status.success(), "{}", printed(&missing));
-    let error = printed(&missing).to_string();
-    assert!(error.contains("links no PR"), "{error}");
+    for args in [
+        &["review", "request", "--pr", "pr."][..],
+        &["review", "request", "pr."],
+        &["start", "--pr", "pr."],
+        &["create", "pr."],
+        &["ci", "ls", "--pr", "pr."],
+        &["progress", "--remove-blocker", "pr."],
+        &["start", "--add-blocker", "pr."],
+    ] {
+        let missing = fixture.run_in_topic(args);
+        assert!(!missing.status.success(), "{args:?} {}", printed(&missing));
+        let error = printed(&missing).to_string();
+        assert!(error.contains("links no PR"), "{args:?} {error}");
+    }
 
     let topic = fixture.id("topic");
     fixture.ok(&["link", "pr8", "assigned", "--space", &topic]);

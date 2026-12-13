@@ -87,15 +87,23 @@ pub async fn launch_named(ctx: &Context, launch: &mut Launch) -> Result<()> {
     if let Some(repository) = launch.repository.take() {
         launch.repository = Some(current_repository(ctx, repository).await?);
     }
-    if let Some(StartTarget::Repository(repository)) = launch.target.take_if(|target| {
-        matches!(target, StartTarget::Repository(named) if Current::parse(named).is_some())
-    }) {
-        launch.target = Some(StartTarget::Repository(
-            current_repository(ctx, repository).await?,
-        ));
+    if let Some(target) = launch.target.take() {
+        launch.target = Some(named_start_target(ctx, target).await?);
     }
     launch.base = current_space_text(ctx, launch.base.take()).await?;
     Ok(())
+}
+
+pub async fn named_start_target(ctx: &Context, target: StartTarget) -> Result<StartTarget> {
+    let StartTarget::Repository(text) = target else {
+        return Ok(target);
+    };
+    match Current::parse(&text) {
+        Some(Ok(Current::Pr)) => Ok(StartTarget::Pull(current_item(ctx, Current::Pr).await?)),
+        _ => Ok(StartTarget::Repository(
+            current_repository(ctx, text).await?,
+        )),
+    }
 }
 
 pub async fn current_space_text(ctx: &Context, text: Option<String>) -> Result<Option<String>> {

@@ -48,7 +48,7 @@ pub(super) async fn run(
     let blocks = blocker.add.is_some() || blocker.remove.is_some();
     let acting = reporting(status.is_some() || steps || blocks);
     let mut changes = changes(status, steps)?;
-    let blocker = blocker_change(blocker)?;
+    let blocker = blocker_change(ctx, blocker).await?;
     let space = ui::maybe_space_of(ctx, space).await?;
     let space = ui::select_space(ctx, space, Fallback::Picker(&acting)).await?;
     if let Some(blocker) = blocker {
@@ -96,7 +96,7 @@ enum BlockerChange {
 
 /// An invalid blocker or reason is refused before anything is picked or
 /// changed.
-fn blocker_change(flags: BlockerFlags) -> Result<Option<BlockerChange>> {
+async fn blocker_change(ctx: &Context, flags: BlockerFlags) -> Result<Option<BlockerChange>> {
     let BlockerFlags {
         add,
         reason,
@@ -108,13 +108,13 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<BlockerChange>> {
             let reason = reason.context("--add-blocker needs --reason")?;
             shoal_protocol::progress::validate_line("blocker reasons", &reason)?;
             Some(BlockerChange::Add {
-                blocker: NamedBlocker::parse(&add)?,
+                blocker: super::blockers::named(ctx, add).await?,
                 step,
                 reason,
             })
         }
         (None, Some(remove)) => Some(BlockerChange::Remove {
-            blocker: NamedBlocker::parse(&remove)?,
+            blocker: super::blockers::named(ctx, remove).await?,
             step,
         }),
         (None, None) => {

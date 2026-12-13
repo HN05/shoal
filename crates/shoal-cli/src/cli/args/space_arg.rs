@@ -1,7 +1,7 @@
 use anyhow::{Result, bail};
 use clap::Args;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Query, Refusal};
+use shoal_selectors::{Current, Query, Refusal};
 
 use super::ItemArg;
 use crate::forge::{
@@ -13,7 +13,7 @@ use crate::forge::{
 };
 
 /// A space as a command line names it: its selector, ID or `-`, a set of
-/// spaces such as `m1/s`, or an issue or PR URL.
+/// spaces such as `m1/s`, an issue or PR URL or `pr.`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpaceArg {
     Space(SpaceSelector),
@@ -21,8 +21,7 @@ pub enum SpaceArg {
     Item(SpaceItem),
 }
 
-/// An issue or PR, by number or URL, that selects the spaces it is assigned
-/// to or that opened it.
+/// An issue or PR selects the spaces that opened it or have it assigned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceItem {
     pub kind: ItemKind,
@@ -30,9 +29,13 @@ pub struct SpaceItem {
 }
 
 impl SpaceArg {
-    /// What `text` someone typed names: an issue or PR when it is that
-    /// item's URL, else a space's selector.
     pub fn parse(text: &str) -> Result<Self> {
+        if matches!(Current::parse(text), Some(Ok(Current::Pr))) {
+            return Ok(Self::Item(SpaceItem {
+                kind: ItemKind::Pr,
+                input: ItemArg::CurrentPr,
+            }));
+        }
         if IssueInput::parse(text) != IssueInput::Url {
             match SpaceSelector::POSITION.parse_query(text) {
                 Ok(Query::Set(set)) => return Ok(Self::Set(set)),
@@ -88,7 +91,7 @@ impl std::fmt::Display for SpaceItem {
                 self.kind.into(),
                 input,
             )),
-            ItemArg::CurrentPr => shoal_selectors::Current::Pr.fmt(f),
+            ItemArg::CurrentPr => Current::Pr.fmt(f),
         }
     }
 }

@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 
-use crate::cli::args::changes::ReviewRequestArgs;
+use crate::cli::args::{ItemArg, changes::ReviewRequestArgs};
 use crate::cli::ui::{self, Acting, Fallback};
 use crate::cli::{
     context::CommandContext,
@@ -16,6 +16,7 @@ use crate::forge::{
 };
 use crate::reviews::{RequestTarget, Review, ReviewRequest};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Current;
 
 impl LeafCommand for ReviewRequestArgs {
     const PATH: &'static [&'static str] = &["review", "request"];
@@ -67,9 +68,13 @@ fn space_request(space: SpaceSelector) -> ReviewRequest {
 async fn target(
     ctx: &CommandContext<ReviewRequestArgs>,
     given: Option<String>,
-    pr: Option<crate::cli::args::ItemArg>,
+    pr: Option<ItemArg>,
     repository: Option<String>,
 ) -> Result<RequestTarget> {
+    let pr = match given.as_deref().and_then(Current::parse) {
+        Some(Ok(Current::Pr)) => Some(ItemArg::CurrentPr),
+        _ => pr,
+    };
     let url = (given.clone()).filter(|input| IssueInput::parse(input) == IssueInput::Url);
     let item = match (pr, url) {
         (Some(item), _) => item.resolve(ctx).await?,

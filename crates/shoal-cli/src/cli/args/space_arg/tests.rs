@@ -48,6 +48,12 @@ fn flags(pr: Option<&str>, issue: Option<&str>) -> ItemSpace {
 }
 
 #[test]
+fn the_current_pr_selects_the_same_spaces_with_or_without_the_flag() {
+    let current = SpaceArg::parse("pr.").unwrap();
+    assert_eq!(flags(Some("pr."), None).or(None).unwrap(), Some(current));
+}
+
+#[test]
 fn a_flag_stands_in_for_the_space_argument() {
     assert_eq!(
         flags(Some("21"), None).or(None).unwrap(),
