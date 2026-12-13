@@ -12,7 +12,6 @@ use crate::{
     test_support::answering,
 };
 
-/// The hub, with the machine `laptop` joined.
 async fn hub() -> (tempfile::TempDir, Arc<Hub>, MemberId) {
     let root = tempfile::tempdir().unwrap();
     let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";

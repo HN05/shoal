@@ -3,7 +3,6 @@ use serde_json::json;
 use super::*;
 use crate::{packages::tests::hub, stand_in::StandIn};
 
-/// The job `rust` of a run, which `laptop`'s sleep cut off at `stopped_at`.
 fn cut_off(stopped_at: UnixTime) -> CutOffJob {
     serde_json::from_value(json!({
         "run": "https://forge.example/team/repo/actions/runs/7",
@@ -15,13 +14,11 @@ fn cut_off(stopped_at: UnixTime) -> CutOffJob {
     .unwrap()
 }
 
-/// The names of the jobs the hub keeps to rerun.
 async fn held(hub: &Hub) -> Vec<String> {
     let held = held_jobs(&hub.store.state());
     held.into_iter().map(|held| held.job.name).collect()
 }
 
-/// The messages of the user's alerts of `kind`.
 async fn alerts(hub: &Hub, kind: AlertKind) -> Vec<String> {
     let alerts = hub.notifications.list(false, 50).await.unwrap();
     (alerts.into_iter())

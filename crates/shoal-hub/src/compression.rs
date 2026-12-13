@@ -1,6 +1,3 @@
-//! Compressing what crosses a hub link: each frame or stream chunk alone,
-//! with zstd against a dictionary built into the binary.
-//! `docs/design/hub.md` says what the link compresses and why that is safe.
 use std::{cell::RefCell, sync::LazyLock};
 
 use anyhow::{Context as _, Result, ensure};
@@ -19,12 +16,10 @@ const DICTIONARY: &[u8] = include_bytes!("compression/link.dict");
 /// the context it costs outweigh what it saves.
 const SMALLEST: usize = 256;
 
-/// What a compressor compresses, which sets its level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A message, small and sent once, at level 3.
     Message,
-    /// A stream's chunk, at level 1, so that a stream keeps its pace.
+    /// Level 1, so that a stream keeps its pace.
     Chunk,
 }
 
@@ -46,8 +41,6 @@ thread_local! {
         RefCell::new(Decompressor::with_prepared_dictionary(&DECODING).ok());
 }
 
-/// `bytes` compressed as `kind`; none when they are too few to compress or
-/// compress to no fewer, so that they go as they are.
 pub fn compress(bytes: &[u8], kind: Kind) -> Option<Vec<u8>> {
     if bytes.len() < SMALLEST {
         return None;
@@ -61,8 +54,6 @@ pub fn compress(bytes: &[u8], kind: Kind) -> Option<Vec<u8>> {
     (compressed.len() < bytes.len()).then_some(compressed)
 }
 
-/// The bytes `compressed` holds, which [`compress`] wrote, refusing more
-/// than `limit` of them before making room for them.
 pub fn decompress(compressed: &[u8], limit: usize) -> Result<Vec<u8>> {
     let size = zstd_safe::get_frame_content_size(compressed)
         .ok()

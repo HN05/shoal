@@ -1,6 +1,5 @@
 use super::{DICTIONARY, Kind, compress, decompress};
 
-/// A message as a link sends it, long enough to compress.
 fn message() -> Vec<u8> {
     let text = r#"{"reply":{"spaces":[{"name":"Compress hub link frames","state":"working"}]}}"#;
     text.repeat(8).into_bytes()
@@ -33,7 +32,6 @@ fn too_few_bytes_go_as_they_are() {
     assert!(compress(&[b'a'; 256], Kind::Message).is_some());
 }
 
-/// `length` bytes of a xorshift's output, which no compressor shrinks.
 pub(crate) fn noise(length: usize) -> Vec<u8> {
     let mut state = 0x2545_F491_4F6C_DD1D_u64;
     (0..length)

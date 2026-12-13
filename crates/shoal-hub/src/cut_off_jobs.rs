@@ -1,5 +1,3 @@
-//! The CI jobs a machine's sleep or shutdown cut off, which the hub keeps
-//! and reruns in its place.
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -17,30 +15,19 @@ use shoal_protocol::{
 use crate::{Hub, daemon::Daemon, log, membership, session::unexpected, time::UnixTime};
 use records::{Held, forget, held_jobs, keep};
 
-/// How often the hub tries the reruns of the jobs it keeps.
 const RERUN_EVERY: Duration = Duration::from_secs(60);
 
-/// How long after its stop a job waits for its run to allow its rerun.
 const PATIENCE: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// What becomes of a job the hub keeps, once it tried its rerun.
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
-    /// The forge reruns it.
     Reran,
-    /// It needs no rerun.
     Settled,
-    /// It waits for the next try.
     Waiting,
-    /// It is given up, for the reason given.
     GivenUp(String),
 }
 
 impl Hub {
-    /// As a machine joined to a hub: hand the hub `jobs`, which this
-    /// machine cut off and recorded to rerun, returning whether the hub
-    /// keeps them now; false on the hub's own machine and on one in no
-    /// hub, which rerun their jobs themselves.
     pub async fn hand_cut_off_jobs(
         &self,
         daemon: &dyn Daemon,
@@ -62,8 +49,6 @@ impl Hub {
         }
     }
 
-    /// As the hub: keep `jobs`, which `member` cut off, to rerun them in
-    /// its place, and try their reruns now.
     pub(crate) async fn hear_cut_off(&self, member: &MemberId, jobs: Vec<CutOffJob>) -> Result<()> {
         let member = member.clone();
         (self.store)
@@ -76,9 +61,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Try the reruns of the jobs the hub keeps every [`RERUN_EVERY`] and
-    /// whenever a machine hands some over, while this daemon is the hub,
-    /// until it stops.
     pub(crate) async fn keep_rerunning_cut_off_jobs(&self, daemon: &dyn Daemon) {
         let mut every = tokio::time::interval(RERUN_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -97,8 +79,6 @@ impl Hub {
         }
     }
 
-    /// Try the rerun of each job the hub keeps, forgetting those rerun,
-    /// settled or given up by `now`, and tell the user of those it reran.
     async fn rerun_cut_off_jobs(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
         let held = held_jobs(&self.store.state());
         if held.is_empty() {
@@ -126,8 +106,6 @@ impl Hub {
         Ok(())
     }
 
-    /// The connected machines but the hub's own, which a job's rerun goes
-    /// to when the hub's own machine has no login for its forge.
     async fn rerunning_machines(&self, daemon: &dyn Daemon) -> Result<Vec<Member>> {
         let members = self.local_hub_overview(daemon).await?.members;
         Ok((members.into_iter())
@@ -135,8 +113,6 @@ impl Hub {
             .collect())
     }
 
-    /// Rerun `job` as the user on the hub's own machine, else on the first
-    /// of `machines` that answers with the user's login for its forge.
     async fn rerun_anywhere(
         &self,
         daemon: &dyn Daemon,
@@ -153,7 +129,6 @@ impl Hub {
         rerun
     }
 
-    /// Have the connected machine `id` rerun `job` as the user.
     async fn rerun_on(&self, id: &MemberId, job: &CutOffJob) -> Result<CutOffRerun> {
         let calls = (self.links.calls(id)).ok_or_else(|| anyhow!("machine {id} is offline"))?;
         match calls.call(Call::RerunCutOff { job: job.clone() }).await? {
@@ -162,7 +137,6 @@ impl Hub {
         }
     }
 
-    /// How the user's notice names `held`, which the hub reran.
     async fn reran_line(&self, daemon: &dyn Daemon, held: &Held) -> String {
         let machine = self.member_name(daemon, &held.member).await;
         let job = &held.job;
@@ -188,7 +162,6 @@ impl Hub {
         (self.notify(daemon, About::default(), AlertKind::JobsRerun, message)).await;
     }
 
-    /// Tell the user that `held` is not rerun, for `reason`.
     async fn alert_given_up(&self, daemon: &dyn Daemon, held: &Held, reason: &str) {
         let machine = self.member_name(daemon, &held.member).await;
         let job = &held.job;
@@ -200,15 +173,12 @@ impl Hub {
     }
 }
 
-/// Whether a machine's try of a rerun answered it: one without the user's
-/// login for the forge, or that failed, leaves it to the next machine.
 fn answered(rerun: &Result<CutOffRerun>) -> bool {
     matches!(rerun, Ok(rerun) if *rerun != CutOffRerun::NoLogin)
 }
 
-/// What the tries of a rerun found, `earlier` and then `later`, which
-/// keeps an earlier failure over a later machine without a login, so a
-/// job given up names why.
+/// An earlier failure wins over a later machine without a login, so a job
+/// given up names why.
 fn latest(earlier: Result<CutOffRerun>, later: Result<CutOffRerun>) -> Result<CutOffRerun> {
     match (earlier, later) {
         (Err(error), Ok(CutOffRerun::NoLogin)) => Err(error),
@@ -220,8 +190,6 @@ fn latest(earlier: Result<CutOffRerun>, later: Result<CutOffRerun>) -> Result<Cu
     }
 }
 
-/// What becomes of `job`, given what its `rerun` found by `now`: given up
-/// once it has waited [`PATIENCE`] since its stop.
 fn outcome(job: &CutOffJob, rerun: Result<CutOffRerun>, now: UnixTime) -> Outcome {
     let expired = now.duration_since(job.stopped_at) >= PATIENCE;
     let reason = match rerun {

@@ -18,16 +18,12 @@ static DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// Record samples in the directory `HUB_LINK_SAMPLES` names in `env`, the
-/// environment this process inherited, if any. The first call decides.
 pub fn record_where_named(env: &shoal_core::env::Environment) {
     if let Some(directory) = env.var_os("HUB_LINK_SAMPLES") {
         let _ = DIRECTORY.set(directory.into());
     }
 }
 
-/// Keep `message`, whose MessagePack is `encoded`, while the tests record
-/// samples.
 pub fn keep(message: &impl Serialize, encoded: &[u8]) {
     let Some(directory) = DIRECTORY.get() else {
         return;
