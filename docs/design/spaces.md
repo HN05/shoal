@@ -1194,8 +1194,12 @@ number of spaces. A start gives its new space write access to the worktree
 it creates, with a hold, and the space's agent works there. A space's
 record names the one worktree its agent works in, whatever its access to
 it; its accesses hold the rest. A worktree belongs to its repository, not
-to a space, and removing or converting a space removes the worktree its
-agent works in. A start gives its worktree an ID of its own. A restore
+to a space. Removing or converting a space removes the worktree its agent
+works in. While another space holds that worktree, Shoal refuses the
+removal or conversion and names that space, whose hold must end first. A
+removal decides this across every space it takes: a space's removal takes
+the spaces below it, so a worktree that only they hold goes with the space
+that works in it. A start gives its worktree an ID of its own. A restore
 opens the worktree under the ID its removal checkpoint names, which keeps
 the worktree's checkpoints its own, and a copy's worktree takes a new one.
 

@@ -190,8 +190,9 @@ pub fn return_to_task(
 fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     records.leases().release_with_worktree(tx, id);
     records.reviews().cancel_pending_reviews_of(tx, id)?;
-    let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
-    crate::spaces::records::remove_worktree(tx, id)?;
+    let taken = std::slice::from_ref(id);
+    let reads_ended = crate::accesses::records::end_reads_of_held(tx, id, taken)?;
+    crate::spaces::records::leave_worktree(tx, id, taken)?;
     Ok(reads_ended)
 }
 

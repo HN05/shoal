@@ -2,6 +2,7 @@ use shoal_store::test_support::{migrated_with, seeds, write, write_with};
 
 use super::*;
 use crate::config::permissions::Acting;
+use crate::model::Access;
 use crate::stand_in::number_records::Unnumbered;
 
 #[test]
@@ -123,7 +124,7 @@ fn only_a_workspace_s_first_base_ref_amends_its_journaled_creation() {
     assert_eq!(created_base(&tx, &id).as_deref(), Some("refs/heads/main"));
 }
 #[test]
-fn a_removed_worktree_leaves_its_stack_on_its_base() {
+fn a_worktree_that_goes_leaves_its_stack_on_its_base() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let [lower, middle, upper] = [("lower", "low"), ("middle", "mid"), ("upper", "up")]
@@ -132,10 +133,49 @@ fn a_removed_worktree_leaves_its_stack_on_its_base() {
     seeds::stack(&tx, &upper, &middle).unwrap();
     let worktree = shoal_store::spaces::worktree_of(&tx.state(), &middle).unwrap();
 
-    remove_worktree(&tx, &middle).unwrap();
+    leave_worktree(&tx, &middle, std::slice::from_ref(&middle)).unwrap();
 
     let state = tx.state();
     assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
     let base = shoal_store::spaces::base_workspace(&state, &upper);
     assert_eq!(base.as_ref(), Some(&lower));
+}
+
+#[test]
+fn leaving_a_worktree_alone_removes_it() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
+    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+    let reader = seeds::ready_workspace(&tx, "repo", "reader", "other")
+        .unwrap()
+        .id;
+    crate::accesses::records::grant(&tx, &reader, &worktree, Access::Read, false);
+
+    leave_worktree(&tx, &id, std::slice::from_ref(&id)).unwrap();
+
+    assert!(shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_none());
+}
+
+#[test]
+fn leaving_a_worktree_another_space_holds_is_refused() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
+    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+    let keeper = seeds::ready_workspace(&tx, "repo", "keeper", "other")
+        .unwrap()
+        .id;
+    crate::accesses::records::grant(&tx, &keeper, &worktree, Access::Read, true);
+
+    let left = leave_worktree(&tx, &id, std::slice::from_ref(&id));
+
+    assert!(left.is_err());
+    assert!(shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_some());
 }

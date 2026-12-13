@@ -156,7 +156,10 @@ impl Spaces {
     ) -> Result<SpaceReservation<'_>> {
         // Reserve first, so no agent of it registers and nothing opens below
         // it while the removal goes on.
-        let reservation = self.space_removals.reserve(id)?;
+        let reservation = match removal.converts() {
+            true => self.space_removals.reserve_converting(id)?,
+            false => self.space_removals.reserve(id)?,
+        };
         self.store.read(|db| guard(db)).await?;
         // A hook of the space rechecks the reservation once it claims the
         // space's resources, so the removal is refused while a hook runs.
@@ -165,6 +168,7 @@ impl Spaces {
             !removal.refuses_holds() || !self.user_holds(id),
             "the space has holds, which are the user's; ask the user to remove it"
         );
+        self.refuse_kept_worktrees(id, !removal.converts())?;
         let space = self.space_by_id(id).await?;
         let worktree = match space.to_workspace() {
             Some(workspace) => Some(self.reserve_worktree(&workspace, removal).await?),
@@ -177,6 +181,29 @@ impl Spaces {
             _removal: reservation,
             worktree,
         })
+    }
+
+    /// Refuses a removal that would leave a worktree behind, as
+    /// [`crate::accesses::records::refuse_kept`] says. A conversion keeps the
+    /// space, and its access to every worktree but the one its agent works
+    /// in.
+    fn refuse_kept_worktrees(&self, id: &SpaceId, below: bool) -> Result<()> {
+        let taken = self.taken_by_removal(id, below);
+        let state = self.store.state();
+        let ended = match below {
+            true => crate::accesses::records::accessed_by(&state, &taken),
+            false => shoal_store::spaces::worktree_of(&state, id)
+                .into_iter()
+                .collect(),
+        };
+        crate::accesses::records::refuse_kept(&state, id, &taken, &ended)
+    }
+
+    /// The spaces the removal of `id` takes: with `below`, every space
+    /// below the topmost ancestor whose removal takes it, else `id`.
+    fn taken_by_removal(&self, id: &SpaceId, below: bool) -> Vec<SpaceId> {
+        let removing = |id: &SpaceId| self.space_removals.takes_below(id);
+        crate::accesses::records::taken_with(&self.store.state(), id, removing, below)
     }
 
     /// A manual removal also takes a workspace whose setup never started, as
@@ -283,8 +310,9 @@ impl Spaces {
         let expires_at = self.removed_files_expiry(daemon, space).await;
         let (id, records) = (space.id.to_owned(), self.records.clone());
         let times = (expires_at, UnixTime::now());
+        let taken = self.taken_by_removal(&space.id, true);
         let deleted = (self.store)
-            .write(move |tx| delete_record(tx, &*records, &id, cause, times))
+            .write(move |tx| delete_record(tx, &*records, (&id, &taken), cause, times))
             .await?;
         if let Err(error) = self.follow_up(daemon, deleted.follow_ups).await {
             crate::log!("follow-ups of removed {}: {error:#}", space.id);
@@ -382,7 +410,7 @@ struct Deleted {
 fn delete_record(
     tx: &Write<'_>,
     records: &dyn Records,
-    id: &SpaceId,
+    (id, taken): (&SpaceId, &[SpaceId]),
     cause: crate::model::EventCause,
     (expires_at, now): (UnixTime, UnixTime),
 ) -> Result<Deleted> {
@@ -401,9 +429,13 @@ fn delete_record(
     let (assignees, issues) = records.links().remove_issue_links(&tx.state(), id)?;
     records.reviews().drop_pending_reviews(tx, id)?;
     let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
-    let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
+    // Again in the transaction: another holder's removal may have ended
+    // meanwhile.
+    let ended = crate::accesses::records::accessed_by(&tx.state(), std::slice::from_ref(id));
+    crate::accesses::records::refuse_kept(&tx.state(), id, taken, &ended)?;
+    let reads_ended = crate::accesses::records::end_reads_of_held(tx, id, taken)?;
     ensure!(
-        spaces::records::remove(tx, id)?,
+        spaces::records::remove_taking(tx, id, taken)?,
         "the space was removed meanwhile"
     );
     let follow_ups = (unblocking.then(FollowUp::PassOnReleased(released)))

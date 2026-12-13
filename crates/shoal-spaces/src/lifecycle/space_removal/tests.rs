@@ -19,7 +19,14 @@ async fn deleting_a_record_passes_on_what_it_decided_and_announces_its_threads()
             )?;
             let times = (UnixTime::EPOCH, UnixTime::EPOCH);
             let cause = crate::model::EventCause::Manual;
-            super::delete_record(tx, &*records, &"c".into(), cause, times)
+            let id = SpaceId::from("c");
+            super::delete_record(
+                tx,
+                &*records,
+                (&id, std::slice::from_ref(&id)),
+                cause,
+                times,
+            )
         })
         .await
         .unwrap();
@@ -79,3 +86,44 @@ fn work_that_is_all_excepted_keeps_nothing() {
 }
 
 mod properties;
+
+#[tokio::test]
+async fn the_second_of_two_holders_removed_at_once_is_refused_in_its_transaction() {
+    let manager = Fixture::new().await;
+    let [first, second] = ["first", "second"].map(SpaceId::from);
+    let (held, holders) = (SpaceId::from("worker"), [first.clone(), second.clone()]);
+    (manager.store)
+        .write(move |tx| {
+            seeds::ready_workspace(tx, "repo", held.as_str(), "held")?;
+            for holder in &holders {
+                seeds::ready_workspace(tx, "repo", holder.as_str(), holder.as_str())?;
+            }
+            let worktree = shoal_store::spaces::worktree_of(&tx.state(), &held).unwrap();
+            for holder in &holders {
+                let read = crate::model::Access::Read;
+                crate::accesses::records::grant(tx, holder, &worktree, read, true);
+            }
+            // Its worker left it to the holders.
+            crate::accesses::records::end(tx, &held, &worktree);
+            crate::spaces::records::work_in(tx, &held, None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    // Each removal planned while the other holder still held it.
+    let delete = |id: SpaceId| {
+        let records = manager.spaces.records.clone();
+        manager.store.write(move |tx| {
+            let times = (UnixTime::EPOCH, UnixTime::EPOCH);
+            let cause = crate::model::EventCause::Manual;
+            let taken = std::slice::from_ref(&id);
+            super::delete_record(tx, &*records, (&id, taken), cause, times).map(|_| ())
+        })
+    };
+
+    delete(first).await.unwrap();
+    let refused = delete(second).await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("last access"), "{error}");
+}

@@ -5,7 +5,7 @@
 use crate::Spaces;
 use shoal_ids::space_ids::SpaceId;
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -24,18 +24,31 @@ impl Spaces {
 }
 
 /// Shared with the store's thread, which reads them in the transactions
-/// that record what a reserved space refuses.
+/// that record what a reserved space refuses. Each reservation says
+/// whether it takes the spaces below, as a removal does and a conversion
+/// does not.
 #[derive(Clone, Default)]
-pub struct Removing(Arc<Mutex<HashSet<SpaceId>>>);
+pub struct Removing(Arc<Mutex<HashMap<SpaceId, bool>>>);
 
 impl Removing {
-    /// Holds until the returned reservation drops. Refuses a space another
-    /// removal holds.
+    /// Holds until the returned reservation drops, for a removal that takes
+    /// the spaces below. Refuses a space another removal holds.
     pub fn reserve(&self, id: &SpaceId) -> Result<Reservation<'_>> {
-        ensure!(
-            self.lock().insert(id.to_owned()),
-            "the space is already being removed; it will disappear shortly"
-        );
+        self.reserve_taking(id, true)
+    }
+
+    /// [`Self::reserve`] for a conversion, which takes no space below.
+    pub fn reserve_converting(&self, id: &SpaceId) -> Result<Reservation<'_>> {
+        self.reserve_taking(id, false)
+    }
+
+    fn reserve_taking(&self, id: &SpaceId, below: bool) -> Result<Reservation<'_>> {
+        let mut reserved = self.lock();
+        let std::collections::hash_map::Entry::Vacant(entry) = reserved.entry(id.to_owned()) else {
+            anyhow::bail!("the space is already being removed; it will disappear shortly");
+        };
+        entry.insert(below);
+        drop(reserved);
         Ok(Reservation {
             removing: self,
             id: id.to_owned(),
@@ -43,7 +56,12 @@ impl Removing {
     }
 
     pub fn reserved(&self, id: &SpaceId) -> bool {
-        self.lock().contains(id)
+        self.lock().contains_key(id)
+    }
+
+    /// Whether a removal that takes the spaces below holds the space.
+    pub fn takes_below(&self, id: &SpaceId) -> bool {
+        self.lock().get(id).copied().unwrap_or(false)
     }
 
     /// Refuses new work, such as a hold, a thread or a launch, while a
@@ -55,7 +73,7 @@ impl Removing {
         crate::store::require_ready_space(db.state(), id)
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<SpaceId>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<SpaceId, bool>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -70,3 +88,6 @@ impl Drop for Reservation<'_> {
         self.removing.lock().remove(&self.id);
     }
 }
+
+#[cfg(test)]
+mod tests;
