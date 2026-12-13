@@ -759,6 +759,14 @@ A command at its single job that still does not fit gives its memory back as
 any command does, or protection stops it. A paused command counts at the jobs
 its clients still hold.
 
+A token a client held as it died never comes back: a job the OOM killer
+ends takes its token with it. Shoal puts none back. Nothing shows which
+dead process held a token, since rustc holds tokens in threads and every
+descendant inherits the descriptor, so a refill would guess and could hand
+the build more jobs than its grant. A job killed mid-build almost always
+fails the build anyway, and a lost token only makes the build run fewer jobs
+than granted, while admission counts it until the build ends.
+
 A `shoal run` inside an admitted command inherits its jobserver, as its
 admission does. A daemon that restarts while a command runs counts it at its
 whole estimate until the command's wrapper reports a jobserver, and then
