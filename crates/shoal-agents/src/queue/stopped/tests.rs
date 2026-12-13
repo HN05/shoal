@@ -93,3 +93,35 @@ fn a_failed_restores_alert_names_the_wrappers_error() {
     let message = failed_restore_message(&agent, 1, None);
     assert!(message.contains("exit code 1;"), "{message}");
 }
+
+#[tokio::test]
+async fn new_and_kept_restores_reopen_before_settling() {
+    let fixture = Fixture::new().await;
+    let space: Space = fixture.workspace("restore").await.into();
+    let execution = ExecutionId::from("stopped");
+    let daemon = &*fixture.daemon;
+    fixture
+        .agents
+        .seed_saved_json(
+            daemon,
+            &space.id,
+            &execution,
+            r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#,
+        )
+        .await
+        .unwrap();
+    let start = StoppedStart {
+        now: false,
+        by_user: true,
+    };
+    let expected =
+        FollowUps::call(Call::Reopen(space.id.clone())).and(FollowUps::settle(&space.id));
+    for _ in 0..2 {
+        let (_, effects) = fixture
+            .agents
+            .record_stopped_restore(daemon, &space, &execution, BTreeMap::new(), start)
+            .await
+            .unwrap();
+        assert_eq!(effects, expected);
+    }
+}
