@@ -6,8 +6,9 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
+use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget, settling::Starts};
 
+use super::prepare::{Preparation, Prepared};
 use super::{blockers::AgentWork, shape::Shape};
 use crate::{model::Workspace, scope::Caller, starts::StartIssue};
 use shoal_core::launches;
@@ -20,9 +21,10 @@ impl Spaces {
     pub async fn check_launch(
         &self,
         daemon: &dyn Daemon,
-        launch: Launch,
+        mut launch: Launch,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
+        launch.target = launches::decide_arguments(&launch)?;
         self.check_starting(daemon, launch, Starts::Agent, caller)
             .await
     }
@@ -33,52 +35,59 @@ impl Spaces {
     pub async fn check_creation_launch(
         &self,
         daemon: &dyn Daemon,
-        launch: Launch,
+        mut launch: Launch,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
-        self.check_starting(daemon, launch, Starts::Nothing, caller)
+        launch.target = launches::decide_arguments(&launch)?;
+        self.check_starting(daemon, launch, Starts::Workspace, caller)
             .await
     }
 
-    /// `starts` says what it starts in the workspace it goes into.
-    async fn check_starting(
+    pub(super) async fn check_starting(
         &self,
         daemon: &dyn Daemon,
         mut launch: Launch,
         starts: Starts,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
-        launch.target = launches::decide_arguments(&launch)?;
         // That machine checks a launch its destination fixes there.
         self.route_to_destination(daemon, &mut launch, caller)
             .await?;
         if self.launches_elsewhere(daemon, &launch).await? {
             return Ok(None);
         }
-        self.select_launch_spaces(daemon, &mut launch).await?;
-        self.settle_launch_run(daemon, &mut launch, caller).await?;
-        let repository = self.checked_repository(daemon, &launch, caller).await?;
-        (daemon.coordination().ensure_caller_holds(
-            daemon.coordination_daemon(),
-            caller,
-            &launch.permissions,
-            repository.as_ref(),
-        ))
-        .await?;
-        let shape = match launches::decides_space(&launch) {
-            true => self.checked_shape(daemon, &launch, caller).await?,
-            false => None,
-        };
-        match shape {
-            Some(shape) => {
+        match self
+            .prepare_start(daemon, &mut launch, Preparation::Check, caller)
+            .await?
+        {
+            Prepared::Shaped(shape) => {
                 self.check_placement(daemon, &launch, (&shape, starts), caller)
                     .await
             }
-            None => {
+            Prepared::Open(repository) => {
                 self.check_shared(daemon, &launch, repository.as_ref(), caller)
                     .await
             }
         }
+    }
+
+    pub(super) async fn check_start_permissions(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<RepositoryId>> {
+        let repository = self.checked_repository(daemon, launch, caller).await?;
+        daemon
+            .coordination()
+            .ensure_caller_holds(
+                daemon.coordination_daemon(),
+                caller,
+                &launch.permissions,
+                repository.as_ref(),
+            )
+            .await?;
+        Ok(repository)
     }
 
     /// As [`Self::launch`] places it. `starts` says what it starts in the
@@ -90,7 +99,6 @@ impl Spaces {
         (shape, starts): (&Shape, Starts),
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
-        launches::ensure_fits(launch, (shape.worktree, shape.branch), Some(&shape.mode))?;
         if shape.starts_worker(launch) {
             return self
                 .check_worker(daemon, launch, shape, caller)
@@ -201,14 +209,6 @@ impl Spaces {
         let found = crate::launches::repository::launch_repository(&state, launch).await?;
         Ok(found.map(|repository| repository.id))
     }
-}
-
-/// Its own agent for a start, which an agent of the workspace's own may
-/// refuse, and nothing for a creation.
-#[derive(Clone, Copy)]
-enum Starts {
-    Agent,
-    Nothing,
 }
 
 /// Once named by ID.

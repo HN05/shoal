@@ -25,6 +25,8 @@ mod origins;
 pub mod placement;
 pub use placement::lifetime;
 mod pooling;
+mod prepare;
+use prepare::{Preparation, Prepared};
 pub mod repository;
 mod review;
 mod run;
@@ -108,15 +110,13 @@ impl Spaces {
         source: LaunchSource,
         caller: &Caller,
     ) -> Result<Launched> {
-        self.take_carried(&**daemon, &mut launch).await?;
-        self.select_launch_spaces(&**daemon, &mut launch).await?;
-        self.take_parent_repository(&**daemon, &mut launch, caller)
-            .await?;
-        self.settle_launch_run(&**daemon, &mut launch, caller)
-            .await?;
+        let Prepared::Shaped(shape) = self
+            .prepare_start(&**daemon, &mut launch, Preparation::Launch, caller)
+            .await?
+        else {
+            unreachable!("only a check can leave the mode open")
+        };
         let run = launches::run::settled_run(&launch).cloned();
-        let shape = self.launch_shape(&**daemon, &launch, caller).await?;
-        launches::ensure_fits(&launch, (shape.worktree, shape.branch), Some(&shape.mode))?;
         (self.ensure_machine_admits(&**daemon, &launch, &shape, caller)).await?;
         let manual = source == LaunchSource::Manual;
         let mut launched = match shape.starts_worker(&launch) {

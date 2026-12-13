@@ -385,7 +385,7 @@ impl Spaces {
         launch.mode = Some(ModeName::DEFAULT);
         if round.asks.prompts {
             let checked = as_named(&launch, round.names_parent);
-            self.check_creation_launch(daemon, checked, round.caller)
+            self.check_starting(daemon, checked, Starts::Workspace, round.caller)
                 .await?;
         }
         settled!(

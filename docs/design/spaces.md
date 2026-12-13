@@ -468,6 +468,14 @@ Every launch answers with the space it started in, as it created or found it,
 and how it started the agent there. A caller thus reads the space without
 asking what it has. A background place's worker reports only where the place runs.
 
+A check may defer to another machine. Locally, checks and launches select
+named spaces, resolve the CI run and check the arguments against the kind of space
+the chosen mode defines. A launch takes carried inputs before selecting spaces and
+inherits the parent's repository when applicable before reading the run.
+A check verifies the repository and caller's permissions even when the mode
+remains open. It checks only what all modes share in that case. Only a
+launch requires a definite mode and checks machine admission.
+
 ### Settling a start
 
 Before `shoal start` and `shoal create` send their request, the daemon settles
