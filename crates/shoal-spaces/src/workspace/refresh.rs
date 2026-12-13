@@ -13,6 +13,7 @@ use crate::{
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_refs::CommitId;
 
 mod own_work;
 mod target;
@@ -122,7 +123,9 @@ impl Spaces {
         let (target, up_to_date, setup) = match self.find_target(daemon, repo, target).await? {
             Found::Fixed(what) => (what, true, false),
             Found::Moving(moving) => {
-                let moved = self.move_to_target(daemon, workspace, &moving).await?;
+                let moved = self
+                    .move_to_target(daemon, workspace, &from, &moving)
+                    .await?;
                 (moving.label, !moved, false)
             }
             Found::Copy { source, fresh } => {
@@ -190,6 +193,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
+        from: &CommitId,
         moving: &Move,
     ) -> Result<bool> {
         let (path, commit) = (&workspace.path, moving.commit.as_str());
@@ -201,7 +205,15 @@ impl Spaces {
                 OwnWork::branch(commit, &moving.label)
                     .refuse(workspace)
                     .await?;
-                self.fast_forward_to(daemon, workspace, commit).await?;
+                if self.fast_forward_to(daemon, workspace, commit).await?
+                    && workspace
+                        .checkout
+                        .base()
+                        .is_some_and(|base| &base.commit == from)
+                {
+                    self.record_starting_commit(&workspace.id, moving.commit.clone())
+                        .await?;
+                }
             }
             target::How::Restart => {
                 let at = workspace.at().context("workspace records no start")?;

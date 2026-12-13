@@ -1061,9 +1061,13 @@ made from: its upstream or the branch it builds on, a PR's head or a branch's
 tip for a workspace at a commit, or a copy's live source.
 [Refresh](../reference/branches.md#refresh) says what each moves to.
 
-A refresh moves a branch workspace's branch only by fast-forward. A copy's
-branch follows its source's HEAD even after a rebase, since the copy holds no
-commit of its own, and a checkpoint keeps its old HEAD first.
+A refresh moves a branch workspace's branch only by fast-forward. When
+the branch still points at its recorded starting commit, the refresh moves
+that starting commit too. This keeps merged cleanup from counting upstream
+commits as the workspace's own work.
+
+A copy's branch follows its source's HEAD even after a rebase, since the
+copy holds no commit of its own. A checkpoint keeps its old HEAD first.
 
 A refresh refuses the workspace's own work, naming it and the command that
 deals with it. It never rebases, merges or carries the work over: resolving

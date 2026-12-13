@@ -343,6 +343,18 @@ async fn a_blocked_agent_keeps_a_workspace_without_commits_until_unblocked() {
         .unwrap();
     assert!(f.kept_after(5).await);
 
+    fs::write(f.checkout.join("upstream"), "new work\n").unwrap();
+    commit(&f.checkout, "upstream");
+    f.manager
+        .spaces
+        .refresh_admitted(&*f.manager, &f.workspace)
+        .await;
+    assert_eq!(
+        git(&f.workspace.path, &["rev-parse", "HEAD"]),
+        git(&f.checkout, &["rev-parse", "HEAD"])
+    );
+    assert!(f.kept_after(5).await);
+
     let remove = ProgressChange::RemoveBlocker {
         blocker,
         step: None,

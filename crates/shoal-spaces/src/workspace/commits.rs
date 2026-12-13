@@ -421,7 +421,11 @@ impl Spaces {
     }
 
     /// The diff compares with it too.
-    async fn record_starting_commit(&self, id: &SpaceId, commit: CommitId) -> Result<()> {
+    pub(super) async fn record_starting_commit(
+        &self,
+        id: &SpaceId,
+        commit: CommitId,
+    ) -> Result<()> {
         let id = id.to_owned();
         self.store
             .write(move |db| {
