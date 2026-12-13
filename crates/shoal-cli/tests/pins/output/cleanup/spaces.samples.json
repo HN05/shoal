@@ -67,6 +67,99 @@
         "space": "fix-login"
       }
     ],
+    "outputs": [
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f00",
+        "outcome": {
+          "reset": {
+            "bytes": 1073741824
+          }
+        },
+        "space": "space 0"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f01",
+        "outcome": {
+          "failed": "error"
+        },
+        "space": "space 1"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f02",
+        "outcome": {
+          "skipped": {
+            "execution": "cargo"
+          }
+        },
+        "space": "space 2"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f03",
+        "outcome": {
+          "skipped": {
+            "process": "sh"
+          }
+        },
+        "space": "space 3"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f04",
+        "outcome": {
+          "skipped": {
+            "settings": [
+              "build"
+            ]
+          }
+        },
+        "space": "space 4"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f05",
+        "outcome": {
+          "skipped": {
+            "tracked": "target"
+          }
+        },
+        "space": "space 5"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f06",
+        "outcome": {
+          "skipped": {
+            "filesystem": "out"
+          }
+        },
+        "space": "space 6"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f07",
+        "outcome": {
+          "skipped": "no_snapshot"
+        },
+        "space": "space 7"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f08",
+        "outcome": {
+          "skipped": "nothing_to_gain"
+        },
+        "space": "space 8"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f09",
+        "outcome": {
+          "skipped": "no_worktree"
+        },
+        "space": "space 9"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f10",
+        "outcome": {
+          "skipped": "not_ready"
+        },
+        "space": "space 10"
+      }
+    ],
     "removed": [],
     "removed_ids": [],
     "retained": []
@@ -138,6 +231,7 @@
         "space": "Plan"
       }
     ],
+    "outputs": [],
     "removed": [],
     "removed_ids": [],
     "retained": []
@@ -204,6 +298,7 @@
         "space": "fix-login"
       }
     ],
+    "outputs": [],
     "removed": [],
     "removed_ids": [],
     "retained": []
@@ -269,6 +364,7 @@
         "space": "laptop"
       }
     ],
+    "outputs": [],
     "removed": [],
     "removed_ids": [],
     "retained": []
@@ -300,6 +396,7 @@
         "space": "fix-login"
       }
     ],
+    "outputs": [],
     "removed": [],
     "removed_ids": [],
     "retained": []

@@ -519,6 +519,151 @@
       ],
       "type": "object"
     },
+    "OutputCleanup": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "outcome": {
+          "$ref": "#/$defs/OutputOutcome"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "space",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "OutputOutcome": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reset": {
+              "properties": {
+                "bytes": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "reset"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "skipped": {
+              "$ref": "#/$defs/OutputSkip"
+            }
+          },
+          "required": [
+            "skipped"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "failed": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "failed"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "OutputSkip": {
+      "oneOf": [
+        {
+          "enum": [
+            "no_snapshot",
+            "nothing_to_gain",
+            "no_worktree",
+            "not_ready"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "execution": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "execution"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "process"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "settings": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "settings"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "tracked": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "tracked"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "filesystem": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "filesystem"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -586,6 +731,13 @@
       },
       "type": "array"
     },
+    "outputs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/OutputCleanup"
+      },
+      "type": "array"
+    },
     "removed": {
       "items": {
         "type": "string"
@@ -613,6 +765,7 @@
     "retained",
     "kept",
     "caches",
+    "outputs",
     "branches"
   ],
   "title": "Report",

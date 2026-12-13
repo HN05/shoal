@@ -4989,6 +4989,58 @@ class OutcomeValid:
 
 
 @dataclass(frozen=True)
+class OutputCleanup:
+    id: SpaceId
+    space: SpaceName
+    outcome: OutputOutcome
+
+
+@dataclass(frozen=True)
+class OutputOutcomeFailed:
+    failed: str
+
+
+@dataclass(frozen=True)
+class OutputOutcomeReset:
+    reset: OutputOutcomeResetReset
+
+
+@dataclass(frozen=True)
+class OutputOutcomeResetReset:
+    bytes: int
+
+
+@dataclass(frozen=True)
+class OutputOutcomeSkipped:
+    skipped: OutputSkip
+
+
+@dataclass(frozen=True)
+class OutputSkipExecution:
+    execution: str
+
+
+@dataclass(frozen=True)
+class OutputSkipFilesystem:
+    filesystem: str
+
+
+@dataclass(frozen=True)
+class OutputSkipProcess:
+    process: str
+
+
+@dataclass(frozen=True)
+class OutputSkipSettings:
+    settings: List[str]
+
+
+@dataclass(frozen=True)
+class OutputSkipTracked:
+    tracked: str
+
+
+@dataclass(frozen=True)
 class Overview:
     pools: List[PoolStatus]
     leases: List[ResourceLease]
@@ -5809,6 +5861,7 @@ class Report:
     retained: List[Retained]
     kept: List[Kept]
     caches: List[CacheCleanup]
+    outputs: List[OutputCleanup]
     branches: List[KeptBranch]
 
 
@@ -8458,6 +8511,15 @@ OutcomeKind = Literal[
     "duplicate",
     "withdrawn",
     "closed",
+]
+OutputOutcome = Union[OutputOutcomeReset, OutputOutcomeSkipped, OutputOutcomeFailed]
+OutputSkip = Union[
+    Literal["no_snapshot", "nothing_to_gain", "no_worktree", "not_ready"],
+    OutputSkipExecution,
+    OutputSkipProcess,
+    OutputSkipSettings,
+    OutputSkipTracked,
+    OutputSkipFilesystem,
 ]
 PairingCode = str
 Party = Union[PartyUser, PartyShoal, PartySpace, PartyUnnumbered]

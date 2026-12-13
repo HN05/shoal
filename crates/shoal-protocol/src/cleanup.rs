@@ -17,6 +17,8 @@ pub struct ManualCleanup {
     pub kept: Vec<Kept>,
     #[serde(default)]
     pub caches: Vec<CacheCleanup>,
+    #[serde(default)]
+    pub outputs: Vec<OutputCleanup>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -64,4 +66,33 @@ pub enum Emptying {
     Emptied { caches: Vec<String> },
     Busy { caches: Vec<String> },
     Failed { error: String },
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OutputCleanup {
+    pub id: SpaceId,
+    pub space: SpaceName,
+    pub outcome: OutputOutcome,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputOutcome {
+    Reset { bytes: u64 },
+    Skipped(OutputSkip),
+    Failed(String),
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputSkip {
+    Execution(String),
+    Process(String),
+    NoSnapshot,
+    Settings(Vec<String>),
+    Tracked(String),
+    Filesystem(String),
+    NothingToGain,
+    NoWorktree,
+    NotReady,
 }
