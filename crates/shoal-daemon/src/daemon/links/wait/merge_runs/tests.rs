@@ -6,6 +6,8 @@ use crate::forge::updates::SnapshotState;
 use crate::{
     daemon::{
         Manager,
+        agent_queue::Grant,
+        agent_service::tests::queue::connected_agent,
         links::wait::test_support::register_watch,
         test_support::{configure, manager, repository},
         workspace_files::Attacher,
@@ -14,8 +16,11 @@ use crate::{
     time::UnixTime,
 };
 use crate::{forge::items::link::LinkKind, model::Relation};
+use shoal_agents::queue::limits::Wake;
 use shoal_forge::test_support::Server;
 use shoal_forge::updates::Snapshot;
+use shoal_forge_types::updates::UpdateKind;
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_links::{
     space::LinkSpace,
     wait::merge_lookups::{self, LOOKUP_WINDOW},
@@ -33,7 +38,7 @@ struct Following {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
     workspace: Workspace,
-    _server: Server,
+    server: Server,
     pr: String,
 }
 
@@ -64,6 +69,7 @@ async fn following(watch: bool, runs: Value) -> Following {
         &manager,
         &format!(
             "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\n\
+             [machine.overload.disk]\nenabled = false\n[machine.overload.memory]\nenabled = false\n\n\
              [cleanup]\ngrace_minutes = 0\n\n[pr]\nwatch_merge_runs = {watch}\n"
         ),
     )
@@ -78,7 +84,7 @@ async fn following(watch: bool, runs: Value) -> Following {
         _root: root,
         manager,
         workspace,
-        _server: server,
+        server,
         pr,
     }
 }
@@ -346,4 +352,83 @@ async fn completion_cleanup_waits_for_a_poll_to_see_an_opened_prs_merge() {
     following.follow().await;
     manager.spaces.sweep_completed(&**manager).await.unwrap();
     assert!(!workspace.path.exists());
+}
+
+impl Following {
+    async fn stop_idle_agent(&self) -> ExecutionId {
+        let manager = &*self.manager;
+        let agents = &manager.agents;
+        let id = &self.workspace.id;
+        let (execution, stop) = connected_agent(manager, &self.workspace).await;
+        agents
+            .set_agent_state(
+                manager,
+                &SpaceSelector::id(id),
+                crate::state::AgentState::Idle,
+                Some(execution.clone()),
+                None,
+            )
+            .await
+            .unwrap();
+        let later = UnixTime::now() + Duration::from_secs(60);
+        agents.stop_idle_agents(manager, later).await.unwrap();
+        assert!(*stop.borrow());
+        agents
+            .queue_agent_restore(manager, &execution)
+            .await
+            .unwrap();
+        execution
+    }
+
+    async fn assert_poll_restores_idle_agent(&self, url: &str, kind: UpdateKind) {
+        let execution = self.stop_idle_agent().await;
+        let manager = &*self.manager;
+        let agents = &manager.agents;
+        let id = &self.workspace.id;
+        let queue = agents.agent_queue();
+        let _link = queue.link_restore(&execution);
+        agents.dispatch_queue(manager).await.unwrap();
+        assert_eq!(queue.restore_grant(&execution), None);
+
+        self.poll().await;
+
+        let pending = manager
+            .links
+            .pending_activity(id, &[url.to_owned()])
+            .await
+            .unwrap();
+        assert!(
+            pending.iter().any(|update| update.kind == kind),
+            "{pending:?}"
+        );
+        let wake = agents
+            .restore_wake(manager, id, &execution, true)
+            .await
+            .unwrap();
+        assert_eq!(wake, Wake::Merge);
+        agents.dispatch_queue(manager).await.unwrap();
+        assert_eq!(queue.restore_grant(&execution), Some(Grant::Update));
+    }
+}
+
+#[tokio::test]
+async fn a_watched_pr_merge_restores_an_idle_agent_without_watching_runs() {
+    let following = following(false, json!([])).await;
+    following
+        .assert_poll_restores_idle_agent(&following.pr, UpdateKind::Merged)
+        .await;
+}
+
+#[tokio::test]
+async fn a_merge_run_finishing_restores_an_idle_agent_after_the_lookup_window() {
+    let runs = json!([{"id": 41, "index_in_repo": 7, "prettyref": "main",
+        "workflow_id": "ci.yml", "commit_sha": MERGED, "status": "success"}]);
+    let following = opening(true, runs).await;
+    following.poll().await;
+    following.end_window().await;
+    following.follow().await;
+    let url = format!("http://{}/team/repo/actions/runs/7", following.server.host);
+    following
+        .assert_poll_restores_idle_agent(&url, UpdateKind::CiCompleted)
+        .await;
 }

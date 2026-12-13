@@ -231,15 +231,16 @@ impl Work {
         }
     }
 
-    /// Whether it starts ahead of a build that waits for memory ranked
-    /// above it, as no heavy agent's start does but a launch that starts at
-    /// once, a review and a restore the user asked for directly.
     fn passes_waiting_builds(self) -> bool {
         matches!(
             self,
             Work::Launch { at_once: true }
                 | Work::OneShot { .. }
                 | Work::Restore { by_user: true, .. }
+                | Work::Restore {
+                    wake: Wake::Merge,
+                    ..
+                }
         )
     }
 
@@ -270,6 +271,8 @@ pub enum Wake {
     /// An update for an agent stopped between turns, which holds no slot
     /// meanwhile; `due` once one waits.
     Update { due: bool },
+    /// An idle agent has a pending PR merge or merge run result.
+    Merge,
     /// Only a free slot, for a restore `shoal resume` asked for or an agent
     /// stopped mid-turn otherwise, which holds none meanwhile.
     Slot,
@@ -281,7 +284,7 @@ impl Wake {
     pub fn grant(self, epoch: Option<u64>) -> Option<Grant> {
         match self {
             Wake::Recovery { .. } => epoch.map(Grant::Recovery),
-            Wake::Update { .. } => Some(Grant::Update),
+            Wake::Update { .. } | Wake::Merge => Some(Grant::Update),
             Wake::Slot => Some(Grant::Queue),
         }
     }
@@ -293,7 +296,7 @@ impl Wake {
         match self {
             Wake::Recovery { .. } => recovered,
             Wake::Update { due } => due,
-            Wake::Slot => true,
+            Wake::Slot | Wake::Merge => true,
         }
     }
 }
@@ -563,7 +566,7 @@ impl<'a> AdmissionPass<'a> {
             Work::OneShot { after_stop: true } if !self.recovered => None,
             Work::Launch { .. } | Work::OneShot { .. } | Work::Pooled => Some(0),
             Work::Restore {
-                wake: Wake::Slot | Wake::Update { due: true },
+                wake: Wake::Slot | Wake::Merge | Wake::Update { due: true },
                 ..
             } => Some(0),
             Work::Restore {

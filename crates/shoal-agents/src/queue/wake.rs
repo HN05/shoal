@@ -180,7 +180,8 @@ impl Agents {
         if !automatic {
             return Ok(Wake::Slot);
         }
-        let stopped = self.stopped_as(execution).await?;
+        let record = super::stopped::saved_record(&self.store.state(), execution);
+        let stopped = Stopped::of(record.as_ref());
         if let Some(kills) = self.oom_kills(id, execution).await? {
             return self
                 .oom_restore_wake(daemon, id, execution, stopped, kills)
@@ -189,9 +190,21 @@ impl Agents {
         match stopped {
             Stopped::ForLoad => Ok(Wake::Recovery { keeps_slot: true }),
             Stopped::MidTurn => Ok(Wake::Slot),
-            Stopped::Blocked | Stopped::BetweenTurns => Ok(Wake::Update {
-                due: self.restore_due(daemon, id, execution).await?,
-            }),
+            Stopped::Blocked | Stopped::BetweenTurns => {
+                let due = self.restore_due(daemon, id, execution).await?;
+                let cause = record.and_then(|record| record.cause);
+                Ok(self.update_wake(id, cause, due))
+            }
+        }
+    }
+
+    fn update_wake(&self, id: &SpaceId, cause: Option<EndCause>, due: bool) -> Wake {
+        let links = self.records.links();
+        let idle = cause == Some(EndCause::IdleSleep);
+        if due && idle && links.merge_update_pending(&self.store.state(), id) {
+            Wake::Merge
+        } else {
+            Wake::Update { due }
         }
     }
 
@@ -334,12 +347,5 @@ impl Agents {
 /// Why Shoal stopped the agent of `execution`, as the record `state` keeps
 /// of it says.
 pub fn stopped_in(state: &State, execution: &ExecutionId) -> Stopped {
-    let saved = crate::saved_agents::rows::of_execution(state, execution);
-    Stopped::of(match &saved {
-        Some((_, entry)) => match &entry.value {
-            recovery::SavedValue::Stopped(record) => Some(&**record),
-            _ => None,
-        },
-        None => None,
-    })
+    Stopped::of(super::stopped::saved_record(state, execution).as_ref())
 }

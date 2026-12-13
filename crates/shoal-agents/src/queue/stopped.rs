@@ -423,7 +423,7 @@ fn resolved_restores(state: &State) -> Vec<QueueEntryId> {
 }
 
 /// The record of the agent stopped as `execution`, if it saved one.
-fn saved_record(state: &State, execution: &ExecutionId) -> Option<recovery::Record> {
+pub(super) fn saved_record(state: &State, execution: &ExecutionId) -> Option<recovery::Record> {
     match crate::saved_agents::rows::of_execution(state, execution)?
         .1
         .value

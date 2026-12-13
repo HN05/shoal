@@ -18,27 +18,27 @@ module displacement {
 
   pure val Memory = 10
 
-  pure val Works = Set("job", "lint", "test", "build", "agent")
+  pure val Works = Set("job", "lint", "test", "build", "agent", "merge")
 
   // Every work in rank order, the highest first.
-  pure val Ranked = List("job", "lint", "test", "build", "agent")
+  pure val Ranked = List("job", "lint", "test", "build", "agent", "merge")
 
   // A higher band ranks higher: a higher priority or tier. Band 0 holds a
   // command that passed a booking and ran past its predicted end.
   pure val Bands = List(3, 2, 1, 0)
 
-  pure val bandOf = Map("job" -> 3, "lint" -> 3, "test" -> 2, "build" -> 1, "agent" -> 1)
+  pure val bandOf = Map("job" -> 3, "lint" -> 3, "test" -> 2, "build" -> 1, "agent" -> 1, "merge" -> 1)
 
-  pure val costOf = Map("job" -> 8, "lint" -> 4, "test" -> 3, "build" -> 6, "agent" -> 3)
+  pure val costOf = Map("job" -> 8, "lint" -> 4, "test" -> 3, "build" -> 6, "agent" -> 3, "merge" -> 3)
 
   pure val kindOf =
-    Map("job" -> Keeps, "lint" -> Gives, "test" -> Gives, "build" -> Gives, "agent" -> Keeps)
+    Map("job" -> Keeps, "lint" -> Gives, "test" -> Gives, "build" -> Gives, "agent" -> Keeps, "merge" -> Keeps)
 
   // An agent holds its memory without end; every other work is a build.
-  pure val Agents = Set("agent")
+  pure val Agents = Set("agent", "merge")
 
   // How many steps each build is predicted to run, its margin included.
-  pure val lengthOf = Map("job" -> 4, "lint" -> 2, "test" -> 1, "build" -> 6, "agent" -> 0)
+  pure val lengthOf = Map("job" -> 4, "lint" -> 2, "test" -> 1, "build" -> 6, "agent" -> 0, "merge" -> 0)
 
   // The longest a run is counted, past every prediction.
   pure val MaxRan = 8
@@ -164,9 +164,11 @@ module displacement {
       top: if (walk.top > band) walk.top else band,
     }
 
-  // `admit` for an agent: none starts while a build waits ranked above it.
+  // `Work::passes_waiting_builds` for the two agents here.
+  pure def passesBuilds(w: str): bool = w == "merge"
+
   pure def claimAgent(st: str -> State, rn: str -> int, walk: Walk, w: str, band: int): Walk =
-    if (walk.buildWaits) walk
+    if (walk.buildWaits and not(passesBuilds(w))) walk
     else
       val guarded = guard(st, rn, walk, -1)
       if (costOf.get(w) <= guarded.left) take(guarded, w, band) else walk
@@ -322,14 +324,13 @@ module displacement {
   val keepersKeepTheirMemory =
     Works.forall(w => kindOf.get(w) == Keeps implies state.get(w) != Giving)
 
-  // No agent starts while a build ranked above it waits.
-  val noAgentPassesAWaitingBuild =
-    started.forall(a => not(isBuild(a)) implies Works.forall(b =>
+  val ordinaryAgentsWaitForBuilds =
+    started.forall(a => (not(isBuild(a)) and not(passesBuilds(a))) implies Works.forall(b =>
       (isBuild(b) and rankOf(b) < rankOf(a)) implies state.get(b) != Queued
     ))
 
   val invariants = withinMemory and onlyHigherBandsDisplace and keepersKeepTheirMemory
-    and noAgentPassesAWaitingBuild
+    and ordinaryAgentsWaitForBuilds
 
   // Sets the state of every work, for a test to start from.
   action startFrom(st: str -> State, rn: str -> int): bool = all {
@@ -347,7 +348,7 @@ module displacement {
   // gives back; the job then starts, and the build waits behind it.
   run aHigherRankedJobTakesALowerRankedBuildsMemoryTest =
     init
-      .then(startFrom(Map("job" -> Queued, "lint" -> Done, "test" -> Done, "build" -> Running, "agent" -> Done), fresh))
+      .then(startFrom(Map("job" -> Queued, "lint" -> Done, "test" -> Done, "build" -> Running, "agent" -> Done, "merge" -> Done), fresh))
       .then(pass)
       .then(all { assert(state.get("build") == Giving and state.get("job") == Queued), giveBack("build") })
       .then(pass)
@@ -357,7 +358,7 @@ module displacement {
   // end.
   run workOfOneBandNeverTakesMemoryTest =
     init
-      .then(startFrom(Map("job" -> Queued, "lint" -> Running, "test" -> Done, "build" -> Done, "agent" -> Done), fresh))
+      .then(startFrom(Map("job" -> Queued, "lint" -> Running, "test" -> Done, "build" -> Done, "agent" -> Done, "merge" -> Done), fresh))
       .then(pass)
       .expect(state.get("lint") == Running and state.get("job") == Queued and invariants)
 
@@ -366,19 +367,16 @@ module displacement {
   run aRunNearItsEndIsNotPausedTest =
     init
       .then(startFrom(
-        Map("job" -> Queued, "lint" -> Done, "test" -> Done, "build" -> Running, "agent" -> Done),
+        Map("job" -> Queued, "lint" -> Done, "test" -> Done, "build" -> Running, "agent" -> Done, "merge" -> Done),
         fresh.set("build", 5),
       ))
       .then(pass)
       .expect(state.get("build") == Running and state.get("job") == Queued and invariants)
 
-  // The job waits for an agent's memory, which never frees, and books the
-  // end of the running lint: the test, which ends first, starts before it,
-  // and the waiting agent does not.
   run aShortBuildPassesAWaitingJobAndAnAgentDoesNotTest =
     init
       .then(startFrom(
-        Map("job" -> Queued, "lint" -> Running, "test" -> Queued, "build" -> Done, "agent" -> Queued),
+        Map("job" -> Queued, "lint" -> Running, "test" -> Queued, "build" -> Done, "agent" -> Queued, "merge" -> Done),
         fresh,
       ))
       .then(pass)
@@ -389,9 +387,19 @@ module displacement {
   run aLongBuildWaitsBehindTheBookingTest =
     init
       .then(startFrom(
-        Map("job" -> Queued, "lint" -> Running, "test" -> Done, "build" -> Queued, "agent" -> Done),
+        Map("job" -> Queued, "lint" -> Running, "test" -> Done, "build" -> Queued, "agent" -> Done, "merge" -> Done),
         fresh,
       ))
       .then(pass)
       .expect(state.get("job") == Queued and state.get("build") == Queued and invariants)
+
+  run aMergeUpdateRestoresAnIdleAgentPastAWaitingBuildTest =
+    init
+      .then(startFrom(
+        Map("job" -> Queued, "lint" -> Running, "test" -> Done, "build" -> Done, "agent" -> Queued, "merge" -> Queued),
+        fresh,
+      ))
+      .then(pass)
+      .expect(state.get("job") == Queued and state.get("agent") == Queued
+        and state.get("merge") == Running and invariants)
 }

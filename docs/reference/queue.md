@@ -293,9 +293,11 @@ and tier:
   is predicted, with its margin, to end before that booking, or where it fits
   in the memory left beside the booked build then. A build whose duration
   nothing predicts passes only beside it.
-- While a build waits for memory, no heavy agent ranked at or below it
-  starts. A restore you ask for directly, by a message, an attach or your own
-  `shoal resume`, starts as before, and so does a light agent.
+- A build waiting for memory holds back heavy agents ranked at or below it.
+  An agent asleep after an idle stop may pass the build when its watched PR
+  merges or a [merge run](links.md#merge-runs) finishes. A restore you ask
+  for directly by a message, an attach or your own `shoal resume` also
+  passes, as does a light agent.
 - Running work that no longer fits gives its memory back. An idle agent goes
   to [sleep](sleep.md#making-room). A `shoal run` command
   [pauses](run.md#paused-commands), or stops where a pause frees no memory.

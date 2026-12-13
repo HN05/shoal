@@ -523,6 +523,30 @@ async fn a_merge_run_finished_at_its_first_poll_logs_one_completion() {
 }
 
 #[tokio::test]
+async fn a_merge_result_stays_pending_until_acknowledged_even_after_the_lookup_ends() {
+    let following = opening(true, json!([listed_run("success")])).await;
+    let id = &following.workspace.id;
+    let pending = || crate::wait::merge_lookups::merge_update_pending(&following.store.state(), id);
+    following.poll().await;
+    following.end_window().await;
+    following.poll().await;
+    following.follow().await;
+    assert!(!following.awaits().await);
+    assert!(pending());
+
+    let run = run_url(&following);
+    let updates = following.links.pending_activity(id, &[run]).await.unwrap();
+    let deliveries = updates.into_iter().map(|update| update.delivery).collect();
+    let selector = SpaceSelector::id(id);
+    following
+        .links
+        .acknowledge_pr_updates(&following.daemon, &selector, deliveries)
+        .await
+        .unwrap();
+    assert!(!pending());
+}
+
+#[tokio::test]
 async fn a_merge_links_the_default_branchs_runs_for_its_merge_commit() {
     let following = following(true, json!([listed_run("running")])).await;
     let merged = following.merge(Some(MERGED)).await;

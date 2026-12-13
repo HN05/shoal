@@ -375,6 +375,17 @@ pub fn start_lookup(
     tx.put(&LookupWriter::new(), StoredLookup::of(id, &lookup));
 }
 
+pub fn merge_update_pending(state: &State, id: &SpaceId) -> bool {
+    let pending = |item: &ItemRef, kind| super::cursor::has_pending(state, id, item.url(), kind);
+    let prs = crate::pr::watched_prs(state, id);
+    let lookups = state.find::<LookupKind>(&BY_SPACE, &Key::new(id.as_str()));
+    prs.iter().any(|pr| pending(pr, UpdateKind::Merged))
+        || lookups.flat_map(|lookup| &lookup.runs).any(|run| {
+            pending(run, UpdateKind::CiCompleted)
+                && crate::records::items::records_url(state, id, run.url())
+        })
+}
+
 /// Whether the space `id` looks for the runs of a merge or follows one it
 /// linked that has not finished.
 pub fn awaits_merge_runs(state: &State, id: &SpaceId) -> bool {

@@ -186,7 +186,7 @@ async fn memory_admission_staggers_starts() {
 
 /// An agent connected in `workspace`, which protection may stop, and the
 /// receiver that keeps its connection open.
-pub(super) async fn connected_agent(
+pub(crate) async fn connected_agent(
     manager: &Manager,
     workspace: &crate::model::Workspace,
 ) -> (ExecutionId, tokio::sync::watch::Receiver<bool>) {

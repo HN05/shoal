@@ -310,12 +310,17 @@ and processes outside Shoal all load the CPU, and nothing predicts by how
 much. Under `dynamic`, a booked CI job that is not the only job may still
 wait for a busy CPU, whatever passed beside it.
 
-While a build waits for memory, no heavy agent of its rank or lower starts:
-no launch, no restore and no pooled start. Each agent would hold memory
-without end, which the build waits for. A restore the user asks for directly,
-by a message, an attach or their own `shoal resume`, starts as before, since
-the user waits for it. So does a launch that starts at once, a review and a
-light agent.
+A build waiting for memory holds back heavy agents of its rank or lower.
+An agent could hold the memory the build needs without end. A launch that
+starts at once, a review, a light agent and a restore the user asks for
+directly still pass the waiting build.
+
+An agent asleep after an idle stop also passes that wait for a pending
+merge of a watched PR or the result of a [merge run](links.md#merge-runs).
+A space can lose its `finishing` tier at merge just when the agent needs
+to check the default branch and finish its work. A backlog of builds could
+then delay every space that waits on it. The queue admits the restore for
+an update once the agent has a slot and enough memory.
 
 A command that passed the booking by its predicted end and runs past it
 gives way to any claim, the head's among them, as a displaced command does.

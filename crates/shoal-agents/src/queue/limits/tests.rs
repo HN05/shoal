@@ -1763,6 +1763,28 @@ fn an_agent_start_waits_behind_a_build_that_waits_for_memory() {
 }
 
 #[test]
+fn a_merge_update_passes_a_waiting_build_only_when_the_agent_fits() {
+    let restore_on = |id, wake| Waiting {
+        work: Work::Restore {
+            holds_slot: false,
+            wake,
+            by_user: false,
+        },
+        ..job(id, 0)
+    };
+    let waiting = [
+        command("big", 10 * GIB),
+        restore_on("comment", Wake::Update { due: true }),
+        restore_on("merge", Wake::Merge),
+    ];
+    let limits = beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))]);
+    assert_eq!(admit(&[], &waiting, &limits, false), ["merge"]);
+    let full = dynamic(free(GIB));
+    let admitted = admit(&[], &waiting, &full, false);
+    assert!(admitted.is_empty(), "{admitted:?}");
+}
+
+#[test]
 fn a_restore_the_user_asked_for_starts_ahead_of_a_waiting_build() {
     let limits = Limits {
         room: free(8 * GIB),
