@@ -259,7 +259,7 @@ pub fn disk(settings: &Overload, available: &str) -> Warning {
         ),
         holding: 0,
         remedy: Some(format!(
-            "Limit cleanup to your worktree. Use the build tool's clean command or delete whole unused build output directories. Avoid large downloads. Leave Shoal's {} and {} untouched.",
+            "Once your builds finish, run `shoal cleanup outputs \"$SHOAL_SPACE\"` to reset your workspace's build output to the seed. Avoid large downloads. Leave Shoal's {} and {} untouched.",
             Contents::Caches.directory(),
             Contents::Seed.directory(),
         )),

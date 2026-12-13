@@ -94,7 +94,6 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
     );
     assert!(!unread(&workspace.id).await.wakes);
     assert!(!unread(&chat).await.wakes);
-    // An agent can free disk space without running anything.
     warnings
         .warn(
             &fixture.agents,
@@ -106,7 +105,13 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
         .await;
     let workspace_unread = unread(&workspace.id).await;
     assert!(workspace_unread.wakes);
-    assert!(!workspace_unread.alerts[2].message.ends_with(HEADS_UP));
+    let message = &workspace_unread.alerts[2].message;
+    assert!(
+        message.contains(r#"shoal cleanup outputs "$SHOAL_SPACE""#),
+        "{message}"
+    );
+    assert!(message.contains("builds finish"), "{message}");
+    assert!(!message.ends_with(HEADS_UP), "{message}");
     // A chat has no worktree to free space in: its agent reads the warning
     // as a heads-up at its next turn.
     let chat_unread = unread(&chat).await;

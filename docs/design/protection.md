@@ -475,14 +475,10 @@ A memory or CPU warning is a heads-up that asks for no action, so agents keep
 to their work. It never wakes an idle agent: it gives the agent nothing to do,
 and a woken turn costs tokens. It waits for the agent's next update or turn.
 
-A disk warning wakes a workspace's agent, since deleting files frees space. It
-asks the agent to delete only in its own worktree, and only whole build
-outputs:
-
-- Other workspaces' files, and the preset files beside them, are in use by
-  agents it cannot see.
-- Part of a build's output leaves records that the build tool takes as fresh
-  for files that are gone.
+A disk warning wakes a workspace's agent to run
+`shoal cleanup outputs "$SHOAL_SPACE"` once its builds finish. Naming the
+workspace limits cleanup to its own worktree. [Resetting outputs](repositories.md#resetting-outputs)
+preserves sharing with the seed on the next build.
 
 A chat's agent has no worktree and nothing to delete, so its disk warning waits
 for its next turn.
