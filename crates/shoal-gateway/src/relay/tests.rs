@@ -40,6 +40,62 @@ async fn a_request_in_pieces_opens_the_connection_and_keeps_what_follows() {
 }
 
 #[tokio::test]
+async fn the_relay_rejects_an_upload_that_ends_inside_the_request() {
+    let (mut gateway, mut app) = sockets().await;
+    app.send(Message::text("access")).await.unwrap();
+    app.send(Message::binary(vec![0])).await.unwrap();
+    app.send(Message::binary(vec![])).await.unwrap();
+    app.close(None).await.unwrap();
+
+    let Err(error) = opening(&mut gateway).await else {
+        panic!("the relay accepted a partial request");
+    };
+    assert!(error.to_string().contains("before completing"), "{error:#}");
+}
+
+#[tokio::test]
+async fn ending_the_upload_preserves_renewals_and_the_daemons_reply() {
+    let (mut gateway, mut app) = sockets().await;
+    let (mut daemon, relayed) = UnixStream::pair().unwrap();
+    let (reader, writer) = relayed.into_split();
+    let (renewed, mut renewals) = tokio::sync::mpsc::unbounded_channel();
+    let renew = |token: String| {
+        renewed.send(token).unwrap();
+        std::future::ready(Ok(Renewal::Renewed))
+    };
+    let exchange = async {
+        app.send(Message::binary(b"last".to_vec())).await.unwrap();
+        app.send(Message::binary(vec![])).await.unwrap();
+        let mut uploaded = Vec::new();
+        daemon.read_to_end(&mut uploaded).await.unwrap();
+        assert_eq!(uploaded, b"firstlast");
+
+        app.send(Message::text("next-access")).await.unwrap();
+        assert_eq!(renewals.recv().await.unwrap(), "next-access");
+        daemon.write_all(b"answer").await.unwrap();
+        daemon.shutdown().await.unwrap();
+        let reply = app.next().await.unwrap().unwrap();
+        assert_eq!(reply.into_data().as_ref(), b"answer");
+    };
+    let relay = pass_on(&mut gateway, reader, writer, b"first".to_vec(), renew);
+    let (passed, ()) = tokio::time::timeout(HANG_GUARD, async { tokio::join!(relay, exchange) })
+        .await
+        .expect("the daemon saw EOF and the app received its reply");
+    passed.unwrap();
+}
+
+#[tokio::test]
+async fn the_relay_rejects_binary_messages_after_the_upload() {
+    let mut upload = Some(tokio::io::sink());
+    forward_upload(&mut upload, &[]).await.unwrap();
+
+    for bytes in [&b"late"[..], &[]] {
+        let error = forward_upload(&mut upload, bytes).await.unwrap_err();
+        assert!(error.to_string().contains("after ending"), "{error:#}");
+    }
+}
+
+#[tokio::test]
 async fn bytes_that_are_no_frames_pass_both_ways_and_text_renews() {
     let (mut gateway, mut app) = sockets().await;
     let (daemon, relayed) = UnixStream::pair().unwrap();

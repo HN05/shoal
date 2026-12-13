@@ -12,7 +12,11 @@ use shoal_client::{
     platform::Boxed,
 };
 use shoal_ids::device_ids::DeviceId;
-use shoal_protocol::{apps::store::AppScope, devices::Revocation};
+use shoal_protocol::{
+    apps::store::AppScope,
+    devices::Revocation,
+    transfer::{PackageImport, PackageSource},
+};
 
 use super::*;
 
@@ -126,6 +130,38 @@ async fn own_entries(device: &Device) -> Result<usize> {
         Default::default(),
     );
     Ok(listed.await?.len())
+}
+
+#[tokio::test]
+async fn a_streamed_import_gets_the_daemons_answer_after_the_upload_ends() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let device = sign_in(
+        fixture.web(),
+        &browser,
+        Arc::new(Keychain::default()),
+        fixture.app_sign_in(),
+    )
+    .await
+    .unwrap();
+    let import = PackageImport {
+        package: PackageSource::Stream,
+        repository: None,
+        sessions: None,
+        claim: Default::default(),
+    };
+    // Without a newline the daemon needs EOF to read the header.
+    let mut package = &b"shoal workspace 0.0.1"[..];
+    let answer = shoal_client::transfer::import_streamed(&device, import, &mut package);
+    let error = tokio::time::timeout(std::time::Duration::from_secs(120), answer)
+        .await
+        .expect("the daemon answered the upload")
+        .unwrap_err();
+
+    assert!(format!("{error:#}").contains("Shoal 0.0.1"), "{error:#}");
 }
 
 #[tokio::test]

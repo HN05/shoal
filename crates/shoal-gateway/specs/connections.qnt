@@ -23,6 +23,7 @@ module connections {
 
   type Ending =
     | AppClosed
+    | BinaryAfterUpload
     | DaemonClosed
     // The daemon refused the renewal with this token.
     | RenewalRefused(int)
@@ -31,9 +32,10 @@ module connections {
     // The app's WebSocket opened; the gateway has not written its request.
     | Opening
     | Relaying
+    | UploadEnded
     | Closed(Ending)
 
-  type Why = Expired | Revoked | HungUp
+  type Why = Expired | Revoked | HungUp | Replied
 
   type Daemon =
     // It has not read the request yet.
@@ -92,6 +94,39 @@ module connections {
     keepTokens,
   }
 
+  val active = gateway == Relaying or gateway == UploadEnded
+
+  action endUpload: bool = all {
+    gateway == Relaying,
+    gateway' = UploadEnded,
+    requested' = requested,
+    daemon' = daemon,
+    keepRenewals,
+    keepTokens,
+  }
+
+  action binaryAfterUpload: bool = all {
+    gateway == UploadEnded,
+    gateway' = Closed(BinaryAfterUpload),
+    requested' = requested,
+    daemon' = daemon,
+    keepRenewals,
+    keepTokens,
+  }
+
+  action replyToUpload: bool = all {
+    gateway == UploadEnded,
+    match daemon {
+      | Open(_) => true
+      | _ => false
+    },
+    daemon' = Ended(Replied),
+    gateway' = gateway,
+    requested' = requested,
+    keepRenewals,
+    keepTokens,
+  }
+
   // The daemon reads the request: it opens the connection until the opening
   // token expires, or refuses a token it does not accept.
   action daemonOpens: bool = all {
@@ -106,7 +141,7 @@ module connections {
 
   // The app renews its tokens and sends the next one on the WebSocket.
   action appRenews: bool = all {
-    gateway == Relaying,
+    active,
     not(revoked),
     val received = issued.keys().size() + 1
     all {
@@ -125,7 +160,7 @@ module connections {
 
   // The app sends another device's token.
   action appSendsOther: bool = all {
-    gateway == Relaying,
+    active,
     latest' = Set(OTHER),
     asked' = asked,
     answers' = answers,
@@ -138,7 +173,7 @@ module connections {
   // The gateway asks the daemon to renew with the latest token, when it has
   // no renewal on its way.
   action gatewayAsks: bool = all {
-    gateway == Relaying,
+    active,
     asked == Set(),
     answers == Set(),
     latest != Set(),
@@ -182,10 +217,7 @@ module connections {
     answers' = Set(),
     asked' = asked,
     latest' = if (answer == Renewed and latest == Set(token)) Set() else latest,
-    gateway' = match gateway {
-      | Relaying => if (answer == Refused) Closed(RenewalRefused(token)) else gateway
-      | _ => gateway
-    },
+    gateway' = if (active and answer == Refused) Closed(RenewalRefused(token)) else gateway,
     requested' = requested,
     daemon' = daemon,
     keepTokens,
@@ -223,7 +255,7 @@ module connections {
 
   // The gateway sees the daemon end the connection and closes the relay.
   action gatewaySeesEnd: bool = all {
-    gateway == Relaying,
+    active,
     match daemon {
       | Ended(_) => true
       | _ => false
@@ -237,7 +269,7 @@ module connections {
 
   // The app closes its WebSocket.
   action appCloses: bool = all {
-    gateway == Relaying,
+    active,
     gateway' = Closed(AppClosed),
     requested' = requested,
     daemon' = daemon,
@@ -264,6 +296,9 @@ module connections {
 
   action step = any {
     relay,
+    endUpload,
+    binaryAfterUpload,
+    replyToUpload,
     daemonOpens,
     appRenews,
     appSendsOther,
@@ -315,6 +350,21 @@ module connections {
     revokedIsClosed,
     refusalsOnlyForBadTokens,
   }
+
+  run renewalAfterUploadTest = init
+    .then(relay)
+    .then(daemonOpens)
+    .then(endUpload)
+    .then(tick)
+    .then(appRenews)
+    .then(gatewayAsks)
+    .then(daemonAnswers(2))
+    .then(gatewayHears(2, Renewed))
+    .then(tick)
+    .then(tick)
+    .then(replyToUpload)
+    .then(gatewaySeesEnd)
+    .expect(all { gateway == Closed(DaemonClosed), daemon == Ended(Replied) })
 
   // A renewal that reaches the daemon before the request is asked again,
   // and keeps the connection open past the opening token's expiry.

@@ -1,5 +1,4 @@
-//! The relay: each WebSocket carries one connection to Shoal for a device,
-//! its binary messages the bytes the local socket carries, in order.
+//! Each WebSocket carries one connection as described in `docs/design/gateway.md` under Relay.
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
@@ -150,6 +149,9 @@ where
             });
         }
         match next(socket).await? {
+            Message::Binary(bytes) if bytes.is_empty() => {
+                bail!("the app ended its upload before completing its request")
+            }
             Message::Binary(bytes) => sent.extend(&bytes),
             _ => bail!("the app sent its request as text"),
         }
@@ -200,9 +202,6 @@ async fn to_the_app(
     }
 }
 
-/// Pass `sent`, then the app's binary messages, to `writer`, and each text
-/// message, an access token, to `tokens`, until the app closes the
-/// WebSocket.
 async fn to_the_daemon(
     sent: Vec<u8>,
     from_app: &mut (impl Stream<Item = Result<Message, tungstenite::Error>> + Unpin),
@@ -210,15 +209,29 @@ async fn to_the_daemon(
     tokens: &watch::Sender<Option<String>>,
 ) -> Result<()> {
     writer.write_all(&sent).await?;
+    let mut upload = Some(writer);
     while let Some(message) = from_app.next().await.transpose()? {
         match message {
-            Message::Binary(bytes) => writer.write_all(&bytes).await?,
+            Message::Binary(bytes) => forward_upload(&mut upload, &bytes).await?,
             Message::Text(token) => {
                 tokens.send_replace(Some(token.as_str().to_owned()));
             }
             Message::Close(_) => return Ok(()),
             Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
         }
+    }
+    Ok(())
+}
+
+async fn forward_upload(upload: &mut Option<impl AsyncWrite + Unpin>, bytes: &[u8]) -> Result<()> {
+    let writer = upload
+        .as_mut()
+        .context("the app sent a binary message after ending its upload")?;
+    if bytes.is_empty() {
+        writer.shutdown().await?;
+        *upload = None;
+    } else {
+        writer.write_all(bytes).await?;
     }
     Ok(())
 }

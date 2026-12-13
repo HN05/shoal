@@ -69,16 +69,20 @@ refuses to be framed, so no other page can trick a click on it.
 An app opens a WebSocket at `/relay` for each connection it would open to
 the local socket.
 
-- Its first message, as text, is its access token. Its binary messages then
-  carry the bytes the app would write to the local socket, in order, and
-  the gateway's carry the bytes the daemon writes back. A message boundary
-  means nothing: a connection that leaves the socket's
-  [frames](daemon.md#frames) after its first reply, such as a terminal
-  attachment or a demo's stream, passes as it is.
+- The app sends its access token first, as text. Nonempty binary messages
+  carry the socket bytes in order in each direction. Their boundaries need
+  not match the socket's [frames](daemon.md#frames). A terminal attachment
+  or a demo's stream can switch to raw bytes after the first reply.
 - The gateway reads the app's first frame, its request, and passes it to
   the daemon with its pass: its credential, the device's access token and a
   key it gives the connection. It drops any scope token or pass the app
   wrote. It then passes the bytes on both ways, as they come.
+- An empty binary message from the app ends its upload. The gateway shuts
+  down the socket's write half after forwarding all preceding bytes. The
+  daemon can then read EOF and reply, as it does for a streamed package
+  import. The WebSocket stays open for replies and token renewals. The
+  gateway closes it if the upload ends before the request is complete or
+  the app sends another binary message after ending the upload.
 - The daemon closes the connection once the access token expires. The app
   renews its tokens and sends the new access token as text on the same
   WebSocket. The gateway asks the daemon to renew the connection's key with
@@ -89,12 +93,12 @@ the local socket.
 ### The spec
 
 `crates/shoal-gateway/specs/connections.qnt` models one relayed connection
-across the gateway and the daemon: the request on its way, the app's newer
-tokens and another device's, the renewals and their answers, expiry,
-revocation and hang-ups. Its invariants keep an open connection within its
-latest token's lifetime and one of its own device's tokens, close a revoked
-device's, and let a renewal end the relay only for a token the daemon does
-not accept.
+across the gateway and the daemon. It covers the request, upload completion,
+the daemon's reply, the app's newer tokens and another device's, renewals
+and their answers, expiry, revocation and hang-ups. The invariants require
+an open connection to have an unexpired token from its own device.
+Revoking the device closes the connection. A renewal can end the relay
+only if the daemon rejects the token.
 
 ## The client side
 

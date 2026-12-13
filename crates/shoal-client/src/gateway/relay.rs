@@ -27,7 +27,7 @@ pub(crate) enum Sent {
     /// An access token, as text: the first one opens the connection, and
     /// each later one renews it.
     Token(AccessToken),
-    /// Bytes the local socket would carry, in a binary message.
+    /// An empty binary message ends the upload.
     Bytes(Vec<u8>),
 }
 
@@ -49,9 +49,9 @@ impl<S> Socket for S where
 /// either side ends it.
 #[derive(Debug)]
 pub(crate) struct Relayed {
-    app: DuplexStream,
-    /// Ends the task once the app drops the connection.
+    // Signal the task before dropping the stream wakes its reader with EOF.
     _dropped: oneshot::Sender<()>,
+    app: DuplexStream,
 }
 
 /// How long a relay's WebSocket has to open, so that a peer that takes the
@@ -104,15 +104,10 @@ fn unreachable(error: anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(refused).context("could not reach Shoal through the gateway")
 }
 
-/// Carry the app's bytes from `ours` to `socket` and the gateway's back,
-/// and send each access token `next` gives after the one expiring at
-/// `expires_at`, until the gateway closes the WebSocket or the app drops
-/// the connection. The app's end of its bytes leaves the gateway's
-/// flowing: a WebSocket has no half-close.
 pub(crate) async fn carry<S, Next>(
     socket: S,
     ours: DuplexStream,
-    gone: oneshot::Receiver<()>,
+    mut gone: oneshot::Receiver<()>,
     next: impl Fn(UnixTime) -> Next,
     expires_at: UnixTime,
 ) where
@@ -123,8 +118,13 @@ pub(crate) async fn carry<S, Next>(
     let to_gateway = Mutex::new(to_gateway);
     let (mut from_app, mut to_app) = tokio::io::split(ours);
     let upload = async {
-        let _ = upload(&mut from_app, &to_gateway).await;
-        pending::<()>().await
+        tokio::select! {
+            biased;
+            _ = &mut gone => {}
+            _ = upload(&mut from_app, &to_gateway) => {
+                let _ = gone.await;
+            }
+        }
     };
     let download = download(&mut from_gateway, &mut to_app);
     let renewals = renewals(&to_gateway, next, expires_at);
@@ -132,12 +132,10 @@ pub(crate) async fn carry<S, Next>(
         () = upload => {}
         _ = download => {}
         () = renewals => {}
-        _ = gone => {}
     }
     let _ = to_gateway.lock().await.close().await;
 }
 
-/// Send the app's bytes to the gateway until the app ends them.
 async fn upload(
     from_app: &mut (impl AsyncRead + Unpin),
     to_gateway: &Mutex<impl Sink<Sent, Error = anyhow::Error> + Unpin>,
@@ -145,11 +143,11 @@ async fn upload(
     let mut chunk = vec![0u8; MAX_FRAME];
     loop {
         let read = from_app.read(&mut chunk).await?;
+        let bytes = Sent::Bytes(chunk[..read].to_vec());
+        to_gateway.lock().await.send(bytes).await?;
         if read == 0 {
             return Ok(());
         }
-        let bytes = Sent::Bytes(chunk[..read].to_vec());
-        to_gateway.lock().await.send(bytes).await?;
     }
 }
 
