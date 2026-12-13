@@ -1,5 +1,5 @@
-//! First-come order for queued acquisitions; each allocator keeps its own
-//! capacity rules and consults the queue only before claiming capacity.
+//! Each allocator keeps its own capacity rules and consults the queue only
+//! before claiming capacity.
 use shoal_ids::space_ids::SpaceId;
 use std::{
     collections::{HashMap, VecDeque},
@@ -11,12 +11,12 @@ use tokio::time::Instant;
 use crate::allocation::Allocation;
 use shoal_protocol::approvals::Target;
 
-/// A waiter that has not polled for this long has stopped waiting. Requests in
-/// progress never expire, so a long simulator boot keeps every place.
+/// Requests in progress never expire, so a long simulator boot keeps every
+/// place.
 const ABANDONED_AFTER: Duration = Duration::from_secs(30);
 
-/// Queued lease names per target, earliest first. Kept in memory: waiting
-/// commands poll, so they rejoin after a daemon restart.
+/// Kept in memory: waiting commands poll, so they rejoin after a daemon
+/// restart.
 #[derive(Default)]
 pub(crate) struct Queues(Mutex<HashMap<Target, VecDeque<Waiter>>>);
 
@@ -27,14 +27,12 @@ struct Waiter {
     in_progress: usize,
 }
 
-/// One acquisition's view of the queue. Dropping it leaves the queue unless
-/// [`Self::settle`] saw a busy outcome.
+/// Dropping it leaves the queue unless [`Self::settle`] saw a busy outcome.
 pub(crate) struct Place<'a> {
     queues: &'a Queues,
     target: Target,
     workspace_id: SpaceId,
     name: String,
-    /// Whether this request counts toward a waiter's requests in progress.
     held: bool,
     keep: bool,
 }
@@ -80,7 +78,6 @@ impl Queues {
         }
     }
 
-    /// Each workspace still waiting for a lease, with the target it waits for.
     pub(crate) fn waiters(&self) -> Vec<(Target, SpaceId)> {
         let now = Instant::now();
         let queues = self.0.lock().expect("queues lock");
@@ -101,8 +98,7 @@ impl Waiter {
 }
 
 impl Place<'_> {
-    /// Waiters queued before this request; a request outside the queue is
-    /// behind all of them.
+    /// A request outside the queue is behind every waiter.
     pub(crate) fn ahead(&self) -> usize {
         let queues = self.queues.0.lock().expect("queues lock");
         let Some(queue) = queues.get(&self.target) else {
@@ -120,7 +116,6 @@ impl Place<'_> {
     }
 }
 
-/// The busy outcome a request gets while earlier waiters remain.
 pub(crate) fn behind<T>(ahead: usize, subject: &str) -> Option<Allocation<T>> {
     match ahead {
         0 => None,

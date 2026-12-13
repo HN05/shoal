@@ -1,4 +1,3 @@
-//! The leases a space holds that keep it from cleanup.
 use std::collections::HashMap;
 
 use shoal_ids::space_ids::SpaceId;
@@ -8,9 +7,6 @@ use shoal_store::among::Among;
 
 use crate::{containers, resources, sim};
 
-/// The leases each space `among` covers holds that keep it, of those that
-/// hold any. A simulator keeps the space while it leases it, and containers
-/// while they may run.
 pub fn held_among(state: &State, among: &Among) -> HashMap<SpaceId, HeldLeases> {
     let covered = |space: &SpaceId| among.ids().contains(space);
     let mut held: HashMap<SpaceId, HeldLeases> = HashMap::new();

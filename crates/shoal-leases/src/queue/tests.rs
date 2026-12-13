@@ -12,7 +12,6 @@ fn busy() -> Result<Allocation<()>, ()> {
     Ok(Allocation::Busy("full".into()))
 }
 
-/// Poll once and stay queued, as a waiting command that found no capacity.
 fn wait(queues: &Queues, workspace: &SpaceId) -> usize {
     let mut place = queues.enter(pool(), workspace, "default", true);
     let ahead = place.ahead();

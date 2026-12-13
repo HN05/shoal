@@ -47,11 +47,8 @@ pub struct Leases {
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     records: Arc<dyn Records>,
-    /// Arrival order of queued resource and simulator requests.
     queues: queue::Queues,
-    /// Woken when a simulator goes idle, which its expiry checks.
     simulator_idle: Notify,
-    /// Woken when a workspace's containers start, whose usage is sampled.
     containers_started: Notify,
 }
 
@@ -77,23 +74,18 @@ impl Leases {
         }
     }
 
-    /// Each workspace still waiting for a lease, with the pool or the
-    /// simulators it waits for.
     pub fn waiters(&self) -> Vec<(Target, SpaceId)> {
         self.queues.waiters()
     }
 
-    /// Wait until a simulator goes idle, which may let an idle one expire.
     pub fn simulator_idled(&self) -> Notified<'_> {
         self.simulator_idle.notified()
     }
 
-    /// Wait until a workspace's containers start, whose usage to sample.
     pub fn containers_started(&self) -> Notified<'_> {
         self.containers_started.notified()
     }
 
-    /// The settings of `workspace` over the current global config.
     async fn settings(
         &self,
         daemon: &dyn Daemon,
@@ -105,8 +97,6 @@ impl Leases {
             .await
     }
 
-    /// Record `request` unless a grant covers it, in a transaction of its
-    /// own, returning the request still waiting for or refused a decision.
     async fn request_approval(&self, request: ApprovalRequest) -> Result<Option<ApprovalRequest>> {
         let records = self.records.clone();
         (self.store)
@@ -114,7 +104,6 @@ impl Leases {
             .await
     }
 
-    /// The workspace an optional filter names, or none for every workspace.
     async fn workspace_filter(
         &self,
         daemon: &dyn Daemon,
@@ -126,8 +115,6 @@ impl Leases {
         }
     }
 
-    /// Tell the user, or the coordinator of the space `id` named `name`,
-    /// about an event of a lease. A failure is logged.
     async fn notify(
         &self,
         daemon: &dyn Daemon,
@@ -143,7 +130,6 @@ impl Leases {
     }
 }
 
-/// Fail unless `workspace`, as read before a lease changes, is ready.
 fn ensure_ready(workspace: &Workspace) -> Result<()> {
     match workspace.state {
         state::WorkspaceState::Ready => Ok(()),

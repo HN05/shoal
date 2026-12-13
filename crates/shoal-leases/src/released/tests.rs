@@ -6,7 +6,6 @@ use shoal_store::test_support::{migrated_with, seeds, write_with};
 use super::*;
 use crate::model::PortReservation;
 
-/// The user's permit of a global pool in the space `id`.
 fn permit(id: &SpaceId) -> ResourceLease {
     ResourceLease {
         repository: None,
@@ -23,7 +22,6 @@ fn permit(id: &SpaceId) -> ResourceLease {
     }
 }
 
-/// The port `port` that the space `id` reserved as `web`.
 fn port(id: &SpaceId, port: u16) -> PortReservation {
     PortReservation {
         workspace_id: id.clone(),

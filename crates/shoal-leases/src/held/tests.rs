@@ -7,7 +7,6 @@ use shoal_store::test_support::{migrated_with, seeds, write_with};
 use super::*;
 use crate::containers::records::{Recorded, record_starting, record_stopped, record_stopping};
 
-/// The Compose project of the workspace `id`, starting.
 fn project(id: &SpaceId) -> Recorded {
     Recorded {
         project: ContainerProject {
@@ -24,7 +23,6 @@ fn project(id: &SpaceId) -> Recorded {
     }
 }
 
-/// The user's lease `name` of the pool `pool` in the workspace `id`.
 fn lease(id: &SpaceId, name: &str) -> ResourceLease {
     ResourceLease {
         repository: None,
