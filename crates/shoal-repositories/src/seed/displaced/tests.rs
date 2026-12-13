@@ -36,8 +36,8 @@ async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build(
     snapshot
         .clone_outputs_with(&copy, &layout, &destination, &paths)
         .await?;
-    staging.swap(&root, &paths)?;
-    snapshot.reset_times(
+    snapshot.install_reset(
+        &staging,
         &root,
         &HashSet::from(["src/file".into(), "src/extra".into()]),
     )?;

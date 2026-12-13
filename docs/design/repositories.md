@@ -329,9 +329,12 @@ the swap, before another reset and at daemon startup. If a crash interrupts
 the two renames, a [named reset](../reference/removal.md#build-outputs)
 restores the missing output.
 
-A branch edit may predate the seed build. Shoal gives the current time to
+A branch edit may predate the seed build. Before swapping outputs, Shoal
+gives the current time to
 files that differ from the seed commit, including local edits and unignored
-new files, and to directories containing changes. It restores the seed times
+new files, and to directories containing changes. A crash can then leave
+extra work for the next build but cannot expose seed artifacts with stale
+source times. After the swap, Shoal restores the seed times
 for unchanged tracked paths. Cargo can then reuse the seed's artifacts
 without overlooking older edits.
 

@@ -1,13 +1,20 @@
-use super::super::{Snapshot, ensure_no_symlink, with_directories};
+use super::super::{Snapshot, displaced::Staging, ensure_no_symlink, with_directories};
 use anyhow::Result;
 use std::{collections::HashSet, fs, path::Path, time::SystemTime};
 
 impl Snapshot {
-    pub(in crate::seed) fn reset_times(
+    pub(in crate::seed) fn install_reset(
         &self,
+        staging: &Staging,
         root: &Path,
         changed: &HashSet<String>,
     ) -> Result<()> {
+        self.touch_changes(root, changed)?;
+        staging.swap(root, &self.paths)?;
+        self.restore_times(root, changed)
+    }
+
+    fn touch_changes(&self, root: &Path, changed: &HashSet<String>) -> Result<()> {
         let now = SystemTime::now();
         for path in with_directories(changed.iter().map(String::as_str)) {
             if self
@@ -30,6 +37,6 @@ impl Snapshot {
                 _ => {}
             }
         }
-        self.restore_times(root, changed)
+        Ok(())
     }
 }

@@ -100,8 +100,8 @@ impl Activity {
         if let Some(reason) = self.busy(&tx.state(), ws) {
             return Ok(OutputOutcome::Skipped(reason));
         }
-        swap.staging.swap(&ws.path, &swap.snapshot.paths)?;
-        swap.snapshot.reset_times(&ws.path, &swap.changed)?;
+        swap.snapshot
+            .install_reset(&swap.staging, &ws.path, &swap.changed)?;
         self.record(tx, ws, swap.bytes)?;
         Ok(OutputOutcome::Reset { bytes: swap.bytes })
     }
