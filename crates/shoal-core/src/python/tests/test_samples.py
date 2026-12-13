@@ -10,7 +10,7 @@ PYTHON = Path(__file__).resolve().parents[1]
 PINS = PYTHON.parents[2] / "shoal-cli" / "tests" / "pins"
 sys.path.insert(0, str(PYTHON))
 
-from shoal import _outputs, _runtime  # noqa: E402
+from shoal import _outputs, _parse  # noqa: E402
 
 
 def samples(name):
@@ -21,8 +21,8 @@ class Samples(unittest.TestCase):
     def assert_reads(self, kind, name):
         for index, sample in enumerate(samples(name)):
             try:
-                _runtime.parse(kind, sample)
-            except _runtime._Mismatch as mismatch:
+                _parse.parse(kind, sample)
+            except _parse._Mismatch as mismatch:
                 self.fail(f"sample {index} of {name}: {mismatch}")
 
     def test_each_command_reads_its_samples(self):

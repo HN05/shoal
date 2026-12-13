@@ -11,7 +11,7 @@ from typing import Any, Union
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from shoal import _runtime, types  # noqa: E402
+from shoal import _parse, types  # noqa: E402
 
 SEED = 2765
 CASES = 3
@@ -62,8 +62,8 @@ def generate(kind: Any, rng: random.Random, depth: int = 0) -> Any:
 
 def generate_object(kind: type, rng: random.Random, depth: int) -> dict:
     document = {}
-    for field in _runtime._fields(kind):
-        optional = field.absent is not _runtime._REQUIRED
+    for field in _parse._fields(kind):
+        optional = field.absent is not _parse._REQUIRED
         if optional and (depth >= DEPTH or rng.random() < 0.4):
             continue
         document[field.json] = generate(field.kind, rng, depth + 1)
@@ -85,25 +85,25 @@ class Reading(unittest.TestCase):
         for kind in CLASSES:
             for document in self.documents(kind):
                 with self.subTest(kind=kind.__name__, document=document):
-                    _runtime.parse(kind, document)
+                    _parse.parse(kind, document)
 
     def test_an_unknown_field_is_refused(self):
         for kind in CLASSES:
             document = dict(self.documents(kind)[0], unknown_field=1)
             with self.subTest(kind=kind.__name__):
-                with self.assertRaises(_runtime._Mismatch):
-                    _runtime.parse(kind, document)
+                with self.assertRaises(_parse._Mismatch):
+                    _parse.parse(kind, document)
 
     def test_a_scalar_field_of_another_kind_is_refused(self):
         for kind in CLASSES:
             document = self.documents(kind)[0]
-            fields = [field for field in _runtime._fields(kind)
+            fields = [field for field in _parse._fields(kind)
                       if field.json in document and scalar(field.kind)]
             for field in fields:
                 broken = dict(document, **{field.json: [1]})
                 with self.subTest(kind=kind.__name__, field=field.json):
-                    with self.assertRaises(_runtime._Mismatch):
-                        _runtime.parse(kind, broken)
+                    with self.assertRaises(_parse._Mismatch):
+                        _parse.parse(kind, broken)
 
 
 if __name__ == "__main__":
