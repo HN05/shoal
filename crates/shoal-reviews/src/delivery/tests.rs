@@ -95,8 +95,6 @@ fn a_cancelled_review_says_so() {
     assert!(cancelled.contains("cancelled"), "{cancelled}");
 }
 
-/// Review `id` of the commit `commit`, the `position`th of a series of
-/// two whose first review is 17, in `state` with `findings`.
 fn part(id: i64, commit: &str, position: u32, (state, findings): (ReviewState, u32)) -> Review {
     Review {
         id: ReviewId(id),

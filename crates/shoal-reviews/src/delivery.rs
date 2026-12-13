@@ -1,5 +1,3 @@
-//! Telling a review's workspace, and whoever coordinates it, that the
-//! review ended.
 use std::fmt::Write as _;
 
 use crate::{
@@ -15,12 +13,6 @@ use shoal_protocol::{alerts::AlertKind, threads::Thread};
 use shoal_refs::CommitId;
 
 impl Reviews {
-    /// Deliver review `id`, which has ended: to whoever holds its findings,
-    /// the workspace's agents or, for a PR a reviewer reviewed without a
-    /// workspace, the user, unless a process of the workspace cancelled it
-    /// before any review of its series finished;
-    /// and as a notice to the workspace's coordinator, unless a space wrote
-    /// it, which coordinates the workspace or is above the one that does.
     pub(crate) async fn deliver(&self, daemon: &dyn Daemon, id: ReviewId) {
         let records = self.records.clone();
         let loaded = (self.store)
@@ -75,16 +67,12 @@ impl Reviews {
     }
 }
 
-/// What ended: a review, or a series whose commits were reviewed one by
-/// one, once the last of them ended.
 enum Ended<'a> {
     Review(&'a Review),
     Series(&'a [Review]),
 }
 
 impl<'a> Ended<'a> {
-    /// What ended with `review`, given the `series` it is one commit of:
-    /// none while another commit of it is still reviewed.
     fn of(review: &'a Review, series: &'a [Review]) -> Option<Self> {
         if review.part.is_none() || series.is_empty() {
             return Some(Self::Review(review));
@@ -107,10 +95,8 @@ impl<'a> Ended<'a> {
         }
     }
 
-    /// Whether the workspace's agents hear of it, given whether a process
-    /// of the workspace `cancelled_here` what ended it: they do unless
-    /// they cancelled it before any of its reviews finished, since what a
-    /// finished review found reaches them only through this alert.
+    /// What a finished review found reaches the agents only through this
+    /// alert.
     fn tells(&self, cancelled_here: bool) -> bool {
         let finished = |review: &Review| review.state == ReviewState::Finished;
         let found = match self {
@@ -121,8 +107,6 @@ impl<'a> Ended<'a> {
     }
 }
 
-/// What the workspace's agents receive: a finished review's summary and
-/// findings, with the commands that answer them, or why it ended without.
 fn agent_message(review: &Review) -> String {
     let id = review.selector();
     match review.state {
@@ -156,8 +140,6 @@ fn findings_message(review: &Review) -> String {
     listed(message, &raised(review), "findings", &ending)
 }
 
-/// The threads `review` opened, then those it reopened, as an alert lists
-/// them, each with its commit for a review of one commit of a series.
 fn raised(review: &Review) -> Vec<Listed<'_>> {
     let commit = review.part.as_ref().and(review.head.as_ref());
     let listed = |reopened| {
@@ -173,9 +155,6 @@ fn raised(review: &Review) -> Vec<Listed<'_>> {
         .collect()
 }
 
-/// What the workspace's agents receive of a series reviewed commit by
-/// commit: each commit's summary, then the findings of all of them, or
-/// that it was cancelled before any commit's review finished.
 fn series_message(series: &[Review]) -> String {
     let (Some(first), Some(last)) = (series.first(), series.last()) else {
         return String::new();
@@ -217,8 +196,6 @@ fn series_message(series: &[Review]) -> String {
     listed(message, &entries, "findings", &ending)
 }
 
-/// What the workspace's agents receive of a review the user or a space
-/// wrote: its verdict, summary and comments, which its writer resolves.
 fn comments_message(review: &Review) -> String {
     let (id, by) = (review.selector(), review.author.label());
     let head = review.head.as_ref().map_or("", CommitId::short);
@@ -245,9 +222,6 @@ fn comments_message(review: &Review) -> String {
     listed(message, &raised(review), "comments", &ending)
 }
 
-/// A thread an alert lists: one a review opened, or `reopened`, the review
-/// that holds it, and the commit it is on for a review of one commit of a
-/// series.
 struct Listed<'a> {
     thread: &'a Thread,
     reopened: bool,
@@ -255,13 +229,9 @@ struct Listed<'a> {
     review: &'a Review,
 }
 
-/// `message` followed by as many of the threads `entries` as fit, then
-/// `ending`, saying how many `things` are left out and which reviews show
-/// them.
 fn listed(mut message: String, entries: &[Listed<'_>], things: &str, ending: &str) -> String {
     for (shown, listed) in entries.iter().enumerate() {
         let entry = entry(listed);
-        // What is left once the ending and the pointer to the rest fit.
         let room = MAX_AGENT_MESSAGE_LEN - ending.len() - OMITTED_ROOM;
         if message.len() + entry.len() > room {
             let rest = &entries[shown..];
@@ -279,11 +249,10 @@ fn listed(mut message: String, entries: &[Listed<'_>], things: &str, ending: &st
     message
 }
 
-/// The room an alert keeps for the count of the threads it leaves out and
+/// Room for the count of the threads an alert leaves out and
 /// [`where_shown`].
 const OMITTED_ROOM: usize = 192;
 
-/// Which reviews show the threads `rest`, which an alert leaves out.
 fn where_shown(rest: &[Listed<'_>]) -> String {
     let reviews = rest.iter().map(|listed| listed.review);
     let first = reviews.clone().min_by_key(|review| review.id);
@@ -298,9 +267,6 @@ fn where_shown(rest: &[Listed<'_>]) -> String {
     }
 }
 
-/// A finding's thread as the alert lists it: its number, severity, place
-/// and title, and its commit when it names one, then its opening post, or
-/// for one reopened the post that reopened it.
 fn entry(listed: &Listed<'_>) -> String {
     let thread = listed.thread;
     let (label, post) = match listed.reopened {
@@ -314,9 +280,8 @@ fn entry(listed: &Listed<'_>) -> String {
     format!("\n\n{}{commit}{label}\n{text}", thread.finding_line())
 }
 
-/// One line per review of `series`, with its commit and its summary cut to
-/// one short line, which end where a message of `written` bytes would pass
-/// half an agent message, leaving the rest to the findings.
+/// The lines end at half an agent message, leaving the rest to the
+/// findings.
 fn commit_lines(series: &[Review], written: usize) -> String {
     let mut lines = String::new();
     for (shown, part) in series.iter().enumerate() {
@@ -347,18 +312,13 @@ fn commit_lines(series: &[Review], written: usize) -> String {
     lines
 }
 
-/// The longest line a commit of a series takes in its alert, so the lines
-/// of a long series leave room for the findings.
+/// The lines of a long series leave room for the findings.
 const COMMIT_LINE_CHARS: usize = 240;
 
-/// The coordinator's one line, such as "s3/review2 finished: 1 blocker".
 fn notice(review: &Review) -> String {
     format!("{} {}", review.selector(), review.status())
 }
 
-/// The coordinator's one line of a series reviewed commit by commit, such
-/// as "reviews s3/review2 to s3/review6 finished commit by commit: 1
-/// blocker".
 fn series_notice(series: &[Review]) -> String {
     let (Some(first), Some(last)) = (series.first(), series.last()) else {
         return String::new();

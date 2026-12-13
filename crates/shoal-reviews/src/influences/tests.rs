@@ -2,7 +2,6 @@ use super::*;
 use crate::reviews::{ReviewState, Severity};
 use crate::stand_in::finding;
 
-/// Influences' records, which take every part of their shape.
 pub(super) fn influences() -> Vec<StoredInfluences> {
     let influences = serde_json::json!([
         {
@@ -27,7 +26,6 @@ pub(super) fn influences() -> Vec<StoredInfluences> {
     serde_json::from_value(influences).unwrap()
 }
 
-/// A finished review `id` with one finding, open unless `resolved`.
 fn finished(id: i64, resolved: bool) -> Review {
     let mut thread = finding(1, "src/a.rs", Severity::Blocker, "It panics.");
     if resolved {
@@ -59,7 +57,6 @@ fn an_influence_touches_the_pending_review_and_those_with_open_findings() {
         [ReviewId(3), ReviewId(2)]
     );
     assert_eq!(touched(Vec::new(), &finished[..1]), []);
-    // Each review of a series its reviewer has yet to submit.
     assert_eq!(
         touched(vec![ReviewId(3), ReviewId(4)], &finished[..1]),
         [ReviewId(3), ReviewId(4)]
@@ -131,8 +128,6 @@ fn a_copy_tells_an_influence_from_another_in_the_same_second() {
     assert_eq!(own.len(), 2, "{own:?}");
 }
 
-/// Influences on one reviewer: originals and copies of influences first
-/// recorded on the reviewers `a`, `b` and `c`, touching reviews 1 to 4.
 fn recorded() -> impl proptest::strategy::Strategy<Value = Vec<StoredInfluence>> {
     use proptest::prelude::*;
     let kinds = prop_oneof![
@@ -164,7 +159,6 @@ fn recorded() -> impl proptest::strategy::Strategy<Value = Vec<StoredInfluence>>
     proptest::collection::vec(influence, 0..6)
 }
 
-/// Where each of `influences`, those on `reviewer`, was recorded first.
 fn origins(reviewer: &SpaceId, influences: &[StoredInfluence]) -> Vec<Origin> {
     (influences.iter().enumerate())
         .map(|(index, influence)| influence.origin(reviewer, index))
