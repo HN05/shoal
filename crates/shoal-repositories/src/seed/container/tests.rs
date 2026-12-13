@@ -74,3 +74,67 @@ fn a_directory_whose_path_holds_a_colon_is_refused() {
     .unwrap_err();
     assert!(format!("{refused:#}").contains("colon"), "{refused:#}");
 }
+
+/// A runtime whose removals fail until `failures` of them have.
+struct Refusing {
+    failures: std::sync::Mutex<u32>,
+    attempts: std::sync::Mutex<u32>,
+}
+
+impl Containers for Refusing {
+    fn job_runtime(&self) -> futures_util::future::BoxFuture<'_, Option<JobRuntime>> {
+        let runtime = image().runtime;
+        Box::pin(async move { Some(runtime) })
+    }
+
+    fn image_id<'a>(
+        &'a self,
+        _: &'a JobRuntime,
+        _: &'a str,
+    ) -> futures_util::future::BoxFuture<'a, Result<Option<String>>> {
+        unreachable!("a removal reads no image")
+    }
+
+    fn pull_image<'a>(
+        &'a self,
+        _: &'a JobRuntime,
+        _: &'a str,
+    ) -> futures_util::future::BoxFuture<'a, Result<()>> {
+        unreachable!("a removal pulls no image")
+    }
+
+    fn container_usage<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> futures_util::future::BoxFuture<'a, Result<Option<TreeUsage>>> {
+        unreachable!("a removal reads no usage")
+    }
+
+    fn remove_container<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> futures_util::future::BoxFuture<'a, Result<()>> {
+        *self.attempts.lock().unwrap() += 1;
+        let mut failures = self.failures.lock().unwrap();
+        let removed = match *failures {
+            0 => Ok(()),
+            _ => {
+                *failures -= 1;
+                Err(anyhow::anyhow!("the container is in use"))
+            }
+        };
+        Box::pin(async move { removed })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_leftover_container_is_removed_again_until_the_runtime_confirms_it_gone() {
+    let runtime = Refusing {
+        failures: std::sync::Mutex::new(3),
+        attempts: std::sync::Mutex::new(0),
+    };
+    remove_leftover(&runtime, &"r1".into()).await;
+    assert_eq!(*runtime.attempts.lock().unwrap(), 4);
+}

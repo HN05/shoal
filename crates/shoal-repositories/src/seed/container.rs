@@ -8,8 +8,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use std::time::Duration;
+
 use anyhow::{Result, bail};
+use backon::ExponentialBuilder;
 use shoal_core::process::usage::TreeUsage;
+use shoal_daemon_base::log;
 use shoal_ids::repository_ids::RepositoryId;
 
 use super::image::SeedImage;
@@ -40,7 +44,7 @@ impl<'a> StepContainer<'a> {
         mounts.extend(caches);
         Ok(Self {
             image,
-            name: format!("shoal-seed-{repository}"),
+            name: container_name(repository),
             mounts,
             containers,
         })
@@ -73,13 +77,48 @@ impl<'a> StepContainer<'a> {
     }
 
     /// Remove the step's container, which outlives the CLI that a stop or
-    /// a deadline kills, and one a crash left.
-    pub(super) async fn remove(&self) -> Result<()> {
+    /// a deadline kills, once the runtime confirms it gone.
+    pub(super) async fn remove(&self) {
         let docker_host = &self.image.runtime.docker_host;
-        self.containers
-            .remove_container(docker_host, &self.name)
-            .await
+        remove_until_gone(self.containers, docker_host, &self.name).await;
     }
+}
+
+/// Remove the container of a step of the seed of `repository` that a build
+/// left running, as when the daemon's end cut it short. The name is the same
+/// for every build of the repository, so nothing records it. Without a
+/// runtime, no container is left.
+pub(super) async fn remove_leftover(containers: &dyn Containers, repository: &RepositoryId) {
+    let Some(runtime) = containers.job_runtime().await else {
+        return;
+    };
+    let name = container_name(repository);
+    remove_until_gone(containers, &runtime.docker_host, &name).await;
+}
+
+/// Remove the container `name` on the API at `docker_host`, trying again
+/// until the runtime confirms it gone, so whoever waits for this, a build
+/// holding its gate or a seed's removal, goes on only once nothing writes
+/// to the worktree and the caches it mounts.
+async fn remove_until_gone(containers: &dyn Containers, docker_host: &str, name: &str) {
+    shoal_retry::until_ok(removal_delays(), || async {
+        let removed = containers.remove_container(docker_host, name).await;
+        if let Err(error) = &removed {
+            log!("seed build container {name}: {error:#}; removing it again");
+        }
+        removed
+    })
+    .await
+}
+
+fn removal_delays() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(60))
+}
+
+fn container_name(repository: &RepositoryId) -> String {
+    format!("shoal-seed-{repository}")
 }
 
 /// `argv` as the CLI of `image`'s runtime runs it in a container of the

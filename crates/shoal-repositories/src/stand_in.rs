@@ -293,8 +293,9 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    /// The fixture's records for the spaces, the host and the agent queue,
-    /// the store's workspaces, and `Absent` for the rest.
+    /// The fixture's records for the spaces, the host, the job workspaces
+    /// and the agent queue, the store's workspaces, no container runtime,
+    /// and `Absent` for the rest.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -312,7 +313,7 @@ impl Supplied {
             agents: Box::new(Absent),
             branches: Box::new(Absent),
             host: Box::new(recorded.clone()),
-            containers: Box::new(Absent),
+            containers: Box::new(containers::NoRuntime),
             queue: Box::new(recorded.clone()),
             coordinators: Box::new(Absent),
             space_records: Box::new(space_records::Stored),

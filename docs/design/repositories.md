@@ -373,8 +373,14 @@ once per pair of names while the daemon runs. It compares names, not IDs: a
 tag pushed again alerts nobody, since the seed rebuilds for it.
 
 A step's container outlives the runtime's CLI that a stop or a deadline
-kills, so the build removes it after each step and before the next. The
-build's memory is the container's, as the runtime's stats report it.
+kills, and a daemon's end cuts a build short before it removes one. Its name
+is the same for every build of the repository, so nothing records it: each
+build removes it before it checks the worktree out and after each step, and
+removing the seed removes it too. A removal that fails is tried again until
+the runtime confirms the container gone, and the build keeps its gate and
+admission meanwhile: the container could otherwise write to the worktree and
+its caches once the build ends, beyond the queue's count. The build's memory
+is the container's, as the runtime's stats report it.
 
 A build in an image runs without the jobserver a build on the host shares
 among its steps. The jobserver hands each step a descriptor, and the runtime

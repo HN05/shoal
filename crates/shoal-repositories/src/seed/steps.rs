@@ -244,17 +244,9 @@ impl<'a> Steps<'a> {
     /// and return how it exited. Whatever it leaves in its process group,
     /// or of its container, is gone before this returns.
     async fn wait(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
-        if let Some(container) = self.container {
-            container
-                .remove()
-                .await
-                .context("remove the seed build's container")?;
-        }
         let waited = self.wait_in_group(step, stdout).await;
-        if let Some(container) = self.container
-            && let Err(error) = container.remove().await
-        {
-            log!("seed build container of {}: {error:#}", step.label);
+        if let Some(container) = self.container {
+            container.remove().await;
         }
         waited
     }

@@ -9,12 +9,14 @@ use shoal_protocol::model::Repository;
 use shoal_refs::CommitId;
 
 use super::Layout;
-use crate::Repositories;
+use crate::{Repositories, daemon::Daemon};
 
 impl Repositories {
-    /// Delete the repository's seed. The caller holds a [`SeedStop`] and the
+    /// Delete the repository's seed, with a step's container a build left
+    /// running in its worktree. The caller holds a [`SeedStop`] and the
     /// repository's Git gate.
-    pub(crate) async fn remove_seed(&self, repo: &Repository) -> Result<()> {
+    pub(crate) async fn remove_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
+        super::container::remove_leftover(daemon.containers(), &repo.id).await;
         let layout = Layout::of(repo);
         let worktree = layout.worktree();
         if worktree.symlink_metadata().is_ok() {

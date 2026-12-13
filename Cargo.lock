@@ -5512,6 +5512,7 @@ name = "shoal-repositories"
 version = "0.28.6"
 dependencies = [
  "anyhow",
+ "backon",
  "futures-util",
  "proptest",
  "rustix",
@@ -5528,6 +5529,7 @@ dependencies = [
  "shoal-interface-derive",
  "shoal-protocol",
  "shoal-refs",
+ "shoal-retry",
  "shoal-selectors",
  "shoal-states",
  "shoal-store",

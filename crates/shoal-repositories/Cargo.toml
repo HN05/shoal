@@ -18,6 +18,7 @@ test-support = []
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
 schemars.workspace = true
@@ -33,6 +34,7 @@ shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs.workspace = true
+shoal-retry.workspace = true
 shoal-selectors.workspace = true
 shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true

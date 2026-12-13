@@ -29,7 +29,7 @@ use self::decide::Refresh;
 use super::{
     Layout, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
-    container::StepContainer,
+    container::{StepContainer, remove_leftover},
     image::{Fetch, SeedImage},
     kept,
     starts::decide as decide_start,
@@ -205,7 +205,7 @@ impl Repositories {
             .seed_plan(daemon, repo, &layout, Fetch::Refresh)
             .await?
         else {
-            return self.discard_seed(repo, &layout).await;
+            return self.discard_seed(daemon, repo, &layout).await;
         };
         // Only whether to wait for an admission: the admitted build reads
         // the tip again.
@@ -336,14 +336,19 @@ impl Repositories {
     }
 
     /// Delete the seed of a repository that no longer configures one.
-    async fn discard_seed(&self, repo: &Repository, layout: &Layout) -> Result<()> {
+    async fn discard_seed(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        layout: &Layout,
+    ) -> Result<()> {
         if !layout.root().exists() {
             return Ok(());
         }
         let _seed = self.stop_seed_build(&repo.id).await;
         let _git = self.gates.lock_git(&repo.id).await;
         self.ensure_available(&repo.id).await?;
-        self.remove_seed(repo).await?;
+        self.remove_seed(daemon, repo).await?;
         self.seeds.record_result(&repo.id, None);
         self.seeds.record_progress(&repo.id, None);
         Ok(())
@@ -365,6 +370,9 @@ impl Repositories {
         (slot, admission): (&SeedSlot, &dyn SeedAdmission),
     ) -> Result<Vec<StepFailure>> {
         let tip = &build.0;
+        // Before the checkout, which a step's container left running by an
+        // earlier build could write over.
+        remove_leftover(daemon.containers(), &repo.id).await;
         {
             let _git = self.gates.lock_git(&repo.id).await;
             self.ensure_available(&repo.id).await?;
