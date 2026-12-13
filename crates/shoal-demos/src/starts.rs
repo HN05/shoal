@@ -68,7 +68,7 @@ impl Demos {
                     Allocation::Approval(request) => return Ok(Allocation::Approval(request)),
                 };
                 let placed = placed((caller, &self.inherited), &chosen, &asked, environment);
-                if self.begin(daemon, &space.id, placed).await? != Begun::Raced {
+                if self.begin(daemon, &space.id, placed).await? != Begun::NameTaken {
                     break;
                 }
             }
@@ -210,13 +210,13 @@ impl Demos {
             .write(move |tx| {
                 let launch = placed.demo.id.clone();
                 if records::find(&tx.state(), &launch).is_some() {
-                    return Ok(Err(Begun::Before));
+                    return Ok(Err(Begun::RecordedBefore));
                 }
                 let name = placed.demo.name.clone();
                 let running = (crate::records::list(&tx.state(), Some(&workspace)).iter())
                     .any(|demo| demo.launch.name == name);
                 let Some((state, effect)) = decide::begin(running) else {
-                    return Ok(Err(Begun::Raced));
+                    return Ok(Err(Begun::NameTaken));
                 };
                 let now = UnixTime::now();
                 if let Some(earlier) = records::claim(&tx.state(), &workspace, &name) {
@@ -352,9 +352,8 @@ impl Demos {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Begun {
     Recorded,
-    Before,
-    /// A demo took its name since it replaced the earlier one.
-    Raced,
+    RecordedBefore,
+    NameTaken,
 }
 
 fn placed(
