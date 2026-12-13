@@ -82,18 +82,15 @@ fn probe_errors_propagate_during_scans_and_bitmap_search() {
     }
 }
 
-/// A port free to prefer, as the reservation probes it.
 fn free_port() -> u16 {
     shoal_core::test_support::ports::free_port(|port| available(port).unwrap())
 }
 
-/// The fixture's workspace with a port `web` that prefers `port`.
 async fn fixture(port: u16, requires_approval: bool) -> Fixture {
     let repo = format!("[ports.web]\nport = {port}\nrequires_approval = {requires_approval}\n");
     Fixture::new("", &repo).await
 }
 
-/// Reserve the port `web` as `caller`.
 async fn acquire(fixture: &Fixture, caller: &Caller) -> Acquisition {
     let request = PortRequest {
         reason: Some("serve the app".into()),

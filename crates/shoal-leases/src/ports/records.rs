@@ -7,7 +7,6 @@ use shoal_store::{Key, State, Write};
 use crate::model::PortReservation;
 
 shoal_store::stored_record! {
-    /// A port a space reserved, which goes with the space.
     pub(crate) PortKind(StoredPort) kind ports {
         const REFERENCES: &'static [Reference<StoredPort>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |port| Some(Key::new(port.workspace_id.as_str())),
@@ -29,26 +28,21 @@ shoal_store::stored_record! {
     samples = tests::ports();
 }
 
-/// The reservation of each port, of which there is one at most.
 const BY_PORT: Index<StoredPort> = Index {
     name: "by_port",
     key: |port| Some(Key::new(port.port.to_string())),
 };
 
-/// The reservation that exports each variable in a workspace, of which
-/// there is one at most.
 const BY_VARIABLE: Index<StoredPort> = Index {
     name: "by_variable",
     key: |port| Some(Key::of(&[port.workspace_id.as_str(), &port.env_var])),
 };
 
-/// The ports of each workspace.
 const BY_WORKSPACE: Index<StoredPort> = Index {
     name: "by_workspace",
     key: |port| Some(Key::new(port.workspace_id.as_str())),
 };
 
-/// A reservation as its record keeps it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredPort {
     workspace_id: SpaceId,
@@ -75,8 +69,6 @@ fn port_key(workspace: &SpaceId, name: &str) -> Key {
     Key::of(&[workspace.as_str(), name])
 }
 
-/// The ports `workspace` reserved, or every workspace's for none, by
-/// workspace and name.
 pub fn ports(state: &State, workspace: Option<&SpaceId>) -> Vec<PortReservation> {
     let mut ports: Vec<PortReservation> = match workspace {
         Some(workspace) => (state.find::<PortKind>(&BY_WORKSPACE, &Key::new(workspace.as_str())))
@@ -90,7 +82,6 @@ pub fn ports(state: &State, workspace: Option<&SpaceId>) -> Vec<PortReservation>
     ports
 }
 
-/// Record `reservation`, or replace the one of its name.
 pub(crate) fn put(tx: &Write<'_>, reservation: PortReservation) {
     let PortReservation {
         workspace_id,
@@ -109,7 +100,6 @@ pub(crate) fn put(tx: &Write<'_>, reservation: PortReservation) {
     tx.put(&PortWriter::new(), stored);
 }
 
-/// Forget every port `workspace` reserved.
 pub(crate) fn forget_all(tx: &Write<'_>, workspace: &SpaceId) {
     let keys: Vec<Key> = (tx
         .state()
@@ -121,7 +111,6 @@ pub(crate) fn forget_all(tx: &Write<'_>, workspace: &SpaceId) {
     }
 }
 
-/// Forget the port `name` of `workspace`; whether it was reserved.
 pub(super) fn remove(tx: &Write<'_>, workspace: &SpaceId, name: &str) -> bool {
     tx.remove(&PortWriter::new(), &port_key(workspace, name))
 }

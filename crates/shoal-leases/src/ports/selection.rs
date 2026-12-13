@@ -1,7 +1,6 @@
 use crate::model::PortReservation;
 use std::ops::RangeInclusive;
 
-/// Search one allocation's SQLite snapshot; never share membership across claims.
 pub(super) fn first_available<E>(
     reservations: &[PortReservation],
     mut range: RangeInclusive<u16>,

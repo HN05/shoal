@@ -3,7 +3,6 @@ use crate::stand_in::Fixture;
 use shoal_protocol::approvals::DecisionStatus;
 use shoal_protocol::config::value::Value;
 
-/// A repository with a gated and an open secret, each read by `command`.
 fn secrets(command: &str) -> String {
     format!(
         "[secrets.GATED]\nvalue = {{ cmd = ['{command}'] }}\ntools = ['agent-browser']\nrequires_approval = true\n\
@@ -21,7 +20,6 @@ async fn acquire(
     (leases.acquire_secret(&fixture.daemon, &selector, name.into(), request, caller)).await
 }
 
-/// A request for `name` as `caller`, giving `reason`.
 async fn request(
     fixture: &Fixture,
     caller: &Caller,
@@ -116,8 +114,6 @@ async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
     Ok(())
 }
 
-/// What `caller` reads for the secret `name`, as a launch resolved
-/// `value`.
 async fn readable(fixture: &Fixture, caller: &Caller, name: &str, value: &Value) -> Result<Value> {
     let source = SecretSpecification {
         value: value.recorded(),

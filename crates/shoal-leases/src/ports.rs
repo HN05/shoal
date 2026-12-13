@@ -1,4 +1,3 @@
-//! Cooperative TCP port reservations owned by a worktree.
 pub use crate::model::PortRequest;
 use anyhow::{Context, Result, bail, ensure};
 use rustix::io::Errno;
@@ -36,12 +35,10 @@ use selection::first_available;
 
 pub enum Acquisition {
     Allocation(Allocation<PortReservation>),
-    /// The preferred port is taken and policy asks the caller to confirm.
     Suggested(PortSuggestion),
 }
 
 impl Acquisition {
-    /// The reply to a port acquisition.
     pub fn into_body(self) -> Body {
         match self {
             Self::Allocation(allocation) => allocation.into_body(Body::Port),
@@ -50,8 +47,8 @@ impl Acquisition {
     }
 }
 
-/// Probe the port on both wildcard addresses without SO_REUSEADDR: a standard
-/// TcpListener enables it and can miss a loopback listener on macOS.
+/// Probes without SO_REUSEADDR: a standard TcpListener enables it and can
+/// miss a loopback listener on macOS.
 fn available(port: u16) -> Result<bool> {
     for address in [
         SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),
@@ -95,7 +92,6 @@ fn available(port: u16) -> Result<bool> {
     Ok(true)
 }
 
-/// `SHOAL_PORT_<NAME>`, the variable a reservation exports unless overridden.
 fn default_env_var(name: &str) -> String {
     format!(
         "{}{}",
@@ -182,8 +178,6 @@ impl Leases {
         })
     }
 
-    /// The ports the space `space` reserved, or every space's for `None`.
-    /// Only a workspace reserves any, so a chat has none.
     pub fn reserved_ports(&self, space: Option<&SpaceId>) -> Vec<PortReservation> {
         records::ports(&self.store.state(), space)
     }
@@ -215,8 +209,7 @@ impl Leases {
     }
 }
 
-/// A named port request resolved against the repository's port settings:
-/// caller overrides win over the port's definition, then the range defaults.
+/// Caller overrides win over the port's definition, then the range defaults.
 struct PortClaim {
     workspace_id: SpaceId,
     name: String,
@@ -227,7 +220,6 @@ struct PortClaim {
     reason: Option<String>,
     policy: ConflictPolicy,
     range: RangeInclusive<u16>,
-    /// Set when the caller is scoped and the port requires approval.
     approval: Option<Lifetime>,
 }
 
@@ -276,15 +268,12 @@ impl PortClaim {
     }
 }
 
-/// The port a new reservation takes, or the free port it may only suggest
-/// when its preferred port is taken.
 enum Selection {
     Reserve(u16),
     Suggest { requested: u16, suggested: u16 },
 }
 
-/// Claim or renew atomically, returning the outcome and any port conflict to
-/// report. Records and approval requests commit; a suggestion changes nothing.
+/// Records and approval requests commit; a suggestion changes nothing.
 fn claim_port(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -359,8 +348,6 @@ fn claim_port(
     ))
 }
 
-/// An existing reservation with the same name is returned again, refreshing
-/// its reason, as long as the request does not contradict it.
 fn renew_reservation(
     tx: &Write<'_>,
     existing: &PortReservation,
@@ -382,8 +369,6 @@ fn renew_reservation(
     Ok(reservation)
 }
 
-/// The preferred port when no reservation holds it and it is free, otherwise
-/// the first free port in the range, which the conflict policy may only suggest.
 fn select_port(state: &State, claim: &PortClaim) -> Result<Selection> {
     let reserved = records::ports(state, None);
     if let Some(port) = claim.preferred

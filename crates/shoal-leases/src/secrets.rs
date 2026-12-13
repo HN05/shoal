@@ -1,5 +1,5 @@
-//! Access grants for approval-gated secrets. The daemon records the decision;
-//! the CLI fetches the value only after the daemon confirms it.
+//! The daemon records the decision; the CLI fetches the value only after
+//! the daemon confirms it.
 use anyhow::{Result, anyhow, ensure};
 
 use crate::{
@@ -37,9 +37,6 @@ impl Leases {
         Ok(SecretCatalog { secrets })
     }
 
-    /// Grant access to a configured secret: at once to unscoped callers and
-    /// ungated secrets, otherwise after the user approves a request bound to
-    /// the secret's effective source.
     pub async fn acquire_secret(
         &self,
         daemon: &dyn Daemon,
@@ -56,10 +53,6 @@ impl Leases {
         (self.grant_secret(daemon, selector, name, secret, reason, caller)).await
     }
 
-    /// The secret `name` of the space `selector`, a workspace or a chat,
-    /// still configured as `source`, once `caller` may fetch it: at once for
-    /// unscoped callers and ungated secrets, otherwise under an approved
-    /// grant.
     pub async fn readable_secret(
         &self,
         daemon: &dyn Daemon,
@@ -82,10 +75,6 @@ impl Leases {
         }
     }
 
-    /// Grant `caller` the secret `name`, configured as `secret`: at once to
-    /// unscoped callers and ungated secrets, otherwise after the user
-    /// approves a request for `reason` bound to its source, which only a
-    /// workspace makes.
     async fn grant_secret(
         &self,
         daemon: &dyn Daemon,
@@ -126,8 +115,7 @@ impl Leases {
         Ok(outcome)
     }
 
-    /// Cancel the secret's request or end its lease grant; a workspace grant
-    /// stays reusable until the workspace is removed.
+    /// A workspace grant stays reusable until the workspace is removed.
     pub async fn release_secret(
         &self,
         daemon: &dyn Daemon,
@@ -150,10 +138,8 @@ impl Leases {
         released.await
     }
 
-    /// The current definition of `name` in the space `selector`, a
-    /// workspace or a chat, as its agents' launches read it, which must
-    /// still be the `source` a caller resolved earlier, so a grant covers
-    /// what it fetches.
+    /// The definition must still be the `source` a caller resolved earlier,
+    /// so a grant covers what it fetches.
     async fn configured_secret(
         &self,
         daemon: &dyn Daemon,
