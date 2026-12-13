@@ -65,3 +65,29 @@ async fn a_space_that_unlinked_a_thread_it_numbers_still_takes_part() {
     let recipients = super::recipients(&state, thread.id);
     assert!(!recipients.contains(&tree.beside.id), "{recipients:?}");
 }
+
+#[tokio::test]
+async fn a_thread_waits_for_a_restore_of_the_space_it_was_opened_in() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let root = crate::scope::Caller::root();
+    let thread = open(fixture, root, Some(&tree.child)).await;
+    let beside = shoal_protocol::space_names::SpaceSelector::id(&tree.beside.id);
+    (fixture.coordination)
+        .link_thread(&**fixture, root, &beside, thread.number, true)
+        .await
+        .unwrap();
+    // The space it was opened in goes with a removal record, which a
+    // restore takes back; the last other party goes without one.
+    let (child, other) = (tree.child.id.clone(), tree.beside.id.clone());
+    (fixture.store())
+        .write(move |tx| {
+            shoal_store::test_support::seeds::forget_space(tx, &child)?;
+            shoal_store::test_support::seeds::removal_record(tx, &child, None);
+            shoal_store::test_support::seeds::forget_space(tx, &other)?;
+            forget_space(tx, &other)
+        })
+        .await
+        .unwrap();
+    assert!(space_number(&tree.fixture, thread.id).await.is_some());
+}

@@ -120,7 +120,8 @@ impl Coordination {
 
     /// Whether `caller` answers yes to `question` for a space that took
     /// part in `thread`, as the space it is numbered in, its opener or
-    /// holder, now or earlier, or a participant that linked it.
+    /// holder, now or earlier, a participant that linked it, or a space
+    /// that numbers it still.
     async fn reaches_party(
         &self,
         daemon: &dyn Daemon,
@@ -133,6 +134,7 @@ impl Coordination {
         parties.push(thread.space_id.clone());
         parties.extend(thread.opener_id().cloned());
         parties.extend(records::linkers(&state, thread.id));
+        parties.extend((thread.numbers.iter()).map(|party| party.space_id.clone()));
         for party in &parties {
             if self.reaches(daemon, caller, party, question).await? {
                 return Ok(true);

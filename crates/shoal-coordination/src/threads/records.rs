@@ -1045,11 +1045,15 @@ pub(super) fn opener_here<'a>(state: &State, thread: &'a Thread) -> Option<&'a S
 }
 
 /// Whether a space other than `forgotten` numbers the thread `id`: the
-/// space it was opened in, while this machine keeps it, or a party.
+/// space it was opened in, while this machine keeps it or a removal record
+/// that restores it, or a party.
 fn numbered_by_any(state: &State, id: i64, forgotten: &SpaceId) -> bool {
     let opened_in = stored::get(state, id).map(|thread| &thread.space_id);
-    let kept = opened_in
-        .is_some_and(|space| space != forgotten && shoal_store::spaces::exists(state, space));
+    let kept = opened_in.is_some_and(|space| {
+        space != forgotten
+            && (shoal_store::spaces::exists(state, space)
+                || shoal_store::removed_spaces::is_removed(state, space))
+    });
     kept || !party_numbers::of_thread(state, id).is_empty()
 }
 

@@ -72,7 +72,22 @@ fn move_open(
         }
         moved.push(after.number);
     }
+    join_linked(tx, from, to)?;
     Ok((moved, follow_ups))
+}
+
+/// Link `to` to each open thread `from` linked, as a participant that
+/// numbers it, keeping any number `to` gives it already.
+fn join_linked(tx: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
+    let state = tx.state();
+    let linked: Vec<i64> = (stored::all(&state))
+        .filter(|thread| thread.is_open() && stored::linkers(&state, thread.id).contains(from))
+        .map(|thread| thread.id)
+        .collect();
+    for id in linked {
+        records::link_here(tx, to, id)?;
+    }
+    Ok(())
 }
 
 /// The posts `from` sent in the thread `id` name the copies of their files,

@@ -114,7 +114,8 @@ impl Selection for Sight {
             Record::Thread(thread) => {
                 thread.resolution.is_none()
                     && !thread.posts.is_empty()
-                    && self.controls(&thread.space_id)
+                    && (self.controls(&thread.space_id)
+                        || (thread.numbers.iter()).any(|party| self.controls(&party.space_id)))
                     && match (thread.held, thread.opener_id()) {
                         (false, _) => true,
                         (true, Some(writer)) => self.controls(writer),

@@ -667,10 +667,15 @@ or one of the other kind rather than guessing. It names the form or command to
 use. The records keep a separate internal key that is never shown.
 
 A thread keeps each number until that number's space goes, resolved or not. A
-late post is thus refused instead of reaching a later thread. A wait finds its
-thread by its space's ID, which a renumbering of the space leaves alone, then
-follows the thread itself. The space that absorbs another's work takes over
-the threads numbered there, keeping the number it gave them already.
+late post is thus refused instead of reaching a later thread. A space that
+numbers a thread takes part in it for listings, switching and edits, though
+posts reach only its opener, holder and the spaces that link it. The thread
+itself stays while a space numbers it or the space it was opened in may come
+back from a removal record. A wait finds its thread by its space's ID, which a
+renumbering of the space leaves alone, then follows the thread itself. The
+space that absorbs another's work takes over the threads numbered there and
+the roles the absorbed space held, and links the threads it took part in,
+keeping the number it gave each already.
 
 A request that binds a commit and no longer applies stays as outdated until its
 workspace goes. Its number is thus never reused, and a decision meant for it

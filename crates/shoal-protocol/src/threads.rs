@@ -613,6 +613,7 @@ impl Thread {
                 .holder
                 .space()
                 .is_some_and(|holder| holder.id == *space)
+            || self.number_of(space).is_some()
     }
 
     pub fn is_waiting(&self) -> bool {

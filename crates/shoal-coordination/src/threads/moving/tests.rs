@@ -67,3 +67,31 @@ async fn moving_a_space_gives_its_opener_role_back_to_the_space_the_thread_was_o
     let stored = crate::threads::stored::get(&state, thread.id).unwrap();
     assert_eq!(stored.opener_id.as_ref(), Some(&tree.parent.id));
 }
+
+#[tokio::test]
+async fn moving_a_participant_links_the_absorber_to_its_threads() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let root = crate::scope::Caller::root();
+    let thread = open(fixture, root, Some(&tree.child)).await;
+    let sibling = shoal_protocol::space_names::SpaceSelector::id(&tree.sibling.id);
+    (fixture.coordination)
+        .link_thread(&**fixture, root, &sibling, thread.number, true)
+        .await
+        .unwrap();
+    let (from, to) = (tree.sibling.id.clone(), tree.beside.id.clone());
+    let records = fixture.daemon.clone();
+    let (moved, _) = (fixture.store())
+        .write(move |tx| move_open(tx, &*records, &from, &to, &HashMap::new()))
+        .await
+        .unwrap();
+    assert!(moved.is_empty(), "{moved:?}");
+    let state = fixture.store().state();
+    let linkers = crate::threads::stored::linkers(&state, thread.id);
+    assert!(linkers.contains(&tree.beside.id), "{linkers:?}");
+    let numbered = crate::threads::party_numbers::of_thread(&state, thread.id);
+    assert!(
+        numbered.iter().any(|(space, _)| *space == tree.beside.id),
+        "{numbered:?}"
+    );
+}
