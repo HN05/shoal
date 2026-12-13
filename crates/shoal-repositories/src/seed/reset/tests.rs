@@ -38,3 +38,15 @@ fn a_named_workspace_can_recover_missing_outputs() {
         plans[0].report
     );
 }
+
+#[test]
+fn disk_resets_stop_at_the_target_even_with_more_to_gain() {
+    let mut plans = [plan(1 << 30), plan(3 << 30)];
+    order(&mut plans, false);
+    let mut plans = plans.into_iter();
+    let target = 20 << 30;
+    let first = disk::next(&mut plans, target - 1, target).unwrap();
+    assert_eq!(first.report.id.as_str(), (3u64 << 30).to_string());
+    assert!(disk::next(&mut plans, target, target).is_none());
+    assert_eq!(plans.len(), 1);
+}

@@ -311,9 +311,9 @@ A reset gives an existing workspace a fresh clone of the current snapshot.
 Build outputs grow as a branch changes. Deleting them would leave the next
 build to start from scratch and give up sharing with the seed.
 
-Automatic selection considers only spaces the caller controls. For named
-targets, the daemon checks control of each space before resetting any of
-them. It groups proposed permissions into one approval request.
+Manual cleanup selects only spaces the caller controls. For named targets,
+the daemon checks control of each space before resetting any of them.
+It groups proposed permissions into one approval request.
 
 The daemon lists the snapshot once per repository. It counts the allocated
 bytes of workspace files the snapshot lacks or whose size or modification
@@ -334,6 +334,13 @@ artifacts built from its contents.
 Every space with access to the worktree must be idle, apart
 from the requesting workspace's own agent. Shoal also checks for processes
 in the worktree, excluding that agent's command and its ancestors.
+
+[Disk protection](protection.md#disk-cleanup) has no caller to exclude.
+A wrapper waiting to restore an agent runs no work. Shoal counts it as idle
+only after the daemon has proved the agent's processes stopped and linked
+the wrapper to its queued restore. The swap checks that the restore still
+awaits admission. The [disk reset spec](../../crates/shoal-repositories/specs/diskResets.qnt)
+checks that a restore or command starting after planning blocks the swap.
 
 Under the shared snapshot lock, Shoal takes a spare or clones into staging
 beside the snapshot. Shoal reserves the worktree for an update while it

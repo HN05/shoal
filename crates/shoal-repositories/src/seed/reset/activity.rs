@@ -14,11 +14,12 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_store::{State, Write};
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 #[derive(Clone)]
 pub(super) struct Activity {
-    caller: SpaceId,
+    caller: Option<SpaceId>,
+    waiting: Arc<HashSet<ExecutionId>>,
     execution: Option<ExecutionId>,
     ancestors: Vec<u32>,
     records: Arc<dyn Records>,
@@ -40,11 +41,30 @@ impl Activity {
         .take(128)
         .collect();
         Self {
-            caller: caller.space_id.clone(),
+            caller: Some(caller.space_id.clone()),
+            waiting: Arc::default(),
             execution: caller.execution_id().cloned(),
             ancestors,
             records,
         }
+    }
+
+    pub fn disk(records: Arc<dyn Records>, waiting: HashSet<ExecutionId>) -> Self {
+        Self {
+            caller: None,
+            waiting: Arc::new(waiting),
+            execution: None,
+            ancestors: Vec::new(),
+            records,
+        }
+    }
+
+    fn awaiting_restore(&self, state: &State, run: &shoal_store::RecordedExecution) -> bool {
+        self.waiting.contains(&run.id)
+            && run.details.child.is_none()
+            && run.details.group_id.is_none()
+            && shoal_store::agent_queue::of_execution(state, &run.id)
+                .is_some_and(|entry| entry.state == shoal_store::agent_queue::EntryState::Queued)
     }
 
     pub fn busy(&self, state: &State, ws: &Workspace, expected: WorkspaceState) -> Option<Skip> {
@@ -62,8 +82,11 @@ impl Activity {
             .chain([ws.id.clone()])
         {
             for run in shoal_store::executions::of_space(state, &id) {
+                if self.awaiting_restore(state, run) {
+                    continue;
+                }
                 let agent = run.details.agent.as_ref();
-                if self.caller == ws.id
+                if self.caller.as_ref() == Some(&ws.id)
                     && id == ws.id
                     && agent.is_some()
                     && self.execution.as_ref() == Some(&run.id)
@@ -78,7 +101,7 @@ impl Activity {
     }
 
     pub async fn process(&self, users: &DirectoryUsers, ws: &Workspace) -> Result<Option<Skip>> {
-        let excluded = if self.caller == ws.id {
+        let excluded = if self.caller.as_ref() == Some(&ws.id) {
             self.ancestors.as_slice()
         } else {
             &[]
@@ -106,10 +129,13 @@ impl Activity {
             tx,
             &ws.id,
             SpaceEvent::OutputsReset { bytes },
-            Some(EventCause::Requested),
+            Some(match self.caller {
+                Some(_) => EventCause::Requested,
+                None => EventCause::DiskSpace,
+            }),
             None,
         )?;
-        if self.caller != ws.id && ws.agent.is_some() {
+        if self.caller.as_ref() != Some(&ws.id) && ws.agent.is_some() {
             let message = "Shoal reset the build output to the seed. The next build reuses the seed’s artifacts and rebuilds what the branch changed.";
             let alert = NewAlert::shoal(
                 AlertKind::OutputsReset,

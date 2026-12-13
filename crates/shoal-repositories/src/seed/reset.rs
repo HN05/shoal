@@ -16,13 +16,19 @@ use shoal_protocol::{
 use std::{collections::HashMap, sync::Arc};
 
 mod activity;
+mod disk;
 mod eligibility;
 mod install;
 mod measure;
+mod measurements;
 mod times;
+
+pub use disk::DiskResets;
+pub use measurements::Measurements;
 
 struct Inspection<'a> {
     activity: &'a Activity,
+    measurements: &'a mut Measurements,
     repositories: &'a [Repository],
     snapshots: HashMap<RepositoryId, Option<SnapshotFiles>>,
     users: DirectoryUsers,
@@ -36,7 +42,7 @@ struct Planned {
 struct SnapshotFiles {
     layout: Layout,
     snapshot: Arc<Snapshot>,
-    files: Listing,
+    files: Option<Listing>,
 }
 
 impl Repositories {
@@ -65,6 +71,7 @@ impl Repositories {
         let activity = Activity::new(request.caller, request.pid, self.records.clone());
         let mut inspection = Inspection {
             activity: &activity,
+            measurements: &mut Measurements::default(),
             repositories: request.repositories,
             snapshots: HashMap::new(),
             users: DirectoryUsers::default(),
@@ -73,18 +80,31 @@ impl Repositories {
             .plan_outputs(daemon, &mut inspection, request.spaces, request.named)
             .await;
         let mut reports = Vec::new();
-        for mut plan in plans {
-            if !request.dry_run
-                && let OutputOutcome::Reset { bytes } = plan.report.outcome
-            {
-                plan.report.outcome = self
-                    .reset_outputs(daemon, &plan, &activity, &inspection.snapshots, bytes)
+        for plan in plans {
+            reports.push(if request.dry_run {
+                plan.report
+            } else {
+                self.apply_reset(daemon, plan, &activity, &inspection.snapshots)
                     .await
-                    .unwrap_or_else(failed);
-            }
-            reports.push(plan.report);
+            });
         }
         reports
+    }
+
+    async fn apply_reset(
+        &self,
+        daemon: &dyn Daemon,
+        mut plan: Planned,
+        activity: &Activity,
+        snapshots: &HashMap<RepositoryId, Option<SnapshotFiles>>,
+    ) -> OutputCleanup {
+        if let OutputOutcome::Reset { bytes } = plan.report.outcome {
+            plan.report.outcome = self
+                .reset_outputs(daemon, &plan, activity, snapshots, bytes)
+                .await
+                .unwrap_or_else(failed);
+        }
+        plan.report
     }
 
     async fn plan_outputs(
@@ -139,9 +159,9 @@ impl Repositories {
         let _reading = slot.snapshot().read().await;
         let layout = Layout::of(repo);
         if let std::collections::hash_map::Entry::Vacant(entry) = snapshots.entry(repo.id.clone()) {
-            entry.insert(SnapshotFiles::read(&layout).await?);
+            entry.insert(SnapshotFiles::read(&layout)?);
         }
-        let Some(seed) = &snapshots[&repo.id] else {
+        let Some(seed) = snapshots.get_mut(&repo.id).and_then(Option::as_mut) else {
             return Ok(OutputOutcome::Skipped(Skip::NoSnapshot));
         };
         if let Some(reason) = self.incompatible(daemon, repo, ws, &seed.snapshot).await? {
@@ -150,9 +170,8 @@ impl Repositories {
         if let Some(reason) = activity.process(&inspection.users, ws).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
-        let files = Listing::read(ws.path.clone(), seed.snapshot.paths.clone()).await?;
         Ok(OutputOutcome::Reset {
-            bytes: files.bytes_beyond(&seed.files),
+            bytes: inspection.measurements.bytes(ws, seed).await?,
         })
     }
 
@@ -192,7 +211,7 @@ pub struct OutputRequest<'a> {
 }
 
 impl SnapshotFiles {
-    async fn read(layout: &Layout) -> Result<Option<Self>> {
+    fn read(layout: &Layout) -> Result<Option<Self>> {
         let Some(snapshot) = Snapshot::open(layout)? else {
             return Ok(None);
         };
@@ -200,10 +219,9 @@ impl SnapshotFiles {
         if snapshot.paths.is_empty() {
             return Ok(None);
         }
-        let files = Listing::read(layout.snapshot().join(OUTPUTS), snapshot.paths.clone()).await?;
         Ok(Some(Self {
             snapshot: Arc::new(snapshot),
-            files,
+            files: None,
             layout: layout.clone(),
         }))
     }

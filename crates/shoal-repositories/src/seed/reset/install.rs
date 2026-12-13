@@ -1,4 +1,7 @@
-use super::{Activity, Daemon, OutputOutcome, Planned, Repositories, Skip, Snapshot, SnapshotFiles, Staging, Workspace, WorkspaceState, activity, check_outputs, eligibility};
+use super::{
+    Activity, Daemon, OutputOutcome, Planned, Repositories, Skip, Snapshot, SnapshotFiles, Staging,
+    Workspace, WorkspaceState, activity, check_outputs, eligibility,
+};
 use anyhow::{Context as _, Result, ensure};
 use shoal_core::process::DirectoryUsers;
 use shoal_ids::repository_ids::RepositoryId;
