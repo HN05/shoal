@@ -6,9 +6,11 @@ use crate::daemon::{
     test_support::{configure, manager, overload::output, seeds::output_seed},
 };
 use shoal_protocol::{
+    cleanup::OutputSkip,
     events::{EventItem, SpaceEvent},
     model::EventCause,
 };
+use shoal_repositories::seed::reset::DiskResets;
 use std::{sync::Arc, time::Duration};
 use tokio::time::Instant;
 
@@ -91,16 +93,7 @@ async fn measurements_survive_repeated_passes_until_a_command_runs() -> anyhow::
         .check(&manager, start + CLEANUP_INTERVAL, available)
         .await?;
     assert!(extra.exists());
-    let execution = manager
-        .agents
-        .begin_execution(
-            &*manager,
-            ws.id.as_str(),
-            crate::process::identity::capture(std::process::id())?,
-            ExecutionKind::Command,
-            Caller::root(),
-        )
-        .await?;
+    let execution = command(&manager, ws).await?;
     manager
         .agents
         .finish_execution(
@@ -118,27 +111,34 @@ async fn measurements_survive_repeated_passes_until_a_command_runs() -> anyhow::
     Ok(())
 }
 
-#[tokio::test]
-async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Result<()> {
-    let (root, manager) = manager().await;
-    let spaces = seeded_workspaces(&manager, root.path(), &["busy"]).await;
-    let ws = &spaces[0];
-    let extra = output(ws, 1);
-    let execution = manager
+async fn command(
+    manager: &Manager,
+    ws: &Workspace,
+) -> anyhow::Result<shoal_agents::executions::StartedExecution> {
+    manager
         .agents
         .begin_execution(
-            &*manager,
+            manager,
             ws.id.as_str(),
             crate::process::identity::capture(std::process::id())?,
             ExecutionKind::Command,
             Caller::root(),
         )
-        .await?;
+        .await
+}
+
+async fn stopped_agent<'a>(
+    manager: &'a Manager,
+    ws: &Workspace,
+    monitor: &mut Monitor,
+    start: Instant,
+) -> anyhow::Result<shoal_agents::queue::RestoreLink<'a>> {
+    let execution = command(manager, ws).await?;
     let id = &execution.plan.id;
     manager
         .agents
         .track_agent(
-            &*manager,
+            manager,
             id,
             &shoal_protocol::executions::TrackedAgent::named("claude"),
             &ws.id,
@@ -147,6 +147,84 @@ async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Res
             Duration::ZERO,
         )
         .await;
+    monitor.check(manager, start, |_| Ok(0)).await?;
+    assert!(*execution.stop.borrow());
+    assert!(!manager.config_state.disk_space_recovered());
+    let pause = manager
+        .agents
+        .pause_agent_execution(manager, id, &ws.id, Duration::ZERO)
+        .await?;
+    assert_eq!(pause, shoal_agents::control::Pause::Paused);
+    manager.agents.queue_agent_restore(manager, id).await?;
+    Ok(manager.agents.agent_queue().link_restore(id))
+}
+
+async fn plan_reset(manager: &Manager, ws: &Workspace) -> DiskResets {
+    manager
+        .repositories
+        .plan_disk_resets(
+            manager,
+            vec![Space::from(ws.clone())],
+            manager.agents.agent_queue().restore_links(),
+            &mut Measurements::default(),
+        )
+        .await
+}
+
+async fn assert_execution_blocks_reset(manager: &Manager, mut plans: DiskResets, extra: &Path) {
+    let report = manager
+        .repositories
+        .reset_next_output(manager, &mut plans, 0, 1 << 30)
+        .await
+        .expect("planned reset");
+    assert!(
+        matches!(
+            report.outcome,
+            OutputOutcome::Skipped(OutputSkip::Execution(_))
+        ),
+        "{report:?}"
+    );
+    assert!(extra.exists(), "{}", extra.display());
+}
+
+#[tokio::test]
+async fn a_command_starting_after_planning_blocks_the_reset() -> anyhow::Result<()> {
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["building"]).await;
+    let ws = &spaces[0];
+    let extra = output(ws, 1);
+    let plans = plan_reset(&manager, ws).await;
+    let _command = command(&manager, ws).await?;
+    assert_execution_blocks_reset(&manager, plans, &extra).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_restore_admitted_after_planning_blocks_the_reset() -> anyhow::Result<()> {
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["restoring"]).await;
+    let ws = &spaces[0];
+    let extra = output(ws, 1);
+    let _waiting = stopped_agent(&manager, ws, &mut Monitor::default(), Instant::now()).await?;
+    let plans = plan_reset(&manager, ws).await;
+    let entries = manager.agents.queue_entries(&*manager).await?;
+    let [restore] = entries.as_slice() else {
+        panic!("{entries:?}");
+    };
+    manager
+        .agents
+        .queue_start(&*manager, restore.id.as_str(), false)
+        .await?;
+    assert_execution_blocks_reset(&manager, plans, &extra).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Result<()> {
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["busy"]).await;
+    let ws = &spaces[0];
+    let extra = output(ws, 1);
     let disk = &manager.config().machine.overload.disk;
     let available = |_: &Path| {
         Ok(if extra.exists() {
@@ -157,17 +235,8 @@ async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Res
     };
     let start = Instant::now();
     let mut monitor = Monitor::default();
-    monitor.check(&manager, start, available).await?;
-    assert!(*execution.stop.borrow());
+    let _waiting = stopped_agent(&manager, ws, &mut monitor, start).await?;
     assert!(extra.exists());
-    assert!(!manager.config_state.disk_space_recovered());
-    let pause = manager
-        .agents
-        .pause_agent_execution(&*manager, id, &ws.id, Duration::ZERO)
-        .await?;
-    assert_eq!(pause, shoal_agents::control::Pause::Paused);
-    manager.agents.queue_agent_restore(&*manager, id).await?;
-    let _waiting = manager.agents.agent_queue().link_restore(id);
     monitor
         .check(&manager, start + CLEANUP_INTERVAL, available)
         .await?;
