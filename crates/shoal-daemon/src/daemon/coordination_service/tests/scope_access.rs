@@ -1267,3 +1267,24 @@ async fn a_list_shows_every_space_read_and_marks_those_controlled() {
     assert_eq!(listed, std::slice::from_ref(&narrow.id));
     assert_eq!(controlled, std::slice::from_ref(&narrow.id));
 }
+
+#[tokio::test]
+async fn output_cleanup_proposes_control_only_for_named_spaces() {
+    use shoal_protocol::cleanup::{Pick, Selection};
+    let (_temp, manager, targets) = outside_of_proposing_lead().await;
+    let authorize = async |outputs| {
+        let mut method = crate::protocol::RemovalMethod::Cleanup {
+            dry_run: true,
+            selection: Selection {
+                outputs,
+                ..Default::default()
+            },
+        };
+        scope::authorize(&manager, Some(&"scope".into()), &mut method)
+            .await
+            .map(drop)
+    };
+    authorize(Pick::All).await.unwrap();
+    let named = Pick::Only(targets.iter().map(ToString::to_string).collect());
+    assert_eq!(outside_set(authorize(named).await), Some(sorted(targets)));
+}

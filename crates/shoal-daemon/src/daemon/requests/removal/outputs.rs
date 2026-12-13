@@ -4,6 +4,27 @@ use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_repositories::seed::reset::OutputRequest;
 use shoal_spaces::cleanup::{self, ManualCleanup, Pick, PickExt, Selection};
 
+pub(super) async fn authorize_named(
+    manager: &Manager,
+    caller: &Caller,
+    outputs: &Pick,
+) -> Result<()> {
+    let Pick::Only(ids) = outputs else {
+        return Ok(());
+    };
+    let mut checks = Vec::new();
+    for id in ids {
+        let space = manager.spaces.space_by_id(&id.clone().into()).await?;
+        checks.push(
+            manager
+                .coordination
+                .ensure_reaches(manager, caller, &space, caller.output_reset_reach())
+                .await,
+        );
+    }
+    shoal_protocol::approvals::OutsideReach::together(checks)
+}
+
 pub(super) async fn cleanup(
     manager: &Manager,
     caller: &Caller,

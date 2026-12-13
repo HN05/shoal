@@ -311,6 +311,10 @@ A reset gives an existing workspace a fresh clone of the current snapshot.
 Build outputs grow as a branch changes. Deleting them would leave the next
 build to start from scratch and give up sharing with the seed.
 
+Automatic selection considers only spaces the caller controls. For named
+targets, the daemon checks control of each space before resetting any of
+them. It groups proposed permissions into one approval request.
+
 The daemon lists the snapshot once per repository. It counts the allocated
 bytes of workspace files the snapshot lacks or whose size or modification
 time differs. This estimate includes artifacts two workspaces still share
@@ -322,8 +326,8 @@ them. For outputs named `node_modules`, Shoal checks package manifests,
 lockfiles and package manager configuration against the seed commit during
 planning and again before installation.
 Shoal skips changed symbolic links, changed submodules and untracked nested
-repositories because updating the
-link or directory time cannot invalidate artifacts built from their contents.
+repositories because updating a link or directory time cannot invalidate
+artifacts built from its contents.
 
 Every space with access to the worktree must be idle, apart
 from the requesting workspace's own agent. Shoal also checks for processes
@@ -332,8 +336,8 @@ in the worktree, excluding that agent's command and its ancestors.
 Under the shared snapshot lock, Shoal takes a spare or clones into staging
 beside the snapshot. Shoal reserves the worktree for an update while it
 checks inputs and adjusts timestamps outside the store writer. A short
-store write checks executions again and swaps the
-outputs before another execution can register. Shoal moves old outputs out
+store write checks executions again and swaps the outputs before another
+execution can register. Shoal moves old outputs out
 of the worktree so checkpoints cannot capture them. It purges staging after
 the swap, before another reset and at daemon startup. If a crash interrupts
 the two renames, a [named reset](../reference/removal.md#build-outputs)

@@ -576,10 +576,15 @@ impl Scoped for RemovalMethod {
                     .await?;
                 Ok(None)
             }
-            RemovalMethod::Cleanup { selection, .. } if selection.outputs_only() => Ok(None),
-            // Cleaning up and moving spaces is the `admin` permission's.
-            RemovalMethod::Cleanup { .. }
-            | RemovalMethod::DropRestoredSessions { .. }
+            RemovalMethod::Cleanup { selection, .. } => {
+                outputs::authorize_named(manager, caller, &selection.outputs).await?;
+                if selection.outputs_only() {
+                    Ok(None)
+                } else {
+                    administer(manager, caller, self).await
+                }
+            }
+            RemovalMethod::DropRestoredSessions { .. }
             | RemovalMethod::ExportRemovedSpace { .. }
             | RemovalMethod::CopySpace { .. }
             | RemovalMethod::ExportMovingSpace { .. }
