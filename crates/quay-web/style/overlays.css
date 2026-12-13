@@ -119,6 +119,37 @@
   text-align: center;
 }
 
+.palette-keys {
+  display: flex;
+  flex: none;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 0.75rem;
+}
+
+.palette-keys kbd {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-right: 0.25rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.25rem;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+/* A screen keyboard has none of these keys. */
+@media (pointer: coarse) {
+  .palette-keys {
+    display: none;
+  }
+}
+
 .dialog {
   width: min(30rem, 100%);
   padding: 0 1.125rem 0.5rem;

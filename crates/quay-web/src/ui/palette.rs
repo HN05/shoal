@@ -125,6 +125,11 @@ fn Open() -> impl IntoView {
                         }
                     }}
                 </div>
+                <footer class="palette-keys">
+                    <span><kbd>"↑"</kbd><kbd>"↓"</kbd>" move"</span>
+                    <span><kbd>"↵"</kbd>" run"</span>
+                    <span><kbd>"esc"</kbd>" close"</span>
+                </footer>
             </section>
         </div>
     }
