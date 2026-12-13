@@ -193,6 +193,10 @@ fn machines_with_issue() -> Machines {
     let origin = "git@github.com:team/app.git";
     git(&machines.hub.repo, &["remote", "set-url", "origin", origin]);
     git(&machines.laptop.repo, &["remote", "add", "origin", origin]);
+    git(
+        &machines.laptop.repo,
+        &["remote", "set-head", "origin", "main"],
+    );
     for machine in [&machines.hub, &machines.laptop] {
         support::forge::respond(
             machine.root.path(),
