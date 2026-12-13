@@ -124,6 +124,8 @@ impl Model {
                     repository: start.repository,
                     branch: start.branch.unwrap_or_default(),
                     task: start.task,
+                    mode: start.mode,
+                    agent: start.agent,
                 });
                 "Thread not started"
             }

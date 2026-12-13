@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{ffi::OsString, time::Duration};
 
 use anyhow::{Context as _, Result};
 use crossterm::event::{Event, EventStream};
@@ -23,9 +23,9 @@ use crate::{
 const FRAME: Duration = Duration::from_millis(100);
 
 /// Run the client on the user's terminal against `connector`'s daemon,
-/// until the user quits.
-pub async fn run(connector: Connector) -> Result<()> {
-    let (app, effects) = App::start(connector, Config::default());
+/// which looks for agents on `search_path`, until the user quits.
+pub async fn run(connector: Connector, search_path: OsString) -> Result<()> {
+    let (app, effects) = App::start(connector, Config::default(), search_path);
     let screen = terminal::Screen::enter().context("Could not take over the terminal")?;
     let shell = Shell {
         palette: ui::Palette::over(screen.background),

@@ -4,6 +4,7 @@ use shoal_protocol::{alerts::Alert, item_numbers::ItemNumber, space_names::Space
 use super::{Draft, Model, Selection};
 use crate::{
     effects::{DaemonEffect, Effect},
+    starts::StartChoices,
     writes::{Pick, ShownRequest, Start, Write, WriteId},
 };
 
@@ -45,8 +46,20 @@ impl Model {
         self.issue(Write::ReadAlerts(alerts)).1
     }
 
+    /// Draft a thread in `repository`, and read what the daemon offers it
+    /// to start with now, since the config may have changed since the last
+    /// draft.
+    pub(super) fn draft_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {
+        self.ui.draft_thread(repository.clone());
+        vec![Effect::Daemon(DaemonEffect::ReadStartChoices {
+            repository,
+        })]
+    }
+
     fn start_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {
-        let Some(start) = self.ui.drafts.get(&repository).and_then(start_of) else {
+        let choices = self.ui.loads.starts.get(&repository);
+        let draft = self.ui.drafts.get(&repository);
+        let Some(start) = draft.and_then(|draft| start_of(draft, choices)) else {
             return Vec::new();
         };
         self.ui.drafts.remove(&repository);
@@ -99,12 +112,20 @@ impl Model {
     }
 }
 
-pub(crate) fn start_of(draft: &Draft) -> Option<Start> {
+/// The start `draft` asks for once it has a task, in the mode and with the
+/// agent that `choices` settles for it. It names a branch only where its
+/// mode starts a workspace.
+pub(crate) fn start_of(draft: &Draft, choices: Option<&StartChoices>) -> Option<Start> {
     let task = draft.task.trim();
+    let mode = choices.and_then(|choices| choices.mode(draft.mode.as_ref()));
+    let agent = choices.and_then(|choices| choices.agent(draft.agent.as_ref()));
     let branch = draft.branch.trim();
+    let takes_branch = mode.is_none_or(|mode| mode.worktree);
     (!task.is_empty()).then(|| Start {
         repository: draft.repository.clone(),
-        branch: (!branch.is_empty()).then(|| branch.to_owned()),
+        branch: (takes_branch && !branch.is_empty()).then(|| branch.to_owned()),
         task: task.to_owned(),
+        mode: mode.map(|mode| mode.name.clone()),
+        agent: agent.cloned(),
     })
 }

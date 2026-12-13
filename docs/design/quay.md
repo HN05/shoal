@@ -62,7 +62,7 @@ open over everything.
 |---|---|
 | Project | A registered repository; the spaces of no repository form one more group |
 | Thread | A space with its agent's session |
-| Environment mode | Whether a new space gets a worktree: naming a branch gives it one, as `shoal start` does |
+| Environment mode | The [mode](modes.md) a new space starts in, which decides whether it gets a worktree once a branch is named, as for `shoal start` |
 | Branch | The branch of the space's worktree, and the workspace it builds on |
 | Thread status | What most needs the user, else what the agent does |
 | Timeline | The posts of the space's threads and the user's messages to its agent |
@@ -99,6 +99,16 @@ take no values as picks, marks the one it recommends, and shows the rest of
 the surface as text. A pick answers that post's surface by its action, as
 `shoal send --action` does, so a surface posted since is never answered by
 it. An action that takes values is answered from the command line.
+
+A draft of a new thread asks the daemon what a start in its repository may
+take, each time it opens, since the config can change between two drafts:
+the modes the start dialogue offers, the usual one first, the agent a start
+that names none runs, and the agents the client's search path holds. The
+draft shows the mode and the agent it starts with and offers the others. It
+takes a branch only where its mode starts a workspace. The start names the
+mode and the agent the draft shows. A draft the daemon has not answered, or
+cannot, names neither, and the daemon settles both as for `shoal start`
+without `--mode` and `--agent`.
 
 The timeline holds the agent's session too: what it was prompted with, what
 it wrote, and its tool calls as the work log. The core follows the session
@@ -241,8 +251,9 @@ agent's output is not trusted: the client shows HTML in it as text, loads
 no image it names and opens only web and mail links.
 
 The web client reaches no Shoal yet. Until the gateway exists, it answers
-the core's daemon effects from sample records and refuses every write. It
-draws no terminal and keeps no replica.
+the core's daemon effects from sample records and refuses every write. A
+draft there offers the modes and agents of a default config. It draws no
+terminal and keeps no replica.
 
 ## Toolkits
 

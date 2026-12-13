@@ -23,5 +23,6 @@ pub fn run(env: &Environment) -> Result<()> {
         .enable_all()
         .build()
         .context("Could not start the runtime")?;
-    runtime.block_on(client::run(connector))
+    let search_path = env.var_os("PATH").unwrap_or_default().to_owned();
+    runtime.block_on(client::run(connector, search_path))
 }

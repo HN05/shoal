@@ -1,7 +1,9 @@
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    agent::Agent,
     alerts::{Alert, MarkedAlert, Sender},
     approvals::{ApprovalRequest, DecisionStatus},
+    config::modes::ModeName,
     item_numbers::ItemNumber,
     space_names::SpaceName,
     threads::Answer,
@@ -73,6 +75,8 @@ pub struct Start {
     pub repository: RepositoryId,
     pub branch: Option<String>,
     pub task: String,
+    pub mode: Option<ModeName>,
+    pub agent: Option<Agent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

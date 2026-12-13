@@ -1,9 +1,10 @@
 //! Sample records that stand in for Shoal until the web client reaches it
 //! through the gateway, as `docs/design/quay.md` says.
-use quay_core::{Msg, effects::DaemonEffect, replica::Source};
+use quay_core::{Msg, effects::DaemonEffect, replica::Source, starts::StartChoices};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     demos::Running,
+    launches::settling::ModeOption,
     subscriptions::{Update, records::Record},
     time::UnixTime,
     transcripts::{FollowedSession, events::SessionEvents},
@@ -73,6 +74,10 @@ impl Sample {
             DaemonEffect::Write { id, .. } => vec![Msg::WriteRefused {
                 id,
                 reason: "The sample has no Shoal to send this to".to_owned(),
+            }],
+            DaemonEffect::ReadStartChoices { repository } => vec![Msg::StartChoicesRead {
+                repository,
+                choices: start_choices(),
             }],
             DaemonEffect::LoadDiff { space, load } => vec![Msg::DiffLoaded {
                 space,
@@ -148,6 +153,25 @@ impl Sample {
                 events: self.events.clone(),
             },
         ]
+    }
+}
+
+/// What a default Shoal with two agents installed offers a new thread.
+fn start_choices() -> StartChoices {
+    let mode = |name: &str, worktree| ModeOption {
+        name: name.into(),
+        worktree,
+        repository: true,
+    };
+    let agents = ["claude", "codex"].map(|name| name.parse().expect("an agent's name"));
+    StartChoices {
+        modes: vec![
+            mode("worker", true),
+            mode("plan", false),
+            mode("chat", false),
+        ],
+        default_agent: agents.first().cloned(),
+        installed: agents.into(),
     }
 }
 

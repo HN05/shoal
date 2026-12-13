@@ -8,7 +8,7 @@ use quay_core::{
 use shoal_client::{alerts, approvals, connection::Connector, launches, spaces, threads};
 use shoal_protocol::{
     approvals::ProposalDecision,
-    launches::{Launch, StartTarget},
+    launches::Launch,
     protocol::{AlertTarget, LaunchAnswer},
     space_names::SpaceSelector,
     threads::{Answer, NewPost, ThreadNumber},
@@ -16,7 +16,7 @@ use shoal_protocol::{
 
 use tokio::sync::mpsc;
 
-use crate::reason;
+use crate::{reason, starting};
 
 pub(crate) async fn send_in_order(
     connector: Connector,
@@ -116,10 +116,11 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
 
 fn launch(start: Start) -> Launch {
     Launch {
-        target: Some(StartTarget::Repository(start.repository.to_string())),
         branch: start.branch,
         task: vec![start.task],
-        ..Launch::default()
+        mode: start.mode,
+        agent: start.agent,
+        ..starting::launch_in(&start.repository)
     }
 }
 

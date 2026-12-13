@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{ffi::OsString, time::Duration};
 
 use quay_core::{Config, Model, Msg, effects::Effect, effects::ShellEffect};
 use shoal_client::connection::Connector;
@@ -17,9 +17,15 @@ pub struct App {
 }
 
 impl App {
-    pub fn start(connector: Connector, config: Config) -> (Self, Vec<ShellEffect>) {
+    /// Start against `connector`'s daemon, which looks for the agents a new
+    /// thread may run on `search_path`.
+    pub fn start(
+        connector: Connector,
+        config: Config,
+        search_path: OsString,
+    ) -> (Self, Vec<ShellEffect>) {
         let (model, effects) = Model::new(config, UnixTime::now(), None);
-        let (runtime, messages) = Runtime::new(connector);
+        let (runtime, messages) = Runtime::new(connector, search_path);
         let ticker = tokio::spawn(tick(runtime.messages.clone())).abort_handle();
         let mut app = Self {
             model,

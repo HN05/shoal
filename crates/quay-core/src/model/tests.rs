@@ -12,8 +12,8 @@ use crate::{
     effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
     fixtures::{
         NOW, REPOSITORY, SESSION_FILE, approval, at, changed, chat, followed_session, message,
-        model_with, post, replied, session_end, session_events, session_page, space, thread,
-        workspace,
+        model_with, post, replied, session_end, session_events, session_page, space, start_choices,
+        thread, workspace,
     },
     messages::PanelTab,
     replica::Source,
@@ -136,6 +136,57 @@ fn a_draft_starts_once_it_has_a_task_with_a_branch_only_when_named() {
     };
     assert_eq!(start.branch, None);
     assert!(matches!(model.ui.selection, Selection::Starting(_)));
+}
+
+#[test]
+fn a_draft_reads_what_its_repository_offers_each_time_it_opens() {
+    let mut model = model_with(Vec::new());
+    let repository: shoal_ids::repository_ids::RepositoryId = REPOSITORY.into();
+    let read = DaemonEffect::ReadStartChoices {
+        repository: repository.clone(),
+    };
+    for _ in 0..2 {
+        let effects = model.update(Msg::NewThread(repository.clone()));
+        assert_eq!(daemon(&effects), std::slice::from_ref(&read));
+    }
+}
+
+#[test]
+fn a_start_names_the_mode_and_agent_its_draft_settled_on() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::StartChoicesRead {
+        repository: REPOSITORY.into(),
+        choices: start_choices(&["claude", "codex"], None),
+    });
+    model.update(Msg::EditBranch("fix-login".to_owned()));
+    model.update(Msg::EditComposer("Plan the login fix".to_owned()));
+    model.update(Msg::ChooseMode("plan".into()));
+    model.update(Msg::ChooseAgent("codex".parse().unwrap()));
+
+    let effects = model.update(Msg::SubmitComposer);
+
+    let Write::Start(start) = &written(&effects)[0] else {
+        panic!("expected a start: {effects:?}");
+    };
+    let named = (
+        start.mode.as_ref().map(ToString::to_string),
+        start.agent.as_ref().map(ToString::to_string),
+    );
+    assert_eq!(named, (Some("plan".to_owned()), Some("codex".to_owned())));
+    assert_eq!(start.branch, None, "plan starts no workspace");
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "codex is not installed".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    let draft = &model.ui.drafts[REPOSITORY];
+    assert_eq!(
+        draft.mode.as_ref().map(ToString::to_string).as_deref(),
+        Some("plan")
+    );
+    assert_eq!(
+        draft.agent.as_ref().map(ToString::to_string).as_deref(),
+        Some("codex")
+    );
 }
 
 #[test]
@@ -542,7 +593,7 @@ fn showing_a_repositorys_items_follows_them_until_another_view_shows() {
     let stop = DaemonEffect::StopOpenItems {
         repository: repository.clone(),
     };
-    assert_eq!(daemon(&effects), [stop]);
+    assert!(daemon(&effects).contains(&stop), "{effects:?}");
     let source = model.replica.source_state(&Source::open_items(&repository));
     assert!(source.is_some_and(|state| !state.reachable));
 }

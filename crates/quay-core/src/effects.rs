@@ -24,6 +24,7 @@ pub enum DaemonEffect {
     FollowOpenItems { repository: RepositoryId },
     StopOpenItems { repository: RepositoryId },
     Write { id: WriteId, write: Write },
+    ReadStartChoices { repository: RepositoryId },
     LoadDiff { space: SpaceId, load: LoadId },
     LoadFiles { space: SpaceId, load: LoadId },
     LoadDemos { space: SpaceId, load: LoadId },

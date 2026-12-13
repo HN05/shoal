@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    agent::Agent,
     alerts::Alert,
+    config::modes::ModeName,
     demos::Running,
     files::AttachedFile,
     item_numbers::ItemNumber,
@@ -18,6 +20,7 @@ use crate::{
     effects::{LoadId, TerminalTarget},
     replica::Source,
     settings::{Change, Settings},
+    starts::StartChoices,
     writes::{Accepted, Pick, ShownRequest, WriteId},
 };
 
@@ -79,6 +82,10 @@ pub enum Msg {
         reason: String,
     },
     SettingsLoaded(Settings),
+    StartChoicesRead {
+        repository: RepositoryId,
+        choices: StartChoices,
+    },
 
     SelectSpace(SpaceId),
     ReadEarlierSession(SpaceId),
@@ -87,6 +94,8 @@ pub enum Msg {
     NewThread(RepositoryId),
     ShowItems(RepositoryId),
     EditBranch(String),
+    ChooseMode(ModeName),
+    ChooseAgent(Agent),
     EditComposer(String),
     SubmitComposer,
     EditAnswer {

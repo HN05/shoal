@@ -207,6 +207,8 @@ fn a_start_is_confirmed_once_the_space_it_created_arrives() {
         repository: REPOSITORY.into(),
         branch: None,
         task: "Look".to_owned(),
+        mode: None,
+        agent: None,
     });
     let id = writes.issue(start, &replica(Vec::new()), at(10));
     let created = workspace("w9", 9, "look", 0);

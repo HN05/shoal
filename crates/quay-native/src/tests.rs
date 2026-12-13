@@ -40,7 +40,7 @@ fn notices(app: &App) -> Vec<(String, String)> {
 #[tokio::test(flavor = "current_thread")]
 async fn a_daemon_that_cannot_be_reached_shows_as_a_lost_source() {
     let state = tempfile::tempdir().unwrap();
-    let (mut app, shell) = App::start(absent_daemon(&state), Config::default());
+    let (mut app, shell) = App::start(absent_daemon(&state), Config::default(), "".into());
     assert!(shell.is_empty());
     until(&mut app, |app| !notices(app).is_empty()).await;
     let (title, detail) = &notices(&app)[0];
@@ -51,7 +51,7 @@ async fn a_daemon_that_cannot_be_reached_shows_as_a_lost_source() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_write_the_daemon_cannot_take_rolls_back_with_its_reason() {
     let state = tempfile::tempdir().unwrap();
-    let (mut app, _) = App::start(absent_daemon(&state), Config::default());
+    let (mut app, _) = App::start(absent_daemon(&state), Config::default(), "".into());
     app.send(Msg::Rename {
         space: "w1".into(),
         name: "Renamed".to_owned(),
@@ -69,7 +69,7 @@ async fn a_write_the_daemon_cannot_take_rolls_back_with_its_reason() {
 #[tokio::test(flavor = "current_thread")]
 async fn writes_are_answered_in_the_order_they_were_made() {
     let state = tempfile::tempdir().unwrap();
-    let (mut runtime, mut messages) = Runtime::new(absent_daemon(&state));
+    let (mut runtime, mut messages) = Runtime::new(absent_daemon(&state), "".into());
     let (mut model, _) = Model::new(Config::default(), UnixTime::EPOCH, None);
     let mut sent = Vec::new();
     for (space, name) in [("w1", "One"), ("w2", "Two"), ("w3", "Three")] {

@@ -10,8 +10,8 @@ use crate::{
     Msg,
     fixtures::{
         NOW, REPOSITORY, answered, approval, called, changed, followed_session, issue_proposal,
-        message, model_with, post, prompted, replied, session_end, session_events, space, thread,
-        workspace,
+        message, model_with, post, prompted, replied, session_end, session_events, space,
+        start_choices, thread, workspace,
     },
     model::Model,
     views::Main,
@@ -240,6 +240,48 @@ fn a_draft_starts_once_it_has_a_task() {
     let starting = draft(&model);
     assert!(starting.starting && starting.composer.send.is_none());
     assert_eq!(starting.branch, "fix-it");
+}
+
+#[test]
+fn a_draft_offers_the_modes_and_agents_read_for_its_repository() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    let draft = |model: &Model| match model.screen().main {
+        Main::Draft(view) => *view,
+        main => panic!("expected a draft: {main:?}"),
+    };
+    let unread = draft(&model);
+    assert!(unread.mode.is_none() && unread.agent.is_none() && unread.takes_branch);
+
+    model.update(Msg::StartChoicesRead {
+        repository: REPOSITORY.into(),
+        choices: start_choices(&["claude", "codex"], Some("codex")),
+    });
+
+    let offered = draft(&model);
+    let (mode, agent) = (offered.mode.unwrap(), offered.agent.unwrap());
+    let labels = |options: &[crate::views::Action]| -> Vec<String> {
+        options.iter().map(|option| option.label.clone()).collect()
+    };
+    assert_eq!(
+        (mode.chosen.as_str(), labels(&mode.options)),
+        ("worker", vec!["worker".to_owned(), "plan".to_owned()])
+    );
+    assert_eq!(
+        (agent.chosen.as_str(), labels(&agent.options)),
+        ("codex", vec!["claude".to_owned(), "codex".to_owned()])
+    );
+    assert_eq!(agent.next().map(|next| next.label.as_str()), Some("claude"));
+    assert_eq!(
+        mode.previous().map(|next| next.label.as_str()),
+        Some("plan")
+    );
+
+    model.update(mode.next().unwrap().msg.clone());
+
+    let planned = draft(&model);
+    assert_eq!(planned.mode.unwrap().chosen, "plan");
+    assert!(!planned.takes_branch);
 }
 
 #[test]

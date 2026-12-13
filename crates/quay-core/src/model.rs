@@ -136,8 +136,20 @@ impl Model {
                 self.ui.filter_sidebar(filter);
                 Vec::new()
             }
-            Msg::NewThread(repository) => {
-                self.ui.draft_thread(repository);
+            Msg::NewThread(repository) => self.draft_thread(repository),
+            Msg::StartChoicesRead {
+                repository,
+                choices,
+            } => {
+                self.ui.loads.starts.insert(repository, choices);
+                Vec::new()
+            }
+            Msg::ChooseMode(mode) => {
+                self.ui.choose_mode(mode);
+                Vec::new()
+            }
+            Msg::ChooseAgent(agent) => {
+                self.ui.choose_agent(agent);
                 Vec::new()
             }
             Msg::ShowItems(repository) => {

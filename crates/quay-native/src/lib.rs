@@ -5,6 +5,7 @@ mod app;
 mod forwarding;
 mod reading;
 mod sessions;
+mod starting;
 mod subscribing;
 mod writing;
 
@@ -14,7 +15,7 @@ use quay_core::{
     writes::{Write, WriteId},
 };
 use shoal_client::connection::Connector;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ffi::OsString};
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use tokio::{sync::mpsc, task::AbortHandle};
@@ -23,6 +24,9 @@ pub use app::App;
 
 pub struct Runtime {
     connector: Connector,
+    /// Where the shell's process finds programs, which the daemon looks
+    /// for agents on.
+    search_path: OsString,
     messages: mpsc::UnboundedSender<Msg>,
     subscription: Option<AbortHandle>,
     // One task sends the writes in order, so a later write never lands
@@ -35,7 +39,10 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    pub fn new(connector: Connector) -> (Self, mpsc::UnboundedReceiver<Msg>) {
+    pub fn new(
+        connector: Connector,
+        search_path: OsString,
+    ) -> (Self, mpsc::UnboundedReceiver<Msg>) {
         let (messages, received) = mpsc::unbounded_channel();
         let (writes, queued) = mpsc::unbounded_channel();
         let writer = tokio::spawn(writing::send_in_order(
@@ -45,6 +52,7 @@ impl Runtime {
         ));
         let runtime = Self {
             connector,
+            search_path,
             messages,
             subscription: None,
             writes,
@@ -92,6 +100,20 @@ impl Runtime {
             DaemonEffect::Write { id, write } => {
                 // The writer runs as long as the runtime does.
                 let _ = self.writes.send((id, write));
+            }
+            DaemonEffect::ReadStartChoices { repository } => {
+                let search_path = self.search_path.clone();
+                tokio::spawn(async move {
+                    let read = starting::choices(&connector, &repository, &search_path).await;
+                    // A draft starts without the choices, so a failed read
+                    // reports nothing.
+                    if let Ok(choices) = read {
+                        let _ = messages.send(Msg::StartChoicesRead {
+                            repository,
+                            choices,
+                        });
+                    }
+                });
             }
             DaemonEffect::LoadDiff { space, load } => {
                 tokio::spawn(async move {

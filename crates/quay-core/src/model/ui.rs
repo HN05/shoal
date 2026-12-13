@@ -1,11 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{demos::Running, files::AttachedFile, item_numbers::ItemNumber};
+use shoal_protocol::{
+    agent::Agent, config::modes::ModeName, demos::Running, files::AttachedFile,
+    item_numbers::ItemNumber,
+};
 
 use crate::{
     effects::{LoadId, TerminalTarget},
     messages::{PanelTab, ProjectKey},
+    starts::StartChoices,
     writes::WriteId,
 };
 
@@ -43,6 +47,20 @@ pub(crate) struct Draft {
     pub(crate) repository: RepositoryId,
     pub(crate) branch: String,
     pub(crate) task: String,
+    pub(crate) mode: Option<ModeName>,
+    pub(crate) agent: Option<Agent>,
+}
+
+impl Draft {
+    fn new(repository: RepositoryId) -> Self {
+        Self {
+            repository,
+            branch: String::new(),
+            task: String::new(),
+            mode: None,
+            agent: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -50,6 +68,7 @@ pub(crate) struct Loads {
     pub(crate) diffs: Loaded<String>,
     pub(crate) files: Loaded<Vec<AttachedFile>>,
     pub(crate) demos: Loaded<Vec<Running>>,
+    pub(crate) starts: BTreeMap<RepositoryId, StartChoices>,
     next: u64,
 }
 
@@ -141,11 +160,7 @@ impl Ui {
     pub(crate) fn draft_thread(&mut self, repository: RepositoryId) {
         self.drafts
             .entry(repository.clone())
-            .or_insert_with(|| Draft {
-                repository: repository.clone(),
-                branch: String::new(),
-                task: String::new(),
-            });
+            .or_insert_with(|| Draft::new(repository.clone()));
         self.selection = Selection::Draft(repository);
     }
 
@@ -159,6 +174,18 @@ impl Ui {
     pub(crate) fn edit_branch(&mut self, branch: String) {
         if let Some(draft) = self.selected_draft() {
             draft.branch = branch;
+        }
+    }
+
+    pub(crate) fn choose_mode(&mut self, mode: ModeName) {
+        if let Some(draft) = self.selected_draft() {
+            draft.mode = Some(mode);
+        }
+    }
+
+    pub(crate) fn choose_agent(&mut self, agent: Agent) {
+        if let Some(draft) = self.selected_draft() {
+            draft.agent = Some(agent);
         }
     }
 
@@ -181,14 +208,13 @@ impl Ui {
     }
 
     pub(crate) fn restore_draft(&mut self, refused: Draft) {
-        let draft = (self.drafts.entry(refused.repository.clone())).or_insert_with(|| Draft {
-            repository: refused.repository.clone(),
-            branch: String::new(),
-            task: String::new(),
-        });
+        let draft = (self.drafts.entry(refused.repository.clone()))
+            .or_insert_with(|| Draft::new(refused.repository.clone()));
         if draft.branch.trim().is_empty() {
             draft.branch = refused.branch;
         }
+        draft.mode = draft.mode.take().or(refused.mode);
+        draft.agent = draft.agent.take().or(refused.agent);
         restore(&mut draft.task, refused.task);
     }
 

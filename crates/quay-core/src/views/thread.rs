@@ -1,3 +1,4 @@
+mod choosers;
 mod plan;
 mod requests;
 mod tabs;
@@ -5,6 +6,7 @@ mod timeline;
 mod usage;
 mod work;
 
+pub use choosers::Chooser;
 pub use plan::{PlanCard, PlanStep, StepState};
 pub(crate) use requests::without_space;
 pub use requests::{ApprovalCard, Offered, QuestionCard, Request};
@@ -87,6 +89,11 @@ pub struct Composer {
 pub struct DraftView {
     pub project: String,
     pub branch: String,
+    /// Whether the mode the thread starts in takes a branch.
+    pub takes_branch: bool,
+    /// The modes and agents the daemon offers the thread, once read.
+    pub mode: Option<Chooser>,
+    pub agent: Option<Chooser>,
     pub composer: Composer,
     pub starting: bool,
 }
@@ -195,11 +202,16 @@ fn composer(model: &Model, space: &SpaceId) -> Composer {
 }
 
 pub(crate) fn draft(model: &Model, draft: &Draft) -> DraftView {
-    let send =
-        start_of(draft).map(|_| Action::with_role("Start", Msg::SubmitComposer, Role::Primary));
+    let choices = model.ui.loads.starts.get(&draft.repository);
+    let send = start_of(draft, choices)
+        .map(|_| Action::with_role("Start", Msg::SubmitComposer, Role::Primary));
+    let mode = choices.and_then(|choices| choices.mode(draft.mode.as_ref()));
     DraftView {
         project: project_name(model, &draft.repository),
         branch: draft.branch.clone(),
+        takes_branch: mode.is_none_or(|mode| mode.worktree),
+        mode: choices.and_then(|choices| choosers::mode(choices, draft)),
+        agent: choices.and_then(|choices| choosers::agent(choices, draft)),
         composer: Composer {
             text: draft.task.clone(),
             placeholder: "What should the agent do?".to_owned(),
@@ -218,6 +230,9 @@ pub(crate) fn starting(model: &Model, id: WriteId) -> Option<DraftView> {
     Some(DraftView {
         project: project_name(model, &start.repository),
         branch: start.branch.clone().unwrap_or_default(),
+        takes_branch: start.branch.is_some(),
+        mode: None,
+        agent: None,
         composer: Composer {
             text: start.task.clone(),
             placeholder: String::new(),
