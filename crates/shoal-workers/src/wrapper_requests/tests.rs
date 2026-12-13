@@ -115,14 +115,21 @@ async fn a_relayed_wait_wakes_an_idle_chat_and_leaves_its_timer_for_the_prompt_h
     use shoal_protocol::{
         sleep::WakeTimer,
         space_names::SpaceSelector,
-        state::{AgentState, Sleep},
+        state::{AgentState, ExecutionState, Sleep},
         time::UnixTime,
     };
+    use shoal_store::test_support::seeds;
 
     let mut daemon = TestDaemon::start().await;
     let workspace = daemon.workspace("child").await;
     let manager = daemon.manager.clone();
     let (chat, _) = chat_fixture(&manager, &workspace).await;
+    let id = chat.id.clone();
+    manager
+        .store
+        .write(move |tx| seeds::bare_execution(tx, "agent", &id, ExecutionState::Running))
+        .await
+        .unwrap();
     let paths = CommandPaths::new(manager.paths.clone(), None);
     let space = SpaceSelector::id(&chat.id);
     let at = UnixTime::now() + std::time::Duration::from_secs(3600);
