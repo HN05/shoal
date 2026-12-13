@@ -508,6 +508,21 @@ async fn a_pushed_merge_whose_forge_cannot_be_found_ends_with_its_window() {
 }
 
 #[tokio::test]
+async fn a_merge_run_finished_at_its_first_poll_logs_one_completion() {
+    let following = following(true, json!([listed_run("success")])).await;
+    following.merge(Some(MERGED)).await;
+    following.follow().await;
+    let run = run_url(&following);
+    for _ in 0..2 {
+        following
+            .record_background(&run, run_read(SnapshotState::Finished))
+            .await
+            .unwrap();
+    }
+    assert_eq!(following.events(EventKind::ItemActivity).await, 1);
+}
+
+#[tokio::test]
 async fn a_merge_links_the_default_branchs_runs_for_its_merge_commit() {
     let following = following(true, json!([listed_run("running")])).await;
     let merged = following.merge(Some(MERGED)).await;

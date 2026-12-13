@@ -497,6 +497,7 @@ fn link_merge_run(
 ) -> Result<()> {
     if !crate::records::items::records_url(&tx.state(), id, url.url()) {
         service.record(tx, id, Relation::Related, LinkKind::Ci, url.url(), workflow)?;
+        super::background::start_baseline(tx, id, url.url(), &Snapshot::default())?;
     }
     Ok(())
 }

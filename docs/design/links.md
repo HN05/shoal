@@ -656,6 +656,8 @@ back.
 The background poll lists the commit's runs for a fixed ten minutes, since a
 run that has not started by then is not coming. It links each run as related,
 so the linked run's watch reports its end through the paths every update takes.
+Shoal starts the run's activity baseline empty when it links the run. The log
+then records the finish even if the first poll already sees a finished run.
 
 The lookup and its unfinished runs keep the space from unattended removal. A
 done space thus stays to hear them, however long a run waits for a runner.
