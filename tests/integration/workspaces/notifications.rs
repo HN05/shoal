@@ -1181,21 +1181,26 @@ fn a_turn_state_report_the_daemon_misses_alerts_and_arrives_once_it_answers() {
         .arg(signals.path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
         .spawn()
         .unwrap();
     let state = |fixture: &Fixture| {
         fixture.ok(&["status", &reporter])["workspace"]["agent_state"]["state"].clone()
     };
     wait_until("the agent to work", || state(&fixture) == "working");
-    fixture.daemon.kill();
+    // The hook can report working before the daemon acknowledges the
+    // child's start. Only then can the wrapper reattach.
+    exit_for_restart(&mut fixture);
     fs::write(signals.path().join("stopped"), "").unwrap();
     wait_until("the hook to report", || {
+        assert_eq!(wrapper.try_wait().unwrap(), None);
         signals.path().join("reported").exists()
     });
 
     fixture.restart();
-    wait_until("the missed report to arrive", || state(&fixture) == "idle");
+    wait_until("the missed report to arrive", || {
+        assert_eq!(wrapper.try_wait().unwrap(), None);
+        state(&fixture) == "idle"
+    });
     let alerts = fixture.ok(&["alert", "list", "--unread"]);
     let failures: Vec<&Value> = alerts
         .as_array()
@@ -1207,6 +1212,25 @@ fn a_turn_state_report_the_daemon_misses_alerts_and_arrives_once_it_answers() {
     assert_eq!(failures[0]["space"], "reporter", "{alerts}");
     fs::write(signals.path().join("done"), "").unwrap();
     assert!(wrapper.wait().unwrap().success());
+}
+
+fn exit_for_restart(fixture: &mut Fixture) {
+    use shoal_client::connection::{ExitAnswer, exit};
+    use shoal_protocol::protocol::{Exit, ExitRequest, ExitWhen};
+
+    let request = ExitRequest {
+        exit: Exit::Restart,
+        when: ExitWhen::Idle,
+    };
+    let answer = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(exit(&fixture.connector(), request, |_| {}))
+        .unwrap();
+    assert!(matches!(answer, ExitAnswer::Exiting(_)), "daemon stayed up");
+    let status = wait_for("the daemon to exit for restart", || {
+        fixture.daemon.child.try_wait().unwrap()
+    });
+    assert!(status.success(), "{status}");
 }
 
 #[test]
