@@ -536,7 +536,7 @@ instead. While an agent works an assigned issue, Shoal adds the agent account
 to the issue's assignees on the forge, and removes it when the work stops.
 
 `issue edit --add-blocker ITEM`, repeatable, records that an issue or PR, by
-number or URL, blocks the issue: as a dependency on the forge, or where the
+selector or URL, blocks the issue: as a dependency on the forge, or where the
 forge records none, as a line of the issue's "Blocked by" section. Keep that
 section when you edit the issue's body. `--remove-blocker ITEM` removes the dependency or line, whoever wrote it, and
 `issue open --blocker ITEM` records one on the new issue. If the issue needs

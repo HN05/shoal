@@ -21,7 +21,7 @@ fn approval_records_the_proposed_blockers_and_reports_each_outcome() {
     let pull = format!("{}/pull/14", fixture.web);
     let blockers = [
         "--blocker",
-        "12",
+        "i12",
         "--blocker",
         &existing,
         "--blocker",

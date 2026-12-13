@@ -166,9 +166,9 @@ shoal pr update --method rebase     # take in the base's commits on the forge
 shoal pr comment 12 --repo shoal --body-file notes.md  # in a registered repository, without a workspace
 shoal issue edit --add-label bug    # comment, close and reopen work too
 shoal issue edit 12 --add-assignee kim --milestone v2  # --clear-milestone removes it
-shoal issue edit 14 --add-blocker 12 --remove-blocker 9  # issue 12 blocks 14, issue 9 no longer
+shoal issue edit 14 --add-blocker i12 --remove-blocker i9  # issue 12 blocks 14, issue 9 no longer
 shoal issue open --title "Flaky watch test" --label bug
-shoal issue open --title "Wire up the API" --blocker 12  # issue 12 blocks the new issue
+shoal issue open --title "Wire up the API" --blocker i12  # issue 12 blocks the new issue
 shoal issue open --repo team/review-bot --title "Missed finding" # in another repository
 ```
 
@@ -243,7 +243,7 @@ repository's settings, and records it the same way. Outside a space, the issue
 opens in the repository of the registered checkout the command runs in. Shoal
 records it nowhere there, and refuses `--link`.
 
-Repeated `--blocker ITEM`, an issue or PR by number or URL, records that it
+Repeated `--blocker ITEM`, an issue or PR by selector or URL, records that it
 blocks the new issue, once the issue is open, as
 [`--add-blocker`](#blockers-of-an-issue) does. If the issue
 [needs approval](approvals.md#propose-an-issue), Shoal saves the blockers
@@ -323,7 +323,7 @@ neither assignees nor milestones.
 
 #### Blockers of an issue
 
-`--add-blocker ITEM` records that an issue or PR, by number or URL, blocks the
+`--add-blocker ITEM` records that an issue or PR, by selector or URL, blocks the
 issue. Shoal records it as a dependency on the forge. Where the forge records
 none, it lists the item instead as a line of the "Blocked by" section at the
 end of the issue's body: on GitLab without blocking links, in a repository
