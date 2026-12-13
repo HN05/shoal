@@ -2,7 +2,7 @@ use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::launches;
 use shoal_protocol::launches::LabelledMode;
-use shoal_protocol::launches::Launch;
+use shoal_protocol::launches::{ItemChoice, Launch};
 
 use crate::daemon::test_support::{configure, git, manager, repository};
 use serde_json::json;
@@ -126,7 +126,9 @@ async fn a_check_leaves_several_labelled_modes_to_a_picker() {
     let (_root, manager, _server, repository) = labelled_forge().await;
     let launch = Launch {
         branch: Some("fix".into()),
-        ..on_issue(&repository, "10")
+        repository: Some(repository),
+        issue: Some(ItemChoice::Named("10".parse().unwrap())),
+        ..Launch::default()
     };
     assert!(launches::decides_space(&launch));
     let labelled = manager
