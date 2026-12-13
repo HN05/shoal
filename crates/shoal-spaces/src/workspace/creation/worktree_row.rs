@@ -1,6 +1,6 @@
 //! Recording a new workspace's worktree: its row, under the next free
 //! number, and its space's write access to it, which the space holds.
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::Write;
 use shoal_store::workspace_records::{
@@ -12,6 +12,16 @@ use crate::model::{Access, Workspace};
 use crate::state::WorkspaceState;
 use crate::store;
 
+/// Refuses a worktree this machine has already, as a restore or import of
+/// one that was restored here meanwhile would bring it back twice.
+fn ensure_worktree_absent(state: &shoal_store::State, id: &WorktreeId) -> Result<()> {
+    ensure!(
+        store::spaces::worktree_row(state, id).is_none(),
+        "worktree {id} is on this machine already; remove the space that works in it first"
+    );
+    Ok(())
+}
+
 /// Record the worktree of `record`, giving it the next free number, with
 /// `base` the worktree whose branch its own builds on and `pending` the
 /// plan of its creation, and give its space write access to it, which the
@@ -22,8 +32,9 @@ pub(super) fn record_worktree(
     base: Option<&WorktreeId>,
     pending: Option<&PendingWorktree>,
 ) -> Result<()> {
-    let number = store::spaces::free_worktree_number(&tx.state());
     let id = record.repository.worktree.id.clone();
+    ensure_worktree_absent(&tx.state(), &id)?;
+    let number = store::spaces::free_worktree_number(&tx.state());
     record.identify_worktree(id, number);
     // The worktree starts on its branch, which it has observed.
     let observed = StoredWorkspace {
@@ -52,3 +63,6 @@ pub(super) fn record_worktree(
     crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
