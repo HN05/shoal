@@ -199,11 +199,13 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
     assert_eq!(notification["kind"], "workspace_removed");
     follower.kill().unwrap();
     follower.wait().unwrap();
+    wait_until("the daemon to mark the followed removal alert read", || {
+        fixture.ok(&["status"])["daemon"]["unread_notifications"] == 0
+    });
     assert_eq!(
         fixture.ok(&["alert", "list", "--unread"]),
         serde_json::json!([])
     );
-    assert_eq!(fixture.ok(&["status"])["daemon"]["unread_notifications"], 0);
 }
 
 #[test]
