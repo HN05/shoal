@@ -1,4 +1,3 @@
-//! This machine's record of the hub it joined.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -10,8 +9,6 @@ use crate::identity::KeyPair;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// This machine's membership of a hub: the route it joined through,
-    /// whether the hub revoked it, and the rest it keeps.
     pub(crate) MembershipKind(StoredMembership) kind hub_membership {
         fn key(_: &StoredMembership) -> Key {
             Key::new(MEMBERSHIP)
@@ -22,7 +19,6 @@ shoal_store::stored_record! {
     samples = tests::memberships();
 }
 
-/// The key of the one record of [`MembershipKind`].
 const MEMBERSHIP: &str = "membership";
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
@@ -34,30 +30,22 @@ pub(crate) struct StoredMembership {
     #[schemars(with = "String")]
     key: KeyPair,
     hub_key: PublicKey,
-    /// The route it joined through, its URL or its command,
-    /// `[machine.hub] connect`.
     through: Route,
-    /// The hub revoked it, so this machine no longer connects.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     revoked: bool,
-    /// The link whose welcome gave it its name, which renames on other
-    /// links leave alone; none before a welcome.
+    /// Renames on other links than this one leave the name alone.
     name_link: Option<i64>,
-    /// The revision of the latest rename on that link.
     #[serde(default)]
     name_revision: i64,
-    /// When the hub said it restarts, until it welcomes this machine again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hub_restarting_since: Option<UnixTime>,
 }
 
-/// The membership as the store holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Joined {
     pub membership: Membership,
     pub key: KeyPair,
     pub hub_key: PublicKey,
-    /// The hub revoked it, so this machine no longer connects.
     pub revoked: bool,
 }
 
@@ -77,7 +65,6 @@ pub fn load(state: &State) -> Option<Joined> {
     })
 }
 
-/// Keep `joined` as this machine's membership, replacing any other.
 pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
     let Membership {
         member,
@@ -103,8 +90,6 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
     Ok(())
 }
 
-/// Record the `number` and `name` the hub welcomed the membership of
-/// `member` with on the link `link`, which a later join may have replaced.
 pub fn welcomed(
     tx: &Write<'_>,
     member: &MemberId,
@@ -122,8 +107,6 @@ pub fn welcomed(
     })
 }
 
-/// Record that the hub said at `since` that it restarts, until it welcomes
-/// this machine again.
 pub fn hub_restarts(tx: &Write<'_>, since: UnixTime) -> Result<()> {
     let Some(joined) = load(&tx.state()) else {
         return Ok(());
@@ -134,16 +117,11 @@ pub fn hub_restarts(tx: &Write<'_>, since: UnixTime) -> Result<()> {
     })
 }
 
-/// When the hub said it restarts, none since it welcomed this machine
-/// again.
 pub fn hub_restarting_since(state: &State) -> Option<UnixTime> {
     let stored = state.get::<MembershipKind>(&Key::new(MEMBERSHIP))?;
     stored.hub_restarting_since
 }
 
-/// Record the `name` the hub renamed the membership of `member` to, in a
-/// call of `revision` on the link `link`, unless a later join, a later
-/// link's welcome or a newer name on the same link replaced it.
 pub fn named(
     tx: &Write<'_>,
     member: &MemberId,
@@ -162,8 +140,6 @@ pub fn named(
     })
 }
 
-/// Apply `changed` to the membership of `member`, unless a later join
-/// replaced it, and keep the result when `changed` says it changed it.
 fn change(
     tx: &Write<'_>,
     member: &MemberId,
@@ -178,19 +154,14 @@ fn change(
     Ok(())
 }
 
-/// The stored membership of `member`, none when this machine's membership
-/// is another's.
 fn stored(state: &State, member: &MemberId) -> Option<StoredMembership> {
     let stored = state.get::<MembershipKind>(&Key::new(MEMBERSHIP))?;
     (&stored.member == member).then(|| stored.clone())
 }
 
-/// Which link of its daemon run brought this machine a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkNumber(pub i64);
 
-/// Record that the hub revoked the membership of `member`, which a later
-/// join may have replaced.
 pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     change(tx, member, |stored| {
         stored.revoked = true;

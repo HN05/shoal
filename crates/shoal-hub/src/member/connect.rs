@@ -1,5 +1,3 @@
-//! What a member reaches the hub by: a WebSocket, or a command's standard
-//! input and output.
 use std::{
     collections::VecDeque,
     process::Stdio,
@@ -20,19 +18,15 @@ use crate::{
     transport::{self, Channel},
 };
 
-/// The lines of a command's standard error kept to explain its failure.
 const KEPT_LINES: usize = 20;
 
-/// How long a failed command has to exit before its failure is told.
 const EXIT_WAIT: Duration = Duration::from_secs(5);
 
-/// An open transport to the hub, which closes when dropped.
 pub(super) struct Transport {
     channel: Option<Channel>,
     command: Option<Command>,
 }
 
-/// The command a transport runs, which it kills when dropped.
 struct Command {
     program: String,
     child: Child,
@@ -104,15 +98,12 @@ impl Transport {
             .expect("a transport's channel is taken once")
     }
 
-    /// The channel, for a session that runs while the transport is kept.
     pub(super) fn take_channel(&mut self) -> Channel {
         self.channel
             .take()
             .expect("a transport's channel is taken once")
     }
 
-    /// `error`, which opening the link failed with, and how the command
-    /// failed, with what fixes a `shoal` the remote side does not find.
     pub(super) async fn failure(&mut self, error: anyhow::Error) -> anyhow::Error {
         let Some(command) = &mut self.command else {
             return error;
@@ -148,8 +139,6 @@ impl Transport {
     }
 }
 
-/// Log each line of `stderr` and keep the last [`KEPT_LINES`] in `kept`,
-/// each as short as the daemon keeps what another side sent.
 async fn keep_stderr(stderr: ChildStderr, kept: Arc<Mutex<VecDeque<String>>>) {
     let mut lines = BufReader::new(stderr).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -163,8 +152,6 @@ async fn keep_stderr(stderr: ChildStderr, kept: Arc<Mutex<VecDeque<String>>>) {
     }
 }
 
-/// The TLS settings of a link to an `https` hub: the web's root
-/// certificates, through the provider the agents' proxy uses too.
 fn tls() -> Arc<rustls::ClientConfig> {
     static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     CONFIG

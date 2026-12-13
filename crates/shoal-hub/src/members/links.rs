@@ -1,14 +1,12 @@
-//! What the hub records of each member's link and of its leaving, so that
-//! a decision reads in its own write whether a machine is back.
-//! `docs/design/hub.md` (Taking over a space) says why.
+//! These records let a decision read in its own write whether a machine is
+//! back.
 use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
 use shoal_store::{State, Write};
 
 use super::record::{self, OpenLink};
 
-/// Record that the hub registered `link` of the member `id`, which is back
-/// and no longer leaving. A link the same daemon run registered later stays
+/// A link the same daemon run registered later stays
 /// recorded, since two admissions may record their links in either order.
 pub(crate) fn opened(tx: &Write<'_>, id: &MemberId, link: OpenLink) -> Result<()> {
     record::update(tx, id, |stored| {
@@ -20,14 +18,10 @@ pub(crate) fn opened(tx: &Write<'_>, id: &MemberId, link: OpenLink) -> Result<()
     Ok(())
 }
 
-/// Whether `recorded`, the link recorded open, is one the daemon run of
-/// `link` registered after it.
 fn superseded(recorded: Option<&OpenLink>, link: &OpenLink) -> bool {
     recorded.is_some_and(|recorded| recorded.run == link.run && recorded.token > link.token)
 }
 
-/// Record that `link` of the member `id` ended, unless a newer one replaced
-/// it.
 pub(crate) fn closed(tx: &Write<'_>, id: &MemberId, link: &OpenLink) -> Result<()> {
     record::update(tx, id, |stored| {
         if stored.link.as_ref() == Some(link) {
@@ -37,21 +31,16 @@ pub(crate) fn closed(tx: &Write<'_>, id: &MemberId, link: &OpenLink) -> Result<(
     Ok(())
 }
 
-/// Whether a link of the member `id` that the daemon run `run` registered
-/// is open.
 pub(crate) fn is_open(state: &State, id: &MemberId, run: &str) -> bool {
     let stored = record::stored(state, id);
     (stored.and_then(|stored| stored.link.as_ref())).is_some_and(|link| link.run == run)
 }
 
-/// Record whether the member `id` is leaving: it hands its spaces over, or
-/// it stays after all.
 pub(crate) fn set_leaving(tx: &Write<'_>, id: &MemberId, leaving: bool) -> Result<()> {
     record::update(tx, id, |stored| stored.leaving = leaving)?;
     Ok(())
 }
 
-/// Whether the member `id` is leaving.
 pub(crate) fn is_leaving(state: &State, id: &MemberId) -> bool {
     record::stored(state, id).is_some_and(|stored| stored.leaving)
 }

@@ -1,5 +1,3 @@
-//! A machine's switch to the release it staged, which the hub sends just
-//! before it restarts onto that release.
 use shoal_core::update::way::Way;
 use shoal_daemon_base::notifications::About;
 use shoal_ids::member_ids::MemberId;
@@ -8,8 +6,6 @@ use shoal_protocol::alerts::AlertKind;
 use super::{follow::reads_state, stage::Notice};
 use crate::{Hub, daemon::Daemon, log, membership};
 
-/// The hub's switch to the release of `notice`, which this machine heard
-/// as `member`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Switch {
     pub notice: Notice,
@@ -17,9 +13,8 @@ pub(crate) struct Switch {
 }
 
 impl Hub {
-    /// As a machine: hear the hub's switch to `version`. A machine that
-    /// holds the notice of its stage lets it go, so a restart onto a
-    /// release Homebrew put in place runs, and installs the copy it staged.
+    /// Letting go of the notice lets a restart onto a release Homebrew put in
+    /// place run.
     pub(crate) fn hear_switch(&self, version: &str) {
         let Some(notice) = self.member.switches_from(version) else {
             log!("hub: the hub switches to Shoal {version}, which this machine holds no notice of");
@@ -35,7 +30,6 @@ impl Hub {
         });
     }
 
-    /// As a machine: make each switch the hub sends, one at a time.
     pub(crate) async fn keep_switching(&self, daemon: &dyn Daemon) {
         loop {
             self.member.switching.notified().await;
@@ -45,8 +39,7 @@ impl Hub {
         }
     }
 
-    /// Install the copy of the release `switch` names that this machine
-    /// staged, onto which its daemon then restarts. One Homebrew installed
+    /// A machine Homebrew installed
     /// has the release in place already. One that staged nothing follows
     /// once the hub refuses it.
     async fn switch_here(&self, daemon: &dyn Daemon, switch: Switch) {

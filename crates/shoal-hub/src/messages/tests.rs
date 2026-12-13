@@ -11,7 +11,6 @@ async fn messages_read_back_whole_however_their_bytes_arrive() {
     let (head, tail) = framed.split_at(3);
     out.write(head).await.unwrap();
     out.write(tail).await.unwrap();
-    // Its end waits until the reader dropped the stream.
     tokio::spawn(out.end(None));
     let mut messages = Messages::new(incoming);
     assert_eq!(messages.next::<String>().await.unwrap().unwrap(), "first");

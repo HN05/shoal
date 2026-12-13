@@ -16,7 +16,6 @@ async fn leaving_waits_until_a_join_under_way_ends() {
     let root = tempfile::tempdir().unwrap();
     let machine = stand_in::hub(&root, Config::default()).await;
     let _link = join_stand_in(&machine, "laptop", |_| Reply::Delivered).await;
-    // As a join holds it while it waits for the hub's welcome.
     let joining = (machine.claim(ClaimKind::Membership, MEMBERSHIP))
         .await
         .unwrap();
@@ -38,7 +37,6 @@ async fn leaving_waits_until_a_join_under_way_ends() {
 async fn holding_the_membership_waits_until_a_join_under_way_ends() {
     let root = tempfile::tempdir().unwrap();
     let machine = stand_in::hub(&root, Config::default()).await;
-    // As a join holds it while it waits for the hub's welcome.
     let joining = (machine.claim(ClaimKind::Membership, MEMBERSHIP))
         .await
         .unwrap();
@@ -54,7 +52,6 @@ async fn holding_the_membership_waits_until_a_join_under_way_ends() {
     assert!(held.is_ok());
 }
 
-/// Why `joinable` refuses a join, none when it takes it.
 fn refusal(updated: bool, is_hub: bool, joined: Option<&Joined>) -> Option<String> {
     joinable(updated, is_hub, joined)
         .err()

@@ -13,7 +13,6 @@ use tokio::{
 
 use super::{Accepted, End, LinkStream, Multiplexer, OPEN_STREAMS, Side, multiplex};
 
-/// One side of a link over memory, its driver running until the test ends.
 struct Running {
     multiplexer: Multiplexer,
     accepted: Accepted,
@@ -29,14 +28,11 @@ fn run(io: impl AsyncRead + AsyncWrite + Send + Unpin + 'static, side: Side) -> 
     }
 }
 
-/// Both sides of a link over memory: the hub's, then the member's.
 fn linked() -> (Running, Running) {
     let (hub, member) = tokio::io::duplex(1 << 20);
     (run(hub, Side::Hub), run(member, Side::Member))
 }
 
-/// A stream `opener` opens and `accepter` accepts, as each side holds it,
-/// once a first byte crossed.
 async fn opened(opener: &Running, accepter: &mut Running) -> (LinkStream, LinkStream) {
     let mut ours = opener.multiplexer.open().await.unwrap();
     ours.write_all(b"!").await.unwrap();
@@ -63,7 +59,6 @@ async fn a_stream_either_side_opens_carries_bytes_both_ways() {
 #[tokio::test]
 async fn a_slow_consumer_of_accepted_streams_holds_up_no_other_stream() {
     let (mut hub, member) = linked();
-    // The member never takes the stream the hub opens, nor reads it.
     let mut unread = hub.multiplexer.open().await.unwrap();
     let flooding = tokio::spawn(async move { unread.write_all(&vec![0; 4 << 20]).await });
     let (mut ours, mut theirs) = opened(&member, &mut hub).await;
@@ -75,7 +70,6 @@ async fn a_slow_consumer_of_accepted_streams_holds_up_no_other_stream() {
     assert!(!flooding.is_finished());
 }
 
-/// Bytes over memory that fail with "the carrier broke" once told to.
 struct Breakable {
     io: DuplexStream,
     broken: Option<oneshot::Receiver<()>>,
@@ -154,8 +148,6 @@ async fn a_link_that_hears_nothing_for_its_silence_ends_as_lost() {
     assert_eq!(started.elapsed(), SILENCE);
 }
 
-/// The hub's side of a link whose member accepts every stream, with
-/// [`OPEN_STREAMS`] streams the hub opened, and the member's driver.
 async fn at_capacity() -> (Running, Vec<LinkStream>, JoinHandle<End>) {
     let (hub, member) = linked();
     let Running {

@@ -1,4 +1,3 @@
-//! Joining the hub and leaving it.
 use anyhow::{Result, bail};
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_protocol::{
@@ -22,12 +21,9 @@ use crate::{
     time::UnixTime,
 };
 
-/// The one subject of a membership claim.
 const MEMBERSHIP: &str = "membership";
 
 impl Hub {
-    /// Join the hub `via` reaches, as a machine named `name`, or after its
-    /// host.
     pub async fn join_hub(
         &self,
         daemon: &dyn Daemon,
@@ -93,16 +89,12 @@ impl Hub {
         Ok(membership)
     }
 
-    /// Refuse a join of a daemon an update `updated` the binary of, or that
-    /// [`joinable`] refuses as it stands.
     async fn ensure_joinable(&self, daemon: &dyn Daemon, updated: bool) -> Result<()> {
         let joined = membership::load(&self.store.state());
         joinable(updated, self.is_hub(daemon), joined.as_ref())?;
         Ok(())
     }
 
-    /// Keep this machine's membership of the hub that `welcomed` it, which
-    /// it proves with `key` and joined `through`.
     async fn save_membership(
         &self,
         welcomed: Welcomed,
@@ -136,15 +128,10 @@ impl Hub {
         Ok(membership)
     }
 
-    /// Keep this machine from joining or leaving a hub until the returned
-    /// claim drops, waiting for a join or leave under way to end first.
     pub async fn hold_membership(&self) -> Result<Claim> {
         self.claim(ClaimKind::Membership, MEMBERSHIP).await
     }
 
-    /// Leave the hub: revoke this machine's credential there, when the hub
-    /// is reachable, and forget the membership and the values other
-    /// machines printed for it.
     pub async fn leave_hub(&self) -> Result<Left> {
         let _change = self.claim(ClaimKind::Membership, MEMBERSHIP).await?;
         let Some(joined) = membership::load(&self.store.state()) else {
@@ -162,10 +149,8 @@ impl Hub {
     }
 }
 
-/// Why a machine may not join a hub: an update `updated` its daemon's
-/// binary, whose restart would bring it to another release than the hub
-/// took it at; it `is_hub`; or it `joined` one already, which did not
-/// revoke it.
+/// A daemon whose binary an update replaced would restart on another
+/// release than the hub took it at.
 fn joinable(updated: bool, is_hub: bool, joined: Option<&Joined>) -> Result<(), Refusal> {
     if updated {
         return Err(Refusal::new(

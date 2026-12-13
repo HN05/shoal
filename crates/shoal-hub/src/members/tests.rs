@@ -21,7 +21,6 @@ fn number(db: &mut Connection, id: &MemberId) -> Option<u32> {
         .map(MemberNumber::get)
 }
 
-/// Record that the hub revoked `id` `days` days ago.
 fn revoked_days_ago(db: &mut Connection, id: &MemberId, days: i64) {
     let at = UnixTime::now() - std::time::Duration::from_secs(days as u64 * 24 * 60 * 60);
     let tx = crate::test_support::write(db).unwrap();
@@ -106,7 +105,6 @@ fn a_name_reads_as_a_name_unless_it_reads_as_a_number_or_selector() {
     }
 }
 
-/// The name the hub's own machine takes for the host name `host`.
 fn own_name(host: &str) -> String {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = crate::test_support::write(&mut db).unwrap();
@@ -116,7 +114,6 @@ fn own_name(host: &str) -> String {
     own[0].name.clone()
 }
 
-/// A machine's row, named as its ID, with its own key.
 fn row(id: &str, number: Option<u32>, revoked_at: Option<i64>) -> HubMember {
     HubMember {
         id: MemberId::from(id.to_owned()),

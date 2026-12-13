@@ -66,9 +66,6 @@ fn a_machine_proves_its_key_only_to_a_challenge_of_its_membership() {
     assert_eq!(refusal_proof(&refusal, &joining, &key), None);
 }
 
-/// Open a link as a member over a channel whose other side refuses it for
-/// its version, which the hub's key `signer` signs, and return the proof
-/// the machine answered with, if any.
 async fn answer_to(signer: &Identity, expected: &Identity) -> Option<RefusalProof> {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::default()).await;

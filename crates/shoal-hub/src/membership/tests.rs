@@ -3,7 +3,6 @@ use shoal_protocol::time::UnixTime;
 use super::*;
 use crate::identity::Identity;
 
-/// A database whose membership is of the member `laptop`, named `laptop`.
 fn joined() -> rusqlite::Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let key = KeyPair::generate().unwrap();
@@ -25,7 +24,6 @@ fn joined() -> rusqlite::Connection {
     db
 }
 
-/// What `change` leaves of the membership's number and name.
 fn after(db: &mut rusqlite::Connection, change: impl FnOnce(&Write<'_>)) -> (u32, String) {
     let tx = crate::test_support::write(db).unwrap();
     change(&tx);
@@ -76,8 +74,6 @@ fn the_hub_s_restart_lasts_until_it_welcomes_the_machine_again() {
     assert_eq!(hub_restarting_since(&tx.state()), None);
 }
 
-/// Memberships through a URL and through a command, the latter revoked,
-/// and one whose hub said it restarts.
 pub(super) fn memberships() -> Vec<StoredMembership> {
     let through_url = StoredMembership {
         member: MemberId::from("laptop".to_owned()),

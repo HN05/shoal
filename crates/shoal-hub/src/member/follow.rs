@@ -1,4 +1,3 @@
-//! Following the hub's version once the hub refuses this machine's.
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
@@ -29,12 +28,10 @@ use crate::{
     updating::HubRelease,
 };
 
-/// How long this machine waits before acting again on a version it did not
-/// install.
 const RETRY: Duration = Duration::from_secs(60 * 60);
 
-/// The hub's version this machine last acted on, and the follow that
-/// runs, one at a time, since each stages its release in the same place.
+/// Follows run one at a time, since each stages its release in the same
+/// place.
 #[derive(Default)]
 pub(super) struct Followed {
     last: Mutex<Option<Last>>,
@@ -48,8 +45,6 @@ struct Last {
 }
 
 impl Followed {
-    /// Whether to act on `version` now, which it then is not for
-    /// [`RETRY`], nor ever again once installed.
     fn take(&self, version: &str) -> bool {
         let mut last = self.last.lock().unwrap();
         let due = match &*last {
@@ -66,9 +61,7 @@ impl Followed {
         due
     }
 
-    /// Run `install` of `version`, which `installing` has this machine
-    /// install, unless a later refusal or a welcome superseded it, and
-    /// return whether it ran. The check and `install` are one step, which
+    /// The check and `install` are one step, which
     /// no refusal or welcome comes between.
     fn install_unless_superseded(
         &self,
@@ -85,8 +78,6 @@ impl Followed {
         Ok(true)
     }
 
-    /// Forget the version this machine last acted on, as once the hub
-    /// welcomed its link, which no follow under way should leave.
     pub(super) fn welcomed(&self) {
         *self.last.lock().unwrap() = None;
     }
@@ -100,31 +91,22 @@ impl Followed {
     }
 }
 
-/// What has this machine install the hub's release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Installing {
-    /// The hub refused its link for running another release, which a
-    /// later refusal or a welcome of its link supersedes.
     Refused,
-    /// The hub's rollout switches it to the release it had it keep.
     Switched,
 }
 
-/// Whether a release whose state version is `schema` reads the state this
-/// machine's daemon keeps at version `own`: an older one cannot start on
+/// An older release cannot start on
 /// state a newer release migrated past it.
 pub(crate) fn reads_state(schema: i64, own: i64) -> bool {
     schema >= own
 }
 
-/// Whether this machine, whose membership is `joined`, is still `member`,
-/// which heard of the hub's version, and not revoked.
 fn still_follows(joined: Option<&Joined>, member: Option<&MemberId>) -> bool {
     joined.is_some_and(|joined| !joined.revoked && Some(&joined.membership.member) == member)
 }
 
-/// What brings this machine to `version`, as a join refused for another
-/// version tells the user.
 pub(super) fn join_advice(version: &str) -> String {
     match Installed::current() {
         Ok(Installed::Homebrew) if !homebrew_reaches(version) => {
@@ -135,7 +117,6 @@ pub(super) fn join_advice(version: &str) -> String {
     }
 }
 
-/// How the hub's alert about this machine names the update `way` brings.
 fn updates(way: &Way) -> Updates {
     match way {
         Way::Install(_) => Updates::Follows,
@@ -145,15 +126,12 @@ fn updates(way: &Way) -> Updates {
 }
 
 impl Hub {
-    /// Whether Homebrew installed `version` here already, as a rollout's
-    /// stage has it, so the daemon restarts onto it.
     async fn homebrew_installed(&self, version: &str) -> bool {
         crate::rollouts::installed_version()
             .await
             .is_ok_and(|installed| installed == version)
     }
 
-    /// How this machine follows the hub's version.
     pub(super) fn way(&self, daemon: &dyn Daemon) -> Result<Way> {
         let auto_update =
             daemon.settings().acts_on_global_config() && self.config.current().machine.auto_update;
@@ -161,16 +139,12 @@ impl Hub {
         Ok(way(auto_update, cfg!(debug_assertions), installed))
     }
 
-    /// How this machine comes to run the hub's version, as its hello
-    /// states it.
     pub(super) fn updates(&self, daemon: &dyn Daemon) -> Updates {
         self.way(daemon)
             .map_or(Updates::Manual, |way| updates(&way))
     }
 
-    /// Follow the hub that refused the link of `member` to its `release`,
-    /// at most once per [`RETRY`], in the background, after any follow
-    /// before it. A download may outlast the silence after which the hub
+    /// A download may outlast the silence after which the hub
     /// counts the machine dark, so the link goes on proving its key to the
     /// hub meanwhile.
     pub(super) fn follow_hub_meanwhile(
@@ -192,8 +166,6 @@ impl Hub {
         });
     }
 
-    /// Follow the hub that refused the link of `member` to its `version`,
-    /// whose state version is `schema`.
     async fn follow_hub(
         &self,
         daemon: &dyn Daemon,
@@ -239,9 +211,6 @@ impl Hub {
             .await;
     }
 
-    /// Install the hub's `version` over `installation` while this machine
-    /// is still `member`, whose link the hub refused, returning whether it
-    /// did.
     async fn install_hub_version(
         &self,
         installation: &Installation,
@@ -253,10 +222,6 @@ impl Hub {
         (self.install_staged(staged, member, version, Installing::Refused)).await
     }
 
-    /// Install the copy of the hub's `version` that the hub's rollout had
-    /// this machine keep, over `installation`, while this machine is still
-    /// `member`, returning whether it did. Without that copy it installs
-    /// nothing, and follows once the hub refuses it.
     pub(super) async fn install_kept_hub_version(
         &self,
         installation: &Installation,
@@ -273,10 +238,6 @@ impl Hub {
         (self.install_staged(Some(staged), Some(member), version, installing)).await
     }
 
-    /// Install `staged`, the hub's `version`, unless this machine runs it
-    /// already, while this machine is still `member` and nothing
-    /// superseded what has it install the release, returning whether it
-    /// runs or installed it.
     async fn install_staged(
         &self,
         staged: Option<StagedRelease<'_>>,
@@ -312,9 +273,6 @@ impl Hub {
         Ok(true)
     }
 
-    /// Stage the hub's `version` for `installation`: from the copy the
-    /// hub's rollout had this machine keep, else downloaded now; none when
-    /// this machine runs it already.
     async fn stage_hub_version<'a>(
         &self,
         installation: &'a Installation,

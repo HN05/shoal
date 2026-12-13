@@ -8,7 +8,6 @@ async fn a_version_is_acted_on_again_only_while_it_is_not_installed() {
     let followed = Followed::default();
     assert!(followed.take("0.2.0"));
     assert!(!followed.take("0.2.0"));
-    // Another version is acted on at once.
     assert!(followed.take("0.3.0"));
     tokio::time::advance(RETRY).await;
     assert!(followed.take("0.3.0"));
@@ -17,8 +16,6 @@ async fn a_version_is_acted_on_again_only_while_it_is_not_installed() {
     assert!(!followed.take("0.3.0"));
 }
 
-/// Whether `followed` installs `version`, which `installing` has it
-/// install.
 fn installs(followed: &Followed, installing: Installing, version: &str) -> bool {
     let mut ran = false;
     let installed = followed.install_unless_superseded(installing, version, || {
@@ -65,7 +62,6 @@ fn a_follow_installs_only_while_the_machine_is_the_member_the_hub_refused() {
     let laptop = MemberId::from("laptop".to_owned());
     let refused = Some(&laptop);
     assert!(still_follows(Some(&joined("laptop", false)), refused));
-    // It left the hub, joined it again, or the hub revoked it.
     assert!(!still_follows(None, refused));
     assert!(!still_follows(Some(&joined("desk", false)), refused));
     assert!(!still_follows(Some(&joined("laptop", true)), refused));

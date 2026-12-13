@@ -1,5 +1,4 @@
-//! The Rust of the migrations that move the hub's tables into the store's
-//! records. Each builds its records as JSON in the shape the kinds had at
+//! Each migration builds its records as JSON in the shape the kinds had at
 //! that migration, which later changes to the kinds' types leave alone.
 use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension as _, Row};
@@ -7,8 +6,6 @@ use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Key, kinds::put_moved};
 
-/// Append a record for each escalated thread, taken nonce, known tree and
-/// kept CI job, before their tables go.
 pub(super) fn move_leaves(db: &Connection) -> Result<()> {
     move_escalations(db)?;
     move_nonces(db)?;
@@ -62,8 +59,6 @@ fn move_job_reruns(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record for each overlapping pair and each of its deliveries,
-/// before their tables go.
 pub(super) fn move_overlaps(db: &Connection) -> Result<()> {
     move_overlap_pairs(db)?;
     move_overlap_deliveries(db)
@@ -99,8 +94,6 @@ fn move_overlap_deliveries(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record for each of the hub's copies of the shared items and of
-/// the copies a machine agreed on, before their tables go.
 pub(super) fn move_shared_items(db: &Connection) -> Result<()> {
     move_hub_copies(db)?;
     move_agreed_copies(db)
@@ -137,8 +130,6 @@ fn move_agreed_copies(db: &Connection) -> Result<()> {
     )
 }
 
-/// Append a record for each alert number the hub keeps or holds back and
-/// each copy of a machine's alert, before their tables go.
 pub(super) fn move_alerts(db: &Connection) -> Result<()> {
     move_alert_numbers(db)?;
     move_freed_alert_numbers(db)?;
@@ -193,7 +184,6 @@ fn move_user_alerts(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record for each call the outbox keeps, before its table goes.
 pub(super) fn move_outbox(db: &Connection) -> Result<()> {
     each_row(db, "SELECT seq,call FROM hub_outbox", |row| {
         let seq: i64 = row.get(0)?;
@@ -202,9 +192,6 @@ pub(super) fn move_outbox(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record of whether this machine numbers its spaces from the
-/// hub's sequence, of each spare and spent number and of each number kept
-/// for an import, before their tables go.
 pub(super) fn move_numbering(db: &Connection) -> Result<()> {
     move_numbering_mark(db)?;
     move_numbers_of(db, "hub_numbering_spares")?;
@@ -220,8 +207,6 @@ fn move_numbering_mark(db: &Connection) -> Result<()> {
     put_moved(db, "hub_numbering", &Key::new("numbering"), None, &record)
 }
 
-/// Append a record for each number of `table`, a table of numbers alone,
-/// into the kind of its name.
 fn move_numbers_of(db: &Connection, table: &str) -> Result<()> {
     each_row(db, &format!("SELECT number FROM {table}"), |row| {
         let number: i64 = row.get(0)?;
@@ -241,8 +226,6 @@ fn move_kept_numbers(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record of the hub's key pair and of this machine's membership,
-/// before their tables go.
 pub(super) fn move_identities(db: &Connection) -> Result<()> {
     move_hub_key(db)?;
     move_membership(db)
@@ -272,8 +255,6 @@ fn move_membership(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record for what each dark machine lagged, had busy and had
-/// tried, and for each call the hub holds, before their tables go.
 pub(super) fn move_dark_and_queue(db: &Connection) -> Result<()> {
     move_dark_lags(db)?;
     move_dark_spaces(db, "hub_dark_busy", |_, space| Key::new(space))?;
@@ -298,8 +279,6 @@ fn move_dark_lags(db: &Connection) -> Result<()> {
     )
 }
 
-/// Append a record for each space of a dark machine that `table` holds,
-/// under the key `key` makes of the machine and the space.
 fn move_dark_spaces(db: &Connection, table: &str, key: fn(&str, &str) -> Key) -> Result<()> {
     each_row(
         db,
@@ -329,8 +308,6 @@ fn move_queue(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record for each span a machine was there and each setting a
-/// machine fetched from another's command, before their tables go.
 pub(super) fn move_presence_and_fetches(db: &Connection) -> Result<()> {
     move_presence(db)?;
     move_value_fetches(db)
@@ -363,8 +340,6 @@ fn move_value_fetches(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record for each machine's claim of a space ID and of the last
-/// revision the hub took, before their tables go.
 pub(super) fn move_space_claims(db: &Connection) -> Result<()> {
     move_claims_of_spaces(db)?;
     move_last_revision(db)
@@ -391,8 +366,6 @@ fn move_last_revision(db: &Connection) -> Result<()> {
     put_moved(db, "hub_revisions", &Key::new("latest"), None, &record)
 }
 
-/// Append a record for each operation of the hub's operations tables, with
-/// the last ID each table gave, before the tables go.
 pub(super) fn move_operations(db: &Connection) -> Result<()> {
     for table in [
         "hub_member_operations",
@@ -407,8 +380,6 @@ pub(super) fn move_operations(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Append a record for each operation of `table`, into the kind of its
-/// name.
 fn move_operations_of(db: &Connection, table: &str) -> Result<()> {
     let query = format!("SELECT id,subject,kind,state,claim,record,created_at FROM {table}");
     each_row(db, &query, |row| {
@@ -428,9 +399,6 @@ fn move_operations_of(db: &Connection, table: &str) -> Result<()> {
     })
 }
 
-/// Append a record for each listed space, copy, removed space a machine
-/// keeps, number the hub keeps and number a machine reserves, before their
-/// tables go.
 pub(super) fn move_directory(db: &Connection) -> Result<()> {
     move_listings(db)?;
     move_copies(db)?;
@@ -522,8 +490,6 @@ fn move_reserved_numbers(db: &Connection) -> Result<()> {
     )
 }
 
-/// Append a record for each repository a machine registers and each number
-/// the hub holds for repositories, before their tables go.
 pub(super) fn move_repositories(db: &Connection) -> Result<()> {
     move_registered_repositories(db)?;
     move_repository_numbers(db)
@@ -562,8 +528,6 @@ fn move_repository_numbers(db: &Connection) -> Result<()> {
     })
 }
 
-/// Append a record for each pooled task, receipt, claim, pooled job and
-/// removed job, before their tables go.
 pub(super) fn move_pool(db: &Connection) -> Result<()> {
     move_pooled_tasks(db)?;
     move_pool_receipts(db)?;
@@ -647,7 +611,6 @@ fn move_gone_jobs(db: &Connection) -> Result<()> {
     )
 }
 
-/// Append a record for each member, before its table goes.
 pub(super) fn move_members(db: &Connection) -> Result<()> {
     let query = "SELECT id,number,kind,public_key,battery,availability,record FROM hub_members";
     each_row(db, query, |row| {
@@ -667,7 +630,6 @@ pub(super) fn move_members(db: &Connection) -> Result<()> {
     })
 }
 
-/// Run `copy` on each row `query` reads from `db`.
 fn each_row(
     db: &Connection,
     query: &str,
@@ -681,20 +643,17 @@ fn each_row(
     Ok(())
 }
 
-/// The key of the record a table numbered `seq`, padded so that the keys
+/// Padded so that the keys
 /// sort as the numbers do.
 fn sequence_key(seq: i64) -> Key {
     Key::new(format!("{seq:020}"))
 }
 
-/// The last row ID the `AUTOINCREMENT` of `table` gave, none before its
-/// first.
 fn last_rowid(db: &Connection, table: &str) -> Result<Option<i64>> {
     let query = "SELECT seq FROM sqlite_sequence WHERE name=?1";
     Ok(db.query_row(query, [table], |row| row.get(0)).optional()?)
 }
 
-/// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;
     Ok(text
@@ -703,7 +662,6 @@ fn value(row: &Row<'_>, at: usize) -> Result<Value> {
         .unwrap_or(Value::Null))
 }
 
-/// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;
     let Value::Object(object) = value else {

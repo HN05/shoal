@@ -1,6 +1,4 @@
-//! The hub's schema: the tables the hub owns, with the migrations that bring
-//! an older database to this build's version. They live apart from the rest
-//! of the hub so that two changes that each add a migration conflict here.
+//! The migrations live apart from the rest of the hub so that two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
 
 use crate::alerts::{
@@ -34,7 +32,6 @@ use crate::value_fetches::FetchKind;
 mod kinds;
 mod records;
 
-/// The hub's schema.
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
@@ -92,7 +89,6 @@ pub static SCHEMA: Schema = Schema {
     table_references: &[],
 };
 
-/// The schemas beside core that the stores of the hub's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
 

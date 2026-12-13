@@ -44,7 +44,6 @@ async fn a_call_as_a_member_goes_only_over_a_link_open_as_that_member() {
     link.serve(linked().opener, LinkNumber(1), laptop.clone());
 
     assert!(link.calls_as(&laptop).is_some());
-    // A member a leave forgot, whose link the loop has yet to end.
     assert!(link.calls_as(&MemberId::from("desk".to_owned())).is_none());
 }
 

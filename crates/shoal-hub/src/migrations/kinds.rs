@@ -1,8 +1,7 @@
 use anyhow::{Result, bail};
 use rmpv::Value;
 
-/// Have the pool claim `record` say its bid displaces nothing: a claim kept
-/// before bids said so counts as a bid in free room.
+/// A claim kept before bids said so counts as a bid in free room.
 pub(super) fn unbid_claim(record: &mut Value) -> Result<()> {
     let fields = claim_fields(record)?;
     if !has_field(fields, "displaces") {
@@ -11,8 +10,7 @@ pub(super) fn unbid_claim(record: &mut Value) -> Result<()> {
     Ok(())
 }
 
-/// Revoke the member `record` when a pairing code joined it as a device,
-/// as of when it joined, so its number frees after the quiet period that
+/// Revoked as of when the device joined, so its number frees after the quiet period that
 /// began then.
 pub(super) fn revoke_device(record: &mut Value) -> Result<()> {
     let Value::Map(fields) = record else {
@@ -32,8 +30,7 @@ pub(super) fn revoke_device(record: &mut Value) -> Result<()> {
     Ok(())
 }
 
-/// Have the pool claim `record` say what it holds room for: before claims
-/// said so, only a CI job's claim was queued, and it held no room of its
+/// Before claims said what they hold room for, only a CI job's claim was queued, and it held no room of its
 /// own. A job's claim a crash cut off at `claimed` reads as a start's until
 /// its grant is recorded, which gives it the job's work.
 pub(super) fn claim_work(record: &mut Value) -> Result<()> {
@@ -49,7 +46,7 @@ pub(super) fn claim_work(record: &mut Value) -> Result<()> {
     Ok(())
 }
 
-/// The fields of the pool claim `record`. A rewrite leaves a field the
+/// A rewrite leaves a field the
 /// record holds already, as a record written in a later migration's shape
 /// does.
 fn claim_fields(record: &mut Value) -> Result<&mut Vec<(Value, Value)>> {
