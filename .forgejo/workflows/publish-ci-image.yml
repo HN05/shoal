@@ -18,9 +18,6 @@ on:
       build_args:
         type: string
         default: ''
-    secrets:
-      CI_IMAGE_TOKEN:
-        required: true
 
 jobs:
   publish:
