@@ -69,6 +69,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             };
             threads::answer(connector, ThreadNumber::Full(pick.thread), answer, None).await?;
         }
+        Write::ReadAlerts(marked) => alerts::mark_shown_read(connector, &marked).await?,
         Write::Decide { shown, approve } => {
             let (number, shown) = (shown.number(), Box::new(shown.request().clone()));
             let details = ProposalDecision::default();

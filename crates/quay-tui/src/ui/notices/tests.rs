@@ -1,7 +1,7 @@
 use quay_core::{
     Msg,
     fixtures::{model_with, snapshot, space, workspace},
-    views::{NoticeView, alerts::AlertView},
+    views::{Action, NoticeView, alerts::AlertView},
 };
 use shoal_protocol::alerts::AlertKind;
 
@@ -14,6 +14,8 @@ fn alert(space: Option<&str>, text: &str) -> AlertView {
         machine: None,
         text: text.to_owned(),
         time: "5m".to_owned(),
+        open: None,
+        read: Action::new("Mark read", Msg::ReadAlerts(Vec::new())),
     }
 }
 

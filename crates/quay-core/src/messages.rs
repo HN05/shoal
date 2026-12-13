@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    alerts::Alert,
     demos::Running,
     files::AttachedFile,
     item_numbers::ItemNumber,
@@ -98,6 +99,7 @@ pub enum Msg {
         request: ShownRequest,
         approve: bool,
     },
+    ReadAlerts(Vec<Alert>),
     Rename {
         space: SpaceId,
         name: String,

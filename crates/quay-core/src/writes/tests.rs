@@ -1,3 +1,4 @@
+use serde_json::json;
 use shoal_protocol::{
     approvals::DecisionStatus,
     item_numbers::ItemNumber,
@@ -7,7 +8,7 @@ use shoal_protocol::{
 
 use super::{Accepted, Pick, ShownRequest, Start, Write, WriteId, Writes};
 use crate::{
-    fixtures::{REPOSITORY, approval, at, named, post, space, thread, workspace},
+    fixtures::{REPOSITORY, alert, approval, at, named, post, space, thread, workspace},
     replica::{Replica, ReplicaBatch, Source},
 };
 
@@ -137,6 +138,34 @@ fn a_message_is_confirmed_once_the_daemon_accepts_it() {
     assert_eq!(pending_after(&mut writes, Vec::new()), 1);
     accept(&mut writes, id, Vec::new());
     assert_eq!(writes.pending().count(), 0);
+}
+
+#[test]
+fn a_mark_as_read_is_confirmed_once_no_alert_it_names_is_unread() {
+    let unread = alert(1, "push_failed", "push failed");
+    let mut read = unread.clone();
+    read.read = true;
+    let mut writes = Writes::default();
+    let listed = vec![Record::Alert(unread.clone())];
+    let id = writes.issue(
+        Write::ReadAlerts(vec![unread.clone()]),
+        &replica(listed.clone()),
+        at(10),
+    );
+    assert!(writes.reads(&unread));
+    accept(&mut writes, id, listed);
+    assert_eq!(writes.pending().count(), 1);
+    assert_eq!(pending_after(&mut writes, vec![Record::Alert(read)]), 0);
+}
+
+#[test]
+fn a_mark_as_read_leaves_another_machine_s_alert_of_the_same_number() {
+    let here = alert(1, "push_failed", "push failed");
+    let mut elsewhere = here.clone();
+    elsewhere.machine = Some(serde_json::from_value(json!({"id": "m2", "name": "mini"})).unwrap());
+    let mut writes = Writes::default();
+    writes.issue(Write::ReadAlerts(vec![here]), &replica(Vec::new()), at(10));
+    assert!(!writes.reads(&elsewhere));
 }
 
 #[test]

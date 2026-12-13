@@ -84,7 +84,8 @@ activity. A filter lists matching threads flat. A setting hides done
 threads; the selected thread always shows. An issue proposal outlives the
 space that made it, so the screen lists the requests the user decides whose
 space is gone apart from any thread. It also lists Shoal's unread alerts to
-the user, such as why a push the user approved failed.
+the user, such as why a push the user approved failed. An alert opens the
+space it is about, and the user marks one read, or all the screen lists.
 
 A thread's status is the first that holds of: a pending approval the user
 decides, a thread or agent waiting for the user, failure, a blocker, work
@@ -268,10 +269,11 @@ Every client renders from its in-memory model. Input reaches the screen
 within one frame.
 
 A write shows in the model at once, as pending: a message in the timeline, a
-decision on its request, a new name, a new thread in the sidebar. It is
-confirmed once the daemon accepts it and a subscription brings its change,
-such as the user's post in the thread or the space a start created. Neither
-confirms alone: a change can arrive before the daemon refuses the write.
+decision on its request, a new name, a new thread in the sidebar, an alert
+gone from the unread ones. It is confirmed once the daemon accepts it and a
+subscription brings its change, such as the user's post in the thread or the
+space a start created. Neither confirms alone: a change can arrive before
+the daemon refuses the write.
 
 The daemon's acceptance alone confirms a write whose change a later one can
 hide from every subscription:

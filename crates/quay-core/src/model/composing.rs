@@ -1,5 +1,5 @@
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{item_numbers::ItemNumber, space_names::SpaceName};
+use shoal_protocol::{alerts::Alert, item_numbers::ItemNumber, space_names::SpaceName};
 
 use super::{Draft, Model, Selection};
 use crate::{
@@ -34,6 +34,15 @@ impl Model {
             text: text.to_owned(),
         };
         self.issue(write).1
+    }
+
+    /// Mark as read those of `alerts` that no mark on its way covers.
+    pub(super) fn read_alerts(&mut self, mut alerts: Vec<Alert>) -> Vec<Effect> {
+        alerts.retain(|alert| !self.writes.reads(alert));
+        if alerts.is_empty() {
+            return Vec::new();
+        }
+        self.issue(Write::ReadAlerts(alerts)).1
     }
 
     fn start_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {

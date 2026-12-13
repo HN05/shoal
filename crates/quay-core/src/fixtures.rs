@@ -136,6 +136,15 @@ pub fn issue_proposal(space_id: &str, space_number: u32, item: u32) -> ApprovalR
     .unwrap()
 }
 
+/// An unread alert of `kind` from Shoal to the user, about the space `w1`.
+pub fn alert(seq: i64, kind: &str, text: &str) -> Alert {
+    serde_json::from_value(json!({
+        "id": seq, "seq": seq, "created_at": seq, "kind": kind, "sender": "shoal",
+        "space": "fix", "space_id": "w1", "message": text, "read": false,
+    }))
+    .unwrap()
+}
+
 pub fn message(seq: i64, to: &SpaceRecord, text: &str, created: i64) -> Alert {
     serde_json::from_value(json!({
         "id": seq, "seq": seq, "created_at": created, "kind": "message", "sender": "user",

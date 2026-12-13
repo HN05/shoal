@@ -114,6 +114,7 @@ impl Model {
                 }
                 "Message not sent"
             }
+            Write::ReadAlerts(_) => "Alerts not marked read",
             Write::Rename { .. } => "Rename refused",
             Write::Start(start) => {
                 if self.ui.selection == Selection::Starting(pending.id) {

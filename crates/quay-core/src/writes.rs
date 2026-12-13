@@ -1,6 +1,6 @@
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    alerts::Sender,
+    alerts::{Alert, MarkedAlert, Sender},
     approvals::{ApprovalRequest, DecisionStatus},
     item_numbers::ItemNumber,
     space_names::SpaceName,
@@ -19,6 +19,7 @@ pub enum Write {
     Pick(Pick),
     Decide { shown: ShownRequest, approve: bool },
     Message { space: SpaceId, text: String },
+    ReadAlerts(Vec<Alert>),
     Rename { space: SpaceId, name: SpaceName },
     Start(Start),
 }
@@ -129,6 +130,8 @@ impl Pending {
             // Its alert lasts only until the agent reads it, which can come
             // before any subscription reports it.
             Write::Message { .. } => true,
+            Write::ReadAlerts(marked) => !(replica.alerts())
+                .any(|alert| !alert.read && marked.iter().any(|marked| same(marked, alert))),
             // Another client can rename the space again before any update
             // shows this name, which the daemon applied once it accepted it.
             Write::Rename { .. } => true,
@@ -143,6 +146,12 @@ impl Pick {
     fn answers(&self, answer: &Answer) -> bool {
         answer.post == Some(self.post) && answer.action == self.action
     }
+}
+
+/// Whether `alert` is `marked`. Each machine numbers its own alerts.
+fn same(marked: &Alert, alert: &Alert) -> bool {
+    let machine = |alert: &Alert| alert.machine.as_ref().map(|machine| machine.id.clone());
+    MarkedAlert::of(marked).is(alert) && machine(marked) == machine(alert)
 }
 
 impl Write {
@@ -160,7 +169,11 @@ fn baseline(write: &Write, replica: &Replica) -> i64 {
             .thread(*thread))
         .and_then(|thread| thread.posts.iter().map(|post| post.id).max())
         .unwrap_or(0),
-        Write::Decide { .. } | Write::Message { .. } | Write::Rename { .. } | Write::Start(_) => 0,
+        Write::Decide { .. }
+        | Write::Message { .. }
+        | Write::ReadAlerts(_)
+        | Write::Rename { .. }
+        | Write::Start(_) => 0,
     }
 }
 
@@ -242,6 +255,14 @@ impl Writes {
         self.pending().find_map(|pending| match &pending.write {
             Write::Pick(pick) if pick.thread == thread => Some(pick),
             _ => None,
+        })
+    }
+
+    /// Whether a mark of `alert` as read is on its way.
+    pub fn reads(&self, alert: &Alert) -> bool {
+        self.pending().any(|pending| match &pending.write {
+            Write::ReadAlerts(marked) => marked.iter().any(|marked| same(marked, alert)),
+            _ => false,
         })
     }
 

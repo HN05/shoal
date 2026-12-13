@@ -50,6 +50,7 @@ pub struct Screen {
     pub settings: Option<settings::SettingsView>,
     pub notices: Vec<NoticeView>,
     pub alerts: Vec<alerts::AlertView>,
+    pub read_alerts: Option<Action>,
     pub requests_without_space: Vec<thread::ApprovalCard>,
 }
 
@@ -80,6 +81,7 @@ impl Model {
             settings: settings::settings(self),
             notices: notices(self),
             alerts: alerts::alerts(self),
+            read_alerts: alerts::read_all(self),
             requests_without_space: thread::without_space(self),
         }
     }
