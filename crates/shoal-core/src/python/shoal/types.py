@@ -8620,7 +8620,7 @@ ToolCalls = Literal["deny", "propose", "gate", "direct"]
 Trigger = Union[Literal["other"], TriggerPull, TriggerBranch]
 TurnFailure = Literal["rate_limited", "overloaded", "server_error", "other"]
 Unanswered = Literal["no_placer", "late", "failed"]
-UnitKind = Literal["request", "answer", "refresh", "pass"]
+UnitKind = Literal["request", "answer", "refresh", "pass", "event"]
 UnixTime = int
 Unrecordable = Union[
     Literal["forge", "other_forge", "disabled", "plan", "cross_repository"],

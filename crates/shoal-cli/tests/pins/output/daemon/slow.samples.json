@@ -103,6 +103,15 @@
       "steps": [],
       "subject": "cleanup",
       "total_ms": 101.0
+    },
+    {
+      "ended": 1795900300,
+      "kind": "event",
+      "kinds": [],
+      "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
+      "steps": [],
+      "subject": "started",
+      "total_ms": 175.0
     }
   ],
   []

@@ -18,6 +18,7 @@ pub enum UnitKind {
     Answer,
     Refresh,
     Pass,
+    Event,
 }
 
 impl UnitKind {
@@ -27,6 +28,7 @@ impl UnitKind {
             Self::Answer => "answer",
             Self::Refresh => "refresh",
             Self::Pass => "pass",
+            Self::Event => "event",
         }
     }
 }

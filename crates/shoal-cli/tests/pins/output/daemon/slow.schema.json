@@ -103,7 +103,8 @@
         "request",
         "answer",
         "refresh",
-        "pass"
+        "pass",
+        "event"
       ],
       "type": "string"
     },
