@@ -10,6 +10,14 @@ fn a_stat_record_s_fields_follow_the_last_parenthesis() {
 }
 
 #[test]
+fn minus_one_means_no_process_group() {
+    let stat = Stat::parse(42, "42 (worker) S 1 -1 42 0 -1\n");
+
+    assert_eq!(stat.number::<u32>(Field::Group).unwrap(), 0);
+    assert_eq!(stat.number::<i32>(Field::ForegroundGroup).unwrap(), -1);
+}
+
+#[test]
 fn a_missing_field_names_the_process_and_the_field() {
     for record in ["42 (gone)", "42 no name", "42 (short) S 1"] {
         let missing = Stat::parse(42, record).text(Field::Group).unwrap_err();

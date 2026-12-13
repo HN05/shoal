@@ -104,7 +104,10 @@ impl Stat {
         T: FromStr,
         T::Err: Error + Send + Sync + 'static,
     {
-        let text = self.text(field)?;
+        let text = match (field, self.text(field)?) {
+            (Field::Group, "-1") => "0",
+            (_, text) => text,
+        };
         text.parse().with_context(|| {
             format!(
                 "the stat record of process {} has an invalid {} {text:?}",
