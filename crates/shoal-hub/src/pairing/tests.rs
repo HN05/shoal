@@ -1,6 +1,5 @@
 use super::{Codes, code_proof, proves_code};
 
-/// Whether `codes` admits a joiner that holds `code`.
 fn admits(codes: &Codes, code: &str) -> bool {
     let proof = code_proof(code, b"signed");
     codes.take_proven(|issued| proves_code(issued, b"signed", &proof))

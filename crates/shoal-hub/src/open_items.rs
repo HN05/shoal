@@ -1,5 +1,3 @@
-//! The open issues and PRs the hub's machine reads for its members, which
-//! [open items](../../../docs/design/links.md#open-items) describes.
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -15,8 +13,6 @@ use crate::{
 };
 
 impl Hub {
-    /// Whether this machine reads open items through the hub: it is
-    /// joined to one, and not the hub itself.
     pub async fn reads_open_items_through_hub(&self, daemon: &dyn Daemon) -> Result<bool> {
         if self.is_hub(daemon) {
             return Ok(false);
@@ -24,9 +20,6 @@ impl Hub {
         Ok(membership::load(&self.store.state()).is_some())
     }
 
-    /// Take the open items of the repository whose origin is `origin`, as
-    /// the hub's machine reads them, into `sink` until the hub ends the
-    /// stream or the link closes.
     pub async fn follow_open_items(&self, origin: &str, sink: &Sink) -> Result<()> {
         let origin = origin.to_owned();
         let calls = self.hub_calls().await?;
@@ -38,10 +31,6 @@ impl Hub {
         bail!("the hub ended the stream of open items")
     }
 
-    /// As the hub: write the open items of the repository whose origin is
-    /// `origin` on `out`, the last read at once and then each change, for
-    /// as long as the member reads them. This machine reads them while it
-    /// writes.
     pub(crate) fn serve_open_items(daemon: Arc<dyn Daemon>, origin: String, mut out: Outgoing) {
         tokio::spawn(async move {
             let served = async {

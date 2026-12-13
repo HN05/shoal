@@ -1,7 +1,3 @@
-//! The polls of linked items that a hub's machines share, which
-//! [shared polls](../../../docs/design/links.md#shared-polls) describes: a
-//! member's link carries what it announces, the reads it shares and the
-//! hub's news, and the hub relays them.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, bail};
@@ -28,8 +24,6 @@ use crate::{
 
 pub(crate) mod relay;
 
-/// Leaves the shared polls once dropped, as when its link closes: each
-/// machine then polls its own items.
 struct Leaving<'a>(&'a SharedPolls);
 
 impl Drop for Leaving<'_> {
@@ -39,8 +33,6 @@ impl Drop for Leaving<'_> {
 }
 
 impl Hub {
-    /// Share this machine's polls over its link for as long as it stays
-    /// open, again once [`RETRY`] passes after a failure.
     pub(crate) async fn keep_sharing_polls(&self, calls: &Calls) -> std::convert::Infallible {
         loop {
             if let Err(error) = self.share_polls(calls).await {
@@ -50,8 +42,6 @@ impl Hub {
         }
     }
 
-    /// Follow the hub's news of the shared polls, announce this machine's
-    /// polls and send the reads it shares, until one of them fails.
     async fn share_polls(&self, calls: &Calls) -> Result<()> {
         let joined = membership::load(&self.store.state());
         let own = joined
@@ -68,8 +58,6 @@ impl Hub {
         }
     }
 
-    /// Take the hub's news of the shared polls from `incoming` until it
-    /// ends.
     async fn take_poll_news(&self, incoming: Incoming) -> Result<()> {
         let mut messages = Messages::new(incoming);
         while let Some(news) = messages.next::<PollNews>().await? {
@@ -78,10 +66,6 @@ impl Hub {
         bail!("the hub ended the stream of shared polls")
     }
 
-    /// As the hub: write the shared polls on `out`, the stream `member`
-    /// follows them on: the roster and the latest reads it takes at once,
-    /// then each change it takes, until the member stops reading or falls
-    /// too far behind. The member then follows them again.
     pub(crate) fn serve_poll_news(self: &Arc<Self>, member: MemberId, mut out: Outgoing) {
         let hub = self.clone();
         tokio::spawn(async move {
@@ -108,8 +92,6 @@ impl Hub {
         });
     }
 
-    /// As the hub: share this machine's polls through the relay while this
-    /// daemon takes the hub role, leaving them once it ends.
     pub(crate) async fn keep_own_polls(&self, daemon: &dyn Daemon) {
         let mut reloaded = self.config.watch();
         loop {
@@ -131,8 +113,6 @@ impl Hub {
         }
     }
 
-    /// Share this machine's polls through the relay directly, as a member
-    /// does over its link, until it falls too far behind the relay.
     async fn share_own_polls(&self) -> Result<()> {
         let own = self.own_member().await?;
         let shared = &self.shared_polls;
@@ -174,7 +154,6 @@ impl Hub {
     }
 }
 
-/// Drops a machine's polls from the relay once dropped.
 struct LeavingRelay<'a>(&'a relay::Relay, MemberId);
 
 impl Drop for LeavingRelay<'_> {
@@ -183,8 +162,6 @@ impl Drop for LeavingRelay<'_> {
     }
 }
 
-/// Announce this machine's polls to the hub, then each change, until a
-/// call fails.
 async fn report_polls(shared: &SharedPolls, calls: &Calls) -> Result<()> {
     let mut announced = shared.announcements();
     loop {
@@ -194,7 +171,6 @@ async fn report_polls(shared: &SharedPolls, calls: &Calls) -> Result<()> {
     }
 }
 
-/// Send the hub each read this machine shares, until a call fails.
 async fn send_shared_reads(shared: &SharedPolls, calls: &Calls) -> Result<()> {
     let mut reads = shared.reads_to_share();
     loop {

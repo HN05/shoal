@@ -1,4 +1,3 @@
-//! Where a new space starts among the hub's machines.
 use std::{
     collections::{BTreeMap, HashMap},
     sync::Mutex,
@@ -38,17 +37,11 @@ mod placer;
 pub(crate) use placer::Placers;
 pub use placer::Registration;
 
-/// How long a placement waits for the connected machines that have not
-/// reported their capacity since their link opened.
 const DESCRIBED_WITHIN: Duration = Duration::from_secs(2);
 
-/// The capacity and the medians of runs each machine last reported, and
-/// why it last said it could not report its capacity, each with the link it
-/// came on, none for the hub's own machine, which has no link.
 #[derive(Default)]
 pub(crate) struct Capacities {
     reported: Mutex<Reported>,
-    /// Counts the reports kept, for those who wait for one.
     kept: watch::Sender<u64>,
 }
 
@@ -60,12 +53,6 @@ struct Reported {
 }
 
 impl Capacities {
-    /// Keep `capacity` and `medians` as what the machine `member` reported
-    /// with `report` on its link `link`: a whole report, which a machine
-    /// sends as its link opens, replaces what the hub had, so one that has
-    /// not measured since has none; a report of changes without them keeps
-    /// them. A report with a capacity drops why the machine could not send
-    /// one.
     pub fn keep(
         &self,
         (member, link): (&MemberId, Option<u64>),
@@ -83,16 +70,14 @@ impl Capacities {
         replace(&mut reported.medians, (member, link), medians, whole);
     }
 
-    /// What the machine `member` reported last on its link `link`, none
-    /// before it reported there. So a machine whose link opened again is
+    /// A machine whose link opened again is
     /// undescribed until its first report on it.
     pub fn of(&self, member: &MemberId, link: Option<u64>) -> Option<Capacity> {
         let reported = self.reported.lock().unwrap();
         on_link(&reported.capacities, member, link).cloned()
     }
 
-    /// What the machine `member` reported last, on whichever link, so a
-    /// machine that went dark keeps what it last registered.
+    /// Reads any link, so a machine that went dark keeps what it last registered.
     pub fn last(&self, member: &MemberId) -> Option<Capacity> {
         let reported = self.reported.lock().unwrap();
         reported
@@ -101,8 +86,6 @@ impl Capacities {
             .map(|(_, capacity)| capacity.clone())
     }
 
-    /// Keep `unreported` as why the machine `member` could not report its
-    /// capacity on its link `link`, until a report with one gets through.
     pub fn keep_unreported(
         &self,
         (member, link): (&MemberId, Option<u64>),
@@ -114,15 +97,11 @@ impl Capacities {
             .insert(member.clone(), (link, unreported));
     }
 
-    /// Why the machine `member` last said on its link `link` that it could
-    /// not report its capacity, none once a report with one got through.
     pub fn unreported(&self, member: &MemberId, link: Option<u64>) -> Option<Unreported> {
         let reported = self.reported.lock().unwrap();
         on_link(&reported.unreported, member, link).cloned()
     }
 
-    /// Whether the machine `member` said it was at risk in its last report,
-    /// on whichever link.
     pub fn at_risk(&self, member: &MemberId) -> bool {
         let reported = self.reported.lock().unwrap();
         let capacity = reported
@@ -132,13 +111,10 @@ impl Capacities {
         capacity.is_some_and(|capacity| capacity.at_risk)
     }
 
-    /// Changes as each report is kept.
     pub fn watch(&self) -> watch::Receiver<u64> {
         self.kept.subscribe()
     }
 
-    /// The speeds per repository of the machines `members` name, from the
-    /// medians each reported on its link, compared among them alone.
     fn speeds<'a>(
         &self,
         members: impl Iterator<Item = (&'a MemberId, Option<u64>)>,
@@ -151,17 +127,13 @@ impl Capacities {
     }
 }
 
-/// What each machine reported, with the link it reported it on.
 type OnLinks<T> = HashMap<MemberId, (Option<u64>, T)>;
 
-/// What `member` reported in `kept` on its link `link`, none from another.
 fn on_link<'a, T>(kept: &'a OnLinks<T>, member: &MemberId, link: Option<u64>) -> Option<&'a T> {
     let reported = kept.get(member).filter(|(on, _)| *on == link);
     reported.map(|(_, value)| value)
 }
 
-/// Keep `value` as what `member` reported in `kept` on its link; without
-/// one, a `whole` report forgets what it had.
 fn replace<T>(
     kept: &mut OnLinks<T>,
     (member, link): (&MemberId, Option<u64>),
@@ -180,10 +152,6 @@ fn replace<T>(
 }
 
 impl Hub {
-    /// Where a start of `request`, made on this machine, goes among the
-    /// hub's machines, as the hub decides, to its pool only where it is
-    /// `poolable`; none where no machine can take it. It fails while the
-    /// hub cannot be asked.
     pub async fn place(
         &self,
         daemon: &dyn Daemon,
@@ -199,9 +167,6 @@ impl Hub {
         }
     }
 
-    /// As the hub: where a start of `request` goes among the connected
-    /// machines: to the pool where it is `poolable` and pools there, else
-    /// where the configured policy places it.
     pub(super) async fn place_for(
         &self,
         daemon: &dyn Daemon,
@@ -222,8 +187,6 @@ impl Hub {
         })
     }
 
-    /// The modes a start of `request` whose caller picks its mode may run
-    /// in on the connected machines that fit it, none but those it skips.
     pub async fn open_modes(&self, daemon: &dyn Daemon, request: Request) -> Result<Vec<Mode>> {
         if self.is_hub(daemon) {
             return self.open_modes_for(daemon, request).await;
@@ -234,7 +197,6 @@ impl Hub {
         }
     }
 
-    /// As the hub: [`Self::open_modes`].
     pub(super) async fn open_modes_for(
         &self,
         daemon: &dyn Daemon,
@@ -247,8 +209,6 @@ impl Hub {
         Ok(open_modes(&snapshot, policy))
     }
 
-    /// As the hub: where a start of `request` goes among the connected
-    /// machines that are `eligible`, by the configured policy.
     pub(super) async fn place_among(
         &self,
         daemon: &dyn Daemon,
@@ -259,9 +219,6 @@ impl Hub {
         Ok(self.placed(&snapshot, &members).await)
     }
 
-    /// Where the configured policy places the start of `snapshot`, naming
-    /// the machines among `members`, which the hub's log records; none
-    /// without a machine to go to.
     async fn placed(&self, snapshot: &Snapshot, members: &[Member]) -> Option<Decision> {
         let (placement, decided) = self.rank(snapshot).await;
         log!(
@@ -271,9 +228,6 @@ impl Hub {
         decision(placement, decided, &snapshot.request, members)
     }
 
-    /// The snapshot of `request` among the connected machines that are
-    /// `eligible`, with the hub's members, once each of those machines has
-    /// reported its capacity, or [`DESCRIBED_WITHIN`] passed.
     async fn described_snapshot(
         &self,
         daemon: &dyn Daemon,
@@ -299,9 +253,6 @@ impl Hub {
         }
     }
 
-    /// The placement of `snapshot` by the configured policy, with the
-    /// policy that made it and why the placer an `external` one asks did
-    /// not, where it did not.
     async fn rank(&self, snapshot: &Snapshot) -> (Placement, Decided) {
         match self.config.current().machine.hub.placement {
             Policy::Local => (Local.place(snapshot), (Policy::Local, None)),
@@ -310,8 +261,6 @@ impl Hub {
         }
     }
 
-    /// The registered placer's placement of `snapshot`, else the
-    /// `balanced` one.
     async fn place_externally(&self, snapshot: &Snapshot) -> (Placement, Decided) {
         let placed = self.placers.ask(snapshot, placer::WAIT).await;
         match placed.and_then(|placement| among(placement, snapshot)) {
@@ -320,9 +269,6 @@ impl Hub {
         }
     }
 
-    /// Register the caller as the placer an `external` policy asks, in
-    /// place of the one before, for as long as it keeps the registration;
-    /// refused off the hub's machine, which asks it.
     pub fn serve_placement(&self, daemon: &dyn Daemon) -> Result<Registration> {
         if !self.is_hub(daemon) {
             let message = "the placer registers on the hub's machine, which asks it";
@@ -331,8 +277,6 @@ impl Hub {
         Ok(self.placers.register())
     }
 
-    /// Take `placement` as the placer's answer to the snapshot `number`;
-    /// refused once the hub no longer waits for it.
     pub fn answer_placement(&self, number: u64, placement: Placement) -> Result<()> {
         if !self.placers.answer(number, placement) {
             let message = format!("the hub no longer waits for an answer to placement {number}");
@@ -341,10 +285,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Give each connected machine among `members` the capacity it last
-    /// reported, why it could not report one, its speeds against the other
-    /// connected machines, and the repositories it alone serves by those
-    /// reports. Read their availability first.
     pub(super) fn with_capacity(&self, members: &mut [Member]) {
         let connected = (members.iter()).filter(|member| member.connected);
         let links = connected.map(|member| (&member.id, self.links.token(&member.id)));
@@ -360,9 +300,6 @@ impl Hub {
 }
 
 impl Hub {
-    /// Every joined machine among `members`, connected or not, as placement
-    /// reads it for a start in the repository of `origin`, by what each
-    /// last reported on whichever link.
     pub(crate) fn last_reported(&self, members: &[Member], origin: Option<&str>) -> Vec<Machine> {
         let joined = (members.iter()).map(|member| Member {
             connected: true,
@@ -373,14 +310,11 @@ impl Hub {
     }
 }
 
-/// Whether a report is kept by `deadline`, as `kept` watches them.
 async fn kept_by(kept: &mut watch::Receiver<u64>, deadline: Instant) -> bool {
     let changed = tokio::time::timeout_at(deadline, kept.changed()).await;
     matches!(changed, Ok(Ok(())))
 }
 
-/// Give each machine among `members` with a capacity the repositories it
-/// alone serves beside the other `always_on` machines with one.
 fn with_exclusive(members: &mut [Member]) {
     let always_on: Vec<(MemberId, Capacity)> = (members.iter())
         .filter(|member| always_on(member))
@@ -395,18 +329,13 @@ fn with_exclusive(members: &mut [Member]) {
     }
 }
 
-/// Whether `member` is a machine classified `always_on`.
 fn always_on(member: &Member) -> bool {
     (member.availability)
         .is_some_and(|classified| classified.availability == Availability::AlwaysOn)
 }
 
-/// The policy that made a placement, and why the placer an `external` one
-/// asks did not, where it did not.
 type Decided = (Policy, Option<Unanswered>);
 
-/// The `balanced` placement of `snapshot`, which the hub's log records, in
-/// place of the external placer's, which left it `unanswered`.
 fn balanced_instead(snapshot: &Snapshot, unanswered: Unanswered) -> (Placement, Decided) {
     log!("hub: placed a start by balanced, since the external placer did not: {unanswered}");
     (
@@ -415,9 +344,8 @@ fn balanced_instead(snapshot: &Snapshot, unanswered: Unanswered) -> (Placement, 
     )
 }
 
-/// `placement`, where it chooses a machine of `snapshot` the start can go
-/// to, which has its repository and agent tool, since placement never
-/// clones a repository; else the placer that made it failed.
+/// The chosen machine must have the repository, since placement never
+/// clones one.
 fn among(placement: Placement, snapshot: &Snapshot) -> Result<Placement, Unanswered> {
     let chosen = placement.chosen().map(|placed| &placed.machine);
     let fits = (snapshot.machines.iter())
@@ -429,8 +357,6 @@ fn among(placement: Placement, snapshot: &Snapshot) -> Result<Placement, Unanswe
     }
 }
 
-/// The connected machines among `members`, as placement reads them for a
-/// start in the repository of `origin`.
 pub(crate) fn placed_machines<'a>(
     members: impl Iterator<Item = &'a Member>,
     origin: Option<&str>,
@@ -448,15 +374,11 @@ pub(crate) fn placed_machines<'a>(
         .collect()
 }
 
-/// The name of the machine `id` among `members`, its ID where they lack it.
 fn machine_name(members: &[Member], id: &MemberId) -> String {
     let member = members.iter().find(|member| &member.id == id);
     member.map_or_else(|| id.to_string(), |member| member.name.clone())
 }
 
-/// What the hub's log records of `placement` of a start of `request`, which
-/// `policy` made: where it sends the start and why, and why it skips each
-/// machine it skips, naming the machines among `members`.
 fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[Member]) -> String {
     let name = |id: &MemberId| machine_name(members, id);
     let start = described(request);
@@ -472,15 +394,12 @@ fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[M
     format!("{start} {chosen} by {policy}; skipped: {skipped}")
 }
 
-/// What the hub's log records of a start of `request` that waits in its
-/// pool, skipping `skipped` among `members`.
 fn logged_pooled(request: &Request, skipped: &[PlacementSkipped], members: &[Member]) -> String {
     let start = described(request);
     let skipped = logged_skips(skipped, request, members);
     format!("{start} waits in the pool; skipped: {skipped}")
 }
 
-/// How the hub's log names the work of `request`.
 fn described(request: &Request) -> String {
     let work = match &request.agent {
         Some(start) => match &start.agent {
@@ -495,8 +414,6 @@ fn described(request: &Request) -> String {
     )
 }
 
-/// Each of `skipped` with why a start of `request` skipped it, naming the
-/// machines among `members`; `none` without one.
 fn logged_skips(skipped: &[PlacementSkipped], request: &Request, members: &[Member]) -> String {
     let skipped: Vec<String> = (skipped.iter())
         .map(|skipped| {
@@ -510,9 +427,6 @@ fn logged_skips(skipped: &[PlacementSkipped], request: &Request, members: &[Memb
     }
 }
 
-/// The start of `snapshot`, which waits in the hub's pool, with each
-/// connected machine it cannot go to, naming the machines among `members`,
-/// which the hub's log records.
 fn unplaced(snapshot: &Snapshot, members: &[Member]) -> Unplaced {
     let request = &snapshot.request;
     let skipped: Vec<PlacementSkipped> = (snapshot.machines.iter())
@@ -531,7 +445,6 @@ fn unplaced(snapshot: &Snapshot, members: &[Member]) -> Unplaced {
     }
 }
 
-/// Each of `skipped`, named as among `members`.
 fn named_skips(skipped: &[PlacementSkipped], members: &[Member]) -> Vec<Skipped> {
     (skipped.iter())
         .map(|skipped| Skipped {
@@ -541,15 +454,10 @@ fn named_skips(skipped: &[PlacementSkipped], members: &[Member]) -> Vec<Skipped>
         .collect()
 }
 
-/// The agent a start of `request` names, none for one that takes each
-/// machine's default, and for work that launches none.
 fn started_agent(request: &Request) -> Option<String> {
     (request.agent.as_ref()).and_then(|start| start.agent.clone())
 }
 
-/// Why the log says a start of `request` skipped a machine: what `skipped`
-/// records, and for `no_agent` the agent tool the start names, which that
-/// machine lacks.
 fn why(skipped: &PlacementSkipped, request: &Request) -> String {
     let named = (request.agent.as_ref()).and_then(|start| start.agent.as_deref());
     match (skipped.why, named) {
@@ -558,10 +466,6 @@ fn why(skipped: &PlacementSkipped, request: &Request) -> String {
     }
 }
 
-/// The decision `placement` of a start of `request` makes, which the policy
-/// `decided` made, after the placer it names left it `unanswered`, naming
-/// the machines by their names among `members`; none without a machine to
-/// go to.
 fn decision(
     placement: Placement,
     (decided, unanswered): Decided,

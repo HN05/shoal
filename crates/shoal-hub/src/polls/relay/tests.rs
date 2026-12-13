@@ -39,7 +39,6 @@ fn whole() -> ReadOutcome {
     }
 }
 
-/// The reads `machine` takes of what the relay sent since `news` began.
 fn reads_taken(
     relay: &Relay,
     machine: &MemberId,
@@ -54,7 +53,6 @@ fn reads_taken(
     taken
 }
 
-/// The news `machine` takes as it starts to follow, written now.
 fn first_news(relay: &Relay, machine_name: &str) -> Vec<PollNews> {
     let first = relay.follow(&machine(machine_name)).first;
     first.into_iter().map(Relayed::written).collect()

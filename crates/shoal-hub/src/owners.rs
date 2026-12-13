@@ -1,5 +1,3 @@
-//! Which machine owns a space ID, as the hub's directory says, so the same
-//! space never runs on two machines.
 use anyhow::{Result, anyhow, bail};
 use shoal_ids::{
     member_ids::MemberId,
@@ -14,10 +12,8 @@ use shoal_protocol::hub::{
 use super::{membership, session};
 use crate::{Hub, daemon::Daemon, log};
 
-/// Why the claim of a space that a move through the hub brings failed.
 #[derive(Debug)]
 pub enum ClaimFailure {
-    /// The hub refused the claim.
     Refused(anyhow::Error),
     /// The call never reached the hub, which took no claim and decided
     /// nothing.
@@ -27,7 +23,6 @@ pub enum ClaimFailure {
 }
 
 impl ClaimFailure {
-    /// The failure a call to claim a space failed with `error` is.
     fn of(error: anyhow::Error) -> Self {
         match (
             error.is::<session::Unanswered>(),
@@ -41,8 +36,7 @@ impl ClaimFailure {
 }
 
 impl Hub {
-    /// Refuse to open the space `id` again while the hub lists it on
-    /// another machine. A hub that cannot be asked lets it, and a space
+    /// A hub that cannot be asked lets it, and a space
     /// then on two machines shows as a conflict once both report it. A
     /// machine that last reported the space moved away runs it no longer,
     /// though the hub lists it there until that machine reports its end.
@@ -70,10 +64,7 @@ impl Hub {
         }
     }
 
-    /// Claim the space `id`, whose removal record this machine restores, at
-    /// the hub, which grants the claim only while no other machine runs the
-    /// space or claims it, and keep the number the hub keeps for it. A hub
-    /// that cannot be asked takes no claim, and the restore goes on.
+    /// A hub that cannot be asked takes no claim, and the restore goes on.
     async fn claim_restored(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let claimed = match self.is_hub(daemon) {
             true => {
@@ -99,10 +90,7 @@ impl Hub {
         }
     }
 
-    /// Claim the space `id`, which this machine imports as another moves it
-    /// here, at the hub. The claim lets this machine's report take the ID over
-    /// without a conflict. Keeps the number the hub keeps for the space, for
-    /// the import to record. A hub that cannot be asked takes no claim, and the
+    /// A hub that cannot be asked takes no claim, and the
     /// space shows as a conflict until the other machine ends it.
     pub async fn claim_space(&self, daemon: &dyn Daemon, id: &SpaceId) {
         if let Err(error) = self.claim_if_joined(daemon, id).await {
@@ -110,9 +98,6 @@ impl Hub {
         }
     }
 
-    /// Claim the space `id` at the hub as [`Self::claim_space`] does, on
-    /// the hub or a machine that joined one, and keep the number the hub
-    /// keeps for it, if any.
     async fn claim_if_joined(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
             return Ok(());
@@ -123,11 +108,7 @@ impl Hub {
         Ok(())
     }
 
-    /// Claim the space `id` at the hub for the move `ticket`, which this machine
-    /// imports, and keep the number the hub keeps for it. The claim stands
-    /// without the number too. The hub refuses it while it cannot be asked, or
-    /// once the move's source settled the move without it; the import then
-    /// records nothing. A claim whose answer never came may stand.
+    /// A claim whose answer never came may stand.
     pub async fn claim_moved(
         &self,
         daemon: &dyn Daemon,
@@ -138,11 +119,7 @@ impl Hub {
         self.keep_claimed_number(id, claimed).await
     }
 
-    /// Claim the space `id` at the hub for this machine's takeover of it from
-    /// the hub's package, and keep the number the hub keeps for it. The claim
-    /// stands without the number too. The hub refuses it while it cannot be
-    /// asked, or once the space's machine is connected again; the import then
-    /// records nothing. A claim whose answer never came may stand.
+    /// A claim whose answer never came may stand.
     pub async fn claim_taken_over(
         &self,
         daemon: &dyn Daemon,
@@ -152,8 +129,6 @@ impl Hub {
         self.keep_claimed_number(id, claimed).await
     }
 
-    /// Keep the number the hub keeps for the space `id` once `claimed`
-    /// stood, failing as the claim did.
     async fn keep_claimed_number(
         &self,
         id: &SpaceId,
@@ -167,8 +142,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Claim the space `id` at the hub, with `ticket`, or for a `takeover`
-    /// of it, and the number the hub keeps for it, if any.
     async fn claim_at_hub(
         &self,
         daemon: &dyn Daemon,
@@ -190,11 +163,6 @@ impl Hub {
         }
     }
 
-    /// Settle this machine's move `ticket` of the space `id` to `machine`,
-    /// whose arrival it could not learn from that machine: whether that
-    /// machine claimed the space; when it did not, its claims with the
-    /// ticket are refused from then on. Fails while the hub cannot be
-    /// asked, which leaves the move unsettled.
     pub async fn settle_move(
         &self,
         daemon: &dyn Daemon,
@@ -216,9 +184,6 @@ impl Hub {
         }
     }
 
-    /// The other machine the hub lists the space `id` on; none while this
-    /// machine claims the space, whose import it retries, and on a machine
-    /// that is not the hub and joined none.
     pub(crate) async fn owner_elsewhere(
         &self,
         daemon: &dyn Daemon,

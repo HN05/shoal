@@ -21,8 +21,6 @@ use super::{among, logged, placed_machines, with_exclusive};
 
 const ORIGIN: &str = "example.com/owner/repo";
 
-/// A start from the laptop in a repository only it has, which the server,
-/// connected too, lacks.
 fn snapshot() -> Snapshot {
     let machine = |id: &str| Machine {
         id: id.into(),
@@ -55,7 +53,6 @@ fn snapshot() -> Snapshot {
     }
 }
 
-/// The decision of `placing`, which sends its start to a machine.
 fn on_machine(placing: Option<Placing>) -> Decision {
     match placing {
         Some(Placing::Machine(decision)) => decision,
@@ -63,8 +60,6 @@ fn on_machine(placing: Option<Placing>) -> Decision {
     }
 }
 
-/// Where a hub whose `config` sets its placement places a heavy start its
-/// own machine, which has room, makes, by whether it is `poolable`.
 async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
     let room = Capacity {
         heavy_free: 2,
@@ -73,7 +68,6 @@ async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
     placed_heavy_with(config, room, poolable).await
 }
 
-/// What the hub's own machine reports in these tests, without heavy room.
 fn own_capacity() -> Capacity {
     Capacity {
         launches: crate::stand_in::launching(&["claude"]),
@@ -82,9 +76,6 @@ fn own_capacity() -> Capacity {
     }
 }
 
-/// Where a hub whose `config` sets its placement places a heavy start its
-/// own machine, which reports `capacity`, makes, by whether it is
-/// `poolable`.
 async fn placed_heavy_with(config: &str, capacity: Capacity, poolable: bool) -> Option<Placing> {
     use shoal_core::config::Config;
 
@@ -121,7 +112,6 @@ async fn a_heavy_start_goes_to_no_machine_that_runs_no_heavy_agents() {
         max_heavy_agents: Some(0),
         ..own_capacity()
     };
-    // A handed-over space places so, and the hub keeps it.
     let placing = placed_heavy_with("", none, false).await;
     assert_eq!(placing, None);
 }
@@ -146,7 +136,6 @@ fn on(machine: &str) -> Placement {
 fn a_placer_chooses_only_a_connected_machine_the_start_can_go_to() {
     let snapshot = snapshot();
     assert_eq!(among(on("laptop"), &snapshot), Ok(on("laptop")));
-    // The server would have to clone the repository.
     assert_eq!(among(on("server"), &snapshot), Err(Unanswered::Failed));
     assert_eq!(among(on("gone"), &snapshot), Err(Unanswered::Failed));
     assert_eq!(
@@ -233,7 +222,6 @@ fn the_log_names_where_a_start_goes_and_each_machine_it_skips() {
     };
     let line = logged(&snapshot.request, &placement, Policy::Balanced, &[]);
     assert!(line.contains("goes to machine laptop (Local)"), "{line}");
-    // A machine without the start's agent names the tool it lacks.
     assert!(
         line.contains("skipped: server (no_agent: cannot launch agent claude"),
         "{line}"
@@ -254,7 +242,6 @@ async fn a_machine_whose_link_opened_again_is_undescribed_until_it_reports_there
     let first = hub.links.register(&desk, "desk").unwrap();
     stand_in::describe(&hub, &desk, &["claude"]);
     assert!(hub.capacities.of(&desk, hub.links.token(&desk)).is_some());
-    // The same installation opens a new link, which replaces the first.
     let _second = hub.links.register(&desk, "desk").unwrap();
     drop(first);
     assert!(hub.capacities.of(&desk, hub.links.token(&desk)).is_none());
@@ -280,15 +267,12 @@ async fn the_hub_keeps_why_a_machine_is_undescribed_until_a_report_with_its_capa
         hub.with_capacity(&mut members);
         members.remove(0).unreported
     };
-    // A report that carries no capacity leaves the machine undescribed.
     (hub.capacities).keep(on_link, &Report::Whole(Vec::new()), None, None);
     assert_eq!(listed(&hub), Some(unreported));
     stand_in::describe(&hub, &desk, &["claude"]);
     assert_eq!(listed(&hub), None);
 }
 
-/// A connected `always_on` machine named `id`, with room for a heavy agent
-/// and the repository `snapshot` starts in.
 fn member(id: &str) -> Member {
     Member {
         connected: true,
@@ -300,8 +284,6 @@ fn member(id: &str) -> Member {
     }
 }
 
-/// The medians of the repository `snapshot` starts in, whose build ran
-/// for `seconds`.
 fn build_medians(seconds: u64) -> Medians {
     let runs = BTreeMap::from([(r#"ci_job ["ci.yml","build"]"#.to_owned(), seconds)]);
     Medians(BTreeMap::from([(ORIGIN.to_owned(), runs)]))
@@ -352,8 +334,6 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
     assert_eq!(chosen(false).as_deref(), Some("slow"));
 }
 
-/// A connected machine `id` of `availability` that registers `repositories`,
-/// each kept busy for a minute.
 fn serving(id: &str, availability: Availability, repositories: &[&str]) -> Member {
     let busy = Demand {
         busy_seconds: 60,
@@ -411,7 +391,6 @@ async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
 
     let root = tempfile::tempdir().unwrap();
     let hub = crate::packages::tests::hub(&root, "", &["laptop", "desk"]).await;
-    // Neither machine has a heavy slot free, so only a light start has room.
     let review = Mode {
         name: "review".into(),
         worktree: false,

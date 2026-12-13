@@ -1,5 +1,3 @@
-//! The threads a space opened that other machines keep, and its comments
-//! on the reviews they keep.
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 
 use shoal_ids::space_ids::SpaceId;
@@ -8,20 +6,16 @@ use tokio::time::Instant;
 
 use crate::{Hub, daemon::Daemon, log};
 
-/// How long a reading of the threads that wait elsewhere stands. A cleanup
+/// A cleanup
 /// pass or a status asks for every space, or twice for one, and so reads
 /// the hub's directory once. The reports the directory lists lag behind
 /// their machines about as long.
 const FRESH: Duration = Duration::from_secs(5);
 
-/// How many threads each space opened on other machines wait for their
-/// holder, as last read, and when.
 #[derive(Default)]
 pub(super) struct Waiting(Mutex<Option<(Instant, HashMap<SpaceId, usize>)>>);
 
 impl Waiting {
-    /// How many threads the space `id` opened elsewhere wait, while the
-    /// last reading is fresh.
     fn of(&self, id: &SpaceId) -> Option<usize> {
         let last = self.0.lock().unwrap();
         let (_, counts) = last.as_ref().filter(|(read, _)| read.elapsed() < FRESH)?;
@@ -30,10 +24,6 @@ impl Waiting {
 }
 
 impl Hub {
-    /// How many threads the space `id` opened on other machines wait for their
-    /// holder. Reads the hub's list, or the last one while the hub cannot be
-    /// asked, at most once every [`FRESH`]. Returns none when neither can be
-    /// read.
     pub async fn waiting_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> usize {
         if let Some(count) = self.waiting.of(id) {
             return count;
@@ -44,8 +34,6 @@ impl Hub {
         count
     }
 
-    /// How many threads each space opened on other machines wait for their
-    /// holder, as the hub lists them, or as it last did.
     async fn read_waiting(&self, daemon: &dyn Daemon) -> HashMap<SpaceId, usize> {
         match self.directory_or_known(daemon).await {
             Ok(Some((machine, directory))) => waiting_by_opener(&machine, &directory),
@@ -57,8 +45,6 @@ impl Hub {
         }
     }
 
-    /// The joined machines other than this one, as the hub lists them, or
-    /// as it last did while it cannot be asked; none in no hub.
     pub async fn other_machines(&self, daemon: &dyn Daemon) -> Vec<Member> {
         match self.directory_or_known(daemon).await {
             Ok(Some((machine, directory))) => (directory.machines.into_iter())
@@ -73,8 +59,6 @@ impl Hub {
     }
 }
 
-/// How many threads each space opened on the machines of `directory` other
-/// than `machine` wait for their holder.
 fn waiting_by_opener(
     machine: &shoal_ids::member_ids::MemberId,
     directory: &Directory,

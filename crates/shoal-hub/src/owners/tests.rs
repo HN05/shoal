@@ -24,9 +24,6 @@ fn a_claim_whose_answer_never_came_may_stand_and_any_other_failure_took_none() {
     ));
 }
 
-/// What a restore's check of the space `a` on a machine joined to a stand-in
-/// hub, which lists the space on `desk`, `moved_away` from there or not, and
-/// answers a claim with `claimed`, returns, with the calls the hub received.
 async fn checked(moved_away: bool, claimed: Reply) -> (Result<()>, Vec<Call>) {
     let root = tempfile::tempdir().unwrap();
     let machine = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;

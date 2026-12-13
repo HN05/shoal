@@ -2,7 +2,6 @@ use shoal_protocol::time::UnixTime;
 
 use super::*;
 
-/// When each sample operation began.
 const CREATED_AT: UnixTime = UnixTime::from_seconds(1_796_480_509);
 
 pub(super) fn member_operations() -> Vec<MemberOperationRecord> {

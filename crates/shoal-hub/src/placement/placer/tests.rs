@@ -61,7 +61,6 @@ async fn without_a_placer_the_hub_hears_none_is_registered() {
         placers.ask(&snapshot(), WAIT).await,
         Err(Unanswered::NoPlacer)
     );
-    // A registration that ended leaves none.
     drop(placers.register());
     assert_eq!(
         placers.ask(&snapshot(), WAIT).await,
@@ -97,7 +96,6 @@ async fn a_later_registration_takes_over_from_the_one_before() {
     let placers = Placers::default();
     let first = placers.register();
     let mut second = placers.register();
-    // The first one ending leaves the second registered.
     drop(first);
     let snapshot = snapshot();
     let asking = placers.ask(&snapshot, WAIT);
