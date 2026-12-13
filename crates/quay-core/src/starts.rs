@@ -1,0 +1,42 @@
+use shoal_protocol::{agent::Agent, config::modes::ModeName, launches::settling::ModeOption};
+
+/// What the daemon offers a new thread of a repository to start with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StartChoices {
+    /// The modes that fit a new thread, the usual one first.
+    pub modes: Vec<ModeOption>,
+    /// The agents whose programs the shell's search path holds.
+    pub installed: Vec<Agent>,
+    /// The agent a start that names none runs.
+    pub default_agent: Option<Agent>,
+}
+
+impl StartChoices {
+    /// The mode a start takes: `picked` while the daemon offers it, else
+    /// the usual one.
+    pub fn mode(&self, picked: Option<&ModeName>) -> Option<&ModeOption> {
+        let picked = picked.and_then(|picked| self.modes.iter().find(|mode| mode.name == *picked));
+        picked.or_else(|| self.modes.first())
+    }
+
+    /// The agents a start may name: the installed ones, and the default
+    /// where the shell's search path lacks it but the daemon's may hold it.
+    pub fn agents(&self) -> Vec<&Agent> {
+        let default = (self.default_agent.iter()).filter(|agent| !self.installed.contains(agent));
+        self.installed.iter().chain(default).collect()
+    }
+
+    /// The agent a start runs: `picked` while it is offered, else the
+    /// default, else the first installed one.
+    pub fn agent(&self, picked: Option<&Agent>) -> Option<&Agent> {
+        let offered = self.agents();
+        let picked =
+            picked.and_then(|picked| offered.iter().copied().find(|agent| *agent == picked));
+        picked
+            .or(self.default_agent.as_ref())
+            .or_else(|| offered.first().copied())
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -6,6 +6,7 @@ use shoal_protocol::{
     alerts::Alert,
     approvals::ApprovalRequest,
     demos::Running,
+    launches::settling::ModeOption,
     model::Repository,
     space_names::SpaceName,
     subscriptions::{
@@ -20,7 +21,7 @@ use shoal_protocol::{
     transcripts::events::{SessionEvents, SessionPage},
 };
 
-use crate::{Config, Model, Msg, replica::Source};
+use crate::{Config, Model, Msg, replica::Source, starts::StartChoices};
 
 pub const REPOSITORY: &str = "r1";
 
@@ -28,6 +29,21 @@ pub const NOW: i64 = 1_800_000_000;
 
 pub fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
+}
+
+/// The modes `worker`, which starts a workspace, and `plan`, which starts
+/// none, with the agents `installed` and the `default` one.
+pub fn start_choices(installed: &[&str], default: Option<&str>) -> StartChoices {
+    let mode = |name: &str, worktree| ModeOption {
+        name: name.into(),
+        worktree,
+        repository: true,
+    };
+    StartChoices {
+        modes: vec![mode("worker", true), mode("plan", false)],
+        installed: (installed.iter().map(|name| name.parse().unwrap())).collect(),
+        default_agent: default.map(|name| name.parse().unwrap()),
+    }
 }
 
 pub fn repository(id: &str, name: &str, last_used: i64) -> Repository {
