@@ -12,6 +12,17 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
+    /// The patch of the workspace's changes against what `shoal diff`
+    /// compares it with.
+    pub async fn worktree_patch(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<String> {
+        let base = self.diff_base(daemon, selector).await?;
+        git::diff::patch(&base.path, base.commit.as_str()).await
+    }
+
     /// The fork point from the recorded base ref, falling back to a plain
     /// merge base, or without a ref the merge base with the recorded base
     /// commit.

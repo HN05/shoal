@@ -3,7 +3,7 @@ use anyhow::Result;
 use crate::{
     activity::status::StatusRequests,
     items::{
-        Items, commits::CommitRequests, dependency::DependencyRequests, discussion::Views,
+        commits::CommitRequests, dependency::DependencyRequests, discussion::Views,
         merging::Merging, reaction::ReactionRequests,
     },
     transport::account::Account,
@@ -12,9 +12,8 @@ use shoal_forge_types::{
     ForgeRepo,
     activity::{
         status::PrStatus,
-        view::{Details, ItemView, PrCommit, PrDetails},
+        view::{Details, ItemView, ListedCommits, PrDetails},
     },
-    backends::ForgeKind,
     capability::Capability,
     items::{link::ItemKind, reference::ItemRef},
     numbers::{IssueNumber, PullNumber},
@@ -84,7 +83,7 @@ impl ForgeRepo {
             None => {}
         }
         if let (Some(pr), Some(read)) = (&mut details.pr, pr_read) {
-            read.record(forge, pr, errors);
+            read.record(pr, errors);
         }
         if comments {
             let discussion = self
@@ -109,7 +108,7 @@ impl ForgeRepo {
 struct PrRead {
     status: PrStatus,
     behind: Result<Option<u64>>,
-    commits: Result<Vec<PrCommit>>,
+    commits: Result<ListedCommits>,
 }
 
 impl PrRead {
@@ -119,7 +118,7 @@ impl PrRead {
         let (status, behind, commits) = tokio::join!(
             repo.pr_status(account, item),
             forge.behind(repo, account, number),
-            repo.pull_commits(account, number),
+            repo.listed_pull_commits(account, number),
         );
         PrRead {
             status,
@@ -128,21 +127,16 @@ impl PrRead {
         }
     }
 
-    fn record(self, forge: ForgeKind, pr: &mut PrDetails, errors: &mut Vec<String>) {
+    fn record(self, pr: &mut PrDetails, errors: &mut Vec<String>) {
         pr.record(self.status, errors);
         match self.behind {
             Ok(behind) => pr.behind = behind,
             Err(error) => errors.push(format!("behind lookup failed: {error:#}")),
         }
         match self.commits {
-            Ok(mut commits) => {
-                if forge.pull_commits_newest_first() {
-                    commits.reverse();
-                }
-                pr.commit_limit = forge
-                    .pull_commit_limit()
-                    .filter(|&limit| commits.len() == limit);
-                pr.commits = Some(commits);
+            Ok(listed) => {
+                pr.commit_limit = listed.limit;
+                pr.commits = Some(listed.commits);
             }
             Err(error) => errors.push(format!("commits lookup failed: {error:#}")),
         }

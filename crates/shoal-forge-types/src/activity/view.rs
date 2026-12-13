@@ -71,6 +71,16 @@ pub struct PrCommit {
     pub author: String,
 }
 
+/// A PR's commits, oldest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ListedCommits {
+    pub commits: Vec<PrCommit>,
+    /// The most commits the forge lists, set when it listed that many, so
+    /// the PR may have more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrDetails {
     pub head: BranchName,

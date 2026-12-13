@@ -18,6 +18,12 @@ pub struct RunJob {
     pub url: Option<String>,
     #[serde(skip)]
     pub attempt: Option<u64>,
+    /// When a runner started it and when it ended, as the forge writes
+    /// them, where it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

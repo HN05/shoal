@@ -2,7 +2,7 @@ pub mod action;
 pub mod assignment;
 pub mod attach;
 pub mod comment;
-pub(crate) mod commits;
+pub mod commits;
 pub mod create;
 pub mod dependency;
 pub(crate) mod discussion;

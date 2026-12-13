@@ -10,6 +10,8 @@ fn a_failed_run_whose_only_stopped_jobs_were_cancelled_was_cancelled() {
         result: None,
         url: None,
         attempt: None,
+        started_at: None,
+        finished_at: None,
     };
     let states = |states: &[JobState]| states.iter().copied().map(job).collect::<Vec<_>>();
     assert_eq!(
@@ -35,6 +37,8 @@ fn a_stopped_run_takes_the_result_its_jobs_show() {
         result: Some(result),
         url: None,
         attempt: None,
+        started_at: None,
+        finished_at: None,
     };
     let failed = job(JobState::Failed, CheckState::Failure);
     let cancelled = job(JobState::Cancelled, CheckState::Cancelled);

@@ -118,6 +118,8 @@ fn a_runs_subject_states_where_it_ran_how_it_ended_and_what_failed() {
         result: None,
         url: None,
         attempt: None,
+        started_at: None,
+        finished_at: None,
     };
     let mut view = RunView {
         run: Run {

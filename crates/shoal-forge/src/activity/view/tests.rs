@@ -18,6 +18,7 @@ fn failed_views_omit_details_and_round_trip() {
 async fn github_view(count: usize) -> Result<ItemView> {
     use crate::test_support::{Server, agent_on, repo_on};
     use serde_json::json;
+    use shoal_forge_types::backends::ForgeKind;
     use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
 
     let server = Server::start(move |request| {
@@ -73,34 +74,8 @@ fn failed_commit_lookup_keeps_the_other_pr_details() {
     };
     let mut pr = PrDetails::new("fix".into(), "main".into(), false);
     let mut errors = Vec::new();
-    read.record(ForgeKind::Forgejo, &mut pr, &mut errors);
+    read.record(&mut pr, &mut errors);
     assert_eq!(pr.behind, Some(3));
     assert_eq!(pr.commits, None);
     assert_eq!(errors, ["commits lookup failed: unavailable"]);
-}
-
-#[test]
-fn newest_first_forges_show_the_parent_before_its_child() {
-    let commit = |id: &str| PrCommit {
-        id: id.into(),
-        subject: String::new(),
-        author: String::new(),
-    };
-    let parent = commit("9d0d81ee714d44171bbcf9d1c842eec2a26755a0");
-    let child = commit("bdf462d73fdd5f4a936971841072b5e74b9e46a2");
-    for forge in [ForgeKind::Forgejo, ForgeKind::GitLab, ForgeKind::Bitbucket] {
-        let pull = "https://forge.example/o/r/pulls/7".parse().unwrap();
-        let read = PrRead {
-            status: PrStatus::new(pull, None),
-            behind: Ok(None),
-            commits: Ok(vec![child.clone(), parent.clone()]),
-        };
-        let mut pr = PrDetails::new("fix".into(), "main".into(), false);
-        read.record(forge, &mut pr, &mut Vec::new());
-        assert_eq!(
-            pr.commits.unwrap(),
-            [parent.clone(), child.clone()],
-            "{forge}"
-        );
-    }
 }

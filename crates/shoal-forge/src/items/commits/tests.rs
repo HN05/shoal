@@ -78,3 +78,33 @@ async fn merged_commits_refuse_a_missing_short_or_non_hex_id() {
         assert!(message.contains("full commit ID"), "{message}");
     }
 }
+
+#[test]
+fn newest_first_forges_show_the_parent_before_its_child() {
+    let commit = |id: &str| PrCommit {
+        id: id.into(),
+        subject: String::new(),
+        author: String::new(),
+    };
+    let parent = commit("9d0d81ee714d44171bbcf9d1c842eec2a26755a0");
+    let child = commit("bdf462d73fdd5f4a936971841072b5e74b9e46a2");
+    for forge in [ForgeKind::Forgejo, ForgeKind::GitLab, ForgeKind::Bitbucket] {
+        let listed = listed(forge, vec![child.clone(), parent.clone()]);
+        assert_eq!(listed.commits, [parent.clone(), child.clone()], "{forge}");
+    }
+    let github = listed(ForgeKind::GitHub, vec![parent.clone(), child.clone()]);
+    assert_eq!(github.commits, [parent, child]);
+}
+
+#[test]
+fn a_full_page_of_github_commits_names_its_limit() {
+    let commit = PrCommit {
+        id: ID.into(),
+        subject: String::new(),
+        author: String::new(),
+    };
+    let full = listed(ForgeKind::GitHub, vec![commit.clone(); 250]);
+    assert_eq!(full.limit, Some(250));
+    let fewer = listed(ForgeKind::GitHub, vec![commit; 249]);
+    assert_eq!(fewer.limit, None);
+}

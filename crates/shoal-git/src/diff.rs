@@ -50,6 +50,14 @@ pub async fn numstat(repo: &Path, rev: &str) -> Result<String> {
     run(repo, &["diff", "--numstat", rev, "--"]).await
 }
 
+/// The patch of the worktree's changes since `rev`, in Git's own format
+/// whatever the config prefers.
+pub async fn patch(repo: &Path, rev: &str) -> Result<String> {
+    let args = ["--no-pager", "diff", "--color=never", "--no-ext-diff"];
+    let prefixes = ["--src-prefix=a/", "--dst-prefix=b/"];
+    run(repo, &[&args[..], &prefixes[..], &[rev, "--"]].concat()).await
+}
+
 pub fn shown_elsewhere(repo: &Path, rev: &str, display: DiffDisplay) -> Command {
     let mut command = super::command(repo);
     let color = match display.color {

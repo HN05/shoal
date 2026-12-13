@@ -7,6 +7,7 @@ use shoal_forge::{
     activity::status::StatusRequests,
     capability::CapabilityRequests,
     items::{
+        commits::CommitRequests,
         dependency::DependencyRequests,
         issue::IssueRequests,
         item::ItemRequests,
@@ -17,7 +18,7 @@ use shoal_forge::{
 };
 use shoal_forge_types::{
     ForgeRepo, PullRequest,
-    activity::status::PrStatus,
+    activity::{status::PrStatus, view::ListedCommits},
     capability::Capability,
     items::{
         issue::IssueDetails,
@@ -251,6 +252,24 @@ impl Links {
         let (target, pull) = read.await?;
         let account = self.target_account(&target, Access::Read, caller);
         target.forge()?.pull_diff(&account, &pull).await
+    }
+
+    /// The commits of the PR `item` names in the `target` repository, oldest
+    /// first.
+    pub async fn pull_commits(
+        &self,
+        daemon: &dyn Daemon,
+        target: &RepoTarget,
+        item: Option<ItemInput>,
+        caller: &Caller,
+    ) -> Result<ListedCommits> {
+        let read = self.target_item(daemon, target, item, ItemKind::Pr, Access::Read, caller);
+        let (target, pull) = read.await?;
+        let account = self.target_account(&target, Access::Read, caller);
+        let number = pull.pull()?;
+        (target.forge()?)
+            .listed_pull_commits(&account, number)
+            .await
     }
 
     /// The review thread of `comment` on the PR `item` names in the

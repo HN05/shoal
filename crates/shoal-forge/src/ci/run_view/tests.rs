@@ -135,7 +135,8 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
         0,
         &json!({"jobs": [
             {"id": 34, "name": "rust", "status": "completed", "conclusion": "failure",
-                "html_url": "https://github.com/team/repo/actions/runs/12/job/34"},
+                "html_url": "https://github.com/team/repo/actions/runs/12/job/34",
+                "started_at": "2026-12-12T10:00:00Z", "completed_at": "2026-12-12T10:02:05Z"},
             {"id": 35, "name": "docs", "status": "in_progress", "conclusion": null},
             {"id": 36, "name": "lint", "status": "completed", "conclusion": "cancelled"}
         ]}),
@@ -150,6 +151,8 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 result: Some(CheckState::Failure),
                 url: Some("https://github.com/team/repo/actions/runs/12/job/34".into()),
                 attempt: None,
+                started_at: Some("2026-12-12T10:00:00Z".into()),
+                finished_at: Some("2026-12-12T10:02:05Z".into()),
             },
             RunJob {
                 id: JobId::new(35),
@@ -158,6 +161,8 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 result: None,
                 url: None,
                 attempt: None,
+                started_at: None,
+                finished_at: None,
             },
             RunJob {
                 id: JobId::new(36),
@@ -166,6 +171,8 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 result: Some(CheckState::Cancelled),
                 url: None,
                 attempt: None,
+                started_at: None,
+                finished_at: None,
             },
         ]
     );
@@ -173,13 +180,21 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
     let jobs = gitlab.kind().run_jobs(
         &run,
         0,
-        &json!([{"id": 1, "name": "rust", "status": "failed"},
+        &json!([{"id": 1, "name": "rust", "status": "failed",
+                    "started_at": "2026-12-12T10:00:00Z", "finished_at": "2026-12-12T10:03:00Z"},
                 {"id": 2, "name": "docs", "status": "canceling"},
                 {"id": 3, "name": "lint", "status": "canceled"}]),
     )?;
     assert_eq!(
         jobs.iter().map(|job| job.state).collect::<Vec<_>>(),
         [JobState::Failed, JobState::Running, JobState::Cancelled]
+    );
+    assert_eq!(
+        (
+            jobs[0].started_at.as_deref(),
+            jobs[0].finished_at.as_deref()
+        ),
+        (Some("2026-12-12T10:00:00Z"), Some("2026-12-12T10:03:00Z"))
     );
     // Forgejo links a job by its index in the run.
     let forgejo = ForgeRepo::parse("https://codeberg.org/team/repo")?;
@@ -191,7 +206,8 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
     let jobs = forgejo.kind().run_jobs(
         &run,
         100,
-        &json!([{"id": 1, "name": "audit", "status": "success", "run_id": 9331},
+        &json!([{"id": 1, "name": "audit", "status": "success", "run_id": 9331,
+                    "started_at": "2026-12-12T10:00:00Z", "completed_at": "2026-12-12T10:01:00Z"},
                 {"id": 2, "name": "report", "status": "failure", "run_id": 9331},
                 {"id": 3, "name": "rust", "status": "waiting", "run_id": 9331, "task_id": 0},
                 {"id": 4, "name": "docs", "status": "blocked", "run_id": 9331},
@@ -202,6 +218,13 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
     assert_eq!(
         jobs[1].url.as_deref(),
         Some("https://codeberg.org/team/repo/actions/runs/2765/jobs/101")
+    );
+    assert_eq!(
+        (
+            jobs[0].started_at.as_deref(),
+            jobs[0].finished_at.as_deref()
+        ),
+        (Some("2026-12-12T10:00:00Z"), Some("2026-12-12T10:01:00Z"))
     );
     assert_eq!(
         jobs.iter().map(|job| job.state).collect::<Vec<_>>(),
@@ -253,6 +276,8 @@ fn jobs_are_selected_by_id_or_by_a_name_no_other_job_has() -> Result<()> {
         result: Some(CheckState::Failure),
         url: None,
         attempt: None,
+        started_at: None,
+        finished_at: None,
     };
     let jobs = [
         job(JobId::new(1), "test"),
