@@ -152,9 +152,11 @@ impl Repositories {
         };
         let activity = inspection.activity;
         let snapshots = &mut inspection.snapshots;
-        if let Some(reason) = activity.busy(&self.store.state(), ws, WorkspaceState::Ready) {
-            return Ok(OutputOutcome::Skipped(reason));
-        }
+        let wrappers = match activity.idle_wrappers(&self.store.state(), ws, WorkspaceState::Ready)
+        {
+            Ok(wrappers) => wrappers,
+            Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
+        };
         let slot = self.seeds.slot(&repo.id);
         let _reading = slot.snapshot().read().await;
         let layout = Layout::of(repo);
@@ -167,7 +169,7 @@ impl Repositories {
         if let Some(reason) = self.incompatible(daemon, repo, ws, &seed.snapshot).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
-        if let Some(reason) = activity.process(&inspection.users, ws).await? {
+        if let Some(reason) = activity.process(&inspection.users, ws, &wrappers).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
         Ok(OutputOutcome::Reset {

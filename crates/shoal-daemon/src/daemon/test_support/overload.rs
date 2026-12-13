@@ -5,6 +5,7 @@
 use std::{
     fs::{self, OpenOptions},
     future::Future,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -61,12 +62,34 @@ pub struct FixtureRoot {
     _process_file_guard: std::fs::File,
 }
 
-pub async fn fixture() -> (
+// The estimate counts each path, so hard links keep a GiB-sized test small.
+pub fn output(ws: &crate::model::Workspace, gib: u64) -> PathBuf {
+    let dir = ws.path.join("out");
+    let file = dir.join("extra");
+    fs::write(&file, vec![1; 4 << 20]).unwrap();
+    let bytes = file.metadata().unwrap().blocks() * 512;
+    for index in 1..(gib << 30).div_ceil(bytes) {
+        fs::hard_link(&file, dir.join(index.to_string())).unwrap();
+    }
+    file
+}
+
+pub type Fixture = (
     FixtureRoot,
     Arc<Manager>,
     crate::model::Workspace,
     tokio::task::JoinHandle<()>,
-) {
+);
+
+pub async fn fixture() -> Fixture {
+    workspace_fixture(false).await
+}
+
+pub async fn seeded_fixture() -> Fixture {
+    workspace_fixture(true).await
+}
+
+async fn workspace_fixture(seed: bool) -> Fixture {
     // Native ownership scans cover the whole process table. Another fixture's
     // terminating process may have an unreadable environment before it
     // disappears, so fixtures take turns through a file lock, which tests in
@@ -88,22 +111,32 @@ pub async fn fixture() -> (
     .await
     .unwrap();
     let (root, manager) = manager().await;
+    let repo = if seed {
+        super::seeds::output_seed(&manager, root.path()).await
+    } else {
+        let repo = repository(root.path(), "repo");
+        manager
+            .repositories
+            .register(repo.to_str().unwrap().into(), None, None)
+            .await
+            .unwrap()
+    };
     configure_fixture(&manager, "[cleanup]\ngrace_minutes = 0").await;
-    let repo = repository(root.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(repo.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
     let workspace = manager
         .create_workspace(&repo.id, "load".into(), None, None, None)
         .await
         .unwrap();
     let script = workspace.path.join("resume.sh");
     install_test_script(&script, "#!/bin/sh\nprintf restored > restored\n");
-    fs::write(
-        workspace.path.join(".shoal.toml"),
-        "[agents.profiles.fixture]\nresume_command = ['./resume.sh']\n",
+    use std::io::Write;
+    let mut config = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(workspace.path.join(".shoal.toml"))
+        .unwrap();
+    writeln!(
+        config,
+        "[agents.profiles.fixture]\nresume_command = ['./resume.sh']"
     )
     .unwrap();
     let serving = serve_fixture(manager.clone());

@@ -22,7 +22,6 @@ mod chats;
 )]
 pub mod overload;
 pub(crate) mod readers;
-#[cfg(test)]
 pub(crate) mod seeds;
 
 /// Record the simulator lease `name` of `workspace` on the device `udid`,

@@ -1,7 +1,10 @@
 use super::{Snapshot, Staging};
 use crate::daemon::Records;
 use anyhow::Result;
-use shoal_core::process::{DirectoryUsers, identity};
+use shoal_core::process::{
+    DirectoryUsers,
+    identity::{self, Identity},
+};
 use shoal_daemon_base::{
     alerts::{self, About, AlertKind, NewAlert},
     callers::Caller,
@@ -67,13 +70,19 @@ impl Activity {
                 .is_some_and(|entry| entry.state == shoal_store::agent_queue::EntryState::Queued)
     }
 
-    pub fn busy(&self, state: &State, ws: &Workspace, expected: WorkspaceState) -> Option<Skip> {
+    pub fn idle_wrappers(
+        &self,
+        state: &State,
+        ws: &Workspace,
+        expected: WorkspaceState,
+    ) -> Result<Vec<Identity>, Skip> {
         let Some(tree) = shoal_store::spaces::workspace_row(state, &ws.id) else {
-            return Some(Skip::NoWorktree);
+            return Err(Skip::NoWorktree);
         };
         if tree.state != expected || tree.id != ws.repository.worktree.id || tree.path != ws.path {
-            return Some(Skip::NotReady);
+            return Err(Skip::NotReady);
         }
+        let mut wrappers = Vec::new();
         for id in self
             .records
             .spaces()
@@ -83,6 +92,7 @@ impl Activity {
         {
             for run in shoal_store::executions::of_space(state, &id) {
                 if self.awaiting_restore(state, run) {
+                    wrappers.extend(run.details.wrapper.clone());
                     continue;
                 }
                 let agent = run.details.agent.as_ref();
@@ -94,20 +104,27 @@ impl Activity {
                     continue;
                 }
                 let name = agent.map_or("command", |a| a.name());
-                return Some(Skip::Execution(format!("{name} {}", run.id)));
+                return Err(Skip::Execution(format!("{name} {}", run.id)));
             }
         }
-        None
+        Ok(wrappers)
     }
 
-    pub async fn process(&self, users: &DirectoryUsers, ws: &Workspace) -> Result<Option<Skip>> {
+    pub async fn process(
+        &self,
+        users: &DirectoryUsers,
+        ws: &Workspace,
+        wrappers: &[Identity],
+    ) -> Result<Option<Skip>> {
         let excluded = if self.caller.as_ref() == Some(&ws.id) {
             self.ancestors.as_slice()
         } else {
             &[]
         };
         Ok(users
-            .activity_except(&ws.path, excluded)
+            .activity_excluding(&ws.path, |process| {
+                excluded.contains(&process.pid) || wrappers.contains(process)
+            })
             .await?
             .into_iter()
             .next()
@@ -116,7 +133,7 @@ impl Activity {
 
     pub fn apply(&self, tx: &Write<'_>, swap: Swap) -> Result<OutputOutcome> {
         let ws = &swap.workspace;
-        if let Some(reason) = self.busy(&tx.state(), ws, WorkspaceState::Updating) {
+        if let Err(reason) = self.idle_wrappers(&tx.state(), ws, WorkspaceState::Updating) {
             return Ok(OutputOutcome::Skipped(reason));
         }
         swap.staging.swap(&ws.path, &swap.snapshot.paths)?;

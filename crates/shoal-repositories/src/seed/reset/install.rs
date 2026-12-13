@@ -83,9 +83,11 @@ impl Repositories {
         staging: &Staging,
         bytes: u64,
     ) -> Result<OutputOutcome> {
-        if let Some(reason) = activity.busy(&self.store.state(), ws, WorkspaceState::Updating) {
-            return Ok(OutputOutcome::Skipped(reason));
-        }
+        let wrappers =
+            match activity.idle_wrappers(&self.store.state(), ws, WorkspaceState::Updating) {
+                Ok(wrappers) => wrappers,
+                Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
+            };
         let layout = &seed.layout;
         if let Some(reason) = check_outputs(layout, &ws.path, &seed.snapshot.paths).await? {
             return Ok(OutputOutcome::Skipped(reason));
@@ -94,7 +96,10 @@ impl Repositories {
             Ok(changed) => changed,
             Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
         };
-        if let Some(reason) = activity.process(&DirectoryUsers::default(), ws).await? {
+        if let Some(reason) = activity
+            .process(&DirectoryUsers::default(), ws, &wrappers)
+            .await?
+        {
             return Ok(OutputOutcome::Skipped(reason));
         }
         let swap = activity::Swap {

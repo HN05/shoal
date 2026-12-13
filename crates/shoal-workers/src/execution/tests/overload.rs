@@ -2314,6 +2314,39 @@ async fn critical_disk_space_stops_commands_and_restores_agents_once_space_recov
     serving.abort();
 }
 
+#[tokio::test]
+async fn a_waiting_terminal_wrapper_allows_a_disk_reset_and_restore() -> Result<()> {
+    use shoal_daemon::test_daemon::overload::{output, seeded_fixture};
+    let (_root, manager, workspace, serving) = seeded_fixture().await;
+    configure_disk_fixture(&manager, "[cleanup]\ngrace_minutes = 0").await;
+    let extra = output(&workspace, 1);
+    let mut command = child_command(
+        &manager,
+        &workspace,
+        "execution::tests::overload::tracked_agent_child",
+    );
+    command.current_dir(&workspace.path);
+    let agent = run_child(command);
+    wait_started(&manager, &workspace).await;
+    let mut monitor = shoal_daemon::test_daemon::DiskMonitor::default();
+    let now = tokio::time::Instant::now();
+    let available = |_: &std::path::Path| Ok(if extra.exists() { 0 } else { u64::MAX });
+    bounded(monitor.check(&manager, now, available)).await?;
+    wait_paused(&manager, &workspace).await;
+    let saved = manager.agents.saved(&workspace.id).await?;
+    idle_cleanup::wait_restore_waits(&manager, saved.agents[0].id.as_str()).await;
+    assert!(extra.exists());
+    bounded(monitor.check(&manager, now + Duration::from_secs(30), available)).await?;
+    assert!(!extra.exists());
+    assert!(workspace.path.join("out/seed").is_dir());
+    assert!(manager.config_state.disk_space_recovered());
+    publish_recovery(&manager);
+    assert_eq!(bounded(agent).await??, 0);
+    assert!(workspace.path.join("restored").is_file());
+    serving.abort();
+    Ok(())
+}
+
 /// The mode the restores here recorded.
 static WORKER: crate::config::modes::ModeName = crate::config::modes::ModeName::DEFAULT;
 

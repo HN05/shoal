@@ -82,12 +82,23 @@ pub struct DirectoryUsers {
 
 impl DirectoryUsers {
     pub async fn activity_except(&self, root: &Path, excluded: &[u32]) -> Result<Vec<String>> {
+        self.activity_excluding(root, |process| excluded.contains(&process.pid))
+            .await
+    }
+
+    pub async fn activity_excluding(
+        &self,
+        root: &Path,
+        excluded: impl Fn(&Identity) -> bool,
+    ) -> Result<Vec<String>> {
         let users = self.of(root).await?;
         let own = self.own_git(&users).await?;
         let mut active = Vec::new();
         for (pid, name) in users {
-            let own = own.iter().any(|process| process.pid == pid);
-            if excluded.contains(&pid) || own || identity::capture(pid)?.is_none() {
+            let Some(process) = identity::capture(pid)? else {
+                continue;
+            };
+            if excluded(&process) || own.contains(&process) {
                 continue;
             }
             active.push(format!("{name} (PID {pid})"));

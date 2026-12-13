@@ -23,6 +23,14 @@ impl Drop for AbortOnDrop {
 pub(crate) const NO_PRESSURE: &str =
     "[machine.overload.memory]\nenabled = false\n[machine.overload.disk]\nenabled = false\n";
 
+pub(crate) async fn output_seed(manager: &std::sync::Arc<Manager>, root: &Path) -> Repository {
+    super::configure(manager, NO_PRESSURE).await;
+    let (_, repo) = seeded(manager, root, "#!/bin/sh\nmkdir -p out/seed\n").await;
+    let _admission = admitting(manager);
+    manager.repositories.refresh_seeds(&**manager).await;
+    repo
+}
+
 /// A repository whose checkout configures `script` as its seed.
 pub(crate) async fn seeded(manager: &Manager, root: &Path, script: &str) -> (PathBuf, Repository) {
     let checkout = repository(root, "repo");

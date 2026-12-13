@@ -3,16 +3,13 @@ use crate::daemon::{
     disk::{CLEANUP_INTERVAL, Monitor},
     executions::ExecutionKind,
     scope::Caller,
-    test_support::{
-        configure, manager,
-        seeds::{NO_PRESSURE, admitting, seeded},
-    },
+    test_support::{configure, manager, overload::output, seeds::output_seed},
 };
 use shoal_protocol::{
     events::{EventItem, SpaceEvent},
     model::EventCause,
 };
-use std::{fs, path::PathBuf, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 use tokio::time::Instant;
 
 #[test]
@@ -26,12 +23,7 @@ fn only_workspaces_on_the_low_filesystem_are_candidates() {
 }
 
 async fn seeded_workspaces(manager: &Arc<Manager>, root: &Path, names: &[&str]) -> Vec<Workspace> {
-    configure(manager, NO_PRESSURE).await;
-    let (_, repo) = seeded(manager, root, "#!/bin/sh\nmkdir -p out/seed\n").await;
-    {
-        let _admission = admitting(manager);
-        manager.repositories.refresh_seeds(&**manager).await;
-    }
+    let repo = output_seed(manager, root).await;
     configure(manager, "[cleanup]\ngrace_minutes = 0\n").await;
     let mut result = Vec::new();
     for name in names {
@@ -43,18 +35,6 @@ async fn seeded_workspaces(manager: &Arc<Manager>, root: &Path, names: &[&str]) 
         result.push(ws);
     }
     result
-}
-
-// The estimate counts each path, so hard links keep a GiB-sized test small.
-fn output(ws: &Workspace, gib: u64) -> PathBuf {
-    let dir = ws.path.join("out");
-    let file = dir.join("extra");
-    fs::write(&file, vec![1; 4 << 20]).unwrap();
-    let bytes = file.metadata().unwrap().blocks() * 512;
-    for index in 1..(gib << 30).div_ceil(bytes) {
-        fs::hard_link(&file, dir.join(index.to_string())).unwrap();
-    }
-    file
 }
 
 #[tokio::test]

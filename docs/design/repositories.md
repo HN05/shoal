@@ -338,8 +338,9 @@ in the worktree, excluding that agent's command and its ancestors.
 [Disk protection](protection.md#disk-cleanup) has no caller to exclude.
 A wrapper waiting to restore an agent runs no work. Shoal counts it as idle
 only after the daemon has proved the agent's processes stopped and linked
-the wrapper to its queued restore. The swap checks that the restore still
-awaits admission. The [disk reset spec](../../crates/shoal-repositories/specs/diskResets.qnt)
+the wrapper to its queued restore. The process scan excludes that wrapper
+only if its PID and birth time match. The swap checks that the restore
+still awaits admission. The [disk reset spec](../../crates/shoal-repositories/specs/diskResets.qnt)
 checks that a restore or command starting after planning blocks the swap.
 
 Under the shared snapshot lock, Shoal takes a spare or clones into staging

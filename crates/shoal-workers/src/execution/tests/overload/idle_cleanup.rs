@@ -225,7 +225,7 @@ async fn stop_agent_in(
 /// queue to admit its restore, which it does once every process of the agent
 /// is proven stopped.
 #[track_caller]
-fn wait_restore_waits<'a>(
+pub(super) fn wait_restore_waits<'a>(
     manager: &'a Manager,
     execution: &'a str,
 ) -> impl Future<Output = ()> + 'a {
