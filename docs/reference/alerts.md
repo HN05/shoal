@@ -369,6 +369,8 @@ Shoal: new alerts or activity on this workspace's issues and PRs.
 
 It does so once until Codex starts another turn, and Codex's prompt hook
 delivers the updates. The wrapper keeps waiting across daemon upgrades.
+If a wait or submission fails, the wrapper retries with backoff and reports
+the first failure it can to the [space log](log.md#entries).
 
 Claude Code's wake hook does not follow a turn `shoal stop --interrupt` ended.
 Shoal wakes such a Claude Code the same way while it idles after one. It also

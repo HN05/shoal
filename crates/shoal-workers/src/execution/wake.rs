@@ -5,15 +5,18 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
+use backon::ExponentialBuilder;
+use shoal_retry::Delays;
 
 use crate::{
     agents::PromptWake,
     caller::Caller,
     client::connection::CommandPaths,
     model::ExecutionPlan,
-    protocol::AgentMethod,
+    protocol::{AgentMethod, WakeEnd},
     terminal::{PromptSession, WAKE_PROMPT},
+    wrapper_requests,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -61,62 +64,96 @@ pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Wak
         let session = match wake.session.clone().pinned(&env).await {
             Ok(session) => session,
             Err(error) => {
-                eprintln!("shoal: cannot tell the agent's session apart: {error:#}");
+                let failure = error.context("cannot identify the agent's session");
+                if !report_failure(&paths, &workspace, &failure).await {
+                    eprintln!("shoal: {failure:#}");
+                }
                 wake.session
             }
         };
-        prompt_when_due(
-            |due| await_wake(&paths, &workspace, due, hooked.clone()),
-            || async {
-                report_typing(&paths, &workspace, &execution).await;
-                session.submit(WAKE_PROMPT).await
-            },
-        )
+        prompt_when_due(&paths, &workspace, hooked, || async {
+            report_typing(&paths, &workspace, &execution).await;
+            session.submit(WAKE_PROMPT).await
+        })
         .await
     }))
 }
 
-/// Prompt each time `await_due(true)` finds updates waiting for the idle
-/// agent, then wait with `await_due(false)` until it took them. A failed
-/// prompt reached nothing, so it is retried while prompting stays due.
-async fn prompt_when_due<D, S>(mut await_due: impl FnMut(bool) -> D, mut submit: impl FnMut() -> S)
-where
-    D: std::future::Future<Output = ()>,
-    S: std::future::Future<Output = Result<()>>,
+async fn prompt_when_due<S>(
+    paths: &CommandPaths,
+    space: &SpaceId,
+    hooked: Option<ExecutionId>,
+    mut submit: impl FnMut() -> S,
+) where
+    S: Future<Output = Result<()>>,
 {
     loop {
-        await_due(true).await;
-        if let Err(error) = submit().await {
-            eprintln!("shoal: cannot prompt the agent with new updates: {error:#}");
-            tokio::time::sleep(RETRY_INTERVAL).await;
-            continue;
-        }
-        // Prompt once per idle stretch: the agent takes the updates, or
-        // stays idle until someone else starts its turn.
-        await_due(false).await;
+        retry_wake(paths, space, async || {
+            await_wake(paths, space, true, hooked.clone()).await;
+            submit().await.context("cannot submit the wake prompt")
+        })
+        .await;
+        // A successful submission may still be waiting for the agent to read it.
+        await_wake(paths, space, false, hooked.clone()).await;
     }
 }
 
-/// Wait until whether the agent is idle with updates matches `due`, waiting
-/// out a restarting or failing daemon. When `hooked` is given, it counts
-/// only the times the hook of that execution's agent cannot wake it.
 pub(super) async fn await_wake(
     paths: &CommandPaths,
-    workspace: &SpaceId,
+    space: &SpaceId,
     due: bool,
     hooked: Option<ExecutionId>,
 ) {
-    loop {
+    let waiting = if due {
+        "cannot wait for updates"
+    } else {
+        "cannot wait for the agent to take updates"
+    };
+    retry_wake(paths, space, async || {
         let wait = AgentMethod::AwaitAgentWake {
-            workspace: SpaceSelector::id(workspace),
+            workspace: SpaceSelector::id(space),
             due,
             hooked: hooked.clone(),
         };
-        match crate::wrapper_requests::send(paths, wait).await {
-            Ok(()) => return,
-            Err(_) => tokio::time::sleep(RETRY_INTERVAL).await,
+        wrapper_requests::send(paths, wait).await.context(waiting)
+    })
+    .await;
+}
+
+fn wake_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(RETRY_INTERVAL)
+        .with_jitter()
+}
+
+async fn retry_wake(
+    paths: &CommandPaths,
+    space: &SpaceId,
+    mut attempt: impl AsyncFnMut() -> Result<()>,
+) {
+    let mut delays = Delays::new(wake_retries());
+    let mut reported = false;
+    let mut printed = false;
+    while let Err(error) = attempt().await {
+        if !reported {
+            reported = report_failure(paths, space, &error).await;
+            if !reported && !printed {
+                eprintln!("shoal: {error:#}");
+                printed = true;
+            }
         }
+        tokio::time::sleep(delays.take()).await;
     }
+}
+
+async fn report_failure(paths: &CommandPaths, space: &SpaceId, failure: &anyhow::Error) -> bool {
+    let error = shoal_text::cut_middle(&format!("{failure:#}"), 2048).into_owned();
+    let report = AgentMethod::ReportWakeEnd {
+        space: SpaceSelector::id(space),
+        ended: WakeEnd::Failed { error },
+    };
+    wrapper_requests::send_report(paths, report).await
 }
 
 /// Tell the daemon that the wrapper types into the terminal of `execution`
@@ -127,11 +164,9 @@ async fn report_typing(paths: &CommandPaths, workspace: &SpaceId, execution: &Ex
         workspace: SpaceSelector::id(workspace),
         execution: execution.clone(),
     };
-    crate::wrapper_requests::send_report(paths, report).await;
+    wrapper_requests::send_report(paths, report).await;
 }
 
-/// A failed wait or prompt retries no sooner than this, so a persistent
-/// failure does not spin.
 pub(super) const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 #[cfg(test)]
