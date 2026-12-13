@@ -61,8 +61,17 @@ struct BrowserSocket {
     received: mpsc::UnboundedReceiver<Result<Vec<u8>>>,
     /// The bytes received and not yet read.
     queued: Rc<Cell<usize>>,
+    /// A send's wait for the browser's buffer to drain.
+    draining: Option<gloo_timers::future::TimeoutFuture>,
     _handlers: Handlers,
 }
+
+/// The most bytes a send leaves unsent in the browser's buffer.
+const MOST_UNSENT: usize = 4 * 1024 * 1024;
+
+/// How often, in milliseconds, a waiting send looks whether the browser's
+/// buffer drained.
+const DRAIN_CHECK_MS: u32 = 20;
 
 /// The most bytes received and not yet read. A browser's WebSocket cannot
 /// hold back what arrives, so a connection whose reader falls this far
@@ -97,6 +106,7 @@ impl BrowserSocket {
             socket,
             received,
             queued,
+            draining: None,
             _handlers: handlers,
         };
         opening
@@ -186,12 +196,23 @@ impl Stream for BrowserSocket {
     }
 }
 
-/// The browser buffers what a WebSocket sends, so a send is ready at once.
+/// The browser buffers what a WebSocket sends, and says nothing when its
+/// buffer drains, so a send waits, looking again every [`DRAIN_CHECK_MS`] milliseconds,
+/// while [`MOST_UNSENT`] bytes wait unsent.
 impl Sink<Sent> for BrowserSocket {
     type Error = anyhow::Error;
 
-    fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<()>> {
-        Poll::Ready(Ok(()))
+    fn poll_ready(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<()>> {
+        loop {
+            if (self.socket.buffered_amount() as usize) < MOST_UNSENT {
+                self.draining = None;
+                return Poll::Ready(Ok(()));
+            }
+            let draining = (self.draining)
+                .get_or_insert_with(|| gloo_timers::future::TimeoutFuture::new(DRAIN_CHECK_MS));
+            std::task::ready!(Pin::new(draining).poll(cx));
+            self.draining = None;
+        }
     }
 
     fn start_send(self: Pin<&mut Self>, sent: Sent) -> Result<()> {
