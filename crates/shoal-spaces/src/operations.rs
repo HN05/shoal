@@ -1,5 +1,5 @@
 //! Starting the daemon's operations that work in a workspace, such as its
-//! preparation, a rename or a merge, in a worker of their own.
+//! preparation, opening a PR or a merge, in a worker of their own.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -27,6 +27,8 @@ impl Spaces {
         }
         .id;
         *selector = SpaceSelector::id(&workspace);
-        self.operations.spawn(workspace, spec, env, caller).await
+        self.operations
+            .spawn(workspace, spec.try_into()?, env, caller)
+            .await
     }
 }

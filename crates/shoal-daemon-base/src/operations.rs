@@ -2,9 +2,11 @@
 //! continues when its caller goes. Callers follow an operation by its ID,
 //! until [`RETAIN`] after it ends.
 mod reserved;
+mod unrecorded;
 mod worker;
 
 pub use reserved::Reserved;
+pub use unrecorded::Unrecorded;
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -22,7 +24,7 @@ use uuid::Uuid;
 use crate::callers::Caller;
 use crate::gates::Gates;
 use crate::protocol::operations::{
-    Ended, Failure, OperationEvent, OperationKind, OperationSpec, Order, Progress, Step, Stream,
+    Ended, Failure, OperationEvent, OperationKind, Order, Progress, Step, Stream,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use worker::fake;
@@ -99,21 +101,6 @@ impl Operations {
         return self.faked.load(std::sync::atomic::Ordering::Relaxed);
         #[cfg(not(any(test, feature = "test-support")))]
         false
-    }
-
-    /// Start `spec`, which works in the space `workspace`, in a worker that
-    /// acts with `caller`'s scope, in `env` when given, returning the
-    /// operation's ID.
-    pub async fn spawn(
-        self: &Arc<Self>,
-        workspace: SpaceId,
-        spec: OperationSpec,
-        env: Option<BTreeMap<String, String>>,
-        caller: &Caller,
-    ) -> Result<String> {
-        self.reserve(workspace, spec.kind(), caller)
-            .start(spec, env)
-            .await
     }
 
     /// Start the worker of `order`, a fake one where tests drive them.

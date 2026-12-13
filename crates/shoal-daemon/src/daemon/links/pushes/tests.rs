@@ -238,6 +238,27 @@ async fn proposed_push(
 }
 
 #[tokio::test]
+async fn a_general_operation_request_cannot_start_a_push() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let request = proposed_push(&manager, &workspace, &caller).await;
+    let spec = crate::protocol::operations::OperationSpec::Push {
+        workspace: SpaceSelector::id(&workspace.id),
+        push: request.pending_push().unwrap().clone(),
+        approval: request.key,
+    };
+    let error = manager
+        .spaces
+        .start_operation(spec, None, &caller)
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("committed worker record"),
+        "{error}"
+    );
+    assert!(!manager.operations.runs_in(&workspace.id));
+}
+
+#[tokio::test]
 async fn a_failed_push_record_starts_no_worker() {
     let (_root, manager, workspace, caller) = setup().await;
     let request = proposed_push(&manager, &workspace, &caller).await;

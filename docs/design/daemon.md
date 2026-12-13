@@ -158,6 +158,11 @@ operations. The daemon runs each in a worker process of its own, detached as a
 queued agent's start is. The work thus goes on when the CLI or app that asked
 for it goes.
 
+The general start path accepts preparation, opening a PR, merging and
+unmerging. Each new worker specification must say whether that path can
+start it. An approved push, a move, a move finisher and a revert require
+their own records.
+
 A caller that records an operation's ID reserves the operation first. The
 reservation counts as running. The caller commits the ID in its own
 transaction before starting the worker. If the write fails, the caller drops
