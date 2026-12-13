@@ -1,4 +1,4 @@
-//! The hub's record of when each machine was there. A mark shortly after a
+//! A mark shortly after a
 //! span's end extends it, so a network blip or a daemon restart never
 //! shows as a gap.
 use std::time::Duration;
@@ -16,7 +16,6 @@ use crate::members::record;
 use crate::members::record::HubMemberKind;
 
 shoal_store::stored_record! {
-    /// A time a machine was there, from its start to its end.
     pub(crate) SpanKind(StoredSpan) kind hub_presence {
         const REFERENCES: &'static [Reference<StoredSpan>] = &[Reference::kind::<HubMemberKind>(
             "member",
@@ -38,7 +37,6 @@ shoal_store::stored_record! {
     }];
 }
 
-/// The spans of each machine.
 const BY_MEMBER: Index<StoredSpan> = Index {
     name: "by_member",
     key: |span| Some(Key::new(span.member_id.as_str())),
@@ -51,35 +49,26 @@ pub(crate) struct StoredSpan {
     ended_at: UnixTime,
 }
 
-/// The key of `member`'s span that started at `started_at`.
 fn span_key(member: &MemberId, started_at: UnixTime) -> Key {
     Key::of(&[member.as_str(), &started_at.to_string()])
 }
 
-/// How long the hub keeps a span after it ended.
 pub const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// The shortest absence that ends a span.
 pub const SHORT_GAP: Duration = Duration::from_secs(5 * 60);
 
-/// A time `member` was there, from `start` to `end`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
     pub start: UnixTime,
     pub end: UnixTime,
 }
 
-/// When the hub has seen `member` there: since when, none before it was,
-/// and its spans of the last [`KEPT`], oldest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct History {
     pub since: Option<UnixTime>,
     pub spans: Vec<Span>,
 }
 
-/// Record that `member` is there at `now`: its latest span lasts until
-/// `now` when it ended less than [`SHORT_GAP`] before, and a new one
-/// starts otherwise.
 pub fn mark(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
     extend_span(tx, member, now)?;
     record::update(tx, member, |stored| {
@@ -88,8 +77,6 @@ pub fn mark(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
     Ok(())
 }
 
-/// Extend `member`'s last span to `now` when it ended a short gap ago, or
-/// else start a new one.
 fn extend_span(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
     let state = tx.state();
     let latest = stored_spans(&state, member).into_iter().last();
@@ -122,8 +109,6 @@ pub fn prune(tx: &Write<'_>, now: UnixTime) -> Result<()> {
     Ok(())
 }
 
-/// When the hub has seen `member` there, with its spans that end within
-/// [`KEPT`] of `now`.
 pub fn history(state: &State, member: &MemberId, now: UnixTime) -> History {
     History {
         since: record::stored(state, member).and_then(|stored| stored.present_since),
@@ -131,7 +116,6 @@ pub fn history(state: &State, member: &MemberId, now: UnixTime) -> History {
     }
 }
 
-/// `member`'s spans, earliest first.
 fn stored_spans(state: &State, member: &MemberId) -> Vec<StoredSpan> {
     let mut spans: Vec<StoredSpan> = (state
         .find::<SpanKind>(&BY_MEMBER, &Key::new(member.as_str())))
@@ -141,7 +125,6 @@ fn stored_spans(state: &State, member: &MemberId) -> Vec<StoredSpan> {
     spans
 }
 
-/// `member`'s spans that end at `from` or later, earliest first.
 fn spans(state: &State, member: &MemberId, from: UnixTime) -> Vec<Span> {
     (stored_spans(state, member).into_iter())
         .filter(|span| span.ended_at >= from)

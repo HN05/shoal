@@ -1,5 +1,4 @@
-//! What a machine's reports carry of its capacity and runs. The machine
-//! measures them beside its reports, so a report never waits for a
+//! The machine measures them beside its reports, so a report never waits for a
 //! measurement.
 use std::{collections::BTreeMap, convert::Infallible, time::Duration};
 
@@ -20,44 +19,27 @@ use tokio::sync::watch;
 use super::summaries::Origins;
 use crate::{Hub, battery, daemon::Daemon, log, time::UnixTime};
 
-/// How often a machine measures its capacity.
 const MEASURE_EVERY: Duration = Duration::from_secs(15);
 
-/// How long a machine lets the agents that start or end here settle before
-/// it measures again, so a burst of them makes one measurement.
 const AGENTS_SETTLE: Duration = Duration::from_secs(1);
 
-/// How far the memory new work may use moves before a report goes.
 const MEMORY_STEP: u64 = 1 << 30;
 
-/// How far the time a repository kept the machine busy moves before a
-/// report goes.
 const BUSY_STEP: Duration = Duration::from_secs(60 * 60);
 
-/// What a machine last measured of itself: its capacity and the medians of
-/// its runs, each none before it measured it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Measured {
     pub capacity: Option<Capacity>,
     pub medians: Option<Medians>,
-    /// Why the last measurement of the capacity failed, while the machine
-    /// has none from before.
     pub unmeasured: Option<Unreported>,
 }
 
-/// What a machine measured of itself, the medians none where it could not.
 struct Measurement {
     capacity: Result<Capacity>,
     medians: Option<Medians>,
 }
 
 impl Hub {
-    /// Measure this machine's capacity and runs into `measured` every
-    /// [`MEASURE_EVERY`], at once when [told it changed](Self::capacity_changed),
-    /// and once the agents that start or end here [settle](AGENTS_SETTLE).
-    /// Receivers hear of a measurement when the capacity moved enough to place
-    /// by, when the medians changed, and the first time. A failed measurement
-    /// of the capacity or the medians keeps the one before.
     pub(super) async fn keep_measuring(
         &self,
         daemon: &dyn Daemon,
@@ -80,15 +62,11 @@ impl Hub {
         }
     }
 
-    /// Measure this machine's capacity again at once, since its admission
-    /// changed, as once its user paused or unpaused it, or whether it is at
-    /// risk.
     pub fn capacity_changed(&self) {
         self.remeasure.notify_one();
     }
 
-    /// What this machine measures of itself now, logging what it could not.
-    /// It reads its battery first, which may put it at risk.
+    /// Reads the battery first, which may put it at risk.
     async fn measure(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Measurement {
         let low = off_runtime(battery::power)
             .await
@@ -102,10 +80,6 @@ impl Hub {
         }
     }
 
-    /// This machine's capacity now: its queue's room as `daemon` reads it,
-    /// with its repositories, what a launch there and outside one starts,
-    /// what each repository asks of it and whether it is at risk, which the hub's own
-    /// machine never is.
     async fn measure_capacity(
         &self,
         daemon: &dyn Daemon,
@@ -125,8 +99,6 @@ impl Hub {
         })
     }
 
-    /// The medians of this machine's runs, by the origins of their
-    /// repositories.
     async fn measure_medians(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Result<Medians> {
         let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
         let now = UnixTime::now();
@@ -134,8 +106,6 @@ impl Hub {
         Ok(by_repository(medians, &origins))
     }
 
-    /// What the repositories of each origin ask of this machine, summed
-    /// over its registrations of one origin.
     async fn demand_by_origin(
         &self,
         daemon: &dyn Daemon,
@@ -153,8 +123,6 @@ impl Hub {
 }
 
 impl Measured {
-    /// Take `measurement` in, keeping what it lacks; whether receivers hear
-    /// of it.
     fn take(&mut self, measurement: Measurement) -> bool {
         let Measurement { capacity, medians } = measurement;
         let (capacity, unmeasured) = match capacity {
@@ -174,7 +142,6 @@ impl Measured {
     }
 }
 
-/// The origin of each of `repositories` that has one.
 async fn by_origin(
     repositories: &[Repository],
     origins: &mut Origins,
@@ -188,8 +155,7 @@ async fn by_origin(
     by_origin
 }
 
-/// `medians` by the origins of their repositories, leaving out those of a
-/// repository without one, which matches no other machine's.
+/// A repository without an origin matches no other machine's.
 fn by_repository(
     medians: Vec<MedianDuration>,
     origins: &BTreeMap<RepositoryId, String>,
@@ -204,28 +170,20 @@ fn by_repository(
     by_origin
 }
 
-/// `measured`, whose failure the log records as a failure to measure this
-/// machine's `what`.
 fn logged<T>(measured: Result<T>, what: &str) -> Result<T> {
     measured.inspect_err(|error| {
         log!("hub: could not measure this machine's {what} for placement: {error:#}");
     })
 }
 
-/// `read`, run off the runtime, none when it could not run.
 async fn off_runtime<T: Send + 'static>(read: fn() -> Option<T>) -> Option<T> {
     tokio::task::spawn_blocking(read).await.ok().flatten()
 }
 
-/// Whether `after` differs from `before` enough to place by: in anything
-/// but the memory new work may use and how long each repository kept the
-/// machine busy, or in those by [`MEMORY_STEP`] and [`BUSY_STEP`].
 fn moved(before: &Capacity, after: &Capacity) -> bool {
     coarse(before) != coarse(after)
 }
 
-/// `capacity` with the memory new work may use in [`MEMORY_STEP`]s and
-/// each repository's busy time in [`BUSY_STEP`]s.
 fn coarse(capacity: &Capacity) -> Capacity {
     let mut coarse = capacity.clone();
     coarse.memory_free = (coarse.memory_free).map(|memory| memory / MEMORY_STEP);

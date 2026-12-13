@@ -63,8 +63,6 @@ fn around() -> Around {
     }
 }
 
-/// An agent of the space `space` as the daemon lists it, named `agent`,
-/// stopped by Shoal when `stopped`.
 fn agent_of(space: &str, agent: Option<&str>, stopped: bool) -> RunningAgent {
     let protection = json!({"cause": {"kind": "pressure", "load": "memory"}});
     serde_json::from_value(json!({
@@ -107,7 +105,6 @@ fn a_space_reports_its_parent_on_another_machine_and_its_agent() {
     assert!(summary.agent);
 }
 
-/// A ready workspace named `name`, done when `done`.
 fn workspace(name: &str, done: bool) -> Workspace {
     let mut workspace = Workspace::new_record(
         "repo".into(),
@@ -122,7 +119,6 @@ fn workspace(name: &str, done: bool) -> Workspace {
     workspace
 }
 
-/// The launch of an agent in `space` that failed to start.
 fn failed_launch(space: &SpaceId) -> QueueEntry {
     serde_json::from_value(json!({
         "id": format!("{space}-launch"), "kind": "launch", "repository_id": "repo",
@@ -132,8 +128,6 @@ fn failed_launch(space: &SpaceId) -> QueueEntry {
     .unwrap()
 }
 
-/// The links of a space assigned issue 1 and PR 2 that opened issue 3,
-/// relates to issue 4 and opened CI run 5.
 fn links() -> shoal_protocol::model::SpaceLinks {
     let url = |path: &str| format!("https://forge.example/team/repo/{path}");
     serde_json::from_value(json!({

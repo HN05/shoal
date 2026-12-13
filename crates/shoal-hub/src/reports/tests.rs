@@ -79,8 +79,6 @@ async fn a_space_is_listed_only_once_the_hub_took_its_report() {
     assert!(listed);
 }
 
-/// A report the hub took before the wait may list the space as it was,
-/// such as still preparing.
 #[tokio::test]
 async fn a_report_read_before_the_wait_does_not_list_the_space() {
     use shoal_core::config::Config;
@@ -100,8 +98,6 @@ fn an_asked_report_goes_at_once_and_a_change_settles_first() {
     assert_eq!(settling(false), SETTLE);
 }
 
-/// A wait asks for a report though nothing changed, which it would
-/// otherwise wait [`QUIET`] for.
 #[tokio::test]
 async fn a_wait_for_a_listing_asks_for_a_report() {
     use shoal_core::config::Config;
@@ -139,8 +135,6 @@ async fn a_wait_for_a_listing_asks_for_a_report() {
     reporting.abort();
 }
 
-/// A repository registered here asks the machine to measure its capacity
-/// again, since the capacity lists what each registration launches.
 #[tokio::test]
 async fn a_repository_registered_here_measures_the_capacity_again() {
     use shoal_core::config::Config;
@@ -190,10 +184,6 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     reporting.abort();
 }
 
-/// What `wait` returns. Should `reporting` end first, as a failed report
-/// ends it, fail with its error instead of waiting out [`HANG`].
-///
-/// [`HANG`]: crate::stand_in::HANG
 async fn while_reporting<T>(
     reporting: &mut tokio::task::JoinHandle<Result<()>>,
     wait: impl Future<Output = T>,

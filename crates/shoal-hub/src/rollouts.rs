@@ -1,6 +1,3 @@
-//! The hub's rollout of a release to its machines, as
-//! `docs/design/hub.md` (Rollouts) describes: the stage, in which every
-//! machine that follows stages the release, and the switch that ends it.
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -37,19 +34,15 @@ mod switching;
 
 pub(crate) use staging::{homebrew_reaches, installed_version, upgraded};
 
-/// How often the hub looks whether its rollout's stage ran out of time.
 const TICK: Duration = Duration::from_secs(60);
 
-/// As the hub: the steps its rollout's decisions left to run.
 #[derive(Default)]
 pub(crate) struct Rollouts {
     steps: std::sync::Mutex<VecDeque<Step>>,
     wake: tokio::sync::Notify,
-    /// Held by whatever keeps or takes the release in the state directory,
-    /// a stage or a switch, the hub's or a machine's, so one at a time does.
+    /// One stage or switch at a time keeps or takes the release in the state
+    /// directory.
     pub(crate) kept_release: tokio::sync::Mutex<()>,
-    /// The release the hub installed for its rollout's switch, which its
-    /// machines switch to as its daemon restarts onto it.
     installed: std::sync::Mutex<Option<String>>,
 }
 
@@ -68,8 +61,6 @@ impl Rollouts {
 }
 
 impl Hub {
-    /// Roll `target` out to the hub's machines, as the hub: record the
-    /// rollout, or keep the one that stages it already, and answer with it.
     pub async fn roll_out(&self, target: Target) -> Result<HubUpdate> {
         if cfg!(debug_assertions) {
             return Err(Refusal::new(
@@ -88,7 +79,6 @@ impl Hub {
         }
     }
 
-    /// Roll the release `version` out, as [`Hub::roll_out`] does.
     pub(crate) async fn roll_out_version(&self, version: &str) -> Result<HubUpdate> {
         let hub = self.own_member().await?;
         let target = version.to_owned();
@@ -112,7 +102,6 @@ impl Hub {
         Ok(self.update_view(rollout))
     }
 
-    /// What `shoal update` reports of `rollout`.
     fn update_view(&self, rollout: Option<HubRollout>) -> HubUpdate {
         let state = self.store.state();
         let name = |member: &MemberId| machine_name(&state, member);
@@ -123,8 +112,6 @@ impl Hub {
         }
     }
 
-    /// Apply `decide` to the rollout recorded, queue its steps and wake
-    /// the rollout's loop, returning the rollout it leaves.
     async fn decide_rollout(
         &self,
         decide: impl FnOnce(Option<&HubRollout>) -> Decision + Send + 'static,
@@ -140,7 +127,6 @@ impl Hub {
         Ok(rollout)
     }
 
-    /// The machines whose links are open now, apart from the hub's own.
     fn linked_machines(&self) -> Vec<MemberId> {
         let state = self.store.state();
         let mut connected: Vec<MemberId> = (self.links.connected().into_iter())
@@ -150,8 +136,6 @@ impl Hub {
         connected
     }
 
-    /// Apply `decide`, which reads the moment as the hub's machines and
-    /// clock stand now, to the rollout recorded.
     async fn decide_rollout_now(
         &self,
         decide: impl FnOnce(Option<&HubRollout>, Moment<'_>) -> Decision + Send + 'static,
@@ -169,8 +153,6 @@ impl Hub {
         self.decide_rollout(decide).await
     }
 
-    /// As the hub: hear that `member` reported `stage` for the rollout to
-    /// `version`.
     pub(crate) async fn hear_staged(
         &self,
         member: &MemberId,
@@ -185,9 +167,6 @@ impl Hub {
         Ok(())
     }
 
-    /// As the hub: tell the machine `member`, whose link just opened, of
-    /// the stage under way, or count it as running the release the hub
-    /// switched to.
     pub(crate) async fn rollout_connected(&self, member: &MemberId) {
         if record::get(&self.store.state()).is_none() {
             return;
@@ -200,9 +179,6 @@ impl Hub {
         }
     }
 
-    /// Whether this daemon holds its restart onto a replaced executable
-    /// for a rollout: as the hub, while its stage runs; as a machine of a
-    /// hub, while it holds a release the hub stages.
     pub fn holds_restart(&self, daemon: &dyn Daemon) -> bool {
         match self.is_hub(daemon) {
             true => self.stage_runs(),
@@ -210,19 +186,15 @@ impl Hub {
         }
     }
 
-    /// As the hub: whether its rollout's stage runs.
     fn stage_runs(&self) -> bool {
         let state = self.store.state();
         record::get(&state).is_some_and(|rollout| rollout.end.is_none())
     }
 
-    /// As the hub: whether time can end its rollout, or the rollout's stage.
     fn rollout_ticks(&self) -> bool {
         record::get(&self.store.state()).is_some_and(HubRollout::ticks)
     }
 
-    /// As the hub: roll out the release that replaced the executable of a
-    /// hub Homebrew installed, which then counts as staged on the hub.
     pub async fn executable_replaced(&self, daemon: &dyn Daemon) {
         if !self.is_hub(daemon) || !matches!(Installed::current(), Ok(Installed::Homebrew)) {
             return;
@@ -240,8 +212,6 @@ impl Hub {
         }
     }
 
-    /// As the hub: run its rollout's steps as its decisions leave them,
-    /// and end the stage once it runs out of time.
     pub(crate) async fn keep_rolling_out(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
         let mut resumed = false;
         loop {
@@ -263,7 +233,6 @@ impl Hub {
         }
     }
 
-    /// Take the rollout up again after the hub's daemon started.
     async fn resume_rollout(&self) {
         let resumed =
             |current: Option<&HubRollout>| decide::resumed(current, OWN_VERSION, UnixTime::now());
@@ -272,7 +241,7 @@ impl Hub {
         }
     }
 
-    /// Run `step`, apart from the loop, since a stage takes long.
+    /// Apart from the loop, since a stage takes long.
     fn run_step(self: Arc<Self>, daemon: Arc<dyn Daemon>, step: Step) {
         tokio::spawn(async move {
             match step {
@@ -297,7 +266,6 @@ impl Hub {
         });
     }
 
-    /// Stage `version` for the hub itself, then decide what that found.
     async fn stage_own(&self, daemon: &dyn Daemon, version: String) {
         let still = || {
             let state = self.store.state();
@@ -326,7 +294,6 @@ impl Hub {
         self.decide_own(&version, staging).await;
     }
 
-    /// Decide the hub's own `staging` of `version`.
     async fn decide_own(&self, version: &str, staging: Staging) {
         let state = self.store.state_version();
         let version = version.to_owned();
@@ -338,8 +305,6 @@ impl Hub {
         }
     }
 
-    /// Send each of `members` the notice of the rollout's stage, signed
-    /// for each.
     async fn notify_stage(&self, members: Vec<MemberId>) {
         let state = self.store.state();
         let Some((version, schema)) = (record::get(&state))
@@ -368,7 +333,6 @@ impl Hub {
         }
     }
 
-    /// Send `call` to each of `members` whose link is open.
     async fn tell_machines(&self, members: Vec<MemberId>, call: impl Fn() -> Call) {
         for member in members {
             let Some(calls) = self.links.calls(&member) else {
@@ -382,8 +346,6 @@ impl Hub {
         }
     }
 
-    /// Tell the user that `member`'s `stage` stopped the rollout to
-    /// `version` before any machine switched.
     async fn tell_cancelled(
         &self,
         daemon: &dyn Daemon,
@@ -402,11 +364,9 @@ impl Hub {
     }
 }
 
-/// The version of the Shoal this daemon runs.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The release `rollout` rolled out, when a machine cancelled it since it
-/// cannot read that release's state. A failure, as of a download, is no
+/// A failure, as of a download, is no
 /// such release: the next request may succeed.
 fn unreadable(rollout: Option<&HubRollout>) -> Option<&str> {
     let rollout = rollout?;
@@ -420,9 +380,7 @@ fn unreadable(rollout: Option<&HubRollout>) -> Option<&str> {
     cancelled.then_some(rollout.target.as_str())
 }
 
-/// The release to roll out for `target`, whose lookup `found`, on a hub
-/// that runs `running`, whose last rollout, of `cancelled`, a machine
-/// cancelled for its state. The latest release asks for nothing unless it
+/// The latest release asks for nothing unless it
 /// is newer, so the hourly check never ends a stage of an older one, nor
 /// unless another than the one a machine cannot read, so it never stages
 /// that one again and again. Naming the release asks for it again.
@@ -439,8 +397,6 @@ fn asked<'a>(
     }
 }
 
-/// What the user reads of `name`'s `stage`, which stopped the rollout to
-/// `version`.
 fn why_cancelled(name: &str, version: &str, stage: &Stage) -> String {
     match stage {
         Stage::CantRead { state } => format!(
@@ -454,16 +410,12 @@ fn why_cancelled(name: &str, version: &str, stage: &Stage) -> String {
     }
 }
 
-/// The name the hub keeps for the machine `member`.
 fn machine_name(state: &State, member: &MemberId) -> String {
     members::get(state, member)
         .map(|member| member.stored.name.clone())
         .unwrap_or_else(|| member.to_string())
 }
 
-/// The rollout as `shoal update` and `shoal network ls` show it, naming each
-/// machine by `name`: the hub's own machine first, then the others by
-/// name.
 fn view(rollout: &HubRollout, name: impl Fn(&MemberId) -> String) -> Rollout {
     let mut machines: Vec<MachineStage> = (rollout.machines.iter())
         .map(|(member, stage)| MachineStage {
@@ -492,7 +444,6 @@ fn view(rollout: &HubRollout, name: impl Fn(&MemberId) -> String) -> Rollout {
     }
 }
 
-/// The rollout the hub records, as [`view`] shows it.
 pub(crate) fn recorded(state: &State) -> Option<Rollout> {
     record::get(state).map(|rollout| view(rollout, |member| machine_name(state, member)))
 }

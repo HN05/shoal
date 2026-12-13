@@ -1,5 +1,3 @@
-//! What the hub holds for a joined machine while it is offline, delivered
-//! in order once it connects.
 use shoal_daemon_base::claims::ClaimKind;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
@@ -26,14 +24,10 @@ use crate::{
     time::UnixTime,
 };
 
-/// How long the hub holds a request or event for an offline machine.
 pub(super) const LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// How often the hub drops what expired.
 const SWEEP: Duration = Duration::from_secs(10 * 60);
 
-/// A call the hub holds for an offline machine, with who sent it and what
-/// it is, which the sender hears of should it expire.
 #[derive(Debug, Clone)]
 pub(super) struct Held {
     pub sender: MemberId,
@@ -43,8 +37,6 @@ pub(super) struct Held {
 }
 
 shoal_store::stored_record! {
-    /// A call the hub holds for an offline machine, kept as its sender's
-    /// release sent it, with who sent it, what it is and when it expires.
     pub(crate) HeldKind(StoredHeld) kind hub_queue {
         const REFERENCES: &'static [Reference<StoredHeld>] = &[Reference::kind::<HubMemberKind>(
             "member",
@@ -62,7 +54,6 @@ shoal_store::stored_record! {
     samples = tests::stored();
 }
 
-/// The calls held for each machine.
 const BY_MEMBER: Index<StoredHeld> = Index {
     name: "by_member",
     key: |held| Some(Key::new(held.member_id.as_str())),
@@ -70,31 +61,25 @@ const BY_MEMBER: Index<StoredHeld> = Index {
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredHeld {
-    /// Its place in the queue, after every call held before.
     seq: i64,
-    /// The machine it is held for.
     member_id: MemberId,
     call: Kept,
     sender: MemberId,
-    /// The space that sent it, none for its machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sender_space: Option<SpaceId>,
     summary: String,
     queued_at: UnixTime,
     expires_at: UnixTime,
-    /// Whether the hub sent it and waits to hear back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     delivering: bool,
 }
 
-/// The key of the call held at `seq`, whose digits pad it so that the
+/// Padded so that the
 /// queue holds its calls in order.
 fn held_key(seq: i64) -> Key {
     Key::new(format!("{seq:020}"))
 }
 
-/// A held call that expired, or that the hub delivered, with the machine
-/// it was for.
 struct Lapsed {
     machine: MemberId,
     held: Held,
@@ -102,7 +87,6 @@ struct Lapsed {
 }
 
 impl Hub {
-    /// Hold `held` for the offline machine `machine` until it connects.
     pub(super) async fn hold_for(&self, machine: &Member, held: Held) -> Result<Queued> {
         let now = UnixTime::now();
         let expires_at = now + LIFETIME;
@@ -122,13 +106,10 @@ impl Hub {
         })
     }
 
-    /// Deliver what the hub holds for `member` now, should its link be open.
     pub(super) fn wake_delivery(&self, member: &MemberId) {
         self.deliveries.of(member).notify_one();
     }
 
-    /// Deliver what the hub holds for `member` over its link `link`, as it
-    /// comes, until another link replaces it or it closes.
     pub(super) async fn keep_delivering(
         self: Arc<Self>,
         daemon: Arc<dyn Daemon>,
@@ -152,8 +133,6 @@ impl Hub {
         }
     }
 
-    /// Deliver what the hub holds for its own machine, as for a space taken
-    /// over to it, answering each call here.
     pub(super) async fn deliver_held_here(&self, daemon: &dyn Daemon) {
         match self.own_member().await {
             Ok(own) => self.deliver_held(daemon, Recipient::Here(&own)).await,
@@ -161,10 +140,8 @@ impl Hub {
         }
     }
 
-    /// Deliver what the hub holds for `recipient`, oldest first, until none is
-    /// left or its link closes. A call that never left stays for the next link.
     /// A call the machine received but never answered is not sent again, since
-    /// it may have run. Its sender hears that it went unconfirmed.
+    /// it may have run.
     async fn deliver_held(&self, daemon: &dyn Daemon, recipient: Recipient<'_>) {
         let member = recipient.member();
         let _delivering = match self.claim(ClaimKind::HubDelivery, member.as_str()).await {
@@ -222,7 +199,6 @@ impl Hub {
         }
     }
 
-    /// Let the held call `seq`, which never left, go with the next link.
     async fn release_claim(&self, seq: i64) {
         let released = self.store.write(move |tx| {
             release(tx, seq);
@@ -234,8 +210,6 @@ impl Hub {
         }
     }
 
-    /// Drop what the hub held past its lifetime, every [`SWEEP`] while this
-    /// daemon is the hub, telling each sender what expired.
     pub(super) async fn expire_held(&self, daemon: &dyn Daemon) {
         let mut sweep = tokio::time::interval(SWEEP);
         loop {
@@ -266,8 +240,6 @@ impl Hub {
     }
 }
 
-/// The machine the hub delivers what it holds to: one over its link, or
-/// the hub's own, which answers here.
 #[derive(Clone, Copy)]
 enum Recipient<'a> {
     Link(&'a MemberId),
@@ -282,8 +254,6 @@ impl<'a> Recipient<'a> {
     }
 }
 
-/// Why the machine refused what `reply` answers, a forwarded request whose
-/// response is an error.
 fn refusal(reply: &Reply) -> Option<String> {
     let Reply::Answered(answered) = reply else {
         return None;
@@ -297,7 +267,6 @@ fn refusal(reply: &Reply) -> Option<String> {
 }
 
 impl Hub {
-    /// Tell the sender of `lapsed` its `outcome`, where it hears of it.
     async fn tell_sender(&self, daemon: &dyn Daemon, lapsed: Lapsed, outcome: HeldOutcome) {
         let Lapsed {
             machine,
@@ -327,9 +296,8 @@ impl Hub {
     }
 }
 
-/// Whether the sender of `call` hears what became of it once the hub held
-/// it: not of what tells a sender of one, nor of a request it does not
-/// hear of.
+/// A call that tells a sender what became of its call reports nothing
+/// itself.
 fn reported(call: &Call) -> bool {
     match call {
         Call::Expired { .. } => false,
@@ -362,8 +330,6 @@ pub(super) fn push(
     Ok(())
 }
 
-/// Claim the oldest call held for `member` that the hub has not sent and
-/// that has not expired by `now`, with its place in the queue.
 fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Option<(i64, Lapsed)>> {
     while let Some(stored) = oldest_unsent(&tx.state(), member, now) {
         let seq = stored.seq;
@@ -385,7 +351,6 @@ fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Optio
     Ok(None)
 }
 
-/// The calls held for `member`, oldest first.
 fn held_by(state: &State, member: &MemberId) -> Vec<StoredHeld> {
     let mut held: Vec<StoredHeld> = (state
         .find::<HeldKind>(&BY_MEMBER, &Key::new(member.as_str())))
@@ -395,20 +360,15 @@ fn held_by(state: &State, member: &MemberId) -> Vec<StoredHeld> {
     held
 }
 
-/// The oldest call held for `member` that the hub has not sent and that
-/// has not expired by `now`.
 fn oldest_unsent(state: &State, member: &MemberId, now: UnixTime) -> Option<StoredHeld> {
     (held_by(state, member).into_iter()).find(|held| !held.delivering && held.expires_at > now)
 }
 
-/// Take the calls held for `member` that the hub sent without hearing
-/// back, oldest first, as when it stopped meanwhile.
 fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
     let claimed = (held_by(&tx.state(), member).into_iter()).filter(|held| held.delivering);
     Ok(readable(take(tx, claimed)))
 }
 
-/// Remove `held` from the queue, returning it.
 fn take(tx: &Write<'_>, held: impl Iterator<Item = StoredHeld>) -> Vec<StoredHeld> {
     let taken: Vec<StoredHeld> = held.collect();
     for held in &taken {
@@ -428,7 +388,6 @@ fn release(tx: &Write<'_>, seq: i64) {
     }
 }
 
-/// The held call `stored` holds.
 fn decode(stored: &StoredHeld) -> Result<Lapsed> {
     let seq = stored.seq;
     let held = Held {
@@ -445,8 +404,6 @@ fn decode(stored: &StoredHeld) -> Result<Lapsed> {
     })
 }
 
-/// The held calls `held` holds, leaving out and logging those this release
-/// no longer reads.
 fn readable(held: Vec<StoredHeld>) -> Vec<Lapsed> {
     let decoded = held.iter().map(decode);
     let readable = decoded.filter_map(|decoded| {
@@ -457,8 +414,6 @@ fn readable(held: Vec<StoredHeld>) -> Vec<Lapsed> {
     readable.collect()
 }
 
-/// The calls the hub holds for `member` that it took since `since`, but
-/// those this release no longer reads.
 pub(super) fn held_since(state: &State, member: &MemberId, since: UnixTime) -> Vec<Call> {
     let held = (held_by(state, member).into_iter()).map(|held| (held.call, held.queued_at));
     let calls = taken_since(held.collect(), since);
@@ -467,7 +422,6 @@ pub(super) fn held_since(state: &State, member: &MemberId, since: UnixTime) -> V
         .collect()
 }
 
-/// The calls of `held` the hub took since `since`, in their order.
 fn taken_since<T>(held: Vec<(T, UnixTime)>, since: UnixTime) -> Vec<T> {
     (held.into_iter())
         .filter(|(_, queued_at)| *queued_at >= since)
@@ -479,8 +433,6 @@ fn remove(tx: &Write<'_>, seq: i64) {
     tx.remove(&HeldWriter::new(), &held_key(seq));
 }
 
-/// Take the calls held past `now` that the hub is not sending, oldest
-/// first.
 fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
     let state = tx.state();
     let expired = (state.all::<HeldKind>())
@@ -489,8 +441,6 @@ fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
     Ok(readable(take(tx, expired)))
 }
 
-/// The space the held `call` is for, an event's or a request's, none for
-/// one for its machine.
 pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
     match call {
         Call::Tell { told } => Some(&told.above),
@@ -499,8 +449,6 @@ pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
     }
 }
 
-/// Hold for `to` the events and requests the hub holds for the space `id`
-/// on `from`, which `to` took over, but one it is sending now.
 pub(super) fn redirect(tx: &Write<'_>, id: &SpaceId, from: &MemberId, to: &MemberId) -> Result<()> {
     let unsent = (held_by(&tx.state(), from).into_iter()).filter(|held| !held.delivering);
     for held in held_for_space(unsent.collect(), id) {
@@ -513,7 +461,6 @@ pub(super) fn redirect(tx: &Write<'_>, id: &SpaceId, from: &MemberId, to: &Membe
     Ok(())
 }
 
-/// The calls of `held` held for the space `id`.
 fn held_for_space(held: Vec<StoredHeld>, id: &SpaceId) -> Vec<StoredHeld> {
     // A call this release no longer reads stays, for its delivery to drop.
     (held.into_iter())
@@ -524,8 +471,6 @@ fn held_for_space(held: Vec<StoredHeld>, id: &SpaceId) -> Vec<StoredHeld> {
         .collect()
 }
 
-/// Each call the hub holds, oldest first, with the machine it holds it
-/// for, but those this release no longer reads.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn held_calls(state: &State) -> Vec<(MemberId, Call)> {
     let held = (state.all::<HeldKind>()).filter_map(|held| {
@@ -535,14 +480,11 @@ pub(crate) fn held_calls(state: &State) -> Vec<(MemberId, Call)> {
     held.collect()
 }
 
-/// Drop what the hub holds for `member`, which it revoked.
 pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     take(tx, held_by(&tx.state(), member).into_iter());
     Ok(())
 }
 
-/// What wakes the delivery to each machine when the hub holds something
-/// new for it.
 #[derive(Default)]
 pub(super) struct Deliveries(
     std::sync::Mutex<std::collections::HashMap<MemberId, Arc<tokio::sync::Notify>>>,

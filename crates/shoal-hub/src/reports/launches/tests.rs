@@ -7,7 +7,6 @@ use shoal_protocol::{
 use super::super::summaries::Origins;
 use crate::stand_in::{self, Registered, StandIn};
 
-/// The repository `id` cloned from `url`, with the local config `local`.
 fn registered(id: &str, url: &str, local: Option<&str>) -> Registered {
     Registered {
         repository: Repository {

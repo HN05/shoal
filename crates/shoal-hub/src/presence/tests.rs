@@ -42,7 +42,6 @@ fn a_gap_shorter_than_five_minutes_extends_a_span_and_one_of_five_starts_another
     }
     let history = history_at(&mut db, 26);
     assert_eq!(history.since, Some(at(0)));
-    // An absence of exactly five minutes counts.
     assert_eq!(history.spans, [span(0, 6), span(20, 21), span(26, 26)]);
 }
 
@@ -57,6 +56,5 @@ fn spans_that_ended_a_week_ago_go() {
     tx.commit().unwrap();
     let history = history_at(&mut db, week + 10);
     assert_eq!(history.spans, [span(week + 10, week + 10)]);
-    // When the hub first saw the machine stays.
     assert_eq!(history.since, Some(at(0)));
 }

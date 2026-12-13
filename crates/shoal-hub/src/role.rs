@@ -1,4 +1,3 @@
-//! The hub role this machine takes or the hub it joined.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -8,8 +7,8 @@ use shoal_protocol::hub::{HubRole, Machine, Overview};
 use crate::{Hub, answers, daemon::Daemon, identity, members};
 
 impl Hub {
-    /// `[machine.hub]`, none in a daemon that leaves the user's config to
-    /// the installed Shoal, which takes the hub role there.
+    /// None in a daemon that leaves the user's config to the installed Shoal,
+    /// which takes the hub role there.
     pub(crate) fn hub_settings(
         &self,
         daemon: &dyn Daemon,
@@ -22,14 +21,10 @@ impl Hub {
         self.hub_settings(daemon).is_some_and(|hub| hub.enabled)
     }
 
-    /// Whether this daemon reaches other machines now: as the hub, or
-    /// through its open link to one.
     pub fn reaches_other_machines(&self, daemon: &dyn Daemon) -> bool {
         self.is_hub(daemon) || self.member.calls().is_some()
     }
 
-    /// This machine as the hub names it: the hub's own, or the member it
-    /// joined as; none on a machine in no hub.
     pub async fn this_machine(&self, daemon: &dyn Daemon) -> Result<Option<Machine>> {
         if self.is_hub(daemon) {
             let own = self.own_machine(daemon).await?;
@@ -43,7 +38,6 @@ impl Hub {
         }))
     }
 
-    /// The hub role this daemon takes, for `shoal status`.
     pub async fn hub_role(&self, daemon: &dyn Daemon) -> Result<Option<HubRole>> {
         if self.is_hub(daemon) {
             return Ok(Some(HubRole::Hub {
@@ -54,8 +48,6 @@ impl Hub {
         self.membership_role().await
     }
 
-    /// The hub's listener and members, from the hub itself or through this
-    /// machine's link to it.
     pub async fn hub_overview(&self, daemon: &dyn Daemon) -> Result<Overview> {
         if self.is_hub(daemon) {
             return self.local_hub_overview(daemon).await;
@@ -65,7 +57,6 @@ impl Hub {
             .and_then(answers::overview)
     }
 
-    /// The name this machine goes by in its hub, else its host name.
     pub async fn machine_name(&self, daemon: &dyn Daemon) -> String {
         let named = match self.hub_role(daemon).await {
             Ok(Some(HubRole::Hub { .. })) => {
@@ -77,7 +68,6 @@ impl Hub {
         named.unwrap_or_else(crate::process::machine::hostname)
     }
 
-    /// The hub's own machine, recording it the first time.
     pub(crate) async fn own_machine(
         &self,
         daemon: &dyn Daemon,
@@ -89,15 +79,12 @@ impl Hub {
             .ok_or_else(|| anyhow::anyhow!("the hub's own machine is not recorded"))
     }
 
-    /// As the hub: the machines connected now, its own among them, whose
-    /// spaces no other machine takes over from the packages it keeps.
     pub(crate) async fn connected_machines(&self) -> std::collections::HashSet<MemberId> {
         let mut connected = self.links.connected();
         connected.extend(self.own_member().await.ok());
         connected
     }
 
-    /// The ID of the hub's own machine, recording it the first time.
     pub(crate) async fn own_member(&self) -> Result<MemberId> {
         let own = self.hub_identity().await?.public.clone();
         let name = crate::process::machine::hostname();
@@ -115,8 +102,6 @@ impl Hub {
 }
 
 impl Hub {
-    /// The hub's own key pair, made and kept the first time it is asked
-    /// for.
     pub(crate) async fn hub_identity(&self) -> Result<Arc<identity::Identity>> {
         let identity = &self.identity;
         let identity = identity.get_or_try_init(|| async {

@@ -25,7 +25,6 @@ fn walking_away_and_a_low_battery_put_only_an_intermittent_machine_at_risk() {
     assert!(!Causes::default().at_risk(true));
 }
 
-/// A hub's daemon, told that its machine is `availability`.
 async fn machine(root: &tempfile::TempDir, availability: Availability) -> std::sync::Arc<Hub> {
     let hub = stand_in::hub(root, Default::default()).await;
     hub.member.told(Classified {

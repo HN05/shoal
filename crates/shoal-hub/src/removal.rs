@@ -1,4 +1,3 @@
-//! Removing a space whose tree goes on on other machines.
 use anyhow::{Result, anyhow, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -18,28 +17,16 @@ use futures_util::future::BoxFuture;
 
 use crate::{Hub, daemon::Daemon, forwarding::Elsewhere};
 
-/// What a removal asks of the spaces directly below its space that other
-/// machines run. Each one's own machine removes it, as it removes a child
-/// of a space it removes.
 pub struct BelowElsewhere<'a> {
-    /// Leave the spaces the user holds, as a workspace process's removal
-    /// does.
     pub refuse_holds: bool,
-    /// The IDs of the only spaces below it the removal takes, when the
-    /// caller confirmed those it saw.
     pub confirmed: Option<&'a [SpaceId]>,
-    /// The cause of the removal this one is part of, which each child's removal
-    /// takes. For a removal someone asked for, the hub holds a child's removal
+    /// For a removal someone asked for, the hub holds a child's removal
     /// while its machine is offline. An unattended removal tries again on its
     /// next round instead, so its rounds pile up no removals.
     pub cause: EventCause,
 }
 
 impl Hub {
-    /// Remove the spaces directly below the space `id` that other machines
-    /// run as `below` asks, returning their names; one that cannot go, or
-    /// that `below` does not take, refuses the removal of `id`. While the
-    /// hub cannot be asked, none are known, and they stay.
     pub async fn remove_children_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -49,8 +36,7 @@ impl Hub {
         self.remove_below(daemon, id, &below).await
     }
 
-    /// Remove the spaces directly below the space `id` that other machines
-    /// run or the hub's pool keeps, as `below` asks. No machine runs a
+    /// No machine runs a
     /// pooled space to remove the spaces below it with it, so those go
     /// first, deepest first.
     fn remove_below<'a>(
@@ -85,8 +71,6 @@ impl Hub {
         })
     }
 
-    /// The spaces below the space `id` on other machines, as a removal
-    /// shows those it takes, deepest first.
     pub async fn descendants_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -113,9 +97,6 @@ impl Hub {
         Ok(elsewhere.rev().map(space_ref).collect())
     }
 
-    /// The spaces directly below the space `id` that other machines run or
-    /// the hub's pool keeps, each with what holds it, as the hub lists them,
-    /// or as it last did while it cannot be asked.
     pub(crate) async fn children_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -136,10 +117,6 @@ impl Hub {
             .collect())
     }
 
-    /// Remove the space `id` where `holder` keeps it, as the user, as
-    /// `below` asks: with its unsaved files once its checkpoint keeps them,
-    /// the spaces below it that the removal confirmed, and the user's holds
-    /// where it leaves them.
     async fn remove_on(
         &self,
         daemon: &dyn Daemon,
@@ -185,9 +162,6 @@ impl Hub {
 }
 
 impl Hub {
-    /// The frames of the removal `request` that `machine` answers, which a
-    /// removal of `cause` that someone asked for has the hub hold while
-    /// the machine is offline.
     async fn removed_on_machine(
         &self,
         daemon: &dyn Daemon,
@@ -212,8 +186,6 @@ impl Hub {
         }
     }
 
-    /// The frames of the removal `request` of the pooled space `id`, which
-    /// the hub answers from its pool's record.
     async fn removed_from_pool(
         &self,
         daemon: &dyn Daemon,
@@ -230,11 +202,8 @@ impl Hub {
     }
 }
 
-/// What keeps a space below another that goes on away from this machine.
 pub(crate) enum Holder {
-    /// The machine that runs it.
     Machine(Box<Member>),
-    /// The hub's pool, where it waits for a machine to claim it.
     Pool,
 }
 
@@ -247,7 +216,6 @@ impl std::fmt::Display for Holder {
     }
 }
 
-/// How a removal names `listed`, a space on another machine.
 pub(crate) fn space_ref(listed: &Listed) -> SpaceRef {
     SpaceRef {
         id: listed.space.id.clone(),

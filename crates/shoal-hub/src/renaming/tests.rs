@@ -11,8 +11,6 @@ use crate::{
     test_support::{answering, linked},
 };
 
-/// The hub, named `shoal-test-hub` whatever the host's name, with the
-/// machines `laptop` and `phone` joined.
 async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
     let root = tempfile::tempdir().unwrap();
     let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
@@ -32,7 +30,6 @@ async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
     (root, hub)
 }
 
-/// The hub's members, as the hub lists them.
 async fn listed(hub: &Hub) -> Vec<Member> {
     let own = hub.hub_identity().await.unwrap().public.clone();
     members::list(&hub.store.state(), &own)
@@ -45,7 +42,6 @@ async fn named(hub: &Hub, name: &str) -> Member {
         .unwrap()
 }
 
-/// Why the hub refuses to rename `selector` to `name`.
 async fn refused(hub: &Arc<Hub>, selector: &str, name: &str) -> String {
     let error = hub.rename_member(selector, name).await.unwrap_err();
     format!("{error:#}")
@@ -114,7 +110,6 @@ async fn renaming_refuses_a_name_that_would_select_another_member() {
         let error = refused(&hub, "laptop", name).await;
         assert!(error.contains(refusal), "{name}: {error}");
     }
-    // Its own name is no other member's.
     hub.rename_member("laptop", "laptop").await.unwrap();
     assert_eq!(named(&hub, "laptop").await.name, "laptop");
 }
@@ -173,7 +168,6 @@ async fn the_hub_tells_a_connected_machine_its_new_name() {
     assert_eq!((member, name.as_str()), (&laptop.id, "desk"));
 }
 
-/// A machine joined to a stand-in hub as `laptop`, with its link.
 async fn joined_machine() -> (tempfile::TempDir, Arc<Hub>, crate::test_support::Linked) {
     let root = tempfile::tempdir().unwrap();
     let machine = stand_in::hub(&root, Config::default()).await;
@@ -181,7 +175,6 @@ async fn joined_machine() -> (tempfile::TempDir, Arc<Hub>, crate::test_support::
     (root, machine, link)
 }
 
-/// Have `machine` answer the hub's name `name` of `revision` on `calls`.
 async fn told(machine: &Arc<Hub>, calls: &Arc<Calls>, name: &str, revision: u64) {
     let call = Call::Named {
         member: MemberId::from("laptop".to_owned()),
@@ -206,7 +199,6 @@ async fn a_joined_machine_keeps_the_newest_name_its_link_brings() {
 
     told(&machine, &link.opener, "desk", 2).await;
     assert_eq!(own_name(&machine).await, "desk");
-    // An older call that finishes late changes nothing.
     told(&machine, &link.opener, "laptop", 1).await;
     assert_eq!(own_name(&machine).await, "desk");
 }
@@ -214,7 +206,6 @@ async fn a_joined_machine_keeps_the_newest_name_its_link_brings() {
 #[tokio::test]
 async fn a_joined_machine_ignores_a_name_from_a_link_another_replaced() {
     let (_root, machine, old) = joined_machine().await;
-    // A reconnect: the welcome of the new link gave the newest name.
     let new = linked();
     crate::test_support::serve_welcomed(&machine, new.opener.clone()).await;
 
@@ -228,8 +219,6 @@ async fn a_joined_machine_ignores_a_name_from_a_link_another_replaced() {
 async fn a_name_from_a_replaced_link_written_after_the_new_welcome_changes_nothing() {
     let (_root, machine, link) = joined_machine().await;
     let old = machine.member.link_of(&link.opener).unwrap();
-    // The new link's welcome lands after the old link's call checked that
-    // its link was open, and before its write.
     let new = machine.member.next_link();
     let member = MemberId::from("laptop".to_owned());
     (machine.store)
@@ -255,7 +244,6 @@ async fn a_machine_renamed_while_it_connects_hears_its_name_once_served() {
             Reply::Delivered
         }
     });
-    // Renamed after its welcome, before its link served the hub's calls.
     hub.rename_member("laptop", "desk").await.unwrap();
     let registration = hub.links.register(&welcomed.id, "laptop").unwrap();
     registration.serve_calls(link.opener.clone());
@@ -307,7 +295,6 @@ async fn the_hub_tells_a_machine_its_name_again_until_it_keeps_it() {
     let laptop = named(&hub, "laptop").await;
     let (heard, mut hearing) = tokio::sync::mpsc::unbounded_channel();
     let calls = std::sync::atomic::AtomicUsize::new(0);
-    // The machine cannot keep the first name it hears, as with a full disk.
     let link = answering(move |call| {
         let Call::Named { name, .. } = call else {
             return Reply::Delivered;
@@ -340,7 +327,6 @@ async fn telling_a_name_is_tried_again_while_its_claim_cannot_be_recorded() {
     let link = answering(|_| Reply::Delivered);
     let registration = hub.links.register(&laptop.id, "laptop").unwrap();
     registration.serve_calls(link.opener.clone());
-    // As when the store fails to write.
     let refusing = |sql: &'static str| (hub.store).write(move |tx| Ok(tx.execute_batch(sql)?));
     refusing(
         "CREATE TEMP TRIGGER full BEFORE INSERT ON log WHEN NEW.kind='claims'

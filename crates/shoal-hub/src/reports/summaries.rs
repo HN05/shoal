@@ -1,4 +1,3 @@
-//! What a machine reports to the hub of each of its spaces.
 use crate::log;
 use shoal_daemon_base::callers::Caller;
 use std::{
@@ -24,20 +23,14 @@ use shoal_store::tree::OwnAgents;
 
 use crate::{Hub, daemon::Daemon};
 
-/// How long a repository's origin stays as reports read it before they
-/// read it again, so a changed origin reaches the hub without a Git read
+/// Origins are read again only this often, so a changed origin reaches the hub without a Git read
 /// on every change.
 const ORIGIN_FRESH: Duration = Duration::from_secs(5 * 60);
 
-/// The URLs of the origins of this machine's repositories as reports last
-/// read them, each with when.
 #[derive(Default)]
 pub(super) struct Origins(HashMap<RepositoryId, (Option<String>, Instant)>);
 
 impl Origins {
-    /// `repository` as other machines tell it: its origin, by the key
-    /// repositories match by and the URL it is cloned from, read again once
-    /// [`ORIGIN_FRESH`] passed, and the name it has now.
     pub(super) async fn of(&mut self, repository: &Repository) -> RepositoryOrigin {
         let url = match self.0.get(&repository.id) {
             Some((url, read)) if read.elapsed() < ORIGIN_FRESH => url.clone(),
@@ -127,8 +120,6 @@ impl Hub {
 }
 
 impl Hub {
-    /// Each repository this machine registers, as other machines tell it,
-    /// by its number.
     pub(super) async fn registrations(
         &self,
         daemon: &dyn Daemon,
@@ -150,8 +141,6 @@ impl Hub {
         Ok(registered)
     }
 
-    /// The effective permissions of `space`, which narrow those of the
-    /// spaces below it on other machines; none while they cannot be read.
     async fn reported_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -175,13 +164,6 @@ impl Hub {
     }
 }
 
-/// What a summary reads besides a space's record. It holds the spaces with
-/// any stopped work or last sessions, those `shoal stop --all` stops, those whose agent can still
-/// report on its own, those that await their items' activity, and those with
-/// an agent of their own. It holds the agents queued
-/// to start or whose launch failed, every space's open threads and pending
-/// approval requests.
-/// It holds the spaces with an agent, and the agent that runs in each.
 struct Around {
     saved: HashSet<SpaceId>,
     stoppable: HashSet<SpaceId>,
@@ -195,8 +177,6 @@ struct Around {
     running: HashMap<SpaceId, Agent>,
 }
 
-/// The agent each space runs among `agents`, by name, where Shoal did not
-/// stop it.
 fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
     (agents.into_iter())
         .filter(|running| running.stopped.is_none())
@@ -204,7 +184,6 @@ fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
         .collect()
 }
 
-/// The summary of `space`, of `repository`, with what `around` holds of it.
 fn summary(
     space: Space,
     parent: SpaceId,
@@ -265,8 +244,6 @@ fn summary(
     }
 }
 
-/// What `shoal resume` brings back in `space`, with what `around` holds
-/// of it: its saved work, else a launch of it that failed to start.
 fn resumable(space: &Space, around: &Around) -> Option<Resumable> {
     let failed_launch = || {
         (around.queued.iter())
@@ -280,7 +257,6 @@ fn resumable(space: &Space, around: &Around) -> Option<Resumable> {
     }
 }
 
-/// The name a repository shows: its own, or else its directory's.
 fn repository_name(repository: &Repository) -> String {
     repository.name.clone().unwrap_or_else(|| {
         let directory = repository.workspaces_dir.file_name();

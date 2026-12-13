@@ -44,7 +44,6 @@ fn a_machine_gets_what_the_hub_held_for_it_oldest_first() {
     let (seq, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&call.held.call), "first");
     assert_eq!(call.held.sender, desk);
-    // Claimed, it is not handed out again.
     let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&call.held.call), "second");
     remove(&tx, seq);
@@ -79,7 +78,6 @@ fn the_hub_drops_only_what_expired_with_whom_it_was_for() {
     let lapsed_at = now - Duration::from_secs(60);
     push(&tx, &laptop, &held("old"), lapsed_at - LIFETIME, lapsed_at).unwrap();
     push(&tx, &laptop, &held("new"), now, now + LIFETIME).unwrap();
-    // Expired, it is never handed out, though not yet dropped.
     let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&call.held.call), "new");
     release(&tx, 2);
@@ -106,7 +104,6 @@ fn a_held_request_the_machine_answered_with_an_error_was_refused() {
     assert_eq!(refusal(&answered(Body::Ok)), None);
 }
 
-/// A request for the space `space` held as `summary`.
 fn request(summary: &str, space: Option<&str>) -> Held {
     let request = Forwarded {
         caller: Vouched::User,
@@ -193,7 +190,6 @@ fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
     assert_eq!(left, ["current"]);
 }
 
-/// Whether the calls the hub holds for `member` were each sent.
 async fn sent(hub: &Hub, member: &MemberId) -> Vec<bool> {
     (held_by(&hub.store.state(), member).iter())
         .map(|held| held.delivering)
@@ -210,7 +206,6 @@ async fn a_delivery_waits_for_the_one_under_way_and_leaves_what_it_sent() {
         .write(move |tx| crate::members::join(tx, "laptop", &key))
         .await
         .unwrap();
-    // A call nobody hears the fate of, which a delivery under way sent.
     let expired = Expired {
         from: None,
         machine: "desk".into(),
@@ -242,7 +237,6 @@ async fn a_delivery_waits_for_the_one_under_way_and_leaves_what_it_sent() {
         () = hub.claims.refused.notified() => {}
     }
     assert_eq!(sent(&hub, &laptop).await, [true]);
-    // Ended without hearing back, as when its daemon stopped.
     under_way.release().await.unwrap();
     tokio::time::timeout(crate::stand_in::HANG, delivering)
         .await
@@ -260,7 +254,6 @@ fn the_calls_taken_since_a_time_include_those_taken_then() {
     );
 }
 
-/// Calls as the hub holds them, sent and not.
 pub(super) fn stored() -> Vec<StoredHeld> {
     let held = |seq, sender_space: Option<&str>, delivering| StoredHeld {
         seq,

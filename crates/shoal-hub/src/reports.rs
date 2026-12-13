@@ -1,4 +1,3 @@
-//! A machine's reports of its spaces, capacity and repositories to the hub.
 use std::{
     collections::{HashMap, HashSet},
     sync::atomic::{AtomicU64, Ordering},
@@ -30,11 +29,9 @@ mod summaries;
 
 use capacity::Measured;
 
-/// Lets a burst of changes settle into one report.
 pub(crate) const SETTLE: Duration = Duration::from_millis(500);
 
-/// How long a report waits for more changes: none when a wait `asked` for
-/// it, since what the wait needs was committed before it asked.
+/// A wait that `asked` for the report needs no settling, since what the wait needs was committed before it asked.
 fn settling(asked: bool) -> Duration {
     match asked {
         true => Duration::ZERO,
@@ -42,31 +39,22 @@ fn settling(asked: bool) -> Duration {
     }
 }
 
-/// How long a machine goes without a report before it reports that nothing
-/// changed. The answer brings the numbers the hub changed on its own, as
+/// The answer to a report brings the numbers the hub changed on its own, as
 /// when another machine ending a space makes this machine's copy the listed
 /// one.
 pub(crate) const QUIET: Duration = Duration::from_secs(5 * 60);
 
-/// How long a machine waits to report all its spaces again after a report
-/// failed.
 pub(crate) const RETRY: Duration = Duration::from_secs(30);
 
-/// How long a machine waits for the hub to take a report of a space
-/// another machine looks for there before it goes on anyway.
 const LISTED_WAIT: Duration = Duration::from_secs(30);
 
-/// What the hub took of this machine's reports, and the reports a wait
-/// for it asks for.
 #[derive(Default)]
 pub(crate) struct Reported {
     taken: watch::Sender<Taken>,
-    /// How many reports this machine began to read, which numbers them.
     begun: AtomicU64,
     asked: Notify,
 }
 
-/// The last report the hub took: its number and the spaces it listed.
 #[derive(Default)]
 struct Taken {
     read: u64,
@@ -74,12 +62,11 @@ struct Taken {
 }
 
 impl Reported {
-    /// Numbers a report this machine begins to read now.
     fn begin(&self) -> u64 {
         self.begun.fetch_add(1, Ordering::SeqCst) + 1
     }
 
-    /// The hub took report `read`, which listed `spaces`. A report another
+    /// A report another
     /// link began before it changes nothing.
     fn took(&self, read: u64, spaces: HashSet<SpaceId>) {
         self.taken.send_if_modified(|taken| {
@@ -91,8 +78,6 @@ impl Reported {
         });
     }
 
-    /// Asks for a report though nothing changed, and returns the number of
-    /// the last report begun before it.
     fn ask(&self) -> u64 {
         let before = self.begun.load(Ordering::SeqCst);
         self.asked.notify_one();
@@ -100,22 +85,14 @@ impl Reported {
     }
 }
 
-/// Where a machine's reports go.
 pub(crate) enum Sink<'a> {
-    /// To the hub, over this machine's link.
     Link(&'a Calls),
-    /// To this daemon's own directory, as the hub's machine `MemberId`.
     Hub(MemberId),
 }
 
-/// What a sink last took: each space's summary, with its JSON to compare.
 type Sent = HashMap<SpaceId, (SpaceSummary, String)>;
 
 impl Hub {
-    /// Report this machine's spaces to `sink` until a report fails: all of
-    /// them, then each change, and at least every [`QUIET`], each with the
-    /// capacity and runs this machine measures meanwhile. Tells `sink` why a
-    /// report failed, apart from the report.
     async fn report_spaces(&self, daemon: &dyn Daemon, sink: Sink<'_>) -> Result<()> {
         let (measuring, measured) = watch::channel(Measured::default());
         let reported = tokio::select! {
@@ -129,9 +106,6 @@ impl Hub {
         reported
     }
 
-    /// Report this machine's spaces to `sink` as [`Self::report_spaces`]
-    /// does, with the latest capacity and runs `measured` holds, and again
-    /// whenever they change.
     async fn report_changes(
         &self,
         daemon: &dyn Daemon,
@@ -211,15 +185,11 @@ impl Hub {
         }
     }
 
-    /// Wait until the hub took a report of this machine's space `id` that
-    /// this machine began to read after the call, so other machines find it
-    /// there as it is now. A machine that started a space for another waits
+    /// A machine that started a space for another waits
     /// before it answers, so that machine can follow, attach to and name it
     /// at once. One that sends another a space below it waits before it
     /// asks: an earlier report may list a parent made just before as still
-    /// preparing, which the other machine refuses as a parent. It stops
-    /// waiting after [`LISTED_WAIT`], as when the link went down, and
-    /// returns whether the hub took it.
+    /// preparing, which the other machine refuses as a parent.
     pub async fn listed(&self, id: &SpaceId) -> bool {
         let mut taken = self.reported.taken.subscribe();
         let before = self.reported.ask();
@@ -227,9 +197,6 @@ impl Hub {
         matches!(tokio::time::timeout(LISTED_WAIT, listed).await, Ok(Ok(_)))
     }
 
-    /// Report the hub's own machine's spaces and alerts to the hub while
-    /// this daemon takes the hub role, until the daemon stops; while it
-    /// does not, number them on its own unless it joined a hub.
     pub(super) async fn report_own_spaces(&self, daemon: &dyn Daemon) {
         let mut reloaded = self.config.watch();
         loop {
@@ -268,9 +235,6 @@ impl Hub {
         }
     }
 
-    /// Report this machine's spaces over its link to the hub for as long
-    /// as the link stays open; after a report fails, it reports them all
-    /// again once [`RETRY`] passes.
     pub(super) async fn keep_reporting(
         &self,
         daemon: &dyn Daemon,
@@ -284,7 +248,6 @@ impl Hub {
         }
     }
 
-    /// What this machine holds of the spaces it has not.
     async fn held(&self) -> Result<Held> {
         let records = self.records.clone();
         (self.store)
@@ -298,13 +261,6 @@ impl Hub {
             .await
     }
 
-    /// Send `report` to `sink`, with what this machine `measured` of its
-    /// capacity and runs, what it `held` of the spaces it does not
-    /// have, its `repositories`, none when unchanged, and the revision of
-    /// the last answer this machine `heard` on this link before it wrote the
-    /// report. Numbers this machine's spaces from the hub's answer, and
-    /// returns its revision. While the machine has no capacity to send,
-    /// first tells `sink` why.
     async fn report(
         &self,
         daemon: &dyn Daemon,
@@ -353,8 +309,6 @@ impl Hub {
         Ok(answered)
     }
 
-    /// Tell `sink` that this machine could not give it its capacity, as
-    /// `unreported` says; the log records a failure to tell the hub.
     async fn tell_unreported(&self, sink: &Sink<'_>, unreported: Unreported) {
         match sink {
             Sink::Hub(own) => self.capacities.keep_unreported((own, None), unreported),
@@ -371,15 +325,13 @@ impl Hub {
     }
 }
 
-/// `ids` in order, so reports that hold the same spaces compare equal.
+/// Sorted so reports that hold the same spaces compare equal.
 fn sorted(ids: std::collections::HashSet<SpaceId>) -> Vec<SpaceId> {
     let mut ids: Vec<_> = ids.into_iter().collect();
     ids.sort();
     ids
 }
 
-/// The latest of what `measured` holds, its medians only where they differ
-/// from the `sent` ones, which they then replace.
 fn unsent(measured: &mut watch::Receiver<Measured>, sent: &mut Option<Medians>) -> Measured {
     let mut measured = measured.borrow_and_update().clone();
     match measured.medians == *sent {
@@ -389,7 +341,6 @@ fn unsent(measured: &mut watch::Receiver<Measured>, sent: &mut Option<Medians>) 
     measured
 }
 
-/// `summaries` with the JSON each compares by.
 fn comparable(summaries: HashMap<SpaceId, SpaceSummary>) -> Result<Sent> {
     (summaries.into_iter())
         .map(|(id, summary)| {
@@ -399,7 +350,6 @@ fn comparable(summaries: HashMap<SpaceId, SpaceSummary>) -> Result<Sent> {
         .collect()
 }
 
-/// What changed from `before` to `after`, none when nothing did.
 fn changes(before: &Sent, after: &Sent) -> Option<Report> {
     let changed: Vec<SpaceSummary> = (after.iter())
         .filter(|(id, (_, json))| before.get(*id).is_none_or(|(_, sent)| sent != json))

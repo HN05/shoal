@@ -38,8 +38,6 @@ fn recorded(decision: Decision) -> HubRollout {
     }
 }
 
-/// A rollout to 1.1.0 the hub staged at state version 10, which notified
-/// `connected`.
 fn staged(connected: &[MemberId]) -> HubRollout {
     let rollout = recorded(request(None, ask("1.1.0")));
     let hub = id("hub");
@@ -353,7 +351,6 @@ fn the_hub_switches_each_connected_machine_that_staged_its_release() {
     ));
     assert_eq!(rollout.end, Some(End::Switch));
 
-    // The desk never reported; the server connected after the stage.
     let now = [laptop.clone(), desk, server];
     assert_eq!(switching(Some(&rollout), "1.1.0", &now), vec![laptop]);
     assert_eq!(
@@ -373,8 +370,6 @@ fn a_stage_under_way_switches_no_machine() {
     );
 }
 
-/// The rollout to 1.1.0 that ended its stage in a switch, with the laptop
-/// staged, the desk failed and the server not following.
 fn switching_rollout() -> HubRollout {
     let (hub, laptop, desk, server) = (id("hub"), id("laptop"), id("desk"), id("server"));
     let connected = [laptop.clone(), desk.clone(), server.clone()];
@@ -410,7 +405,6 @@ fn the_record_ends_once_every_machine_that_follows_runs_the_release() {
 
     let rollout = recorded(connected(Some(&rollout), &id("laptop"), "1.1.0"));
     assert_eq!(rollout.machines.get(&id("laptop")), Some(&Stage::Runs));
-    // A machine the rollout does not count changes nothing.
     let other = connected(Some(&rollout), &id("phone"), "1.1.0");
     assert_eq!(other, Decision::keep());
 

@@ -2,7 +2,6 @@ use shoal_protocol::placement::snapshot::{Demand, Registered};
 
 use super::*;
 
-/// A capacity whose one repository kept the machine busy for `seconds`.
 fn busy(seconds: u64) -> Capacity {
     let demand = Demand {
         busy_seconds: seconds,
@@ -43,7 +42,6 @@ fn a_report_goes_at_once_as_memory_turns_unhealthy_within_a_memory_step() {
     assert!(moved(&held, &roomy));
 }
 
-/// A measurement of `capacity`, or of none when it failed.
 fn measured(capacity: Result<Capacity>) -> Measurement {
     Measurement {
         capacity,
@@ -62,13 +60,10 @@ fn a_failed_measurement_says_why_until_the_machine_has_a_capacity() {
     assert!(!current.take(failed()));
     assert!(current.take(measured(Ok(busy(0)))));
     assert_eq!(current.unmeasured, None);
-    // The capacity it measured before still places it.
     assert!(!current.take(failed()));
     assert_eq!(current.unmeasured, None);
 }
 
-/// A burst of agents starting or ending here makes one measurement once it
-/// settles, before the regular one.
 #[tokio::test(start_paused = true)]
 async fn agents_starting_or_ending_measure_once_they_settle() {
     let root = tempfile::tempdir().unwrap();

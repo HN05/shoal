@@ -1,4 +1,3 @@
-//! Rules the rollout's decisions hold for every input.
 use std::time::Duration;
 
 use proptest::{collection, prelude::*};
@@ -65,7 +64,6 @@ fn connected() -> impl Strategy<Value = Vec<MemberId>> {
     })
 }
 
-/// The rollout recorded once `decision` applied to `before`.
 fn applied(before: Option<&HubRollout>, decision: &Decision) -> Option<HubRollout> {
     match &decision.record {
         Change::Keep => before.cloned(),
@@ -77,7 +75,6 @@ fn applied(before: Option<&HubRollout>, decision: &Decision) -> Option<HubRollou
 proptest! {
     #![proptest_config(config())]
 
-    /// A report for another release than the rollout's changes nothing.
     #[test]
     fn a_stale_report_changes_nothing(
         rollout in rollout(),
@@ -94,8 +91,6 @@ proptest! {
         prop_assert_eq!(decision, Decision::keep());
     }
 
-    /// No decision switches while a machine the rollout counts cannot read
-    /// its release's state, nor before the hub staged it.
     #[test]
     fn the_hub_switches_only_to_a_release_it_staged_and_every_machine_reads(
         rollout in rollout(),
@@ -103,8 +98,6 @@ proptest! {
         connected in connected(),
         minutes in 0..60u64,
     ) {
-        // A machine's report that it cannot read the release ends the
-        // stage, so no stage under way holds one.
         let unreadable = |rollout: &HubRollout| {
             (rollout.machines.values()).any(|stage| matches!(stage, Stage::CantRead { .. }))
         };
@@ -124,7 +117,6 @@ proptest! {
         }
     }
 
-    /// Deciding the same report twice decides nothing more the second time.
     #[test]
     fn a_repeated_report_adds_no_steps(
         rollout in rollout(),

@@ -1,5 +1,3 @@
-//! Renaming a member of the hub, and a joined machine's copy of its own
-//! name.
 use std::{
     sync::{Arc, atomic::Ordering},
     time::Duration,
@@ -25,10 +23,8 @@ use crate::{
 };
 use shoal_store::State;
 
-/// The most characters a member's name holds.
 const MAX_NAME_CHARS: usize = 40;
 
-/// The waits before telling a machine its name again.
 fn name_retries() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
@@ -36,8 +32,6 @@ fn name_retries() -> ExponentialBuilder {
 }
 
 impl Hub {
-    /// Rename the member `selector` names to `name`, on the hub itself or
-    /// through this machine's link.
     pub async fn rename_hub_member(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -58,9 +52,7 @@ impl Hub {
         }
     }
 
-    /// As the hub: rename the member `selector` names to `name`, then tell
-    /// it while its link is open. The reply names the settings other
-    /// machines fetched from it. A rename claims the member's name until
+    /// A rename claims the member's name until
     /// the machine answers, since it applies each call it hears at once.
     pub(super) async fn rename_member(
         self: &Arc<Self>,
@@ -90,14 +82,11 @@ impl Hub {
         Ok(renamed)
     }
 
-    /// The ID of the member `selector` names.
     async fn selected_member(&self, selector: &str, own: &PublicKey) -> Result<MemberId> {
         Ok(members::select(&self.store.state(), selector, own)?.id)
     }
 
-    /// As the hub: tell the machine `welcomed`, whose link now serves the
-    /// hub's calls, the name it has when a rename changed it after its
-    /// welcome. A rename either finds those calls or wrote before this reads.
+    /// A rename either finds those calls or wrote before this reads.
     pub(super) async fn tell_name_since_welcome(self: Arc<Self>, welcomed: Member) {
         let Some(_telling) = self.name_claimed(&welcomed.id).await else {
             tokio::spawn(self.keep_telling_name(welcomed.id));
@@ -111,16 +100,12 @@ impl Hub {
         }
     }
 
-    /// Tell the renamed `member` its name, and keep telling it in the
-    /// background once that fails, as while the machine cannot write it.
     async fn tell_renamed(self: &Arc<Self>, member: &Member) {
         if !self.told_name(member).await {
             tokio::spawn((self.clone()).keep_telling_name(member.id.clone()));
         }
     }
 
-    /// Tell the member `id` the name the hub records for it again, after
-    /// each failure, until it keeps one.
     async fn keep_telling_name(self: Arc<Self>, id: MemberId) {
         let mut delays = Delays::new(name_retries());
         loop {
@@ -131,10 +116,8 @@ impl Hub {
         }
     }
 
-    /// Whether the member `id` has the name the hub records for it, once
-    /// told under the claim of its name, so it never hears a name a later
-    /// rename replaced; or whether it is gone. False when that is to be
-    /// tried again, as when the claim cannot be recorded.
+    /// Tells the name under the claim of the member's name, so it never hears
+    /// a name a later rename replaced.
     async fn told_recorded_name(&self, id: &MemberId) -> bool {
         let Some(_telling) = self.name_claimed(id).await else {
             return false;
@@ -145,8 +128,6 @@ impl Hub {
         }
     }
 
-    /// The claim of the name of the member `id`, none when the store
-    /// cannot record it, which the log says.
     async fn name_claimed(&self, id: &MemberId) -> Option<Claim> {
         match self.claim(ClaimKind::MemberName, id.as_str()).await {
             Ok(claim) => Some(claim),
@@ -157,9 +138,6 @@ impl Hub {
         }
     }
 
-    /// Whether `member` has its name, as far as its link goes: the machine
-    /// kept it, or nothing reaches it now. A machine whose link is closed
-    /// learns it from its next welcome.
     async fn told_name(&self, member: &Member) -> bool {
         let Some(calls) = self.links.calls(&member.id) else {
             return true;
@@ -183,8 +161,6 @@ impl Hub {
         }
     }
 
-    /// The member `id` as the hub records it, none once it is gone or the
-    /// hub's identity cannot be read, which the log says.
     async fn recorded_member(&self, id: &MemberId) -> Option<Member> {
         match self.hub_identity().await {
             Ok(identity) => {
@@ -198,9 +174,8 @@ impl Hub {
         }
     }
 
-    /// As a joined machine: keep the name `told` brought on the link
-    /// `calls`, unless another link replaced it or a newer name came first,
-    /// which the write reads in its own transaction.
+    /// The write reads in its own transaction whether another link replaced
+    /// `calls` or a newer name came first.
     pub(super) async fn take_name(&self, calls: &Arc<Calls>, told: Named) -> Result<()> {
         let Some(link) = self.member.link_of(calls) else {
             return Ok(());
@@ -216,16 +191,12 @@ impl Hub {
     }
 }
 
-/// A name the hub told this machine, with its revision.
 pub(super) struct Named {
     pub(super) member: MemberId,
     pub(super) name: String,
     pub(super) revision: u64,
 }
 
-/// `name` with its surrounding whitespace trimmed, refused when it is
-/// empty, too long, read as a number or a selector, or holds a control
-/// character.
 fn checked_name(name: &str) -> Result<String> {
     let name = name.trim();
     ensure!(!name.is_empty(), "a machine's name cannot be empty");
@@ -243,8 +214,6 @@ fn checked_name(name: &str) -> Result<String> {
     Ok(name.to_owned())
 }
 
-/// Refuse `name` for the member `id` when it would select another member:
-/// it is a member's ID, or another member the hub has not revoked has it.
 fn ensure_free(state: &State, name: &str, id: &MemberId) -> Result<()> {
     ensure!(
         !members::is_id(state, name),

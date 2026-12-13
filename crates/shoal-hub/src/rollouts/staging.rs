@@ -1,6 +1,3 @@
-//! A machine's stage of a rollout's release, the hub's own and each
-//! member's alike: the release downloaded and checked into the state
-//! directory, or the binary Homebrew replaced.
 use std::{path::Path, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -14,15 +11,9 @@ use shoal_protocol::hub::rollouts::Stage;
 use super::decide::Staging;
 use crate::{Hub, log};
 
-/// How often a machine Homebrew installed looks whether `brew upgrade`
-/// replaced its binary.
 const UPGRADE_POLL: Duration = Duration::from_secs(30);
 
 impl Hub {
-    /// Stage `version` here, the `way` this machine takes releases: a
-    /// downloaded installation keeps it in the state directory, and one
-    /// Homebrew installed counts as staged once Homebrew replaced its
-    /// binary with it.
     pub(crate) async fn stage_here(&self, version: &str, way: Result<Way>) -> Staging {
         let staged = match way {
             Ok(Way::Install(installation)) => self.keep_release(version, &installation).await,
@@ -49,8 +40,6 @@ impl Hub {
         }
     }
 
-    /// Download and check `version` for `installation` into the state
-    /// directory.
     async fn keep_release(
         &self,
         version: &str,
@@ -68,9 +57,6 @@ impl Hub {
         Ok(Staging::Staged { schema })
     }
 
-    /// Install the release the state directory keeps of `version` over
-    /// this machine's downloaded installation, from which it then goes. One
-    /// that Homebrew installed has it in place already.
     pub(crate) async fn install_kept(&self, version: &str) -> Result<()> {
         let installation = match Installed::current()? {
             Installed::Homebrew => return Ok(()),
@@ -85,8 +71,6 @@ impl Hub {
         discard_kept(&kept)
     }
 
-    /// Forget the release the state directory keeps, as once its rollout
-    /// ended without a switch.
     pub(crate) fn discard_staged(&self) {
         if let Err(error) = discard_kept(&self.paths.staged_release()) {
             log!("hub: could not remove the staged release: {error:#}");
@@ -94,9 +78,6 @@ impl Hub {
     }
 }
 
-/// The version of the state `version` writes, when the directory `kept`
-/// holds a copy of it for `installation` that still checks, as one an
-/// earlier stage left; none otherwise, which downloads it again.
 async fn kept_schema(
     kept: &Path,
     version: &str,
@@ -115,11 +96,8 @@ async fn kept_schema(
     }
 }
 
-/// The version of the Shoal this daemon runs.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Wait until Homebrew installed `version` here, while `still` holds,
-/// and say what that staged; none once `still` no longer holds.
 pub(crate) async fn upgraded(version: &str, still: impl Fn() -> bool) -> Option<Staging> {
     loop {
         tokio::time::sleep(UPGRADE_POLL).await;
@@ -148,15 +126,11 @@ pub(crate) async fn upgraded(version: &str, still: impl Fn() -> bool) -> Option<
     }
 }
 
-/// Whether Homebrew can bring this machine to `version`: it only ever
-/// upgrades, so never to a release older than the one running here.
+/// Homebrew only ever upgrades, so never to a release older than the one running here.
 pub(crate) fn homebrew_reaches(version: &str) -> bool {
     !update::is_newer(OWN_VERSION, version).unwrap_or(false)
 }
 
-/// What Homebrew staged of `version` here: the release, once it replaced
-/// the binary the daemon restarts onto with it, else the upgrade the user
-/// is to run.
 async fn homebrew_staged(version: &str) -> Result<Staging> {
     let executable = service::executable(None)?;
     if update::version_of(&executable).await? != version {
@@ -166,8 +140,7 @@ async fn homebrew_staged(version: &str) -> Result<Staging> {
     Ok(Staging::Staged { schema })
 }
 
-/// The version of the Shoal the daemon restarts onto, which Homebrew may
-/// have replaced.
+/// Homebrew may have replaced the binary the daemon restarts onto.
 pub(crate) async fn installed_version() -> Result<String> {
     update::version_of(&service::executable(None)?).await
 }
