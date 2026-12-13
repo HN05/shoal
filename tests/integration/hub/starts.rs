@@ -38,6 +38,10 @@ fn machines_joining((hub, files): (&str, &[(&str, &str)]), laptop: Base) -> Mach
     let config = format!("[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}");
     let hub = Base::start(home(), &config, "app", files);
     let origin = give_origin(&hub);
+    join_with_coordinator(hub, laptop, origin)
+}
+
+fn join_with_coordinator(hub: Base, laptop: Base, origin: String) -> Machines {
     let laptop_id = join(&laptop, &hub, "laptop");
     let coordinator = workspace(&hub, "coordinator");
     ready_at(&laptop, &coordinator, &hub_machine(&hub));
@@ -189,15 +193,12 @@ fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
 }
 
 fn machines_with_issue() -> Machines {
-    let machines = machines();
+    let hub = super::directory::machine(true, "app");
+    let laptop = Base::start(home(), AGENT, "app", &[]);
     let origin = "git@github.com:team/app.git";
-    git(&machines.hub.repo, &["remote", "set-url", "origin", origin]);
-    git(&machines.laptop.repo, &["remote", "add", "origin", origin]);
-    git(
-        &machines.laptop.repo,
-        &["remote", "set-head", "origin", "main"],
-    );
-    for machine in [&machines.hub, &machines.laptop] {
+    for machine in [&hub, &laptop] {
+        git(&machine.repo, &["remote", "add", "origin", origin]);
+        git(&machine.repo, &["remote", "set-head", "origin", "main"]);
         support::forge::respond(
             machine.root.path(),
             &serde_json::json!({
@@ -209,7 +210,7 @@ fn machines_with_issue() -> Machines {
             }),
         );
     }
-    machines
+    join_with_coordinator(hub, laptop, origin.to_owned())
 }
 
 #[test]
