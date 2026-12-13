@@ -2014,7 +2014,7 @@ async fn an_automatic_restore_in_a_new_wrapper_keeps_the_completion() {
     fs::remove_file(workspace.path.join("started")).unwrap();
     let space = Space::from(workspace.clone());
     (manager.agents)
-        .requeue_failed_restore_for_test(&space, &"fixture".into(), &execution)
+        .requeue_failed_restore_for_test(&*manager, &space, &"fixture".into(), &execution)
         .await
         .unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;

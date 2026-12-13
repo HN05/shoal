@@ -683,6 +683,7 @@ async fn discarding_a_stopped_session_reaches_a_subscription() {
     let workspace = daemon.workspace("paused").await;
     (daemon.manager.agents)
         .seed_exited(
+            &*daemon.manager,
             &workspace.id,
             &shoal_ids::execution_ids::ExecutionId::from("execution"),
             &shoal_protocol::executions::TrackedAgent::named("claude"),

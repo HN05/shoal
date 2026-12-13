@@ -25,7 +25,7 @@ async fn interrupt_while_protected(interruption: Interruption, stop: impl AsyncF
     if let Interruption::Shutdown = interruption {
         // A daemon stops accepting before it shuts down.
         fs::remove_file(&manager.paths.socket).unwrap();
-        bounded(manager.agents.stop_for_shutdown()).await;
+        bounded(manager.agents.stop_for_shutdown(&*manager)).await;
     }
     serving.abort();
     let reopened = restart(&manager).await;
@@ -138,14 +138,14 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
         let record = Record::new(&agent, Some(&cause), Stage::Stopping, None);
         (manager
             .agents
-            .seed_saved_record(&workspace.id, &id, record, None))
+            .seed_saved_record(&*manager, &workspace.id, &id, record, None))
         .await
         .unwrap();
     }
     // A daemon stops accepting before it shuts down; the next one serves the
     // reattachment.
     fs::remove_file(&manager.paths.socket).unwrap();
-    bounded(manager.agents.stop_for_shutdown()).await;
+    bounded(manager.agents.stop_for_shutdown(&*manager)).await;
     serving.abort();
     let reopened = restart(&manager).await;
     // The live wrapper may still reattach, so nothing is decided yet.

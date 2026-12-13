@@ -29,9 +29,13 @@ async fn restart_in_place_restores_the_agent_in_its_wrapper_without_waiting_for_
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
     let execution = agent_execution(&manager, &workspace).await;
-    bounded(manager.agents.restart_agent(&execution, true, None))
-        .await
-        .unwrap();
+    bounded(
+        manager
+            .agents
+            .restart_agent(&*manager, &execution, true, None),
+    )
+    .await
+    .unwrap();
     // The same wrapper ran the restore command, which exits at once.
     assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
     assert_eq!(
@@ -52,7 +56,7 @@ async fn restart_in_place_restores_the_agent_under_the_permissions_given() {
     let change = crate::config::permissions::PermissionChange::assigned("push=propose").unwrap();
     let restart = manager
         .agents
-        .restart_agent(&execution, true, Some(change.clone()));
+        .restart_agent(&*manager, &execution, true, Some(change.clone()));
     bounded(restart).await.unwrap();
     assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
     assert!(workspace.path.join("restored").is_file());
@@ -70,7 +74,12 @@ async fn a_restart_in_place_that_cannot_start_the_agent_leaves_it_for_shoal_resu
     wait_started(&manager, &workspace).await;
     let execution = agent_execution(&manager, &workspace).await;
     fs::remove_file(workspace.path.join("resume.sh")).unwrap();
-    let restarted = bounded(manager.agents.restart_agent(&execution, true, None)).await;
+    let restarted = bounded(
+        manager
+            .agents
+            .restart_agent(&*manager, &execution, true, None),
+    )
+    .await;
     assert!(restarted.is_err());
     bounded(launched).await.unwrap().unwrap();
     assert!(manager.agents.saved_pending(&workspace.id).await);
@@ -90,7 +99,12 @@ async fn a_restart_resumes_only_in_a_ready_recorded_workspace() {
     (manager.spaces.set_state(&workspace.id, failed, None))
         .await
         .unwrap();
-    let restarted = bounded(manager.agents.restart_agent(&execution, false, None)).await;
+    let restarted = bounded(
+        manager
+            .agents
+            .restart_agent(&*manager, &execution, false, None),
+    )
+    .await;
     assert!(restarted.is_err());
     bounded(launched).await.unwrap().unwrap();
     assert!(!workspace.path.join("restored").exists());
@@ -147,14 +161,19 @@ async fn restart_starts_the_agent_in_a_new_wrapper_in_the_slot_it_kept() {
     fs::remove_file(workspace.path.join("resume.sh")).unwrap();
     let restarted = tokio::spawn({
         let (manager, execution) = (manager.clone(), execution.clone());
-        async move { manager.agents.restart_agent(&execution, false, None).await }
+        async move {
+            manager
+                .agents
+                .restart_agent(&*manager, &execution, false, None)
+                .await
+        }
     });
     // The old wrapper finishes with the agent's record. Dispatch, which
     // ends restarts whose start left the queue, waits while the restore is
     // recorded.
     let gate = manager.agents.claim_admission().await.unwrap();
     bounded(launched).await.unwrap().unwrap();
-    manager.agents.fail_lost_renewals().await.unwrap();
+    manager.agents.fail_lost_renewals(&*manager).await.unwrap();
     drop(gate);
     let restore = starting_restore(&manager, execution.as_str()).await;
     assert_eq!(restore.state, QueueState::Starting);
@@ -228,7 +247,12 @@ async fn a_restart_whose_new_wrapper_fails_to_start_leaves_the_agent_for_shoal_r
     let execution = agent_execution(&manager, &workspace).await;
     let restarted = tokio::spawn({
         let (manager, execution) = (manager.clone(), execution.clone());
-        async move { manager.agents.restart_agent(&execution, false, None).await }
+        async move {
+            manager
+                .agents
+                .restart_agent(&*manager, &execution, false, None)
+                .await
+        }
     });
     bounded(launched).await.unwrap().unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;
@@ -263,7 +287,12 @@ async fn a_restart_in_a_new_wrapper_follows_the_agent_from_the_execution_it_ran_
     let execution = agent_execution(&manager, &workspace).await;
     let restarted = tokio::spawn({
         let (manager, execution) = (manager.clone(), execution.clone());
-        async move { manager.agents.restart_agent(&execution, false, None).await }
+        async move {
+            manager
+                .agents
+                .restart_agent(&*manager, &execution, false, None)
+                .await
+        }
     });
     bounded(launched).await.unwrap().unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;
@@ -272,7 +301,9 @@ async fn a_restart_in_a_new_wrapper_follows_the_agent_from_the_execution_it_ran_
         panic!("expected the restarting agent: {agents:?}");
     };
     assert_eq!(agent.execution, execution);
-    let later = manager.agents.restart_agent(&execution, false, None);
+    let later = manager
+        .agents
+        .restart_agent(&*manager, &execution, false, None);
     bounded(later).await.unwrap_err();
     let mut renewed = child_command(
         &manager,
@@ -318,7 +349,12 @@ async fn a_restart_in_a_new_wrapper_keeps_a_done_workspaces_completion() {
         .unwrap();
     let restarted = tokio::spawn({
         let (manager, execution) = (manager.clone(), execution.clone());
-        async move { manager.agents.restart_agent(&execution, false, None).await }
+        async move {
+            manager
+                .agents
+                .restart_agent(&*manager, &execution, false, None)
+                .await
+        }
     });
     bounded(launched).await.unwrap().unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;

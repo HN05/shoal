@@ -44,11 +44,11 @@ async fn a_claimed_agent_refuses_another_claim_until_released() {
         ..recovery::RecordExt::new(&agent, None, recovery::Stage::Stopped, None)
     };
     let agents = &daemon.manager.agents;
-    (agents.seed_saved_record(&workspace.id, &execution, record, None))
+    (agents.seed_saved_record(&*daemon.manager, &workspace.id, &execution, record, None))
         .await
         .unwrap();
     let command = ExecutionId::from("command");
-    (agents.seed_stopped_command(&workspace.id, &command, &["make"]))
+    (agents.seed_stopped_command(&*daemon.manager, &workspace.id, &command, &["make"]))
         .await
         .unwrap();
     let connector = daemon.connector();
@@ -77,10 +77,12 @@ async fn stopped_commands_are_taken_once() {
     let workspace = daemon.workspace("commands").await;
     let space = SpaceSelector::id(&workspace.id);
     let command = ExecutionId::from("command");
-    (daemon
-        .manager
-        .agents
-        .seed_stopped_command(&workspace.id, &command, &["make"]))
+    (daemon.manager.agents.seed_stopped_command(
+        &*daemon.manager,
+        &workspace.id,
+        &command,
+        &["make"],
+    ))
     .await
     .unwrap();
     let connector = daemon.connector();
@@ -103,7 +105,7 @@ async fn a_resume_of_one_execution_takes_only_its_stopped_command() {
     let (picked, other) = (ExecutionId::from("picked"), ExecutionId::from("other"));
     for (execution, argv) in [(&picked, "make"), (&other, "test")] {
         (daemon.manager.agents)
-            .seed_stopped_command(&workspace.id, execution, &[argv])
+            .seed_stopped_command(&*daemon.manager, &workspace.id, execution, &[argv])
             .await
             .unwrap();
     }
@@ -131,7 +133,7 @@ async fn a_claim_ends_with_the_process_that_took_it() {
     let execution = ExecutionId::from("stopped");
     let record = recovery::RecordExt::new(&agent, None, recovery::Stage::Stopped, None);
     (daemon.manager.agents)
-        .seed_saved_record(&workspace.id, &execution, record, None)
+        .seed_saved_record(&*daemon.manager, &workspace.id, &execution, record, None)
         .await
         .unwrap();
     let connector = daemon.connector();
@@ -155,10 +157,10 @@ async fn a_dead_resumes_commands_go_to_the_next_resume() {
         None,
     );
     let agents = &daemon.manager.agents;
-    (agents.seed_saved_record(&workspace.id, &agent, record, None))
+    (agents.seed_saved_record(&*daemon.manager, &workspace.id, &agent, record, None))
         .await
         .unwrap();
-    (agents.seed_stopped_command(&workspace.id, &command, &["make"]))
+    (agents.seed_stopped_command(&*daemon.manager, &workspace.id, &command, &["make"]))
         .await
         .unwrap();
     let connector = daemon.connector();
@@ -189,7 +191,7 @@ async fn a_dead_resumes_agent_is_kept_as_a_last_session() {
     let manager = &daemon.manager;
     (manager
         .agents
-        .seed_saved_record(&workspace.id, &execution, record, None))
+        .seed_saved_record(&*daemon.manager, &workspace.id, &execution, record, None))
     .await
     .unwrap();
     let connector = daemon.connector();
