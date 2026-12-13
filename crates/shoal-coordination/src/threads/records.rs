@@ -400,7 +400,7 @@ pub(super) fn of_space(
 
 /// Whether the space `space` takes part in the thread `stored`: as the
 /// space it was opened in, its opener or holder, an earlier holder or
-/// opener, or a space that linked it.
+/// opener, a space that linked it, or one that still numbers it.
 fn takes_part(state: &State, stored: &StoredThread, space: &SpaceId) -> bool {
     stored.space_id == *space
         || stored.opener_id.as_ref() == Some(space)
@@ -409,6 +409,7 @@ fn takes_part(state: &State, stored: &StoredThread, space: &SpaceId) -> bool {
         || (stored::posts(state, stored.id).iter())
             .any(|post| forwards_opener(post) && post.sender_id.as_ref() == Some(space))
         || stored::linkers(state, stored.id).contains(space)
+        || (party_numbers::of_thread(state, stored.id).iter()).any(|(party, _)| party == space)
 }
 
 /// Every open thread with a post, oldest first.
@@ -479,6 +480,8 @@ fn parties(state: &State, stored: &StoredThread) -> Vec<SpaceId> {
         .filter_map(|post| post.sender_id.clone());
     parties.extend(forwarders);
     parties.extend(stored::linkers(state, stored.id));
+    parties
+        .extend((party_numbers::of_thread(state, stored.id).into_iter()).map(|(party, _)| party));
     let mut seen = std::collections::HashSet::new();
     parties.retain(|party| seen.insert(party.clone()));
     parties

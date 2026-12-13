@@ -43,3 +43,25 @@ async fn forgetting_a_space_deletes_the_threads_only_it_numbers() {
     assert_eq!(space_number(&tree.fixture, forgotten.id).await, None);
     assert!(space_number(&tree.fixture, kept.id).await.is_some());
 }
+
+#[tokio::test]
+async fn a_space_that_unlinked_a_thread_it_numbers_still_takes_part() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let root = crate::scope::Caller::root();
+    let thread = open(fixture, root, Some(&tree.child)).await;
+    let beside = shoal_protocol::space_names::SpaceSelector::id(&tree.beside.id);
+    for linked in [true, false] {
+        (fixture.coordination)
+            .link_thread(&**fixture, root, &beside, thread.number, linked)
+            .await
+            .unwrap();
+    }
+    let state = fixture.store().state();
+    let stored = super::stored::get(&state, thread.id).unwrap();
+    assert!(super::takes_part(&state, stored, &tree.beside.id));
+    let parties = super::parties(&state, stored);
+    assert!(parties.contains(&tree.beside.id), "{parties:?}");
+    let recipients = super::recipients(&state, thread.id);
+    assert!(!recipients.contains(&tree.beside.id), "{recipients:?}");
+}

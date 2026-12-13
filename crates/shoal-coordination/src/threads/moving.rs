@@ -28,13 +28,8 @@ fn move_open(
     copies: &HashMap<i64, i64>,
 ) -> Result<(Vec<ItemNumber>, FollowUps)> {
     let read = tx.read();
-    let takes_part = |thread: &stored::StoredThread, space: &SpaceId| {
-        thread.space_id == *space
-            || thread.holder_id == *space
-            || thread.opener_id.as_ref() == Some(space)
-    };
-    let moving = stored::all(read.state())
-        .filter(|thread| thread.is_open() && takes_part(thread, from) && !takes_part(thread, to));
+    let moving =
+        stored::all(read.state()).filter(|thread| thread.is_open() && moves(thread, from, to));
     let open: Vec<Thread> = (records::query(&read, moving)?.into_iter())
         .filter(records::is_numbered)
         .collect();
@@ -123,6 +118,17 @@ fn moved_text(before: &Thread, after: &Thread, absorber: &str, absorbed: &str) -
     }
     text.push_str(&format!(": {absorber} took over the work of {absorbed}."));
     text
+}
+
+/// Whether the space `to` takes the thread `thread` over from the space
+/// `from`: `from` has a role in it or numbers it there, and `to` does not
+/// hold the role across from `from`'s, which one space cannot hold both of.
+fn moves(thread: &stored::StoredThread, from: &SpaceId, to: &SpaceId) -> bool {
+    let opener = thread.opener_id.as_ref();
+    let holder = &thread.holder_id;
+    let across = (opener == Some(from) && holder == to) || (holder == from && opener == Some(to));
+    let ours = thread.space_id == *from || holder == from || opener == Some(from);
+    ours && !across
 }
 
 impl Coordination {

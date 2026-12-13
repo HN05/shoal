@@ -46,3 +46,24 @@ async fn moving_a_space_gives_its_forwarded_opener_role_to_the_absorber() {
     assert_eq!(stored.opener_id.as_ref(), Some(&tree.beside.id));
     assert_eq!(stored.space_id, thread.space_id);
 }
+
+#[tokio::test]
+async fn moving_a_space_gives_its_opener_role_back_to_the_space_the_thread_was_opened_in() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, &caller(&tree.parent), Some(&tree.child)).await;
+    send(fixture, &caller(&tree.parent), &thread, "Which port?").await;
+    forward(fixture, &caller(&tree.parent), &thread, Some(&tree.sibling))
+        .await
+        .unwrap();
+    let (from, to) = (tree.sibling.id.clone(), tree.parent.id.clone());
+    let records = fixture.daemon.clone();
+    let (moved, _) = (fixture.store())
+        .write(move |tx| move_open(tx, &*records, &from, &to, &HashMap::new()))
+        .await
+        .unwrap();
+    assert_eq!(moved.len(), 1);
+    let state = fixture.store().state();
+    let stored = crate::threads::stored::get(&state, thread.id).unwrap();
+    assert_eq!(stored.opener_id.as_ref(), Some(&tree.parent.id));
+}
