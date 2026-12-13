@@ -542,7 +542,11 @@ impl Agents {
     /// Wait until no lifecycle operation that passes holds the workspace
     /// `id`, while the daemon accepts registrations: its own stop holds
     /// workspaces until the work it stops ends.
-    async fn await_unreserved(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Generation> {
+    pub(crate) async fn await_unreserved(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Generation> {
         let wanted = || self.executions.ensure_accepting();
         (daemon.lifecycles().await_reservation_end(id, &wanted)).await
     }

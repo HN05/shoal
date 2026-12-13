@@ -7,6 +7,7 @@ module diskResets {
     child: bool,
     linked: bool,
     planned: bool,
+    updating: bool,
     unsafeSwap: bool,
     reset: bool,
   }
@@ -15,7 +16,7 @@ module diskResets {
 
   action init = st' = {
     agent: Running, command: false, queued: false, child: true, linked: false,
-    planned: false, unsafeSwap: false, reset: false,
+    planned: false, updating: false, unsafeSwap: false, reset: false,
   }
 
   action diskStop = all {
@@ -28,18 +29,20 @@ module diskResets {
     st' = { ...st, agent: Waiting, child: false, linked: true },
   }
 
+  val canAdmit = st.agent == Waiting and not(st.updating)
+
   action admit = all {
-    st.agent == Waiting,
+    canAdmit,
     st' = { ...st, agent: Admitted, queued: false, linked: false },
   }
 
   action resume = all {
-    st.agent == Admitted,
+    st.agent == Admitted, not(st.updating),
     st' = { ...st, agent: Running, child: true },
   }
 
   action commandStarts = all {
-    not(st.command),
+    not(st.command), not(st.updating),
     st' = { ...st, command: true },
   }
 
@@ -51,35 +54,45 @@ module diskResets {
   val idle = st.queued and not(st.child) and not(st.command)
 
   action plan = all {
-    st.linked, idle,
+    st.linked, idle, not(st.planned),
     st' = { ...st, planned: true },
   }
 
+  action reserve = all {
+    st.planned, not(st.updating),
+    st' = { ...st, updating: true },
+  }
+
   action install = all {
-    st.planned,
+    st.updating,
     st' = {
       ...st,
       planned: false,
+      updating: false,
       reset: idle,
       unsafeSwap: st.unsafeSwap or (idle and (st.agent != Waiting or st.command)),
     },
   }
 
   action step = any {
-    diskStop, provedStopped, admit, resume, commandStarts, commandEnds, plan, install,
+    diskStop, provedStopped, admit, resume, commandStarts, commandEnds, plan, reserve, install,
   }
 
   val invariants = not(st.unsafeSwap)
 
   run stopAllowsResetTest =
     init.then(diskStop).expect(not(idle)).then(provedStopped)
-      .then(plan).then(install).expect(st.reset)
+      .then(plan).then(reserve).then(install).expect(st.reset)
+
+  run restoreWaitsDuringResetTest =
+    init.then(diskStop).then(provedStopped).then(plan).then(reserve)
+      .expect(not(canAdmit)).then(install).expect(st.reset).then(admit).then(resume)
 
   run admissionCancelsResetTest =
     init.then(diskStop).then(provedStopped).then(plan)
-      .then(admit).then(install).expect(not(st.reset))
+      .then(admit).then(reserve).then(install).expect(not(st.reset))
 
   run commandCancelsResetTest =
     init.then(diskStop).then(provedStopped).then(plan)
-      .then(commandStarts).then(install).expect(not(st.reset))
+      .then(commandStarts).then(reserve).then(install).expect(not(st.reset))
 }

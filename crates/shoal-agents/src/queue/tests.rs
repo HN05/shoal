@@ -609,6 +609,43 @@ async fn stopped_agents_restore_in_queue_order_before_later_launches() {
 }
 
 #[tokio::test]
+async fn a_workspace_update_keeps_its_restore_queued_until_release() -> Result<()> {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let ws = fixture.workspace("updating").await;
+    let agents = stopped_agents(&fixture, &[&ws]).await;
+    let restoring = await_restore(&fixture, &agents[0].0).await;
+    fixture
+        .set_state(&ws.id, WorkspaceState::Updating, None)
+        .await;
+    publish_recovery(&fixture);
+    dispatch(&fixture).await;
+    assert_eq!(
+        queue(&fixture).await,
+        [("updating".into(), Restore, Queued)]
+    );
+    fixture.set_state(&ws.id, WorkspaceState::Ready, None).await;
+    dispatch(&fixture).await;
+    bounded(restoring).await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_admitted_restore_waits_for_an_update_before_verifying_its_worktree() -> Result<()> {
+    let fixture = Fixture::new().await;
+    let ws = fixture.workspace("admitted").await;
+    let daemon = &*fixture.daemon;
+    fixture
+        .set_state(&ws.id, WorkspaceState::Updating, None)
+        .await;
+    let verify = fixture.agents.verify_restore_space(daemon, &ws.id);
+    tokio::pin!(verify);
+    assert!(futures_util::poll!(&mut verify).is_pending());
+    fixture.set_state(&ws.id, WorkspaceState::Ready, None).await;
+    bounded(verify).await
+}
+
+#[tokio::test]
 async fn a_stop_after_admission_returns_the_restore_to_its_place() {
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 2);

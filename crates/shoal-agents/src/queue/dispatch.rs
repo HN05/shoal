@@ -794,6 +794,9 @@ impl Agents {
                     }
                 }
                 (QueueKind::Restore, Some(execution), Some(workspace)) => {
+                    if updating(&state, &workspace) {
+                        continue;
+                    }
                     let Some(carrier) = carriers.of(started_here, &execution) else {
                         continue;
                     };
@@ -919,6 +922,9 @@ impl Agents {
                 let moving = records.spaces().moving_spaces(&tx.state());
                 let mut starts = Vec::new();
                 for id in admitted {
+                    if restore_updating(&tx.state(), &id) {
+                        continue;
+                    }
                     let wait = leaving.entries.remove(&id);
                     starts.extend(mark_entry_starting(tx, id, now, wait, &moving)?);
                 }
@@ -1073,6 +1079,17 @@ async fn job_cost(
         return Ok(Err(HeldBy::Permits));
     }
     Ok(Ok(daemon.job_admission().job_cost(repository, job).await?))
+}
+
+fn updating(state: &State, id: &SpaceId) -> bool {
+    shoal_store::spaces::workspace_state(state, id) == Some(crate::state::WorkspaceState::Updating)
+}
+
+fn restore_updating(state: &State, id: &QueueEntryId) -> bool {
+    shoal_store::agent_queue::get(state, id)
+        .filter(|entry| entry.execution().is_some())
+        .and_then(|entry| entry.space_id.as_ref())
+        .is_some_and(|space| updating(state, space))
 }
 
 /// Mark the waiting entry `id` starting, recording its `wait`,

@@ -659,21 +659,23 @@ impl Agents {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> anyhow::Result<()> {
-        match daemon
-            .spaces()
-            .space(&SpaceSelector::id(id))
-            .await?
-            .into_workspace()
-        {
-            Ok(workspace) => {
-                daemon.lifecycles().verify_worktree(&workspace).await?;
-                anyhow::ensure!(
-                    workspace.state == crate::state::WorkspaceState::Ready,
-                    "workspace is no longer ready for agent recovery"
-                );
-                Ok(())
+        use crate::state::WorkspaceState;
+        let selector = SpaceSelector::id(id);
+        loop {
+            match daemon.spaces().space(&selector).await?.into_workspace() {
+                Ok(workspace) if workspace.state == WorkspaceState::Updating => {
+                    self.await_unreserved(daemon, id).await?;
+                }
+                Ok(workspace) => {
+                    daemon.lifecycles().verify_worktree(&workspace).await?;
+                    anyhow::ensure!(
+                        workspace.state == WorkspaceState::Ready,
+                        "workspace is no longer ready for agent recovery"
+                    );
+                    return Ok(());
+                }
+                Err(chat) => return self.chat_path(daemon, &chat).await.map(drop),
             }
-            Err(chat) => self.chat_path(daemon, &chat).await.map(drop),
         }
     }
 

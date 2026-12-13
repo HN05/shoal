@@ -64,6 +64,33 @@ fn state(db: &Write<'_>, id: &str) -> QueueState {
     crate::queue::store::seeds::entry(&db.state(), id, |entry| entry.state()).unwrap()
 }
 
+#[tokio::test]
+async fn an_update_after_selection_keeps_the_restore_queued() -> Result<()> {
+    use crate::queue::tests::{limit_globally, live, stopped_agents};
+    let fixture = crate::stand_in::Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let ws = fixture.workspace("selected").await;
+    let _agents = stopped_agents(&fixture, &[&ws]).await;
+    let entries = live(&fixture).await;
+    let [restore] = entries.as_slice() else {
+        panic!("{entries:?}");
+    };
+    fixture
+        .set_state(&ws.id, crate::state::WorkspaceState::Updating, None)
+        .await;
+    let leaving = Leaving {
+        entries: HashMap::new(),
+        oneshots: Vec::new(),
+    };
+    fixture
+        .agents
+        .mark_starting(vec![restore.id.clone()], leaving, UnixTime::now())
+        .await?;
+    let entries = live(&fixture).await;
+    assert_eq!(entries[0].state, QueueState::Queued, "{entries:?}");
+    Ok(())
+}
+
 #[test]
 fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();

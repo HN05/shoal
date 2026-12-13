@@ -130,6 +130,11 @@ whose session ends while it waits leaves the restore to the agent queue.
 
 ## Automatic restore
 
+The queue holds restores while an update reserves their workspace, including
+a [build output reset](repositories.md#resetting-outputs). If the
+update starts after admission, the wrapper waits for the reservation to
+end before it verifies the worktree.
+
 An agent restores on its own once load and disk space have recovered. This
 holds for the built-in Codex and Claude Code resume commands, and for another
 agent once its resume command is configured. Restores wait in the
