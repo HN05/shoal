@@ -107,7 +107,8 @@ fn changed_inputs(root: &Path, diff: &str, extra: &str) -> Result<Changes> {
         paths.insert(path);
     }
     for path in names(extra) {
-        if root.join(&path).symlink_metadata()?.is_symlink() {
+        let metadata = root.join(&path).symlink_metadata()?;
+        if metadata.is_dir() || metadata.is_symlink() {
             return Ok(Changes::Indirect(path));
         }
         paths.insert(path);

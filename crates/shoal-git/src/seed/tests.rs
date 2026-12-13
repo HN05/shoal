@@ -115,3 +115,23 @@ async fn retargeted_symlink_is_an_indirect_seed_input() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn an_untracked_nested_repository_is_an_indirect_seed_input() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let repo = temp.path();
+    git(repo, &["init", "-b", "main"]);
+    std::fs::write(repo.join("source"), "source")?;
+    commit(repo, "source");
+    let vendor = repo.join("vendor");
+    std::fs::create_dir(&vendor)?;
+    git(&vendor, &["init", "-b", "main"]);
+    std::fs::write(vendor.join("header.h"), "changed")?;
+    commit(&vendor, "header.h");
+    let changed = changed_since(repo, "HEAD").await?;
+    assert!(
+        matches!(&changed, Changes::Indirect(path) if Path::new(path) == Path::new("vendor")),
+        "{changed:?}"
+    );
+    Ok(())
+}
