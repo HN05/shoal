@@ -11,8 +11,6 @@ license.workspace = true
 workspace = true
 
 [features]
-# The fixtures the daemon's tests of demos across subsystems share, and the
-# `Absent` stand-in of each interface.
 test-support = []
 
 [dependencies]
