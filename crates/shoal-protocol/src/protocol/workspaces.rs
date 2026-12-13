@@ -85,6 +85,10 @@ pub enum WorkspaceMethod {
         branch: NewBranch,
     },
     UntrackedWorktrees,
+    CheckBaseWorkspace {
+        workspace: SpaceSelector,
+        base: String,
+    },
     SetBaseWorkspace {
         workspace: SpaceSelector,
         base: Option<String>,
@@ -201,9 +205,10 @@ pub struct PullHead {
 impl WorkspaceMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::UntrackedWorktrees | Self::InspectWorkspace { .. } | Self::CopyOrigin { .. } => {
-                true
-            }
+            Self::UntrackedWorktrees
+            | Self::CheckBaseWorkspace { .. }
+            | Self::InspectWorkspace { .. }
+            | Self::CopyOrigin { .. } => true,
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::ReopenWorkspace { .. }
@@ -227,6 +232,7 @@ impl WorkspaceMethod {
     pub(super) fn repeatable(&self) -> bool {
         match self {
             Self::UntrackedWorktrees
+            | Self::CheckBaseWorkspace { .. }
             | Self::InspectWorkspace { .. }
             | Self::CopyOrigin { .. }
             | Self::VerifyWorkspace { .. } => true,
@@ -259,6 +265,7 @@ impl WorkspaceMethod {
             | Self::RenameBranch { .. }
             | Self::CreateBranch { .. }
             | Self::SetBaseWorkspace { .. }
+            | Self::CheckBaseWorkspace { .. }
             | Self::InspectWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
             | Self::RevertMerge { .. }
@@ -284,6 +291,7 @@ impl WorkspaceMethod {
             | Self::RenameBranch { workspace, .. }
             | Self::CreateBranch { workspace, .. }
             | Self::SetBaseWorkspace { workspace, .. }
+            | Self::CheckBaseWorkspace { workspace, .. }
             | Self::InspectWorkspace { workspace }
             | Self::CopyOrigin {
                 source: CopySource { workspace, .. },

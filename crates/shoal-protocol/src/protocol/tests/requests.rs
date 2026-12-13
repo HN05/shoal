@@ -61,6 +61,7 @@ const REQUESTS: &[&str] = &[
     r#"{"read_worktrees":{"space":"3","reads":["7","9"]}}"#,
     r#"{"unread_worktrees":{"space":"3","reads":["9"]}}"#,
     r#"{"space_places":{"space":"fix"}}"#,
+    r#"{"check_base_workspace":{"workspace":"part","base":"fix"}}"#,
     r#"{"set_base_workspace":{"workspace":"part","base":"fix"}}"#,
     r#"{"inspect_workspace":{"workspace":"fix"}}"#,
     r#"{"copy_origin":{"source":{"workspace":"fix","checkpoint":2}}}"#,

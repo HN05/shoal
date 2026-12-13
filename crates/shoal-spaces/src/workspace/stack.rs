@@ -52,6 +52,13 @@ impl Spaces {
         Ok(owner(&self.store.state(), repository_id, branch))
     }
 
+    pub async fn check_base_workspace(&self, selector: &SpaceSelector, base: &str) -> Result<()> {
+        let workspace = self.workspace(selector).await?;
+        let state = self.store.state();
+        let base = proposed_base(&state, &workspace, base)?;
+        ensure_acyclic(&state, &workspace.id, &base)
+    }
+
     /// Fails when it would not change.
     pub async fn set_base_workspace(
         &self,
@@ -59,14 +66,10 @@ impl Spaces {
         base: Option<String>,
     ) -> Result<Workspace> {
         let workspace = self.workspace(selector).await?;
-        if base.is_some() {
-            workspace.require_branch("stacking on a base workspace")?;
-        }
-        let repository_id = workspace.repository_id().clone();
-        let base = match base {
-            Some(base) => Some(base_workspace(&self.store.state(), &repository_id, &base)?),
-            None => None,
-        };
+        let base = base
+            .as_deref()
+            .map(|base| proposed_base(&self.store.state(), &workspace, base))
+            .transpose()?;
         // The PR sweep restacks under a claim on the items of a base and the
         // workspaces stacked on it, so a change cannot land between its
         // retarget and its recorded move, nor stack a workspace on a base it
@@ -80,6 +83,11 @@ impl Spaces {
             .await?;
         self.workspace_by_id(&workspace.id).await
     }
+}
+
+fn proposed_base(state: &State, workspace: &Workspace, base: &str) -> Result<SpaceId> {
+    workspace.require_branch("stacking on a base workspace")?;
+    base_workspace(state, workspace.repository_id(), base)
 }
 
 /// Journals the change. Fails when nothing would change.

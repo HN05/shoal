@@ -188,6 +188,13 @@ pub(super) async fn handle(
             let listed = manager.spaces.untracked_worktrees(&**manager).await;
             return Ok(Answer::pages(listed, Body::UntrackedWorktrees));
         }
+        WorkspaceMethod::CheckBaseWorkspace { workspace, base } => {
+            manager
+                .spaces
+                .check_base_workspace(&workspace, &base)
+                .await?;
+            Body::Ok
+        }
         WorkspaceMethod::SetBaseWorkspace { workspace, base } => {
             Body::Workspace(manager.spaces.set_base_workspace(&workspace, base).await?)
         }
@@ -263,7 +270,9 @@ impl Checked for WorkspaceMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
             Self::SetBaseWorkspace { base: None, .. } => Some(TargetCheck::StackedWorkspace),
-            Self::SetBaseWorkspace { base: Some(_), .. } => Some(TargetCheck::Workspace),
+            Self::CheckBaseWorkspace { .. } | Self::SetBaseWorkspace { base: Some(_), .. } => {
+                Some(TargetCheck::Workspace)
+            }
             Self::ReopenWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
             | Self::RefreshWorkspace { .. } => Some(TargetCheck::ReadyWorkspace),
@@ -337,7 +346,8 @@ impl Scoped for WorkspaceMethod {
                     .await?;
                 None
             }
-            WorkspaceMethod::SetBaseWorkspace { workspace, .. }
+            WorkspaceMethod::CheckBaseWorkspace { workspace, .. }
+            | WorkspaceMethod::SetBaseWorkspace { workspace, .. }
             | WorkspaceMethod::RenameBranch { workspace, .. }
             | WorkspaceMethod::CreateBranch { workspace, .. }
             | WorkspaceMethod::CreateChild {
@@ -379,6 +389,7 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::RenameBranch { .. }
             | WorkspaceMethod::CreateBranch { .. }
             | WorkspaceMethod::UntrackedWorktrees
+            | WorkspaceMethod::CheckBaseWorkspace { .. }
             | WorkspaceMethod::SetBaseWorkspace { .. }
             | WorkspaceMethod::CopyOrigin { .. }
             | WorkspaceMethod::VerifyWorkspace { .. }
@@ -418,6 +429,7 @@ async fn administer<'a>(
         | WorkspaceMethod::RenameBranch { .. }
         | WorkspaceMethod::CreateBranch { .. }
         | WorkspaceMethod::UntrackedWorktrees
+        | WorkspaceMethod::CheckBaseWorkspace { .. }
         | WorkspaceMethod::SetBaseWorkspace { .. }
         | WorkspaceMethod::InspectWorkspace { .. }
         | WorkspaceMethod::CopyOrigin { .. }
@@ -462,6 +474,7 @@ fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
         | WorkspaceMethod::RenameBranch { .. }
         | WorkspaceMethod::CreateBranch { .. }
         | WorkspaceMethod::UntrackedWorktrees
+        | WorkspaceMethod::CheckBaseWorkspace { .. }
         | WorkspaceMethod::SetBaseWorkspace { .. }
         | WorkspaceMethod::InspectWorkspace { .. }
         | WorkspaceMethod::CopyOrigin { .. }

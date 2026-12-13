@@ -64,6 +64,10 @@ pub fn create_branch(
     Prepared::new(WorkspaceMethod::CreateBranch { workspace, branch })
 }
 
+pub fn check_base(workspace: SpaceSelector, base: String) -> Prepared<()> {
+    Prepared::new(WorkspaceMethod::CheckBaseWorkspace { workspace, base })
+}
+
 /// Build `workspace` on the workspace `base`, or on the default branch
 /// without one.
 pub fn set_base(workspace: SpaceSelector, base: Option<String>) -> Prepared<Workspace> {
