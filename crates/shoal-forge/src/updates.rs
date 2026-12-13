@@ -605,7 +605,6 @@ impl Snapshot {
     pub(crate) fn pull(repo: &shoal_forge_types::ForgeRepo, current: &Current) -> Self {
         Self {
             local_head_branch: current.local_head_branch(repo),
-            reported_comment_count: current.comments,
             ..Self::item(current)
         }
     }
@@ -614,6 +613,7 @@ impl Snapshot {
         let item = &current.item;
         Self {
             details: Some(ItemDetails::of(current)),
+            reported_comment_count: current.comments,
             merge_commit: current.merge_commit.clone(),
             ..Self::of(item.kind.into(), Some(item.state.into()))
         }

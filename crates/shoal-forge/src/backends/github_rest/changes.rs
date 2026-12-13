@@ -1,8 +1,10 @@
+use shoal_forge_types::items::link::ItemKind;
+
 use super::GitHubShapes;
 use crate::activity::changes::{ChangeFeeds, Feed, Source};
 
 impl<T: GitHubShapes> ChangeFeeds for T {
-    fn issue_list(&self) -> &'static str {
+    fn scan_list(&self, _kind: ItemKind) -> &'static str {
         self.all_issues()
     }
 

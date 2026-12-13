@@ -1,6 +1,6 @@
 use std::sync::{
     Arc,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use serde_json::json;
@@ -313,6 +313,63 @@ async fn a_deleted_issue_without_comments_reports_the_lookup_failure() {
     let second = poll(&fixture, &server).await;
     assert!(second.iter().any(|path| path == "issues/1"), "{second:?}");
     let updates = fixture.links.pending_activity(&id, &[url]).await.unwrap();
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::LookupFailed);
+}
+
+#[tokio::test]
+async fn deleting_a_closed_merge_request_reports_a_lookup_failure() {
+    let deleted = Arc::new(AtomicBool::new(false));
+    let removed = deleted.clone();
+    let server = Server::start(move |request| {
+        let line = &request.line;
+        let missing = removed.load(Ordering::SeqCst);
+        let body = if line.ends_with("/merge_requests/1") {
+            if missing {
+                return (404, vec![], vec![]);
+            }
+            json!({"iid":1,"title":"Fix","state":"closed","source_branch":"topic",
+                "target_branch":"main","user_notes_count":0})
+        } else if line.ends_with("/approvals") {
+            json!({"approved_by":[]})
+        } else if line.contains("/merge_requests?scope=all&state=all") && !missing {
+            json!([{"iid":1,"state":"closed","user_notes_count":0}])
+        } else {
+            json!([])
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config = format!("[machine.forges.\"{host}\"]\ntype = \"gitlab\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    let id = fixture.chat("chat", Some("repo"), "chat").await.id;
+    fixture
+        .watch(&id, &format!("http://{host}/team/repo/-/merge_requests/1"))
+        .await;
+    let poll = async || {
+        fixture
+            .links
+            .poll_linked_item_activity(&fixture.daemon)
+            .await
+            .unwrap()
+    };
+    poll().await;
+    let closed = fixture.pending_pr_activity(&id).await.unwrap();
+    assert_eq!(closed.len(), 1, "{closed:?}");
+    assert_eq!(closed[0].kind, UpdateKind::Closed);
+    fixture.acknowledge(&id, &closed).await;
+    poll().await;
+    let requests = server.received();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r.line.ends_with("/merge_requests/1"))
+            .count(),
+        1
+    );
+    deleted.store(true, Ordering::SeqCst);
+    poll().await;
+    let updates = fixture.pending_pr_activity(&id).await.unwrap();
     assert_eq!(updates.len(), 1, "{updates:?}");
     assert_eq!(updates[0].kind, UpdateKind::LookupFailed);
 }

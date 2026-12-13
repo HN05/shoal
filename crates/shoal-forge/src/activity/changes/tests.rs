@@ -55,8 +55,6 @@ fn an_issue_change_leaves_a_separately_numbered_pr_alone() -> Result<()> {
     changes.record(&repo, Source::Issues, &row)?;
     assert!(changes.changed(issue, None));
     assert!(!changes.changed(pull, None));
-    let items = [(issue, None), (pull, Some(SnapshotState::Closed))];
-    assert_eq!(followed(&repo, items.into_iter()).1, HashSet::from([issue]));
     assert!(
         changes
             .record(&repo, Source::Pulls, &json!({"iid":7}))
@@ -132,6 +130,13 @@ async fn the_next_page_reveals_deleted_comments_on_an_issue_and_a_closed_pr() ->
         .await?;
     assert!(second.unchanged(issue, Some(&first), &snapshot).is_none());
     assert!(second.unchanged(pull, Some(&first), &closed).is_none());
+    let pages = server
+        .received()
+        .into_iter()
+        .filter(|request| request.line.contains("sort=latest"))
+        .map(|request| request.line)
+        .collect::<Vec<_>>();
+    assert_eq!(pages.len(), 2, "{pages:?}");
     Ok(())
 }
 
@@ -187,5 +192,40 @@ fn an_open_pr_uses_the_forges_comment_count_even_when_it_excludes_reviews() -> R
     row["comments"] = json!(0);
     changes.record(&repo, Source::OpenPulls, &row)?;
     assert!(changes.unchanged(pull, None, &seen).is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_issue_cannot_hide_a_missing_merge_request_with_the_same_number() -> Result<()> {
+    let server = Server::start(|request| {
+        let line = &request.line;
+        let body = if line.contains("/issues?scope=all&state=all") {
+            json!([{"iid":7,"user_notes_count":0}])
+        } else if line.contains("/merge_requests?scope=all&state=all") && line.ends_with("&page=1")
+        {
+            Value::Array((10..110).map(|n| json!({"iid":n})).collect())
+        } else {
+            json!([])
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let repo = repo_on(&server, ForgeKind::GitLab, "team/repo");
+    let account = agent_on(&server, "reader");
+    let [issue, pull] = shared_numbers(7);
+    let merged = Snapshot::default().with_state(Some(SnapshotState::Merged));
+    let items = || [(issue, None), (pull, merged.state())].into_iter();
+    let first = repo
+        .changes_since(&account, UnixTime::EPOCH, None, items())
+        .await?;
+    assert!(first.unchanged(pull, None, &merged).is_some());
+    let second = repo
+        .changes_since(&account, UnixTime::EPOCH, Some(&first), items())
+        .await?;
+    assert!(second.unchanged(pull, Some(&first), &merged).is_none());
+    assert!(
+        second
+            .unchanged(issue, Some(&first), &Snapshot::default())
+            .is_some()
+    );
     Ok(())
 }

@@ -1,7 +1,7 @@
-mod issues;
+mod scan;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
 };
 
@@ -31,7 +31,7 @@ use crate::{
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait ChangeFeeds {
-    fn issue_list(&self) -> &'static str;
+    fn scan_list(&self, kind: ItemKind) -> &'static str;
 
     fn feeds(&self, since: &str, pulls: bool) -> Vec<Feed>;
 }
@@ -55,7 +55,7 @@ pub(crate) enum Source {
 pub struct Changes {
     open: HashMap<PullNumber, OpenPull>,
     runs: Vec<Run>,
-    issues: issues::Scan,
+    scans: HashMap<&'static str, scan::Scan>,
     items: HashMap<ItemNumber, u64>,
     comments: HashMap<ItemNumber, HashMap<(Source, u64), u64>>,
 }
@@ -83,7 +83,12 @@ impl Changes {
         previous: Option<&Self>,
         snapshot: &Snapshot,
     ) -> Option<Snapshot> {
-        if self.changed(number, previous) || self.issues.differs(number, snapshot) {
+        if self.changed(number, previous)
+            || self
+                .scans
+                .values()
+                .any(|scan| scan.differs(number, snapshot))
+        {
             return None;
         }
         let ItemNumber::Pr(number) = number else {
@@ -254,21 +259,23 @@ impl ForgeRepo {
         previous: Option<&Changes>,
         items: impl Iterator<Item = (ItemNumber, Option<SnapshotState>)>,
     ) -> Result<Changes> {
-        let (pulls, issues) = followed(self, items);
+        let followed = scan::Followed::new(self, items);
         let since = since.utc_rfc3339().context("invalid start of poll")?;
-        let feeds = self.kind().feeds(&encode(&since, false), pulls);
+        let feeds = self
+            .kind()
+            .feeds(&encode(&since, false), followed.has_pulls);
         let lists = feeds.into_iter().map(|feed| async move {
             let rows = self.pages(account, &self.repo_endpoint(&feed.path)).await?;
             Ok::<_, anyhow::Error>((feed.source, rows))
         });
-        let (lists, runs, scan) = tokio::join!(
+        let (lists, runs, scans) = tokio::join!(
             try_join_all(lists),
-            recent_runs(self, account, pulls),
-            issues::scan(self, account, issues, previous)
+            recent_runs(self, account, followed.has_pulls),
+            followed.scan(self, account, previous)
         );
         let mut changes = Changes {
             runs,
-            issues: scan?,
+            scans: scans?,
             ..Changes::default()
         };
         for (source, rows) in lists? {
@@ -278,31 +285,6 @@ impl ForgeRepo {
         }
         Ok(changes)
     }
-}
-
-fn followed(
-    repo: &ForgeRepo,
-    items: impl Iterator<Item = (ItemNumber, Option<SnapshotState>)>,
-) -> (bool, HashSet<ItemNumber>) {
-    let mut pulls = false;
-    let mut issues = HashSet::new();
-    for (item, state) in items {
-        match item {
-            ItemNumber::Issue(_) => {
-                issues.insert(item);
-            }
-            ItemNumber::Pr(_) => {
-                pulls = true;
-                if repo.kind().numbers_items_together()
-                    && matches!(state, Some(SnapshotState::Closed | SnapshotState::Merged))
-                {
-                    issues.insert(item);
-                }
-            }
-            ItemNumber::Run(_) => {}
-        }
-    }
-    (pulls, issues)
 }
 
 async fn recent_runs(repo: &ForgeRepo, account: &Account, pulls: bool) -> Vec<Run> {

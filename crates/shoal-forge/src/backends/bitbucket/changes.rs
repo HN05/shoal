@@ -1,9 +1,14 @@
+use shoal_forge_types::items::link::ItemKind;
+
 use super::Bitbucket;
 use crate::activity::changes::{ChangeFeeds, Feed, Source};
 
 impl ChangeFeeds for Bitbucket {
-    fn issue_list(&self) -> &'static str {
-        "issues"
+    fn scan_list(&self, kind: ItemKind) -> &'static str {
+        match kind {
+            ItemKind::Issue => "issues",
+            ItemKind::Pr => "pullrequests?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED",
+        }
     }
 
     fn feeds(&self, since: &str, pulls: bool) -> Vec<Feed> {
@@ -14,9 +19,7 @@ impl ChangeFeeds for Bitbucket {
         }];
         if pulls {
             feeds.push(Feed {
-                path: format!(
-                    "pullrequests?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED&{filter}"
-                ),
+                path: format!("{}&{filter}", self.scan_list(ItemKind::Pr)),
                 source: Source::Pulls,
             });
             feeds.push(Feed {

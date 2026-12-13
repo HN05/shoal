@@ -48,6 +48,8 @@ pub(crate) trait ItemShapes {
 
     fn number_field(&self) -> &'static str;
 
+    fn comment_count(&self, value: &Value) -> Option<u64>;
+
     fn commit_field(&self) -> &'static str;
 
     fn current(

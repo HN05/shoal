@@ -173,6 +173,10 @@ impl ItemShapes for Bitbucket {
         "id"
     }
 
+    fn comment_count(&self, value: &Value) -> Option<u64> {
+        value["comment_count"].as_u64()
+    }
+
     fn commit_field(&self) -> &'static str {
         "hash"
     }
@@ -228,8 +232,7 @@ impl ItemShapes for Bitbucket {
             // Bitbucket has no setting that lets maintainers push to a fork.
             maintainer_edits: None,
             body: text(body).unwrap_or_default(),
-            // Bitbucket counts a pull request's comments, not an issue's.
-            comments: value["comment_count"].as_u64(),
+            comments: self.comment_count(value),
             author: text(&value["author"]["account_id"]),
             head_sha: text(&value["source"]["commit"]["hash"]).map(Into::into),
             base_sha: text(&value["destination"]["commit"]["hash"]).map(Into::into),
