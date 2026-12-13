@@ -649,6 +649,8 @@ links, changed submodules or untracked nested repositories. Shoal also skips res
 `node_modules` when package manifests, lockfiles or package manager settings
 differ from the seed commit. An agent can reset its
 own workspace while its session runs. A background build still blocks it.
+For named spaces, Shoal asks for control when `control_any_space` is
+`propose`. Automatic selection includes only spaces you already control.
 
 Shoal records the reset in the [space log](log.md#entries). It alerts
 the workspace's agent without waking it unless that agent requested the reset.
