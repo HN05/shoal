@@ -11,8 +11,6 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests of the hub share: two sides of a link; and the
-# `Absent` stand-in of each interface.
 test-support = []
 
 [dependencies]
