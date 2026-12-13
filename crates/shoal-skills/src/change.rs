@@ -15,6 +15,7 @@ use crate::{Skills, directory, reach, record::Record, skill::File};
 mod choose;
 mod frontmatter;
 mod input;
+mod push;
 mod write;
 
 use choose::Choice;
@@ -442,7 +443,7 @@ impl Skills {
         tokio::task::spawn_blocking(move || std::fs::create_dir_all(&edits))
             .await?
             .with_context(|| format!("create {}", self.edits_directory.display()))?;
-        let commit = write::Commit {
+        let commit = push::Commit {
             base,
             relative,
             held: planned.held.as_ref(),
@@ -451,7 +452,7 @@ impl Skills {
         };
         let clone = self.clones.path(&planned.source.name);
         let worktree = self.edits_directory.join(&planned.source.name);
-        write::push(&clone, &worktree, commit)
+        push::push(&clone, &worktree, commit)
             .await
             .with_context(|| format!("change skill source {}", planned.source.name))
     }
