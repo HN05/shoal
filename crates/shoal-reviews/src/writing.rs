@@ -1,6 +1,5 @@
-//! What a reviewer writes of the review it is asked for: its findings, the
-//! reopens of findings whose problem remains, and the submit. Its findings
-//! and reopens wait for the submit, which delivers them together.
+//! A review's findings and reopens wait for the submit, which delivers them
+//! together.
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -17,14 +16,10 @@ use crate::{
 };
 
 impl Reviews {
-    /// The pending review the reviewer in the space `space` writes, which
-    /// its findings, reopens and submit go to.
     pub async fn reviewing(&self, space: &SpaceId) -> Result<Option<ReviewId>> {
         Ok(store::reviewing(&self.store.state(), space))
     }
 
-    /// Refuse while a reviewer writes a pending review of one of `spaces`,
-    /// or one of them is a reviewer writing one.
     pub async fn ensure_no_review_written(&self, spaces: &[SpaceId]) -> Result<()> {
         let state = self.store.state();
         let written = store::written_by_reviewers(&state, spaces);
@@ -37,12 +32,6 @@ impl Reviews {
         }
     }
 
-    /// Open the finding `opening` gives as a `review` thread of pending
-    /// review `id`, held until the review is submitted: its name the
-    /// thread's, its body,
-    /// else its name, the opening post, and its code, paths in the
-    /// reviewer's workspace, the lines of the reviewed commit that post
-    /// points at.
     pub async fn open_finding(
         &self,
         daemon: &dyn Daemon,
@@ -91,11 +80,8 @@ impl Reviews {
             .context("the finding's thread was not recorded")
     }
 
-    /// Hold pending review `id`'s reopen of the finding `number`, which its
-    /// workspace's agent resolved `fixed`, with `post` saying why its
-    /// problem remains, until the review is submitted: the thread as it is
-    /// until then; none when `number` names no such finding, for the post
-    /// to go to its thread as any post does.
+    /// None when `number` names no finding resolved `fixed`, for the post to
+    /// go to its thread as any post does.
     pub async fn reopen_finding(
         &self,
         daemon: &dyn Daemon,
@@ -137,11 +123,6 @@ impl Reviews {
         Ok(thread)
     }
 
-    /// Submit pending review `id` as its reviewer does, with `summary`,
-    /// approving the work when `approve`: it covers the commits its request
-    /// recorded, posts the reopens it held, delivers its threads together,
-    /// or a series' once its last review ends, and, for a PR, posts it
-    /// there where its target asks to.
     pub async fn submit_reviewing(
         &self,
         daemon: &dyn Daemon,
@@ -185,8 +166,6 @@ impl Reviews {
         self.review(daemon, id).await
     }
 
-    /// Pending review `id` with the reviewer's workspace and the reviewed
-    /// one.
     async fn writing(&self, daemon: &dyn Daemon, id: ReviewId) -> Result<Writing> {
         let review = self.stored(id).await?;
         ensure_pending(Some(review.state))?;
@@ -204,17 +183,13 @@ impl Reviews {
     }
 }
 
-/// A pending review with the workspaces its reviewer writes it in and of.
 struct Writing {
     review: Review,
-    /// The reviewer's own workspace, at the reviewed commit.
     reviewer: Workspace,
-    /// The workspace whose work it reviews, the reviewer's own for a PR
-    /// reviewed without one.
+    /// The reviewer's own for a PR reviewed without a workspace.
     reviewed: Workspace,
 }
 
-/// Refuse review `id` unless its `state` is pending.
 fn ensure_pending(state: Option<ReviewState>) -> Result<()> {
     match state {
         Some(ReviewState::Pending) => Ok(()),

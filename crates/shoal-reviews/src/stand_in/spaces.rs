@@ -1,4 +1,3 @@
-//! The fixture's one workspace, while it exists, which may become a chat.
 use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result, ensure};

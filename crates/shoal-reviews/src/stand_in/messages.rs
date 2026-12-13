@@ -1,5 +1,3 @@
-//! The messages queued for the workspace's agents, which the fixture
-//! records.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

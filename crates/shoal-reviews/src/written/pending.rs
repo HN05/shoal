@@ -1,8 +1,7 @@
-//! The pending reviews a caller writes, wherever they are kept. The machine
-//! that runs a workspace keeps the reviews of it, so a request reads every
-//! machine that runs a space its caller sees. A request another machine
-//! forwarded here reads this machine's alone, so it is never forwarded
-//! again.
+//! The machine that runs a workspace keeps the reviews of it, so a request
+//! reads every machine that runs a space its caller sees. A request another
+//! machine forwarded here reads this machine's alone, so it is never
+//! forwarded again.
 use anyhow::{Context as _, Result, bail, ensure};
 use futures_util::future::join_all;
 use serde::de::DeserializeOwned;
@@ -18,16 +17,13 @@ use shoal_protocol::{
 use super::Writer;
 use crate::{Reviews, daemon::Daemon};
 
-/// The pending reviews of a request's caller, the root at space 0 too.
 pub struct Pending<'a> {
     reviews: &'a Reviews,
     daemon: &'a dyn Daemon,
     caller: &'a Caller,
-    /// Whether another machine forwarded the request here.
     forwarded: bool,
 }
 
-/// A pending review and the machine that keeps it, none for this one.
 struct Kept {
     review: Review,
     machine: Option<Member>,
@@ -48,15 +44,11 @@ impl<'a> Pending<'a> {
         }
     }
 
-    /// The caller's pending reviews, oldest first, leaving out those of a
-    /// machine that cannot be asked, as while it is offline.
     pub async fn reviews(&self) -> Result<Vec<Review>> {
         let kept = self.kept().await?;
         Ok(kept.into_iter().map(|kept| kept.review).collect())
     }
 
-    /// Submit the caller's only pending review with `summary`, approving
-    /// its work when `approve`.
     pub async fn submit_only(&self, approve: bool, summary: Option<String>) -> Result<Review> {
         let kept = self.kept().await?;
         ensure!(
@@ -84,9 +76,6 @@ impl<'a> Pending<'a> {
         }
     }
 
-    /// Cancel, for a command run in the workspace `here` names, the
-    /// caller's pending review of it, else the review its reviewer writes,
-    /// else the caller's only pending review.
     pub async fn cancel_here(&self, here: &SpaceSelector) -> Result<Review> {
         let reviews = self.reviews;
         let writer = self.writer();
@@ -115,8 +104,6 @@ impl<'a> Pending<'a> {
         }
     }
 
-    /// The caller's pending reviews with the machine that keeps each,
-    /// oldest first.
     async fn kept(&self) -> Result<Vec<Kept>> {
         let here = (self.reviews).pending_reviews(self.daemon, self.writer());
         let mut kept: Vec<Kept> = (here.await?.into_iter())
@@ -134,8 +121,6 @@ impl<'a> Pending<'a> {
         Ok(kept)
     }
 
-    /// The other machines that run a space the caller sees, which keep the
-    /// reviews of those spaces; none while the hub cannot be asked.
     async fn machines(&self) -> Vec<Member> {
         let machines = self.daemon.machines().machines_seen(self.caller);
         machines.await.unwrap_or_else(|error| {
@@ -144,8 +129,6 @@ impl<'a> Pending<'a> {
         })
     }
 
-    /// The caller's pending reviews `machine` keeps; none while it cannot
-    /// be asked.
     async fn kept_on(&self, machine: Member) -> Vec<Kept> {
         match self
             .ask::<Vec<Review>>(&machine, ReviewMethod::PendingReviews)
@@ -167,7 +150,6 @@ impl<'a> Pending<'a> {
         }
     }
 
-    /// What `machine` answers the caller's review request `method`.
     async fn ask<T: DeserializeOwned>(&self, machine: &Member, method: ReviewMethod) -> Result<T> {
         let operation = Operation::Review(method);
         let asked = self
@@ -185,18 +167,15 @@ impl<'a> Pending<'a> {
             .with_context(|| format!("machine {} sent an invalid review", machine.name))
     }
 
-    /// Who writes the caller's reviews.
     fn writer(&self) -> Writer {
         Writer::of_party(&self.caller.space_id)
     }
 
-    /// The space whose process asks, none for the user.
     fn by(&self) -> Option<SpaceId> {
         self.caller.space_id.clone().unless_root()
     }
 }
 
-/// The only one of `kept`; none for none or several.
 fn only(mut kept: Vec<Kept>) -> Option<Kept> {
     match kept.len() {
         1 => kept.pop(),

@@ -1,4 +1,3 @@
-//! What waits for the threads of reviews, which the fixture counts.
 use std::sync::atomic::Ordering;
 
 use futures_util::future::BoxFuture;

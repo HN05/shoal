@@ -1,4 +1,3 @@
-//! Reviews the user or a space writes.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{alerts::AlertKind, space_names::SpaceSelector, time::UnixTime};
@@ -17,11 +16,10 @@ pub mod store;
 
 pub use pending::Pending;
 
-/// Longest summary of a review its writer submits, in bytes: half of the
-/// message that delivers it, so its comments and how to answer them fit.
+/// Half the message that delivers the summary, so its comments and how to
+/// answer them fit.
 pub const MAX_SUMMARY_LEN: usize = validate::MAX_AGENT_MESSAGE_LEN / 2;
 
-/// Who writes a review: the user, or a space's agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Writer {
     User,
@@ -29,8 +27,6 @@ pub enum Writer {
 }
 
 impl Writer {
-    /// The writer a request of the space `space` speaks for, the user
-    /// without one.
     pub fn of(space: Option<&SpaceId>) -> Self {
         match space {
             Some(space) => Self::Space(space.clone()),
@@ -38,15 +34,12 @@ impl Writer {
         }
     }
 
-    /// The writer the party `party` speaks for: the root's, at space 0, is
-    /// the user.
     pub fn of_party(party: &SpaceId) -> Self {
         Self::of(party.clone().unless_root().as_ref())
     }
 }
 
 impl Reviews {
-    /// `writer`'s pending reviews, oldest first.
     pub async fn pending_reviews(
         &self,
         daemon: &dyn Daemon,
@@ -67,9 +60,6 @@ impl Reviews {
         Ok(reviews)
     }
 
-    /// Submit `writer`'s pending review of the workspace `selector` names
-    /// at the workspace's HEAD with `summary`, approving its work when
-    /// `approve`, and deliver its comments together.
     pub async fn submit(
         &self,
         daemon: &dyn Daemon,
@@ -119,8 +109,6 @@ impl Reviews {
         self.review(daemon, id).await
     }
 
-    /// Start `writer`'s review of the workspace `selector` names, which an
-    /// approval submits without comments; a space never reviews its own.
     async fn start_approval(
         &self,
         daemon: &dyn Daemon,
@@ -139,9 +127,6 @@ impl Reviews {
         started.with_context(|| format!("{selector} is no workspace to review"))
     }
 
-    /// Cancel review `id`, else `writer`'s pending review of the workspace
-    /// `selector` names, with its threads; `by` is the space that asks,
-    /// none for the user.
     pub async fn cancel(
         &self,
         daemon: &dyn Daemon,
@@ -162,7 +147,6 @@ impl Reviews {
         self.cancel_written(daemon, id, &writer).await
     }
 
-    /// `writer`'s pending review of the workspace `selector` names.
     pub(crate) async fn pending_of(
         &self,
         daemon: &dyn Daemon,
@@ -177,8 +161,6 @@ impl Reviews {
         ))
     }
 
-    /// The pending review a reviewer writes of the workspace `selector`
-    /// names, refused when several do.
     pub(crate) async fn pending_of_reviewers(
         &self,
         daemon: &dyn Daemon,
@@ -189,8 +171,6 @@ impl Reviews {
         crate::store::select::pending(&rows)
     }
 
-    /// Cancel the pending review `id` that `writer` wrote, or any for the
-    /// user, or one a reviewer writes, with its threads.
     pub(crate) async fn cancel_written(
         &self,
         daemon: &dyn Daemon,
@@ -229,8 +209,6 @@ impl Reviews {
     }
 }
 
-/// Tell the reviewer in `reviewer` that `review`, which it writes, was
-/// cancelled.
 async fn tell_reviewer_cancelled(daemon: &dyn Daemon, review: &Review, reviewer: &SpaceId) {
     let stop = format!(
         "{} was cancelled; stop writing it and run shoal sleep.",
@@ -245,9 +223,6 @@ async fn tell_reviewer_cancelled(daemon: &dyn Daemon, review: &Review, reviewer:
     }
 }
 
-/// Refuse a summary that is empty, holds control characters other than
-/// newlines and tabs, or leaves the message that delivers it no room for
-/// its comments.
 pub(crate) fn validate_summary(summary: &str) -> Result<()> {
     validate::agent_message(summary).context("invalid summary")?;
     ensure!(
@@ -257,10 +232,7 @@ pub(crate) fn validate_summary(summary: &str) -> Result<()> {
     Ok(())
 }
 
-/// Cancel the pending reviews the space `space` writes, as a reviewer or
-/// otherwise, and those of it, with their threads, as its removal does in
-/// its transaction: their comments reached nobody, and a restore could
-/// never submit them.
+/// Their comments reached nobody, and a restore could never submit them.
 pub fn drop_pending_of_removed(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -278,10 +250,8 @@ pub fn drop_pending_of_removed(
     Ok(())
 }
 
-/// Cancel the pending reviews of the workspace `space`, whose worktree goes
-/// while the space stays, as a conversion into a chat leaves it: none could
-/// be submitted without it. Finished reviews and those the space writes
-/// stay.
+/// The worktree goes while the space stays, as a conversion into a chat
+/// leaves it, so none of these reviews could be submitted.
 pub fn cancel_pending_of_target(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -295,7 +265,6 @@ pub fn cancel_pending_of_target(
     Ok(())
 }
 
-/// Whether `writer` wrote `review`, or is the user, who acts on any.
 fn writes(review: &Review, writer: &Writer) -> bool {
     match (&review.author, writer) {
         (_, Writer::User) => true,
@@ -307,8 +276,6 @@ fn writes(review: &Review, writer: &Writer) -> bool {
     }
 }
 
-/// Refuse `writer` acting on `review` unless it wrote it or a reviewer
-/// writes it; the user acts on any.
 fn ensure_writes(review: &Review, writer: &Writer) -> Result<()> {
     ensure!(
         writes(review, writer),

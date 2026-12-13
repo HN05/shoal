@@ -11,8 +11,6 @@ async fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    /// Start `writer`'s pending review of the workspace, as its first
-    /// comment with a severity does.
     async fn start(&self, writer: Writer) -> anyhow::Result<Review> {
         let workspace = self.workspace.id.clone();
         let joined = (self.reviews.store)
@@ -70,8 +68,6 @@ async fn cancelling_a_pending_review_drops_its_threads_and_only_its_writer_cance
 }
 
 impl Fixture {
-    /// Submit `writer`'s pending review of the workspace, approving when
-    /// `approve`.
     async fn submit(&self, writer: Writer, approve: bool) -> anyhow::Result<Review> {
         let summary = Some("Close, but rename it.".to_owned());
         let workspace = self.selector();
@@ -80,7 +76,6 @@ impl Fixture {
             .await
     }
 
-    /// Whether a review gate lets work at the workspace's HEAD through.
     async fn covered(&self) -> bool {
         let head = crate::daemon::Daemon::worktrees(&*self.daemon).head(&self.workspace);
         let head = head.await.unwrap();
@@ -108,7 +103,6 @@ async fn submitting_delivers_the_comments_together_and_the_gate_waits_for_their_
     assert!(!fixture.covered().await);
     fixture.records.resolve(comment, Some(Outcome::Fixed));
     assert!(fixture.covered().await);
-    // It was submitted; nothing is left to submit.
     assert!(fixture.submit(Writer::User, false).await.is_err());
 }
 
@@ -123,7 +117,6 @@ async fn a_review_without_comments_covers_its_commit_only_when_it_approves() {
     fixture.start(parent.clone()).await.unwrap();
     fixture.submit(parent.clone(), true).await.unwrap();
     assert!(fixture.covered().await);
-    // A later review that only comments never takes the gate back.
     fixture.start(parent.clone()).await.unwrap();
     fixture.submit(parent, false).await.unwrap();
     assert!(fixture.covered().await);
@@ -199,6 +192,5 @@ async fn cancelling_a_written_review_that_ended_is_refused_by_its_state() {
         .unwrap_err()
         .to_string();
     assert!(refused.contains("is finished"), "{refused}");
-    // Its comments stay with the review that submitted them.
     assert!(!fixture.records.threads.lock().unwrap().is_empty());
 }

@@ -1,4 +1,3 @@
-//! The workspace's worktree, which is its own.
 use std::path::Path;
 
 use anyhow::Result;
@@ -22,7 +21,6 @@ impl Worktrees for Recorded {
     }
 }
 
-/// The commit Git prints for `args` in `path`.
 async fn revision(path: &Path, args: &[&str]) -> Result<CommitId> {
     Ok(git::run(path, args).await?.trim().into())
 }

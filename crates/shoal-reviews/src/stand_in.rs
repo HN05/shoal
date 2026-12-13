@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the tests
-//! of reviews build, with one workspace in a worktree of a real repository.
-//! Each interface is `Absent` unless the fixture's records stand in for it.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, Write};
 use std::path::PathBuf;
@@ -43,32 +40,26 @@ mod spaces;
 mod threads;
 mod worktrees;
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 pub(crate) const TESTED: shoal_store::Schemas = &[&crate::SCHEMA, &shoal_daemon_base::SCHEMA];
 
-/// The service over the stand-ins of the fixture's records, with one
-/// workspace.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) reviews: Arc<Reviews>,
     pub(crate) records: Arc<StandInRecords>,
     pub(crate) daemon: Arc<Supplied>,
-    /// What the stand-ins record of the rest of the daemon.
     pub(crate) recorded: Recorded,
     pub(crate) workspace: Workspace,
 }
 
 impl Drop for Fixture {
-    /// Delete the root with the read-only checkouts of the reviews still
-    /// running, which the temporary directory cannot delete on its own.
+    /// The temporary directory cannot delete the read-only checkouts of the
+    /// reviews still running on its own.
     fn drop(&mut self) {
         let _ = shoal_dirs::remove_dir_opening(self.root.path());
     }
 }
 
 impl Fixture {
-    /// A workspace on the branch `fix-login` in `root` under the global
-    /// `config`.
     pub(crate) async fn new(root: tempfile::TempDir, config: &str) -> Self {
         let path = test_support::repository(root.path(), "repo");
         let workspaces_dir = root.path().join("workspaces");
@@ -112,7 +103,6 @@ impl Fixture {
     }
 }
 
-/// A ready workspace on `fix-login` with its worktree at `path`.
 fn workspace(path: PathBuf) -> Workspace {
     serde_json::from_value(serde_json::json!({
         "id": "workspace",
@@ -135,8 +125,6 @@ fn workspace(path: PathBuf) -> Workspace {
     .unwrap()
 }
 
-/// A migrated store at `path` with the workspace `id` of the repository
-/// `repo` recorded, which reviews belong to.
 pub(crate) async fn store(path: PathBuf, id: &'static str) -> Store {
     let store = shoal_store::test_support::unsynced_store_with(path, TESTED)
         .await
@@ -155,19 +143,12 @@ pub(crate) async fn store(path: PathBuf, id: &'static str) -> Store {
     store
 }
 
-/// What the fixture records of the rest of the daemon, as its workspace
-/// sees it, which its own stand-ins read.
 pub(crate) struct State {
     config: Mutex<Config>,
     workspace: Workspace,
-    /// The messages queued for the workspace's agents.
     pub(crate) messages: Mutex<Vec<String>>,
-    /// What its coordinator was told.
     pub(crate) notices: Mutex<Vec<String>>,
-    /// How many times reviews told what waits for threads that theirs
-    /// changed.
     pub(crate) threads_changed: std::sync::atomic::AtomicUsize,
-    /// Whether the workspace became a chat, which keeps its reviews.
     pub(crate) in_chat: std::sync::atomic::AtomicBool,
 }
 
@@ -178,7 +159,6 @@ impl State {
     }
 }
 
-/// What the fixture records of the rest of the daemon.
 #[derive(Clone)]
 pub(crate) struct Recorded(Arc<State>);
 
@@ -190,7 +170,6 @@ impl std::ops::Deref for Recorded {
     }
 }
 
-/// One stand-in per interface reviews take of the rest of the daemon.
 pub(crate) struct Supplied {
     spaces: Box<dyn Spaces>,
     worktrees: Box<dyn Worktrees>,
@@ -208,8 +187,6 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    /// The fixture's records for every interface but the repositories, the
-    /// forge, the other machines, the PRs and the scope, which are `Absent`.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -283,8 +260,6 @@ impl Daemon for Supplied {
     }
 }
 
-/// The records of one workspace of the repository `repo`, numbered 1, and
-/// of the threads its reviews open, kept in memory.
 pub(crate) struct StandInRecords {
     pub(crate) workspace: &'static str,
     pub(crate) name: &'static str,
@@ -292,8 +267,6 @@ pub(crate) struct StandInRecords {
 }
 
 impl StandInRecords {
-    /// Resolve the thread `number` with `outcome`, or reopen it without one,
-    /// as its holder.
     pub(crate) fn resolve(&self, number: ItemNumber, outcome: Option<Outcome>) {
         let mut threads = self.threads.lock().unwrap();
         let thread = (threads.iter_mut())
@@ -307,8 +280,6 @@ impl StandInRecords {
         });
     }
 
-    /// Open the user's comment `name` of the pending review `review`,
-    /// whose posts are held; its number.
     pub(crate) fn comment(&self, review: ReviewId, name: &str) -> ItemNumber {
         let mut threads = self.threads.lock().unwrap();
         let item = u32::try_from(threads.len()).unwrap() + 1;
@@ -346,7 +317,6 @@ impl StandInRecords {
         number
     }
 
-    /// A post from Shoal saying `text`, pointing at `code`.
     fn shoal_post(id: i64, text: &str, code: Vec<CodeRef>) -> Post {
         Post {
             id,
@@ -381,7 +351,6 @@ impl Records for StandInRecords {
 }
 
 impl SpaceRecords for StandInRecords {
-    /// The workspace, or the space `parent` above it, by its name.
     fn thread_space(&self, _db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
         let name = match id.as_str() {
             id if id == self.workspace => Some(self.name.into()),
@@ -409,7 +378,6 @@ impl ThreadRecords for StandInRecords {
         let mut threads = self.threads.lock().unwrap();
         let item = u32::try_from(threads.len()).unwrap() + 1;
         let thread = finding_thread(item, self.name, finding);
-        // Its number, which what refers to a thread names.
         shoal_store::test_support::seeds::thread_number(tx, thread.id, item);
         let id = thread.id;
         threads.push(thread);
@@ -479,16 +447,12 @@ impl ThreadRecords for StandInRecords {
     }
 }
 
-/// Whether `thread` is a finding the workspace `workspace` holds resolved
-/// `fixed`.
 fn fixed_in(thread: &Thread, workspace: &SpaceId) -> bool {
     let fixed =
         (thread.resolution.as_ref()).is_some_and(|resolution| resolution.outcome == Outcome::Fixed);
     fixed && thread.space_id == *workspace
 }
 
-/// The thread `1.item` the stand-in's records open for `finding` in the
-/// workspace named `name`.
 fn finding_thread(item: u32, name: &str, finding: &FindingThread<'_>) -> Thread {
     let id = i64::from(item);
     let space = ThreadSpace {
@@ -536,9 +500,6 @@ fn finding_thread(item: u32, name: &str, finding: &FindingThread<'_>) -> Thread 
     }
 }
 
-/// The thread `1.item` of a finding of review 9 of the workspace `work`
-/// with `severity` on line 7 of `path`, titled `Problem <item>`, saying
-/// `body`.
 pub(crate) fn finding(item: u32, path: &str, severity: Severity, body: &str) -> Thread {
     let code = FindingCode {
         commit: "0123456789abcdef".into(),

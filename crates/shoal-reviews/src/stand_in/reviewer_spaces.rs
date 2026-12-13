@@ -1,5 +1,3 @@
-//! A reviewer's workspace `reviewer`, which shares the fixture's worktree
-//! and never moves; PRs are never fetched.
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
