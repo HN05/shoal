@@ -60,6 +60,20 @@ pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<HashSe
     Ok(names(&listing).collect())
 }
 
+pub async fn changed_since(worktree: &Path, commit: &str) -> Result<HashSet<String>> {
+    let diff = run(
+        worktree,
+        &["diff", "--name-only", "-z", "--no-renames", commit, "--"],
+    )
+    .await?;
+    let extra = run(
+        worktree,
+        &["ls-files", "-z", "--others", "--exclude-standard"],
+    )
+    .await?;
+    Ok(names(&diff).chain(names(&extra)).collect())
+}
+
 pub async fn unmodified_files(worktree: &Path) -> Result<Vec<String>> {
     let tracked = run(worktree, &["ls-files", "-z"]).await?;
     let modified = run(

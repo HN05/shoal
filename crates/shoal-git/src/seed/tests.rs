@@ -64,3 +64,24 @@ async fn an_output_holding_a_submodule_file_is_left_out() {
 
     assert_eq!(untracked, ["lib/target"]);
 }
+
+#[tokio::test]
+async fn changes_since_seed_include_commits_edits_and_unignored_files() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let repo = temp.path();
+    git(repo, &["init", "-b", "main"]);
+    std::fs::write(repo.join(".gitignore"), "target/\n")?;
+    commit(repo, ".gitignore");
+    let seed = head(repo).await?;
+    std::fs::write(repo.join("added"), "new")?;
+    commit(repo, "added");
+    std::fs::write(repo.join(".gitignore"), "target/\nother\n")?;
+    std::fs::write(repo.join("extra"), "extra")?;
+    std::fs::create_dir(repo.join("target"))?;
+    std::fs::write(repo.join("target/app"), "ignored")?;
+    assert_eq!(
+        changed_since(repo, seed.as_str()).await?,
+        HashSet::from(["added", ".gitignore", "extra"].map(String::from))
+    );
+    Ok(())
+}
