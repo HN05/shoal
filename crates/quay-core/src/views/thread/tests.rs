@@ -401,6 +401,32 @@ fn the_view_tells_the_latest_responses_context_and_why_the_session_is_lost() {
 }
 
 #[test]
+fn an_agent_queued_for_its_first_launch_misses_no_session() {
+    use shoal_protocol::{
+        space_state::{PendingStart, SpaceSnapshot, SpaceState, StartKind},
+        state::{QueueState, WorkspaceState},
+    };
+    let queued = |kind| {
+        let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
+        snapshot.agent.queued = Some(PendingStart {
+            kind,
+            state: QueueState::Queued,
+        });
+        let mut waiting = workspace("w1", 1, "fix", 0);
+        waiting.space.agent = Some("claude".into());
+        waiting.space.space_state = SpaceState::of(&snapshot);
+        let mut model = selected(vec![space(waiting)]);
+        model.update(Msg::SessionLost {
+            space: "w1".into(),
+            reason: "no agent reported a session yet".to_owned(),
+        });
+        thread_view(&model).session_lost
+    };
+    assert_eq!(queued(StartKind::Launch), None);
+    assert!(queued(StartKind::Restore).is_some());
+}
+
+#[test]
 fn a_message_the_session_shows_as_a_prompt_shows_once() {
     let target = workspace("w1", 1, "fix", 0);
     let mut model = selected(vec![

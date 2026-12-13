@@ -97,6 +97,9 @@ of the thread the main view shows, through the daemon's event follow, and no
 other: a session's events are large, and a thread out of view needs only its
 status. A space that goes on in another session shows that one.
 
+A thread whose agent waits for its first launch has no session yet, so the
+timeline stays empty and tells of no session it misses.
+
 The follow starts at the last page of each of the session's files. The core
 reads the page before what it holds of a file when the shell asks, and puts
 its entries first: a long session costs what the user reads of it.

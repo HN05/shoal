@@ -14,7 +14,10 @@ pub use usage::UsageView;
 pub use work::{Detail, DetailTone, Work, WorkState};
 
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::subscriptions::records::{RecordKey, RecordKind, SpaceRecord};
+use shoal_protocol::{
+    space_state::{AgentStage, StartKind},
+    subscriptions::records::{RecordKey, RecordKind, SpaceRecord},
+};
 
 use super::{
     Action, Role,
@@ -122,10 +125,21 @@ fn earlier_session(model: &Model, space: &SpaceId) -> Option<EarlierSession> {
 }
 
 /// Why the follow of the session of `record`'s agent is lost. A space
-/// without an agent has no session to miss.
+/// without an agent, or whose first agent has yet to run, has no session
+/// to miss.
 fn session_lost(model: &Model, record: &SpaceRecord) -> Option<String> {
     record.space.agent.as_ref()?;
+    if awaits_first_launch(&record.space.space_state.agent) {
+        return None;
+    }
     (model.sessions.lost(&record.space.id)).map(str::to_owned)
+}
+
+fn awaits_first_launch(agent: &AgentStage) -> bool {
+    let (AgentStage::Queued { start } | AgentStage::Starting { start }) = agent else {
+        return false;
+    };
+    *start == StartKind::Launch
 }
 
 fn header(model: &Model, record: &SpaceRecord) -> Header {
