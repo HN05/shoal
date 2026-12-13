@@ -231,6 +231,11 @@ and updates during that pass. It reads every page. An item or comment
 timestamp already seen in the overlap costs no new item read. A failed
 list makes the poll read the repository's items in full.
 
+Forgejo can delete a comment without advancing the issue timestamp.
+For issues with comments, the poll compares comment counts on one page
+of issues per pass. It starts again at the newest issue after reaching
+the oldest followed issue with comments.
+
 The poll also lists open PRs. A push to the base can change a PR's
 mergeability without changing its timestamp. Where the list reports
 mergeability, the poll uses the listed result at the listed commits.

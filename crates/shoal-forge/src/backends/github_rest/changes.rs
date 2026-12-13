@@ -2,6 +2,10 @@ use super::GitHubShapes;
 use crate::activity::changes::{ChangeFeeds, Feed, Source};
 
 impl<T: GitHubShapes> ChangeFeeds for T {
+    fn issue_counts_path(&self, page: usize) -> Option<String> {
+        GitHubShapes::issue_counts_path(self, page)
+    }
+
     fn feeds(&self, since: &str, pulls: bool) -> Vec<Feed> {
         let mut feeds = vec![
             Feed {

@@ -38,6 +38,10 @@ use shoal_forge_types::{
 };
 
 pub(crate) trait GitHubShapes {
+    fn issue_counts_path(&self, _page: usize) -> Option<String> {
+        None
+    }
+
     fn lists_inline_comments(&self) -> bool;
 
     fn draft_marker(&self) -> Option<&DraftMarker>;

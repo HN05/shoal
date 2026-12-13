@@ -26,7 +26,12 @@ async fn changed_items_include_later_pages_and_edited_pr_comments() -> Result<()
     });
     let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
     let changes = repo
-        .changes_since(&agent_on(&server, "reader"), UnixTime::EPOCH, true)
+        .changes_since(
+            &agent_on(&server, "reader"),
+            UnixTime::EPOCH,
+            None,
+            [(ItemNumber::Pr(PullNumber::new(1)), &Snapshot::default())].into_iter(),
+        )
         .await?;
     for n in [1, 51, 77] {
         let pull = ItemNumber::Pr(PullNumber::new(n));
@@ -73,5 +78,42 @@ fn a_base_push_changes_mergeability_and_a_head_push_requires_a_full_read() -> Re
     assert_eq!(next.base, Some("base2".into()));
     changes.record(&repo, Source::OpenPulls, &listed("topic2"))?;
     assert!(changes.unchanged(pull, None, &next).is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deleted_comment_on_an_older_issue_appears_on_the_next_page() -> Result<()> {
+    let server = Server::start(|request| {
+        let line = &request.line;
+        let body = if !line.contains("issues?type=issues") {
+            json!([])
+        } else if line.ends_with("&page=1") {
+            Value::Array(
+                (2..=51)
+                    .rev()
+                    .map(|n| json!({"number":n,"comments":0}))
+                    .collect(),
+            )
+        } else {
+            json!([{"number":1,"comments":0}])
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "reader");
+    let issue = ItemNumber::Issue(IssueNumber::new(1));
+    let mut snapshot = Snapshot::default();
+    snapshot
+        .comments
+        .insert("discussion:7".into(), "old".into());
+    let items = || [(issue, &snapshot)].into_iter();
+    let first = repo
+        .changes_since(&account, UnixTime::EPOCH, None, items())
+        .await?;
+    assert!(first.unchanged(issue, None, &snapshot).is_some());
+    let second = repo
+        .changes_since(&account, UnixTime::EPOCH, Some(&first), items())
+        .await?;
+    assert!(second.unchanged(issue, Some(&first), &snapshot).is_none());
     Ok(())
 }

@@ -133,8 +133,14 @@ impl Repository {
     ) -> Option<&Changes> {
         self.current
             .get_or_init(|| async {
-                let pulls = self.items.keys().any(|item| item.kind() == LinkKind::Pr);
-                forge.changes_since(account, since, pulls).await.ok()
+                let items = self
+                    .items
+                    .iter()
+                    .map(|(item, snapshot)| (item.number(), snapshot));
+                forge
+                    .changes_since(account, since, self.changes.as_ref(), items)
+                    .await
+                    .ok()
             })
             .await
             .as_ref()
