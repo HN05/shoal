@@ -1,5 +1,6 @@
 use shoal_selectors::Selector;
 use std::collections::HashMap;
+use std::time::Duration;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
@@ -19,8 +20,7 @@ use shoal_protocol::model::{KeptKind, KeptLease};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Taken {
-    /// Its agent slept past its limit, in minutes.
-    Overslept(u64),
+    Overslept(Duration),
     Memory,
     Given(SpaceNumber),
 }
@@ -28,7 +28,10 @@ pub(crate) enum Taken {
 impl std::fmt::Display for Taken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Overslept(minutes) => write!(f, "stopped after {minutes} minutes asleep"),
+            Self::Overslept(limit) => {
+                let minutes = limit.as_secs() / 60;
+                write!(f, "stopped after {minutes} minutes asleep")
+            }
             Self::Memory => f.write_str("stopped to free memory"),
             Self::Given(number) => write!(
                 f,
@@ -52,8 +55,7 @@ impl Leases {
         for lease in self.acquired_leases().await? {
             let sleeper = (lease.acquirer.agent_space()).and_then(|space| overdue.get(space));
             if let Some(sleeper) = sleeper.filter(|_| lease.held.running()) {
-                let minutes = sleeper.keeps_running.as_secs() / 60;
-                self.stop_running(daemon, &lease, Taken::Overslept(minutes))
+                self.stop_running(daemon, &lease, Taken::Overslept(sleeper.keeps_running))
                     .await;
             }
         }
