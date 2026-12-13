@@ -709,12 +709,24 @@ it holds:
 `blocker` lists what the space's progress records as blocking it or one of its
 steps, `conflict` the files its branch and its target changed on both sides,
 and `usage` its agents' and commands' executions, the processes its commands
-left running and its latest turn. `log` shows its newest 20 entries; `shoal
-log` follows new ones.
+left running and its latest turn. A machine's `usage` is what it reported to
+the hub, its `lease` its simulators, and a CI run's `usage` how long each job
+ran. A thread's `diff` is the edits made for it, and its `code` what its posts
+point at. `config` names the config files that apply, without their values,
+which `shoal config` shows.
 
-Shoal reads a space's sections, but `diff` and `config`, and an alert's
-files. The other sections are refused until Shoal reads them, and so are the
-sections of a space on another machine.
+`log` shows the newest 20 entries, and a CI run's the log tails of its failed
+jobs; `shoal log` follows new ones. `diff` shows 20 files at a time and names
+the path to pass to `--after` for the next page; `--limit` sets how many
+entries or files a section shows.
+
+This machine reads the sections of its own spaces and of itself, and the forge
+of the repositories it registers. A section of another machine's space or of
+another machine, other than its usage, is refused, saying why. A section shows
+no more than the command that reads the same records alone, such as
+`shoal log` for a log, under the caller's scope.
+
+A space picker previews the highlighted space's overview beside the list.
 
 ### Status as JSON
 

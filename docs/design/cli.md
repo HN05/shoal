@@ -210,6 +210,11 @@ of them and maps it to sections through a pure function. A section that cannot
 be read says why in the overview, and the other lines stay. The CLI lays each
 section out and `--json` prints the typed payload.
 
+A section that holds a long list comes in pages: a diff by file, with the path
+after which the next page starts, and a log by its newest entries. Space
+pickers preview each candidate's overview through an internal command that
+renders the overview of the space the picker's highlighted row names.
+
 `shoal status <space>` still prints the whole status until
 [#5500](https://git.henriknordvik.com/HN05/shoal/issues/5500) moves its tests
 and integrations onto sections.
