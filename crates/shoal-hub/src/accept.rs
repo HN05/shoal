@@ -494,7 +494,7 @@ fn refusal(reason: RefusalReason, message: impl Into<String>) -> Refusal {
     }
 }
 
-mod versions;
+pub(crate) mod versions;
 
 #[cfg(test)]
 mod tests;

@@ -8,10 +8,7 @@ use crate::time::UnixTime;
 
 pub(crate) const STAGE_LIMIT: Duration = Duration::from_secs(30 * 60);
 
-/// How long the record waits, once the hub runs the release, for the
-/// machines that follow to run it too: as long as the hub refuses a
-/// machine that follows before it alerts the user.
-pub(crate) const SWITCH_LIMIT: Duration = Duration::from_secs(30 * 60);
+pub(crate) const SWITCH_LIMIT: Duration = crate::accept::versions::FOLLOW_GRACE;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Decision {

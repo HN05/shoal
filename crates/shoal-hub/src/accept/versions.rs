@@ -210,7 +210,7 @@ const ALERT_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// A member that follows the hub's version installs it meanwhile, and its
 /// daemon restarts on it once idle.
-const FOLLOW_GRACE: Duration = Duration::from_secs(30 * 60);
+pub(crate) const FOLLOW_GRACE: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, PartialEq, Eq)]
 struct Advice {
