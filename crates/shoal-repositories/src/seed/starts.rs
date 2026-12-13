@@ -68,25 +68,36 @@ impl Repositories {
         worktree: &Path,
         paths: &[String],
     ) -> Result<()> {
-        let spare = {
-            let _taking = slot.spare().lock().await;
-            snapshot.take_spare(layout, worktree, paths)?
-        };
-        let outputs = match spare {
-            Some(taken) => {
-                self.seeds.want_spare();
-                taken
-            }
-            None => snapshot.clone_outputs(layout, worktree, paths).await?,
-        };
-        // Restored times are only safe beside the outputs built after them: on
-        // outputs the worktree already had, they would hide changed sources.
+        let outputs = self
+            .stage_outputs(slot, layout, snapshot, worktree, paths)
+            .await?;
         if outputs.is_empty() {
             return Ok(());
         }
         let changed =
             git::seed::changed_between(worktree, snapshot.commit.as_str(), "HEAD").await?;
         snapshot.restore_times(worktree, &changed)
+    }
+
+    pub(super) async fn stage_outputs(
+        &self,
+        slot: &SeedSlot,
+        layout: &Layout,
+        snapshot: &Snapshot,
+        worktree: &Path,
+        paths: &[String],
+    ) -> Result<Vec<String>> {
+        let spare = {
+            let _taking = slot.spare().lock().await;
+            snapshot.take_spare(layout, worktree, paths)?
+        };
+        Ok(match spare {
+            Some(taken) => {
+                self.seeds.want_spare();
+                taken
+            }
+            None => snapshot.clone_outputs(layout, worktree, paths).await?,
+        })
     }
 
     /// Destroy the subvolumes among the seed outputs `workspace`'s settings
