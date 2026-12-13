@@ -35,6 +35,10 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("enter 1-9", "pick what a question offers"),
             ("d p", "show the diff, or the PRs"),
             ("t", "show the agent's terminal; ctrl+\\ returns"),
+            (
+                "s r",
+                "interrupt the agent's turn, or resume a stopped agent",
+            ),
             ("h", "go to the threads"),
             ("esc", "return to the session's tab"),
         ],

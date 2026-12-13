@@ -213,6 +213,9 @@ to: the task over the branch, the mode and the agent, in one block. Tab
 goes around them, and the keys that move left and right choose a mode or an
 agent.
 
+In a thread, `s` interrupts the agent's turn and `r` resumes a stopped
+agent, in normal mode only. The footer names the key while it applies.
+
 The right panel shows in the thread's place, under the same title: the
 diff with each line's number, the files, the previews and the PRs, which
 open from the cursor. A draft and a project's items show without it, and
@@ -311,11 +314,11 @@ hide from every subscription:
   subscription reports it;
 - a rename, which another client can follow with its own before any update
   shows it;
+- an interrupt or a resume, whose agent can start its next turn or fail to
+  start before any update shows it;
 - a decision whose approved work the daemon started, such as a push, whose
   request stays pending while the work runs and again if it fails.
 
-- an interrupt or a resume, whose agent can start its next turn or fail to
-  start before any update shows it;
 A later rename of a space replaces a pending one.
 
 When the daemon refuses a write, it rolls back with the daemon's reason.

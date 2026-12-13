@@ -1,5 +1,9 @@
-use quay_core::views::thread::{
-    ApprovalCard, Composer, QuestionCard, Request, ThreadTab, ThreadView,
+use quay_core::{
+    Msg,
+    views::{
+        Action,
+        thread::{ApprovalCard, Composer, QuestionCard, Request, ThreadTab, ThreadView},
+    },
 };
 
 use crate::shell::{Mode, Tab, ThreadState};
@@ -32,6 +36,32 @@ fn thread_of(
     number: shoal_protocol::item_numbers::ItemNumber,
 ) -> Option<&ThreadTab> {
     view.threads.iter().find(|tab| tab.thread == number)
+}
+
+/// What a key does to a thread's agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentControl {
+    Interrupt,
+    Resume,
+}
+
+impl AgentControl {
+    /// The key that does it, and what a footer calls it.
+    pub const fn hint(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Interrupt => ("s", "interrupt"),
+            Self::Resume => ("r", "resume"),
+        }
+    }
+
+    /// The control `view` offers now, with what does it.
+    pub fn of(view: &ThreadView) -> Option<(Self, &Action)> {
+        (view.header.actions.iter()).find_map(|action| match action.msg {
+            Msg::Interrupt(_) => Some((Self::Interrupt, action)),
+            Msg::Resume(_) => Some((Self::Resume, action)),
+            _ => None,
+        })
+    }
 }
 
 /// What the bottom of a thread shows and the keys go to.

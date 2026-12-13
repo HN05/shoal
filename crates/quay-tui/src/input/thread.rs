@@ -14,7 +14,7 @@ use super::{
     typing::{self, Typed},
 };
 use crate::{
-    pane::{self, BottomPane},
+    pane::{self, AgentControl, BottomPane},
     shell::{Mode, Shell, Tab, ThreadState},
 };
 
@@ -102,6 +102,9 @@ fn normal_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
         BottomPane::Picks(card) if chooses(key) => return pick_key(shell, card, key),
         _ => {}
     }
+    if let Some(control) = agent_control(view, key) {
+        return Outcome::one(control.msg.clone());
+    }
     let control = key.modifiers.contains(KeyModifiers::CONTROL);
     let state = &mut shell.thread;
     match key.code {
@@ -134,6 +137,16 @@ fn normal_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
         _ => {}
     }
     Outcome::none()
+}
+
+/// What interrupts or resumes the agent of `view`, if `key` is the key
+/// that does.
+fn agent_control(view: &ThreadView, key: KeyEvent) -> Option<&Action> {
+    let (control, action) = AgentControl::of(view)?;
+    let KeyCode::Char(pressed) = key.code else {
+        return None;
+    };
+    (plain(key) && control.hint().0.chars().eq([pressed])).then_some(action)
 }
 
 /// The terminal of the agent of the space `view` shows.

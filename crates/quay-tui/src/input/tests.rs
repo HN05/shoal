@@ -341,6 +341,48 @@ fn normal_mode_opens_the_diff_the_prs_and_the_agent_s_terminal() {
     );
 }
 
+/// A model that shows the thread of a space whose agent is in `stage`.
+fn with_agent(stage: shoal_protocol::space_state::AgentStage) -> Model {
+    let mut target = workspace("w1", 1, "fix", 0);
+    target.space.space_state.agent = stage;
+    let mut model = model_with(vec![space(target)]);
+    model.update(Msg::SelectSpace("w1".into()));
+    model
+}
+
+#[test]
+fn s_interrupts_an_agent_that_works_and_r_resumes_one_that_stopped() {
+    use shoal_protocol::{space_state::AgentStage, state::AgentState};
+    let sends = |stage: AgentStage, keys: &str| {
+        let (mut shell, mut model) = (in_thread(), with_agent(stage));
+        match press(&mut shell, &mut model, &typed(keys)) {
+            Outcome::Send(sent) => sent,
+            _ => panic!("{keys} sends nothing"),
+        }
+    };
+    let working = || AgentStage::Running {
+        turn: Some(AgentState::Working),
+    };
+    let stopped = || AgentStage::Stopped { cause: None };
+    let interrupted = sends(working(), "s");
+    assert!(
+        matches!(&interrupted[..], [Msg::Interrupt(space)] if space == "w1"),
+        "{interrupted:?}"
+    );
+    let resumed = sends(stopped(), "r");
+    assert!(
+        matches!(&resumed[..], [Msg::Resume(space)] if space == "w1"),
+        "{resumed:?}"
+    );
+    assert!(sends(working(), "r").is_empty(), "nothing to resume");
+    assert!(sends(stopped(), "s").is_empty(), "nothing to interrupt");
+    let typed_s = sends(working(), "is");
+    assert!(
+        matches!(&typed_s[..], [Msg::EditComposer(text)] if text == "s"),
+        "{typed_s:?}"
+    );
+}
+
 /// A model that shows the open items of a repository with two issues.
 fn with_items() -> Model {
     let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);

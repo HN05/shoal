@@ -164,6 +164,31 @@ fn a_surface_that_only_takes_values_shows_as_text_over_the_answer() {
 }
 
 #[test]
+fn the_footer_names_the_key_that_interrupts_or_resumes_the_agent() {
+    use shoal_protocol::{space_state::AgentStage, state::AgentState};
+    let footer = |stage: AgentStage| {
+        let mut target = workspace("w1", 1, "fix", 0);
+        target.space.space_state.agent = stage;
+        let mut model = model_with(vec![space(target)]);
+        model.update(Msg::SelectSpace("w1".into()));
+        let shell = Shell {
+            focus: Focus::Thread,
+            ..Shell::default()
+        };
+        let shown = screen(&model, &shell, 120, 20);
+        shown.lines().last().unwrap().to_owned()
+    };
+    let working = footer(AgentStage::Running {
+        turn: Some(AgentState::Working),
+    });
+    assert!(working.contains("s interrupt   i write"), "{working}");
+    let stopped = footer(AgentStage::Stopped { cause: None });
+    assert!(stopped.contains("r resume   i write"), "{stopped}");
+    let idle = footer(AgentStage::None);
+    assert!(idle.contains("NORMAL   i write"), "{idle}");
+}
+
+#[test]
 fn a_narrow_terminal_shows_only_the_pane_with_the_keys() {
     let model = shown();
     let mut shell = Shell::default();

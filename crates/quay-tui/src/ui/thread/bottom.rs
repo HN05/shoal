@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 
 use super::{approval, header, picks, status, timeline::PROMPT};
 use crate::{
-    pane::{self, BottomPane},
+    pane::{self, AgentControl, BottomPane},
     shell::{Mode, ThreadState},
     ui::{
         Look,
@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// The keys a thread's footer names in normal mode.
-const NORMAL_HINTS: Hints = &[
+const NORMAL_HINTS: &[Hint] = &[
     ("i", "write"),
     ("j k", "scroll"),
     ("gt", "next tab"),
@@ -63,8 +63,9 @@ impl Pane {
     }
 }
 
-/// The keys a footer names.
-type Hints = &'static [(&'static str, &'static str)];
+/// A key a footer names, before what it does.
+type Hint = (&'static str, &'static str);
+type Hints = Vec<Hint>;
 
 /// What the agent does, then the request that waits or the field the user
 /// types in, then the footer. `rows` is how many lines the terminal has
@@ -87,7 +88,7 @@ pub fn pane(
         BottomPane::Quiet(tab) => pane.quiet(tab.resolved),
     };
     let mode = pane::mode(view, state);
-    pane.push(footer(mode, hints, &place(view), look, columns));
+    pane.push(footer(mode, &hints, &place(view), look, columns));
     pane
 }
 
@@ -131,8 +132,8 @@ impl Pane {
             self.push(Line::styled(format!("{INDENT}{hint}"), theme::dim()));
         }
         match state.mode {
-            Mode::Normal => NORMAL_HINTS,
-            Mode::Insert => &[("enter", "send"), ("ctrl+j", "newline"), ("esc", "normal")],
+            Mode::Normal => normal_hints(view),
+            Mode::Insert => vec![("enter", "send"), ("ctrl+j", "newline"), ("esc", "normal")],
         }
     }
 
@@ -145,7 +146,7 @@ impl Pane {
     ) -> Hints {
         (self.lines).extend(approval::lines(card, choice, look.palette, columns));
         self.gap();
-        &[
+        vec![
             ("enter", "confirm"),
             ("j k", "choose"),
             ("i", "write a message"),
@@ -158,7 +159,7 @@ impl Pane {
         self.kept = Some(self.lines.len() + offer.marked);
         self.lines.extend(offer.lines);
         self.gap();
-        &[
+        vec![
             ("enter", "pick"),
             ("j k", "choose"),
             ("i", "write an answer"),
@@ -189,8 +190,8 @@ impl Pane {
         ]);
         self.typing_block(question(card, state, columns), meta, look, columns);
         match state.mode {
-            Mode::Normal => &[("i", "answer"), ("gt", "next tab"), ("esc", "session")],
-            Mode::Insert => &[
+            Mode::Normal => vec![("i", "answer"), ("gt", "next tab"), ("esc", "session")],
+            Mode::Insert => vec![
                 ("enter", "answer"),
                 ("ctrl+j", "newline"),
                 ("esc", "normal"),
@@ -206,8 +207,17 @@ impl Pane {
         };
         self.push(Line::styled(format!("{INDENT}{note}"), theme::dim()));
         self.gap();
-        &[("gt", "next tab"), ("esc", "session")]
+        vec![("gt", "next tab"), ("esc", "session")]
     }
+}
+
+/// The keys of normal mode, after the one that interrupts or resumes the
+/// agent while the thread offers either.
+fn normal_hints(view: &ThreadView) -> Hints {
+    let control = AgentControl::of(view).map(|(control, _)| control.hint());
+    (control.into_iter())
+        .chain(NORMAL_HINTS.iter().copied())
+        .collect()
 }
 
 /// Whom the composer writes to: the agent's tool, its mode and its model.
