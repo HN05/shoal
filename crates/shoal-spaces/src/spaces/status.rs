@@ -4,7 +4,6 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::status::{Attention, IssueStatus, SpaceDetail, SpaceStatus};
-use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
@@ -42,8 +41,8 @@ impl Spaces {
         let cleanup_reason = self.cleanup_reason(daemon, &space).await;
         let cleanup_at = self.cleanup_at(&space.id);
         let records = self.space_records(daemon, &space.id).await?;
-        let (space, origin) = self.space_detail(daemon, space).await?;
-        let (prs, issue_states) = self.linked_states(daemon, &origin, &records).await;
+        let (prs, issue_states) = self.linked_states(daemon, &space, &records).await;
+        let space = self.space_detail(daemon, space).await?;
         let attention = self.attention(daemon, &space).await?;
         let jobs = daemon.runner().linked_job_workspaces(space.id()).await?;
         let waiting_jobs = daemon.runner().linked_waiting_jobs(space.id()).await?;
@@ -82,28 +81,21 @@ impl Spaces {
         .await
     }
 
-    /// Also returns the directory whose origin names its forge: the
-    /// workspace's worktree or the chat's checkout.
-    async fn space_detail(
-        &self,
-        daemon: &dyn Daemon,
-        space: Space,
-    ) -> Result<(SpaceDetail, PathBuf)> {
+    async fn space_detail(&self, daemon: &dyn Daemon, space: Space) -> Result<SpaceDetail> {
         Ok(match space.into_workspace() {
             Ok(workspace) => {
                 let mut status =
                     (self.worktree_status(daemon, &SpaceSelector::id(&workspace.id))).await?;
                 add_asleep_details(daemon, &mut status.workspace).await;
                 self.add_tree_elsewhere(daemon, &mut status.workspace).await;
-                let path = status.workspace.path.clone();
-                (SpaceDetail::Workspace(Box::new(status)), path)
+                SpaceDetail::Workspace(Box::new(status))
             }
             Err(mut chat) => {
                 add_asleep_details(daemon, &mut chat).await;
                 self.add_tree_elsewhere(daemon, &mut chat).await;
-                let checkout = self.chat_checkout_path(daemon, &chat).await?;
-                let chat = Box::new(chat);
-                (SpaceDetail::Chat { chat }, checkout)
+                SpaceDetail::Chat {
+                    chat: Box::new(chat),
+                }
             }
         })
     }
@@ -145,21 +137,27 @@ impl Spaces {
         })
     }
 
-    /// Looked up on the forge of `origin`'s remote.
     async fn linked_states(
         &self,
         daemon: &dyn Daemon,
-        origin: &Path,
+        space: &Space,
         records: &SpaceRecords,
     ) -> (Vec<PrStatus>, Vec<IssueStatus>) {
-        let remote = self
-            .file_access
-            .checked(&self.notifications, origin, shoal_git::origin_url(origin))
-            .await;
+        if records.issues.is_empty() && records.pr_cleanup.is_none() {
+            return (Vec::new(), Vec::new());
+        }
+        let remote = self.item_origin(daemon, space).await;
         (daemon
             .items()
             .linked_states(&remote, records.pr_cleanup.as_ref(), &records.issues))
         .await
+    }
+
+    async fn item_origin(&self, daemon: &dyn Daemon, space: &Space) -> Result<Option<String>> {
+        let path = daemon.items().origin_path(space).await?;
+        self.file_access
+            .checked(&self.notifications, &path, shoal_git::origin_url(&path))
+            .await
     }
 }
 

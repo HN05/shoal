@@ -188,6 +188,58 @@ fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
     assert_eq!(status["workspace"]["state"], "ready", "{status}");
 }
 
+fn machines_with_issue() -> Machines {
+    let machines = machines();
+    let origin = "git@github.com:team/app.git";
+    git(&machines.hub.repo, &["remote", "set-url", "origin", origin]);
+    git(&machines.laptop.repo, &["remote", "add", "origin", origin]);
+    for machine in [&machines.hub, &machines.laptop] {
+        support::forge::respond(
+            machine.root.path(),
+            &serde_json::json!({
+                "GET repos/team/app/issues/7": {"body": {
+                    "number": 7, "title": "Fix uploads", "state": "open", "body": ""
+                }},
+                "GET repos/team/app/issues/7/comments?per_page=100&page=1": {"body": []},
+                "GET repos/team/app/issues/7/dependencies/blocked_by?per_page=100&page=1": {"body": []}
+            }),
+        );
+    }
+    machines
+}
+
+#[test]
+fn a_coordinator_reads_a_blocked_remote_childs_issue_before_worktree_creation() {
+    let machines = machines_with_issue();
+    let blocker = workspace(&machines.laptop, "blocker");
+    ready_at(&machines.hub, &blocker, &machines.laptop_id);
+    let repo = machines.hub.repo.to_str().unwrap();
+    let started = start_in_coordinator(
+        &machines,
+        &[repo, "--issue", "7", "--add-blocker", &blocker],
+    );
+    assert!(started.status.success(), "{}", printed(&started));
+    let child = on_laptop(&machines, "Fix uploads", "workspace");
+    let id = child["id"].as_str().unwrap();
+    let token = scope_of(&machines.hub, &machines.coordinator);
+    let mut command = machines.hub.command();
+    command.env("SHOAL_SCOPE_TOKEN", token);
+    let status = machines.hub.ok_from(&mut command, &["status", id]);
+    let issue = &status["issue_states"][0];
+    assert_eq!(issue["state"], "open", "{issue}");
+    assert_eq!(issue["url"], "https://github.com/team/app/issues/7");
+    assert!(issue["error"].is_null(), "{issue}");
+    let local = machines.laptop.ok(&["status", id]);
+    assert_eq!(local["issue_states"], status["issue_states"]);
+    let workspace = &local["workspace"];
+    assert_eq!(
+        workspace["preparation_waits"]["for"], "blockers",
+        "{workspace}"
+    );
+    let path = Path::new(workspace["path"].as_str().unwrap());
+    assert!(!path.try_exists().unwrap(), "{path:?}");
+}
+
 #[test]
 fn a_start_on_another_machine_here_attaches_this_terminal_to_its_agent_there() {
     let machines = machines();

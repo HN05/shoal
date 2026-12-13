@@ -757,8 +757,13 @@ queue for the preparation.
 
 The request answers once the workspace is recorded. A caller thus gets its
 number and its agent's entry without waiting for Git or setup. Until the
-worktree exists, what reads the workspace refuses it, and removal takes only
-its record and leases.
+worktree exists, commands that need the worktree refuse the workspace.
+Removal takes only its record and leases.
+
+While the worktree is pending, `shoal status` reads the registered
+checkout's `origin` to look up assigned issues and watched PRs. The
+[machine that owns the workspace](hub.md#requests-across-machines) handles
+the lookup even when a coordinator asks from another machine.
 
 A failed preparation reaches the workspace's coordinator, as other news does
 that the caller does not wait for. The message names `shoal setup`, which
