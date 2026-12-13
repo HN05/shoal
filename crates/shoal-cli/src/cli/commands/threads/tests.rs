@@ -89,6 +89,29 @@ fn a_post_shows_its_code_where_it_is_now() {
 }
 
 #[test]
+fn an_invitation_names_the_parties_it_invited() {
+    let thread = serde_json::json!({
+        "id": 1, "space_number": 1, "item": 1, "space_id": "w1", "space": "cache",
+        "kind": "question", "name": "Which database?", "opener": "user",
+        "holder": {"kind": "space", "id": "w1"}, "created_at": 0, "posts": [],
+    });
+    let thread: shoal_protocol::threads::Thread = serde_json::from_value(thread).unwrap();
+    let post = serde_json::json!({
+        "id": 2, "created_at": 0, "sender": "user", "text": "You own the API",
+        "invited": [{"kind": "space", "id": "w2", "name": "api", "number": 2}, {"kind": "user"}],
+    });
+    let post: shoal_protocol::threads::Post = serde_json::from_value(post).unwrap();
+    let palette = crate::cli::output::Palette::stdout(true);
+    assert_eq!(
+        render::post_lines(&thread, 2, &post, palette),
+        [
+            "  #2 the user invited s2 api, the user",
+            "    You own the API"
+        ]
+    );
+}
+
+#[test]
 fn the_answer_picker_s_header_stays_within_its_bytes() {
     let number = shoal_protocol::item_numbers::ItemNumber {
         space: 3.into(),

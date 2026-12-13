@@ -136,9 +136,18 @@ fn entry_lines(entry: &EditEntry, palette: Palette) -> Vec<String> {
         .collect()
 }
 
-fn post_lines(thread: &Thread, number: u32, post: &Post, palette: Palette) -> Vec<String> {
+pub(super) fn post_lines(
+    thread: &Thread,
+    number: u32,
+    post: &Post,
+    palette: Palette,
+) -> Vec<String> {
     let author = post.author();
     let heading = match (&post.forwarded_to, post.side) {
+        (None, _) if !post.invited.is_empty() => {
+            let invited: Vec<String> = post.invited.iter().map(|party| party.label()).collect();
+            format!("#{number} {author} invited {}", invited.join(", "))
+        }
         (Some(to), Some(Side::Opener)) => {
             format!("{author} forwarded its opener's side to {}", to.label())
         }

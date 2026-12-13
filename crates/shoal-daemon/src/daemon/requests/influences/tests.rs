@@ -104,3 +104,21 @@ fn a_message_names_the_space_a_process_without_a_token_acts_as() {
         .and_then(|influenced| influenced.from.cloned());
     assert_eq!(from, Some("3".parse().unwrap()));
 }
+
+#[test]
+fn a_post_influences_every_space_that_numbers_its_thread() {
+    let thread = serde_json::json!({
+        "id": 1, "space_number": 1, "item": 1, "space_id": "w1", "space": "cache",
+        "kind": "question", "name": "Which database?", "opener": "space",
+        "opener_space": {"id": "w1"}, "holder": {"kind": "space", "id": "w2"},
+        "created_at": 0, "posts": [],
+        "numbers": [
+            {"space_id": "w1", "space_number": 1, "item": 1},
+            {"space_id": "w2", "space_number": 2, "item": 1},
+            {"space_id": "w3", "space_number": 3, "item": 4},
+        ],
+    });
+    let thread: Thread = serde_json::from_value(thread).unwrap();
+    let parties: Vec<String> = parties(&thread).iter().map(ToString::to_string).collect();
+    assert_eq!(parties, ["w1", "w2", "w3"]);
+}

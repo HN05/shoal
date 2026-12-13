@@ -1,14 +1,17 @@
 //! Which requests influence the agent of the space they name, as
 //! `docs/design/reviews.md` says under Influence: every request group
 //! declares it with no default arm, so a new method decides it.
+use std::collections::BTreeSet;
+
 use anyhow::Result;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::protocol::{
     AgentMethod, AlertMethod, AlertTarget, ConversionMethod, LaunchMethod, Operation, ThreadMethod,
 };
 use shoal_protocol::reviews::InfluenceKind;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::threads::ThreadNumber;
+use shoal_protocol::threads::{Thread, ThreadNumber};
 
 use super::super::{Manager, scope::Caller};
 
@@ -263,14 +266,25 @@ pub(super) async fn record_post(
     if thread.finding.is_some() {
         return Ok(());
     }
-    let holder = thread.holder.space().map(|space| &space.id);
-    let opener = thread.opener_space.as_ref().map(|space| &space.id);
-    for space in [opener, holder].into_iter().flatten() {
+    for space in parties(&thread) {
         (manager.reviews)
             .record_influence_on(caller, space, InfluenceKind::Message)
             .await?;
     }
     Ok(())
+}
+
+/// The spaces that take part in `thread`: its opener, its holder and
+/// every space that numbers it, such as one invited into it.
+fn parties(thread: &Thread) -> BTreeSet<&SpaceId> {
+    let holder = thread.holder.space().map(|space| &space.id);
+    let opener = thread.opener_space.as_ref().map(|space| &space.id);
+    let numbering = thread.numbers.iter().map(|party| &party.space_id);
+    [opener, holder]
+        .into_iter()
+        .flatten()
+        .chain(numbering)
+        .collect()
 }
 
 /// Record that `caller`'s invite of `spaces` into the thread `number`
