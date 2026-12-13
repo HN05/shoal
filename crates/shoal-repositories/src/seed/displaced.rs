@@ -55,7 +55,11 @@ impl Staging {
         for path in paths {
             ensure_no_symlink(root, path)?;
             let new = self.0.join("new").join(path);
-            ensure!(new.is_dir(), "missing staged seed output {path}");
+            let metadata = new.symlink_metadata()?;
+            ensure!(
+                metadata.is_dir() || metadata.is_file(),
+                "invalid staged seed output {path}"
+            );
         }
         for path in paths {
             self.move_aside(root, path)?;

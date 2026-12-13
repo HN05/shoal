@@ -7,8 +7,11 @@ use std::collections::HashSet;
 #[tokio::test]
 async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let layout = built(temp.path(), &["target/app", "src/file", "src/same"]);
-    let paths = vec!["target".to_owned()];
+    let layout = built(
+        temp.path(),
+        &["target/app", "artifact.bin", "src/file", "src/same"],
+    );
+    let paths = vec!["target".to_owned(), "artifact.bin".to_owned()];
     for file in ["src/file", "src/same"] {
         set_time(&layout.worktree().join(file), 100);
     }
@@ -43,7 +46,11 @@ async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build(
     )?;
     staging.purge().await?;
     assert_eq!(fs::read_to_string(root.join("target/app"))?, "target/app");
-    assert_eq!(fs::read_dir(&root)?.count(), 2);
+    assert_eq!(
+        fs::read_to_string(root.join("artifact.bin"))?,
+        "artifact.bin"
+    );
+    assert_eq!(fs::read_dir(&root)?.count(), 3);
     assert!(!root.join("target/old").exists());
     assert!(!staging.0.exists());
     assert_eq!(time(&root.join("src/same")), 100);
