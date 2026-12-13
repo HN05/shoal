@@ -749,7 +749,8 @@ fn with_background(script: &str) -> String {
 }
 
 async fn run_tracked_agent(script: &str, queue_entry: Option<QueueEntryId>) {
-    let wrapper = super::Wrapper::here(queue_entry);
+    let home = std::env::var_os("HOME").unwrap();
+    let wrapper = super::Wrapper::at(std::path::Path::new(&home), queue_entry);
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let code = crate::execution::run(
         wrapper.caller(),
