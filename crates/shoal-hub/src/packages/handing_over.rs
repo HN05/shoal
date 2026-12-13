@@ -1,6 +1,3 @@
-//! A machine's side of its hand-over as its user walks away or pauses it,
-//! or as it sleeps once they walked away: which spaces go, and each one's
-//! steps, which [`delivering`] sends and [`leaving`] records.
 use shoal_daemon_base::callers::Caller;
 use std::{collections::HashSet, sync::Arc};
 
@@ -38,21 +35,16 @@ pub(crate) use records::HandingOver;
 #[cfg(test)]
 pub(crate) use records::samples as handing_samples;
 
-/// Where this machine sends the spaces it hands over.
 enum Route {
-    /// Over its link, to the hub it joined.
     Link(Arc<Calls>),
-    /// To the hub this daemon is, as the hub's own machine `MemberId`.
     Own(MemberId),
 }
 
-/// Why a machine in no network keeps the spaces a pause would hand over.
 const IN_NO_NETWORK: &str = "this machine is in no network";
 
 impl Hub {
-    /// Whether this machine hands its spaces over as it is `leaving`: one
-    /// joined to a hub, and the hub's own, which keeps running to place
-    /// them, only once its user paused it.
+    /// The hub's own machine keeps running to place the spaces, so it hands
+    /// them over only once its user paused it.
     pub async fn hands_over(&self, daemon: &dyn Daemon, leaving: Leaving) -> bool {
         if self.is_hub(daemon) {
             return leaving == Leaving::Paused;
@@ -60,11 +52,6 @@ impl Hub {
         membership::load(&self.store.state()).is_some()
     }
 
-    /// Hand each of this machine's spaces `handing` takes but those `kept`
-    /// here over through the hub by `deadline` as it is `leaving`, and
-    /// where each went; none on a machine that [hands nothing
-    /// over](Self::hands_over) then, but for a pause the spaces it takes,
-    /// which stay in a machine in no hub.
     pub async fn hand_over(
         &self,
         daemon: &dyn Daemon,
@@ -110,8 +97,6 @@ impl Hub {
         Some(self.hand_over_all(daemon, &route, spaces, deadline).await)
     }
 
-    /// Record that this machine begins to hand `spaces` over, and where it
-    /// sends them; why they stay when it can send them nowhere.
     async fn begin_handing(
         &self,
         daemon: &dyn Daemon,
@@ -134,8 +119,6 @@ impl Hub {
         Ok(route)
     }
 
-    /// Where this machine sends the spaces it hands over: the hub its daemon
-    /// is, or else the one it joined, failing while its link is down.
     async fn route(&self, daemon: &dyn Daemon) -> Result<Route> {
         match self.is_hub(daemon) {
             true => Ok(Route::Own(self.own_member().await?)),
@@ -143,8 +126,6 @@ impl Hub {
         }
     }
 
-    /// Hand each of `spaces` over through the hub on `route` by `deadline`, all
-    /// at once, and return where each went.
     async fn hand_over_all(
         &self,
         daemon: &dyn Daemon,
@@ -159,8 +140,7 @@ impl Hub {
         join_all(handing).await
     }
 
-    /// Hand `space` over through the hub on `route` by `deadline`, and
-    /// where it went: once it read where the hub sends it, this machine
+    /// Once this machine read where the hub sends it, this machine
     /// leaves it there, and whether the hub took that word decides only
     /// whether the space surely went.
     async fn hand_over_by(
@@ -197,11 +177,6 @@ impl Hub {
         handed
     }
 
-    /// Tell the hub this machine stays after all, as once its shutdown was
-    /// cancelled or its user came back or unpaused it. It is no longer at
-    /// risk for a shutdown. The hub then has it retire the spaces other
-    /// machines took over. As the hub, retire them here. A machine in no
-    /// hub does nothing more.
     pub async fn stay(&self, daemon: &dyn Daemon) {
         self.change_risk(|causes| causes.going = false);
         self.forget_handed_over().await;
@@ -221,9 +196,7 @@ impl Hub {
     }
 }
 
-/// Where a space this machine released to the hub went, as the hub's
-/// answer says, with `destination` as the hub sent it. Returns none when the
-/// answer did not come in time. The hub continues the space once it took
+/// The hub continues the space once it took
 /// the release, and may have when its answer never came. It surely did not
 /// when it refused the release or the release never left this machine.
 fn released_as(released: Option<Result<Reply>>, destination: Destination) -> Handed {

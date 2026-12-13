@@ -57,7 +57,6 @@ async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_da
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop", "desk", "server"]).await;
     report(&hub, "desk", &["desk", "paused"]).await;
-    // A pause handed it over, and it may wait at the hub for room elsewhere.
     let handed = send_handed_over(&hub, ("desk", "paused"), b"paused");
     handed.await.unwrap();
     for (member, availability) in [
@@ -132,7 +131,6 @@ async fn a_package_goes_once_another_machine_takes_its_space_s_id_over() {
     hub.record_space_claim(&desk, &plan, (None, false))
         .await
         .unwrap();
-    // Its arrival there, as a move's, makes the space desk's.
     report(&hub, "desk", &["plan"]).await;
     assert_eq!(kept(&hub, "plan"), None);
 }
@@ -143,7 +141,6 @@ async fn a_machine_lacks_the_packages_of_its_own_spaces_the_hub_keeps_none_of() 
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     report(&hub, "laptop", &["kept", "lacking"]).await;
     send(&hub, "laptop", "kept", b"kept").await.unwrap();
-    // The desk took this one over, with a package of its own.
     report(&hub, "desk", &["taken"]).await;
     send(&hub, "desk", "taken", b"taken").await.unwrap();
     let laptop = MemberId::from("laptop".to_owned());
@@ -157,8 +154,6 @@ async fn a_package_built_before_the_one_the_hub_keeps_leaves_it_whole() {
     let hub = hub(&root, "", &["laptop"]).await;
     report(&hub, "laptop", &["plan"]).await;
     let (earlier, later) = (UnixTime::from_seconds(100), UnixTime::from_seconds(200));
-    // The shutdown's final package arrives before a regular upload begun
-    // earlier.
     let last = send_built(&hub, ("laptop", "plan"), b"final", later);
     last.await.unwrap();
     let stale = send_built(&hub, ("laptop", "plan"), b"older", earlier).await;
@@ -175,7 +170,6 @@ async fn a_regular_package_of_a_space_handed_over_stays_out_of_risk() {
     report(&hub, "desk", &["paused"]).await;
     let handed = send_handed_over(&hub, ("desk", "paused"), b"handed");
     handed.await.unwrap();
-    // The paused machine's regular look sends the space again.
     send(&hub, "desk", "paused", b"later").await.unwrap();
     let description = Description {
         battery: false,

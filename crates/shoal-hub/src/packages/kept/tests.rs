@@ -14,8 +14,6 @@ fn package(of: &str, built_at: i64) -> KeptPackage {
     }
 }
 
-/// A database whose directory lists `plan` under `laptop`, with `desk`
-/// joined too.
 fn database() -> rusqlite::Connection {
     let mut db = crate::test_support::with_machines(&["laptop", "desk"]);
     let tx = crate::test_support::write(&mut db).unwrap();

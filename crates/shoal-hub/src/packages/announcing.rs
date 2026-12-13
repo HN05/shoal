@@ -1,5 +1,3 @@
-//! A machine's announcement to the hub that it goes dark, as it sleeps or
-//! shuts down, with the packages of the spaces that changed.
 use shoal_daemon_base::callers::Caller;
 use std::collections::{HashMap, HashSet};
 
@@ -20,21 +18,12 @@ use super::sending::{self, packages_hold};
 use crate::{Hub, daemon::Daemon, log, membership, session::Calls, time::UnixTime};
 
 impl Hub {
-    /// Tell the hub this machine goes to sleep and send it the packages of
-    /// the spaces that changed, by `deadline`, keeping the link closed
-    /// from [`Self::slept`] until [`Self::woke`]; on the hub's own machine
-    /// and on one in no hub, do nothing more.
     pub async fn announce_sleep(&self, daemon: &dyn Daemon, deadline: Instant) {
         self.member.sleeps(true);
         self.change_risk(|causes| causes.going = true);
         (self.announce_going_dark(daemon, deadline, &HashSet::new())).await;
     }
 
-    /// Tell the hub this machine shuts down and send it, by `deadline`, the
-    /// final packages of the spaces that changed. The `busy` spaces had something to do
-    /// before the stop, which left their agents stopped. The hub waits for
-    /// the machine to come back before it takes them over. The hub's own
-    /// machine and one in no hub do nothing.
     pub async fn announce_shutdown(
         &self,
         daemon: &dyn Daemon,
@@ -45,10 +34,6 @@ impl Hub {
         self.announce_going_dark(daemon, deadline, busy).await;
     }
 
-    /// Tell the hub this machine goes dark, give back the CI jobs it claimed
-    /// that wait here, and send it the packages of the spaces that changed by
-    /// `deadline`, counting the `busy` ones among those with work, on a
-    /// machine joined to a hub other than the hub's own.
     async fn announce_going_dark(
         &self,
         daemon: &dyn Daemon,
@@ -75,23 +60,16 @@ impl Hub {
         }
     }
 
-    /// Close the link once the machine told the hub all it does before
-    /// it sleeps, which stays closed until [`Self::woke`].
     pub fn slept(&self) {
         self.member.reread();
     }
 
-    /// Open the link again once the machine fully woke, which tells the
-    /// hub it is back, and it is no longer at risk.
     pub fn woke(&self) {
         self.change_risk(|causes| causes.going = false);
         self.member.sleeps(false);
         self.member.reread();
     }
 
-    /// Send the hub over `calls` the notice that this machine goes dark,
-    /// then the packages of its spaces that changed but those a hand-over
-    /// sends or sent, counting the `busy` ones among those with work.
     async fn send_going_dark(&self, daemon: &dyn Daemon, calls: &Calls, busy: &HashSet<SpaceId>) {
         let intermittent = self.member.has_availability(Availability::Intermittent);
         // The packages it compares with may be gone from the hub since the
@@ -113,11 +91,6 @@ impl Hub {
         (self.send_current_packages(daemon, calls, spaces, !intermittent)).await;
     }
 
-    /// Send the hub over `calls` the notice that this machine goes dark,
-    /// returning the spaces whose packages to send: on an `intermittent`
-    /// machine, which keeps the hub's packages current, every space a
-    /// package can hold, and on any other, which keeps none, only those
-    /// with work or among the `busy` ones.
     async fn send_dark_notice(
         &self,
         daemon: &dyn Daemon,
@@ -150,10 +123,8 @@ impl Hub {
     }
 }
 
-/// How far the packages of the spaces `ids` lag. On a machine that keeps
-/// them current, each space with changes since `unsent` lags from then. On
-/// any other, every space lags by an unknown time, so the hub trusts no
-/// package it kept before.
+/// On a machine that keeps no packages current, every space lags by an
+/// unknown time, so the hub trusts no package it kept before.
 fn lags<'a>(
     ids: impl Iterator<Item = &'a SpaceId>,
     unsent: Option<&HashMap<SpaceId, UnixTime>>,
@@ -171,8 +142,6 @@ fn lags<'a>(
     .collect()
 }
 
-/// Those of `spaces` with work, as [`has_work`] reads it with the `busy`
-/// ones.
 async fn with_work(
     daemon: &dyn Daemon,
     spaces: Vec<Space>,
@@ -187,8 +156,8 @@ async fn with_work(
         .collect())
 }
 
-/// Whether `space` has work: an agent working, one `queued`, or work it had
-/// before a stop, as `busy` names, whose restore may not be queued yet.
+/// A space in `busy` had work before a stop whose restore may not be queued
+/// yet.
 fn has_work(space: &Space, queued: &HashSet<SpaceId>, busy: &HashSet<SpaceId>) -> bool {
     let turn = space.space_state.agent.turn();
     turn == Some(AgentState::Working) || queued.contains(&space.id) || busy.contains(&space.id)

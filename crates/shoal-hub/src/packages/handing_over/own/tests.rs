@@ -11,8 +11,6 @@ use shoal_protocol::hub::packages::Destination;
 
 use super::*;
 
-/// A paused hub's own package of `space`, as it keeps one to hand the
-/// space over.
 async fn keep_own(hub: &Hub, own: &MemberId, space: &SpaceId) {
     std::fs::create_dir_all(hub.package_directory()).unwrap();
     let incoming = tempfile::tempdir_in(hub.package_directory()).unwrap();
@@ -41,8 +39,6 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
         MemberId::from("desk".to_owned()),
     );
     keep_own(&hub, &own, &plan).await;
-    // The hub's own machine is always connected, so its package is no
-    // takeover's of a machine away.
     let takeover = hub.record_space_claim(&desk, &plan, (None, true)).await;
     assert!(takeover.is_err());
     let destination = Destination::Machine(crate::packages::tests::decision("desk"));
@@ -61,7 +57,6 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
     (hub.record_handover((&own, &plan), answered))
         .await
         .unwrap();
-    // Unpaused, the hub retires its copy and forgets the takeover.
     hub.stay_own(&StandIn::default().without_spaces()).await;
     let taken = claims::taken_from(&hub.store.state(), &own);
     assert!(taken.unwrap().is_empty());
@@ -95,7 +90,6 @@ async fn the_hub_continues_its_own_machine_s_release_while_that_machine_awaits_i
         })
         .await
         .unwrap();
-    // The machine holds its release's claim until it records the outcome.
     let releasing = hub.record_releasing(&plan).await.unwrap();
     hub.release_own(&own, &plan, handover).await.unwrap();
     let continuing = tokio::spawn({
@@ -104,7 +98,6 @@ async fn the_hub_continues_its_own_machine_s_release_while_that_machine_awaits_i
             std::sync::Arc::new(StandIn::default().continuing_none());
         async move { hub.keep_continuing(&daemon).await }
     });
-    // The desk is not connected, so the space stays here once asked.
     let asked = tokio::time::timeout(crate::stand_in::HANG, async {
         loop {
             if handovers::of_space(&hub.store.state(), &own, &plan)

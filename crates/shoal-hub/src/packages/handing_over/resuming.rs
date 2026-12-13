@@ -1,6 +1,3 @@
-//! Bringing back what a space saved once it stays on this machine after a
-//! hand-over cancelled its restores, and telling the user of the stopped
-//! commands it saved, which no resume reruns.
 use shoal_daemon_base::alerts::About;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
@@ -9,9 +6,6 @@ use shoal_selectors::Selector;
 use crate::{Hub, daemon::Daemon, log};
 
 impl Hub {
-    /// Bring back what the space `id` saved, which this machine left and
-    /// keeps after all, as the hub refused its release. The user hears of
-    /// the stopped commands it saved.
     pub(super) async fn resume_left(&self, daemon: &dyn Daemon, id: &SpaceId) {
         match daemon.agents().resume_space(id).await {
             Ok(commands) if commands.is_empty() => {}
@@ -24,8 +18,6 @@ impl Hub {
         }
     }
 
-    /// Bring back what the space `id` saved, which this machine released
-    /// while the hub chose no other machine for it, and tell the user.
     pub(super) async fn resume_unchosen(&self, daemon: &dyn Daemon, id: &SpaceId) {
         let (about, shown, selector) = shown_space(daemon, id).await;
         let left = "which this machine handed over while the hub's answer never came, went to no other machine";
@@ -42,8 +34,6 @@ impl Hub {
     }
 }
 
-/// What the user's alerts about the space `id` are about, how they name
-/// it, and how a command selects it.
 async fn shown_space(daemon: &dyn Daemon, id: &SpaceId) -> (About, String, String) {
     match daemon.spaces().find_space(id).await {
         Ok(Some(space)) => (
@@ -55,8 +45,6 @@ async fn shown_space(daemon: &dyn Daemon, id: &SpaceId) -> (About, String, Strin
     }
 }
 
-/// The stopped `commands` a resume reports rather than reruns, as a clause
-/// of an alert; nothing without them.
 fn stopped_commands(commands: &[Vec<String>]) -> String {
     if commands.is_empty() {
         return String::new();

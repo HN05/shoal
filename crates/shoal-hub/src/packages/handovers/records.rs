@@ -1,7 +1,3 @@
-//! What the hub records of each space that leaves a machine, handed over or
-//! taken over: one operation of its operations kind of machines, whose
-//! subject is the machine the space leaves and whose state says where the
-//! space stands, until that machine retired its copy.
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,36 +16,20 @@ use crate::operations::{
 };
 
 shoal_states::states! {
-    /// Where a space that leaves a machine stands on the hub.
     HandoverState {
-        /// The hub placed it on a machine, which it wrote back, and waits
-        /// for its machine to release it.
         Placed => "placed",
-        /// The hub keeps it for want of a machine that can launch its
-        /// agent, which it wrote back, and waits for its machine to release
-        /// it.
         Kept => "kept",
-        /// Its machine released it. The hub continues it on the machine it
-        /// placed it on, or else places it again as each machine reports its
-        /// capacity.
         Released => "released",
-        /// The hub asked the machine it chose to continue it, which has not
-        /// claimed it.
         Continuing => "continuing",
-        /// The machine the hub asked to continue it claimed it, which the
-        /// machine it leaves may still be connected for, and imports it.
-        /// Its answer that the import ended, or its report that lists the
-        /// space as its own, moves it on; until one came, a lost answer has
+        /// Until the import's answer or a report that lists the space came, a
+        /// lost answer has
         /// the hub ask that machine again.
         Importing => "importing",
-        /// Another machine claimed it and has it, so the machine it left
-        /// retires its copy.
         Claimed => "claimed",
     }
 }
 
 shoal_store::operation_lifecycle! {
-    /// A space leaving a machine.
     pub(crate) HandoverStates(HandoverState) of MachineOperations
     where kind = MachineOperationKind::Handover {
         Placed => Released, Claimed;
@@ -60,18 +40,14 @@ shoal_store::operation_lifecycle! {
     }
 }
 
-/// What the hub records of a space that leaves a machine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Handover {
     pub space: SpaceId,
-    /// The machine that continues it, once the hub chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<MemberId>,
 }
 
 impl Handover {
-    /// A hand-over of `space` with nothing chosen yet, as a takeover starts
-    /// one.
     pub fn of(space: &SpaceId) -> Self {
         Self {
             space: space.clone(),
@@ -79,7 +55,6 @@ impl Handover {
         }
     }
 
-    /// A hand-over of `space`, sent where `destination` says.
     pub fn placed(space: &SpaceId, destination: &Destination) -> Self {
         let to = match destination {
             Destination::Machine(decision) => Some(decision.machine.clone()),
@@ -92,7 +67,6 @@ impl Handover {
     }
 }
 
-/// The records the pins sample.
 #[cfg(test)]
 pub(crate) fn samples() -> Vec<Handover> {
     let space = |id: &str| SpaceId::from(id.to_owned());
@@ -105,8 +79,6 @@ pub(crate) fn samples() -> Vec<Handover> {
     ]
 }
 
-/// Record that `to` took the space `space` over from `from`, which has yet
-/// to retire its copy.
 #[cfg(test)]
 pub(crate) fn record_claimed(tx: &Write<'_>, (from, space): (&MemberId, &SpaceId), to: &MemberId) {
     let claimed = Standing {
@@ -119,14 +91,11 @@ pub(crate) fn record_claimed(tx: &Write<'_>, (from, space): (&MemberId, &SpaceId
     let _ = apply(tx, (from, space), None, &Step::Record(claimed)).unwrap();
 }
 
-/// A hand-over as its operation's row holds it.
 #[derive(Debug, Clone)]
 pub(crate) struct Recorded {
     pub id: OperationId,
-    /// The machine the space leaves.
     pub from: MemberId,
     pub standing: Standing,
-    /// Whether a claim of this daemon run carries out its current step.
     pub claimed: bool,
 }
 
@@ -146,7 +115,6 @@ fn read(operation: &MachineOperationRecord) -> Result<Recorded> {
     })
 }
 
-/// Every space leaving a machine.
 pub(crate) fn all(state: &State) -> Result<Vec<Recorded>> {
     let kind = MachineOperationKind::Handover;
     (operation_kinds::of_kind::<MachineOperations>(state, kind).into_iter())
@@ -154,7 +122,6 @@ pub(crate) fn all(state: &State) -> Result<Vec<Recorded>> {
         .collect()
 }
 
-/// The spaces leaving the machine `from`.
 pub(crate) fn of_member(state: &State, from: &MemberId) -> Result<Vec<Recorded>> {
     let operations = operation_kinds::of_subject::<MachineOperations>(state, from).into_iter();
     (operations.filter(|operation| operation.kind == MachineOperationKind::Handover))
@@ -162,7 +129,6 @@ pub(crate) fn of_member(state: &State, from: &MemberId) -> Result<Vec<Recorded>>
         .collect()
 }
 
-/// The hand-over of the space `space` from the machine `from`.
 pub(crate) fn of_space(
     state: &State,
     from: &MemberId,
@@ -178,7 +144,6 @@ pub(crate) fn of_space(
     Ok(recorded)
 }
 
-/// The hand-overs of the space `space`, whichever machines it leaves.
 pub(crate) fn of_space_from_any(state: &State, space: &SpaceId) -> Result<Vec<Recorded>> {
     let handovers = all(state)?.into_iter();
     Ok(handovers
@@ -186,8 +151,6 @@ pub(crate) fn of_space_from_any(state: &State, space: &SpaceId) -> Result<Vec<Re
         .collect())
 }
 
-/// Decide what `event` does to the hand-over of `space` from `from`,
-/// record it, and return it with what follows.
 pub(crate) fn change(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
@@ -200,9 +163,6 @@ pub(crate) fn change(
     Ok((step, follow_ups))
 }
 
-/// Record that the hub places the space `space`, which `from` hands over,
-/// as `handover` says, and return the ID of the hand-over that placement
-/// records, which the machine's release names, with what follows.
 pub(crate) fn place(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
@@ -214,9 +174,6 @@ pub(crate) fn place(
     Ok((placed.id, follow_ups))
 }
 
-/// Record `step` of the hand-over of `space` from `from`, which stood as
-/// `recorded`. A step that changed it wakes the work that waits on the
-/// hand-overs.
 pub(crate) fn apply(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
@@ -231,8 +188,6 @@ pub(crate) fn apply(
     Ok(FollowUps::handovers())
 }
 
-/// Record `step`, which changes the hand-over of `space` from `from`,
-/// which stood as `recorded`.
 fn record_step(
     tx: &Write<'_>,
     (from, space): (&MemberId, &SpaceId),
@@ -277,8 +232,6 @@ fn rewrite(tx: &Write<'_>, id: OperationId, standing: &Standing) -> Result<()> {
     MachineOperations::rewrite(tx, id, record)
 }
 
-/// Record that `claim`, a claim of this daemon run, carries out the step
-/// the hand-over `id` stands at.
 pub(crate) fn claim(tx: &Write<'_>, id: OperationId, claim: ClaimId) -> Result<()> {
     MachineOperations::claim(tx, id, claim.into())
 }

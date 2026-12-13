@@ -8,7 +8,6 @@ use crate::{
     packages::tests::{hub, report, send},
 };
 
-/// Each space taken over from the laptop.
 async fn takeovers(hub: &Hub) -> Vec<SpaceId> {
     let laptop = MemberId::from("laptop".to_owned());
     taken_from(&hub.store.state(), &laptop).unwrap()
@@ -33,8 +32,6 @@ async fn a_takeover_s_claim_needs_another_machine_s_package_while_it_is_offline(
                 .is_ok()
         }
     };
-    // Without a package, or of the machine's own space, a takeover is
-    // refused; a plain claim takes nothing over.
     assert!(!claim(&desk, "fix", true).await);
     assert!(!claim(&laptop, "plan", true).await);
     assert!(claim(&desk, "plan", false).await);
@@ -43,9 +40,6 @@ async fn a_takeover_s_claim_needs_another_machine_s_package_while_it_is_offline(
     assert_eq!(takeovers(&hub).await, [SpaceId::from("plan".to_owned())]);
 }
 
-/// Record the laptop's link open, as the hub registered it in this run,
-/// then the desk's takeover of its space `plan`, which the laptop `handed`
-/// over to it or not. The link registry in memory knows no link.
 async fn take_over_from_linked_laptop(hub: &Hub, handed: bool) -> Result<()> {
     if handed {
         hand_to_desk(hub).await;
@@ -72,8 +66,6 @@ async fn take_over_from_linked_laptop(hub: &Hub, handed: bool) -> Result<()> {
     taken.await
 }
 
-/// Record that the hub asked the desk to continue the laptop's space
-/// `plan`, which the laptop handed over.
 async fn hand_to_desk(hub: &Hub) {
     let (laptop, plan) = (
         MemberId::from("laptop".to_owned()),
@@ -108,7 +100,6 @@ async fn a_space_handed_over_is_taken_over_while_its_machine_is_still_connected(
     report(&hub, "laptop", &["plan"]).await;
     send(&hub, "laptop", "plan", b"plan").await.unwrap();
     take_over_from_linked_laptop(&hub, true).await.unwrap();
-    // It stays continuing until the call that asked the desk ends.
     assert!(takeovers(&hub).await.is_empty());
 }
 
@@ -133,8 +124,6 @@ async fn the_hub_writes_an_offline_machine_s_package_to_the_machine_that_takes_i
     assert!(hub.serve_fetch(&desk, &none, answering).await.is_err());
 }
 
-/// Record `member`'s report that it moved its space `id` away, which keeps
-/// it listed there until its end.
 async fn report_moved_away(hub: &Hub, member: &str, id: &str) {
     use shoal_protocol::hub::directory::{Report, SpaceSummary};
     let space: SpaceSummary = serde_json::from_value(serde_json::json!({

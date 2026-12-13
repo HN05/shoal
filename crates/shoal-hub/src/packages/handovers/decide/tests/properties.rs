@@ -1,4 +1,3 @@
-//! Rules the decisions over a space's hand-over hold for every input.
 use proptest::{option, prelude::*};
 use shoal_core::test_support::properties::config;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -11,15 +10,12 @@ fn plan() -> SpaceId {
     SpaceId::from("plan".to_owned())
 }
 
-/// The ID the store records the hand-over under.
 const CURRENT: i64 = 2;
 
-/// The hand-over a release names: the one recorded, or an earlier one.
 fn handover() -> impl Strategy<Value = OperationId> {
     prop_oneof![Just(CURRENT), Just(CURRENT - 1)].prop_map(OperationId::from)
 }
 
-/// `standing`, as the store records it under [`CURRENT`].
 fn recorded(standing: Option<&Standing>) -> Option<(OperationId, &Standing)> {
     standing.map(|standing| (OperationId::from(CURRENT), standing))
 }
@@ -49,7 +45,6 @@ fn standing() -> impl Strategy<Value = Standing> {
     })
 }
 
-/// The events that carry nothing a test must build with care.
 fn event() -> impl Strategy<Value = Event> {
     prop_oneof![
         Just(Event::Unanswered),
@@ -63,7 +58,6 @@ fn event() -> impl Strategy<Value = Event> {
     ]
 }
 
-/// The hand-over `before` once `step` was recorded.
 fn applied(before: Option<Standing>, step: Step) -> Option<Standing> {
     match step {
         Step::Unchanged => before,
@@ -75,9 +69,6 @@ fn applied(before: Option<Standing>, step: Step) -> Option<Standing> {
 proptest! {
     #![proptest_config(config())]
 
-    /// An event that arrives again, as after a crash or a retry, changes
-    /// nothing more than it did the first time, or is refused as a second
-    /// release is.
     #[test]
     fn a_repeated_event_changes_nothing_more(
         before in option::of(standing()),
@@ -95,8 +86,6 @@ proptest! {
         }
     }
 
-    /// The hub takes a release only for the hand-over it records, and
-    /// changes nothing on one that names another.
     #[test]
     fn a_release_names_the_hand_over_it_takes(
         before in option::of(standing()),
@@ -108,8 +97,6 @@ proptest! {
         }
     }
 
-    /// A repeated claim, as when the claimer asks again after a lost
-    /// answer, changes nothing more, whether its machine came back since.
     #[test]
     fn a_repeated_claim_changes_nothing_more(
         before in option::of(standing()),
@@ -124,9 +111,6 @@ proptest! {
         }
     }
 
-    /// No claim goes through while the hub hands the space to another
-    /// machine, and none while the machine it leaves is connected, unless
-    /// that machine handed it to the claimer, whose claim then imports it.
     #[test]
     fn a_claim_never_takes_a_space_handed_elsewhere_or_from_a_connected_machine(
         before in option::of(standing()),

@@ -58,7 +58,6 @@ fn a_later_hand_over_leaves_out_what_may_have_gone_and_a_shutdown_what_is_under_
     assert!(went(Released) && went(Unconfirmed));
     assert!(!went(Packaging) && !went(Placing));
     assert!(gone(Packaging) && gone(Placing) && gone(Released) && gone(Unconfirmed));
-    // A released space goes through no later hand-over.
     let begin = Event::Begin {
         at: UnixTime::from_seconds(3),
     };

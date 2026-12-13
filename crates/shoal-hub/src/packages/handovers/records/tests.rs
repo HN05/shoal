@@ -10,7 +10,6 @@ fn space(id: &str) -> SpaceId {
     SpaceId::from(id.to_owned())
 }
 
-/// The state the hand-over of `id` from the laptop stands in.
 fn state(tx: &Write<'_>, id: &str) -> Option<HandoverState> {
     let recorded = of_space(&tx.state(), &member("laptop"), &space(id)).unwrap();
     recorded.map(|recorded| recorded.standing.state)
@@ -33,10 +32,8 @@ fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
     let (_, moved) = change(&tx, (&laptop, &plan), Event::Continue { to }).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
     assert_eq!(moved, FollowUps::handovers());
-    // Each space of the machine has its own hand-over.
     let _ = change(&tx, (&laptop, &space("fix")), Event::Retired).unwrap();
     assert_eq!(of_member(&tx.state(), &laptop).unwrap().len(), 1);
-    // A step that changes nothing wakes nothing.
     let (_, unchanged) = change(&tx, (&laptop, &plan), Event::Retired).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
     assert_eq!(unchanged, FollowUps::default());

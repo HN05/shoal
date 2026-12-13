@@ -1,5 +1,3 @@
-//! The hub's alert once a machine whose spaces had something to do stays
-//! unreachable.
 use shoal_selectors::Selector;
 use std::{
     collections::{HashMap, HashSet},
@@ -24,14 +22,10 @@ use super::kept;
 use crate::{Hub, daemon::Daemon, log, queue, time::UnixTime};
 use shoal_store::State;
 
-/// How long a machine stays unreachable before the hub alerts the user.
 const UNREACHABLE_FOR: Duration = Duration::from_secs(30 * 60);
 
-/// How often the hub looks for machines that dropped.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
-/// What the hub holds for a dropped machine since its link dropped: the
-/// spaces the events it holds are for, and how many other requests wait.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Held {
     pub spaces: HashSet<SpaceId>,
@@ -39,9 +33,6 @@ pub(super) struct Held {
 }
 
 impl Hub {
-    /// Alert the user to each intermittent machine that dropped while its
-    /// spaces had something to do, once per drop, while this daemon is the
-    /// hub, until it stops.
     pub(crate) async fn keep_alerting_drops(&self, daemon: &dyn Daemon) {
         let mut every = tokio::time::interval(LOOK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -57,8 +48,6 @@ impl Hub {
         }
     }
 
-    /// Alert the user to each machine that dropped by `now` while its
-    /// spaces had something to do, and was not alerted for that drop yet.
     async fn alert_drops(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
         let directory = self.local_directory(daemon).await?;
         let dark = super::dark::dark_members(&self.store.state());
@@ -90,8 +79,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Whether the drop of `member` at `dropped_at` is not alerted yet,
-    /// which it is from now on.
     async fn take_drop(&self, member: &MemberId, dropped_at: UnixTime) -> Result<bool> {
         let member = member.clone();
         let taken = self.store.write(move |tx| {
@@ -103,10 +90,6 @@ impl Hub {
     }
 }
 
-/// The machines of `directory` that have been away for [`UNREACHABLE_FOR`]
-/// at `now`, as [`Member::away_since`] counts it, each with when the hub
-/// last saw it: the intermittent ones, and any that went dark, as `dark`
-/// lists, whose spaces the hub could not take over.
 fn dropped<'a>(
     directory: &'a Directory,
     now: UnixTime,
@@ -126,8 +109,6 @@ fn dropped<'a>(
         .collect()
 }
 
-/// What the hub holds for `member` since `since`, counting among the spaces
-/// with an event those its shutdown's notice named as having had work.
 pub(super) fn held(state: &State, member: &MemberId, since: UnixTime) -> Result<Held> {
     let mut held = Held::default();
     for call in queue::held_since(state, member, since) {
@@ -140,7 +121,6 @@ pub(super) fn held(state: &State, member: &MemberId, since: UnixTime) -> Result<
     Ok(held)
 }
 
-/// When `member` built the package the hub keeps of each of its spaces.
 fn packaged(state: &State, member: &MemberId) -> Result<HashMap<SpaceId, UnixTime>> {
     let kept = kept::of_member(state, member)?.into_iter();
     Ok(kept
@@ -148,9 +128,6 @@ fn packaged(state: &State, member: &MemberId) -> Result<HashMap<SpaceId, UnixTim
         .collect())
 }
 
-/// The spaces of `machine` in `directory` that had something to do: an
-/// agent working as its machine last reported, a queued agent, or an event
-/// among those `held` for it.
 fn busy_spaces<'a>(
     directory: &'a Directory,
     machine: &MemberId,
@@ -162,8 +139,6 @@ fn busy_spaces<'a>(
         .collect()
 }
 
-/// Whether `listed` had something to do: an agent working as its machine
-/// last reported, a queued agent, or an event among those `held` for it.
 pub(super) fn had_work(listed: &Listed, held: &HashSet<SpaceId>) -> bool {
     let space = &listed.space;
     let turn = (space.space_state.as_ref()).and_then(|state| state.agent.turn());
@@ -172,10 +147,6 @@ pub(super) fn had_work(listed: &Listed, held: &HashSet<SpaceId>) -> bool {
         || held.contains(&space.id)
 }
 
-/// The alert that `machine` dropped while its `busy` spaces had something
-/// to do. It names when the machine was last seen and how long it has been
-/// away, whether it `went_dark`, the packages the hub `kept`, and the `others`
-/// requests that wait for it.
 fn drop_message(
     machine: &Member,
     (dropped_at, away, went_dark): (UnixTime, Duration, bool),

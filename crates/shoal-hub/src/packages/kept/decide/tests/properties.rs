@@ -1,5 +1,3 @@
-//! Rules the decisions over the packages the hub keeps hold for every
-//! input.
 use proptest::{option, prelude::*};
 use shoal_core::test_support::properties::config;
 use shoal_ids::member_ids::MemberId;
@@ -28,9 +26,6 @@ fn package() -> impl Strategy<Value = KeptPackage> {
 proptest! {
     #![proptest_config(config())]
 
-    /// The hub never keeps a package of a space its directory lists under
-    /// another machine or none, whatever state the package is in: so no
-    /// package outlives its space's move, takeover or end.
     #[test]
     fn no_package_outlives_its_space_s_listing(
         state in state(),
@@ -41,8 +36,6 @@ proptest! {
         prop_assert_eq!(keeps(state, &kept, Change::Listed(owner.as_ref())), listed);
     }
 
-    /// A package that arrives twice, as when its machine sends it again
-    /// after a lost answer, takes the state the first one took.
     #[test]
     fn a_repeated_package_takes_the_state_it_took(
         before in option::of((state(), package())),

@@ -22,9 +22,7 @@ fn a_package_stays_only_while_the_directory_lists_its_space_under_its_machine() 
         keeps(KeptState::HandedOver, &kept, Change::Listed(owner.as_ref()))
     };
     assert!(keeps(Some("laptop")));
-    // Moved, taken over or handed over to another machine.
     assert!(!keeps(Some("desk")));
-    // Ended on its machine.
     assert!(!keeps(None));
 }
 
@@ -65,7 +63,6 @@ fn a_hand_over_s_package_and_its_machine_s_later_ones_stay_handed_over() {
     let handed = package("laptop", 10);
     let kept = Some((KeptState::HandedOver, &handed));
     assert_eq!(arrived(kept, later, false).unwrap(), KeptState::HandedOver);
-    // Another machine's package starts afresh.
     let desk = member("desk");
     let other = (&desk, UnixTime::from_seconds(5));
     assert_eq!(arrived(kept, other, false).unwrap(), KeptState::Kept);

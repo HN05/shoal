@@ -1,4 +1,3 @@
-//! Taking a dark machine's spaces with work over once it has stayed away.
 use shoal_selectors::Selector;
 use std::{
     collections::{HashMap, HashSet},
@@ -24,28 +23,18 @@ use super::silence::{Listening, Moment};
 use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};
 use shoal_store::{State, Write};
 
-/// How much older than the notice a space's oldest change its package
-/// lacks may be for the hub to take the space over from that package.
 const LAG_LIMIT: Duration = Duration::from_secs(15 * 60);
 
-/// Why the spaces this takes over leave their machine.
 const WENT_DARK: Departure = Departure::WentDark;
 
-/// How often the hub looks for spaces to take over, besides when it holds
-/// a new update.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
-/// A space that goes to another machine, placed by its start.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Takeover {
     pub start: Request,
     pub space: SpaceId,
 }
 
-/// A dark machine: since when, how long the hub waits for it to come
-/// back, since when the packages of its spaces lack changes, none for an
-/// unknown lag, of those that lack any, the spaces that had something to
-/// do before its shutdown's stop, and those whose takeover the hub tried.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct DarkMachine {
     pub member: MemberId,
@@ -56,8 +45,6 @@ pub(super) struct DarkMachine {
     pub tried: HashSet<SpaceId>,
 }
 
-/// The dark machines the store records, each with the wait it last
-/// reported, else the default one.
 pub(super) fn dark_machines(state: &State) -> Vec<DarkMachine> {
     let dark = super::dark(members::record::all(state));
     (dark.into_iter())
@@ -65,7 +52,6 @@ pub(super) fn dark_machines(state: &State) -> Vec<DarkMachine> {
         .collect()
 }
 
-/// The machine `dark`, with what the store records of its spaces.
 fn dark_machine(state: &State, dark: super::Dark) -> DarkMachine {
     let wait = (dark.takeover_after_minutes)
         .map_or_else(TakeoverAfter::default, TakeoverAfter::from_minutes);
@@ -79,8 +65,6 @@ fn dark_machine(state: &State, dark: super::Dark) -> DarkMachine {
     }
 }
 
-/// Those of `dark` that have stayed away their wait by `now`, their links
-/// still down, as `connected` lists those up.
 pub(super) fn due(
     dark: Vec<DarkMachine>,
     connected: &HashSet<MemberId>,
@@ -92,10 +76,7 @@ pub(super) fn due(
         .collect()
 }
 
-/// The spaces of the machines dark their wait by `now`, their links down
-/// as `connected` says, that go to other machines, each with its machine
-/// and the label the user knows it by, recorded as tried. One
-/// transaction reads what decides them, the directory's spaces included,
+/// One transaction reads what decides them, the directory's spaces included,
 /// and records the tries, so a machine that came back or a report that
 /// arrived meanwhile counts.
 fn try_takeovers(
@@ -125,10 +106,8 @@ fn try_takeovers(
 }
 
 impl Hub {
-    /// Take dark machines' spaces over as they become due, every
-    /// [`LOOK_EVERY`], whenever the hub holds a new update and whenever a
-    /// machine reports its capacity, which may make room for a space no
-    /// machine could take, while this daemon is the hub, until it stops.
+    /// A machine's capacity report may make room for a space no machine
+    /// could take.
     pub(crate) async fn keep_taking_over_dark_machines(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
         let mut every = tokio::time::interval(LOOK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -157,10 +136,6 @@ impl Hub {
         }
     }
 
-    /// Start taking over, in the background, each space of a machine that
-    /// has been dark its wait at `moment` that is due and not tried yet,
-    /// counting as dark first each machine whose silence counts as going
-    /// dark.
     async fn take_over_dark_machines(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -186,10 +161,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Move the space `takeover` names, of the machine `from`, dark since
-    /// `dark_at`, that the user knows by `label`, to the machine placement
-    /// chooses, telling the user where it went; one that does not go stays
-    /// on `from`. A space no machine can take waits for the next look.
     async fn take_over_space(
         &self,
         daemon: &dyn Daemon,
@@ -233,8 +204,6 @@ impl Hub {
         .await;
     }
 
-    /// Have the next look try the spaces `ids` of `from` again, which no
-    /// machine could take.
     async fn try_again(&self, from: &MemberId, ids: Vec<SpaceId>) {
         let member = from.clone();
         let forgot = (self.store).write(move |tx| {
@@ -246,8 +215,7 @@ impl Hub {
         }
     }
 
-    /// Hold for `to` what the hub held for the space `id` on `from`, which `to`
-    /// took over, and deliver it there. The hub's own machine has no link, so
+    /// The hub's own machine has no link, so
     /// it delivers it here.
     async fn redirect_held(
         &self,
@@ -268,9 +236,6 @@ impl Hub {
         }
     }
 
-    /// What the user reads of the spaces `went`, which the hub took over
-    /// from the machine `from`, dark for `away`, to the machine named
-    /// `to`.
     async fn taken_over_message(
         &self,
         daemon: &dyn Daemon,
@@ -287,8 +252,6 @@ impl Hub {
     }
 }
 
-/// How the user knows the space `id`: by its name and number as
-/// `directory` lists it, else its ID.
 fn label(directory: &Directory, id: &SpaceId) -> String {
     (directory.spaces.iter())
         .find(|listed| &listed.space.id == id)
@@ -304,10 +267,7 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
         )
 }
 
-/// The spaces of `machine` in `directory` that go to another machine:
-/// those with something to do, by its last report, its notice or an update
-/// `held` for one, whose packages, as `kept`, are current enough, which
-/// have a start and which the hub did not try to take over. A space its
+/// A space its
 /// machine reported moved away runs elsewhere and stays.
 pub(super) fn movable(
     directory: &Directory,
@@ -342,8 +302,6 @@ pub(super) fn movable(
     takeovers
 }
 
-/// Whether the package of the space `id` of `machine` is current, or
-/// lacked only changes from less than [`LAG_LIMIT`] before the notice.
 fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
     match machine.lags.get(id) {
         None => true,
@@ -352,7 +310,6 @@ fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
     }
 }
 
-/// The start the hub keeps with each package `member` sent.
 fn kept_starts(state: &State, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
     let mut kept = HashMap::new();
     for recorded in super::super::kept::of_member(state, member)? {

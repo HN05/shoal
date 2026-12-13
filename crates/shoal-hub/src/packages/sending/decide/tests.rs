@@ -15,8 +15,6 @@ fn standing(state: SendState, sent: Option<&str>, tried: Option<UnixTime>) -> St
     }
 }
 
-/// What a look at `NOW` that finds the space would package as `state`
-/// decides, with what it then needs.
 fn looked(before: &Standing, state: &str, spaced: bool) -> (Standing, Look) {
     let after = decide(before, Event::Looked { state, now: NOW });
     let look = look(&after, state.to_owned(), NOW, spaced);

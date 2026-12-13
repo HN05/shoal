@@ -1,4 +1,3 @@
-//! Rules the lags of a silent member's spaces keep for every input.
 use std::collections::BTreeMap;
 
 use proptest::{option, prelude::*};
@@ -13,8 +12,6 @@ fn time() -> impl Strategy<Value = UnixTime> {
     (0..10_000_i64).prop_map(UnixTime::from_seconds)
 }
 
-/// The spaces listed on a member, each with the lag its last report gave,
-/// none for a space it reported current, and an unknown lag as `Some(None)`.
 fn listed() -> impl Strategy<Value = BTreeMap<String, Option<Option<UnixTime>>>> {
     let id = (0..8_u8).prop_map(|n| format!("space{n}"));
     proptest::collection::btree_map(id, option::of(option::of(time())), 0..6)

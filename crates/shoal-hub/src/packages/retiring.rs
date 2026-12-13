@@ -1,5 +1,3 @@
-//! A returning machine retiring the spaces other machines took over while
-//! it was offline.
 use shoal_selectors::Selector;
 use shoal_store::Write;
 use std::sync::Arc;
@@ -25,10 +23,6 @@ use crate::{
 };
 
 impl Hub {
-    /// As the hub: have `member`, whose link `calls` just opened, retire
-    /// the spaces other machines took over from it, then forget those
-    /// takeovers and its packages of the spaces it retired. One it did not
-    /// retire waits for its next link.
     pub(crate) async fn retire_taken_over(self: Arc<Self>, member: MemberId, calls: Arc<Calls>) {
         let retiring = self.have_retired(&member, async |call| calls.call(call).await);
         if let Err(error) = retiring.await {
@@ -36,9 +30,6 @@ impl Hub {
         }
     }
 
-    /// As the hub: retire here the spaces other machines took over from its
-    /// own machine `own`, then forget those takeovers and its packages of
-    /// the spaces it retired.
     pub(super) async fn retire_own(&self, daemon: &dyn Daemon, own: &MemberId) {
         let retiring =
             self.have_retired(own, async |call| self.answer_hub_call(daemon, call).await);
@@ -47,8 +38,6 @@ impl Hub {
         }
     }
 
-    /// Have `member` retire the spaces other machines took over from it,
-    /// asking it with `ask`, and forget what it retired.
     async fn have_retired(
         &self,
         member: &MemberId,
@@ -71,11 +60,6 @@ impl Hub {
         Ok(())
     }
 
-    /// As a returning machine: end each of `spaces`, which other machines took
-    /// over from the hub's packages while this one was offline. The user hears
-    /// of each whose copy here changed after the package the takeover went by,
-    /// and of each that could not end, which then runs on both machines.
-    /// Returns the spaces it no longer has.
     pub(crate) async fn retire(&self, daemon: &dyn Daemon, spaces: Vec<SpaceId>) -> Vec<SpaceId> {
         let (found, mut retired) = found_spaces(daemon, spaces).await;
         for space in found {
@@ -91,8 +75,6 @@ impl Hub {
         retired
     }
 
-    /// End `space` here, alerting the user when its copy changed after the
-    /// package the hub kept.
     async fn retire_one(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
         let diverged = self.diverged(daemon, space).await;
         let opens = daemon.packages().retire_space(space).await?;
@@ -104,8 +86,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Whether `space` changed after the last package of it the hub kept,
-    /// which a takeover went by, or cannot tell.
     async fn diverged(&self, daemon: &dyn Daemon, space: &Space) -> bool {
         let sent = sending::sent_state(&self.store.state(), &space.id);
         match (sent, daemon.packages().package_state(space).await) {
@@ -115,8 +95,7 @@ impl Hub {
     }
 }
 
-/// The spaces of `ids` this machine has, and the IDs of those it no longer
-/// has; one it cannot read is in neither, for the hub to name again.
+/// A space this machine cannot read is in neither, for the hub to name again.
 async fn found_spaces(daemon: &dyn Daemon, ids: Vec<SpaceId>) -> (Vec<Space>, Vec<SpaceId>) {
     let (mut found, mut gone) = (Vec::new(), Vec::new());
     for id in ids {
@@ -131,9 +110,6 @@ async fn found_spaces(daemon: &dyn Daemon, ids: Vec<SpaceId>) -> (Vec<Space>, Ve
     (found, gone)
 }
 
-/// What the user reads of `space`, which another machine took over and
-/// which changed here after the package the takeover went by, with what
-/// `opens` the work this machine removed.
 fn diverged_message(space: &Space, opens: &str) -> String {
     let (name, number) = (&space.name, space.number);
     format!(
@@ -142,9 +118,6 @@ fn diverged_message(space: &Space, opens: &str) -> String {
     )
 }
 
-/// What the user reads of `space`, which another machine took over and
-/// this machine could not remove, failing with `error`, so it runs on both;
-/// the hub asks again the next time this machine connects.
 fn unretired_message(space: &Space, error: &anyhow::Error) -> String {
     let (name, number) = (&space.name, space.number);
     format!(
@@ -153,8 +126,6 @@ fn unretired_message(space: &Space, error: &anyhow::Error) -> String {
     )
 }
 
-/// Forget the takeovers of the spaces `member` `retired`, and its packages
-/// of them.
 fn forget_retired(tx: &Write<'_>, member: &MemberId, retired: &[SpaceId]) -> Result<FollowUps> {
     let mut follow_ups = FollowUps::default();
     for space in retired {

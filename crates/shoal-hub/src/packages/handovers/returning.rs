@@ -1,7 +1,3 @@
-//! A machine that comes back on the hub, its link opened, it stays after
-//! all, or it asks about the releases the hub never confirmed: the spaces
-//! it handed over that the hub chose no machine for stay on it, and it
-//! retires those taken over from it.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -21,9 +17,7 @@ use crate::{
 };
 
 impl Hub {
-    /// As the hub: those of the spaces `spaces` that `member` released
-    /// without the hub's confirmation that are still its own, since the
-    /// hub chose no other machine for them. Their hand-overs end in the
+    /// The hand-overs end in the
     /// write that answers, so a release that reaches the hub later is
     /// refused.
     pub(crate) async fn keep_unchosen(
@@ -49,10 +43,6 @@ impl Hub {
         Ok(unchosen)
     }
 
-    /// As the hub: hear from `member` that it stays after all, as once its
-    /// shutdown was cancelled or its user came back. It is not dark, and
-    /// retires the spaces taken over from it now and each one claimed
-    /// later.
     pub(crate) async fn hear_stay(self: &Arc<Self>, daemon: &dyn Daemon, member: &MemberId) {
         self.hear_back(member).await;
         if let Err(error) = self.record_back(daemon, member, None).await {
@@ -61,10 +51,6 @@ impl Hub {
         self.retire_while_staying(member).await;
     }
 
-    /// Record that `member` is back, its `link` opened or it stays after
-    /// all: it is no longer leaving, and keeps each space it handed over
-    /// that the hub chose no machine for, which the user hears of for a
-    /// space the hub kept.
     pub(crate) async fn record_back(
         &self,
         daemon: &dyn Daemon,
@@ -88,8 +74,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Record whether `member` is leaving: it hands its spaces over, or it
-    /// stays after all.
     pub(in crate::packages) async fn record_leaving(
         &self,
         member: &MemberId,
@@ -101,14 +85,10 @@ impl Hub {
             .await
     }
 
-    /// Whether `member` is leaving.
     pub(in crate::packages) fn is_leaving(&self, member: &MemberId) -> bool {
         members::links::is_leaving(&self.store.state(), member)
     }
 
-    /// Have `member` retire the spaces taken over from it now. While a
-    /// hand-over of it is under way or its link is down, it retires them once
-    /// its link opens.
     pub(in crate::packages) async fn retire_while_staying(self: &Arc<Self>, member: &MemberId) {
         if self.is_leaving(member) {
             return;
@@ -118,8 +98,6 @@ impl Hub {
         }
     }
 
-    /// Tell the user that the space `id`, which the hub kept for want of a
-    /// machine, stays on `from`, which is back.
     async fn tell_kept_space_stays(&self, daemon: &dyn Daemon, id: &SpaceId, from: &MemberId) {
         let from = self.member_name(daemon, from).await;
         let space = self.shown_space(id).await;
@@ -131,9 +109,6 @@ impl Hub {
     }
 }
 
-/// Whether the space `space`, which `member` released without the hub's
-/// confirmation, is still its own, recording that `member` keeps it: the
-/// hand-over of one the hub chose no machine for ends.
 fn keep_if_unchosen(
     tx: &Write<'_>,
     member: &MemberId,
@@ -150,8 +125,6 @@ fn keep_if_unchosen(
     Ok((own, follow_ups))
 }
 
-/// Record that `member` is back for each of its hand-overs, and return the
-/// spaces the hub kept for want of a machine that stay on it.
 fn keep_spaces(tx: &Write<'_>, member: &MemberId) -> Result<(Vec<SpaceId>, FollowUps)> {
     let (mut stay, mut follow_ups) = (Vec::new(), FollowUps::default());
     for recorded in records::of_member(&tx.state(), member)? {

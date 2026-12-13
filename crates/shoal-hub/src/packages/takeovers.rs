@@ -1,4 +1,3 @@
-//! Taking a space over from the package the hub keeps of it.
 use std::{
     io::BufReader,
     path::{Path, PathBuf},
@@ -21,10 +20,6 @@ use crate::{
 use shoal_store::State;
 
 impl Hub {
-    /// The package the hub keeps of the space `id`, whose machine is
-    /// offline, as this machine would take the space over from it; none
-    /// without one, while that machine is connected, and on a machine in
-    /// no hub.
     pub async fn kept_package(
         &self,
         daemon: &dyn Daemon,
@@ -42,8 +37,6 @@ impl Hub {
         }
     }
 
-    /// Write the package the hub keeps of the space `id` to the new file
-    /// `file`, while its machine stays offline.
     pub async fn fetch_package(
         &self,
         daemon: &dyn Daemon,
@@ -67,8 +60,6 @@ impl Hub {
         incoming.write_to(output).await.map(drop)
     }
 
-    /// As the hub: what it keeps of the space `id`, whose machine is
-    /// offline, with the space as its package records it.
     pub(crate) async fn local_kept_package(&self, id: &SpaceId) -> Result<Option<KeptPackage>> {
         let Some((_, built_at)) = self.takeable_package(id, None).await? else {
             return Ok(None);
@@ -86,9 +77,6 @@ impl Hub {
         }))
     }
 
-    /// As the hub: write the package it keeps of the space `id`, whose
-    /// machine is offline or handed it over to `taker`, on the call's
-    /// stream `answering`, in the background.
     pub(crate) async fn serve_fetch(
         self: &Arc<Self>,
         taker: &MemberId,
@@ -105,9 +93,6 @@ impl Hub {
         Ok(())
     }
 
-    /// The file of the package the hub keeps of the space `id` for `taker`.
-    /// Refused without one, or while its machine is connected, unless that
-    /// machine handed the space over to `taker`.
     async fn takeable_package_file(&self, id: &SpaceId, taker: &MemberId) -> Result<PathBuf> {
         if self.takeable_package(id, Some(taker)).await?.is_some() {
             return Ok(self.package_path(id));
@@ -118,9 +103,6 @@ impl Hub {
         )
     }
 
-    /// The machine the directory lists the space `id` under, and when it built
-    /// the package the hub keeps. Only while that machine is offline, or it
-    /// handed the space over to `taker`.
     async fn takeable_package(
         &self,
         id: &SpaceId,
@@ -148,8 +130,6 @@ impl Hub {
     }
 }
 
-/// Whether the machine `owner` handed the space `space` over to `taker`,
-/// which may then take it over while `owner` is still connected.
 fn handed_to(
     state: &State,
     (owner, space): (&MemberId, &SpaceId),

@@ -24,14 +24,11 @@ fn a_release_the_hub_may_have_taken_leaves_the_space_and_one_it_surely_did_not_k
     let unsure = |released| matches!(released_as(released, desk()), Handed::Unconfirmed(_));
     let stays = |released| matches!(released_as(released, desk()), Handed::Stayed(_));
     assert!(went(Some(Ok(Reply::Delivered))));
-    // Its answer never came, in time or at all.
     assert!(unsure(None));
     assert!(unsure(Some(Err(Unanswered("no answer".into()).into()))));
-    // It refused the release, as with no placement waiting.
     assert!(stays(Some(Err(anyhow!("no hand-over waits")))));
 }
 
-/// A hub with the space `plan`, whose final package reached the hub.
 async fn placing(root: &tempfile::TempDir) -> (Arc<Hub>, SpaceId) {
     let hub = crate::packages::tests::hub(root, "", &[]).await;
     let plan = SpaceId::from("plan".to_owned());
@@ -65,7 +62,6 @@ async fn a_space_leaves_its_restores_before_its_release_is_recorded() {
         state(&hub, &plan).await,
         Some(records::HandingState::Unconfirmed)
     );
-    // A release the hub refused gets back what the space saved.
     hub.stays_after_leaving(&daemon, &plan).await;
     assert_eq!(daemon.resumed(), std::slice::from_ref(&plan));
     assert_eq!(
@@ -81,9 +77,7 @@ async fn a_release_is_asked_about_only_once_no_claim_carries_its_hand_over_on() 
     let unconfirmed = || std::future::ready(records::unconfirmed(&hub.store.state()));
     let daemon = crate::stand_in::StandIn::default();
     let releasing = hub.leave_space(&daemon, &plan).await.unwrap();
-    // Its word may still be on its way, which the hub's answer settles.
     assert!(unconfirmed().await.unwrap().is_empty());
     leaving::end_release(releasing, &plan).await;
-    // As once that answer did not come, or after a crash.
     assert_eq!(unconfirmed().await.unwrap(), [plan]);
 }

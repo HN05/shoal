@@ -30,7 +30,6 @@ fn listed(machine: &str, id: &str, fields: serde_json::Value) -> Listed {
     serde_json::from_value(space).unwrap()
 }
 
-/// The fields of a listed space whose running agent reports `turn`.
 fn turn(turn: &str) -> serde_json::Value {
     json!({"space_state": {
         "presence": {"state": "ready"}, "agent": {"state": "running", "turn": turn},
@@ -56,7 +55,6 @@ fn start(mode: &str) -> Request {
     }
 }
 
-/// A package kept for each of `spaces`, with a start.
 fn kept(spaces: &[&str]) -> HashMap<SpaceId, Continuation> {
     (spaces.iter())
         .map(|space| {
@@ -81,7 +79,6 @@ fn dark_machine(lags: &[(&str, Option<UnixTime>)]) -> DarkMachine {
     }
 }
 
-/// The space of each takeover, in order.
 fn moved(takeovers: Vec<Takeover>) -> Vec<String> {
     (takeovers.into_iter())
         .map(|takeover| takeover.space.to_string())
@@ -204,8 +201,6 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     let daemon =
         (crate::stand_in::StandIn::default().without_spaces()).telling_user(&hub.notifications);
     (hub.redirect_held(&daemon, &id("plan"), (&laptop, &own))).await;
-    // The call moved to the hub's own machine and was answered there, which
-    // refused it; the sender, asleep, is held word of the refusal.
     let held = crate::test_support::held_calls(&hub.store.state());
     let [(to, call)] = &held[..] else {
         panic!("the hub held {} calls", held.len());
@@ -238,8 +233,6 @@ fn a_space_the_hub_tried_to_take_over_stays_while_its_machine_is_dark() {
     assert_eq!(moved(takeovers), ["fix", "plan"]);
 }
 
-/// The spaces the hub records it tried to take over from the dark
-/// machine `member`.
 async fn tried(hub: &Hub, member: &MemberId) -> HashSet<SpaceId> {
     let dark = dark_machines(&hub.store.state());
     (dark.into_iter())
@@ -287,7 +280,6 @@ async fn a_dark_machine_is_due_once_it_stayed_away_the_wait_it_reported() {
         takeover_after_minutes: TakeoverAfter::from_minutes(30),
     };
     hub.describe_member(&laptop, description).await.unwrap();
-    // Both went dark at one moment, which the waits count from.
     let dark_at = UnixTime::from_seconds(10_000);
     let dark_ones = [laptop.clone(), desk.clone()];
     (hub.store)
@@ -308,13 +300,10 @@ async fn a_dark_machine_is_due_once_it_stayed_away_the_wait_it_reported() {
         due.sort();
         due
     };
-    // The desk never said how long to wait for it, so the hub waits 15
-    // minutes.
     assert_eq!(due_after(14, &[]), Vec::<String>::new());
     assert_eq!(due_after(15, &[]), ["desk"]);
     assert_eq!(due_after(29, &[]), ["desk"]);
     assert_eq!(due_after(30, &[]), ["desk", "laptop"]);
-    // A machine whose link opened again is due no more.
     assert_eq!(due_after(30, &[&laptop]), ["desk"]);
     hub.hear_back(&laptop).await;
     let dark = dark_machines(&hub.store.state());

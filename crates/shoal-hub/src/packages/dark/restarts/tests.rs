@@ -11,7 +11,6 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
 
-/// The moment `now` of a hub that has been the hub since long before.
 fn moment(now: UnixTime) -> Moment {
     Moment {
         now,
@@ -44,7 +43,6 @@ fn a_restart_away_keeps_its_first_drop() {
     assert_eq!(away(true).dropped(at(500), false), away(true));
 }
 
-/// A hub whose machine `laptop` last reported that it was `at_risk`.
 async fn hub_with_laptop(root: &tempfile::TempDir, at_risk: bool) -> std::sync::Arc<Hub> {
     let hub = hub(root, "", &["laptop"]).await;
     let changes = Report::Changes {

@@ -1,6 +1,5 @@
-//! Continuing each space a machine released to the hub on the machine the
-//! hub chose, from the step its hand-over records, so a restart of the hub
-//! resumes it.
+//! Each hand-over continues from the step it records, so a restart of the
+//! hub resumes it.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
@@ -24,21 +23,13 @@ use super::{
 };
 use crate::{Hub, daemon::Daemon, kept_messages, log, packages::kept, session::unexpected};
 
-/// What carrying a hand-over on does once the call that asked a machine to
-/// continue its space ended.
 enum Next {
-    /// Read the hand-over again, which the call moved on, or which the
-    /// machine's report did before its answer came.
     Read,
-    /// Ask again once the hand-overs change, as the machine claimed the
-    /// space without answering.
     AskAgain,
-    /// Stop, as the space stays where it is or the record failed.
     Stop,
 }
 
-/// The claim on a step of the hand-over of `space` from `from`. It names
-/// the hub's record of it apart from the hand-over the machine `from`
+/// Names the hub's record of it apart from the hand-over the machine `from`
 /// records of its own, whose steps hold the space's claim, so the hub's own
 /// machine, which runs both in one daemon, never holds one off the other.
 fn step_of(from: &MemberId, space: &SpaceId) -> Wanted {
@@ -46,14 +37,10 @@ fn step_of(from: &MemberId, space: &SpaceId) -> Wanted {
     Wanted::exclusive(ClaimKind::OperationStep, [subject])
 }
 
-/// How long the hub waits for a machine to continue a space handed over,
-/// which may clone its repository and set its worktree up first.
+/// The machine may clone its repository and set its worktree up first.
 const CONTINUE_WITHIN: Duration = Duration::from_secs(30 * 60);
 
 impl Hub {
-    /// As the hub: continue each space released to it that no task of this
-    /// daemon run carries on, as each is released and once as the daemon
-    /// starts, until it stops. A machine that is no hub records none.
     pub(crate) async fn keep_continuing(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
         let mut changes = self.handovers.watch();
         loop {
@@ -66,8 +53,6 @@ impl Hub {
         }
     }
 
-    /// Start continuing, in the background, each space released to the hub
-    /// whose step no claim carries out.
     async fn continue_released(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
         let unclaimed = records::all(&self.store.state())?.into_iter();
         let waiting = unclaimed
@@ -93,9 +78,7 @@ impl Hub {
         Ok(())
     }
 
-    /// Carry the hand-over of `space` from `from` on from the step it
-    /// records until another machine has it, which `from` then retires, or
-    /// it stays on `from`. A machine that claimed it without answering is
+    /// A machine that claimed it without answering is
     /// asked again as the hand-overs change, as once its link serves calls
     /// again or its report lists the space, while this keeps the step's
     /// claim.
@@ -150,14 +133,10 @@ impl Hub {
         }
     }
 
-    /// The hand-over of `space` from `from`, as the store records it.
     async fn handover(&self, from: &MemberId, space: &SpaceId) -> Result<Option<Recorded>> {
         records::of_space(&self.store.state(), from, space)
     }
 
-    /// The machine that continues the space `space`, which `from` released:
-    /// the one the hub `placed` it on, or for a space the hub keeps, the
-    /// first that placement chooses.
     async fn machine_for(
         &self,
         daemon: &dyn Daemon,
@@ -170,10 +149,6 @@ impl Hub {
         }
     }
 
-    /// The machine placement chooses for the space `space`, which `from`
-    /// released and the hub keeps since no machine could take it, placing
-    /// it again as each machine reports its capacity. None once its machine
-    /// is back, which keeps it, or another took it over.
     async fn place_when_room(
         &self,
         daemon: &dyn Daemon,
@@ -214,8 +189,6 @@ impl Hub {
         }
     }
 
-    /// The start its agent would make that the hub keeps with the package
-    /// of `space`.
     async fn kept_start(&self, space: &SpaceId) -> Result<Request> {
         let kept = kept::of_space(&self.store.state(), space)?;
         let start = kept.and_then(|kept| kept.package.start);
@@ -223,10 +196,6 @@ impl Hub {
         kept_messages::take(&start)
     }
 
-    /// Have the machine `to` continue the space `space`, which the machine
-    /// `from` handed over and which `to` `claimed` already or not, and
-    /// record how the call ended. When `to` does not, the space stays on
-    /// `from` and the user hears of it.
     async fn continue_on(
         &self,
         daemon: &dyn Daemon,
@@ -260,8 +229,6 @@ impl Hub {
         }
     }
 
-    /// Tell the user that the space `space`, which `from` handed over, did
-    /// not continue on `to`, failing with `error`, so it stays on `from`.
     async fn tell_not_continued(
         &self,
         daemon: &dyn Daemon,
@@ -276,9 +243,6 @@ impl Hub {
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
     }
 
-    /// Have `from`, which a space it handed over left, retire the spaces
-    /// taken over from it, unless it is still leaving: here for the hub's
-    /// own machine, else over its link.
     async fn retire_after_continuing(self: &Arc<Self>, daemon: &dyn Daemon, from: &MemberId) {
         match self.own_member().await {
             Ok(own) if &own == from && !self.is_leaving(from) => {
@@ -289,9 +253,6 @@ impl Hub {
         }
     }
 
-    /// Ask the machine `to` to continue the space `id`, which leaves the
-    /// machine `from` for `departure` and which `to` `claimed` already or
-    /// not, answering the call here for the hub's own.
     pub(in crate::packages) async fn ask_to_continue(
         &self,
         daemon: &dyn Daemon,

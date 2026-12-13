@@ -1,6 +1,3 @@
-//! The hub's record of a machine's planned restart, from its notice until
-//! its link opens again, and the window that counts the link's end as
-//! silence.
 use std::time::Duration;
 
 use anyhow::Result;
@@ -11,19 +8,14 @@ use shoal_store::State;
 
 use crate::{Hub, members::record, time::UnixTime};
 
-/// How long after its link dropped the hub waits for a machine that
-/// announced a restart. One that does not come back by then counts as
-/// gone dark from the drop, when its last report said it was at risk.
 const WINDOW: Duration = Duration::from_secs(10 * 60);
 
-/// A machine's planned restart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum PlannedRestart {
-    /// Its notice arrived `since`, and its link is still open.
-    Announced { since: UnixTime },
-    /// Its link dropped at `dropped_at` after the notice, while its last
-    /// report said whether it was `at_risk`.
+    Announced {
+        since: UnixTime,
+    },
     Away {
         since: UnixTime,
         dropped_at: UnixTime,
@@ -32,8 +24,6 @@ pub(crate) enum PlannedRestart {
 }
 
 impl PlannedRestart {
-    /// The restart once its link dropped at `at`, while the machine's last
-    /// report said whether it was `at_risk`.
     pub(super) fn dropped(self, at: UnixTime, at_risk: bool) -> Self {
         match self {
             Self::Announced { since } => Self::Away {
@@ -45,9 +35,7 @@ impl PlannedRestart {
         }
     }
 
-    /// The restart of a machine the hub told to switch to its rollout's
-    /// release at `at`, as the hub's own restart ends its link, while its
-    /// last report said whether it was `at_risk`. The hub's restart ends
+    /// The hub's restart ends
     /// the link before the hub hears of it, so the drop counts from now.
     pub(crate) fn switched(at: UnixTime, at_risk: bool) -> Self {
         Self::Away {
@@ -57,8 +45,6 @@ impl PlannedRestart {
         }
     }
 
-    /// When its window ends: [`WINDOW`] after its link dropped, none
-    /// while the link is open.
     pub(crate) fn window_ends(&self) -> Option<UnixTime> {
         match self {
             Self::Announced { .. } => None,
@@ -66,8 +52,6 @@ impl PlannedRestart {
         }
     }
 
-    /// When the machine went dark, as of `now`: at its drop, once the
-    /// window ended for a machine at risk; none otherwise.
     pub(super) fn dark_at(&self, now: UnixTime) -> Option<UnixTime> {
         match self {
             Self::Away {
@@ -80,20 +64,15 @@ impl PlannedRestart {
     }
 }
 
-/// The planned restart of `member`, none without one.
 pub(super) fn of(state: &State, member: &MemberId) -> Option<PlannedRestart> {
     record::stored(state, member).and_then(|stored| stored.restart)
 }
 
-/// When the window of `member`'s planned restart ends, none without one
-/// or while its link is open.
 pub(crate) fn window_ends(state: &State, member: &MemberId) -> Option<UnixTime> {
     of(state, member).and_then(|restart| restart.window_ends())
 }
 
 impl Hub {
-    /// As the hub: take `member`'s notice that its daemon restarts now, so
-    /// the end of its link counts as silence.
     pub(crate) async fn hear_restarting(&self, member: &MemberId) -> Result<()> {
         let (member, since) = (member.clone(), UnixTime::now());
         let restart = PlannedRestart::Announced { since };
@@ -102,8 +81,6 @@ impl Hub {
         recorded.await.map(drop)
     }
 
-    /// As the hub: count the absence of each of `members`, which it told to
-    /// switch with its own restart, as a planned restart from now.
     pub(crate) async fn hear_switching(&self, members: &[MemberId]) -> Result<()> {
         let now = UnixTime::now();
         let restarts: Vec<(MemberId, PlannedRestart)> = (members.iter())

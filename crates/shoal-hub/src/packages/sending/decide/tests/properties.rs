@@ -1,4 +1,3 @@
-//! Rules the decisions over a space's package sends keep for every input.
 use proptest::{option, prelude::*};
 use shoal_core::test_support::properties::config;
 
@@ -22,8 +21,6 @@ fn send_state() -> impl Strategy<Value = SendState> {
     ]
 }
 
-/// Where a space's sends may stand: nothing the hub lacks while current,
-/// and changes since some time while changed.
 fn standing() -> impl Strategy<Value = Standing> {
     let sends = (option::of(package_state()), option::of(time()), time());
     (send_state(), sends, any::<bool>()).prop_map(|(state, (sent, tried_at, since), claimed)| {
@@ -43,7 +40,6 @@ fn standing() -> impl Strategy<Value = Standing> {
     })
 }
 
-/// An event, with the package state it names.
 #[derive(Debug, Clone)]
 enum Happened {
     Looked(String, UnixTime),
@@ -78,16 +74,12 @@ fn happened() -> impl Strategy<Value = Happened> {
 proptest! {
     #![proptest_config(config())]
 
-    /// An event that arrives twice, as after a crash or a retry, changes
-    /// nothing the first one did not.
     #[test]
     fn a_repeated_event_changes_nothing_more(before in standing(), happened in happened()) {
         let once = decide(&before, happened.event());
         prop_assert_eq!(decide(&once, happened.event()), once);
     }
 
-    /// A space's sends are current exactly while nothing it has is missing
-    /// from the hub's package, whatever moved them there.
     #[test]
     fn only_current_sends_lack_nothing(before in standing(), happened in happened()) {
         let after = decide(&before, happened.event());

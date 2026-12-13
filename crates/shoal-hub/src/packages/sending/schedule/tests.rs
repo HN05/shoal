@@ -7,7 +7,6 @@ fn a_pass_over_ended_turns_keeps_an_earlier_held_back_send() {
     assert_eq!(next_due(Some(soon), None, false), Some(soon));
     assert_eq!(next_due(Some(later), Some(soon), false), Some(soon));
     assert_eq!(next_due(Some(soon), Some(later), false), Some(soon));
-    // A pass over every space finds every send held back.
     assert_eq!(next_due(Some(soon), Some(later), true), Some(later));
     assert_eq!(next_due(Some(soon), None, true), None);
 }
@@ -22,8 +21,6 @@ async fn a_machine_at_risk_looks_at_every_space_each_minute() {
     let minute = start + AT_RISK_CHECK_EVERY;
     assert!(!wakes.every_space(Woke::Tick, false, minute));
     assert!(wakes.every_space(Woke::Tick, true, minute));
-    // Becoming at risk, or a package held back, looks at once; an ended
-    // turn looks only at its space.
     assert!(wakes.every_space(Woke::Risk, false, minute));
     assert!(wakes.every_space(Woke::Held, false, minute));
     assert!(!wakes.every_space(Woke::Turn, true, minute));

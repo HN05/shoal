@@ -1,5 +1,3 @@
-//! What the tests of packages share: a hub with machines, their reports
-//! and the packages they send.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -17,7 +15,6 @@ use crate::{
     time::UnixTime,
 };
 
-/// A hub, on `config`, that records the machines `members`.
 pub(crate) async fn hub(root: &tempfile::TempDir, config: &str, members: &[&str]) -> Arc<Hub> {
     let hub = stand_in::hub(root, Config::from_toml(config).unwrap()).await;
     std::fs::create_dir_all(&hub.paths.state).unwrap();
@@ -36,7 +33,6 @@ fn summary(id: &str) -> SpaceSummary {
     serde_json::from_value(json!({"id": id, "number": 1, "name": id, "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "working"})).unwrap()
 }
 
-/// Record `member`'s report that it has the spaces `ids`.
 pub(crate) async fn report(hub: &Hub, member: &str, ids: &[&str]) {
     let spaces = ids.iter().map(|id| summary(id)).collect();
     let member = MemberId::from(member.to_owned());
@@ -50,15 +46,10 @@ pub(crate) async fn report(hub: &Hub, member: &str, ids: &[&str]) {
     .unwrap();
 }
 
-/// What the hub answers `member` sending `bytes` as its package of `space`,
-/// once the hub ends the stream.
 pub(crate) async fn send(hub: &Arc<Hub>, member: &str, space: &str, bytes: &[u8]) -> Result<()> {
     send_built(hub, (member, space), bytes, UnixTime::now()).await
 }
 
-/// What the hub answers `member` sending `bytes` as its package of `space`,
-/// which it built at `built_at` by its own clock, once the hub ends the
-/// stream.
 pub(crate) async fn send_built(
     hub: &Arc<Hub>,
     (member, space): (&str, &str),
@@ -76,8 +67,6 @@ pub(crate) async fn send_built(
     send_sent(hub, sent, bytes).await
 }
 
-/// What the hub answers `member` sending `bytes` as the package of `space`
-/// it hands over, once the hub ends the stream.
 pub(crate) async fn send_handed_over(
     hub: &Arc<Hub>,
     (member, space): (&str, &str),
@@ -94,8 +83,6 @@ pub(crate) async fn send_handed_over(
     send_sent(hub, sent, bytes).await
 }
 
-/// What the hub answers the package `sent`, which holds `bytes`, once it
-/// ends the stream.
 async fn send_sent(hub: &Arc<Hub>, sent: Sent, bytes: &[u8]) -> Result<()> {
     let (asked, answering) = crate::streams::exchange();
     let (mut answer, mut package) = asked.duplex();
@@ -111,7 +98,6 @@ pub(crate) fn kept(hub: &Hub, space: &str) -> Option<Vec<u8>> {
     std::fs::read(hub.package_path(&SpaceId::from(space.to_owned()))).ok()
 }
 
-/// The placement on the machine `machine`, as a hand-over writes it back.
 pub(crate) fn decision(machine: &str) -> shoal_protocol::hub::placement::Decision {
     shoal_protocol::hub::placement::Decision {
         machine: machine.into(),

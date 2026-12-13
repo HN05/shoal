@@ -1,5 +1,5 @@
-//! The hub's side of packages: keeping each space's latest one, whole,
-//! before it replaces the one before.
+//! The hub keeps each space's latest package whole before it replaces the
+//! one before.
 use shoal_store::{State, Write};
 use std::{
     collections::HashSet,
@@ -29,22 +29,17 @@ use crate::{
     time::UnixTime,
 };
 
-/// The extension of a kept package's file, named by its space's ID.
 const EXTENSION: &str = "shoal";
 
-/// What the hub keeps of its packages while it runs.
 #[derive(Default)]
 pub(crate) struct Kept {
     /// Held while a package's file takes its place or goes, so a sweep never
     /// deletes one whose record is being written.
     files: tokio::sync::Mutex<()>,
-    /// Whether the user heard that the hub refuses packages for its disk,
-    /// which they hear again once it took one meanwhile.
     refusal_alerted: AtomicBool,
 }
 
-/// A package `member` sends of `space`, with what continues the space from
-/// it elsewhere, and whether it came with a hand-over. `built_at` is by the
+/// `built_at` is by the
 /// machine's clock, and `arrived_at`, when it began to arrive, by the hub's.
 pub(crate) struct Sent {
     pub member: MemberId,
@@ -55,18 +50,12 @@ pub(crate) struct Sent {
     pub handed_over: bool,
 }
 
-/// What continues a space from its package elsewhere: the start its agent
-/// would make, which places it.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Continuation {
     pub start: Option<Request>,
 }
 
 impl Hub {
-    /// Take the package `sent` that its machine writes up the call's duplex
-    /// stream `answering`, ending this side of it once the package is
-    /// kept whole, or with why not; refused at once while the hub's disk is
-    /// low or the directory lists the space under another machine or none.
     pub(crate) async fn keep_package(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -83,10 +72,6 @@ impl Hub {
         Ok(())
     }
 
-    /// This side of the call's duplex stream `answering` that the
-    /// package `sent` comes up, and what comes up it; refused at once
-    /// while the hub's disk is low or the directory lists the space under
-    /// another machine or none.
     pub(super) async fn accept_package(
         &self,
         daemon: &dyn Daemon,
@@ -104,9 +89,7 @@ impl Hub {
         Ok((out, up.context("a package comes up a duplex stream")?))
     }
 
-    /// Read the package `sent` from `up` to its end, keep it, and return how
-    /// that went. It returns the daemon operation it kept the package in too,
-    /// which the caller holds until it answered, so an update never exits
+    /// The caller holds the returned daemon operation until it answered, so an update never exits
     /// between the two. Returns none once the daemon is exiting.
     pub(super) async fn take_package(
         &self,
@@ -131,8 +114,6 @@ impl Hub {
         (kept, operation)
     }
 
-    /// The package its machine writes up `up`, read to its end into a new
-    /// file beside the kept ones, with its size.
     async fn receive_package(&self, mut up: Incoming) -> Result<(tempfile::NamedTempFile, u64)> {
         let incoming = self.beside_packages(|builder, directory| {
             (builder.tempfile_in(directory))
@@ -143,8 +124,6 @@ impl Hub {
         Ok((incoming, size))
     }
 
-    /// A new directory beside the kept packages, for a package this machine
-    /// writes itself to take shape in before it takes its place.
     pub(super) async fn incoming_package_directory(&self) -> Result<tempfile::TempDir> {
         self.beside_packages(|builder, directory| {
             (builder.tempdir_in(directory))
@@ -153,8 +132,6 @@ impl Hub {
         .await
     }
 
-    /// What `create` makes, with an incoming entry's name, in the directory
-    /// of the kept packages, which it creates first.
     async fn beside_packages<T: Send + 'static>(
         &self,
         create: impl FnOnce(&tempfile::Builder<'_, '_>, &Path) -> Result<T> + Send + 'static,
@@ -168,9 +145,7 @@ impl Hub {
         .await
     }
 
-    /// Move `incoming`, which holds the package `sent` of `size` bytes, to
-    /// its place, then record it while the directory still lists its space
-    /// under its machine. A file that cannot take its place leaves the one
+    /// A file that cannot take its place leaves the one
     /// before and its record as they were; one that cannot be recorded, as
     /// once its space ended, goes, and its machine sends the space again.
     /// A package its machine built before the one the hub keeps is refused
@@ -212,9 +187,6 @@ impl Hub {
         recorded
     }
 
-    /// Refuse a package while the disk of the hub's state directory has less
-    /// free space than the overload warning threshold. The user hears of it the
-    /// first time since the hub last took a package.
     pub(super) async fn ensure_package_room(&self, daemon: &dyn Daemon) -> Result<()> {
         let threshold = (self.config.current().machine.overload.warning).disk_free_bytes();
         let state = self.paths.state.clone();
@@ -239,10 +211,8 @@ impl Hub {
         bail!("{message}")
     }
 
-    /// Forget the packages of `member` once it reported that it is not at
-    /// risk, when it is an `always_on` machine that is not dark: such a
-    /// machine keeps packages on the hub only while it is at risk. Those
-    /// that came with a hand-over stay, which may continue a space later.
+    /// Packages that came with a hand-over stay, which may continue a space
+    /// later.
     pub(crate) async fn forget_packages_out_of_risk(&self, member: &MemberId) {
         let kept = keeps_any(&self.store.state(), member);
         if !kept.unwrap_or(false) {
@@ -260,15 +230,11 @@ impl Hub {
         }
     }
 
-    /// As the hub: the spaces it lists under `member` whose packages it
-    /// keeps none of. A space another machine took over is that machine's.
     pub(crate) async fn packages_lacking_of(&self, member: &MemberId) -> Result<Vec<SpaceId>> {
         let member = member.clone();
         lacking_of(&self.store.state(), &member)
     }
 
-    /// Delete the files of the packages whose records went, as with their
-    /// spaces.
     pub(crate) async fn delete_ended_packages(&self) {
         let directory = self.package_directory();
         let _files = self.packages.files.lock().await;
@@ -281,7 +247,6 @@ impl Hub {
         }
     }
 
-    /// Where the hub keeps packages.
     pub(super) fn package_directory(&self) -> PathBuf {
         self.paths.state.join("hub").join("packages")
     }
@@ -291,15 +256,10 @@ impl Hub {
     }
 }
 
-/// Whether the directory lists the space `id` under `member`.
 fn lists_under(state: &State, id: &SpaceId, member: &MemberId) -> bool {
     directory::owner(state, id).as_ref() == Some(member)
 }
 
-/// Record `member`'s package of the space `id`, built at `built_at`, of
-/// `size` bytes, in place of the one before. It records what continues the
-/// space from it too, and whether it came with a hand-over, while the
-/// directory lists the space under `member`.
 fn record(
     tx: &Write<'_>,
     (member, id): (&MemberId, &SpaceId),
@@ -323,8 +283,6 @@ fn record(
     kept::keep(tx, id, package, handed_over)
 }
 
-/// The spaces the directory lists under `member` whose package of that
-/// machine the hub does not keep.
 fn lacking_of(state: &State, member: &MemberId) -> Result<Vec<SpaceId>> {
     let kept: HashSet<SpaceId> = (kept::of_member(state, member)?.into_iter())
         .map(|kept| kept.space)
@@ -333,8 +291,6 @@ fn lacking_of(state: &State, member: &MemberId) -> Result<Vec<SpaceId>> {
     Ok(listed.filter(|id| !kept.contains(id)).collect())
 }
 
-/// When `member` built the package the hub keeps of the space `id`, none
-/// while it keeps none of `member`'s.
 pub(crate) fn built_at_of(
     state: &State,
     id: &SpaceId,
@@ -344,14 +300,11 @@ pub(crate) fn built_at_of(
     Ok(kept.map(|kept| kept.package.built_at))
 }
 
-/// Whether the hub keeps any package `member` sent but with a hand-over.
 fn keeps_any(state: &State, member: &MemberId) -> Result<bool> {
     let mut kept = kept::of_member(state, member)?.into_iter();
     Ok(kept.any(|kept| kept.state == KeptState::Kept))
 }
 
-/// Drop the packages `member` sent that it keeps no longer once it reported
-/// that it is not at risk, returning how many it dropped.
 fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     let availability = crate::availability::of_member(&tx.state(), member, UnixTime::now())?;
     let dark = super::dark::dark_at(&tx.state(), member);
@@ -359,13 +312,10 @@ fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     kept::change_of(tx, member, Change::NotAtRisk { out_of_risk })
 }
 
-/// Whether a machine of `availability`, dark since `dark` if at all, is out
-/// of risk, so the hub keeps none of its packages.
 fn out_of_risk(availability: Availability, dark: Option<UnixTime>) -> bool {
     availability == Availability::AlwaysOn && dark.is_none()
 }
 
-/// Drop every package `member` sent, once the hub revoked it.
 pub(crate) fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     kept::change_of(tx, member, Change::Revoked).map(drop)
 }
@@ -375,8 +325,6 @@ fn kept_spaces(state: &State) -> Result<HashSet<String>> {
     Ok(kept.map(|kept| kept.space.to_string()).collect())
 }
 
-/// Delete the package files in `directory` whose spaces are not among
-/// `kept`, leaving those still arriving.
 fn delete_files_without(directory: &Path, kept: &HashSet<String>) -> Result<()> {
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,

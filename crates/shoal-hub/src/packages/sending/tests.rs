@@ -4,7 +4,6 @@ use shoal_daemon_base::claims::ClaimKind;
 use super::*;
 use crate::stand_in;
 
-/// The space `id`, recorded in `hub`'s store.
 async fn recorded_space(hub: &Hub, id: &str) -> SpaceId {
     let id = SpaceId::from(id.to_owned());
     let recorded = id.clone();
@@ -15,13 +14,11 @@ async fn recorded_space(hub: &Hub, id: &str) -> SpaceId {
     id
 }
 
-/// What the machine recorded of sending the packages of the space `id`.
 async fn recorded_of(hub: &Hub, id: &SpaceId) -> Sends {
     let standing = states::standing(&hub.store.state(), id);
     standing.unwrap().sends
 }
 
-/// Record that the hub kept a package of the space `id` that holds `state`.
 async fn record_sent(hub: &Hub, id: &SpaceId, state: &'static str) {
     let id = id.clone();
     let kept = move |tx: &Write<'_>| states::change(tx, &id, Event::Kept { state }).map(drop);
@@ -72,7 +69,6 @@ async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
         let id = recorded_space(&hub, id).await;
         record_sent(&hub, &id, "a").await;
     }
-    // A space removed here while the link was down is lacking too.
     let lacking = ["dropped", "removed"].map(|id| SpaceId::from(id.to_owned()));
     let lacks = move |tx: &Write<'_>| states::lacking(tx, &lacking, UnixTime::now());
     hub.store.write(lacks).await.unwrap();
@@ -100,7 +96,6 @@ async fn a_machine_counts_each_change_of_its_availability() {
     };
     let first = told(Availability::Intermittent);
     assert_eq!(told(Availability::Intermittent), first);
-    // Away and back between two looks still counts.
     told(Availability::AlwaysOn);
     assert_eq!(told(Availability::Intermittent), first + 2);
 }
@@ -120,7 +115,6 @@ async fn a_space_s_next_upload_waits_for_the_one_under_way() {
         () = hub.claims.refused.notified() => {}
     }
     assert_eq!(recorded_of(&hub, &plan).await.tried_at, None);
-    // Another space's upload goes on meanwhile.
     drop(hub.try_upload(&fix).await.unwrap());
     under_way.release().await.unwrap();
     let tried = tokio::time::timeout(stand_in::HANG, next).await.unwrap();
@@ -139,8 +133,6 @@ fn a_task_space_stays_out_of_packages() {
     assert!(!packages_hold(&space, &none));
 }
 
-/// A pooled claim this machine has yet to record whole stays out of every
-/// package, since recovery records it again here from the hub's grant.
 #[test]
 fn a_claim_at_its_first_step_stays_out_of_packages() {
     let path = std::path::Path::new("/repo");
@@ -156,7 +148,6 @@ async fn a_send_ends_only_on_the_sends_it_began() {
     let plan = recorded_space(&hub, "plan").await;
     let (upload, began) = hub.try_upload(&plan).await.unwrap();
     upload.release().await.unwrap();
-    // The space left and came back while the send ran.
     let id = plan.clone();
     hub.store
         .write(move |tx| shoal_store::test_support::seeds::forget_space(tx, &id))

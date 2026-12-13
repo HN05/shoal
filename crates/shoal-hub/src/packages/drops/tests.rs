@@ -42,7 +42,6 @@ fn listed(machine: &str, id: &str, number: u32, fields: serde_json::Value) -> Li
     serde_json::from_value(space).unwrap()
 }
 
-/// The fields of a listed space whose running agent reports `turn`.
 fn turn(turn: &str) -> serde_json::Value {
     json!({"space_state": {
         "presence": {"state": "ready"}, "agent": {"state": "running", "turn": turn},
@@ -129,8 +128,6 @@ fn the_alert_says_how_far_behind_each_package_is_and_what_takes_it_over() {
     let laptop = machine("laptop", Availability::Intermittent, dropped_at);
     let away = (dropped_at, UNREACHABLE_FOR, false);
     let message = drop_message(&laptop, away, (&busy, &kept), 2);
-    // Each space with a package names how far behind it is and its
-    // restore; one without names none.
     assert!(
         message.contains("20m 0s") && message.contains("shoal restore s7"),
         "{message}"

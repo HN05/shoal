@@ -1,6 +1,3 @@
-//! The latest package of each space of an intermittent machine, which the
-//! hub keeps so another machine can continue the space while its own is
-//! gone.
 mod announcing;
 pub(crate) mod dark;
 mod drops;

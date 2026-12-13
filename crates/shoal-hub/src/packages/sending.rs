@@ -1,6 +1,3 @@
-//! A machine's side of packages: sending the hub a new package of each
-//! space that changed while the machine is intermittent, at once while it
-//! is at risk.
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_store::{Write, operations::OperationId};
@@ -37,14 +34,6 @@ pub(crate) use states::sends_samples;
 pub(super) use states::{sent_state, unsent};
 
 impl Hub {
-    /// Keep the hub's packages of this machine's spaces current while the
-    /// hub tells it it is intermittent, for as long as the link `calls`
-    /// stays open: at once, then as [`Wakes`] wakes it. At risk, it sends a
-    /// space that changed without waiting [`decide::SEND_EVERY`]. While it announces
-    /// a sleep or a shutdown, the announcement sends them instead. Its first
-    /// look on the link, and its first after any change of its availability,
-    /// first [forgets](Self::forget_packages_the_hub_lacks) what it sent that
-    /// the hub no longer keeps.
     pub(crate) async fn keep_packaging(&self, daemon: &dyn Daemon, calls: &Calls) -> Infallible {
         let mut wakes = Wakes::new(daemon.signals().watch_agents(), self.risk.watch());
         let mut turns = HashMap::new();
@@ -56,7 +45,6 @@ impl Hub {
             let changes = self.member.availability_changes();
             let intermittent = self.member.has_availability(Availability::Intermittent);
             if self.risk.causes().going || !intermittent {
-                // Nothing is held back while no package is sent.
                 wakes.release();
                 continue;
             }
@@ -80,10 +68,7 @@ impl Hub {
         }
     }
 
-    /// Forget what this machine sent of each of its spaces whose package the
-    /// hub on `calls` no longer keeps, as once it dropped those of an
-    /// `always_on` machine, so the next look sends it again; whether it
-    /// could ask. What it sent of a space another machine took over stays,
+    /// What this machine sent of a space another machine took over stays,
     /// for the retirement that compares its copy with it.
     pub(super) async fn forget_packages_the_hub_lacks(&self, calls: &Calls) -> bool {
         let lacking = match calls.call(Call::PackagesLacking).await {
@@ -110,10 +95,6 @@ impl Hub {
         }
     }
 
-    /// Send the hub a new package of each space that changed, of every
-    /// space when `every_space`, else of those whose turns ended since
-    /// `turns` last looked, held back as recent while `spaced`. Returns how
-    /// long until the first package held back can go.
     async fn package_changed(
         &self,
         daemon: &dyn Daemon,
@@ -130,9 +111,6 @@ impl Hub {
         }
     }
 
-    /// This machine's spaces a package can hold, every one when
-    /// `every_space`, else those whose agent's turn ended since `turns`,
-    /// which this records, last looked.
     async fn spaces_to_package(
         &self,
         daemon: &dyn Daemon,
@@ -157,10 +135,6 @@ impl Hub {
             .collect())
     }
 
-    /// Look at each of `spaces` and send the hub a new package of each that
-    /// changed, all at once over `calls`. Returns how long until the first
-    /// package held back, since its space sent one lately, can go; while
-    /// `spaced`, as otherwise none is held back.
     async fn send_changed_packages(
         &self,
         daemon: &dyn Daemon,
@@ -188,8 +162,6 @@ impl Hub {
         decide::retry_due(due, sent.contains(&false))
     }
 
-    /// What `space` needs at `now`, its packages `spaced` or not,
-    /// recording since when it has changes the hub's package lacks.
     async fn look_at_package(
         &self,
         daemon: &dyn Daemon,
@@ -201,9 +173,6 @@ impl Hub {
         self.record_look(&space.id, state, now, spaced).await
     }
 
-    /// What the space `id`, which a package taken now would hold as
-    /// `state`, needs at `now`, its packages `spaced` or not, recording
-    /// since when it has changes the hub's package lacks.
     async fn record_look(
         &self,
         id: &SpaceId,
@@ -220,8 +189,6 @@ impl Hub {
         self.store.write(look).await
     }
 
-    /// Send the hub a package of `space`, which holds `state`, over a
-    /// stream of `calls`, returning whether the hub kept it.
     async fn send_package(
         &self,
         daemon: &dyn Daemon,
@@ -240,10 +207,7 @@ impl Hub {
         sent.is_ok()
     }
 
-    /// Send a package of the space `id`, which holds `state`, as `deliver`
-    /// does, returning what it returns. Records the send as it begins,
-    /// before `deliver` starts, and as it ends: once the hub kept the
-    /// package whole, or failed.
+    /// Records the send before `deliver` starts.
     pub(super) async fn upload<T>(
         &self,
         id: &SpaceId,
@@ -266,12 +230,8 @@ impl Hub {
         Ok(delivered)
     }
 
-    /// Claim the upload of a package of the space `id`, once no other
-    /// upload of it runs, and record that this machine begins one now,
-    /// which the claim carries out. A shutdown's or a hand-over's final
-    /// package thus waits for an upload under way, so it arrives last
-    /// whatever the second its build time names. Returns the operation the
-    /// upload belongs to too.
+    /// A shutdown's or a hand-over's final package waits for an upload under
+    /// way, so it arrives last whatever the second its build time names.
     async fn try_upload(&self, id: &SpaceId) -> Result<(Claim, OperationId)> {
         let upload = self.claim(ClaimKind::PackageUpload, id.as_str()).await?;
         let (id, claim, now) = (id.clone(), upload.id(), UnixTime::now());
@@ -280,9 +240,6 @@ impl Hub {
         Ok((upload, operation))
     }
 
-    /// Build a package of `space` and write it up a stream of `calls`,
-    /// with the start its agent would make elsewhere, returning once the
-    /// hub kept it.
     async fn deliver_package(
         &self,
         daemon: &dyn Daemon,
@@ -318,10 +275,6 @@ impl Hub {
 }
 
 impl Hub {
-    /// Send the hub a package of each of `spaces` whose state changed since the
-    /// last one arrived, or of every space when `every`. Sends them all at once
-    /// over `calls` and holds none back for being recent, as before this
-    /// machine sleeps.
     pub(super) async fn send_current_packages(
         &self,
         daemon: &dyn Daemon,
@@ -347,9 +300,6 @@ impl Hub {
         futures_util::future::join_all(sends).await;
     }
 
-    /// Since when each space has changes the hub's package of it lacks,
-    /// while the hub tells this machine it is intermittent, which it keeps
-    /// them for; none on any other machine.
     pub(crate) async fn unsent_changes(&self) -> Result<HashMap<SpaceId, UnixTime>> {
         if !self.member.has_availability(Availability::Intermittent) {
             return Ok(HashMap::new());
@@ -358,15 +308,12 @@ impl Hub {
     }
 }
 
-/// Whether this machine packages `space` now: one a package can hold, but
-/// for the space of a pooled claim it has yet to record whole, among
-/// `recording`, which recovery records again from the hub's grant.
+/// Recovery records a pooled claim's space in `recording` again from the
+/// hub's grant.
 pub(super) fn packages_hold(space: &Space, recording: &HashSet<SpaceId>) -> bool {
     packageable(space) && !recording.contains(&space.id)
 }
 
-/// Whether a package can hold `space`: one without a worktree, or one whose
-/// worktree is ready. A task's space stays on its machine.
 fn packageable(space: &Space) -> bool {
     space.task().is_none()
         && space

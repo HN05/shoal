@@ -3,7 +3,6 @@ use std::sync::Arc;
 use super::*;
 use crate::{packages::tests::hub, stand_in::StandIn, time::UnixTime};
 
-/// Record the hand-over of each of `ids` released without the hub's answer.
 async fn unconfirmed(hub: &Hub, ids: &[&str]) {
     let ids: Vec<SpaceId> = ids
         .iter()
@@ -71,7 +70,6 @@ async fn a_settlement_holds_each_release_so_another_asks_nothing_of_it_meanwhile
     let held = hub.claim_unconfirmed().await.unwrap();
     let held_spaces: Vec<&SpaceId> = held.iter().map(|(space, _)| space).collect();
     assert_eq!(held_spaces, [&SpaceId::from("plan".to_owned())]);
-    // Another settlement, as one link's opening beside a stay makes.
     let asked = std::sync::Mutex::new(None);
     let ask = async |call| {
         *asked.lock().unwrap() = Some(call);

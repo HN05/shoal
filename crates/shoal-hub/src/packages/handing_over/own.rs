@@ -1,4 +1,3 @@
-//! The hub's own machine handing its spaces over once its user paused it.
 use anyhow::{Context as _, Result};
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -14,8 +13,6 @@ use super::super::{Continuation, Sent};
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 impl Hub {
-    /// As the paused hub's own machine `own`: keep the final package of
-    /// `space`, and return where [`Self::place_handover`] places the space.
     pub(super) async fn hand_over_own(
         &self,
         daemon: &dyn Daemon,
@@ -30,8 +27,6 @@ impl Hub {
         (self.place_handover(daemon, (own, &space.id), Some(start))).await
     }
 
-    /// Keep the package of `space`, which the hub's own machine `own` hands
-    /// over, as the hub keeps a package a machine sends. Returns the start its agent would make.
     async fn keep_own_package(
         &self,
         daemon: &dyn Daemon,
@@ -44,9 +39,6 @@ impl Hub {
         self.upload(&space.id, &state, kept).await
     }
 
-    /// Build the package of `space`, which the hub's own machine `own`
-    /// hands over, and keep it. Returns the
-    /// start its agent would make.
     async fn build_own_package(
         &self,
         daemon: &dyn Daemon,
@@ -74,8 +66,6 @@ impl Hub {
         Ok(start)
     }
 
-    /// As the paused hub's own machine `own`: leave the space `id` where
-    /// the hub placed it, for the hub's background to continue it there.
     pub(super) async fn release_own(
         &self,
         own: &MemberId,
@@ -85,8 +75,6 @@ impl Hub {
         self.hear_release(own, id, handover).await
     }
 
-    /// As the hub, whose own machine was paused and is no longer: stay, and
-    /// retire the copies of the spaces taken over from it now.
     pub(super) async fn stay_own(&self, daemon: &dyn Daemon) {
         let own = match self.own_member().await {
             Ok(own) => own,
@@ -102,8 +90,6 @@ impl Hub {
         self.settle_unconfirmed(daemon, ask).await;
     }
 
-    /// As the hub: answer its own machine's question about the releases it
-    /// never confirmed.
     async fn answer_own_unconfirmed(&self, own: &MemberId, call: Call) -> Result<Reply> {
         match call {
             Call::Unconfirmed { spaces } => {

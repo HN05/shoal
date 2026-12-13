@@ -1,5 +1,3 @@
-//! Sending the hub a space's final package as this machine hands it over,
-//! reading where the hub places it, and telling the hub it leaves it there.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -16,8 +14,6 @@ use super::decide::Event;
 use crate::{Hub, daemon::Daemon, log, session::Calls, time::UnixTime};
 
 impl Hub {
-    /// Where the hub sends `space`, once its final package reached the hub
-    /// on `route` by `deadline`; why it stays when it did not.
     pub(super) async fn placed_by(
         &self,
         daemon: &dyn Daemon,
@@ -37,8 +33,6 @@ impl Hub {
         }
     }
 
-    /// Send the hub on `route` the final package of `space`, and return where
-    /// the hub sends it, none when no machine can take it.
     pub(super) async fn send_final_package(
         &self,
         daemon: &dyn Daemon,
@@ -51,9 +45,6 @@ impl Hub {
         }
     }
 
-    /// Tell the hub on `route` that this machine leaves the space `id`
-    /// where the placement of the hand-over `handover` sends it, and the
-    /// hub's answer, none when it did not come by `deadline`.
     pub(super) async fn release(
         &self,
         route: &Route,
@@ -73,9 +64,6 @@ impl Hub {
         }
     }
 
-    /// Send the hub the final package of `space` over a stream of
-    /// `calls`, and where the hub sends the space, none where no machine
-    /// can take it.
     pub(super) async fn hand_over_space(
         &self,
         daemon: &dyn Daemon,
@@ -91,8 +79,6 @@ impl Hub {
         self.upload(&space.id, &state, delivered).await
     }
 
-    /// Build the final package of `space` and write it up a stream of
-    /// `calls`, returning where the hub sends the space once it kept it.
     pub(super) async fn deliver_final_package(
         &self,
         daemon: &dyn Daemon,

@@ -1,6 +1,3 @@
-//! A machine coming back after it handed its spaces over: it forgets the
-//! hand-overs that ended, and asks the hub about each release the hub never
-//! confirmed. A space still its own gets back what it saved.
 use anyhow::Result;
 use shoal_daemon_base::claims::Claim;
 use shoal_ids::space_ids::SpaceId;
@@ -12,10 +9,6 @@ use super::records::{self, HandingState};
 use crate::{Hub, daemon::Daemon, log, session::unexpected};
 
 impl Hub {
-    /// Forget each hand-over of this machine that ended as it is back: the
-    /// hub retires the spaces that went once it names them, and a later
-    /// hand-over tries those that stayed or that a restart cut off. A
-    /// release the hub never confirmed waits for its answer.
     pub(super) async fn forget_handed_over(&self) {
         let unconfirmed = |state| state != HandingState::Unconfirmed;
         let forgot =
@@ -25,11 +18,7 @@ impl Hub {
         }
     }
 
-    /// Ask the hub, with `ask`, about each space this machine released
-    /// without the hub's confirmation, as once its link opened again. The
-    /// spaces that went retire once the hub names them. Each one still this
-    /// machine's own gets back what it saved, as `shoal resume` brings it,
-    /// and the user hears of it. A claim on each release carries it from
+    /// A claim on each release carries it from
     /// the question to the record of its answer, so no other settlement or
     /// hand-over of the space acts between them.
     pub(crate) async fn settle_unconfirmed(
@@ -71,9 +60,6 @@ impl Hub {
         }
     }
 
-    /// Claim the release of each space this machine released without the
-    /// hub's confirmation that no claim carries on, while it still waits
-    /// for the hub's answer.
     async fn claim_unconfirmed(&self) -> Result<Vec<(SpaceId, Claim)>> {
         let mut claimed = Vec::new();
         for space in records::unconfirmed(&self.store.state())? {
@@ -92,8 +78,6 @@ impl Hub {
         Ok(claimed)
     }
 
-    /// Record the hub's answer that the `spaces` this machine released
-    /// without its confirmation `went` to another machine, or not.
     async fn record_answered(&self, spaces: Vec<SpaceId>, went: bool) {
         let settled = self.store.write(move |tx| {
             for space in &spaces {

@@ -24,8 +24,6 @@ fn laptop() -> MemberId {
     MemberId::from("laptop".to_owned())
 }
 
-/// A laptop whose link ended at 50, proven refused at risk at 100, and
-/// away for a restart it dropped at 200 at risk, as `restart` says.
 fn refused(restart: bool) -> StoredMember {
     StoredMember {
         last_seen: Some(at(50)),
@@ -114,8 +112,6 @@ fn a_member_refused_lags_from_its_link_s_end_at_the_latest() {
     );
 }
 
-/// Record that the laptop proved its key in answer to a refusal at `at`,
-/// as its last report said it was `at_risk` or not.
 async fn hear_refused(hub: &Hub, at: UnixTime, at_risk: bool) {
     (hub.store)
         .write(move |tx| refusals::hear(tx, &laptop(), at, at_risk))

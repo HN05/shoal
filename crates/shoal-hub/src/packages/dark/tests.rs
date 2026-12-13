@@ -17,8 +17,6 @@ fn id(id: &str) -> SpaceId {
     SpaceId::from(id.to_owned())
 }
 
-/// Each space the hub records `member`'s packages lagging for, with
-/// since when, and when it recorded `member` dark.
 async fn recorded(hub: &Hub, member: &str) -> (Option<UnixTime>, Vec<(String, Option<UnixTime>)>) {
     let member = MemberId::from(member.to_owned());
     let state = hub.store.state();
@@ -58,7 +56,6 @@ async fn a_package_sent_after_the_notice_catches_its_space_up_until_the_link_ope
         lags,
         [("fix".to_owned(), Some(behind)), ("plan".to_owned(), None)]
     );
-    // Its machine's clock runs behind the hub's.
     let built_at = dark.unwrap() - Duration::from_secs(5);
     let sent = send_built(&hub, ("laptop", "plan"), b"package", built_at);
     sent.await.unwrap();
