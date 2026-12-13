@@ -10,6 +10,7 @@ use shoal_store::operation_kinds::StoredOperation;
 use shoal_store::repositories::RepositoryKind;
 
 use crate::revert::RevertRecord;
+pub use crate::revert::operation::assign as assign_revert;
 
 shoal_states::states! {
     /// What an operation of the links does.

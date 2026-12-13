@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
+use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::links::revert::RevertAction;
 use shoal_refs::BranchName;
@@ -140,10 +141,15 @@ pub(super) fn restart(
     Ok(Some((revert, stepped)))
 }
 
-pub(super) fn assign(tx: &Write<'_>, id: OperationId, worker: &str) -> Result<()> {
-    let revert = recorded(&tx.state(), id)?.with_context(|| format!("no revert {id} runs"))?;
-    ensure!(revert.claimed, "no worker carries out the revert {id}");
-    let mut record = revert.record;
+pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> Result<()> {
+    let state = tx.state();
+    let operation = operation_kinds::get::<LinkOperations>(&state, id)
+        .with_context(|| format!("no revert {id} runs"))?;
+    ensure!(
+        operation.claim_key() == Some(shoal_store::claims::key(claim)),
+        "the worker does not hold the claim for revert {id}"
+    );
+    let mut record = Revert::read(operation)?.record;
     ensure!(record.worker.is_none(), "revert {id} already has a worker");
     record.worker = Some(worker.to_owned());
     LinkOperations::rewrite(tx, id, LinkOperation::Revert(record))

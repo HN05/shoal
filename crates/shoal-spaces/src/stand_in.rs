@@ -240,8 +240,12 @@ impl StandIn {
         supply(&mut supplied);
         let supplied = Arc::new(supplied);
         // Workers are fakes: no test here drives them.
-        let operations =
-            shoal_daemon_base::operations::Operations::new(paths.clone(), gates.clone());
+        let operations = shoal_daemon_base::operations::Operations::new(
+            paths.clone(),
+            gates.clone(),
+            store.clone(),
+            Default::default(),
+        );
         let operations = Arc::new(operations);
         operations.fake_workers();
         let coordination = Coordination::new(

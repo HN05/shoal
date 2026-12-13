@@ -4,7 +4,7 @@
 //! `docs/design/forge.md` (Reverts) describes it.
 pub(crate) mod decide;
 mod forge;
-mod operation;
+pub(crate) mod operation;
 pub(crate) mod record;
 mod resume;
 mod start;

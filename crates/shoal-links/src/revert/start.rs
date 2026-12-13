@@ -13,7 +13,6 @@ use shoal_forge_types::capability::Capability;
 use shoal_forge_types::items::{create::PullOptions, link::ItemKind, reference::ItemInput};
 use shoal_forge_types::items::{reference::ItemRef, revert::MergedPull};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::protocol::operations::OperationSpec;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
 use shoal_store::operations::OperationId;
@@ -97,13 +96,11 @@ impl Links {
         from: &SpaceId,
         (env, caller): (Option<BTreeMap<String, String>>, &Caller),
     ) -> Result<String> {
-        let spec = OperationSpec::Revert { revert: id.into() };
-        let reserved = self.operations.reserve(from.clone(), spec.kind(), caller);
-        let assigned = reserved.id().to_owned();
-        self.store
-            .write(move |tx| operation::assign(tx, id, &assigned))
+        let recorded = self
+            .operations
+            .record_revert(from.clone(), id, claim, caller)
             .await?;
-        let worker = reserved.start(spec, env).await?;
+        let (worker, claim) = recorded.start(env).await?;
         let operations = self.operations.clone();
         let ended = worker.clone();
         tokio::spawn(async move {

@@ -90,7 +90,12 @@ impl Fixture {
             gates.clone(),
             global,
         ));
-        let operations = Arc::new(Operations::new(paths.clone(), gates));
+        let operations = Arc::new(Operations::new(
+            paths.clone(),
+            gates,
+            store.clone(),
+            Default::default(),
+        ));
         let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
         let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals);
         let gate = Gate::new(

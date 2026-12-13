@@ -16,8 +16,12 @@ use super::{Entry, Operations, RETAIN, fake};
 const HANG: Duration = Duration::from_secs(60);
 
 /// The operations of a daemon whose workers are fakes.
-fn operations(root: &tempfile::TempDir) -> Arc<Operations> {
-    let operations = Operations::new(Paths::for_test(root.path()), Arc::default());
+async fn operations(root: &tempfile::TempDir) -> Arc<Operations> {
+    let paths = Paths::for_test(root.path());
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    let operations = Operations::new(paths, Arc::default(), store, Default::default());
     operations.fake_workers();
     Arc::new(operations)
 }
@@ -78,7 +82,7 @@ fn output(stream: Stream, line: &str) -> Progress {
 #[tokio::test]
 async fn the_reported_end_takes_effect_once_the_worker_exits_after_its_output() {
     let root = tempfile::tempdir().unwrap();
-    let operations = operations(&root);
+    let operations = operations(&root).await;
     let (workspace, id, entry) = started(&operations).await;
     let mut worker = fake::take(&id);
     let OperationSpec::Prepare {
@@ -135,7 +139,7 @@ async fn the_reported_end_takes_effect_once_the_worker_exits_after_its_output() 
 #[tokio::test]
 async fn an_interrupted_worker_that_exits_without_a_report_fails_the_operation() {
     let root = tempfile::tempdir().unwrap();
-    let operations = operations(&root);
+    let operations = operations(&root).await;
     let (_, id, entry) = started(&operations).await;
     let worker = fake::take(&id);
     entry.interrupt();
@@ -151,7 +155,7 @@ async fn an_interrupted_worker_that_exits_without_a_report_fails_the_operation()
 #[tokio::test]
 async fn an_ended_operation_is_forgotten_once_its_retention_passes_without_a_new_one() {
     let root = tempfile::tempdir().unwrap();
-    let operations = operations(&root);
+    let operations = operations(&root).await;
     let (_, id, entry) = started(&operations).await;
     let mut worker = fake::take(&id);
     worker.stdout("installing").await;
@@ -176,7 +180,7 @@ async fn an_ended_operation_is_forgotten_once_its_retention_passes_without_a_new
 #[tokio::test]
 async fn a_long_line_arrives_in_parts_of_bounded_size() {
     let root = tempfile::tempdir().unwrap();
-    let operations = operations(&root);
+    let operations = operations(&root).await;
     let (_, id, entry) = started(&operations).await;
     let mut worker = fake::take(&id);
     worker.stdout(&"x".repeat(2 * 8 * 1024 + 10)).await;
@@ -194,10 +198,10 @@ async fn a_long_line_arrives_in_parts_of_bounded_size() {
     assert_eq!(lengths, [8 * 1024, 8 * 1024, 10]);
 }
 
-#[test]
-fn a_reservation_counts_as_running_until_dropped() {
+#[tokio::test]
+async fn a_reservation_counts_as_running_until_dropped() {
     let root = tempfile::tempdir().unwrap();
-    let operations = operations(&root);
+    let operations = operations(&root).await;
     let space = SpaceId::generate();
     let reserved = operations.reserve(space.clone(), setup(&space).kind(), Caller::root());
     let id = reserved.id().to_owned();
@@ -211,7 +215,7 @@ fn a_reservation_counts_as_running_until_dropped() {
 #[tokio::test]
 async fn the_worker_receives_the_reserved_id() {
     let root = tempfile::tempdir().unwrap();
-    let operations = operations(&root);
+    let operations = operations(&root).await;
     let space = SpaceId::generate();
     let spec = setup(&space);
     let reserved = operations.reserve(space, spec.kind(), Caller::root());
@@ -221,10 +225,10 @@ async fn the_worker_receives_the_reserved_id() {
     assert!(operations.runs(&id));
 }
 
-#[test]
-fn abandoning_a_reservation_notifies_existing_followers_of_failure() {
+#[tokio::test]
+async fn abandoning_a_reservation_notifies_existing_followers_of_failure() {
     let root = tempfile::tempdir().unwrap();
-    let operations = operations(&root);
+    let operations = operations(&root).await;
     let space = SpaceId::generate();
     let reserved = operations.reserve(space.clone(), setup(&space).kind(), Caller::root());
     let entry = operations.get(reserved.id()).unwrap();

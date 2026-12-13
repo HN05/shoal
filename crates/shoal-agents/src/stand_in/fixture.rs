@@ -355,7 +355,12 @@ async fn service(
             .await
             .unwrap();
     let gates = Arc::new(Gates::default());
-    let operations = shoal_daemon_base::operations::Operations::new(paths.clone(), gates.clone());
+    let operations = shoal_daemon_base::operations::Operations::new(
+        paths.clone(),
+        gates.clone(),
+        store.clone(),
+        Default::default(),
+    );
     // The queue's starts run no worker but note what they started.
     operations.fake_workers();
     let signals = Arc::new(Signals::default());

@@ -20,7 +20,6 @@ use shoal_protocol::{
     config::permissions::{Permission, Pushes},
     links::{Proposed, PushOutcome},
     model::Workspace,
-    protocol::operations::OperationSpec,
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -194,21 +193,8 @@ impl Links {
             return Err(self.outdate_push(daemon, &request).await);
         }
         request.edit(decision);
-        let push = request
-            .pending_push()
-            .context("the approval request has no push")?
-            .clone();
-        let spec = OperationSpec::Push {
-            workspace: SpaceSelector::id(&workspace.id),
-            approval: request.key.clone(),
-            push,
-        };
-        let reserved = self
-            .operations
-            .reserve(workspace.id.clone(), spec.kind(), Caller::root());
-        request.start_push(reserved.id().to_owned());
-        self.save_proposal(request.clone()).await?;
-        if let Err(error) = reserved.start(spec, env).await {
+        let (recorded, request) = self.operations.record_push(request).await?;
+        if let Err(error) = recorded.start(env).await {
             if let Err(undo) = self.release_push_operation(&request.key).await {
                 log!(
                     "could not clear the push of {}: {undo:#}",

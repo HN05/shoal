@@ -77,11 +77,19 @@ pub fn service_over(
         Default::default(),
         Arc::new(claims),
         config,
-        Arc::new(Notifications::new(store)),
+        Arc::new(Notifications::new(store.clone())),
         signals,
         Arc::new(FileAccess::default()),
         Arc::new(forges),
-        Arc::new(Operations::new(Paths::for_test(root), gates)),
+        Arc::new(Operations::new(
+            Paths::for_test(root),
+            gates,
+            store,
+            shoal_daemon_base::operations::Records {
+                reverts: Arc::new(records::Reverts),
+                ..Default::default()
+            },
+        )),
         Arc::new(records),
         Default::default(),
     ))

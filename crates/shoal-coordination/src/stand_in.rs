@@ -94,13 +94,13 @@ impl Fixture {
         let signals = Arc::new(Signals::default());
         let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals.clone());
         let coordination = Arc::new(Coordination::new(
-            store,
+            store.clone(),
             gates.clone(),
             Arc::new(claims),
             config,
             notifications.clone(),
             signals,
-            Arc::new(Operations::new(paths, gates)),
+            Arc::new(Operations::new(paths, gates, store, Default::default())),
             records,
         ));
         let _ = daemon.coordination.set(coordination.clone());

@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use super::Manager;
 
+mod worker_records;
+
 /// The workers a daemon starts. A test daemon starts fake ones that tests
 /// drive, and discovers none of the machine's terminal hosts. Tests choose
 /// it as they open a daemon, rather than through the `test-support` feature,
@@ -57,7 +59,12 @@ impl Manager {
             config_state.clone(),
             http.clone(),
         ));
-        let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
+        let operations = Arc::new(Operations::new(
+            paths.clone(),
+            gates.clone(),
+            store.clone(),
+            worker_records::records(),
+        ));
         let shared_polls = Arc::new(shoal_daemon_base::shared_polls::SharedPolls::default());
         let shared_limits = Arc::new(shoal_daemon_base::shared_limits::SharedLimits::default());
         match workers {

@@ -14,7 +14,7 @@ fn begun(tx: &Write<'_>) -> OperationId {
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(tx, &repository).unwrap();
     let id = begin_claimed(tx, &repository.id, git_revert(), 1).unwrap();
-    assign(tx, id, "worker-1").unwrap();
+    assign(tx, id, ClaimId::for_test(1), "worker-1").unwrap();
     id
 }
 
@@ -119,12 +119,13 @@ fn only_a_claimed_revert_accepts_a_worker_assignment() {
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(&tx, &repository).unwrap();
     let id = begin(&tx, &repository.id, git_revert()).unwrap();
-    let error = assign(&tx, id, "worker-1").unwrap_err();
-    assert!(error.to_string().contains("no worker"), "{error}");
+    let error = assign(&tx, id, ClaimId::for_test(1), "worker-1").unwrap_err();
+    assert!(error.to_string().contains("claim"), "{error}");
     let restarted = restart(&tx, id, None, 1).unwrap();
     assert!(matches!(restarted, Some((_, Stepped::Next(_)))));
-    assign(&tx, id, "worker-1").unwrap();
-    assert!(assign(&tx, id, "worker-2").is_err());
+    assert!(assign(&tx, id, ClaimId::for_test(2), "other").is_err());
+    assign(&tx, id, ClaimId::for_test(1), "worker-1").unwrap();
+    assert!(assign(&tx, id, ClaimId::for_test(1), "worker-2").is_err());
 }
 
 #[test]

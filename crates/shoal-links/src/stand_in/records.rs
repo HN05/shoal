@@ -83,3 +83,17 @@ impl SpaceRecords for StandInRecords {
         self.done.contains(id)
     }
 }
+
+pub(super) struct Reverts;
+
+impl shoal_daemon_base::operations::RevertRecords for Reverts {
+    fn assign_revert(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        id: shoal_store::operations::OperationId,
+        claim: shoal_daemon_base::claims::ClaimId,
+        worker: &str,
+    ) -> Result<()> {
+        crate::operations::assign_revert(tx, id, claim, worker)
+    }
+}

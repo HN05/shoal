@@ -1,10 +1,12 @@
 //! Operations: work the daemon starts in a worker process of its own, so it
 //! continues when its caller goes. Callers follow an operation by its ID,
 //! until [`RETAIN`] after it ends.
+mod recorded;
 mod reserved;
 mod unrecorded;
 mod worker;
 
+pub use recorded::{PushRecords, Recorded, Records, RevertRecords};
 pub use reserved::Reserved;
 pub use unrecorded::Unrecorded;
 
@@ -18,6 +20,7 @@ use std::{
 
 use anyhow::Result;
 use shoal_protocol::paths::Paths;
+use shoal_store::Store;
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -37,6 +40,8 @@ const KEPT_EVENTS: usize = 10_000;
 pub struct Operations {
     paths: Paths,
     gates: Arc<Gates>,
+    store: Store,
+    records: Records,
     entries: Mutex<HashMap<String, Arc<Entry>>>,
     /// Scope token → the caller a running worker acts as, so the worker
     /// keeps its caller's scope, execution included, after that caller
@@ -71,10 +76,12 @@ struct State {
 }
 
 impl Operations {
-    pub fn new(paths: Paths, gates: Arc<Gates>) -> Self {
+    pub fn new(paths: Paths, gates: Arc<Gates>, store: Store, records: Records) -> Self {
         Self {
             paths,
             gates,
+            store,
+            records,
             entries: Mutex::default(),
             scopes: Mutex::default(),
             #[cfg(any(test, feature = "test-support"))]
