@@ -157,7 +157,10 @@ impl Repository {
     ) -> Option<&Changes> {
         self.current
             .get_or_init(|| async {
-                let items = self.items.keys().map(ItemRef::number);
+                let items = self
+                    .items
+                    .iter()
+                    .map(|(item, read)| (item.number(), read.state()));
                 forge
                     .changes_since(account, since, self.changes.as_ref(), items)
                     .await

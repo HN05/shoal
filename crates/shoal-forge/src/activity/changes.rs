@@ -89,7 +89,6 @@ impl Changes {
         let ItemNumber::Pr(number) = number else {
             return Some(snapshot.clone());
         };
-        let before = previous.and_then(|list| list.open.get(&number));
         let Some(pull) = self.open.get(&number) else {
             return (snapshot.state() != Some(SnapshotState::Open)).then(|| snapshot.clone());
         };
@@ -97,7 +96,9 @@ impl Changes {
             || pull.head != snapshot.head
             || pull.base_branch.as_ref() != snapshot.base_branch()
             || pull.local_head_branch != snapshot.local_head_branch
-            || before.is_some_and(|before| before.comments != pull.comments)
+            || pull
+                .comments
+                .is_some_and(|count| snapshot.comment_count() != count)
         {
             return None;
         }
@@ -251,9 +252,9 @@ impl ForgeRepo {
         account: &Account,
         since: UnixTime,
         previous: Option<&Changes>,
-        items: impl Iterator<Item = ItemNumber>,
+        items: impl Iterator<Item = (ItemNumber, Option<SnapshotState>)>,
     ) -> Result<Changes> {
-        let (pulls, issues) = followed(items);
+        let (pulls, issues) = followed(self, items);
         let since = since.utc_rfc3339().context("invalid start of poll")?;
         let feeds = self.kind().feeds(&encode(&since, false), pulls);
         let lists = feeds.into_iter().map(|feed| async move {
@@ -279,15 +280,25 @@ impl ForgeRepo {
     }
 }
 
-fn followed(items: impl Iterator<Item = ItemNumber>) -> (bool, HashSet<IssueNumber>) {
+fn followed(
+    repo: &ForgeRepo,
+    items: impl Iterator<Item = (ItemNumber, Option<SnapshotState>)>,
+) -> (bool, HashSet<ItemNumber>) {
     let mut pulls = false;
     let mut issues = HashSet::new();
-    for number in items {
-        match number {
-            ItemNumber::Issue(number) => {
-                issues.insert(number);
+    for (item, state) in items {
+        match item {
+            ItemNumber::Issue(_) => {
+                issues.insert(item);
             }
-            ItemNumber::Pr(_) => pulls = true,
+            ItemNumber::Pr(_) => {
+                pulls = true;
+                if repo.kind().numbers_items_together()
+                    && matches!(state, Some(SnapshotState::Closed | SnapshotState::Merged))
+                {
+                    issues.insert(item);
+                }
+            }
             ItemNumber::Run(_) => {}
         }
     }

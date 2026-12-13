@@ -122,7 +122,7 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
                 return (400, vec![], vec![]);
             }
             json!([{"number":2,"updated_at":"2026-12-10T20:00:00Z"}])
-        } else if line.contains("issues?type=issues") {
+        } else if line.contains("issues?state=all&sort=latest") {
             json!([{"number":1,"comments":0},{"number":2,"comments":0}])
         } else if line.contains("issues/comments?since=") && phase == 2 {
             json!([{"id":7,"issue_url":"https://forge/team/repo/issues/1","updated_at":"2026-12-10T20:01:00Z"}])
@@ -186,6 +186,9 @@ async fn merged_pr_refreshes_pending_checks_without_rereading_the_discussion() {
     let attempts = AtomicUsize::new(0);
     let server = Server::start(move |request| {
         let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v1/repos/team/repo/issues" if request.line.contains("sort=latest") => {
+                json!([{"number":1,"pull_request":{"merged":true},"comments":0}])
+            }
             "GET /api/v1/repos/team/repo/pulls/1" => json!({
                 "number":1,"title":"Fix","state":"closed","merged":true,
                 "head":{"ref":"topic","sha":"abc","repo":{"full_name":"team/repo"}},"base":{"ref":"main","sha":"base"}
@@ -223,6 +226,58 @@ async fn merged_pr_refreshes_pending_checks_without_rereading_the_discussion() {
     let updates = fixture.pending_pr_activity(&id).await.unwrap();
     assert_eq!(updates.len(), 1, "{updates:?}");
     assert_eq!(updates[0].kind, UpdateKind::CiCompleted);
+}
+
+#[tokio::test]
+async fn a_deleted_comment_on_a_merged_pr_reaches_the_watching_chat() {
+    let count = Arc::new(AtomicUsize::new(1));
+    let visible = count.clone();
+    let server = Server::start(move |request| {
+        let comments = visible.load(Ordering::SeqCst);
+        let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v1/repos/team/repo/issues" if request.line.contains("sort=latest") => {
+                json!([{"number":1,"pull_request":{"merged":true},"comments":comments}])
+            }
+            "GET /api/v1/repos/team/repo/pulls/1" => json!({
+                "number":1,"title":"Fix","state":"closed","merged":true,"comments":comments,
+                "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main"}
+            }),
+            "GET /api/v1/repos/team/repo/issues/1/comments" if comments > 0 => {
+                json!([{"id":7,"body":"Follow up","user":{"login":"lee"}}])
+            }
+            "GET /api/v1/repos/team/repo/commits/abc/status" => {
+                json!({"statuses":[],"total_count":0})
+            }
+            _ => json!([]),
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    let id = fixture.chat("chat", Some("repo"), "chat").await.id;
+    fixture
+        .watch(&id, &format!("http://{host}/team/repo/pulls/1"))
+        .await;
+    poll(&fixture, &server).await;
+    let merge = fixture.pending_pr_activity(&id).await.unwrap();
+    fixture.acknowledge(&id, &merge).await;
+
+    let unchanged = poll(&fixture, &server).await;
+    assert!(
+        !unchanged.iter().any(|path| path == "pulls/1"),
+        "{unchanged:?}"
+    );
+    count.store(0, Ordering::SeqCst);
+    poll(&fixture, &server).await;
+    let updates = fixture.pending_pr_activity(&id).await.unwrap();
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::Comment);
+    assert!(
+        updates[0].message.contains("deleted comment from lee"),
+        "{updates:?}"
+    );
 }
 
 #[tokio::test]

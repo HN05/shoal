@@ -123,7 +123,7 @@ impl Items for Forgejo {
 
 impl GitHubShapes for Forgejo {
     fn all_issues(&self) -> &'static str {
-        "issues?type=issues&state=all&sort=latest"
+        "issues?state=all&sort=latest"
     }
 
     fn lists_inline_comments(&self) -> bool {

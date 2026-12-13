@@ -25,12 +25,16 @@ async fn changed_items_include_later_pages_and_edited_pr_comments() -> Result<()
         (200, vec![], body.to_string().into())
     });
     let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let open = (
+        ItemNumber::Pr(PullNumber::new(1)),
+        Some(SnapshotState::Open),
+    );
     let changes = repo
         .changes_since(
             &agent_on(&server, "reader"),
             UnixTime::EPOCH,
             None,
-            [ItemNumber::Pr(PullNumber::new(1))].into_iter(),
+            [open].into_iter(),
         )
         .await?;
     for n in [1, 51, 77] {
@@ -51,6 +55,8 @@ fn an_issue_change_leaves_a_separately_numbered_pr_alone() -> Result<()> {
     changes.record(&repo, Source::Issues, &row)?;
     assert!(changes.changed(issue, None));
     assert!(!changes.changed(pull, None));
+    let items = [(issue, None), (pull, Some(SnapshotState::Closed))];
+    assert_eq!(followed(&repo, items.into_iter()).1, HashSet::from([issue]));
     assert!(
         changes
             .record(&repo, Source::Pulls, &json!({"iid":7}))
@@ -86,20 +92,23 @@ fn a_base_push_changes_mergeability_and_a_head_push_requires_a_full_read() -> Re
 }
 
 #[tokio::test]
-async fn a_deleted_comment_on_an_older_issue_appears_on_the_next_page() -> Result<()> {
+async fn the_next_page_reveals_deleted_comments_on_an_issue_and_a_closed_pr() -> Result<()> {
     let server = Server::start(|request| {
         let line = &request.line;
-        let body = if !line.contains("issues?type=issues") {
+        let body = if !line.contains("issues?state=all&sort=latest") {
             json!([])
         } else if line.ends_with("&page=1") {
             Value::Array(
-                (2..=51)
+                (3..=52)
                     .rev()
                     .map(|n| json!({"number":n,"comments":0}))
                     .collect(),
             )
         } else {
-            json!([{"number":1,"comments":0}])
+            json!([
+                {"number":2,"pull_request":{},"comments":0},
+                {"number":1,"comments":0}
+            ])
         };
         (200, vec![], body.to_string().into())
     });
@@ -110,15 +119,19 @@ async fn a_deleted_comment_on_an_older_issue_appears_on_the_next_page() -> Resul
     snapshot
         .comments
         .insert("discussion:7".into(), "old".into());
-    let items = || [issue].into_iter();
+    let pull = ItemNumber::Pr(PullNumber::new(2));
+    let closed = snapshot.clone().with_state(Some(SnapshotState::Closed));
+    let items = || [(issue, None), (pull, closed.state())].into_iter();
     let first = repo
         .changes_since(&account, UnixTime::EPOCH, None, items())
         .await?;
     assert!(first.unchanged(issue, None, &snapshot).is_some());
+    assert!(first.unchanged(pull, None, &closed).is_some());
     let second = repo
         .changes_since(&account, UnixTime::EPOCH, Some(&first), items())
         .await?;
     assert!(second.unchanged(issue, Some(&first), &snapshot).is_none());
+    assert!(second.unchanged(pull, Some(&first), &closed).is_none());
     Ok(())
 }
 
@@ -154,5 +167,25 @@ fn a_retarget_at_the_same_commits_and_timestamp_requires_a_full_read() -> Result
     after.record(&repo, Source::Both, &row)?;
     after.record(&repo, Source::OpenPulls, &row)?;
     assert!(after.unchanged(pull, Some(&before), &seen).is_none());
+    Ok(())
+}
+
+#[test]
+fn an_open_pr_uses_the_forges_comment_count_even_when_it_excludes_reviews() -> Result<()> {
+    let repo = ForgeRepo::parse("https://github.com/team/repo")?;
+    let pull = ItemNumber::Pr(PullNumber::new(5));
+    let mut row = json!({"number":5,"title":"Fix","state":"open","comments":1,
+        "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}});
+    let current = repo.kind().current(&repo, ItemKind::Pr, 5, &row)?;
+    let mut seen = Snapshot::pull(&repo, &current);
+    seen.record_checks(&current, Ok(vec![]));
+    seen.comments.insert("discussion:7".into(), "old".into());
+    seen.comments.insert("reviews:8".into(), "review".into());
+    let mut changes = Changes::default();
+    changes.record(&repo, Source::OpenPulls, &row)?;
+    assert!(changes.unchanged(pull, None, &seen).is_some());
+    row["comments"] = json!(0);
+    changes.record(&repo, Source::OpenPulls, &row)?;
+    assert!(changes.unchanged(pull, None, &seen).is_none());
     Ok(())
 }

@@ -45,6 +45,8 @@ pub struct Snapshot {
     pub(crate) kind: Option<SnapshotKind>,
     #[serde(skip)]
     pub local_head_branch: Option<shoal_refs::BranchName>,
+    #[serde(skip)]
+    pub(crate) reported_comment_count: Option<u64>,
     pub(crate) comments: BTreeMap<String, Entry>,
     pub(crate) checks: BTreeMap<String, Check>,
     #[serde(default, with = "commits", skip_serializing_if = "Option::is_none")]
@@ -487,6 +489,11 @@ impl Snapshot {
         }
     }
 
+    pub(crate) fn comment_count(&self) -> u64 {
+        self.reported_comment_count
+            .unwrap_or(self.comments.len() as u64)
+    }
+
     pub(crate) fn record_comments(&mut self, source: &str, result: Result<Vec<(String, Entry)>>) {
         match result {
             Ok(comments) => {
@@ -598,6 +605,7 @@ impl Snapshot {
     pub(crate) fn pull(repo: &shoal_forge_types::ForgeRepo, current: &Current) -> Self {
         Self {
             local_head_branch: current.local_head_branch(repo),
+            reported_comment_count: current.comments,
             ..Self::item(current)
         }
     }
