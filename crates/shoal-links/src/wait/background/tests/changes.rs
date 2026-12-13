@@ -32,10 +32,18 @@ async fn poll(fixture: &Fixture, server: &Server) -> Vec<String> {
 #[tokio::test]
 async fn unchanged_pr_reads_only_pending_checks_and_restarts_with_a_full_read() {
     let attempts = AtomicUsize::new(0);
+    let lists = AtomicUsize::new(0);
     let server = Server::start(move |request| {
         let pull = json!({"number":1,"title":"Fix","state":"open","mergeable":true,
             "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}});
         let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v1/repos/team/repo/actions/runs" => {
+                if lists.fetch_add(1, Ordering::SeqCst) < 2 {
+                    json!({"workflow_runs":[]})
+                } else {
+                    json!({"workflow_runs":[{"id":4,"index_in_repo":4,"commit_sha":"abc","status":"running"}]})
+                }
+            }
             "GET /api/v1/repos/team/repo/pulls" => json!([pull]),
             "GET /api/v1/repos/team/repo/pulls/1" => pull,
             "GET /api/v1/repos/team/repo/commits/abc/status" => {
@@ -72,7 +80,11 @@ async fn unchanged_pr_reads_only_pending_checks_and_restarts_with_a_full_read() 
     assert_eq!(first.len(), 4, "{first:?}");
     let pending = item_reads(poll(&fixture, &server).await);
     assert_eq!(pending, ["commits/abc/status?limit=50"]);
-    let updates = fixture.links.pending_activity(&id, &[url]).await.unwrap();
+    let updates = fixture
+        .links
+        .pending_activity(&id, std::slice::from_ref(&url))
+        .await
+        .unwrap();
     assert!(
         updates
             .iter()
@@ -81,7 +93,20 @@ async fn unchanged_pr_reads_only_pending_checks_and_restarts_with_a_full_read() 
     );
     let settled = item_reads(poll(&fixture, &server).await);
     assert!(settled.is_empty(), "{settled:?}");
-    fixture.restart(StandInRecords::default()).await;
+    let rerun = item_reads(poll(&fixture, &server).await);
+    assert_eq!(rerun, ["commits/abc/status?limit=50"]);
+    fixture
+        .links
+        .poll_history
+        .changed_checks(url.parse().unwrap());
+    let local = item_reads(poll(&fixture, &server).await);
+    assert_eq!(local, ["commits/abc/status?limit=50"]);
+    fixture
+        .restart(StandInRecords {
+            tree: Box::new(crate::stand_in::tree::Apart),
+            ..StandInRecords::default()
+        })
+        .await;
     assert_eq!(item_reads(poll(&fixture, &server).await), first);
 }
 

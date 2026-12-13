@@ -453,7 +453,7 @@ impl Snapshot {
             .is_some_and(|reported| reported.head.as_ref() == Some(head))
     }
 
-    pub(crate) fn checks_pending(&self) -> bool {
+    pub fn checks_pending(&self) -> bool {
         self.checks.values().any(|check| !check.state.complete())
     }
 

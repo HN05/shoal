@@ -195,6 +195,7 @@ impl Links {
         };
         let account = self.forges.agent_account();
         forge.post_status(&account, head, &status).await?;
+        self.poll_history.changed_commit(forge, head);
         self.posted_statuses.record(posted_on, status);
         Ok(())
     }

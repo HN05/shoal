@@ -1,25 +1,27 @@
 use std::collections::HashMap;
 
-use crate::updates::{MergeRevision, Snapshot};
 use anyhow::{Context, Result};
 use futures_util::future::try_join_all;
 use serde_json::Value;
 use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
-    items::reference::ItemNumber,
+    ci::{run_action::Run, run_view::RunFilter},
+    items::{link::ItemKind, reference::ItemNumber},
     numbers::{IssueNumber, PullNumber},
+    updates::SnapshotState,
 };
-use shoal_forge_types::{items::link::ItemKind, updates::SnapshotState};
 use shoal_refs::CommitId;
 use shoal_time::UnixTime;
 
 use crate::{
+    ci::run_view::RunViewSteps,
     items::ItemShapes,
     transport::{
         account::Account,
         api::{TransportRequests, encode},
     },
+    updates::{MergeRevision, Snapshot},
 };
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
@@ -45,6 +47,7 @@ pub(crate) enum Source {
 #[derive(Default)]
 pub struct Changes {
     open: HashMap<PullNumber, OpenPull>,
+    runs: Vec<Run>,
     items: HashMap<ItemNumber, String>,
     comments: HashMap<ItemNumber, HashMap<(Source, u64), String>>,
 }
@@ -57,6 +60,13 @@ struct OpenPull {
 }
 
 impl Changes {
+    pub fn runs_changed(&self, head: &CommitId, previous: Option<&Self>) -> bool {
+        self.runs.iter().any(|run| {
+            let commit = run.pull_head.as_ref().or(run.commit.as_ref());
+            commit == Some(head) && previous.is_none_or(|old| !old.runs.contains(run))
+        })
+    }
+
     pub fn unchanged(
         &self,
         number: ItemNumber,
@@ -204,14 +214,32 @@ impl ForgeRepo {
             let rows = self.pages(account, &self.repo_endpoint(&feed.path)).await?;
             Ok::<_, anyhow::Error>((feed.source, rows))
         });
-        let mut changes = Changes::default();
-        for (source, rows) in try_join_all(lists).await? {
+        let (lists, runs) = tokio::join!(try_join_all(lists), recent_runs(self, account, pulls));
+        let mut changes = Changes {
+            runs,
+            ..Changes::default()
+        };
+        for (source, rows) in lists? {
             for row in rows {
                 changes.record(self, source, &row)?;
             }
         }
         Ok(changes)
     }
+}
+
+async fn recent_runs(repo: &ForgeRepo, account: &Account, pulls: bool) -> Vec<Run> {
+    if !pulls {
+        return Vec::new();
+    }
+    let filter = RunFilter {
+        branch: None,
+        workflow: None,
+        commit: None,
+        limit: 50,
+    };
+    // Run lists can be private or disabled even where commit checks are public.
+    repo.read_runs(account, &filter).await.unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -237,8 +237,14 @@ mergeability, the poll uses the listed result at the listed commits.
 A new head or a PR that left the list calls for a full read.
 
 A change to an item or its discussion calls for a full read. Otherwise
-the poll refreshes only pending checks on an open PR's head, until all
-finish. It uses the last complete read for the rest. A cursor waiting
+the poll reads only the checks on an open PR's head while any are pending.
+It checks a settled head again when Shoal acts on its checks or posts a
+status, or when the repository's 50 newest runs show a new or changed
+run on that head. A forge can hide the run list. An outside status posted
+without a visible run or a change to the PR then waits for another read,
+such as a watch.
+
+The poll uses the last complete read for the rest. A cursor waiting
 for acknowledgement can thus catch up on the next pass even if the
 item stays unchanged.
 

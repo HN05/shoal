@@ -134,10 +134,11 @@ impl Links {
             let reach = self.ensure_run_branch_in_reach(daemon, caller, &place, branch.as_deref());
             reach.await?;
         }
-        forge
-            .act_on_run(account, &run, action, failed)
-            .await
-            .with_context(|| format!("could not {action} {}", run.url))
+        let acted = forge.act_on_run(account, &run, action, failed).await;
+        if let Some(commit) = run.pull_head.as_ref().or(run.commit.as_ref()) {
+            self.poll_history.changed_commit(forge, commit);
+        }
+        acted.with_context(|| format!("could not {action} {}", run.url))
     }
 
     pub async fn view_ci_run(

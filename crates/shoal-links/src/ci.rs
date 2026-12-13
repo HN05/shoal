@@ -39,10 +39,11 @@ impl Links {
             .await
             .with_context(|| format!("could not {action} checks of {url}"))?;
         let (sent, result) = forge.post_ci(&account, &plan.endpoints).await;
-        if sent > 0
-            && let Some(workspace) = target.own_place().and_then(Place::workspace)
-        {
-            self.record_ci_action(&workspace.id, &url, action).await?;
+        if sent > 0 {
+            self.poll_history.changed_checks(pull);
+            if let Some(workspace) = target.own_place().and_then(Place::workspace) {
+                self.record_ci_action(&workspace.id, &url, action).await?;
+            }
         }
         result.with_context(|| {
             format!(

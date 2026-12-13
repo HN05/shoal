@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Mutex, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Mutex,
+    time::Duration,
+};
 
 use shoal_forge::{
     activity::changes::{ChangeRequests, Changes},
@@ -15,6 +19,7 @@ use shoal_forge_types::{
     updates::SnapshotState,
 };
 use shoal_protocol::time::UnixTime;
+use shoal_refs::CommitId;
 use tokio::sync::OnceCell;
 
 const CLOCK_SKEW: Duration = Duration::from_secs(120);
@@ -24,6 +29,8 @@ pub(crate) struct History(Mutex<Previous>);
 
 #[derive(Default)]
 pub(in crate::wait) struct Previous {
+    changed_pulls: HashSet<ItemRef>,
+    changed_commits: HashSet<(String, CommitId)>,
     started: UnixTime,
     repositories: HashMap<String, Repository>,
 }
@@ -37,11 +44,28 @@ struct Repository {
 
 impl History {
     pub(in crate::wait) fn take(&self) -> Previous {
-        std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
+        std::mem::take(&mut *self.lock())
     }
 
-    pub(super) fn save(&self, previous: Previous) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = previous;
+    pub(super) fn save(&self, mut previous: Previous) {
+        let mut during = self.lock();
+        previous.changed_pulls = std::mem::take(&mut during.changed_pulls);
+        previous.changed_commits = std::mem::take(&mut during.changed_commits);
+        *during = previous;
+    }
+
+    pub(crate) fn changed_checks(&self, pull: ItemRef) {
+        self.lock().changed_pulls.insert(pull);
+    }
+
+    pub(crate) fn changed_commit(&self, repo: &ForgeRepo, head: &CommitId) {
+        self.lock()
+            .changed_commits
+            .insert((repo.repository_url(), head.clone()));
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Previous> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -75,6 +99,7 @@ impl Previous {
         Self {
             started,
             repositories,
+            ..Self::default()
         }
     }
 
@@ -89,7 +114,13 @@ impl Previous {
         let since = self.started - CLOCK_SKEW;
         let current = repo.list_changes(forge, account, since).await?;
         let next = current.unchanged(item.number(), repo.changes.as_ref(), snapshot)?;
-        Some(reuse(item.number(), next))
+        let changed = self.changed_pulls.contains(item)
+            || next.head().is_some_and(|head| {
+                self.changed_commits
+                    .contains(&(forge.repository_url(), head.clone()))
+                    || current.runs_changed(head, repo.changes.as_ref())
+            });
+        Some(reuse(item.number(), next, changed))
     }
 }
 
@@ -115,10 +146,10 @@ pub(in crate::wait) enum Reuse {
     RefreshChecks(PullNumber, Snapshot),
 }
 
-fn reuse(number: ItemNumber, snapshot: Snapshot) -> Reuse {
+fn reuse(number: ItemNumber, snapshot: Snapshot, checks_changed: bool) -> Reuse {
     if let ItemNumber::Pr(number) = number
         && snapshot.state() == Some(SnapshotState::Open)
-        && snapshot.head_checks().any(|(_, state)| !state.complete())
+        && (checks_changed || snapshot.checks_pending())
     {
         return Reuse::RefreshChecks(number, snapshot);
     }
