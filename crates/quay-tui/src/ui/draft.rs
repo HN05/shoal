@@ -7,85 +7,131 @@ use ratatui::{
 };
 
 use super::{
+    Palette,
     field::{FieldView, field},
-    text, theme,
+    footer, text, theme,
 };
 use crate::shell::{DraftField, ThreadState};
 
-/// The rows of a draft beside its task: its title, the branch, the hints
-/// and the gaps between them.
-const ROWS_BESIDE_TASK: u16 = 8;
-const HINTS: &str = "enter start · tab switch field · ctrl+j newline · esc threads";
+/// The rows of a draft beside its task: its title and the gap under it,
+/// the block's edges, the gap above the branch, the branch and the keys.
+const ROWS_BESIDE_TASK: usize = 7;
+const BRANCH_LABEL: &str = "branch ";
+const NO_BRANCH: &str = "empty starts a chat";
+const KEYS: &[(&str, &str)] = &[
+    ("enter", "start"),
+    ("tab", "switch field"),
+    ("ctrl+j", "newline"),
+    ("esc", "threads"),
+];
 
-/// A draft as it shows: its lines, and where the cursor is among them
-/// while the user types.
+/// The pane a draft is written in: its lines, and where the cursor is
+/// among them while the user types.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Drafted {
+struct Pane {
     lines: Vec<Line<'static>>,
     cursor: Option<(usize, usize)>,
 }
 
-/// Draw the draft of a new thread: the branch its worktree starts on and
-/// the task its agent gets.
-pub fn draw(frame: &mut Frame, area: Rect, view: &DraftView, state: &ThreadState) {
-    let task_rows = area.height.saturating_sub(ROWS_BESIDE_TASK) as usize;
-    let drafted = drafted(view, state, area.width as usize, task_rows);
-    // An area too short for the draft cuts its last rows off.
-    if let Some((row, column)) = drafted.cursor
-        && row < area.height as usize
-    {
-        frame.set_cursor_position(Position::new(area.x + column as u16, area.y + row as u16));
-    }
-    frame.render_widget(Paragraph::new(drafted.lines), area);
-}
-
-/// The draft `view` at `columns`, its task in at most `task_rows` lines.
-fn drafted(view: &DraftView, state: &ThreadState, columns: usize, task_rows: usize) -> Drafted {
-    // A draft that starts takes no more typing.
-    let typed = (!view.starting).then_some(state.draft_field);
-    let none = "none: start it without a worktree";
-    let branch = labelled("Branch  ", &view.branch, none, columns, 1);
-    let task = &view.composer;
-    let task = labelled(
-        "Task    ",
-        &task.text,
-        &task.placeholder,
-        columns,
-        task_rows,
-    );
-    let branch = branch(typed == Some(DraftField::Branch), state.cursor);
-    let task = task(typed == Some(DraftField::Task), state.cursor);
+/// Draw the draft of a new thread: its title, and at the bottom, where a
+/// thread is written to, the task its agent gets over the branch its
+/// worktree starts on.
+pub fn draw(
+    frame: &mut Frame,
+    area: Rect,
+    view: &DraftView,
+    state: &ThreadState,
+    palette: Palette,
+) {
+    let columns = area.width as usize;
     let title = format!("New thread in {}", view.project);
     let title = Line::styled(text::truncate(&title, columns), theme::bold());
-    let above_task = 2 + branch.lines.len();
-    let cursor = typed.map(|field| match field {
-        DraftField::Branch => (2 + branch.cursor.0, branch.cursor.1),
-        DraftField::Task => (above_task + task.cursor.0, task.cursor.1),
-    });
-    let hints = view.composer.hint.clone().unwrap_or(HINTS.to_owned());
-    let mut lines = vec![title, Line::default()];
-    lines.extend(branch.lines);
-    lines.extend(task.lines);
-    lines.extend([Line::default(), Line::styled(hints, theme::dim())]);
-    Drafted { lines, cursor }
+    frame.render_widget(
+        title,
+        Rect {
+            height: 1.min(area.height),
+            ..area
+        },
+    );
+    let task_rows = (area.height as usize).saturating_sub(ROWS_BESIDE_TASK);
+    let pane = pane(view, state, palette, columns, task_rows);
+    // The pane's last lines hold the field and its keys, so they stay when
+    // it does not fit.
+    let rows = pane.lines.len().min(area.height.saturating_sub(1) as usize);
+    let hidden = pane.lines.len() - rows;
+    let bottom = Rect {
+        y: area.bottom() - rows as u16,
+        height: rows as u16,
+        ..area
+    };
+    if let Some((row, column)) = pane.cursor
+        && row >= hidden
+    {
+        let row = bottom.y + (row - hidden) as u16;
+        frame.set_cursor_position(Position::new(bottom.x + column as u16, row));
+    }
+    frame.render_widget(Paragraph::new(pane.lines[hidden..].to_vec()), bottom);
 }
 
-/// A field of `text` after `label`, to draw by whether the user types
-/// into it and where their cursor is.
-fn labelled<'a>(
-    label: &'static str,
-    text: &'a str,
-    placeholder: &'a str,
+fn pane(
+    view: &DraftView,
+    state: &ThreadState,
+    palette: Palette,
     columns: usize,
-    rows: usize,
-) -> impl Fn(bool, usize) -> FieldView + 'a {
-    move |typed, cursor| {
-        let (style, cursor) = match typed {
-            true => (theme::accent().patch(theme::bold()), cursor),
-            false => (theme::dim(), usize::MAX),
+    task_rows: usize,
+) -> Pane {
+    // A draft that starts takes no more typing.
+    let typed = (!view.starting).then_some(state.draft_field);
+    let room = columns.saturating_sub(theme::BLOCK_INDENT);
+    let cursor_in = |field: DraftField| match typed == Some(field) {
+        true => state.cursor,
+        false => usize::MAX,
+    };
+    let task = field(
+        &view.composer.text,
+        cursor_in(DraftField::Task),
+        &view.composer.placeholder,
+        &Span::raw(""),
+        room,
+        task_rows,
+    );
+    let branch = branch(
+        view,
+        typed == Some(DraftField::Branch),
+        cursor_in(DraftField::Branch),
+        room,
+    );
+    let cursor = typed.map(|field| {
+        let (row, column) = match field {
+            DraftField::Task => task.cursor,
+            DraftField::Branch => (task.lines.len() + 1 + branch.cursor.0, branch.cursor.1),
         };
-        let label = Span::styled(label, style);
-        field(text, cursor, placeholder, &label, columns, rows)
+        (theme::BLOCK_EDGE + row, theme::BLOCK_INDENT + column)
+    });
+    let mut written = task.lines;
+    written.push(Line::default());
+    written.extend(branch.lines);
+    let mut lines = palette.block(written, columns);
+    lines.push(keys(view, columns));
+    Pane { lines, cursor }
+}
+
+/// The branch the thread's worktree starts on, after its label, which
+/// stands out while the user types into it.
+fn branch(view: &DraftView, typed: bool, cursor: usize, columns: usize) -> FieldView {
+    let style = match typed {
+        true => theme::accent(),
+        false => theme::dim(),
+    };
+    let label = Span::styled(BRANCH_LABEL, style);
+    field(&view.branch, cursor, NO_BRANCH, &label, columns, 1)
+}
+
+/// The pane's last line: the keys of a draft, or that it starts.
+fn keys(view: &DraftView, columns: usize) -> Line<'static> {
+    match &view.composer.hint {
+        Some(hint) => Line::styled(format!("  {hint}"), theme::dim()),
+        None => footer::line(footer::insert(), KEYS, "", columns),
     }
 }
 

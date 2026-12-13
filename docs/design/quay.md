@@ -160,7 +160,9 @@ from it: a block behind what the user writes, a panel behind the sidebar. It
 sets no background of its own, so it keeps the terminal's theme. A terminal
 that does not tell its colour shows no fills.
 
-While no thread shows, the main view names the keys that lead to one.
+While no thread shows, the main view names the keys that lead to one. The
+draft of a new thread is written at the bottom, where a thread is written
+to: the task over the branch, in one block.
 
 The right panel shows in the thread's place, under the same title: the
 diff with each line's number, the files, the previews and the PRs, which

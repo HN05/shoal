@@ -115,7 +115,13 @@ fn draw_view(frame: &mut Frame, area: Rect, screen: &Screen, shell: &Shell) -> O
             Some(ViewDrawn::Thread { overflow })
         }
         Main::Draft(view) => {
-            draft::draw(frame, thread::padded(area), view, &shell.thread);
+            draft::draw(
+                frame,
+                thread::padded(area),
+                view,
+                &shell.thread,
+                shell.palette,
+            );
             None
         }
         Main::Items(view) => {
