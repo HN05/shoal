@@ -38,6 +38,8 @@ use shoal_forge_types::{
 };
 
 pub(crate) trait GitHubShapes {
+    fn lists_inline_comments(&self) -> bool;
+
     fn draft_marker(&self) -> Option<&DraftMarker>;
 
     fn conflict(&self, mergeable: bool, _draft: bool) -> bool {
@@ -639,6 +641,7 @@ pub(crate) fn commit_statuses(combined: &Value, forge: &impl GitHubShapes) -> Re
         .collect()
 }
 
+mod changes;
 mod statuses;
 
 #[cfg(test)]

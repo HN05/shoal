@@ -99,6 +99,10 @@ impl Items for GitHub {
 }
 
 impl GitHubShapes for GitHub {
+    fn lists_inline_comments(&self) -> bool {
+        true
+    }
+
     fn draft_marker(&self) -> Option<&DraftMarker> {
         None
     }

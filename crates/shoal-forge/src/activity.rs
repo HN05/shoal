@@ -1,3 +1,4 @@
+pub mod changes;
 pub mod status;
 pub mod view;
 

@@ -16,6 +16,7 @@ use shoal_forge_types::{ForgeRepo, backends::gitlab::GitLab, ci::check_state::Ch
 mod activity;
 mod attachments;
 mod branches;
+mod changes;
 mod checks;
 mod conventions;
 mod dependencies;

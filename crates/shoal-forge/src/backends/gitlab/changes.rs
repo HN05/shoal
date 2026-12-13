@@ -1,0 +1,18 @@
+use super::GitLab;
+use crate::activity::changes::{ChangeFeeds, Feed, Source};
+
+impl ChangeFeeds for GitLab {
+    fn feeds(&self, since: &str, pulls: bool) -> Vec<Feed> {
+        let mut feeds = vec![Feed {
+            path: format!("issues?state=all&updated_after={since}"),
+            source: Source::Issues,
+        }];
+        if pulls {
+            feeds.push(Feed {
+                path: format!("merge_requests?state=all&updated_after={since}"),
+                source: Source::Pulls,
+            });
+        }
+        feeds
+    }
+}

@@ -122,6 +122,10 @@ impl Items for Forgejo {
 }
 
 impl GitHubShapes for Forgejo {
+    fn lists_inline_comments(&self) -> bool {
+        false
+    }
+
     fn draft_marker(&self) -> Option<&DraftMarker> {
         Some(&DRAFT)
     }
