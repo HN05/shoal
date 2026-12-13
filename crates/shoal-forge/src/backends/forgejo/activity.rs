@@ -17,7 +17,7 @@ use shoal_forge_types::{
     ForgeRepo,
     activity::view::{Details, Review},
     ci::check_state::CheckState,
-    items::{item::Current, link::ItemKind},
+    items::link::ItemKind,
     numbers::PullNumber,
 };
 
@@ -94,11 +94,10 @@ impl RestReads for Forgejo {
         &self,
         repo: &ForgeRepo,
         account: &Account,
-        pull: &Current,
+        _number: PullNumber,
+        head: Option<&shoal_refs::CommitId>,
     ) -> Result<Vec<HeadCheck>> {
-        let head = pull
-            .head_sha
-            .as_ref()
+        let head = head
             .map(shoal_refs::CommitId::as_str)
             .context("PR has no head commit")?;
         let endpoint = repo.repo_endpoint(&format!("commits/{head}/status?limit=50"));

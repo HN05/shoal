@@ -16,7 +16,7 @@ use shoal_forge_types::{
     ForgeRepo,
     activity::view::{Comment, Details, PrDetails, Review, ReviewComment, SubmittedReviewState},
     ci::check_state::CheckState,
-    items::{item::Current, link::ItemKind},
+    items::link::ItemKind,
     numbers::{CommentId, PullNumber},
 };
 
@@ -70,9 +70,10 @@ impl RestReads for Bitbucket {
         &self,
         repo: &ForgeRepo,
         account: &Account,
-        pull: &Current,
+        number: PullNumber,
+        _head: Option<&shoal_refs::CommitId>,
     ) -> Result<Vec<HeadCheck>> {
-        let pr = repo.item_endpoint(ItemKind::Pr, pull.item.number);
+        let pr = repo.item_endpoint(ItemKind::Pr, number.get());
         statuses(&repo.pages(account, &format!("{pr}/statuses")).await?)
     }
 

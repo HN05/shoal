@@ -602,7 +602,15 @@ impl Snapshot {
     }
 
     pub(crate) fn record_checks(&mut self, pull: &Current, checks: Result<Vec<HeadCheck>>) {
-        let head = (pull.head_sha.as_ref()).map_or_else(String::new, CommitId::to_string);
+        self.record_revision(pull);
+        self.replace_checks(checks);
+    }
+
+    pub(crate) fn replace_checks(&mut self, checks: Result<Vec<HeadCheck>>) {
+        let head = self
+            .head
+            .as_ref()
+            .map_or_else(String::new, CommitId::to_string);
         let checks = checks.map(|checks| {
             checks
                 .into_iter()
@@ -616,7 +624,7 @@ impl Snapshot {
                 })
                 .collect()
         });
-        self.record_keyed_checks(pull, checks);
+        self.replace_keyed_checks(checks);
     }
 
     pub(crate) fn record_keyed_checks(
@@ -624,6 +632,11 @@ impl Snapshot {
         pull: &Current,
         checks: Result<Vec<(String, Check)>>,
     ) {
+        self.record_revision(pull);
+        self.replace_keyed_checks(checks);
+    }
+
+    fn record_revision(&mut self, pull: &Current) {
         self.head = pull.head_sha.clone();
         self.base = pull.base_sha.clone();
         self.conflict = match pull.item.state {
@@ -634,8 +647,12 @@ impl Snapshot {
             head: pull.head_sha.clone(),
             base: pull.base_sha.clone(),
         };
+    }
+
+    pub(crate) fn replace_keyed_checks(&mut self, checks: Result<Vec<(String, Check)>>) {
+        self.errors.remove("CI");
         match checks {
-            Ok(checks) => self.checks.extend(checks),
+            Ok(checks) => self.checks = checks.into_iter().collect(),
             Err(error) => self.record_error("CI", error),
         }
     }

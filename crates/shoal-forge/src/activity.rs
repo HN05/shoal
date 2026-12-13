@@ -28,6 +28,14 @@ use shoal_forge_types::{
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Activity {
+    async fn refresh_checks(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+        snapshot: &mut Snapshot,
+    );
+
     async fn issue_activity(
         &self,
         repo: &ForgeRepo,
@@ -45,6 +53,18 @@ pub(crate) trait Activity {
 
 #[shoal_forge_derive::extension(pub ActivityRequests, pub(crate) ActivitySteps)]
 impl ForgeRepo {
+    pub async fn refresh_head_checks(
+        &self,
+        account: &Account,
+        number: PullNumber,
+        mut snapshot: Snapshot,
+    ) -> Result<Snapshot> {
+        self.kind()
+            .refresh_checks(self, account, number, &mut snapshot)
+            .await;
+        snapshot.complete()
+    }
+
     pub async fn item_activity(
         &self,
         account: &Account,

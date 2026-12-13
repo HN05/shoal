@@ -1,6 +1,7 @@
 use super::*;
 use crate::items::item::ItemSteps;
 use serde_json::json;
+use shoal_forge_types::items::item::Current;
 use shoal_forge_types::updates::UpdateKind;
 use shoal_forge_types::updates::{SnapshotKind, SnapshotState};
 use shoal_time::UnixTime;

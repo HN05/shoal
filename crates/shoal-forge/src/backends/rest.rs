@@ -56,7 +56,8 @@ pub(crate) trait RestReads: Backend {
         &self,
         repo: &ForgeRepo,
         account: &Account,
-        pull: &Current,
+        number: PullNumber,
+        head: Option<&shoal_refs::CommitId>,
     ) -> Result<Vec<HeadCheck>>;
 
     async fn verdicts(
@@ -68,6 +69,17 @@ pub(crate) trait RestReads: Backend {
 }
 
 impl<T: RestReads> Activity for T {
+    async fn refresh_checks(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+        snapshot: &mut Snapshot,
+    ) {
+        let checks = self.checks(repo, account, number, snapshot.head()).await;
+        snapshot.replace_checks(checks);
+    }
+
     async fn issue_activity(
         &self,
         repo: &ForgeRepo,
@@ -99,7 +111,10 @@ impl<T: RestReads> Activity for T {
         let (discussion, reviews, checks) = tokio::join!(
             self.discussion(repo, account, ItemKind::Pr, number.get()),
             self.review_activity(repo, account, number),
-            CheckRead::Activity.read(pull.item.state, self.checks(repo, account, &pull)),
+            CheckRead::Activity.read(
+                pull.item.state,
+                self.checks(repo, account, number, pull.head_sha.as_ref())
+            ),
         );
         let mut snapshot = Snapshot::item(&pull);
         snapshot.record_comments(DISCUSSION, discussion);
@@ -122,7 +137,10 @@ impl<T: RestReads> Statuses for T {
         async {
             let pull = repo.read(account, ItemKind::Pr, number.get()).await?;
             let (checks, verdicts) = tokio::join!(
-                CheckRead::Status.read(pull.item.state, self.checks(repo, account, &pull)),
+                CheckRead::Status.read(
+                    pull.item.state,
+                    self.checks(repo, account, number, pull.head_sha.as_ref())
+                ),
                 self.verdicts(repo, account, number),
             );
             let mut status = PrStatus::new(pull_ref.clone(), Some(pull.item.state));

@@ -27,13 +27,24 @@ use shoal_forge_types::{
         view::{Details, Review},
     },
     ci::check_state::CheckState,
-    items::{item::Current, link::ItemKind},
+    items::link::ItemKind,
     numbers::{IssueNumber, PullNumber},
 };
 
 mod view;
 
 impl Activity for GitHub {
+    async fn refresh_checks(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        _number: PullNumber,
+        snapshot: &mut Snapshot,
+    ) {
+        let checks = checks(repo, account, snapshot.head()).await;
+        snapshot.replace_keyed_checks(checks);
+    }
+
     async fn issue_activity(
         &self,
         repo: &ForgeRepo,
@@ -115,7 +126,10 @@ async fn pr_activity(repo: &ForgeRepo, account: &Account, number: PullNumber) ->
         discussion(repo, account, number.get()),
         reviews(repo, account, number),
         inline_comments(repo, account, number),
-        CheckRead::Activity.read(pull.item.state, checks(repo, account, &pull)),
+        CheckRead::Activity.read(
+            pull.item.state,
+            checks(repo, account, pull.head_sha.as_ref())
+        ),
     );
     snapshot.record_comments(DISCUSSION, discussion);
     snapshot.record_comments("reviews", reviews.and_then(|r| review_entries(&r)));
@@ -134,7 +148,10 @@ async fn pr_status(
 ) -> Result<PrStatus> {
     let pull = repo.read(account, ItemKind::Pr, number.get()).await?;
     let (checks, reviews) = tokio::join!(
-        CheckRead::Status.read(pull.item.state, checks(repo, account, &pull)),
+        CheckRead::Status.read(
+            pull.item.state,
+            checks(repo, account, pull.head_sha.as_ref())
+        ),
         reviews(repo, account, number),
     );
     let mut status = PrStatus::new(pull_ref.clone(), Some(pull.item.state));
@@ -173,11 +190,9 @@ async fn inline_comments(
 async fn checks(
     repo: &ForgeRepo,
     account: &Account,
-    pull: &Current,
+    head: Option<&shoal_refs::CommitId>,
 ) -> Result<Vec<(String, Check)>> {
-    let head = pull
-        .head_sha
-        .as_ref()
+    let head = head
         .map(shoal_refs::CommitId::as_str)
         .context("PR has no head commit")?;
     let (runs, statuses) = commit_checks(repo, account, head).await?;

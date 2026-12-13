@@ -127,3 +127,36 @@ async fn a_failed_run_read_again_at_the_same_finish_keeps_its_known_failure() ->
     assert!(job_reads() > read);
     Ok(())
 }
+
+#[tokio::test]
+async fn refreshing_checks_keeps_the_pr_and_replaces_the_heads_results() -> Result<()> {
+    use crate::test_support::{Server, agent_on, repo_on};
+    use shoal_forge_types::{backends::ForgeKind, updates::UpdateKind};
+    let server = Server::start(|request| {
+        assert_eq!(
+            request.line,
+            "GET /api/v1/repos/team/repo/commits/abc/status?limit=50"
+        );
+        let body = json!({"total_count":1,"statuses":[{"context":"build","status":"success"}]});
+        (200, vec![], body.to_string().into())
+    });
+    let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let before: Snapshot = serde_json::from_value(json!({
+        "head":"abc","checks":{"build":{"name":"build","revision":"abc","state":"pending"},
+            "removed":{"name":"removed","revision":"abc","state":"pending"}},
+        "comments":{"discussion:1":{"fingerprint":"message"}},"errors":{},"conflict":false
+    }))?;
+    let refreshed = repo
+        .refresh_head_checks(
+            &agent_on(&server, "agent"),
+            PullNumber::new(1),
+            before.clone(),
+        )
+        .await?;
+    assert_eq!(refreshed.comments, before.comments);
+    assert!(!refreshed.checks_pending(), "{refreshed:?}");
+    let updates = before.changes(&refreshed, "pr");
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::CiCompleted);
+    Ok(())
+}
