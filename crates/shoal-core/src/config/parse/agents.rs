@@ -19,10 +19,11 @@ pub(super) fn refuse_old_paths(root: &Spanned<DeTable<'_>>) -> Result<(), Error>
         let DeValue::Table(profile) = value.get_ref() else {
             continue;
         };
-        if profile.len() == 1 && profile.contains_key(SAME_AS) {
+        let name = name.get_ref().as_ref();
+        let reference = profile.len() == 1 && profile.contains_key(SAME_AS);
+        if reference && AgentConfig::contains_option(name) {
             continue;
         }
-        let name = name.get_ref().as_ref();
         if !matches!(name, "profiles" | "env") {
             refuse(root, &["agents", name], &move_profile(name))?;
         }
@@ -34,7 +35,7 @@ pub(crate) fn check_edit(keys: &[toml_edit::Key]) -> anyhow::Result<()> {
     let path = keys.iter().map(toml_edit::Key::get).collect::<Vec<_>>();
     match path.as_slice() {
         ["agent", ..] => anyhow::bail!(MOVE_AGENT),
-        ["agents", name] if !AgentConfig::contains_option(name) => {
+        ["agents", name, ..] if !AgentConfig::contains_option(name) => {
             anyhow::bail!(move_profile(name))
         }
         ["agents", name, key, ..] if *key != SAME_AS && !matches!(*name, "profiles" | "env") => {

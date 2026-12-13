@@ -110,6 +110,7 @@ fn old_agent_edits_name_the_new_paths_even_when_unset() {
     for (key, replacement) in [
         ("agent.default", "[agents]"),
         ("agents.claude", "[agents.profiles.claude]"),
+        ("agents.copy.same_as", "[agents.profiles.copy]"),
         ("agents.'my-tool'.model", "[agents.profiles.my-tool]"),
     ] {
         for value in [Some("codex"), None] {

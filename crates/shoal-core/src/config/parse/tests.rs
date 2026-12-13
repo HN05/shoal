@@ -95,6 +95,10 @@ fn old_agent_tables_and_dotted_keys_name_their_replacements() {
             "agents.custom.command = ['run']",
             "[agents.profiles.custom]",
         ),
+        (
+            "agents.copy = { same_as = 'codex' }",
+            "[agents.profiles.copy]",
+        ),
     ] {
         for error in [global(text).unwrap_err(), repository(text).unwrap_err()] {
             let error = message(error);
