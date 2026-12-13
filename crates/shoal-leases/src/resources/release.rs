@@ -1,5 +1,3 @@
-//! Releasing a resource lease, after its release hook, and giving one to the
-//! user.
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
@@ -31,11 +29,10 @@ impl Leases {
             .map(drop)
     }
 
-    /// Release the lease `name` of `pool` in `selector`'s workspace, unless
-    /// `holder` names an acquirer it no longer has, as when the user took
-    /// over an agent's lease since a release of it was decided. Only a
-    /// release without `holder`, which someone asked for, is activity.
-    /// Whether it released the lease.
+    /// Releases nothing when `holder` names an acquirer the lease no longer
+    /// has, as when the user took over an agent's lease since a release of it
+    /// was decided. Only a release without `holder`, which someone asked
+    /// for, counts as activity.
     pub async fn release_resource_held_by(
         &self,
         daemon: &dyn Daemon,
@@ -81,7 +78,6 @@ impl Leases {
             .await
     }
 
-    /// Make the lease `name` of `pool` in `workspace` the user's.
     pub async fn give_resource_lease_to_user(
         &self,
         workspace: &SpaceId,
@@ -100,8 +96,6 @@ impl Leases {
             .await
     }
 
-    /// Run the release hook `command` of `workspace` for `lease`, once its
-    /// worktree verifies; a failure keeps the lease.
     pub async fn run_resource_release_hook(
         &self,
         daemon: &dyn Daemon,
@@ -121,7 +115,6 @@ impl Leases {
     }
 }
 
-/// The workspace's lease a release would delete, once the workspace is ready.
 pub(super) fn releasable_lease(
     db: &Read<'_>,
     workspace: &SpaceId,
@@ -132,10 +125,8 @@ pub(super) fn releasable_lease(
     Ok(named_lease(db.state(), workspace, pool, name))
 }
 
-/// Delete a lease and end its approval atomically, in either scope, so
-/// release works even after the pool definition is edited or deleted;
-/// nothing when `holder` names an acquirer the lease no longer has.
-/// Whether it released them.
+/// Works in either scope, so release works even after the pool definition is
+/// edited or deleted.
 pub(super) fn release_lease(
     tx: &Write<'_>,
     records: &dyn Records,

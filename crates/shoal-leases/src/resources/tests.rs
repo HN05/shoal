@@ -19,7 +19,6 @@ use uuid::Uuid;
 
 mod accounting;
 
-/// A database of the leases' schemas whose workspaces `owners` are ready.
 fn database(owners: &[&str]) -> Result<Connection> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
     for owner in owners {
@@ -30,12 +29,10 @@ fn database(owners: &[&str]) -> Result<Connection> {
     Ok(db)
 }
 
-/// The records `db` holds.
 fn records_of(db: &mut Connection) -> Result<State> {
     Ok(write_with(db, crate::migrations::TESTED)?.state())
 }
 
-/// Record `leases`, each with a pool of its scope and name.
 fn record(db: &mut Connection, leases: &[ResourceLease]) -> Result<()> {
     let tx = write_with(db, crate::migrations::TESTED)?;
     let definition = Definition {
@@ -101,8 +98,6 @@ fn scopes_keep_their_stored_spelling() -> Result<()> {
     Ok(())
 }
 
-/// The user's lease `id` of `member` in `pool` of `scope`, held by the
-/// workspace `owner` in `mode`.
 fn granted(
     id: &str,
     owner: &str,
@@ -328,8 +323,6 @@ async fn queued_requests_take_freed_capacity_in_arrival_order() {
     );
 }
 
-/// An approved request whose specification selects no member of its pool
-/// fails the acquisition instead of letting it pick one.
 #[tokio::test]
 async fn an_approval_that_selects_no_member_fails_the_acquisition() {
     let fixture = Fixture::new("[resources.signing]\nrequires_approval=true\n", "").await;
@@ -365,8 +358,6 @@ async fn an_approval_that_selects_no_member_fails_the_acquisition() {
     assert!(error.contains("does not select a pool member"), "{error}");
 }
 
-/// A global resource that takes another's definition stays global, as the
-/// workspace's settings resolve it, rather than conflicting with it.
 #[tokio::test]
 async fn a_global_resource_takes_another_ones_definition() {
     let global = "[resources]\nlock = { capacity = 2 }\ncopy = { same_as = \"lock\" }\n";

@@ -1,4 +1,5 @@
-//! Borrow registered checkouts without creating or deleting filesystem views.
+//! Leases borrow registered checkouts without creating or deleting
+//! filesystem views.
 use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, State};
@@ -14,11 +15,11 @@ use crate::{
     repository,
 };
 
-/// Registered repositories named by a pool's members, keyed by selector.
 pub(super) type Related = BTreeMap<String, Result<Repository>>;
 
 /// Resolve selectors before the claim transaction: remote identity reads
-/// each local checkout's origin. Failures surface only if their member is chosen.
+/// each local checkout's origin. Failures surface only if their member is
+/// chosen.
 pub(super) async fn related(daemon: &dyn Daemon, definition: &Definition) -> Result<Related> {
     let selectors: BTreeSet<_> = definition
         .resources
@@ -76,8 +77,9 @@ pub(super) fn resolve(
     })
 }
 
-/// Check in the transaction that records removal, excluding its own workspaces
-/// whose leases will be released by the shared workspace removal path.
+/// Check in the transaction that records removal. The repository's own
+/// workspaces are left out, since the workspace removal releases their
+/// leases.
 pub fn ensure_no_external_leases(
     state: &State,
     records: &dyn Records,
@@ -90,15 +92,12 @@ pub fn ensure_no_external_leases(
     Ok(())
 }
 
-/// Whether a workspace of another repository holds a lease on one of the
-/// repository's resources.
 pub fn borrowed(state: &State, records: &dyn Records, repository_id: &RepositoryId) -> bool {
     (super::records::borrowers(state, repository_id).iter())
         .filter_map(|holder| records.spaces().space_repository(state, holder))
         .any(|repository| repository != *repository_id)
 }
 
-/// Whether a lease handed the checkout of `repository` to a caller.
 pub fn checkout_leased(state: &State, repository: &RepositoryId) -> bool {
     !super::records::borrowers(state, repository).is_empty()
 }

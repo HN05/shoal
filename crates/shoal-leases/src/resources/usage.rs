@@ -1,5 +1,3 @@
-//! How full a pool and each of its members are, and which member a request
-//! gets.
 use anyhow::{Result, ensure};
 use std::collections::{BTreeMap, HashMap};
 
@@ -7,7 +5,6 @@ pub use shoal_protocol::resources::{
     Definition, LockMode, ResourceConfig, ResourceKind, ResourceLease, ResourceRequest, Scope,
 };
 
-/// Occupancy of one pool member.
 #[derive(Default, Clone, Copy)]
 pub(super) struct Usage {
     permits: u32,
@@ -16,13 +13,13 @@ pub(super) struct Usage {
 }
 
 impl Usage {
-    /// Pool slots consumed: one per permit, one shared by all lock holders.
+    /// One slot per permit, one shared by all lock holders.
     pub(super) fn slots(self) -> u32 {
         self.permits + u32::from(self.readers > 0 || self.writers > 0)
     }
 }
 
-/// Request-local totals, including members removed from the current definition.
+/// Includes members removed from the current definition.
 #[derive(Default)]
 pub(super) struct PoolUsage<'a> {
     members: HashMap<&'a str, Usage>,
@@ -69,10 +66,7 @@ pub(super) fn grouped_usage<'a>(
     pools
 }
 
-/// Operations on the client type [`ResourceConfig`] that only the `shoal` command uses.
 pub(super) trait ResourceConfigExt {
-    /// The lock mode this member grants for `requested`, or `None` when the
-    /// mode does not apply to its kind.
     fn mode(&self, requested: Option<LockMode>) -> Option<LockMode>;
 
     fn can_acquire(&self, mode: LockMode, used: Usage, pool_available: u32) -> bool;
@@ -103,8 +97,6 @@ impl ResourceConfigExt for ResourceConfig {
     }
 }
 
-/// Pick the least-loaded compatible member with capacity, by relative load
-/// then by name.
 pub(super) fn select_member<'a>(
     definition: &'a Definition,
     request: &ResourceRequest,

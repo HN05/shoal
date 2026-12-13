@@ -1,5 +1,3 @@
-//! The resource lease records: each pool's recorded definition, and the
-//! leases, with the checkout a repository lease borrows.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
@@ -17,7 +15,6 @@ pub use shoal_protocol::resources::{Definition, LockMode, ResourceKind, Resource
 use shoal_protocol::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// The definition of a pool when its leases were granted.
     pub(crate) PoolKind(StoredPool) kind resource_pools {
         const INDEXES: &'static [Index<StoredPool>] = &[POOLS_BY_SCOPE];
 
@@ -31,7 +28,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A resource lease a space holds, which goes with the space.
     pub(crate) LeaseKind(StoredLease) kind resource_leases {
         const REFERENCES: &'static [Reference<StoredLease>] = &[
             Reference::kind::<shoal_store::space_records::SpaceKind>("space",
@@ -65,14 +61,11 @@ shoal_store::stored_record! {
     samples = tests::leases();
 }
 
-/// The pools of each scope.
 const POOLS_BY_SCOPE: Index<StoredPool> = Index {
     name: "by_scope",
     key: |pool| Some(Key::new(pool.scope.to_string())),
 };
 
-/// The lease of each name a workspace holds in a pool, of which there is
-/// one at most.
 const BY_NAME: Index<StoredLease> = Index {
     name: "by_name",
     key: |lease| {
@@ -81,19 +74,16 @@ const BY_NAME: Index<StoredLease> = Index {
     },
 };
 
-/// The leases of each workspace.
 const BY_WORKSPACE: Index<StoredLease> = Index {
     name: "by_workspace",
     key: |lease| Some(Key::new(lease.workspace_id.as_str())),
 };
 
-/// The leases of each pool.
 const BY_POOL: Index<StoredLease> = Index {
     name: "by_pool",
     key: |lease| Some(pool_key(&lease.scope, &lease.pool)),
 };
 
-/// The leases that borrow each repository's checkout.
 const BY_REPOSITORY: Index<StoredLease> = Index {
     name: "by_repository",
     key: |lease| (lease.repository.as_ref()).map(|checkout| Key::new(checkout.id.as_str())),
@@ -103,7 +93,6 @@ fn pool_key(scope: &Scope, pool: &str) -> Key {
     Key::of(&[&scope.to_string(), pool])
 }
 
-/// A pool's record: its scope and name, and its [`Definition`].
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredPool {
@@ -140,8 +129,6 @@ impl StoredPool {
     }
 }
 
-/// A lease's record: what a [`ResourceLease`] holds, its checkout's path as
-/// text.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredLease {
     id: String,
@@ -151,7 +138,6 @@ pub(crate) struct StoredLease {
     name: String,
     mode: LockMode,
     acquirer: Acquirer,
-    /// The pool member it was granted.
     resource: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
@@ -160,7 +146,6 @@ pub(crate) struct StoredLease {
     repository: Option<StoredCheckout>,
 }
 
-/// The repository whose checkout a lease borrows, and where it is.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct StoredCheckout {
     id: RepositoryId,
@@ -226,7 +211,6 @@ impl StoredLease {
     }
 }
 
-/// Operations on the client type [`ResourceLease`] that only the `shoal` command uses.
 pub(super) trait ResourceLeaseExt {
     /// Leases record the member's kind through their mode and repository binding.
     fn kind(&self) -> ResourceKind;
@@ -242,7 +226,6 @@ impl ResourceLeaseExt for ResourceLease {
     }
 }
 
-/// `leases` in the order of their scope, pool, member, name and ID.
 fn in_order<'a>(leases: impl Iterator<Item = &'a StoredLease>) -> Vec<ResourceLease> {
     let mut leases: Vec<ResourceLease> = leases.map(StoredLease::lease).collect();
     leases.sort_by(|a, b| {
@@ -268,7 +251,6 @@ fn in_order<'a>(leases: impl Iterator<Item = &'a StoredLease>) -> Vec<ResourceLe
     leases
 }
 
-/// The leases `owner` holds, or every workspace's for none.
 pub fn leases(state: &State, owner: Option<&SpaceId>) -> Vec<ResourceLease> {
     match owner {
         Some(owner) => in_order(state.find::<LeaseKind>(&BY_WORKSPACE, &Key::new(owner.as_str()))),
@@ -276,7 +258,6 @@ pub fn leases(state: &State, owner: Option<&SpaceId>) -> Vec<ResourceLease> {
     }
 }
 
-/// The workspaces that hold a lease of the pool or resource `name`.
 pub fn holding_workspaces(state: &State, name: &str) -> Vec<SpaceId> {
     let mut holding: Vec<SpaceId> = (state.all::<LeaseKind>())
         .filter(|lease| lease.pool == name || lease.resource == name)
@@ -287,7 +268,6 @@ pub fn holding_workspaces(state: &State, name: &str) -> Vec<SpaceId> {
     holding
 }
 
-/// The workspaces that hold a lease of the pool `pool` of `scope`.
 pub fn pool_holders(state: &State, scope: &Scope, pool: &str) -> Vec<SpaceId> {
     let mut holding: Vec<SpaceId> = (state.find::<LeaseKind>(&BY_POOL, &pool_key(scope, pool)))
         .map(|lease| lease.workspace_id.clone())
@@ -297,7 +277,6 @@ pub fn pool_holders(state: &State, scope: &Scope, pool: &str) -> Vec<SpaceId> {
     holding
 }
 
-/// The workspaces whose leases borrow the checkout of `repository`.
 pub(super) fn borrowers(state: &State, repository: &RepositoryId) -> Vec<SpaceId> {
     let key = Key::new(repository.as_str());
     let mut holding: Vec<SpaceId> = (state.find::<LeaseKind>(&BY_REPOSITORY, &key))
@@ -308,9 +287,8 @@ pub(super) fn borrowers(state: &State, repository: &RepositoryId) -> Vec<SpaceId
     holding
 }
 
-/// The lease `name` of `pool` that `workspace` holds.
-// Deliberately independent of scope: configuration drift must not hide a name
-// already held by this workspace under the previous scope.
+/// Independent of scope, so configuration drift never hides a name this
+/// workspace already holds under the previous scope.
 pub(super) fn named_lease(
     state: &State,
     workspace: &SpaceId,
@@ -325,7 +303,6 @@ pub(super) fn pool_leases(state: &State, scope: &Scope, pool: &str) -> Vec<Resou
     in_order(state.find::<LeaseKind>(&BY_POOL, &pool_key(scope, pool)))
 }
 
-/// The definition recorded when a pool's leases were granted, if any.
 pub(super) fn stored_definition(state: &State, scope: &Scope, pool: &str) -> Option<Definition> {
     (state.get::<PoolKind>(&pool_key(scope, pool))).map(StoredPool::definition)
 }
@@ -334,8 +311,6 @@ pub(super) fn save_definition(tx: &Write<'_>, scope: &Scope, pool: &str, definit
     tx.put(&PoolWriter::new(), StoredPool::of(scope, pool, definition));
 }
 
-/// Forget the definitions recorded for the pools a repository's config
-/// defines, as its removal does.
 pub fn forget_repository_pools(tx: &Write<'_>, repository: &RepositoryId) {
     let scope = Key::new(Scope::Repo(repository.clone()).to_string());
     let state = tx.state();
@@ -344,13 +319,11 @@ pub fn forget_repository_pools(tx: &Write<'_>, repository: &RepositoryId) {
     }
 }
 
-/// Record `lease`, or replace the one of its ID.
 pub(super) fn put_lease(tx: &Write<'_>, lease: &ResourceLease) -> Result<()> {
     tx.put(&LeaseWriter::new(), StoredLease::of(lease)?);
     Ok(())
 }
 
-/// Forget every lease `workspace` holds.
 pub(crate) fn forget_leases(tx: &Write<'_>, workspace: &SpaceId) {
     let keys: Vec<Key> = (tx
         .state()
@@ -362,8 +335,6 @@ pub(crate) fn forget_leases(tx: &Write<'_>, workspace: &SpaceId) {
     }
 }
 
-/// Forget the lease `name` of `pool` that `workspace` holds; whether it
-/// held one.
 pub(super) fn remove_lease(tx: &Write<'_>, workspace: &SpaceId, pool: &str, name: &str) -> bool {
     match named_lease(&tx.state(), workspace, pool, name) {
         Some(lease) => tx.remove(&LeaseWriter::new(), &Key::new(lease.id)),

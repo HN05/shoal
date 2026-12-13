@@ -1,5 +1,3 @@
-//! Acquiring a resource lease: claiming it in one transaction, renewing one
-//! held under the same name, and freeing capacity asleep agents hold.
 use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{State, Write};
@@ -104,12 +102,9 @@ impl Leases {
         Ok(acquisition)
     }
 
-    /// Claim the lease `claim` asks for in one transaction, with `ahead`
-    /// queued requests that arrived earlier, under a claim on the
-    /// workspace's resources. That claim is exclusive when a hook runs after
-    /// the lease's claim, which keeps it. A hook in the workspace holds its
-    /// claim briefly, so a queued request waits it out in place instead of
-    /// failing.
+    /// The claim on the workspace's resources is exclusive when a hook runs
+    /// after the lease's claim. A hook in the workspace holds its claim
+    /// briefly, so a queued request waits it out in place instead of failing.
     async fn claim_resource(
         &self,
         daemon: &dyn Daemon,
@@ -151,8 +146,6 @@ impl Leases {
     }
 }
 
-/// `; held by a, b` naming the workspaces with leases in the pool, for the
-/// busy message and the notification the user sees.
 pub(super) fn holders(state: &State, records: &dyn Records, active: &[ResourceLease]) -> String {
     let ids: BTreeSet<&SpaceId> = active.iter().map(|l| &l.workspace_id).collect();
     let mut names = Vec::with_capacity(ids.len());
@@ -167,26 +160,20 @@ pub(super) fn holders(state: &State, records: &dyn Records, active: &[ResourceLe
     }
 }
 
-/// Each set of `leases` as the leases agents acquire.
 pub(super) fn permits(leases: Vec<Vec<ResourceLease>>) -> Vec<Vec<Acquired>> {
     let permits = |set: Vec<ResourceLease>| set.into_iter().map(Acquired::permit).collect();
     leases.into_iter().map(permits).collect()
 }
 
-/// What a request for a resource lease asks for.
 pub(super) struct ResourceClaim<'a> {
     workspace: &'a Workspace,
     scope: &'a Scope,
     definition: &'a Definition,
     request: &'a ResourceRequest,
     caller: &'a Caller,
-    /// Whether a hook runs once the lease is claimed.
     hooked: bool,
 }
 
-/// What a claim came to, with the sets of held leases any one of which
-/// would grant it once released, where capacity keeps it busy, and the
-/// workspace's resources claim it was made under.
 pub(super) struct Claim {
     allocation: Allocation<ResourceLease>,
     freeing: Vec<Vec<ResourceLease>>,
@@ -203,21 +190,17 @@ impl From<Allocation<ResourceLease>> for Claim {
     }
 }
 
-/// The workspace asking for a lease and its standing.
 pub(super) struct Claimant {
     workspace_id: SpaceId,
-    /// Who asks for it, which a scoped caller does with configured approvals.
     caller: Caller,
-    /// Whose lease it becomes, which decides how long it lasts.
     acquirer: Acquirer,
-    /// Queued requests that arrived earlier.
     ahead: usize,
 }
 
-/// Claim or renew atomically. Approval and grant outcomes commit; busy outcomes
-/// leave the pool definition and access records unchanged, so this decides
-/// its own outcome in `Store::write_committing`. Earlier queued requests keep
-/// new claims busy but never block renewal or approval.
+/// Approval and grant outcomes commit; busy outcomes leave the pool
+/// definition and access records unchanged, so this decides its own outcome
+/// in `Store::write_committing`. Earlier queued requests keep new claims busy
+/// but never block renewal or approval.
 pub(super) fn acquire_lease(
     tx: Write<'_>,
     records: &dyn Records,
@@ -359,9 +342,6 @@ pub(super) fn acquire_lease(
     Ok(Allocation::Granted(lease).into())
 }
 
-/// An existing lease with the same name is returned again, refreshing its
-/// reason and, for the user's request, becoming the user's, as long as the
-/// request does not contradict it.
 pub(super) fn renew_lease(
     tx: Write<'_>,
     existing: &ResourceLease,

@@ -3,7 +3,6 @@ use crate::time::UnixTime;
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::resources::{LockMode, ResourceConfig, ResourceKind, Scope};
 
-/// A pool of `capacity` with each of `members` as `(name, kind, capacity)`.
 fn pool(capacity: u32, members: &[(&str, ResourceKind, u32)]) -> Definition {
     let resources = (members.iter())
         .map(|&(name, kind, capacity)| {
@@ -22,7 +21,6 @@ fn pool(capacity: u32, members: &[(&str, ResourceKind, u32)]) -> Definition {
     }
 }
 
-/// The lease `id` of `member` in `mode`.
 fn lease(id: &str, member: &str, mode: LockMode) -> ResourceLease {
     ResourceLease {
         id: id.into(),
@@ -49,7 +47,6 @@ fn request(member: Option<&str>, mode: Option<LockMode>) -> ResourceRequest {
     }
 }
 
-/// The IDs of each set of leases that frees the request.
 fn ids(freeing: Vec<Vec<ResourceLease>>) -> Vec<Vec<String>> {
     (freeing.into_iter())
         .map(|leases| leases.into_iter().map(|lease| lease.id).collect())

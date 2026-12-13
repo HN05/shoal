@@ -1,4 +1,3 @@
-//! The configured pools a workspace sees, its leases and how full each pool is.
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
 
@@ -14,8 +13,6 @@ pub use shoal_protocol::resources::{
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Leases {
-    /// Global definitions plus the workspace repository's, keyed by pool name
-    /// with the scope each belongs to.
     pub(super) async fn resource_definitions(
         &self,
         daemon: &dyn Daemon,
@@ -55,7 +52,6 @@ impl Leases {
         Ok(leases(&self.store.state(), owner.as_ref()))
     }
 
-    /// Every resource and repository permit of every workspace.
     pub(crate) fn permit_leases(&self) -> Vec<ResourceLease> {
         leases(&self.store.state(), None)
     }

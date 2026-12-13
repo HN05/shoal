@@ -19,7 +19,6 @@ pub(super) fn pools() -> Vec<StoredPool> {
     serde_json::from_value(pools).unwrap()
 }
 
-/// Leases as their records keep them, which take every part of their shape.
 pub(super) fn leases() -> Vec<StoredLease> {
     let leases = serde_json::json!([
         {

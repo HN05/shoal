@@ -1,4 +1,4 @@
-//! Cooperative semaphores and reader/writer locks; only Shoal bookkeeping is enforced.
+//! Only Shoal's bookkeeping enforces these semaphores and locks.
 mod acquire;
 mod catalog;
 mod freeing;
@@ -15,8 +15,6 @@ pub use shoal_protocol::resources::{
     definitions,
 };
 
-/// Record `lease` as granted from its pool's `definition`, through the
-/// writers a grant uses, as the daemon's tests seed one.
 #[cfg(any(test, feature = "test-support"))]
 pub fn record_granted(
     tx: &shoal_store::Write<'_>,
@@ -27,8 +25,6 @@ pub fn record_granted(
     records::put_lease(tx, lease)
 }
 
-/// Forget `lease` without its release's hook and approvals, as the
-/// daemon's tests end one; whether it was held.
 #[cfg(any(test, feature = "test-support"))]
 pub fn forget_granted(tx: &shoal_store::Write<'_>, lease: &ResourceLease) -> bool {
     records::remove_lease(tx, &lease.workspace_id, &lease.pool, &lease.name)
