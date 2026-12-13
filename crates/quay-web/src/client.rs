@@ -19,7 +19,11 @@ impl Client {
     /// A client over `sample`, opened on its first space, with the shell
     /// effects its start asks for.
     pub fn start(sample: Sample) -> (Self, Vec<ShellEffect>) {
-        let (model, effects) = Model::new(Config::default(), sample.now(), None);
+        let config = Config {
+            offers_theme: true,
+            ..Config::default()
+        };
+        let (model, effects) = Model::new(config, sample.now(), None);
         let first = sample.first_space();
         let mut client = Self { model, sample };
         let mut shell = client.run(effects);

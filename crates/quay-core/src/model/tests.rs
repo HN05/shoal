@@ -226,6 +226,7 @@ fn an_invalid_name_is_refused_without_a_write() {
 fn a_client_that_stores_its_replica_stores_each_batch() {
     let config = Config {
         stores_replica: true,
+        ..Config::default()
     };
     let (mut model, _) = Model::new(config, at(NOW), None);
     let effects = model.update(changed(space(workspace("w1", 1, "fix", 0))));

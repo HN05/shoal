@@ -161,9 +161,10 @@ in it.
 The client asks the terminal for its background colour and makes its fills
 from it: a block behind what the user writes, a panel behind the sidebar and
 a code block, and a green or red tint behind a line a diff adds or removes.
-It sets no background of its own, so it keeps the terminal's theme. A
-terminal that does not tell its colour shows no fills. There a code block is
-indented and coloured, and a diff's lines take their colour alone.
+It sets no background of its own, so it keeps the terminal's theme, and its
+settings offer none. A terminal that does not tell its colour shows no
+fills. There a code block is indented and coloured, and a diff's lines take
+their colour alone.
 
 A table's cells stand in columns under a ruled header. A table wider than
 the view wraps each row instead.

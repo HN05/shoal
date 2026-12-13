@@ -23,6 +23,9 @@ pub(crate) use ui::{Draft, Load, Selection, Ui};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Config {
     pub stores_replica: bool,
+    /// The shell draws in a theme the user sets. One that takes its
+    /// colours from where it runs, as a terminal's, offers none.
+    pub offers_theme: bool,
 }
 
 #[derive(Debug, Clone)]

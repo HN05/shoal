@@ -1,9 +1,9 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use quay_core::{
-    Model, Msg,
+    Config, Model, Msg,
     fixtures::{
-        NOW, REPOSITORY, approval, model_with, open_item, open_items, post, pr, snapshot, space,
-        thread, workspace,
+        NOW, REPOSITORY, approval, at, model_with, open_item, open_items, post, pr, snapshot,
+        space, thread, workspace,
     },
     messages::PanelTab,
     views::panel::Content,
@@ -350,8 +350,15 @@ fn o_on_a_project_shows_its_open_items() {
 #[test]
 fn the_settings_change_from_the_cursor_and_close_on_escape() {
     use quay_core::views::settings::Control;
-    let (mut shell, mut model) = (in_thread(), shown());
+    let themed = Config {
+        offers_theme: true,
+        ..Config::default()
+    };
+    let (mut model, _) = Model::new(themed, at(NOW), None);
+    model.update(snapshot(vec![space(workspace("w1", 1, "fix", 0))]));
+    model.update(Msg::SelectSpace("w1".into()));
     model.update(Msg::OpenSettings);
+    let mut shell = in_thread();
     let value =
         |model: &Model, row: usize| match &model.screen().settings.unwrap().rows[row].control {
             Control::Toggle { on, .. } => on.to_string(),
@@ -376,7 +383,7 @@ fn the_settings_change_from_the_cursor_and_close_on_escape() {
 
 /// A model with a proposal whose space is gone, so no thread shows it.
 fn with_orphaned_request() -> Model {
-    use quay_core::fixtures::{at, issue_proposal};
+    use quay_core::fixtures::issue_proposal;
     let proposal = Record::Approval(Box::new(issue_proposal("w1", 1, 3)));
     let gone = space(workspace("w1", 1, "fix", 0));
     let mut model = model_with(vec![gone.clone(), proposal]);
