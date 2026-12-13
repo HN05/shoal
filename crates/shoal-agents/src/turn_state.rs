@@ -1,5 +1,6 @@
 //! The turn state agents report from their hooks: a status signal for
 //! integrations that never notifies, completes, or changes cleanup.
+use crate::follow_ups::{Call, FollowUps};
 use shoal_daemon_base::{claims::Claim, signals::Wake};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
@@ -15,7 +16,6 @@ use crate::{
     agents::hook_reports,
     daemon::{Daemon, Records},
     execution::recovery,
-    follow_ups::FollowUps,
     model::{AgentStatus, Execution},
     process::{
         execution::Processes,
@@ -72,20 +72,6 @@ pub fn current_among(state: &State, among: &Among) -> HashMap<SpaceId, AgentStat
     current
         .map(|(id, recorded)| (id, status(&recorded)))
         .collect()
-}
-
-/// Record the usage of the sessions of the space `selector` names once the
-/// turn of its agent `execution` runs ended at `ended`.
-async fn record_turn_usage(
-    daemon: &dyn Daemon,
-    selector: &SpaceSelector,
-    execution: Option<&ExecutionId>,
-    ended: UnixTime,
-) {
-    match daemon.spaces().space(selector).await {
-        Ok(space) => daemon.usage().record_turn(&space.id, execution, ended),
-        Err(error) => crate::log!("usage of the turn in {selector} not recorded: {error:#}"),
-    }
 }
 
 fn status(recorded: &Recorded) -> AgentStatus {
@@ -359,9 +345,14 @@ impl Agents {
             ),
             ..TurnEnding::ended()
         };
-        (daemon
-            .turns()
-            .end_marked_turn(selector, execution.as_ref(), turn_end.final_message))
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::EndTurn(
+                selector.clone(),
+                execution.clone(),
+                turn_end.final_message,
+            )),
+        )
         .await;
         self.record_ended_turn(daemon, selector, (execution, session), ending, made)
             .await
@@ -391,7 +382,11 @@ impl Agents {
             )
             .await?;
         let ended = UnixTime::from_system_time(made.unwrap_or_else(SystemTime::now));
-        record_turn_usage(daemon, selector, execution.as_ref(), ended).await;
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::TurnUsage(selector.clone(), execution, ended)),
+        )
+        .await;
         Ok(status)
     }
 

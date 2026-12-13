@@ -10,6 +10,7 @@ use shoal_protocol::space_names::SpaceName;
 
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_terminal::sessions::HostName;
 use shoal_terminal::sessions::Origin;
@@ -264,16 +265,18 @@ impl Agents {
             format!("terminal session cleanup failed: {error:#}; retry with shoal cleanup");
         match workspace {
             Some((name, id)) => {
-                (daemon
-                    .alerts()
-                    .notify_space(name, id, AlertKind::CleanupFailed, message))
+                self.follow_up(
+                    daemon,
+                    FollowUps::notify_space(name, id, AlertKind::CleanupFailed, message),
+                )
                 .await
             }
             None => {
-                daemon
-                    .alerts()
-                    .notify(None, AlertKind::CleanupFailed, message)
-                    .await
+                self.follow_up(
+                    daemon,
+                    FollowUps::notify(None, AlertKind::CleanupFailed, message),
+                )
+                .await
             }
         }
     }

@@ -44,21 +44,29 @@ fn exited(pid: &str) -> bool {
 #[tokio::test]
 async fn a_failed_inhibitor_is_retried_under_another_config_or_lock() {
     let fixture = Fixture::new().await;
-    let daemon = &*fixture.daemon;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let config = fixture.agents.config.current();
     let hold = failed_under(&config);
-    let hold = update(daemon, hold, (Lock::Full, false), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, false), &config, holds).await;
     assert!(hold.failed.is_some() && hold.lock() == Lock::None);
-    let hold = update(daemon, hold, (Lock::Lid, false), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Lid, false), &config, holds).await;
     assert_eq!(hold.lock(), Lock::Lid);
     let hold = failed_under(&config);
     let reloaded = Arc::new(Config::default());
-    let hold = update(daemon, hold, (Lock::Full, false), &reloaded, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, false), &reloaded, holds).await;
     assert_eq!(hold.lock(), Lock::Full);
-    let hold = update(daemon, hold, (Lock::None, false), &reloaded, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::None, false), &reloaded, holds).await;
     assert!(hold.held.is_none() && hold.failed.is_none());
     // A failure to start notifies and waits for the next config.
-    let hold = update(daemon, hold, (Lock::Full, false), &reloaded, missing).await;
+    let hold = update(
+        agents,
+        daemon,
+        hold,
+        (Lock::Full, false),
+        &reloaded,
+        missing,
+    )
+    .await;
     assert!(hold.failed(Lock::Full, &reloaded));
     let notified = fixture.recorded.notified.lock().unwrap();
     assert_eq!(notified[0].0, AlertKind::KeepAwakeFailed);
@@ -67,11 +75,12 @@ async fn a_failed_inhibitor_is_retried_under_another_config_or_lock() {
 #[tokio::test]
 async fn a_released_inhibitor_has_exited() {
     let fixture = Fixture::new().await;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let config = fixture.agents.config.current();
     let wanted = (Lock::Full, false);
-    let hold = update(&*fixture.daemon, Hold::default(), wanted, &config, holds).await;
+    let hold = update(agents, daemon, Hold::default(), wanted, &config, holds).await;
     let pid = pid(&hold);
-    let hold = update(&*fixture.daemon, hold, (Lock::None, false), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::None, false), &config, holds).await;
     assert!(hold.held.is_none() && hold.failed.is_none());
     assert!(exited(&pid), "the inhibitor {pid} still runs");
 }
@@ -79,11 +88,12 @@ async fn a_released_inhibitor_has_exited() {
 #[tokio::test]
 async fn a_changed_lock_replaces_the_one_held() {
     let fixture = Fixture::new().await;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let config = fixture.agents.config.current();
     let wanted = (Lock::Lid, false);
-    let hold = update(&*fixture.daemon, Hold::default(), wanted, &config, holds).await;
+    let hold = update(agents, daemon, Hold::default(), wanted, &config, holds).await;
     let lid = pid(&hold);
-    let hold = update(&*fixture.daemon, hold, (Lock::Full, false), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, false), &config, holds).await;
     assert_eq!(hold.lock(), Lock::Full);
     assert_ne!(pid(&hold), lid);
     assert!(exited(&lid), "the lid lock {lid} still runs");
@@ -92,23 +102,39 @@ async fn a_changed_lock_replaces_the_one_held() {
 #[tokio::test]
 async fn a_sleep_starts_no_inhibitor_and_raises_no_alert() {
     let fixture = Fixture::new().await;
-    let daemon = &*fixture.daemon;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let config = fixture.agents.config.current();
-    let hold = update(daemon, Hold::default(), (Lock::Full, true), &config, holds).await;
+    let hold = update(
+        agents,
+        daemon,
+        Hold::default(),
+        (Lock::Full, true),
+        &config,
+        holds,
+    )
+    .await;
     assert!(hold.held.is_none() && hold.failed.is_none());
     let hold = failed_under(&Arc::new(Config::default()));
-    let hold = update(daemon, hold, (Lock::Full, true), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, true), &config, holds).await;
     assert!(hold.failed.is_some() && hold.lock() == Lock::None);
     // One held before the sleep stays, and ends once none is wanted.
-    let hold = update(daemon, Hold::default(), (Lock::Lid, false), &config, holds).await;
-    let hold = update(daemon, hold, (Lock::Full, true), &config, holds).await;
+    let hold = update(
+        agents,
+        daemon,
+        Hold::default(),
+        (Lock::Lid, false),
+        &config,
+        holds,
+    )
+    .await;
+    let hold = update(agents, daemon, hold, (Lock::Full, true), &config, holds).await;
     assert_eq!(hold.lock(), Lock::Lid);
-    let hold = update(daemon, hold, (Lock::None, true), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::None, true), &config, holds).await;
     assert!(hold.held.is_none() && hold.failed.is_none());
     // One the suspend ended starts again once the machine woke.
-    let hold = update(daemon, hold, (Lock::Full, false), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, false), &config, holds).await;
     let error = anyhow::anyhow!("the operation is already running");
-    let hold = lost(daemon, (hold, error), config, true).await;
+    let hold = lost(agents, daemon, (hold, error), config, true).await;
     assert!(hold.held.is_none() && hold.failed.is_none());
     assert!(fixture.recorded.notified.lock().unwrap().is_empty());
 }
@@ -116,20 +142,28 @@ async fn a_sleep_starts_no_inhibitor_and_raises_no_alert() {
 #[tokio::test]
 async fn a_lock_that_fails_to_replace_another_leaves_it_held() {
     let fixture = Fixture::new().await;
-    let daemon = &*fixture.daemon;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let config = fixture.agents.config.current();
-    let hold = update(daemon, Hold::default(), (Lock::Lid, false), &config, holds).await;
+    let hold = update(
+        agents,
+        daemon,
+        Hold::default(),
+        (Lock::Lid, false),
+        &config,
+        holds,
+    )
+    .await;
     let lid = pid(&hold);
-    let hold = update(daemon, hold, (Lock::Full, false), &config, missing).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, false), &config, missing).await;
     assert_eq!(hold.lock(), Lock::Lid);
     assert_eq!(pid(&hold), lid);
     // It waits for a change instead of retrying, and notified once.
-    let hold = update(daemon, hold, (Lock::Full, false), &config, missing).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, false), &config, missing).await;
     assert!(hold.failed(Lock::Full, &config));
     assert_eq!(fixture.recorded.notified.lock().unwrap().len(), 1);
     // Once the lock held is wanted again, the next change retries.
-    let hold = update(daemon, hold, (Lock::Lid, false), &config, holds).await;
-    let hold = update(daemon, hold, (Lock::Full, false), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Lid, false), &config, holds).await;
+    let hold = update(agents, daemon, hold, (Lock::Full, false), &config, holds).await;
     assert_eq!(hold.lock(), Lock::Full);
     hold.release().await;
 }

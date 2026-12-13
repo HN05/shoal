@@ -4,6 +4,7 @@
 //! records of runs keep and the space's log shows. The daemon acknowledges that
 //! last report once it has recorded it, then has a run that succeeded attest
 //! the CI check its command names.
+use crate::follow_ups::{Call, FollowUps};
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
@@ -131,7 +132,12 @@ pub async fn admit_command(
         link.recorded().await?;
     }
     if let Some(attestable) = attesting {
-        daemon.attestations().attest(attestable).await;
+        agents
+            .follow_up(
+                &*daemon,
+                FollowUps::call(Call::Attest(Box::new(attestable))),
+            )
+            .await;
     }
     Ok(())
 }

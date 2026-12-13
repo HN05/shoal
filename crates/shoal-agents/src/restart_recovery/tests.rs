@@ -488,12 +488,22 @@ async fn forgetting_an_unknown_agent_settles_and_reports_its_exit_once() {
     let f = Fixture::new().await;
     let space = f.chat("unknown").await;
     let records = f.agents.records.clone();
-    f.agents.store.write(move |tx| {
-        let id = ExecutionId::from("unknown");
-        crate::executions::lifecycle::mark_unknown(tx, &id)?;
-        let expected = FollowUps::settle(&space).and(FollowUps::call(Call::RecordExit(space)));
-        assert_eq!(forget_unknown_execution(tx, &*records, &id)?, (true, expected));
-        assert_eq!(forget_unknown_execution(tx, &*records, &id)?, (false, FollowUps::default()));
-        Ok(())
-    }).await.unwrap();
+    f.agents
+        .store
+        .write(move |tx| {
+            let id = ExecutionId::from("unknown");
+            crate::executions::lifecycle::mark_unknown(tx, &id)?;
+            let expected = FollowUps::settle(&space).and(FollowUps::call(Call::RecordExit(space)));
+            assert_eq!(
+                forget_unknown_execution(tx, &*records, &id)?,
+                (true, expected)
+            );
+            assert_eq!(
+                forget_unknown_execution(tx, &*records, &id)?,
+                (false, FollowUps::default())
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
 }

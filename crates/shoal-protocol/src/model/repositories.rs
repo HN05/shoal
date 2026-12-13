@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Repository {
     pub id: RepositoryId,
     pub number: RepositoryNumber,

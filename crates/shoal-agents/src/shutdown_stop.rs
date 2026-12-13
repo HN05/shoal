@@ -17,12 +17,12 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery::Saved;
 use crate::executions::StopRequest;
+use crate::follow_ups::{Call, FollowUps};
 use crate::log;
 use crate::model::Space;
 use crate::protocol::QueuedLaunches;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::jobs::JobStop;
-use shoal_daemon_base::notifications::About;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The spaces a stop of every running space stopped.
@@ -332,14 +332,16 @@ impl Agents {
         error: &anyhow::Error,
     ) {
         log!("stop {moment}: {} not stopped: {error:#}", &space.name);
-        daemon
-            .alerts()
-            .notify_about(
-                About::space(&space.name, &space.id),
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::AboutSpace(
+                space.name.clone(),
+                space.id.clone(),
                 AlertKind::StopFailed,
                 format!("Could not stop tracked executions {moment}: {error:#}"),
-            )
-            .await;
+            )),
+        )
+        .await;
     }
 
     /// Hand the spaces `handing` takes over through the hub by `deadline`
@@ -378,9 +380,10 @@ impl Agents {
             return;
         }
         let message = told.join(". ");
-        (daemon
-            .alerts()
-            .notify(None, shutdown.notification(), message))
+        self.follow_up(
+            daemon,
+            FollowUps::notify(None, shutdown.notification(), message),
+        )
         .await;
     }
 

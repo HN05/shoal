@@ -364,14 +364,13 @@ impl Agents {
             ..
         } = interrupted;
         let reason = (record.cause.as_ref()).map_or(String::new(), |cause| format!(" ({cause})"));
-        daemon.alerts().notify_space(&space.name, &space.id,
+        self.follow_up(daemon,FollowUps::notify_space(&space.name, &space.id,
             AlertKind::RecoveryBlocked,
             format!(
                 "{} stopped{reason}. Shoal cannot confirm that execution {} ended ({issue}). Wait for the remaining processes to exit or run shoal stop {}. Then run shoal resume {} --execution {}",
                 record.agent, execution.id, Selector::from(space.number), Selector::from(space.number), execution.id
             ),
-        )
-        .await;
+        )).await;
     }
 
     async fn execution_unknown(&self, id: &ExecutionId) -> Result<bool> {

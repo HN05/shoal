@@ -11,6 +11,7 @@ use super::{ProtectionExt as _, StoppedAgent};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::executions::decide::exit::AgentEnd;
+use crate::follow_ups::FollowUps;
 use crate::log;
 use decide::{End, Exit, Restore, SpaceState, Stop, StopEnd, Stopped};
 
@@ -114,9 +115,11 @@ impl Agents {
         state: SpaceState,
     ) {
         if let Some(alert) = decide::alert(end, state) {
-            (daemon.alerts())
-                .notify_space(name, id, alert.kind, alert.message)
-                .await;
+            self.follow_up(
+                daemon,
+                FollowUps::notify_space(name, id, alert.kind, alert.message),
+            )
+            .await;
         }
     }
 }

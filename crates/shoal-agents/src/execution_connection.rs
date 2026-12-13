@@ -2,6 +2,7 @@
 //! Once [`registration`] registers the execution, the wrapper reports its
 //! child and completion; the daemon relays stop and recovery controls and
 //! records the outcome.
+use crate::follow_ups::{Call, FollowUps};
 use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -316,7 +317,7 @@ async fn end_connection(
 async fn complete(
     agents: &Agents,
     daemon: &dyn Daemon,
-    execution: Connected,
+    mut execution: Connected,
     controls: Controls,
     result: Result<Ended>,
     unattachable: Option<OwnedRwLockReadGuard<()>>,
@@ -324,11 +325,12 @@ async fn complete(
     // The Git gate the registration holds keeps the default branch as the
     // execution left it until the records and the lookup of a pushed merge's
     // runs follow it.
-    if let Some(change) = &execution.records
+    if let Some(change) = execution.records.take()
         && !matches!(result, Ok(Ended::Detached))
     {
-        daemon.merges().update_merge_records(change).await;
-        daemon.merges().follow_pushed_merge_runs(change).await;
+        agents
+            .follow_up(daemon, FollowUps::call(Call::Merge(change)))
+            .await;
     }
     let (result, stopped) = match result {
         Ok(Ended::Detached) => {

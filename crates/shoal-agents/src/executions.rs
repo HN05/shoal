@@ -14,7 +14,7 @@ pub(crate) mod tier;
 use crate::Agents;
 use crate::config::repo::Cache;
 use crate::daemon::Daemon;
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{Call, FollowUps};
 use crate::hooks::HookKind;
 use crate::log;
 use crate::model::CopiedFrom;
@@ -1070,7 +1070,8 @@ impl Agents {
             let connections = self.executions.connections().await;
             connections.ask_to_stop(&request.execution).await?;
         }
-        daemon.spaces().touch(&space.id).await;
+        self.follow_up(daemon, FollowUps::call(Call::Touch(space.id.clone())))
+            .await;
         // The reports its hooks left while the daemon was away wait for it.
         self.follow_up(daemon, FollowUps::wake(Wake::LostReports))
             .await;

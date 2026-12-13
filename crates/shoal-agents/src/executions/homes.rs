@@ -1,5 +1,6 @@
 //! What an execution takes from the space it runs in, whose records differ by
 //! kind. Registration asks nothing else of a space's kind.
+use crate::follow_ups::{Call, FollowUps};
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -96,7 +97,8 @@ impl Agents {
             }
             Err(chat) => self.chat_execution_home(daemon, chat).await?,
         };
-        daemon.spaces().touch(id).await;
+        self.follow_up(daemon, FollowUps::call(Call::Touch(id.clone())))
+            .await;
         Ok(home)
     }
 

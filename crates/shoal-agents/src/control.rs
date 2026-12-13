@@ -24,7 +24,7 @@ use crate::turns::Turn;
 
 use crate::agent::ModelChoice;
 use crate::daemon::Daemon;
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{Call, FollowUps};
 use crate::log;
 use crate::protocol::timing;
 use crate::state::AgentState;
@@ -285,22 +285,24 @@ impl Agents {
         // Processes that are not proven stopped may still write; removal or
         // the next checkpoint keeps what they leave.
         if complete && space.worktree().is_some() {
-            daemon.checkpoints().checkpoint_after_agent(&space.id).await;
+            self.follow_up(daemon, FollowUps::call(Call::Checkpoint(space.id.clone())))
+                .await;
         }
         if let Err(error) = (daemon
             .hooks()
             .run_agent_exit_hook(space, agent, exit_code, complete))
         .await
         {
-            daemon
-                .alerts()
-                .notify_space(
+            self.follow_up(
+                daemon,
+                FollowUps::notify_space(
                     &space.name,
                     &space.id,
                     AlertKind::HookFailed,
                     format!("agent exited; {error:#}"),
-                )
-                .await;
+                ),
+            )
+            .await;
         }
         // A completion or forge transition may have happened while the agent
         // was running. Retry cleanup once the exit hook is finished.
@@ -537,13 +539,12 @@ impl Agents {
         };
         log!("restore of {name} in {workspace} waits for its processes to stop: {issue}");
         let space = self.shown_space(&workspace_id);
-        daemon.alerts().notify_space(
+        self.follow_up(daemon,FollowUps::notify_space(
             &workspace,
             &workspace_id,
             AlertKind::RecoveryBlocked,
             format!("Automatic restore of {name} waits until its remaining processes exit: {issue}; shoal stop {space} cancels the restore"),
-        )
-        .await;
+        )).await;
         self.restart_waits(daemon, id, issue).await;
     }
 
@@ -604,15 +605,16 @@ impl Agents {
             Some(Grant::Queue) => "from the agent queue",
             _ => "after sustained healthy readings",
         };
-        daemon
-            .alerts()
-            .notify_space(
+        self.follow_up(
+            daemon,
+            FollowUps::notify_space(
                 &workspace,
                 &workspace_id,
                 AlertKind::AgentResumed,
                 format!("Restoring {name} {cause}"),
-            )
-            .await;
+            ),
+        )
+        .await;
         Ok(true)
     }
 

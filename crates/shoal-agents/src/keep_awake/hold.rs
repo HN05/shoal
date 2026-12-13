@@ -6,6 +6,7 @@ use shoal_core::config::Config;
 use shoal_daemon_base::alerts::AlertKind;
 
 use super::{Lock, inhibitor::Inhibitor};
+use crate::follow_ups::FollowUps;
 use crate::{daemon::Daemon, log};
 
 #[derive(Default)]
@@ -61,6 +62,7 @@ impl Hold {
 /// that fails to start leaves the one held, which still holds off what it
 /// can.
 pub(super) async fn update(
+    agents: &crate::Agents,
     daemon: &dyn Daemon,
     hold: Hold,
     (wanted, asleep): (Lock, bool),
@@ -84,7 +86,7 @@ pub(super) async fn update(
     match Inhibitor::start(inhibitor(wanted)).await {
         Ok(started) => hold.replace(started, wanted).await,
         Err(error) => Hold {
-            failed: Some(failed(daemon, error, (config.clone(), wanted)).await),
+            failed: Some(failed(agents, daemon, error, (config.clone(), wanted)).await),
             ..hold
         },
     }
@@ -94,6 +96,7 @@ pub(super) async fn update(
 /// failed under `config`, or released while the machine goes to sleep,
 /// which may have ended it, so that it starts again once the machine woke.
 pub(super) async fn lost(
+    agents: &crate::Agents,
     daemon: &dyn Daemon,
     (hold, error): (Hold, anyhow::Error),
     config: Arc<Config>,
@@ -106,21 +109,24 @@ pub(super) async fn lost(
     }
     Hold {
         held: None,
-        failed: Some(failed(daemon, error, (config, lock)).await),
+        failed: Some(failed(agents, daemon, error, (config, lock)).await),
     }
 }
 
 /// Tell the user that `lock` failed under `config`, and record it.
 async fn failed(
+    agents: &crate::Agents,
     daemon: &dyn Daemon,
     error: anyhow::Error,
     (config, lock): (Arc<Config>, Lock),
 ) -> (Arc<Config>, Lock) {
     let message = format!("Shoal could not keep this machine awake: {error:#}");
     log!("keep awake: {error:#}");
-    daemon
-        .alerts()
-        .notify(None, AlertKind::KeepAwakeFailed, message)
+    agents
+        .follow_up(
+            daemon,
+            FollowUps::notify(None, AlertKind::KeepAwakeFailed, message),
+        )
         .await;
     (config, lock)
 }

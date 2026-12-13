@@ -10,6 +10,7 @@ use shoal_store::kinds::Reference;
 use shoal_store::{Key, State, Write};
 
 use super::cancel;
+use crate::follow_ups::FollowUps;
 use crate::kind_references::{self, OfExecution};
 use crate::{
     Agents,
@@ -91,13 +92,14 @@ impl Unretried {
 
 /// Drop the space's retry and note that `execution`'s turn `failure` ended
 /// went unretried, together, keeping the latest failure of a run of them.
-/// Whether the note is new.
 fn record(
     tx: &Write<'_>,
     space_id: &SpaceId,
     execution: &ExecutionId,
     failure: TurnFailure,
-) -> Result<bool> {
+    name: &shoal_protocol::space_names::SpaceName,
+    message: String,
+) -> FollowUps {
     cancel(tx, space_id);
     let noted = self::failure(&tx.state(), execution).is_some();
     let execution_id = execution.clone();
@@ -108,7 +110,16 @@ fn record(
             failure,
         },
     );
-    Ok(!noted)
+    if noted {
+        FollowUps::default()
+    } else {
+        FollowUps::notify_space(
+            name,
+            space_id,
+            shoal_daemon_base::alerts::AlertKind::TurnFailed,
+            message,
+        )
+    }
 }
 
 /// The failure that ended the unretried turn of `execution`, until its agent
@@ -149,18 +160,16 @@ impl Agents {
         reason: Unretried,
     ) -> Result<()> {
         let (id, execution) = (space.id.clone(), execution.to_owned());
-        if self
+        let name = space.name.clone();
+        let message = reason.message(agent, failure);
+        let follow_ups = self
             .store
-            .write(move |tx| record(tx, &id, &execution, failure))
-            .await?
-        {
-            let message = reason.message(agent, failure);
-            let kind = shoal_daemon_base::alerts::AlertKind::TurnFailed;
-            (daemon
-                .alerts()
-                .notify_space(&space.name, &space.id, kind, message))
-            .await;
-        }
+            .write(move |tx| Ok(record(tx, &id, &execution, failure, &name, message)))
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

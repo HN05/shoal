@@ -15,6 +15,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use shoal_daemon_base::alerts::AlertKind;
 
+use crate::follow_ups::FollowUps;
 use crate::{Agents, daemon::Daemon, log, model::Repository};
 use shoal_store::kinds::{Index, Kind};
 use shoal_store::{Key, Write};
@@ -189,10 +190,11 @@ impl Agents {
             change.left_behind(repository),
             warnings.join("; ")
         );
-        daemon
-            .alerts()
-            .notify(None, AlertKind::TrustLeft, message)
-            .await;
+        self.follow_up(
+            daemon,
+            FollowUps::notify(None, AlertKind::TrustLeft, message),
+        )
+        .await;
     }
 
     /// [`Self::forget_agent_environments`] for the unregistered

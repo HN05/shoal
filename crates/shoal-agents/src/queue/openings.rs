@@ -1,5 +1,6 @@
 //! Opening the space of a starting launch for the agent its caller runs there
 //! now, the last step of every queued start.
+use crate::follow_ups::{Call, FollowUps};
 use anyhow::{Context as _, Result};
 
 use crate::Agents;
@@ -51,7 +52,11 @@ impl Agents {
             .await?
             .workspace;
         self.queue_attach(daemon, id, &selector).await?;
-        daemon.openings().refresh_admitted(&workspace).await;
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::Refresh(Box::new(workspace.clone()))),
+        )
+        .await;
         if let Some(pr) = pr {
             self.link_start_pr(daemon, workspace, &pr, caller).await;
         }
@@ -81,9 +86,10 @@ impl Agents {
                 vec![format!("cannot link {pr}: {error:#}")]
             }
         };
-        daemon
-            .openings()
-            .tell_start_warnings(&workspace.into(), &warnings)
-            .await;
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::StartWarnings(Box::new(workspace.into()), warnings)),
+        )
+        .await;
     }
 }

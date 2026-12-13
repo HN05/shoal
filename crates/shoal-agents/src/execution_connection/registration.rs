@@ -1,5 +1,6 @@
 //! Registering a wrapper's execution: the checks and reservations before its
 //! command may run, and forgetting a registration its wrapper never received.
+use crate::follow_ups::{Call, FollowUps};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -140,7 +141,9 @@ pub async fn register(
         Err(error) => {
             return Err(match error.downcast::<Undecided>() {
                 Ok(Undecided(request)) => {
-                    daemon.approvals().notify_approval(&request).await;
+                    agents
+                        .follow_up(daemon, FollowUps::call(Call::Approval(request.clone())))
+                        .await;
                     Box::new(Body::ApprovalRequest(request))
                 }
                 Err(error) => refused(error),

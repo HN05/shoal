@@ -19,6 +19,24 @@ pub(crate) enum Call {
     WakeRunner(ExecutionId),
     RecordExit(SpaceId),
     RecordMemory(ExecutionId, shoal_protocol::protocol::ScopeMemory),
+    Checkpoint(SpaceId),
+    Touch(SpaceId),
+    Approval(Box<shoal_protocol::approvals::ApprovalRequest>),
+    AboutSpace(SpaceName, SpaceId, AlertKind, String),
+    EndTurn(
+        shoal_protocol::space_names::SpaceSelector,
+        Option<ExecutionId>,
+        Option<String>,
+    ),
+    TurnUsage(
+        shoal_protocol::space_names::SpaceSelector,
+        Option<ExecutionId>,
+        crate::time::UnixTime,
+    ),
+    Attest(Box<shoal_daemon_base::attestations::Attestable>),
+    Merge(crate::execution_connection::RecordChange),
+    StartWarnings(Box<crate::model::Space>, Vec<String>),
+    Refresh(Box<crate::model::Workspace>),
     Settle(SpaceId),
     Reopen(SpaceId),
     WakeJobs,
@@ -173,6 +191,41 @@ impl Agents {
 
     async fn dispatch_call(&self, daemon: &dyn crate::daemon::Daemon, call: Call) {
         match call {
+            Call::Checkpoint(space) => daemon.checkpoints().checkpoint_after_agent(&space).await,
+            Call::Touch(space) => daemon.spaces().touch(&space).await,
+            Call::Approval(request) => daemon.approvals().notify_approval(&request).await,
+            Call::AboutSpace(name, id, kind, message) => {
+                let about = shoal_daemon_base::alerts::About::space(&name, &id);
+                daemon.alerts().notify_about(about, kind, message).await;
+            }
+            Call::EndTurn(selector, execution, message) => {
+                daemon
+                    .turns()
+                    .end_marked_turn(&selector, execution.as_ref(), message)
+                    .await
+            }
+            Call::TurnUsage(selector, execution, ended) => {
+                match daemon.spaces().space(&selector).await {
+                    Ok(space) => daemon
+                        .usage()
+                        .record_turn(&space.id, execution.as_ref(), ended),
+                    Err(error) => {
+                        crate::log!("usage of the turn in {selector} not recorded: {error:#}")
+                    }
+                }
+            }
+            Call::Attest(attestable) => daemon.attestations().attest(*attestable).await,
+            Call::Merge(change) => {
+                daemon.merges().update_merge_records(&change).await;
+                daemon.merges().follow_pushed_merge_runs(&change).await;
+            }
+            Call::StartWarnings(space, warnings) => {
+                daemon
+                    .openings()
+                    .tell_start_warnings(&space, &warnings)
+                    .await
+            }
+            Call::Refresh(workspace) => daemon.openings().refresh_admitted(&workspace).await,
             Call::PassOn(released) => daemon.approvals().pass_on_released(&released).await,
             Call::ReleaseEnded(space) => {
                 if let Err(error) = daemon.leases().release_ended_leases_of(&space).await {

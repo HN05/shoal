@@ -4,6 +4,21 @@ This file covers `shoal-agents`' AI tools, how agents launch with their
 settings, and the turn state they report.
 [Agents](../reference/agents.md) says what each part does.
 
+## Agent follow-ups
+
+Writers return ordered calls to other subsystems alongside local wakes and
+restart answers. After [commit](daemon.md#transactions), `Agents::follow_up`
+runs each call in order. It combines local wakes and delivers restart answers
+at the first local wake or answer. Events such as a failed exit hook use the
+same dispatcher.
+
+Operations keep guards and steps that determine subsequent work. For example,
+a restore releases admission before reopening the space and settling assignees.
+Execution completion passes on approvals, settles assignees and releases ended
+leases before disconnecting the wrapper. Disconnection determines whether to
+wake the queue. Completion then dispatches wakes and restart answers, closes
+the demo session and wakes the job runner.
+
 ## AI tools
 
 Shoal runs AI tools as agents. The tools Shoal includes and each

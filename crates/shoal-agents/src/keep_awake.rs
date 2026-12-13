@@ -48,7 +48,15 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
             };
             let asleep = *machine_sleep.borrow_and_update();
             let inhibitor = inhibitor::platform;
-            let hold = update(&*daemon, hold, (wanted, asleep), &config, inhibitor).await;
+            let hold = update(
+                &agents,
+                &*daemon,
+                hold,
+                (wanted, asleep),
+                &config,
+                inhibitor,
+            )
+            .await;
             agents.applied(caffeinated);
             (hold, caffeinated)
         };
@@ -65,7 +73,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         };
         if let Some(error) = ended {
             let asleep = *machine_sleep.borrow();
-            hold = lost(&*daemon, (hold, error), config, asleep).await;
+            hold = lost(&agents, &*daemon, (hold, error), config, asleep).await;
         }
         tokio::time::sleep(SETTLE).await;
         changed.borrow_and_update();

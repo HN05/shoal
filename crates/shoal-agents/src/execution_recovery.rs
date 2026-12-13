@@ -3,6 +3,7 @@
 //! processes stopped, its place in the agent queue and its admission, a
 //! restart's settlement and the agent's resume.
 use crate::execution::recovery::RecordExt as _;
+use crate::follow_ups::{Call, FollowUps};
 use anyhow::{Context, Result};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -49,8 +50,11 @@ impl Restore<'_> {
 
     /// Every process the agent left has stopped writing.
     pub async fn checkpoint(self) {
-        (self.daemon.checkpoints())
-            .checkpoint_after_agent(self.workspace_id)
+        self.agents
+            .follow_up(
+                self.daemon,
+                FollowUps::call(Call::Checkpoint(self.workspace_id.clone())),
+            )
             .await;
     }
 

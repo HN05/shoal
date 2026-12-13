@@ -16,7 +16,7 @@ pub enum MergePath {
     Local,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PulledBranch {
     pub branch: BranchName,
     pub repository_id: RepositoryId,
@@ -61,7 +61,7 @@ pub struct MergedBranch {
     pub pushed_to: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct MergePlan {
     pub workspace: Workspace,
     pub branch: BranchName,
@@ -77,7 +77,7 @@ pub struct MergePlan {
     pub push: Option<MergePush>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct UnmergePlan {
     pub workspace: Workspace,
     pub repo: Repository,

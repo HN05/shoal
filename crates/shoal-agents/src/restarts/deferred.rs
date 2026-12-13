@@ -14,12 +14,11 @@ use crate::Agents;
 use crate::agent::Agent;
 use crate::control::Requested;
 use crate::daemon::Daemon;
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{Call, FollowUps};
 use crate::log;
 use crate::model::RestartOutcome;
 use crate::model::RunningAgent;
 use shoal_daemon_base::alerts::AlertKind;
-use shoal_daemon_base::notifications::About;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::operations::OperationId;
@@ -296,10 +295,15 @@ impl Agents {
             None => false,
         };
         if !told {
-            let about = About::space(&space.name, id);
-            (daemon
-                .alerts()
-                .notify_about(about, AlertKind::RecoveryBlocked, message))
+            self.follow_up(
+                daemon,
+                FollowUps::call(Call::AboutSpace(
+                    space.name.clone(),
+                    id.clone(),
+                    AlertKind::RecoveryBlocked,
+                    message,
+                )),
+            )
             .await;
         }
     }
