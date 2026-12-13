@@ -381,7 +381,7 @@ impl ManualCleanupExt for ManualCleanup {
 }
 
 /// Operations on the client type [`Pick`] that only the `shoal` command uses.
-trait PickExt {
+pub trait PickExt {
     fn covers(&self, name: &str, id: &str) -> bool;
 
     /// Matches by ID alone, since names repeat.
@@ -448,14 +448,14 @@ pub async fn on_request(
     Ok(report)
 }
 
-struct Targets {
-    spaces: Vec<Space>,
-    repositories: Vec<crate::model::Repository>,
+pub struct Targets {
+    pub spaces: Vec<Space>,
+    pub repositories: Vec<crate::model::Repository>,
 }
 
 impl Targets {
     /// Refuses until every name the selection gives is among them.
-    async fn of(daemon: &dyn Daemon, selection: &Selection) -> Result<Self> {
+    pub async fn of(daemon: &dyn Daemon, selection: &Selection) -> Result<Self> {
         let repository = match &selection.repository {
             Some(selector) => Some(
                 daemon

@@ -1,6 +1,7 @@
 //! The daemon's answers to [`RemovalMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::Question;
+mod outputs;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -10,7 +11,6 @@ use tokio::net::UnixStream;
 use super::super::{
     Manager,
     answer::{self, Answer},
-    cleanup,
     hub_moves::Receiving,
     restore::PackageInput,
     scope::{Caller, Need, Scoped, confine_target},
@@ -198,7 +198,7 @@ pub(super) async fn handle(
                 .await?,
         )),
         RemovalMethod::Cleanup { dry_run, selection } => {
-            Body::Cleanup(cleanup::on_request(&**manager, dry_run, &selection).await?)
+            Body::Cleanup(outputs::cleanup(manager, caller, dry_run, &selection).await?)
         }
         RemovalMethod::RestoreSpace { space } => Body::RestoredSpace(Box::new(
             manager
@@ -576,6 +576,7 @@ impl Scoped for RemovalMethod {
                     .await?;
                 Ok(None)
             }
+            RemovalMethod::Cleanup { selection, .. } if selection.outputs_only() => Ok(None),
             // Cleaning up and moving spaces is the `admin` permission's.
             RemovalMethod::Cleanup { .. }
             | RemovalMethod::DropRestoredSessions { .. }

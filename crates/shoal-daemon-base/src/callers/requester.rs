@@ -12,6 +12,10 @@ pub trait Requester: Copy {
     /// wait for one, and the user's never do.
     fn takes_approvals(self) -> bool;
 
+    fn output_reset_reach(self) -> super::reach::Question {
+        super::reach::Question::Control
+    }
+
     /// Whether its request for a lease whose setting `required` says it
     /// needs approval waits for one.
     fn needs_approval(self, required: bool) -> bool {

@@ -1,0 +1,54 @@
+use super::Manager;
+use anyhow::Result;
+use shoal_daemon_base::callers::{Caller, Requester};
+use shoal_repositories::seed::reset::OutputRequest;
+use shoal_spaces::cleanup::{self, ManualCleanup, Pick, PickExt, Selection};
+
+pub(super) async fn cleanup(
+    manager: &Manager,
+    caller: &Caller,
+    dry_run: bool,
+    selection: &Selection,
+) -> Result<ManualCleanup> {
+    if selection.outputs == Pick::None {
+        return cleanup::on_request(manager, dry_run, selection).await;
+    }
+    let mut targets = cleanup::Targets::of(manager, selection).await?;
+    let reached = manager
+        .coordination
+        .reached_spaces(manager, caller, caller.output_reset_reach())
+        .await?;
+    targets.spaces.retain(|space| {
+        reached.as_ref().is_none_or(|ids| ids.contains(&space.id))
+            && selection.outputs.covers_space(&space.id)
+    });
+    selection
+        .outputs
+        .ensure_known(targets.spaces.iter().map(|space| ("", space.id.as_str())))?;
+    let mut report = if selection.outputs_only() {
+        ManualCleanup {
+            dry_run,
+            ..Default::default()
+        }
+    } else {
+        cleanup::on_request(manager, dry_run, selection).await?
+    };
+    if !dry_run {
+        targets
+            .spaces
+            .retain(|space| !report.removed_ids.contains(&space.id));
+    }
+    let request = OutputRequest {
+        spaces: targets.spaces,
+        repositories: &targets.repositories,
+        caller,
+        pid: selection.requester,
+        named: matches!(selection.outputs, Pick::Only(_)),
+        dry_run,
+    };
+    report.outputs = manager.repositories.cleanup_outputs(manager, request).await;
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests;

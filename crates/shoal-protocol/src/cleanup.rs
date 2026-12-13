@@ -36,6 +36,9 @@ pub struct Selection {
     pub spaces: Pick,
     #[serde(default)]
     pub caches: Pick,
+    #[serde(default)]
+    pub outputs: Pick,
+    pub requester: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
 }
@@ -95,4 +98,10 @@ pub enum OutputSkip {
     NothingToGain,
     NoWorktree,
     NotReady,
+}
+
+impl Selection {
+    pub fn outputs_only(&self) -> bool {
+        self.spaces == Pick::None && self.caches == Pick::None && self.outputs != Pick::None
+    }
 }

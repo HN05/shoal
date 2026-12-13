@@ -91,6 +91,8 @@ fn selection(args: &CleanupArgs, spaces: Pick, caches: Pick) -> Selection {
     Selection {
         spaces,
         caches,
+        outputs: Pick::None,
+        requester: std::process::id(),
         repository: args.repo.clone(),
     }
 }
