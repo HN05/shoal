@@ -5,12 +5,12 @@ use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A registered repository and an agent that starts without limits, which
-/// `agent.default` names, with a chat mode without a repository that
+/// `agents.default` names, with a chat mode without a repository that
 /// reaches every space.
 async fn machine(manager: &Fixture, temp: &tempfile::TempDir) -> crate::model::Repository {
     manager.config.publish(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agent]\ndefault = 'claude'\n[agents.claude]\ncommand = ['sh']\n\
+         [agents]\ndefault = 'claude'\n[agents.profiles.claude]\ncommand = ['sh']\n\
          [modes.solo]\nworktree = false\nrepository = false\n\
          [modes.solo.permissions]\ncontrol_any_space = 'direct'\n",
     ));

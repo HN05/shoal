@@ -13,7 +13,7 @@ pub(crate) fn chat_session_fixture() -> Fixture {
 
 fn chat_session_fixture_with(config: &str) -> Fixture {
     let fixture = Fixture::with_config(Some(&format!(
-        "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n{config}"
+        "[agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n{config}"
     )));
     fs::write(
         fixture.repo.join("chat-agent.sh"),
@@ -689,7 +689,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
     let fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
          [modes.pair]\nworktree = false\n\
-         [agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+         [agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let repo = fixture.repo.to_str().unwrap();
     let mut first = fixture
@@ -1471,7 +1471,7 @@ fn a_chats_agent_adds_a_workspace_for_an_issue_it_reads_in_its_chat() {
 fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
     let fixture = Fixture::with_config(Some(
         "[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+         [agents.profiles.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
@@ -1502,7 +1502,7 @@ fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
 fn a_chats_agent_plans_an_issue_in_a_chat_below_it() {
     let fixture = Fixture::with_config(Some(
         "[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh', './chat-agent.sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n",
     ));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
@@ -1586,7 +1586,7 @@ fn a_configure_start_without_a_terminal_launches_its_agent_through_the_daemon() 
 #[test]
 fn a_scoped_start_runs_a_chat_here_as_its_own() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n",
     ));
     let agent = r#"echo "$SHOAL_SPACE" "$SHOAL_SCOPE_TOKEN" > "$HOME/chat-env""#;
     fs::write(fixture.repo.join("chat-agent.sh"), agent).unwrap();
@@ -1625,7 +1625,7 @@ fn a_scoped_start_runs_a_chat_here_as_its_own() {
 #[test]
 fn control_any_space_opens_any_kind_of_child() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n",
     ));
     let home = fixture.root.path();
     install_test_script(home.join("bin").join("zmx"), terminal_zmx());
@@ -1713,7 +1713,7 @@ fn control_any_space_opens_any_kind_of_child() {
 #[test]
 fn a_workspace_agent_starts_a_chat_that_reads_its_own_worktree() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin").join("zmx"), terminal_zmx());
     fixture.add("parent");
@@ -1734,7 +1734,7 @@ fn a_workspace_agent_starts_a_chat_that_reads_its_own_worktree() {
 #[test]
 fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\"']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\"']\n",
     ));
     set_repository_toml(&fixture, "[ports.web]\nrequires_approval=true\n");
     let home = fixture.root.path();
@@ -2176,7 +2176,7 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
 #[test]
 fn chat_agents_without_an_instructions_template_get_them_as_their_first_message() {
     let fixture = Fixture::with_config(Some(
-        "[agents.droid]\ncommand = ['droid', '--prompt', '{prompt}', '{args}']\n",
+        "[agents.profiles.droid]\ncommand = ['droid', '--prompt', '{prompt}', '{args}']\n",
     ));
     let repo = fixture.repo.to_str().unwrap();
     let checkout = fs::canonicalize(&fixture.repo).unwrap();
@@ -2266,7 +2266,7 @@ fn chat_picks_chat_agents_and_refuses_unsupported_launches() {
     assert_eq!(chats[0]["agent"], "claude", "{chats}");
     fs::write(
         fixture.repo.join(".shoal.toml"),
-        "[agents.claude]\ncommand = ['claude', '--name', '{workspace}']\n",
+        "[agents.profiles.claude]\ncommand = ['claude', '--name', '{workspace}']\n",
     )
     .unwrap();
     let (output, transcript) = fixture.interactive_command(

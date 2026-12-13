@@ -85,7 +85,7 @@ fn launches_under(settings: &[&Effective], path: &OsString) -> Launches {
         .collect();
     agents.sort();
     agents.dedup();
-    let default_agent = first.agent.default.as_ref();
+    let default_agent = first.agents.default.as_ref();
     Launches {
         agents,
         default_agent: default_agent.map(|agent| agent.name().to_owned()),

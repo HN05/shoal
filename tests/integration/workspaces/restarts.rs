@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn restart_starts_the_agent_in_a_new_wrapper_where_the_old_one_could_not() {
     let fixture = Fixture::with_config(Some(&format!(
-        "{UNLIMITED_AGENTS}[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n"
+        "{UNLIMITED_AGENTS}[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n"
     )));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let workspace = fixture.add("renewed");
@@ -70,7 +70,7 @@ fn restart_starts_the_agent_in_a_new_wrapper_where_the_old_one_could_not() {
 #[test]
 fn restart_restores_a_chat_in_a_new_place() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n",
     ));
     let home = fixture.root.path().to_owned();
     fs::write(
@@ -295,7 +295,7 @@ fn a_workspaces_agent_resumes_the_agents_below_whoever_stopped_them() {
 
 pub(super) fn parent_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(&format!(
-        "{UNLIMITED_AGENTS}[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n"
+        "{UNLIMITED_AGENTS}[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n"
     )));
     install_test_script(fixture.root.path().join("bin/zmx"), terminal_zmx());
     fs::write(

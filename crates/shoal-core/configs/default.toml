@@ -136,7 +136,7 @@
 # device = "iPhone 17"
 # runtime = "iOS 26"
 
-# [agent]
+# [agents]
 # Agent `shoal start <issue-url>` starts when --agent is omitted (no default):
 # a built-in AI tool or one defined under [agents].
 # default = "codex"
@@ -178,13 +178,13 @@
 # label = "needs-plan"
 
 # Each AI tool's launch settings, merged option by option with a repository's.
-# [agents.claude]
+# [agents.profiles.claude]
 # command = ["claude"]
 # The [machine.proxies] entry its agents' API requests go through, "retry"
 # for Shoal's retries alone, or "none". Claude Code defaults to "retry".
 # proxy = "none"
 
-# [agents.codex]
+# [agents.profiles.codex]
 # command = ["codex", "{args}"]
 # false turns the tool's agents off.
 # enabled = true
@@ -193,13 +193,13 @@
 # model = "gpt-5.5"
 # effort = "medium"
 
-# [agents.happy]
+# [agents.profiles.happy]
 # Offer happy-claude and happy-codex, which start detached Happy sessions.
 # enabled = false
 
 # Example: a custom agent: shoal start <repository> --agent droid. Its resume
 # command must restore a session rather than repeat the initial prompt.
-# [agents.droid]
+# [agents.profiles.droid]
 # command = ["droid", "{args}"]
 # resume_command = ["droid", "resume", "{path}"]
 # model_args = ["--model", "{model}"]
@@ -374,7 +374,7 @@
 # A reviewer's finished review of a PR posts its findings there.
 # post = true
 # Agent that shoal review request starts as the reviewer (no default); unset,
-# agent.default does.
+# agents.default does.
 # agent = "codex"
 # Whose shoal pr open of a new PR, shoal ready, and shoal merge, of a PR or a
 # branch, need a finished review of the commit they act on with every finding resolved:
@@ -407,7 +407,7 @@
 # it allows one, denies it with a reason, or passes it to you for a case listed
 # in escalate. It reads this table from the repository's checkout.
 # [gate]
-# Agent that decides (no default); unset, agent.default does.
+# Agent that decides (no default); unset, agents.default does.
 # agent = "claude"
 # Agent that decides once more when the first one fails (no default).
 # fallback_agent = "codex"

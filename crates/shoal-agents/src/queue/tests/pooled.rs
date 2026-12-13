@@ -104,7 +104,7 @@ async fn a_claim_counts_toward_its_repositorys_limit() {
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 3);
     let repository = fixture.repository().await;
-    fixture.configure_repository(&repository.id, "agent.max_heavy_running = 1\n");
+    fixture.configure_repository(&repository.id, "agents.max_heavy_running = 1\n");
     fixture
         .recorded
         .pool_claims

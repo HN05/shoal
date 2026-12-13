@@ -113,7 +113,7 @@ is the task. A run starts in the
 workspace of its PR or branch. A run on the default branch or a tag starts in
 a chat named after it. The space links the run as related.
 
-Every start starts an agent: the one `--agent` names, else `agent.default`,
+Every start starts an agent: the one `--agent` names, else `agents.default`,
 else one picked on a terminal. Without any of these, `start` is refused. To
 make a workspace without an agent, use `shoal create`.
 

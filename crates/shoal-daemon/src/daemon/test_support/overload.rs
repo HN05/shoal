@@ -103,7 +103,7 @@ pub async fn fixture() -> (
     install_test_script(&script, "#!/bin/sh\nprintf restored > restored\n");
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.fixture]\nresume_command = ['./resume.sh']\n",
+        "[agents.profiles.fixture]\nresume_command = ['./resume.sh']\n",
     )
     .unwrap();
     let serving = serve_fixture(manager.clone());
@@ -177,7 +177,7 @@ pub async fn chat_fixture(
     );
     fs::write(
         checkout.join(".shoal.toml"),
-        "[agents.fixture]\nresume_command = ['./resume.sh']\n",
+        "[agents.profiles.fixture]\nresume_command = ['./resume.sh']\n",
     )
     .unwrap();
     let new = crate::daemon::chats::NewSpaceRecord {

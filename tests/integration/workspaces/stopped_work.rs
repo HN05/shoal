@@ -2,7 +2,7 @@ use super::creation::{WAITER, fail_setup, require_fix};
 use super::*;
 use shoal_core::execution::recovery::{SavedEntry, SavedKind, SavedValue};
 
-const AGENT: &str = "[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh', '{prompt}']\n";
+const AGENT: &str = "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh', '{prompt}']\n";
 
 const COMMAND: &str = "trap 'exit 0' TERM; touch command-started; while :; do sleep 1; done";
 
@@ -323,7 +323,7 @@ fn discarding_clears_pending_recovery_without_launching_an_agent() {
     workspace.save_record(&mut fixture, &execution, "test memory pressure");
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.claude]\nresume_command = ['./missing', '{diff_base}']\n",
+        "[agents.profiles.claude]\nresume_command = ['./missing', '{diff_base}']\n",
     )
     .unwrap();
 

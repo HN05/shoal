@@ -495,11 +495,13 @@ fn reviewer_parent(subject: &Subject, caller: &Caller) -> SpaceId {
 }
 
 /// The agent that reviews: the one a request names, else `[review] agent`,
-/// else `agent.default`.
+/// else `agents.default`.
 fn reviewer_agent(asked: Option<Agent>, settings: &Effective) -> Result<Agent> {
     (asked.or_else(|| settings.review.agent.clone()))
-        .or_else(|| settings.agent.default.clone())
-        .context("no reviewer: name its agent with --agent, or set [review] agent or agent.default")
+        .or_else(|| settings.agents.default.clone())
+        .context(
+            "no reviewer: name its agent with --agent, or set [review] agent or agents.default",
+        )
 }
 
 /// What `target` asks to review, as `caller` reads it: a workspace's

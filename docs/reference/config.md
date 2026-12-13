@@ -112,9 +112,9 @@ there. `--json` returns the text as `reference`.
 ## Edit the global config
 
 ```sh
-shoal config set agent.default codex
+shoal config set agents.default codex
 shoal config set commands.check '["cargo", "test"]'
-shoal config unset agent.default
+shoal config unset agents.default
 ```
 
 `config set KEY VALUE [KEY VALUE...]` sets keys in the global file and creates
@@ -165,7 +165,7 @@ invalid file leaves its previous settings in place. Scoped processes may run
 ```sh
 shoal repo config my-project                                 # Print the local config's path and contents
 shoal config set setup.command scripts/setup --repo my-project
-shoal config unset agent.default --repo my-project
+shoal config unset agents.default --repo my-project
 ```
 
 A repository's local config holds its settings outside every Git tree, for a

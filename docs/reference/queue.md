@@ -8,8 +8,8 @@ reasons.
 shoal config set machine.max_heavy_agents dynamic   # Start agents while memory and disk allow
 shoal config set machine.max_heavy_agents 3         # Fixed machine-wide limit
 shoal config set machine.max_heavy_agents 0         # Only light agents start here
-shoal config set agent.max_heavy_running 2 --repo shoal  # And at most two of them in this repository
-shoal config set agent.max_heavy_running none --repo docs # No repository limit
+shoal config set agents.max_heavy_running 2 --repo shoal  # And at most two of them in this repository
+shoal config set agents.max_heavy_running none --repo docs # No repository limit
 shoal start <issue-url> --agent claude          # Starts now, or queues when no slot is free
 shoal start <issue-url> --agent claude --now    # Starts now regardless of the limits
 shoal start <issue-url> --agent claude --add-blocker <id> --add-blocker i12  # Starts once that workspace and i12 clear
@@ -39,7 +39,7 @@ the machine, and `dynamic` sets no cap. 0 starts heavy agents only with
 agent there, with the reason. A heavy launch already waiting there, such as
 after the limit changed, [fails](#failed-starts).
 
-[`agent.max_heavy_running`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent)
+[`agents.max_heavy_running`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent)
 limits one repository's heavy agents, within the machine's limit. A chat
 without a repository counts toward the machine's limit alone.
 
@@ -637,7 +637,7 @@ What holds an entry back is one of:
 - a build without an estimate ranked above it, for a CI job, command or seed
   build,
 - low disk space,
-- `machine.max_heavy_agents`, `machine.max_jobs` or `agent.max_heavy_running`,
+- `machine.max_heavy_agents`, `machine.max_jobs` or `agents.max_heavy_running`,
 - a full `runner.permit` pool,
 - critical memory pressure,
 - a missing reading of the machine's memory, the work's memory or the CPU,

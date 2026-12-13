@@ -6,7 +6,7 @@ fn replace_keeps_the_replaced_file_as_a_backup() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());
     let path = Config::path(&paths);
-    let edited = "agent.default = 'claude'\n";
+    let edited = "agents.default = 'claude'\n";
     crate::test_support::write_beside_global_config(&paths, "config.toml", edited);
     let (same, backup) = replace(path.clone(), "template\n").unwrap();
     let backup = backup.unwrap();

@@ -28,7 +28,7 @@ request is refused, naming that review; wait for it, or cancel it with
 
 The reviewer is `--agent`, else
 [`[review] agent`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews),
-else `agent.default`. A request for another agent than the reviewer's starts a
+else `agents.default`. A request for another agent than the reviewer's starts a
 second reviewer beside it. `--model` and `--effort` set what a new reviewer
 runs with, over its [configured model and effort](agents.md#model-and-effort).
 

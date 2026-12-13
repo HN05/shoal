@@ -519,7 +519,7 @@ fn a_workspace_whose_block_is_gone_has_no_session_to_attach() {
 #[test]
 fn a_zmx_session_started_from_a_rex_block_with_rex_off_leaves_the_block_alone() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n[terminal.rex]\nenabled = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "machine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n[terminal.rex]\nenabled = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     let Some(rex) = RexServer::start(&fixture) else {
         return;

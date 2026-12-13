@@ -334,7 +334,7 @@ async fn repository_limits_hold_back_only_their_own_entries() {
     let limited = fixture.repository_named("limited").await;
     let other = fixture.repository_named("other").await;
     limit_globally(&fixture, 3);
-    fixture.configure_repository(&limited.id, "agent.max_heavy_running = 1\n");
+    fixture.configure_repository(&limited.id, "agents.max_heavy_running = 1\n");
     let add = async |repository, name| {
         let workspace = fixture.workspace_in(repository, name).await;
         let request = launch_in(&workspace, false);
@@ -1213,7 +1213,7 @@ fn proxy_claude(fixture: &Fixture) {
         "[machine]\nmax_heavy_agents = 3\n[machine.overload.disk]\nenabled = false\n\
          [machine.overload.memory]\nenabled = false\n\
          [machine.proxies.gateway]\nupstream = '{GATEWAY}'\nkey = 'sk-test'\n\
-         [agents.claude]\nproxy = 'gateway'\nmodel = 'opus'\n"
+         [agents.profiles.claude]\nproxy = 'gateway'\nmodel = 'opus'\n"
     ));
 }
 

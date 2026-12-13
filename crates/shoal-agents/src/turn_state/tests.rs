@@ -212,7 +212,8 @@ async fn an_ended_turn_starts_the_prompt_cache_lifetime_until_the_agent_works_ag
 
 #[tokio::test]
 async fn the_agents_ai_tool_decides_its_prompt_cache_lifetime() {
-    let fixture = Fixture::with_config("[agents.claude]\nprompt_cache_minutes = 5\n").await;
+    let fixture =
+        Fixture::with_config("[agents.profiles.claude]\nprompt_cache_minutes = 5\n").await;
     let workspace = fixture.workspace("agent").await;
     let claude = Agent::from("claude");
     let execution = fixture.execution(&workspace, "agent", Some(claude)).await;

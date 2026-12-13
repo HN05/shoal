@@ -24,7 +24,7 @@ async fn daemon() -> TestDaemon {
     let daemon = TestDaemon::start().await;
     daemon.manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     tokio::time::pause();
     daemon
@@ -131,7 +131,7 @@ async fn a_start_this_machine_won_from_the_pool_starts_in_the_slot_its_claim_hel
     // for the start but that slot.
     daemon.manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n[modes.chat]\nweight = 'heavy'\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n[modes.chat]\nweight = 'heavy'\n",
     ));
     let space = SpaceId::generate();
     let launch = Launch {

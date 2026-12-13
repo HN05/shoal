@@ -26,7 +26,7 @@ pub(crate) fn validate_references(
         if let Some(proxy) = agent.proxy.as_ref().and_then(Choice::entry) {
             ensure!(
                 proxies.contains_key(proxy),
-                "agents.{name}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
+                "agents.profiles.{name}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
             );
         }
     }

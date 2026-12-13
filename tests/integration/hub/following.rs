@@ -26,7 +26,7 @@ struct Session {
 fn start_laptop() -> Base {
     Base::start(
         home(),
-        "[agents.claude]\ncommand = ['sh', './agent.sh']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
         "app",
         &[],
     )

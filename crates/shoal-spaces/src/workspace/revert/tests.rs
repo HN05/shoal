@@ -40,7 +40,7 @@ fn the_agent_profile_gives_the_revert_its_identity() {
 fn an_undefined_agent_profile_refuses_the_revert() {
     let error = profile_settings(&profiles(), Some("missing")).unwrap_err();
     assert!(
-        format!("{error:#}").contains("agent.git_profile missing"),
+        format!("{error:#}").contains("agents.git_profile missing"),
         "{error:#}"
     );
 }

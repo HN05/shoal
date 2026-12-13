@@ -35,7 +35,7 @@ pub fn model_args(
 fn missing_template(name: &Agent, template: &str) -> anyhow::Error {
     let option = template.trim_end_matches("_args");
     anyhow::anyhow!(
-        "cannot start {name} with a configured or requested {option}: set [agents.{name}] {template}"
+        "cannot start {name} with a configured or requested {option}: set [agents.profiles.{name}] {template}"
     )
 }
 
@@ -190,7 +190,7 @@ fn writable_dir(file: &Path) -> Result<PathBuf> {
 /// resolved as agents compare paths, each once.
 fn agent_dirs(settings: &Effective, home: &Path) -> BTreeSet<PathBuf> {
     settings
-        .agent
+        .agents
         .dirs
         .iter()
         .map(|directory| fsutil::home::expand_home(Path::new(directory), home))

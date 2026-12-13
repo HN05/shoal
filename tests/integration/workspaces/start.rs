@@ -46,7 +46,7 @@ fn start_refuses_a_fork_without_a_running_parent_agent_before_creating_the_child
 #[test]
 fn start_runs_the_childs_agent_from_a_fork_of_the_parents_session() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
+        "[machine.overload.disk]\nenabled = false\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(
@@ -100,7 +100,7 @@ fn start_runs_the_childs_agent_from_a_fork_of_the_parents_session() {
 #[test]
 fn start_runs_the_childs_agent_from_a_fork_of_the_parent_chats_session() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
+        "[machine.overload.disk]\nenabled = false\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(
@@ -160,7 +160,7 @@ fn assert_forked(fixture: &Fixture, task: &str) {
 #[test]
 fn start_runs_a_copys_agent_from_a_fork_of_the_copied_workspaces_session() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
+        "[machine.overload.disk]\nenabled = false\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(
@@ -213,7 +213,7 @@ fn start_runs_a_copys_agent_from_a_fork_of_the_copied_workspaces_session() {
 
 #[test]
 fn a_detached_start_returns_once_its_workspace_is_recorded() {
-    let config = "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\n";
+    let config = "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\n";
     let fixture = Fixture::with_config(Some(config));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     // Setup waits for `go`, so the start cannot have waited for it.
@@ -254,7 +254,7 @@ fn a_detached_start_returns_once_its_workspace_is_recorded() {
 
 #[test]
 fn a_scoped_start_runs_its_agent_here_as_the_childs() {
-    let config = "[agents.waiter]\ncommand = ['sh', '-c', '. \"$HOME/agent.sh\"']\n";
+    let config = "[agents.profiles.waiter]\ncommand = ['sh', '-c', '. \"$HOME/agent.sh\"']\n";
     let fixture = Fixture::with_config(Some(config));
     let agent = "echo \"$SHOAL_SPACE\" \"$SHOAL_SCOPE_TOKEN\" > \"$HOME/agent-env\"\n\
                  trap 'exit 0' TERM\n\
@@ -306,7 +306,9 @@ fn a_scoped_start_runs_its_agent_here_as_the_childs() {
 
 #[test]
 fn a_scoped_start_records_a_blocked_workspace_at_once() {
-    let fixture = Fixture::with_config(Some("[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\n",
+    ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add("parent");
     fixture.add("blocker");
@@ -471,7 +473,7 @@ exit 7
 
     let config = config_dir.join("config.toml");
     let fixed = fs::read_to_string(&config).unwrap();
-    let agent = "\n[agents.codex]\ncommand = ['{path}/missing-codex']\n";
+    let agent = "\n[agents.profiles.codex]\ncommand = ['{path}/missing-codex']\n";
     fs::write(&config, format!("{fixed}{agent}")).unwrap();
     fixture.ok(&["config", "reload"]);
     let output = add("failed-agent");
@@ -781,7 +783,9 @@ fn start_in_starts_the_worker_on_its_workspaces_closed_issue() {
 
 #[test]
 fn a_start_on_a_workspaces_branch_takes_a_mode_only_that_workspace_defines() {
-    let fixture = Fixture::with_config(Some("[agents.quick]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.quick]\ncommand = ['sh', '-c', 'exit 0']\n",
+    ));
     let workspace = fixture.add("topic");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(
@@ -842,7 +846,7 @@ fn workspace_agents_get_the_agent_and_workspaces_directories_ahead_of_their_prom
     fs::create_dir(&agent_tmp).unwrap();
     let config = fixture.root.path().join(".config/shoal/config.toml");
     let text = fs::read_to_string(&config).unwrap();
-    let text = format!("agent.dirs = ['/tmp', '{}']\n{text}", agent_tmp.display());
+    let text = format!("agents.dirs = ['/tmp', '{}']\n{text}", agent_tmp.display());
     fs::write(&config, text).unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());
     let agent_tmp = format!(
@@ -908,7 +912,7 @@ fn agents_run_with_the_requested_or_configured_model_and_effort() {
     fs::create_dir_all(&config_dir).unwrap();
     fs::write(
         config_dir.join("config.toml"),
-        "[agent]\ndefault = 'pi'\nmodel = 'pi-model'\n[agents.codex]\nmodel = 'gpt'\neffort = 'low'\n",
+        "[agents]\ndefault = 'pi'\nmodel = 'pi-model'\n[agents.profiles.codex]\nmodel = 'gpt'\neffort = 'low'\n",
     )
     .unwrap();
     let bin = fixture.root.path().join("model-bin");
@@ -1238,7 +1242,7 @@ type HandOff = (PathBuf, std::collections::BTreeSet<PathBuf>);
 
 fn chat_opening_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
     ));
     let home = fixture.root.path();
     fs::write(
@@ -1333,7 +1337,7 @@ fn open_hands_a_chat_without_a_repository_to_a_desktop_app_in_root_dir() {
 fn trust_entries_follow_the_config_directories_env_gives_agents() {
     // A launch can fail after trust is written, here at its diff base.
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['claude', '{diff_base}']\n",
+        "[agents.profiles.claude]\ncommand = ['claude', '{diff_base}']\n",
     ));
     let home = fixture.root.path();
     let config = home.join(".config/shoal/config.toml");
@@ -1480,10 +1484,9 @@ fn launch_profiles_run_with_their_base_integration_and_own_environment() {
     let mut text = fs::read_to_string(&config).unwrap();
     text.push_str(
         "[env]\nPROXY_URL = 'http://proxy'\nKEPT = 'kept'\n\
-         \n[agents.claude-direct]\nbase = 'claude'\nenv = { CLAUDE_CONFIG_DIR = '~/direct' }\nenv_remove = ['PROXY_URL', 'INHERITED_TOKEN', 'WEB_PORT']\n[agents.claude-port]\nbase = 'claude'\nenv = { WEB_PORT = '1' }\n",
+         \n[agents.profiles.claude-direct]\nbase = 'claude'\nenv = { CLAUDE_CONFIG_DIR = '~/direct' }\nenv_remove = ['PROXY_URL', 'INHERITED_TOKEN', 'WEB_PORT']\n[agents.profiles.claude-port]\nbase = 'claude'\nenv = { WEB_PORT = '1' }\n",
     );
-    let chat_profile =
-        "[agents.claude-chat]\nbase = 'claude-direct'\nenv = { CLAUDE_CONFIG_DIR = '~/chat' }\n";
+    let chat_profile = "[agents.profiles.claude-chat]\nbase = 'claude-direct'\nenv = { CLAUDE_CONFIG_DIR = '~/chat' }\n";
     fs::write(&config, format!("{text}{chat_profile}")).unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());
     commit_resource_config(&fixture.repo, "[ports.web]\nenv = 'WEB_PORT'\n");
@@ -1670,7 +1673,7 @@ fn claude_launch_trusts_checkout_and_shared_repository_directory() {
     let directory = fs::canonicalize(repository["workspaces_dir"].as_str().unwrap()).unwrap();
     // Claude Code keys a worktree's trust by the repository checkout.
     let checkout = fs::canonicalize(repository["path"].as_str().unwrap()).unwrap();
-    // `agent.dirs`, `/tmp` by default, is outside both, so it gets its own.
+    // `agents.dirs`, `/tmp` by default, is outside both, so it gets its own.
     let tmp = fs::canonicalize("/tmp").unwrap();
     let keys = [checkout.as_path(), directory.as_path(), tmp.as_path()];
     let bin = home.join("bin");
@@ -1866,7 +1869,7 @@ fn codex_launches_trust_checkout_shared_repository_directory_and_external_worksp
 
 #[test]
 fn agent_picker_selects_agents_or_cancels_and_offers_no_agentless_start() {
-    let fixture = Fixture::with_config(Some("[agents.none]\ncommand = ['agent-probe']\n"));
+    let fixture = Fixture::with_config(Some("[agents.profiles.none]\ncommand = ['agent-probe']\n"));
     fixture.add_github_origin();
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -1991,7 +1994,7 @@ fn cli_agent_command_defaults_can_be_replaced_at_launch() {
     ]);
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(path.join(".shoal.toml"),
-        "[agents.claude]\ncommand = ['printf', '%s\\n', '{workspace}', '{args}', '{branch}', '{path}', 'prompt={prompt}']\n[agents.codex]\ncommand = ['printf', '%s\\n', '{args}', 'custom default', 'prompt={prompt}']\n"
+        "[agents.profiles.claude]\ncommand = ['printf', '%s\\n', '{workspace}', '{args}', '{branch}', '{path}', 'prompt={prompt}']\n[agents.profiles.codex]\ncommand = ['printf', '%s\\n', '{args}', 'custom default', 'prompt={prompt}']\n"
     ).unwrap();
     let output = fixture.run(&[
         "start",
@@ -2072,7 +2075,7 @@ fn cli_agent_command_defaults_can_be_replaced_at_launch() {
 #[test]
 fn custom_agents_launch_with_layered_prompts_scope_and_notifications() {
     let fixture = Fixture::with_config(Some(
-        "agent.default = 'helper'\nrules.worker.text = 'Follow {branch}'\n[agents.helper]\ncommand = ['missing-global-launcher']\n",
+        "agents.default = 'helper'\nrules.worker.text = 'Follow {branch}'\n[agents.profiles.helper]\ncommand = ['missing-global-launcher']\n",
     ));
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -2086,7 +2089,7 @@ fn custom_agents_launch_with_layered_prompts_scope_and_notifications() {
     let saved = fixture.root.path().join("saved.toml");
     fs::write(
         &saved,
-        "[agents.helper]\ncommand = ['fake-agent', '--prompt={prompt}', '{args}', '{branch}']\n",
+        "[agents.profiles.helper]\ncommand = ['fake-agent', '--prompt={prompt}', '{args}', '{branch}']\n",
     )
     .unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &saved);
@@ -2156,7 +2159,7 @@ fn custom_agents_launch_with_layered_prompts_scope_and_notifications() {
 
     fs::write(
         &saved,
-        "[agents.helper]\ncommand = ['fake-agent', '{args}']\n",
+        "[agents.profiles.helper]\ncommand = ['fake-agent', '{args}']\n",
     )
     .unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &saved);
@@ -2196,7 +2199,7 @@ fn custom_agents_launch_with_layered_prompts_scope_and_notifications() {
 #[test]
 fn start_gives_the_agent_permissions_and_records_them() {
     let fixture = Fixture::with_config(Some(
-        "agent.default = 'helper'\n[agents.helper]\ncommand = ['fake-agent']\n",
+        "agents.default = 'helper'\n[agents.profiles.helper]\ncommand = ['fake-agent']\n",
     ));
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -2279,7 +2282,7 @@ fn stop_narrowed_agent(fixture: &mut Fixture, workspace: &Value) {
 #[test]
 fn resume_changes_the_permissions_a_stopped_agent_was_given() {
     let mut fixture = Fixture::with_config(Some(&format!(
-        "{NO_BACKGROUND_HOST}[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'exit 0']\n",
+        "{NO_BACKGROUND_HOST}[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'exit 0']\n",
     )));
     let workspace = fixture.add("stopped");
     let narrowing = |fixture: &Fixture| {
@@ -2338,7 +2341,7 @@ fn resume_changes_the_permissions_a_stopped_agent_was_given() {
 
 fn queued_restore_narrowing(args: &[&str]) -> Value {
     let mut fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let workspace = fixture.add("stopped");
@@ -2403,7 +2406,7 @@ fn resume_changes_the_permissions_a_stopped_chat_was_given() {
 #[test]
 fn start_runs_a_repositorys_own_mode_and_records_it() {
     let fixture = Fixture::with_config(Some(
-        "agent.default = 'helper'\n[agents.helper]\ncommand = ['missing-global-launcher']\n",
+        "agents.default = 'helper'\n[agents.profiles.helper]\ncommand = ['missing-global-launcher']\n",
     ));
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -2421,7 +2424,7 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
     let saved = fixture.root.path().join("saved.toml");
     fs::write(
         &saved,
-        "[agents.helper]\ncommand = ['fake-agent', '--prompt={prompt}']\n\
+        "[agents.profiles.helper]\ncommand = ['fake-agent', '--prompt={prompt}']\n\
          [modes.triage]\nrules = ['triage']\ninstructions = 'Label #{issue.number}.'\n\
          [rules.triage]\ntext = 'Triage {branch}'\n",
     )
@@ -2593,7 +2596,7 @@ fn start_on_a_terminal_picks_its_mode() {
 #[test]
 fn configured_ai_tools_run_as_agents_from_their_own_command() {
     let fixture = Fixture::with_config(Some(
-        "rules.worker.text = 'Follow {branch}'\n[agents.droid]\ncommand = ['fake-droid', '{args}']\n[agents.notes]\nskill_dir = '~/notes'\n",
+        "rules.worker.text = 'Follow {branch}'\n[agents.profiles.droid]\ncommand = ['fake-droid', '{args}']\n[agents.profiles.notes]\nskill_dir = '~/notes'\n",
     ));
     let bin = fixture.root.path().join("bin");
     for name in ["fake-droid", "repo-droid"] {
@@ -2629,7 +2632,11 @@ fn configured_ai_tools_run_as_agents_from_their_own_command() {
     );
 
     let saved = fixture.root.path().join("saved.toml");
-    fs::write(&saved, "[agents.droid]\ncommand = ['repo-droid']\n").unwrap();
+    fs::write(
+        &saved,
+        "[agents.profiles.droid]\ncommand = ['repo-droid']\n",
+    )
+    .unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &saved);
     let output = fixture.run(&[
         "start",
@@ -2644,7 +2651,7 @@ fn configured_ai_tools_run_as_agents_from_their_own_command() {
 
     fs::write(
         Path::new(workspace["path"].as_str().unwrap()).join(".shoal.toml"),
-        "[agents.repo-only]\ncommand = ['repo-droid']\n",
+        "[agents.profiles.repo-only]\ncommand = ['repo-droid']\n",
     )
     .unwrap();
     let output = fixture.run(&[
@@ -3161,7 +3168,7 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
 #[test]
 fn add_queues_agents_past_max_heavy_agents_until_removed() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let repo = fixture.repo.to_str().unwrap();
     let mut first = fixture
@@ -3279,7 +3286,7 @@ fn add_queues_agents_past_max_heavy_agents_until_removed() {
 #[test]
 fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add_github_origin();
@@ -3325,7 +3332,7 @@ fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
 #[test]
 fn a_queued_worker_start_opens_in_its_workspaces_terminal_host() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[terminal]\ndefault_host = 'herdr'\n[terminal.herdr]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[terminal]\ndefault_host = 'herdr'\n[terminal.herdr]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let repo = fixture.repo.to_str().unwrap();
@@ -3368,7 +3375,7 @@ fn a_queued_worker_start_opens_in_its_workspaces_terminal_host() {
 #[test]
 fn queue_start_attaches_to_the_started_agents_session() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.missing]\ncommand = ['shoal-test-missing-agent']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.missing]\ncommand = ['shoal-test-missing-agent']\n",
     ));
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
@@ -3475,7 +3482,7 @@ fn queue_start_attaches_to_the_started_agents_session() {
 #[test]
 fn a_queued_agent_keeps_its_callers_output_setting() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.recorder]\ncommand = ['sh', '-c', 'printf %s \"${SHOAL_OUTPUT-unset}\" > \"$HOME/queued-output\"; trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.recorder]\ncommand = ['sh', '-c', 'printf %s \"${SHOAL_OUTPUT-unset}\" > \"$HOME/queued-output\"; trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let repo = fixture.repo.to_str().unwrap();
@@ -3525,7 +3532,7 @@ fn a_queued_agent_keeps_its_callers_output_setting() {
 #[test]
 fn a_start_without_a_terminal_leaves_its_agent_to_the_daemon() {
     let fixture = Fixture::with_config(Some(&format!(
-        "{UNLIMITED_AGENTS}[agents.waiter]\ncommand = ['sh', '-c', 'touch \"$HOME/waiter-started\"; trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "{UNLIMITED_AGENTS}[agents.profiles.waiter]\ncommand = ['sh', '-c', 'touch \"$HOME/waiter-started\"; trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     )));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let repo = fixture.repo.to_str().unwrap();
@@ -3564,7 +3571,7 @@ fn a_start_without_a_terminal_leaves_its_agent_to_the_daemon() {
 #[test]
 fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
     let mut fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let mut paths = Vec::new();
@@ -3591,7 +3598,7 @@ fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
 #[test]
 fn resume_without_a_terminal_or_host_is_refused_before_queuing() {
     let mut fixture = Fixture::with_config(Some(&format!(
-        "{NO_BACKGROUND_HOST}[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\n"
+        "{NO_BACKGROUND_HOST}[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\n"
     )));
     let workspace = fixture.add("stopped");
     let id = workspace["id"].as_str().unwrap();
@@ -3632,7 +3639,7 @@ const NO_BACKGROUND_HOST: &str =
 #[test]
 fn resume_queues_restores_that_start_as_agent_slots_free() {
     let mut fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let (mut paths, mut numbers) = (Vec::new(), Vec::new());
@@ -3761,7 +3768,7 @@ fn an_existing_workspaces_start_without_an_agent_or_default_is_refused() {
 
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(
-        String::from_utf8_lossy(&refused.stderr).contains("agent.default"),
+        String::from_utf8_lossy(&refused.stderr).contains("agents.default"),
         "{}",
         printed(&refused)
     );
@@ -3774,7 +3781,7 @@ fn an_existing_workspaces_start_without_an_agent_or_default_is_refused() {
 #[test]
 fn a_start_without_an_agent_queues_the_default_with_its_mode_and_task() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agent]\ndefault = 'waiter'\n[agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents]\ndefault = 'waiter'\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let repo = fixture.repo.to_str().unwrap();
     let workspace = fixture.add("owned");

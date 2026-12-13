@@ -7,11 +7,11 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
 /// A registered repository and an agent that starts without limits, which
-/// `agent.default` names.
+/// `agents.default` names.
 async fn machine(manager: &Manager, temp: &tempfile::TempDir) -> crate::model::Repository {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agent]\ndefault = 'claude'\n[agents.claude]\ncommand = ['sh']\n",
+         [agents]\ndefault = 'claude'\n[agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     let path = repository(temp.path(), "repo");
     let path = path.to_str().unwrap().into();

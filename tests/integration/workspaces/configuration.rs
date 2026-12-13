@@ -8,7 +8,7 @@ use {
 #[test]
 fn config_show_reports_effective_values_and_their_layers() {
     let fixture = Fixture::with_config(Some(
-        "agent.default = 'claude'\n[commands]\nglobal = ['global']\nshared = ['global']\n\
+        "agents.default = 'claude'\n[commands]\nglobal = ['global']\nshared = ['global']\n\
          [cleanup.auto]\nenabled = false\n[ports]\nstart = 2000\nend = 6000\n",
     ));
 
@@ -46,7 +46,7 @@ fn config_show_reports_effective_values_and_their_layers() {
     let saved = fixture.root.path().join("saved-config.toml");
     fs::write(
         &saved,
-        "agent.default = 'codex'\n[commands]\nshared = ['saved']\n[ports]\nend = 4000\n",
+        "agents.default = 'codex'\n[commands]\nshared = ['saved']\n[ports]\nend = 4000\n",
     )
     .unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &saved);
@@ -61,7 +61,7 @@ fn config_show_reports_effective_values_and_their_layers() {
             .unwrap()
     };
     for (key, value, layer) in [
-        ("agent.default", serde_json::json!("codex"), "local_config"),
+        ("agents.default", serde_json::json!("codex"), "local_config"),
         (
             "commands.shared",
             serde_json::json!(["saved"]),
@@ -93,8 +93,8 @@ fn config_show_reports_effective_values_and_their_layers() {
             .find(|entry| entry["key"] == key)
             .unwrap()
     };
-    assert_eq!(entry("agent.default")["value"], "codex");
-    assert_eq!(entry("agent.default")["layer"], "local_config");
+    assert_eq!(entry("agents.default")["value"], "codex");
+    assert_eq!(entry("agents.default")["layer"], "local_config");
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn inline_repository_config_resolves_relative_paths_in_the_callers_directory() {
             "--json",
             "config",
             "set",
-            "agent.default",
+            "agents.default",
             "claude",
             "--repo",
             ".",
@@ -208,11 +208,11 @@ fn inline_repository_config_resolves_relative_paths_in_the_callers_directory() {
 #[test]
 fn inline_repository_config_edits_preserve_layers_and_serialize_updates() {
     let mut fixture = Fixture::new();
-    commit_resource_config(&fixture.repo, "agent.default = 'codex'\n");
+    commit_resource_config(&fixture.repo, "agents.default = 'codex'\n");
     fixture.add("worker");
     let repo = fixture.ok(&["repo", "ls"])[0].clone();
     let id = repo["id"].as_str().unwrap();
-    let edited = fixture.ok(&["config", "set", "agent.default", "claude", "--repo", id]);
+    let edited = fixture.ok(&["config", "set", "agents.default", "claude", "--repo", id]);
     let saved = fixture.ok(&["repo", "config", id]);
     assert_eq!(edited["config"], saved["path"]);
     let agent = || {
@@ -221,7 +221,7 @@ fn inline_repository_config_edits_preserve_layers_and_serialize_updates() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|entry| entry["key"] == "agent.default")
+            .find(|entry| entry["key"] == "agents.default")
             .unwrap()
             .clone()
     };
@@ -231,9 +231,9 @@ fn inline_repository_config_edits_preserve_layers_and_serialize_updates() {
         ("cleanup.auto.enabled", "maybe"),
         ("root_dir", "/tmp/no"),
         ("default_agnet", "codex"),
-        ("agents.claude.prompt_cache_minutes", "0"),
-        ("agents.loop.base", "loop"),
-        ("agents.claude.resume", "['--resume']"),
+        ("agents.profiles.claude.prompt_cache_minutes", "0"),
+        ("agents.profiles.loop.base", "loop"),
+        ("agents.profiles.claude.resume", "['--resume']"),
     ] {
         assert!(
             !fixture
@@ -265,17 +265,17 @@ fn inline_repository_config_edits_preserve_layers_and_serialize_updates() {
         "set",
         "cleanup.auto.idle_minutes",
         "30",
-        "agent.default",
+        "agents.default",
         "claude",
         "--repo",
         id,
     ]);
-    fixture.ok(&["config", "unset", "cleanup", "agent.default", "--repo", id]);
+    fixture.ok(&["config", "unset", "cleanup", "agents.default", "--repo", id]);
     assert_eq!(agent()["value"], "codex");
     assert_eq!(agent()["layer"], "worktree_file");
     assert_eq!(
         fs::read_to_string(fixture.repo.join(".shoal.toml")).unwrap(),
-        "agent.default = 'codex'\n"
+        "agents.default = 'codex'\n"
     );
     thread::scope(|scope| {
         for index in 0..8 {
@@ -609,10 +609,10 @@ fn agent_git_profile_applies_only_to_agent_processes() {
     );
     let workspace = fixture.add("agent-git");
     let worktree = Path::new(workspace["path"].as_str().unwrap());
-    let commands = "[agents.claude]\ncommand = ['sh', '-c', 'git config user.email; git config core.abbrev; git var GIT_AUTHOR_IDENT; git var GIT_COMMITTER_IDENT']\n";
+    let commands = "[agents.profiles.claude]\ncommand = ['sh', '-c', 'git config user.email; git config core.abbrev; git var GIT_AUTHOR_IDENT; git var GIT_COMMITTER_IDENT']\n";
     fs::write(
         worktree.join(".shoal.toml"),
-        format!("{commands}[agent]\ngit_profile = 'agent'\n"),
+        format!("{commands}[agents]\ngit_profile = 'agent'\n"),
     )
     .unwrap();
     let output = fixture
@@ -660,7 +660,7 @@ fn agent_git_profile_applies_only_to_agent_processes() {
     assert_eq!(output.stdout, b"main@example.invalid\n");
     fs::write(
         worktree.join(".shoal.toml"),
-        format!("{commands}[agent]\ngit_profile = 'missing'\n"),
+        format!("{commands}[agents]\ngit_profile = 'missing'\n"),
     )
     .unwrap();
     let output = fixture.run(&[
@@ -689,7 +689,7 @@ fn agents_git_over_https_uses_the_hosts_agent_token() {
     let approve = "printf 'protocol=https\\nhost=git.example.com\\nusername=token\\npassword=agenttoken\\n\\n' | git credential approve";
     fs::write(
         worktree.join(".shoal.toml"),
-        format!("[agents.claude]\ncommand = ['sh', '-c', \"{fill}; {approve}\"]\n"),
+        format!("[agents.profiles.claude]\ncommand = ['sh', '-c', \"{fill}; {approve}\"]\n"),
     )
     .unwrap();
 

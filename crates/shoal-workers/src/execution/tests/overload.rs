@@ -118,7 +118,7 @@ async fn chat_restore_child() {
         .path;
     fs::write(
         checkout.join(".shoal.toml"),
-        "[agents.claude]\ncommand = ['claude-fixture', '{args}']\n",
+        "[agents.profiles.claude]\ncommand = ['claude-fixture', '{args}']\n",
     )
     .unwrap();
     let chat = manager
@@ -259,7 +259,7 @@ async fn built_in_restore_child() {
     let paths = CommandPaths::new(manager.paths.clone(), None);
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.codex]\ncommand = ['codex-fixture', '{args}']\n[agents.claude]\ncommand = ['claude-fixture', '{args}']\n",
+        "[agents.profiles.codex]\ncommand = ['codex-fixture', '{args}']\n[agents.profiles.claude]\ncommand = ['claude-fixture', '{args}']\n",
     )
     .unwrap();
     let codex = [
@@ -356,8 +356,8 @@ async fn built_in_restore_child() {
     // mode's rules again, but not the instructions its first message had.
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.codex]\ncommand = ['codex-fixture', '{args}']\n\
-         [agents.claude]\ncommand = ['claude-fixture', '{args}']\n\
+        "[agents.profiles.codex]\ncommand = ['codex-fixture', '{args}']\n\
+         [agents.profiles.claude]\ncommand = ['claude-fixture', '{args}']\n\
          [modes.triage]\nrules = ['triage']\ninstructions = 'Label it.'\n\
          [rules.triage]\ntext = 'Triage {branch}'\n",
     )
@@ -451,7 +451,7 @@ async fn built_in_restore_child() {
     assert!(unsupported.command.is_empty());
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.codex]\nresume_command = ['saved-session', 'specific-id']\n",
+        "[agents.profiles.codex]\nresume_command = ['saved-session', 'specific-id']\n",
     )
     .unwrap();
     let overridden = crate::execution::restore::resolve(
@@ -471,7 +471,7 @@ async fn built_in_restore_child() {
     );
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.codex]\nresume_command = ['saved-session', '--', '{prompt}']\n",
+        "[agents.profiles.codex]\nresume_command = ['saved-session', '--', '{prompt}']\n",
     )
     .unwrap();
     let prompted = crate::execution::restore::resolve(
@@ -611,7 +611,7 @@ async fn built_in_restore_child() {
     // updates wait, whose hook delivers them.
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.codex]\ncommand = ['codex-fixture', '{args}']\n",
+        "[agents.profiles.codex]\ncommand = ['codex-fixture', '{args}']\n",
     )
     .unwrap();
     let opens = async || {
@@ -1740,7 +1740,7 @@ async fn failed_restore_expansion_does_not_block_launch_or_manual_recovery_recor
         .unwrap();
     fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.fixture]\nresume_command = ['./resume.sh', '{diff_base}']\n",
+        "[agents.profiles.fixture]\nresume_command = ['./resume.sh', '{diff_base}']\n",
     )
     .unwrap();
     let launched = launch(&manager, &workspace);

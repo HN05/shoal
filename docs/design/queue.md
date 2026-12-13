@@ -74,7 +74,7 @@ stopped. None outlives a daemon restart.
 ## Limits
 
 `machine.max_heavy_agents` limits the machine, and the repository option
-`agent.max_heavy_running` limits each repository. The repository option takes
+`agents.max_heavy_running` limits each repository. The repository option takes
 a global default like any other option, so one name never means both limits.
 `dynamic` is machine-wide, so a repository's `dynamic` adds no limit.
 

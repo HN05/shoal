@@ -48,7 +48,7 @@ fn agents_get_each_configured_directory_as_they_resolve_it() {
         [OsString::from("--add-dir"), tmp.clone().into()]
     );
     assert!(workspace_dir_args(&defaults, "pi", home.path(), &[]).is_empty());
-    let configured = settings("agent.dirs = ['/tmp', '~/cache', '~/link']\n");
+    let configured = settings("agents.dirs = ['/tmp', '~/cache', '~/link']\n");
     let cache = home.path().join("cache");
     fs::create_dir(&cache).unwrap();
     std::os::unix::fs::symlink(&cache, home.path().join("link")).unwrap();
@@ -56,7 +56,7 @@ fn agents_get_each_configured_directory_as_they_resolve_it() {
         agent_dirs(&configured, home.path()),
         BTreeSet::from([tmp.clone(), fs::canonicalize(&cache).unwrap()])
     );
-    assert!(agent_dirs(&settings("agent.dirs = []\n"), home.path()).is_empty());
+    assert!(agent_dirs(&settings("agents.dirs = []\n"), home.path()).is_empty());
     assert_eq!(
         workspace_dir_args(&defaults, "codex", home.path(), &["/root/repo".into()]),
         [

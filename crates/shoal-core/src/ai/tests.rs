@@ -43,7 +43,8 @@ fn runs_as_agent(tools: &Tools, name: &str) -> bool {
 
 #[test]
 fn codex_resume_keeps_the_configured_directory() {
-    let agents = parse("[agents.codex]\nresume = ['resume', '--cd', 'src', '{session}']").unwrap();
+    let agents =
+        parse("[agents.profiles.codex]\nresume = ['resume', '--cd', 'src', '{session}']").unwrap();
     assert_eq!(
         arguments(&agents, "codex").resume_args(Some(&"s1".into())),
         Some(["resume", "--cd", "src", "s1"].map(OsString::from).to_vec())
@@ -53,7 +54,7 @@ fn codex_resume_keeps_the_configured_directory() {
 #[test]
 fn configured_providers_add_launchers_and_skill_directories() {
     let agents = parse(
-        "[agents.droid]\ncommand = ['droid', '{args}']\n[agents.claude]\nskill_dir = '~/claude-skills'\n[agents.notes]\nskill_dir = '/skills'\n",
+        "[agents.profiles.droid]\ncommand = ['droid', '{args}']\n[agents.profiles.claude]\nskill_dir = '~/claude-skills'\n[agents.profiles.notes]\nskill_dir = '/skills'\n",
     )
     .unwrap();
     assert!(runs_as_agent(&agents, "droid"));
@@ -67,17 +68,17 @@ fn configured_providers_add_launchers_and_skill_directories() {
 #[test]
 fn a_profile_takes_its_bases_skill_directory_unless_it_sets_one() {
     let agents = parse(
-        "[agents.droid]\ncommand = ['droid']\nskill_dir = '/droid'\n\
-         [agents.droid-fast]\nbase = 'droid'\n\
-         [agents.droid-own]\nbase = 'droid'\nskill_dir = '~/own'\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\nskill_dir = '/droid'\n\
+         [agents.profiles.droid-fast]\nbase = 'droid'\n\
+         [agents.profiles.droid-own]\nbase = 'droid'\nskill_dir = '~/own'\n",
     )
     .unwrap();
     let directories = skill_dirs(&agents, Path::new("/home")).unwrap();
     assert_eq!(directories["droid-fast"], Some("/droid".into()));
     assert_eq!(directories["droid-own"], Some("/home/own".into()));
     for text in [
-        "[agents.notes]\nskill_dir = 'relative'\n",
-        "[agents.notes]\nskill_dir = '~notes'\n",
+        "[agents.profiles.notes]\nskill_dir = 'relative'\n",
+        "[agents.profiles.notes]\nskill_dir = '~notes'\n",
     ] {
         assert!(parse(text).is_err(), "{text}");
     }
@@ -108,7 +109,7 @@ fn instruction_arguments_preserve_empty_and_literal_text() {
 #[test]
 fn configured_arguments_replace_built_in_ones_entry_by_entry() {
     let agents = parse(
-        "[agents.claude]\nresume = ['--resume={session}']\n[agents.droid]\ncommand = ['droid']\ninstructions = ['--system', '{instructions}']\n",
+        "[agents.profiles.claude]\nresume = ['--resume={session}']\n[agents.profiles.droid]\ncommand = ['droid']\ninstructions = ['--system', '{instructions}']\n",
     )
     .unwrap();
     let claude = arguments(&agents, "claude");
@@ -124,8 +125,8 @@ fn configured_arguments_replace_built_in_ones_entry_by_entry() {
     );
     assert_eq!(droid.resume_args(None), None);
     for config in [
-        "[agents.droid]\ninstructions = ['--system']\n",
-        "[agents.droid]\nresume = ['--resume']\n",
+        "[agents.profiles.droid]\ninstructions = ['--system']\n",
+        "[agents.profiles.droid]\nresume = ['--resume']\n",
     ] {
         assert!(parse(config).is_err(), "{config}");
     }
@@ -134,7 +135,7 @@ fn configured_arguments_replace_built_in_ones_entry_by_entry() {
 #[test]
 fn fork_arguments_name_the_forked_session() {
     let agents = parse(
-        "[agents.droid]\ncommand = ['droid']\nfork = ['--fork', '{session}']\n[agents.claude-direct]\nbase = 'claude'\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\nfork = ['--fork', '{session}']\n[agents.profiles.claude-direct]\nbase = 'claude'\n",
     )
     .unwrap();
     assert_eq!(
@@ -164,15 +165,15 @@ fn fork_arguments_name_the_forked_session() {
     );
     let error = format!(
         "{:#}",
-        parse("[agents.droid]\ncommand = ['droid']\nfork = ['--fork']\n").unwrap_err()
+        parse("[agents.profiles.droid]\ncommand = ['droid']\nfork = ['--fork']\n").unwrap_err()
     );
-    assert!(error.contains("agents.droid.fork"), "{error}");
+    assert!(error.contains("agents.profiles.droid.fork"), "{error}");
 }
 
 #[test]
 fn argument_templates_alone_make_no_agent_of_a_shortcut() {
     let agents =
-        parse("[commands]\nhelper = ['helper']\n[agents.helper]\nresume_latest = ['--continue']\n")
+        parse("[commands]\nhelper = ['helper']\n[agents.profiles.helper]\nresume_latest = ['--continue']\n")
             .unwrap();
     assert!(!runs_as_agent(&agents, "helper"));
     assert_eq!(
@@ -185,7 +186,7 @@ fn argument_templates_alone_make_no_agent_of_a_shortcut() {
 fn directory_arguments_name_one_directory_each() {
     let directory = Path::new("/shoal/repo");
     let agents = parse(
-        "[agents.codex]\nadd_dir = []\n[agents.droid]\ncommand = ['droid']\nadd_dir = ['--dir', '{directory}']\n",
+        "[agents.profiles.codex]\nadd_dir = []\n[agents.profiles.droid]\ncommand = ['droid']\nadd_dir = ['--dir', '{directory}']\n",
     )
     .unwrap();
     assert_eq!(
@@ -208,10 +209,10 @@ fn directory_arguments_name_one_directory_each() {
     assert!(arguments(&agents, "pi").add_dir_args(directory).is_empty());
     let error = format!(
         "{:#}",
-        parse("[agents.droid]\nadd_dir = ['--dir']\n").unwrap_err()
+        parse("[agents.profiles.droid]\nadd_dir = ['--dir']\n").unwrap_err()
     );
     assert!(
-        error.contains("agents.droid.add_dir") && error.contains("{directory}"),
+        error.contains("agents.profiles.droid.add_dir") && error.contains("{directory}"),
         "{error}"
     );
 }
@@ -219,20 +220,23 @@ fn directory_arguments_name_one_directory_each() {
 #[test]
 fn provider_launchers_need_portable_names() {
     for config in [
-        "[agents.Droid]\ncommand = ['droid']\n",
-        "[agents.droid]\ncommand = []\n",
+        "[agents.profiles.Droid]\ncommand = ['droid']\n",
+        "[agents.profiles.droid]\ncommand = []\n",
     ] {
         assert!(parse(config).is_err(), "{config}");
     }
-    parse("[agents.codex]\ncommand = ['codex']\n").unwrap();
-    parse("[agents.list]\ncommand = ['list']\n[agents.status]\nbase = 'claude'\n").unwrap();
-    parse("[commands]\ndroid = ['droid']\n[agents.droid]\ncommand = ['droid']\n").unwrap();
+    parse("[agents.profiles.codex]\ncommand = ['codex']\n").unwrap();
+    parse(
+        "[agents.profiles.list]\ncommand = ['list']\n[agents.profiles.status]\nbase = 'claude'\n",
+    )
+    .unwrap();
+    parse("[commands]\ndroid = ['droid']\n[agents.profiles.droid]\ncommand = ['droid']\n").unwrap();
 }
 
 #[test]
 fn retry_defaults_to_on_for_claude_and_its_profiles() {
     let agents = parse(
-        "[agents.claude-direct]\nbase = 'claude'\n[agents.claude-fast]\nbase = 'claude-direct'\n[agents.droid]\ncommand = ['droid']\n",
+        "[agents.profiles.claude-direct]\nbase = 'claude'\n[agents.profiles.claude-fast]\nbase = 'claude-direct'\n[agents.profiles.droid]\ncommand = ['droid']\n",
     )
     .unwrap();
     assert!(agents["claude-fast"].retry);
@@ -242,7 +246,7 @@ fn retry_defaults_to_on_for_claude_and_its_profiles() {
 #[test]
 fn retry_uses_the_nearest_explicit_setting() {
     let agents = parse(
-        "[agents.claude]\nretry = false\n[agents.claude-direct]\nbase = 'claude'\n[agents.claude-auto]\nbase = 'claude-direct'\nretry = true\n[agents.claude-manual]\nbase = 'claude-auto'\nretry = false\n[agents.droid]\ncommand = ['droid']\nretry = true\n[agents.droid-profile]\nbase = 'droid'\n",
+        "[agents.profiles.claude]\nretry = false\n[agents.profiles.claude-direct]\nbase = 'claude'\n[agents.profiles.claude-auto]\nbase = 'claude-direct'\nretry = true\n[agents.profiles.claude-manual]\nbase = 'claude-auto'\nretry = false\n[agents.profiles.droid]\ncommand = ['droid']\nretry = true\n[agents.profiles.droid-profile]\nbase = 'droid'\n",
     )
     .unwrap();
     assert!(!agents["claude"].retry);
@@ -251,34 +255,35 @@ fn retry_uses_the_nearest_explicit_setting() {
     assert!(!agents["claude-manual"].retry);
     assert!(agents["droid"].retry);
     assert!(agents["droid-profile"].retry);
-    assert!(parse("[agents.notes]\nretry = true\n").is_err());
+    assert!(parse("[agents.profiles.notes]\nretry = true\n").is_err());
 }
 
 #[test]
 fn transport_acp_picks_the_acp_integration_whatever_the_base() {
     let tools = parse(
-        "[agents.claude-acp]\nbase = 'claude'\ncommand = ['claude-agent-acp']\ntransport = 'acp'\n[agents.claude-direct]\nbase = 'claude-acp'\ntransport = 'terminal'\n[agents.droid]\ncommand = ['droid', 'acp']\ntransport = 'acp'\n",
+        "[agents.profiles.claude-acp]\nbase = 'claude'\ncommand = ['claude-agent-acp']\ntransport = 'acp'\n[agents.profiles.claude-direct]\nbase = 'claude-acp'\ntransport = 'terminal'\n[agents.profiles.droid]\ncommand = ['droid', 'acp']\ntransport = 'acp'\n",
     )
     .unwrap();
     assert_eq!(tools["claude-acp"].integration, IntegrationKind::Acp);
     assert_eq!(tools["droid"].integration, IntegrationKind::Acp);
     // The nearest transport decides; a terminal one keeps the base's own.
     assert_eq!(tools["claude-direct"].integration, IntegrationKind::Claude);
-    assert!(parse("[agents.droid]\ncommand = ['droid']\ntransport = 'pipe'\n").is_err());
+    assert!(parse("[agents.profiles.droid]\ncommand = ['droid']\ntransport = 'pipe'\n").is_err());
 }
 
 #[test]
 fn a_terminal_transport_launches_a_built_in_acp_tool_plainly() {
     assert_eq!(built_in()["opencode"].integration, IntegrationKind::Acp);
     let tools =
-        parse("[agents.opencode]\ncommand = ['opencode']\ntransport = 'terminal'\n").unwrap();
+        parse("[agents.profiles.opencode]\ncommand = ['opencode']\ntransport = 'terminal'\n")
+            .unwrap();
     assert_eq!(tools["opencode"].integration, IntegrationKind::None);
 }
 
 #[test]
 fn launch_profiles_inherit_along_their_bases() {
     let agents = parse(
-        "[agents.claude-direct]\nbase = 'claude'\nresume = ['--resume={session}']\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-direct', MODE = 'direct' }\nenv_remove = ['ANTHROPIC_BASE_URL', 'MODE_OLD']\n[agents.claude-fast]\nbase = 'claude-direct'\nenv = { MODE_OLD = 'kept' }\nenv_remove = ['MODE']\n",
+        "[agents.profiles.claude-direct]\nbase = 'claude'\nresume = ['--resume={session}']\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-direct', MODE = 'direct' }\nenv_remove = ['ANTHROPIC_BASE_URL', 'MODE_OLD']\n[agents.profiles.claude-fast]\nbase = 'claude-direct'\nenv = { MODE_OLD = 'kept' }\nenv_remove = ['MODE']\n",
     )
     .unwrap();
     assert!(runs_as_agent(&agents, "claude-fast"));
@@ -320,7 +325,7 @@ fn launch_profiles_inherit_along_their_bases() {
 #[test]
 fn launch_profiles_follow_the_launcher_in_effect() {
     let agents = parse(
-        "[agents.droid]\ncommand = ['droid']\n[agents.droid-direct]\nbase = 'droid'\n[agents.claude-direct]\nbase = 'claude'\n[agents.claude-own]\nbase = 'claude'\ncommand = ['claude-own']\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\n[agents.profiles.droid-direct]\nbase = 'droid'\n[agents.profiles.claude-direct]\nbase = 'claude'\n[agents.profiles.claude-own]\nbase = 'claude'\ncommand = ['claude-own']\n",
     )
     .unwrap();
     let mut commands = Commands::from([
@@ -337,24 +342,24 @@ fn launch_profiles_follow_the_launcher_in_effect() {
 #[test]
 fn launch_profiles_need_a_reachable_base_and_valid_variables() {
     for config in [
-        "[agents.direct]\nbase = 'missing'\n",
-        "[agents.direct]\nbase = 'notes'\n[agents.notes]\nskill_dir = '/s'\n",
-        "[agents.one]\nbase = 'two'\n[agents.two]\nbase = 'one'\n",
-        "[agents.self]\nbase = 'self'\n",
-        "[agents.direct]\nbase = 'claude'\nenv = { 'bad-name' = 'x' }\n",
-        "[agents.direct]\nbase = 'claude'\nenv_remove = ['CLAUDE_CONFIG_DIR']\n",
-        "[agents.direct]\nbase = 'claude'\nenv = { CODEX_HOME = 'relative' }\n",
-        "[agents.notes]\nenv = { MODE = 'x' }\n",
+        "[agents.profiles.direct]\nbase = 'missing'\n",
+        "[agents.profiles.direct]\nbase = 'notes'\n[agents.profiles.notes]\nskill_dir = '/s'\n",
+        "[agents.profiles.one]\nbase = 'two'\n[agents.profiles.two]\nbase = 'one'\n",
+        "[agents.profiles.self]\nbase = 'self'\n",
+        "[agents.profiles.direct]\nbase = 'claude'\nenv = { 'bad-name' = 'x' }\n",
+        "[agents.profiles.direct]\nbase = 'claude'\nenv_remove = ['CLAUDE_CONFIG_DIR']\n",
+        "[agents.profiles.direct]\nbase = 'claude'\nenv = { CODEX_HOME = 'relative' }\n",
+        "[agents.profiles.notes]\nenv = { MODE = 'x' }\n",
     ] {
         assert!(parse(config).is_err(), "{config}");
     }
-    parse("[agents.claude]\nenv_remove = ['ANTHROPIC_BASE_URL']\n").unwrap();
+    parse("[agents.profiles.claude]\nenv_remove = ['ANTHROPIC_BASE_URL']\n").unwrap();
 }
 
 #[test]
 fn prompt_cache_lifetime_prefers_configured_then_reported_then_the_tools_default() {
     let agents = parse(
-        "[agents.claude-short]\nbase = 'claude'\nprompt_cache_minutes = 5\n[agents.claude-shorter]\nbase = 'claude-short'\n[agents.codex-long]\nbase = 'codex'\nprompt_cache_minutes = 720\n[agents.codex-fast]\nbase = 'codex'\n",
+        "[agents.profiles.claude-short]\nbase = 'claude'\nprompt_cache_minutes = 5\n[agents.profiles.claude-shorter]\nbase = 'claude-short'\n[agents.profiles.codex-long]\nbase = 'codex'\nprompt_cache_minutes = 720\n[agents.profiles.codex-fast]\nbase = 'codex'\n",
     )
     .unwrap();
     let minutes = |minutes: u64| Duration::from_secs(minutes * 60);
@@ -379,8 +384,8 @@ fn prompt_cache_lifetime_prefers_configured_then_reported_then_the_tools_default
         assert!(agents[tool].prompt_cache(None) > Duration::ZERO, "{tool}");
     }
     for config in [
-        "[agents.notes]\nprompt_cache_minutes = 5\n",
-        "[agents.codex]\nprompt_cache_minutes = 0\n",
+        "[agents.profiles.notes]\nprompt_cache_minutes = 5\n",
+        "[agents.profiles.codex]\nprompt_cache_minutes = 0\n",
     ] {
         assert!(parse(config).is_err(), "{config}");
     }
@@ -389,7 +394,7 @@ fn prompt_cache_lifetime_prefers_configured_then_reported_then_the_tools_default
 #[test]
 fn model_arguments_select_the_model_and_effort_or_name_the_missing_template() {
     let agents = parse(
-        "[agents.droid]\ncommand = ['droid']\nmodel_args = ['--model={model}']\n[agents.claude-fast]\nbase = 'claude'\neffort_args = ['--effort', '{effort}', '--fast']\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\nmodel_args = ['--model={model}']\n[agents.profiles.claude-fast]\nbase = 'claude'\neffort_args = ['--effort', '{effort}', '--fast']\n",
     )
     .unwrap();
     let choice = |model: Option<&str>, effort: Option<&str>| crate::agent::ModelChoice {
@@ -443,7 +448,7 @@ fn model_arguments_select_the_model_and_effort_or_name_the_missing_template() {
 #[test]
 fn configured_models_follow_the_nearest_entry_per_option() {
     let agents = parse(
-        "[agents.claude]\nmodel = 'opus'\neffort = 'high'\n[agents.claude-fast]\nbase = 'claude'\nmodel = 'haiku'\n",
+        "[agents.profiles.claude]\nmodel = 'opus'\neffort = 'high'\n[agents.profiles.claude-fast]\nbase = 'claude'\nmodel = 'haiku'\n",
     )
     .unwrap();
     let model = &agents["claude-fast"].model;
@@ -451,10 +456,10 @@ fn configured_models_follow_the_nearest_entry_per_option() {
     assert_eq!(model.effort.as_deref(), Some("high"));
     assert!(agents["codex"].model.is_empty());
     for config in [
-        "[agents.notes]\nmodel = 'x'\n",
-        "[agents.codex]\neffort = ''\n",
-        "[agents.droid]\ncommand = ['droid']\nmodel_args = ['--model']\n",
-        "[agents.droid]\ncommand = ['droid']\neffort_args = ['-e']\n",
+        "[agents.profiles.notes]\nmodel = 'x'\n",
+        "[agents.profiles.codex]\neffort = ''\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\nmodel_args = ['--model']\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\neffort_args = ['-e']\n",
     ] {
         assert!(parse(config).is_err(), "{config}");
     }
@@ -485,14 +490,14 @@ fn a_one_shot_run_takes_its_template_after_the_launcher_before_its_args() {
 
 #[test]
 fn gate_templates_need_a_prompt_and_a_schema() {
-    assert!(parse("[agents.claude]\ngate = ['{schema}']\n").is_err());
-    assert!(parse("[agents.claude]\ngate = ['{prompt}']\n").is_err());
-    assert!(parse("[agents.claude]\ngate = ['{prompt}', '{schema}']\n").is_ok());
+    assert!(parse("[agents.profiles.claude]\ngate = ['{schema}']\n").is_err());
+    assert!(parse("[agents.profiles.claude]\ngate = ['{prompt}']\n").is_err());
+    assert!(parse("[agents.profiles.claude]\ngate = ['{prompt}', '{schema}']\n").is_ok());
 }
 
 #[test]
 fn gate_runs_reach_shoal_and_stay_read_only() {
-    let agents = parse("[agents.droid]\ncommand = ['droid']\n").unwrap();
+    let agents = parse("[agents.profiles.droid]\ncommand = ['droid']\n").unwrap();
     let schema = crate::ai::Schema {
         file: Path::new("/tmp/schema.json"),
         json: "{}",
@@ -550,8 +555,7 @@ fn gate_runs_reach_shoal_and_stay_read_only() {
     let droid = arguments(&agents, "droid");
     assert_eq!(droid.gate_args(&fields), None);
     assert_eq!(droid.gate_resume_args(&fields, &session), None);
-    let unnamed =
-        "[agents.droid]\ncommand = ['droid']\ngate_resume = ['-p', '{prompt}', '{schema}']\n";
+    let unnamed = "[agents.profiles.droid]\ncommand = ['droid']\ngate_resume = ['-p', '{prompt}', '{schema}']\n";
     assert!(parse(unnamed).is_err());
 }
 

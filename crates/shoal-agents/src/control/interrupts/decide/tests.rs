@@ -80,7 +80,7 @@ fn an_agent_outside_any_terminal_host_takes_no_keys() {
 #[test]
 fn an_agent_without_a_known_interrupt_key_takes_no_keys() {
     let agents = [running("custom", Some(AgentState::Working), Some(place()))];
-    let settings = settings("[agents.custom]\ncommand = [\"custom\"]\n");
+    let settings = settings("[agents.profiles.custom]\ncommand = [\"custom\"]\n");
     let turns = turns(&agents, &settings);
     let error = refuse_any(&turns).unwrap_err().to_string();
     assert!(error.contains("no key that interrupts custom"), "{error}");

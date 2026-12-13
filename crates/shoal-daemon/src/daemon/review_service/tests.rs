@@ -21,7 +21,7 @@ struct Fixture {
 /// `fake`.
 async fn fixture() -> Fixture {
     let (root, manager) = manager().await;
-    let fake = "[agents.fake]\ncommand = ['true']\n";
+    let fake = "[agents.profiles.fake]\ncommand = ['true']\n";
     crate::daemon::test_support::configure(&manager, fake).await;
     let path = repository(root.path(), "repo");
     let repo = manager

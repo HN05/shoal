@@ -18,7 +18,9 @@ async fn a_chat_launch_queues_its_agent_with_its_prompt() {
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    manager.publish_config(global_config("[agents.claude]\ncommand = ['sh']\n"));
+    manager.publish_config(global_config(
+        "[agents.profiles.claude]\ncommand = ['sh']\n",
+    ));
     let launch = Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
         mode: Some("chat".into()),
@@ -65,7 +67,9 @@ async fn a_chat_run_here_leaves_its_starting_agent_to_its_caller() {
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    manager.publish_config(global_config("[agents.claude]\ncommand = ['sh']\n"));
+    manager.publish_config(global_config(
+        "[agents.profiles.claude]\ncommand = ['sh']\n",
+    ));
     let launch = Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
         mode: Some("chat".into()),
@@ -105,7 +109,7 @@ pub(super) async fn offline_machine(
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
          [modes.solo]\nworktree = false\nrepository = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     let path = repository(temp.path(), "repo");
     crate::daemon::test_support::git(&path, &["config", "protocol.allow", "never"]);
@@ -207,7 +211,9 @@ async fn a_chat_without_a_repository_links_nothing_and_warns_of_nothing() {
 #[tokio::test]
 async fn a_chat_on_an_issue_nothing_can_resolve_is_refused() {
     let (temp, manager) = manager().await;
-    manager.publish_config(global_config("[agents.claude]\ncommand = ['sh']\n"));
+    manager.publish_config(global_config(
+        "[agents.profiles.claude]\ncommand = ['sh']\n",
+    ));
     let checkout = repository(temp.path(), "repo");
     let path = checkout.to_str().unwrap().into();
     let repo = manager

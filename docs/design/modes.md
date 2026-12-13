@@ -286,7 +286,7 @@ subsystem. It installs at startup, which an upgrade causes, and after a config
 reload. Before each agent launch, it checks the tool's directory. If the
 install fails, the agent can still launch with the files already there.
 
-A tool's `skill_dir` is an option of its `[agents.<name>]` table. Each launch
+A tool's `skill_dir` is an option of its `[agents.profiles.<name>]` table. Each launch
 installs into the directory it resolves under its space's settings and its
 environment. The pass at startup and after a reload covers each tool the
 global and shared config name, one Shoal never launches included.

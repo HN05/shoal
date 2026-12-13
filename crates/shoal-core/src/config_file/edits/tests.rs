@@ -17,11 +17,11 @@ fn edits_dotted_and_quoted_keys_without_losing_comments() {
 fn settings_added_to_the_template_go_above_its_comments_in_order() {
     let template = include_str!("../../../configs/default.toml");
     let result = edit(template, "cleanup.auto.idle_minutes", Some("20")).unwrap();
-    let result = edit(&result, "agent.default", Some("claude")).unwrap();
+    let result = edit(&result, "agents.default", Some("claude")).unwrap();
     let (settings, comments) = result.split_at(result.find("# ").unwrap());
     assert_eq!(
         settings,
-        "[cleanup.auto]\nidle_minutes = 20\n\n[agent]\ndefault = \"claude\"\n"
+        "[cleanup.auto]\nidle_minutes = 20\n\n[agents]\ndefault = \"claude\"\n"
     );
     assert_eq!(comments, template);
 }
@@ -31,7 +31,14 @@ fn handles_inline_tables_and_refuses_to_traverse_scalars() {
     let result = edit("codex = { model = 'fast' }\n", "codex.model", Some("slow")).unwrap();
     let parsed: toml::Value = toml::from_str(&result).unwrap();
     assert_eq!(parsed["codex"]["model"].as_str(), Some("slow"));
-    assert!(edit("agent.default = 'codex'", "agent.default.mode", Some("app")).is_err());
+    assert!(
+        edit(
+            "agents.default = 'codex'",
+            "agents.default.mode",
+            Some("app")
+        )
+        .is_err()
+    );
     assert!(edit("", "missing", None).is_err());
     assert!(edit("", "x..y", Some("1")).is_err());
 }
@@ -96,4 +103,17 @@ fn a_scoped_config_edit_sets_only_permissions_its_space_holds() {
         value: None,
     };
     assert!(held(&[unset]).is_err());
+}
+
+#[test]
+fn old_agent_edits_name_the_new_paths_even_when_unset() {
+    for (key, replacement) in [
+        ("agent.default", "[agents]"),
+        ("agents.'my-tool'.model", "[agents.profiles.my-tool]"),
+    ] {
+        for value in [Some("codex"), None] {
+            let error = edit("", key, value).unwrap_err().to_string();
+            assert!(error.contains(replacement), "{error}");
+        }
+    }
 }

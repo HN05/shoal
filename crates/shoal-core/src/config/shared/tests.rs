@@ -138,7 +138,7 @@ fn a_global_trigger_replaces_the_shared_one_of_its_name() {
 
 #[test]
 fn the_shared_files_are_the_config_and_its_mode_and_rule_files() {
-    let (_home, paths) = home("", "agent.default = 'claude'\n");
+    let (_home, paths) = home("", "agents.default = 'claude'\n");
     for (name, text) in [
         ("shared/modes/review.md", "Review it."),
         ("shared/rules/tests.md", "Test it."),
@@ -156,7 +156,7 @@ fn the_shared_files_are_the_config_and_its_mode_and_rule_files() {
     assert_eq!(
         listed,
         [
-            ("shared.toml".to_owned(), "agent.default = 'claude'\n"),
+            ("shared.toml".to_owned(), "agents.default = 'claude'\n"),
             ("modes/review.md".to_owned(), "Review it."),
             ("rules/tests.md".to_owned(), "Test it."),
         ]

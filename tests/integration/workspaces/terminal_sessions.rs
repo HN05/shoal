@@ -405,7 +405,7 @@ fn zmx_reassignment_waits_for_another_states_verified_close() -> anyhow::Result<
 #[test]
 fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow::Result<()> {
     let mut fixture = Fixture::with_config(Some(&format!(
-        "[cleanup.done]\nenabled = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['{}', 'done']\n",
+        "[cleanup.done]\nenabled = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['{}', 'done']\n",
         support::shoal_binary()
     )));
     let home = fixture.root.path().to_path_buf();
@@ -487,7 +487,9 @@ fn removals_refuse_to_end_the_zmx_session_they_run_in() -> anyhow::Result<()> {
 
 #[test]
 fn removals_from_a_pane_split_off_a_recorded_pane_go_on() -> anyhow::Result<()> {
-    let fixture = Fixture::with_config(Some("[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+    ));
     install_fake_herdr(&fixture);
     let repo = fixture.repo.to_str().unwrap_or_default();
     let (caller, _) = herdr_call(

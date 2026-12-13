@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = AgentSettings)]
 pub struct AgentConfig {
+    #[option(named_sections, default = crate::config::agents::built_in())]
+    pub(crate) profiles: std::collections::BTreeMap<String, crate::config::agents::AgentToolConfig>,
     #[serde(deserialize_with = "crate::agent::configured")]
     pub default: Option<Agent>,
     pub(crate) model: Option<String>,

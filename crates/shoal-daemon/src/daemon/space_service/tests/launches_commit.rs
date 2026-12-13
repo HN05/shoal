@@ -13,7 +13,7 @@ async fn machine(
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
          [modes.inspect]\nbranch = false\nweight = 'light'\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     let checkout = repository(temp.path(), "repo");
     let head = git(&checkout, &["rev-parse", "HEAD"]).trim().to_owned();

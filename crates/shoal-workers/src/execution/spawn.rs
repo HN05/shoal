@@ -41,7 +41,7 @@ pub(super) struct AgentLaunch {
     pub(super) python: Option<PathBuf>,
     /// The agent's integration, which launch profiles share with their base.
     pub(super) integration: Option<crate::ai::IntegrationKind>,
-    /// What the agent's `[agents.<name>]` entry changes in its environment, last.
+    /// What the agent's `[agents.profiles.<name>]` entry changes in its environment, last.
     pub(super) environment: crate::ai::Environment,
     pub(super) home: PathBuf,
     /// The environment the wrapper inherited, which the agent's own extends.

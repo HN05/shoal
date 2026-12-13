@@ -207,7 +207,7 @@ impl Agents {
                 }
                 ensure!(
                     agent.recover,
-                    "{} has no command to resume its session; configure its [agents.<name>] resume_command",
+                    "{} has no command to resume its session; configure its [agents.profiles.<name>] resume_command",
                     agent.name
                 );
                 agent.ensure_not_stopped(stopped.as_ref())?;

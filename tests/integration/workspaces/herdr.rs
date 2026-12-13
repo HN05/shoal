@@ -184,7 +184,7 @@ pub(crate) fn herdr_calls(fixture: &Fixture) -> Vec<Vec<String>> {
 #[test]
 fn herdr_handoff_preserves_choices_and_literal_arguments() {
     let fixture = Fixture::with_config(Some(
-        "[agents.pi]\ncommand = ['sh', '-c', 'printf \"%s\\0\" \"$@\" > \"$HOME/agent-args\"; echo \"${SHOAL_PLACE_PLAN-unset}\" > \"$HOME/agent-plan\"; exit 7', 'agent', '{args}']\n",
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'printf \"%s\\0\" \"$@\" > \"$HOME/agent-args\"; echo \"${SHOAL_PLACE_PLAN-unset}\" > \"$HOME/agent-plan\"; exit 7', 'agent', '{args}']\n",
     ));
     install_fake_herdr(&fixture);
     let directive = fixture.root.path().join("caller-directive");
@@ -408,7 +408,9 @@ fn herdr_reports_issue_lookup_errors_before_the_agent_picker() {
 
 #[test]
 fn herdr_tabs_take_the_name_of_their_space() {
-    let fixture = Fixture::with_config(Some("[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+    ));
     fixture.add_github_origin();
     fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "project"]);
     install_fake_herdr(&fixture);
@@ -506,7 +508,7 @@ fn herdr_tabs_take_the_name_of_their_space() {
 #[test]
 fn herdr_tab_name_templates_survive_handoff() {
     let fixture = Fixture::with_config(Some(
-        "[terminal.herdr]\ntab_name = 'global'\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "[terminal.herdr]\ntab_name = 'global'\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     fixture.add_github_origin();
     fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "project"]);
@@ -593,7 +595,7 @@ fn herdr_tab_name_templates_survive_handoff() {
 #[test]
 fn a_reopened_workspaces_tab_takes_its_closed_issue() {
     let fixture = Fixture::with_config(Some(
-        "[terminal.herdr]\ntab_name = '#{issue_number}: {issue_title}'\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "[terminal.herdr]\ntab_name = '#{issue_number}: {issue_title}'\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     fixture.add_github_origin();
     install_fake_herdr(&fixture);
@@ -634,7 +636,7 @@ fn rename_in_herdr(fixture: &Fixture, workspace: &str, name: &str) -> Output {
 fn a_rename_renames_the_herdr_tab_shoal_opened_for_it() {
     // Without a watcher, nothing polls the tab after the fixture is gone.
     let fixture = Fixture::with_config(Some(
-        "[terminal.herdr]\nclose_when_done = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "[terminal.herdr]\nclose_when_done = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     install_fake_herdr(&fixture);
     let args = [
@@ -739,7 +741,7 @@ fn herdr_focus_defaults_follow_the_agent_input_and_allow_overrides() {
     ] {
         let mut config =
             focus.map_or_else(String::new, |focus| format!("terminal.focus = {focus}\n"));
-        config.push_str("[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n");
+        config.push_str("[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n");
         let fixture = Fixture::with_config(Some(&config));
         install_fake_herdr(&fixture);
         let command = if agent.is_some() { "start" } else { "create" };
@@ -770,7 +772,9 @@ fn herdr_focus_defaults_follow_the_agent_input_and_allow_overrides() {
 
 #[test]
 fn a_json_start_opens_its_tab_only_from_a_terminal() {
-    let fixture = Fixture::with_config(Some("[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+    ));
     install_fake_herdr(&fixture);
     let repo = fixture.repo.to_str().unwrap();
     let args = |name| {
@@ -821,7 +825,7 @@ fn a_json_start_opens_its_tab_only_from_a_terminal() {
 #[test]
 fn attach_previous_returns_to_the_herdr_tab_a_focused_add_opened() {
     let fixture = Fixture::with_config(Some(
-        "terminal.focus = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "terminal.focus = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     install_fake_herdr(&fixture);
     let add = |name: &str, focus: bool| {
@@ -935,7 +939,7 @@ fn herdr_opt_out_and_noninteractive_calls_stay_in_place() {
 #[test]
 fn herdr_retains_setup_failures_and_can_disable_completion_closure() {
     let fixture = Fixture::with_config(Some(
-        "[terminal.herdr]\nclose_when_done = false\n[cleanup.done]\nenabled = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "[terminal.herdr]\nclose_when_done = false\n[cleanup.done]\nenabled = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     install_fake_herdr(&fixture);
     let (caller, _) = herdr_call(
@@ -994,7 +998,7 @@ fn herdr_retains_setup_failures_and_can_disable_completion_closure() {
 #[test]
 fn herdr_closes_when_done_cleanup_terminates_the_agent() {
     let fixture = Fixture::with_config(Some(
-        "[agents.pi]\ncommand = ['sh', '-c', '\"$SHOAL_TEST_BINARY\" done --cleanup; exec sleep 600']\n",
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', '\"$SHOAL_TEST_BINARY\" done --cleanup; exec sleep 600']\n",
     ));
     install_fake_herdr(&fixture);
     let (caller, _) = herdr_call(
@@ -1032,7 +1036,7 @@ fn herdr_closes_when_done_cleanup_terminates_the_agent() {
 #[test]
 fn herdr_retains_detached_happy_exits_and_closes_on_done_after_restart() {
     let mut fixture = Fixture::with_config(Some(
-        "[cleanup.done]\nenabled = false\n[agents.happy]\nenabled = true\n",
+        "[cleanup.done]\nenabled = false\n[agents.profiles.happy]\nenabled = true\n",
     ));
     install_fake_herdr(&fixture);
     install_fake_agents(&fixture, &["claude"]);
@@ -1136,7 +1140,7 @@ fn herdr_closed(fixture: &Fixture) -> bool {
 #[test]
 fn herdr_removal_and_cleanup_close_the_pane_shoal_opened_without_a_watcher() {
     let fixture = Fixture::with_config(Some(
-        "[terminal.herdr]\nclose_when_done = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "[terminal.herdr]\nclose_when_done = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     install_fake_herdr(&fixture);
     let (caller, _) = herdr_call(
@@ -1403,7 +1407,7 @@ fn attach_previous_returns_to_a_herdr_tab_after_its_client_detaches() {
 #[test]
 fn a_focused_worker_start_keeps_its_task_in_the_tab_it_opens() {
     let fixture = Fixture::with_config(Some(
-        "[agents.pi]\ncommand = ['sh', '-c', 'printf \"%s\\0\" \"$@\" > \"$HOME/agent-args\"', 'agent', '{args}']\n",
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'printf \"%s\\0\" \"$@\" > \"$HOME/agent-args\"', 'agent', '{args}']\n",
     ));
     let workspace = fixture.add("worker");
     install_fake_herdr(&fixture);
@@ -1422,7 +1426,7 @@ fn a_focused_worker_start_keeps_its_task_in_the_tab_it_opens() {
 #[test]
 fn an_agent_started_in_a_background_mode_opens_its_tab_unfocused() {
     let fixture = Fixture::with_config(Some(
-        "terminal.focus = true\n[modes.quiet]\nworktree = true\nfocus = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "terminal.focus = true\n[modes.quiet]\nworktree = true\nfocus = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     install_fake_herdr(&fixture);
     let repo = fixture.repo.to_str().unwrap();

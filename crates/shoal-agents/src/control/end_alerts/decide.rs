@@ -158,7 +158,7 @@ fn stop_text(stop: &Stop<'_>) -> String {
         Restore::Unrecorded => {
             "its stop could not be recorded, so it has no automatic restore".into()
         }
-        Restore::NoResumeCommand => "automatic recovery unavailable: configure [agents.<name>] resume_command with a session restore command".into(),
+        Restore::NoResumeCommand => "automatic recovery unavailable: configure [agents.profiles.<name>] resume_command with a session restore command".into(),
         Restore::RecoveryDisabled => {
             "automatic recovery disabled by machine.overload.recovery.enabled".into()
         }

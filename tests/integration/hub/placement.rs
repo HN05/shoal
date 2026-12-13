@@ -27,7 +27,7 @@ use super::{
     },
 };
 
-const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+const AGENT: &str = "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
 const HUB_ROOM: &str = "machine.max_heavy_agents = 2\nmachine.overload.disk.enabled = false\n";
 
@@ -122,7 +122,7 @@ fn a_heavy_start_whose_agent_would_run_in_the_users_terminal_waits_in_the_pool()
     assert!(matches!(answer, LaunchAnswer::Pooled(_)), "{answer:?}");
 }
 
-const ONE_PER_REPOSITORY: &str = "machine.max_heavy_agents = 2\nagent.max_heavy_running = 1\n";
+const ONE_PER_REPOSITORY: &str = "machine.max_heavy_agents = 2\nagents.max_heavy_running = 1\n";
 
 #[test]
 fn an_interactive_start_placed_on_another_machine_starts_at_once() {
@@ -239,7 +239,7 @@ fn a_heavy_start_with_a_git_profile_only_another_machine_defines_goes_there() {
 
 #[test]
 fn a_heavy_start_with_a_model_only_another_machine_passes_goes_there() {
-    let custom = "[agents.custom]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+    let custom = "[agents.profiles.custom]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
     let models = "model_args = ['--model', '{model}']\n";
     let server = format!("machine.max_heavy_agents = 2\n{custom}{models}");
     let machines = machines_with(custom, &server);

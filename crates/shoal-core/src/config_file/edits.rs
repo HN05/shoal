@@ -15,6 +15,16 @@ pub(crate) fn apply(text: &str, changes: &[Change]) -> Result<String> {
 
 pub(crate) fn edit(text: &str, key: &str, value: Option<&str>) -> Result<String> {
     let keys = Key::parse(key).context("expected a TOML dotted key")?;
+    let path = keys.iter().map(Key::get).collect::<Vec<_>>();
+    match path.as_slice() {
+        ["agent", ..] => bail!(crate::config::agents::MOVE_AGENT),
+        ["agents", name, _, ..] => {
+            if let Some(message) = crate::config::agents::move_profile(name) {
+                bail!("{message}");
+            }
+        }
+        _ => {}
+    }
     let (last, parents) = keys.split_last().context("config key cannot be empty")?;
     let mut document: DocumentMut = text.parse().context("parse existing config")?;
     let mut table: &mut dyn toml_edit::TableLike = document.as_table_mut();

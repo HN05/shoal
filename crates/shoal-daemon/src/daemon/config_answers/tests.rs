@@ -36,7 +36,7 @@ fn a_name_runs_its_command_else_names_an_agent() {
 
 #[test]
 fn an_agent_without_a_fork_template_neither_forks_nor_interrupts() {
-    let settings = settings("[agents.custom]\ncommand = [\"custom\"]\n");
+    let settings = settings("[agents.profiles.custom]\ncommand = [\"custom\"]\n");
     assert_eq!(
         agent_abilities(&settings, &agent("custom")),
         AgentAbilities::default()

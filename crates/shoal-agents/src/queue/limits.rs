@@ -1267,7 +1267,7 @@ impl Agents {
             let resolved = config.resolve(&layers)?;
             limits
                 .repositories
-                .insert(id, repository_limit(resolved.agent.max_heavy_running));
+                .insert(id, repository_limit(resolved.agents.max_heavy_running));
         }
         Ok((sample, limits))
     }

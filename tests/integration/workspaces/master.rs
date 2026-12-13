@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn orchestrate_starts_a_chat_without_a_repository_in_root_dir() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
     ));
     let home = fixture.root.path();
     fs::write(
@@ -121,7 +121,7 @@ fn run_agent(fixture: &Fixture, args: &[&str]) -> Ran {
 
 fn session_reporting_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
     ));
     fs::write(
         fixture.root.path().join("chat-agent.sh"),

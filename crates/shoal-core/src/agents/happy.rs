@@ -89,9 +89,13 @@ impl App for Happy {
 }
 
 pub(super) fn off(settings: &config::Effective) -> Option<&'static str> {
-    let enabled = settings.agents.get("happy").and_then(|agent| agent.enabled);
+    let enabled = settings
+        .agents
+        .profiles
+        .get("happy")
+        .and_then(|agent| agent.enabled);
     (enabled != Some(true)).then_some(
-        "Happy sessions are off; set agents.happy.enabled = true in the repository or global config",
+        "Happy sessions are off; set agents.profiles.happy.enabled = true in the repository or global config",
     )
 }
 

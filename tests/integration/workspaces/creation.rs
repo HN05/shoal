@@ -84,7 +84,7 @@ fn failed_creation_cannot_adopt_an_unrelated_worktree_at_its_reserved_path() {
 #[test]
 fn add_issue_takes_the_repository_of_the_current_checkout_or_workspace() {
     let fixture = Fixture::with_config(Some(
-        "[agents.reviewer]\ncommand = ['printf', '%s', '{prompt}']\n",
+        "[agents.profiles.reviewer]\ncommand = ['printf', '%s', '{prompt}']\n",
     ));
     forge_origin(&fixture);
     let bin = fixture.root.path().join("issue-bin");
@@ -813,7 +813,7 @@ fn setup_cmd_local_override_absolute_path_failure_and_retry() {
     );
 }
 
-pub(super) const WAITER: &str = "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n";
+pub(super) const WAITER: &str = "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n";
 
 fn failing_setup_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(WAITER));
@@ -895,7 +895,7 @@ fn restore_refuses_a_live_workspace_naming_resume() {
 #[test]
 fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let release = fixture.root.path().join("release-setup");
@@ -940,7 +940,7 @@ fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
 #[test]
 fn a_retry_that_fails_again_keeps_the_agent_waiting() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(fixture.repo.join("setup.sh"), "#!/bin/sh\nexit 3\n");
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
@@ -961,7 +961,7 @@ fn a_retry_that_fails_again_keeps_the_agent_waiting() {
 #[test]
 fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(
         fixture.repo.join("setup.sh"),
@@ -1098,7 +1098,7 @@ Path('setup-result').write_text('complete')
         commit_resource_config(
             &fixture.repo,
             &format!(
-                "setup.command = {:?}\n[agents.pi]\ncommand = ['sh', '-c', 'touch agent-started']\n",
+                "setup.command = {:?}\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'touch agent-started']\n",
                 script.to_str().unwrap()
             ),
         );
@@ -1340,7 +1340,7 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
 
 #[test]
 fn add_item_finds_the_repository_and_starts_the_default_agent() {
-    let fixture = Fixture::with_config(Some("agent.default = 'claude'\n"));
+    let fixture = Fixture::with_config(Some("agents.default = 'claude'\n"));
     let other = fixture.root.path().join("other");
     git(
         &fixture.repo,
@@ -1381,7 +1381,7 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
         if number == 43 {
             fs::write(
                 fixture.repo.join(".shoal.toml"),
-                "agent.default = 'codex'\n",
+                "agents.default = 'codex'\n",
             )
             .unwrap();
             git(&fixture.repo, &["add", ".shoal.toml"]);
@@ -1511,7 +1511,7 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
 
 #[test]
 fn issue_number_picks_a_repository_before_lookup_interactively() {
-    let fixture = Fixture::with_config(Some("agent.default = 'claude'\n"));
+    let fixture = Fixture::with_config(Some("agents.default = 'claude'\n"));
     fixture.add_github_origin();
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -1716,7 +1716,9 @@ fn issue_lookup_errors_never_create_a_workspace() {
 
 #[test]
 fn issues_reopen_their_branch_and_report_conflicts_before_picking_an_agent() {
-    let fixture = Fixture::with_config(Some("[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+    ));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(34, "Fix API timeout", ""));
     let repo = fixture.repo.to_str().unwrap();
@@ -2078,7 +2080,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         space_names::SpaceSelector,
     };
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(fixture.repo.join("setup.sh"), "#!/bin/sh\n[ -f fixed ]\n");
     install_test_script(
@@ -2420,7 +2422,7 @@ fn branch_only_commands_refuse_a_workspace_at_a_commit() {
 #[test]
 fn a_workspace_at_a_commit_runs_its_own_agent_whose_commits_keep_it() {
     let fixture = Fixture::with_config(Some(
-        "[agents.worker]\ncommand = ['sh', '-c', 'echo agent > agent && git add agent && git -c user.name=A -c user.email=a@example.com commit -qm agent && git rev-parse HEAD > \"$HOME/agent-head\"', 'worker']\n",
+        "[agents.profiles.worker]\ncommand = ['sh', '-c', 'echo agent > agent && git add agent && git -c user.name=A -c user.email=a@example.com commit -qm agent && git rev-parse HEAD > \"$HOME/agent-head\"', 'worker']\n",
     ));
     let created = fixture
         .command()

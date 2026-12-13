@@ -28,7 +28,7 @@ fn setup_cmd_requires_a_nonempty_path() {
 #[test]
 fn layering_keeps_omitted_options_and_replaces_named_entries() {
     let base = parse(
-        "agent.default = 'claude'\nsetup.command = 'base/setup'\nhooks.post_setup = 'base/attach'\n\
+        "agents.default = 'claude'\nsetup.command = 'base/setup'\nhooks.post_setup = 'base/attach'\n\
              [ports]\non_conflict = 'auto'\nstart = 3000\nend = 3100\n\
              [ports.web]\nport = 3000\n[ports.api]\nport = 4000\n\
              [resources.lock]\ncapacity = 1\n[simulators]\npreferred = ['phone']\n\
@@ -37,15 +37,18 @@ fn layering_keeps_omitted_options_and_replaces_named_entries() {
     .unwrap();
     let local = parse(
         "setup.command = 'local/setup'\n[ports]\nend = 3050\n[ports.web]\nenv = 'LOCAL_PORT'\n\
-             [resources.signing]\ncapacity = 2\n[cleanup.auto]\nenabled = true\n[agents.codex]\nmodel = 'local'\n",
+             [resources.signing]\ncapacity = 2\n[cleanup.auto]\nenabled = true\n[agents.profiles.codex]\nmodel = 'local'\n",
     )
     .unwrap();
     let config = local.over(base);
     assert_eq!(
-        config.agent.default,
+        config.agents.default,
         "claude".parse::<crate::agent::Agent>().ok()
     );
-    assert_eq!(config.agents["codex"].model.as_deref(), Some("local"));
+    assert_eq!(
+        config.agents.profiles["codex"].model.as_deref(),
+        Some("local")
+    );
     assert_eq!(config.setup.command.as_deref(), Some("local/setup"));
     assert_eq!(config.hooks.post_setup.as_deref(), Some("base/attach"));
     assert!(matches!(
@@ -68,7 +71,7 @@ fn layering_keeps_omitted_options_and_replaces_named_entries() {
     assert_eq!(config.cleanup.auto.idle_minutes, Some(30));
     assert_eq!(config.cleanup.pr.enabled, None);
     assert!(parse("[cleanup.auto]\nidle_minutes = 0\n").is_err());
-    assert!(parse("agent.default = 'Happy'\n").is_err());
+    assert!(parse("agents.default = 'Happy'\n").is_err());
 }
 
 #[test]
@@ -173,15 +176,15 @@ fn former_option_names_are_unknown_keys() {
 #[test]
 fn config_serializes_in_its_own_spelling() {
     let config = parse(
-        "agent.default = 'happy-codex'\n[ports.web]\nport = 1\n[agents.codex]\nmodel = 'local'\n",
+        "agents.default = 'happy-codex'\n[ports.web]\nport = 1\n[agents.profiles.codex]\nmodel = 'local'\n",
     )
     .unwrap();
     let json = serde_json::to_value(&config).unwrap();
-    assert_eq!(json["agent"]["default"], "happy-codex");
-    assert_eq!(json["agents"]["codex"]["model"], "local");
+    assert_eq!(json["agents"]["default"], "happy-codex");
+    assert_eq!(json["agents"]["profiles"]["codex"]["model"], "local");
     let back: RepoConfig = serde_json::from_value(json).unwrap();
     assert_eq!(
-        back.agent.default,
+        back.agents.default,
         Some("happy-codex".parse::<crate::agent::Agent>().unwrap())
     );
     assert_eq!(back.ports.definitions["web"].port, Some(1));

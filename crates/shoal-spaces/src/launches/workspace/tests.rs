@@ -13,7 +13,7 @@ pub(super) async fn offline_machine(
 ) -> crate::model::Repository {
     manager.config.publish(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     let path = repository(temp.path(), "repo");
     crate::stand_in::git(&path, &["config", "protocol.allow", "never"]);

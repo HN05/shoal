@@ -399,7 +399,7 @@ async fn a_live_report_made_before_a_recorded_one_changes_nothing() {
 
 #[tokio::test]
 async fn a_failed_turn_lost_before_a_later_idle_report_is_still_retried() {
-    let fixture = Fixture::with_config("[agents.claude]\nretry = true\n").await;
+    let fixture = Fixture::with_config("[agents.profiles.claude]\nretry = true\n").await;
     let workspace = fixture.workspace("reporter").await;
     let claude = Agent::from("claude");
     let started = fixture.execution(&workspace, "agent", Some(claude)).await;

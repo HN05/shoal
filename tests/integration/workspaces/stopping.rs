@@ -411,7 +411,7 @@ fn a_parents_stop_with_yes_acknowledges_nothing_the_daemon_proves() {
 #[test]
 fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
     let mut fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add("parent");
@@ -473,7 +473,7 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
 #[test]
 fn stopping_a_workspace_stops_the_workspaces_below_it() {
     let mut fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add("parent");
@@ -507,7 +507,7 @@ fn stopping_a_workspace_stops_the_workspaces_below_it() {
 #[test]
 fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh', '{prompt}']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh', '{prompt}']\n",
     ));
     let workspace = fixture.add("stopped");
     let path = Path::new(workspace["path"].as_str().unwrap());
@@ -651,7 +651,9 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
 
 #[test]
 fn status_shows_where_each_reported_session_keeps_its_transcript() {
-    let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("talked");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(
@@ -708,7 +710,9 @@ fn status_shows_where_each_reported_session_keeps_its_transcript() {
 
 #[test]
 fn a_reopened_workspace_continues_the_session_of_an_agent_that_exited_on_its_own() {
-    let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("quit");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(

@@ -40,23 +40,26 @@ pub(crate) struct AgentToolConfig {
 pub(crate) fn validate(agents: &BTreeMap<String, AgentToolConfig>) -> Result<()> {
     for (name, agent) in agents {
         if agent.command.is_some() || agent.base.is_some() {
-            crate::ai::validate::agent_name(name).with_context(|| format!("agents.{name}"))?;
+            crate::ai::validate::agent_name(name)
+                .with_context(|| format!("agents.profiles.{name}"))?;
         }
         if let Some(base) = &agent.base {
-            crate::ai::validate::agent_name(base).with_context(|| format!("agents.{name}.base"))?;
+            crate::ai::validate::agent_name(base)
+                .with_context(|| format!("agents.profiles.{name}.base"))?;
         }
         for argv in [&agent.command, &agent.resume_command]
             .into_iter()
             .flatten()
         {
             let command = BTreeMap::from([(name.clone(), argv.clone())]);
-            crate::named_commands::validate(&command).with_context(|| format!("agents.{name}"))?;
+            crate::named_commands::validate(&command)
+                .with_context(|| format!("agents.profiles.{name}"))?;
         }
     }
     for name in agents.keys() {
         ensure_no_cycle(agents, name)?;
     }
-    let resolved = crate::config::options::resolve_sections(agents.clone(), "agents")?;
+    let resolved = crate::config::options::resolve_sections(agents.clone(), "agents.profiles")?;
     for (name, agent) in describe(&resolved) {
         crate::ai::validate::entry(&name, &agent)?;
     }
@@ -71,7 +74,7 @@ fn ensure_no_cycle(agents: &BTreeMap<String, AgentToolConfig>, name: &str) -> Re
     while let Some(base) = next {
         anyhow::ensure!(
             seen.insert(base),
-            "agents.{name}.base: bases of {name:?} form a cycle through {base:?}"
+            "agents.profiles.{name}.base: bases of {name:?} form a cycle through {base:?}"
         );
         next = agents.get(base).and_then(|agent| agent.base.as_deref());
     }
@@ -120,4 +123,11 @@ pub(crate) fn describe(agents: &BTreeMap<String, AgentTool>) -> crate::ai::Agent
             (name.clone(), described)
         })
         .collect()
+}
+
+pub(crate) const MOVE_AGENT: &str = "move [agent] settings to [agents]. To keep model or effort specific to the default agent, move them to [agents.profiles.<name>]. Values under [agents] now apply to all compatible agents";
+
+pub(crate) fn move_profile(name: &str) -> Option<String> {
+    (!matches!(name, "profiles" | "env"))
+        .then(|| format!("move [agents.{name}] to [agents.profiles.{name}]"))
 }

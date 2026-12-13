@@ -2069,7 +2069,7 @@ fn config_show_picks_a_workspace_outside_any_checkout() {
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.starts_with(&format!("{id}\t")), "{rows:?}");
     assert!(
-        String::from_utf8_lossy(&output.stdout).contains("agent.default"),
+        String::from_utf8_lossy(&output.stdout).contains("agents.default"),
         "{}",
         printed(&output)
     );

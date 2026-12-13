@@ -120,7 +120,7 @@ fn execution_scope_limits_management_and_expires() {
         vec![
             "config",
             "set",
-            "agent.default",
+            "agents.default",
             "codex",
             "--repo",
             fixture.repo.to_str().unwrap(),
@@ -128,7 +128,7 @@ fn execution_scope_limits_management_and_expires() {
         vec![
             "config",
             "unset",
-            "agent.default",
+            "agents.default",
             "--repo",
             fixture.repo.to_str().unwrap(),
         ],
@@ -1541,7 +1541,7 @@ echo '{"verdict":"deny","reason":"looked","rule":""}'
 fn the_gate_reads_with_shoal_and_changes_nothing() {
     let fixture = Fixture::with_config(Some(
         "permissions.push = \"gate\"\n[gate]\nagent = \"fake\"\n\
-         [agents.fake]\nbase = \"codex\"\ncommand = [\"gate-agent\"]\n\
+         [agents.profiles.fake]\nbase = \"codex\"\ncommand = [\"gate-agent\"]\n\
          gate = [\"{prompt}\", \"{schema}\"]\n",
     ));
     let remote = &bare_origin(&fixture);

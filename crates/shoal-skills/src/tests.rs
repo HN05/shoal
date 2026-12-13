@@ -111,7 +111,7 @@ async fn a_launch_installs_only_its_own_tools_skill() {
 
 #[tokio::test]
 async fn a_tool_turned_off_receives_nothing() {
-    let fixture = fixture("[agents.claude]\nenabled = false\n").await;
+    let fixture = fixture("[agents.profiles.claude]\nenabled = false\n").await;
     fixture.skills.install_everywhere().await;
     assert!(!fixture.home.path().join(".claude/skills").exists());
     assert!(fixture.holds_shoal_skill(".agents/skills"));
@@ -122,7 +122,7 @@ async fn skills_are_installed_at_startup_and_after_a_reload() {
     let fixture = fixture("").await;
     let running = tokio::spawn(run(fixture.skills.clone()));
     fixture.installed(".claude/skills").await;
-    let configured = "[agents.notes]\nskill_dir = '~/notes'\n";
+    let configured = "[agents.profiles.notes]\nskill_dir = '~/notes'\n";
     fixture
         .config
         .publish(shoal_core::test_support::global_config(configured));

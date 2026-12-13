@@ -19,7 +19,7 @@ Every call starts a new chat. Its repository is the first of these:
 - the repository of the current checkout or workspace,
 - one a picker offers.
 
-Its agent is `--agent`, else `agent.default`, else one a picker of the
+Its agent is `--agent`, else `agents.default`, else one a picker of the
 installed agents offers.
 
 The agent's configured launcher runs in the registered checkout, where

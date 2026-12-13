@@ -54,7 +54,7 @@ pub fn ensure_installed_on(
 }
 
 fn unknown(name: &Agent) -> String {
-    format!("unknown agent {name:?}; set [agents.{name}] command in Shoal config")
+    format!("unknown agent {name:?}; set [agents.profiles.{name}] command in Shoal config")
 }
 
 fn ensure_installed(
@@ -105,7 +105,7 @@ pub fn ensure_forks(settings: &Effective, name: &Agent) -> Result<()> {
     }
     ensure!(
         settings.launch(name).arguments.fork.is_some(),
-        "cannot fork a session of {name}: configure [agents.{name}] fork"
+        "cannot fork a session of {name}: configure [agents.profiles.{name}] fork"
     );
     Ok(())
 }
@@ -148,10 +148,10 @@ pub fn check_queued_launch(
     check_model(settings, agent, &model)
 }
 
-pub const NO_AGENT: &str = "no agent selected; pass --agent or set agent.default in the repository or global config, or make a workspace without an agent with shoal create";
+pub const NO_AGENT: &str = "no agent selected; pass --agent or set agents.default in the repository or global config, or make a workspace without an agent with shoal create";
 
 fn named_or_default(settings: &Effective, agent: Option<Agent>) -> Option<Agent> {
-    agent.or_else(|| settings.agent.default.clone())
+    agent.or_else(|| settings.agents.default.clone())
 }
 
 pub fn resolve_launch(

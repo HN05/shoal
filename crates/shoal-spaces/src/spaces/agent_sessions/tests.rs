@@ -1,7 +1,7 @@
 use super::*;
 
 fn settings() -> Effective {
-    let text = "[agents.mock]\ncommand = ['mock-acp']\ntransport = 'acp'\n";
+    let text = "[agents.profiles.mock]\ncommand = ['mock-acp']\ntransport = 'acp'\n";
     crate::config::Config::from_toml(text)
         .unwrap()
         .resolve(&Default::default())

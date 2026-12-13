@@ -11,8 +11,7 @@ fn agent(name: &str) -> Agent {
 }
 
 /// Agents whose programs `PATH` has, or lacks.
-const AGENTS: &str =
-    "[agents.present]\ncommand = ['sh']\n[agents.absent]\ncommand = ['no-such-agent']\n";
+const AGENTS: &str = "[agents.profiles.present]\ncommand = ['sh']\n[agents.profiles.absent]\ncommand = ['no-such-agent']\n";
 
 fn path() -> &'static OsStr {
     OsStr::new("/usr/bin:/bin")
@@ -39,7 +38,7 @@ fn a_contribution_refuses_an_agent_no_command_starts() {
 
 #[test]
 fn a_contribution_refuses_an_agent_the_settings_turn_off() {
-    let settings = settings("[agents.codex]\nenabled = false\n");
+    let settings = settings("[agents.profiles.codex]\nenabled = false\n");
     let error = check_agent(&settings, Some(&agent("codex")), path()).unwrap_err();
     assert!(
         format!("{error:#}").contains("cannot start codex"),

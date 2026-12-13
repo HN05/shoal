@@ -7,7 +7,7 @@ use crate::agents::ensure_available;
 fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
     let config = crate::config::Config::from_toml(
         "[machine.proxies.local]\nupstream = 'http://127.0.0.1:8317'\n\
-         \n[agents.claude]\nproxy = 'local'\n[agents.codex]\nproxy = 'local'",
+         \n[agents.profiles.claude]\nproxy = 'local'\n[agents.profiles.codex]\nproxy = 'local'",
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();
@@ -63,7 +63,8 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
     let joined = read(&routed[2]);
     assert_eq!(joined["model"], "opus", "{joined}");
     assert_eq!(joined["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:4000");
-    let plain = crate::config::Config::from_toml("[agents.claude]\nproxy = 'none'\n").unwrap();
+    let plain =
+        crate::config::Config::from_toml("[agents.profiles.claude]\nproxy = 'none'\n").unwrap();
     let plain = plain.resolve(&Default::default()).unwrap();
     let mut command: Vec<OsString> = vec!["claude".into(), "--continue".into()];
     with_proxy_args(&plain, &"claude".into(), &mut command);
@@ -74,7 +75,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
 fn a_proxy_is_refused_for_an_agent_shoal_cannot_point_at_it() {
     let config = crate::config::Config::from_toml(
         "[machine.proxies.local]\nupstream = 'http://127.0.0.1:8317'\n\
-         \n[agents.pi]\nproxy = 'local'\n[agents.claude]\nproxy = 'local'",
+         \n[agents.profiles.pi]\nproxy = 'local'\n[agents.profiles.claude]\nproxy = 'local'",
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();

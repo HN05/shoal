@@ -6,9 +6,9 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// A registered repository.
 async fn registered(manager: &Fixture, temp: &tempfile::TempDir) -> crate::model::Repository {
-    manager
-        .config
-        .publish(global_config("[agents.claude]\ncommand = ['sh']\n"));
+    manager.config.publish(global_config(
+        "[agents.profiles.claude]\ncommand = ['sh']\n",
+    ));
     let path = repository(temp.path(), "repo");
     let path = path.to_str().unwrap().into();
     manager.register_repository(path, None, None).await.unwrap()

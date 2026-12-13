@@ -281,7 +281,7 @@ struct RemovedWithAgent {
 impl RemovedWithAgent {
     fn new() -> Self {
         let fixture = Fixture::with_config(Some(
-            "[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
+            "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
         ));
         // A restore queues its agents only where a host can start them.
         install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);

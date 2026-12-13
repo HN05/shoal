@@ -561,7 +561,7 @@ fn a_removed_space_s_record_the_destination_cannot_take_stays_on_its_machine() {
 
 fn queueing_machines() -> (Base, Base) {
     let agent = "machine.overload.disk.enabled = false\n\
-        [agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+        [agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
     let hub = format!(
         "machine.max_heavy_agents = 4\n{agent}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n"
     );

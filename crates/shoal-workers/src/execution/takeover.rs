@@ -70,7 +70,7 @@ pub(super) async fn within_preparation_limit<T>(
 pub(super) fn ensure_restorable(recovery: &super::recovery::Recovery) -> Result<()> {
     ensure!(
         recovery.automatic && !recovery.command.is_empty(),
-        "{} has no command to resume its session; configure its [agents.<name>] resume_command, then resume it with shoal resume",
+        "{} has no command to resume its session; configure its [agents.profiles.<name>] resume_command, then resume it with shoal resume",
         recovery.agent
     );
     Ok(())

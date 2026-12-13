@@ -378,7 +378,7 @@ fn workspace_hook_resolution_preserves_layers_and_directories() {
             resolve(kind)["data"],
             serde_json::json!(directory.join("file hook"))
         );
-        save("agent.default = 'claude'\n");
+        save("agents.default = 'claude'\n");
         assert_eq!(
             resolve(kind)["data"],
             serde_json::json!(directory.join("file hook"))

@@ -79,7 +79,7 @@ type Running = (
     tokio::sync::watch::Receiver<bool>,
 );
 
-const RETRY_ON: &str = "[agents.claude]\nretry = true\n";
+const RETRY_ON: &str = "[agents.profiles.claude]\nretry = true\n";
 
 async fn retry(manager: &Manager, workspace: &Workspace) -> Option<TurnRetry> {
     get(&manager.store.state(), &workspace.id)
@@ -184,7 +184,7 @@ async fn a_finished_assignment_cancels_its_retry() {
 #[tokio::test]
 async fn a_repository_setting_decides_whether_its_agents_retry() {
     let (_temp, manager, workspace, execution, _connection) =
-        agent("[agents.claude]\nretry = false\n").await;
+        agent("[agents.profiles.claude]\nretry = false\n").await;
     std::fs::write(workspace.path.join(".shoal.toml"), RETRY_ON).unwrap();
     fail(
         &manager,

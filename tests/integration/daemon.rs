@@ -806,13 +806,13 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     assert_eq!(output["config_created"], true);
     let seeded = fs::read_to_string(&config).unwrap();
     assert!(!config.with_file_name("rules").exists());
-    fs::write(&config, "agent.default = 'claude'\n").unwrap();
+    fs::write(&config, "agents.default = 'claude'\n").unwrap();
     let output: Value =
         serde_json::from_slice(&run(&["--json", "daemon", "install"]).stdout).unwrap();
     assert_eq!(output["config_created"], false);
     assert_eq!(
         fs::read_to_string(&config).unwrap(),
-        "agent.default = 'claude'\n"
+        "agents.default = 'claude'\n"
     );
     assert_eq!(fs::read_to_string(&pid_path).unwrap(), original);
     let output: Value =
@@ -821,7 +821,7 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     assert_eq!(output["backup"], backup.to_str().unwrap());
     assert_eq!(
         fs::read_to_string(&backup).unwrap(),
-        "agent.default = 'claude'\n"
+        "agents.default = 'claude'\n"
     );
     assert_eq!(fs::read_to_string(&config).unwrap(), seeded);
     // Under the seeded config, the runner's memory readings would hold the

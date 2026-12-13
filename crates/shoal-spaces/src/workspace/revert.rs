@@ -92,7 +92,7 @@ impl Spaces {
     }
 
     /// The workspace's configured `[env]` and the settings of its
-    /// `agent.git_profile`, which every publish's Git commands take, so the
+    /// `agents.git_profile`, which every publish's Git commands take, so the
     /// revert commits as a published change would.
     async fn publishing(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<Publishing> {
         let config = self.config.current();
@@ -104,7 +104,7 @@ impl Spaces {
         let environment = (self.hook_environment(daemon, workspace, repository, &settings)).await?;
         let profile = profile_settings(
             &config.machine.git_profiles,
-            settings.agent.git_profile.as_deref(),
+            settings.agents.git_profile.as_deref(),
         )?;
         Ok(Publishing {
             environment,
@@ -119,7 +119,7 @@ fn profile_settings(profiles: &Profiles, name: Option<&str>) -> Result<Vec<(Stri
     match name {
         Some(name) => (profiles.profile(name))
             .and_then(|profile| profile.settings())
-            .with_context(|| format!("agent.git_profile {name}")),
+            .with_context(|| format!("agents.git_profile {name}")),
         None => Ok(Vec::new()),
     }
 }

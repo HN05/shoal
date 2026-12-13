@@ -16,7 +16,7 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
     fixture.record_execution(&paused);
     fs::write(
         path.join(".shoal.toml"),
-        "[agents.claude]\nresume_command = ['sh', './resume.sh', '{prompt}']\n",
+        "[agents.profiles.claude]\nresume_command = ['sh', './resume.sh', '{prompt}']\n",
     )
     .unwrap();
     fs::write(path.join("resume.sh"), "printf restored > restored\n").unwrap();
@@ -52,8 +52,9 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
 
 #[test]
 fn daemon_restarts_keep_tracked_agents_and_commands_running() {
-    let mut fixture =
-        Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let mut fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("restarted");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     install_fake_agent(&path);
@@ -109,8 +110,9 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
 
 #[test]
 fn daemon_stop_and_signals_stop_tracked_agents() {
-    let mut fixture =
-        Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let mut fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("stopped");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     install_fake_agent(&path);

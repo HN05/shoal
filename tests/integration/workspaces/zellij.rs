@@ -506,7 +506,7 @@ fn split_placement_opens_additions_beside_the_callers_pane() {
 #[test]
 fn zellij_off_leaves_launches_from_its_panes_to_zmx() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "machine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
     let Some(zellij) = ZellijServer::start(&fixture) else {
         return;

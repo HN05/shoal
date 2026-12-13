@@ -184,7 +184,7 @@ fn terminal_agents_run_tracked_in_a_labelled_zmx_session_unless_nested_or_detach
 fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
     // `shift` drops Shoal's guidance, the first argument.
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[agents.pi]\ncommand = ['sh', '-c', 'shift; echo \"$ZMX_SESSION ${SHOAL_EXECUTION_ID:+tracked} $*\" >> \"$HOME/agent-runs\"', 'agent', '{args}']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.pi]\ncommand = ['sh', '-c', 'shift; echo \"$ZMX_SESSION ${SHOAL_EXECUTION_ID:+tracked} $*\" >> \"$HOME/agent-runs\"', 'agent', '{args}']\n",
     ));
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
@@ -477,7 +477,7 @@ fn a_detached_session_ends_once_a_kept_completion_resolves_its_agent() {
     // binary itself.
     let shoal = support::shoal_binary();
     let fixture = Fixture::with_config(Some(&format!(
-        "{UNLIMITED_AGENTS}[cleanup.done]\nenabled = false\n[agents.pi]\ncommand = ['sh', '-c', '\"{}\" done']\n",
+        "{UNLIMITED_AGENTS}[cleanup.done]\nenabled = false\n[agents.profiles.pi]\ncommand = ['sh', '-c', '\"{}\" done']\n",
         shoal
     )));
     let home = fixture.root.path();
@@ -517,7 +517,7 @@ fn a_detached_session_ends_once_a_kept_completion_resolves_its_agent() {
 #[test]
 fn a_detached_session_stays_open_without_close_when_done() {
     let fixture = Fixture::with_config(Some(&format!(
-        "terminal.close_when_done = false\n{UNLIMITED_AGENTS}[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n"
+        "terminal.close_when_done = false\n{UNLIMITED_AGENTS}[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n"
     )));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let (output, transcript) = fixture.terminal_command(
@@ -558,7 +558,7 @@ fn a_detached_session_stays_open_without_close_when_done() {
 #[test]
 fn a_detached_session_ends_with_its_agent_whatever_its_exit() {
     let fixture = Fixture::with_config(Some(
-        "[agents.pi]\ncommand = ['sh', '-c', 'echo \"${SHOAL_ENDS_SESSION-unset}\" > \"$HOME/agent-env\"; exit 3']\n",
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'echo \"${SHOAL_ENDS_SESSION-unset}\" > \"$HOME/agent-env\"; exit 3']\n",
     ));
     let home = fixture.root.path();
     let shell = home.join("bin/test-shell");
@@ -931,7 +931,7 @@ fn attach_previous_returns_to_a_session_an_agent_launch_left_running() {
 #[test]
 fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
     let mut fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let home = fixture.root.path().to_path_buf();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);

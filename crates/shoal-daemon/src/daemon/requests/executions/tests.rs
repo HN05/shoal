@@ -39,7 +39,9 @@ fn restore(space: &SpaceSelector, source: Option<LaunchSource>) -> ExecutionMeth
 #[tokio::test]
 async fn a_restore_the_user_runs_here_engages_them() {
     let (temp, manager) = manager().await;
-    manager.publish_config(global_config("[agents.claude]\ncommand = ['sh']\n"));
+    manager.publish_config(global_config(
+        "[agents.profiles.claude]\ncommand = ['sh']\n",
+    ));
     let path = repository(temp.path(), "repo");
     let repo = manager
         .repositories

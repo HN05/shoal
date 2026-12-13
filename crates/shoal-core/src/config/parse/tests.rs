@@ -11,11 +11,11 @@ fn the_global_file_splits_into_machine_and_repository_settings() {
         machine,
         repository,
     } = global(
-        "agent.default = 'claude'\n[machine]\nkeep_awake = 'on'\n[cleanup.auto]\nenabled = false\n",
+        "agents.default = 'claude'\n[machine]\nkeep_awake = 'on'\n[cleanup.auto]\nenabled = false\n",
     )
     .unwrap();
     assert_eq!(machine.read().unwrap().keep_awake, KeepAwake::On);
-    assert!(repository.agent.default.is_some());
+    assert!(repository.agents.default.is_some());
     assert_eq!(repository.cleanup.auto.enabled, Some(false));
 }
 
@@ -53,10 +53,16 @@ fn removed_settings_are_refused() {
         ("[agents.codex]\ndefault_mode = 'cli'\n", "app.default"),
         ("[idle_stop]\nenabled = true\n", "[sleep] enabled"),
         ("[sleep]\nidle = true\n", "[sleep] enabled"),
-        ("[terminal.happy]\nenabled = false\n", "[agents.happy]"),
+        (
+            "[terminal.happy]\nenabled = false\n",
+            "[agents.profiles.happy]",
+        ),
         ("[machine]\nmax_agents = 3\n", "machine.max_heavy_agents"),
-        ("agent.max_running = 2\n", "agent.max_heavy_running"),
-        ("[machine.agents.claude]\nproxy = 'p'\n", "[agents.<name>]"),
+        ("agent.max_running = 2\n", "agents.max_heavy_running"),
+        (
+            "[machine.agents.claude]\nproxy = 'p'\n",
+            "[agents.profiles.<name>]",
+        ),
     ] {
         let error = message(global(text).unwrap_err());
         assert!(error.contains(replacement), "{error}");
@@ -74,4 +80,26 @@ fn renamed_forge_logins_are_refused_at_any_host() {
     assert!(error.contains("user_email"), "{error}");
     let error = message(global("[machine.forges.\"a.example\"]\ntoken = 'a'\n").unwrap_err());
     assert!(error.contains("user_token"), "{error}");
+}
+
+#[test]
+fn old_agent_tables_and_dotted_keys_name_their_replacements() {
+    for (text, replacement) in [
+        ("[agent]\ndefault = 'codex'", "[agents]"),
+        ("agent.effort = 'high'", "[agents.profiles.<name>]"),
+        (
+            "[agents.claude]\nmodel = 'opus'",
+            "[agents.profiles.claude]",
+        ),
+        (
+            "agents.custom.command = ['run']",
+            "[agents.profiles.custom]",
+        ),
+    ] {
+        for error in [global(text).unwrap_err(), repository(text).unwrap_err()] {
+            let error = message(error);
+            assert!(error.contains(replacement), "{error}");
+            assert!(error.contains("line 1"), "{error}");
+        }
+    }
 }

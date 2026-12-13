@@ -18,7 +18,8 @@ use shoal_protocol::files::FileSource;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Agents the test machine has: `sh` stands in for each tool.
-const TOOLS: &str = "[agents.claude]\ncommand = ['sh']\n[agents.codex]\ncommand = ['sh']\n";
+const TOOLS: &str =
+    "[agents.profiles.claude]\ncommand = ['sh']\n[agents.profiles.codex]\ncommand = ['sh']\n";
 
 /// A change to `agent` with `note`.
 fn to(agent: &str, note: Option<&str>) -> AgentChange {

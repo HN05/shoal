@@ -16,7 +16,7 @@ async fn a_launch_in_a_workspace_queues_its_worker_on_the_launchs_task() {
     let daemon = TestDaemon::start().await;
     shoal_daemon::test_daemon::configure(
         &daemon.manager,
-        "[agent]\ndefault = \"probe\"\n[agents.probe]\ncommand = [\"true\"]\n",
+        "[agents]\ndefault = \"probe\"\n[agents.profiles.probe]\ncommand = [\"true\"]\n",
     )
     .await;
     let parent = daemon.workspace("parent").await;
@@ -42,7 +42,7 @@ async fn a_launch_in_a_workspace_queues_its_worker_on_the_launchs_task() {
     assert_eq!(entry.agent, "probe");
     let plan = queued_plan(&daemon, &entry).await;
     assert_eq!(plan.launch.args, ["Fix the build"]);
-    // Without an agent of its own, it queues `agent.default`.
+    // Without an agent of its own, it queues `agents.default`.
     let other = daemon.workspace("other").await;
     let default = worker(send(&app, launch(&other, None)).await.unwrap());
     assert_eq!(default.entry.unwrap().agent, "probe");
@@ -74,8 +74,11 @@ fn workspace_launch(daemon: &TestDaemon, branch: &str) -> Launch {
 #[tokio::test]
 async fn a_launch_opens_a_new_workspace_and_prepares_it() {
     let daemon = TestDaemon::start().await;
-    shoal_daemon::test_daemon::configure(&daemon.manager, "[agents.probe]\ncommand = [\"true\"]\n")
-        .await;
+    shoal_daemon::test_daemon::configure(
+        &daemon.manager,
+        "[agents.profiles.probe]\ncommand = [\"true\"]\n",
+    )
+    .await;
     let app = daemon.connector();
     let launch = Launch {
         agent: Some("probe".into()),
@@ -108,8 +111,11 @@ async fn a_launch_opens_a_new_workspace_and_prepares_it() {
 #[tokio::test]
 async fn a_launch_that_starts_now_waits_for_none_of_its_blockers() {
     let daemon = TestDaemon::start().await;
-    shoal_daemon::test_daemon::configure(&daemon.manager, "[agents.probe]\ncommand = [\"true\"]\n")
-        .await;
+    shoal_daemon::test_daemon::configure(
+        &daemon.manager,
+        "[agents.profiles.probe]\ncommand = [\"true\"]\n",
+    )
+    .await;
     let blocker = daemon.workspace("blocker").await;
     let launch = Launch {
         agent: Some("probe".into()),
@@ -188,11 +194,11 @@ async fn an_app_starts_a_chat_whose_agent_the_daemon_resolves() {
         ..Default::default()
     };
     let error = crate::launches::launch(&app, start()).await.unwrap_err();
-    assert!(format!("{error:#}").contains("agent.default"), "{error:#}");
+    assert!(format!("{error:#}").contains("agents.default"), "{error:#}");
     assert!(launched_chats(&daemon).await.is_empty());
     shoal_daemon::test_daemon::configure(
         &daemon.manager,
-        "[agent]\ndefault = \"probe\"\n[agents.probe]\ncommand = [\"true\"]\n",
+        "[agents]\ndefault = \"probe\"\n[agents.profiles.probe]\ncommand = [\"true\"]\n",
     )
     .await;
     let started = (crate::launches::launch(&app, start()))
@@ -223,8 +229,11 @@ async fn an_app_starts_a_chat_whose_agent_the_daemon_resolves() {
 #[tokio::test]
 async fn a_scoped_app_starts_chats_below_its_own_space() {
     let daemon = TestDaemon::start().await;
-    shoal_daemon::test_daemon::configure(&daemon.manager, "[agents.probe]\ncommand = [\"true\"]\n")
-        .await;
+    shoal_daemon::test_daemon::configure(
+        &daemon.manager,
+        "[agents.profiles.probe]\ncommand = [\"true\"]\n",
+    )
+    .await;
     let parent = daemon.workspace("parent").await;
     let other = daemon.workspace("other").await;
     let agent = daemon.scoped(&parent).await;

@@ -28,7 +28,7 @@ fn registered(id: &str, url: &str, local: Option<&str>) -> Registered {
 async fn a_machine_launches_an_agent_its_repositorys_config_defines_only_there() {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::default()).await;
-    let reviewer = "[agents.reviewer]\ncommand = ['sh']\n";
+    let reviewer = "[agents.profiles.reviewer]\ncommand = ['sh']\n";
     let daemon = StandIn::registering(vec![
         registered("app", "https://example.com/owner/app.git", Some(reviewer)),
         registered("site", "https://example.com/owner/site.git", None),
@@ -55,7 +55,7 @@ async fn a_machine_launches_an_agent_its_repositorys_config_defines_only_there()
 async fn a_machine_reports_the_modes_and_default_agent_of_each_repository() {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::default()).await;
-    let review = "[agent]\ndefault = 'claude'\n\
+    let review = "[agents]\ndefault = 'claude'\n\
                   [modes.triage]\nworktree = false\nlabel = 'triage'\nweight = 'light'\n";
     let daemon = StandIn::registering(vec![registered(
         "app",

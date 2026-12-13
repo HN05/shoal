@@ -20,7 +20,7 @@ fn restart_in_place_continues_a_wrapper_whose_binary_the_upgrade_removed() {
 
 fn continues_from_the_installed_binary(install: impl FnOnce(&Path, &Path)) {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
     ));
     let workspace = fixture.add("upgraded");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();

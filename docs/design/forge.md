@@ -379,7 +379,7 @@ workspace of an opened PR, and the commit of one that failed to open.
 
 The daemon runs the Git revert under the workspace's lifecycle reservation
 and the repository's Git gate, after it verifies the worktree and its branch.
-Its commit takes the workspace's `[env]` and `agent.git_profile`, as a
+Its commit takes the workspace's `[env]` and `agents.git_profile`, as a
 publish's commands do. It runs without hooks, which could wait on the
 reservation it holds.
 Backing out a merge thus needs no agent. A conflicting revert would need one, so

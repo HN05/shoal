@@ -22,7 +22,7 @@ impl Launch {
             Some(name) => git
                 .profile(name)
                 .and_then(|profile| profile.settings())
-                .with_context(|| format!("agent.git_profile {name}"))?,
+                .with_context(|| format!("agents.git_profile {name}"))?,
             None => Vec::new(),
         };
         Ok(Self { git })

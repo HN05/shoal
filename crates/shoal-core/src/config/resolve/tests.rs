@@ -8,7 +8,7 @@ use serde_json::Value;
 /// another layer than the one holding the fixture.
 const FULL: &str = "\
 git_profile = 'work'\n\
-[agent]\ndefault = 'claude'\nmodel = 'sonnet'\neffort = 'low'\nmax_heavy_running = 2\ndirs = ['/tmp', '~/cache']\ngit_profile = 'agent'\n\
+[agents]\ndefault = 'claude'\nmodel = 'sonnet'\neffort = 'low'\nmax_heavy_running = 2\ndirs = ['/tmp', '~/cache']\ngit_profile = 'agent'\n\
 [modes.worker]\nworktree = true\nbranch = true\nrepository = true\nrules = ['chat']\ninstructions = 'work'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'worker-next'\n[modes.worker.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nskills = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\nagent_tool_calls = 'gate'\n[modes.chat]\nworktree = true\nbranch = true\nrepository = true\nrules = ['worker']\ninstructions = 'talk'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'chat-next'\n[modes.chat.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nskills = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\nagent_tool_calls = 'gate'\n\
 [modes.plan]\nworktree = true\nbranch = true\nrepository = true\nrules = ['review']\ninstructions = 'plan'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'plan-next'\n[modes.plan.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nskills = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\nagent_tool_calls = 'gate'\n\
 [modes.coordinate]\nworktree = true\nbranch = true\nrepository = true\nrules = ['review']\ninstructions = 'coordinate'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'coordinate-next'\n[modes.coordinate.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nskills = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\nagent_tool_calls = 'gate'\n\
@@ -34,10 +34,10 @@ post_resource_acquire = 'acquire'\npre_resource_release = 'release'\npost_setup 
 [cleanup.restore]\nretention_days = 7\narchive_max_mb = 5\n[cleanup.done]\nenabled = false\n[sleep]\nenabled = false\nmax_wait_minutes = 10\nkeep_leases_minutes = 5\n\
 [pr]\ndraft = true\nrequired_labels = ['area/']\nundraft_on_ready = false\ndraft_on_unready = true\nprogress = true\nwatch_merge_runs = true\n\
 [issue]\nrequired_labels = ['type/']\nassign = 'user'\narea_prefix = 'area/'\n[priority.labels]\nurgent = 75\n[review]\npost = false\nagent = 'codex'\nrequire_for_pr = 'agents'\nrequire_for_ready = 'all'\nrequire_for_merge = 'agents'\ndesign_check_after = 5\nunit = 'commit'\n[gate]\nagent = 'codex'\nfallback_agent = 'claude'\ninstructions = 'rules'\nescalate = ['a tag']\n[gate.issue_open]\ninstructions = 'issues'\nescalate = ['labels']\n[gate.pr_open]\ninstructions = 'prs'\nescalate = ['a base']\n[gate.issue_other_repositories]\ninstructions = 'elsewhere'\nescalate = ['upstream']\n[gate.merge]\ninstructions = 'merges'\nescalate = ['a migration']\n[gate.push]\ninstructions = 'pushes'\nescalate = ['a release']\n[alerts]\nsettle_seconds = 2\n[merge]\nenabled = false\nconfirm = false\npush = true\nmethod = 'squash'\n[ci]\ncancel_on_conflict = true\ncancel_superseded = true\n[ci.attest]\ncheck = 'test'\n[conflicts]\nsensitive = ['version']\nbetween_spaces = true\n\
-[permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'direct'\nmerge = 'direct'\npush = 'propose'\napi_writes = 'direct'\ndaemon = 'propose'\nadmin = 'direct'\nskip_queue = 'direct'\nuser_holds = 'direct'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'direct'\npr_review = 'direct'\ntriggers = 'direct'\nskills = 'direct'\nread_any_space = 'propose'\ncontrol_any_space = 'direct'\nagent_tool_calls = 'propose'\n[runner]\nenabled = true\nlabels = ['rust']\npermit = 'builds'\ndefault_image = 'node:lts'\n[app]\ndefault = 'codex'\n[agents.reviewer]\ncommand = ['reviewer', '{prompt}']\nresume_command = ['reviewer', '--resume']\nenabled = true\n\
+[permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'direct'\nmerge = 'direct'\npush = 'propose'\napi_writes = 'direct'\ndaemon = 'propose'\nadmin = 'direct'\nskip_queue = 'direct'\nuser_holds = 'direct'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'direct'\npr_review = 'direct'\ntriggers = 'direct'\nskills = 'direct'\nread_any_space = 'propose'\ncontrol_any_space = 'direct'\nagent_tool_calls = 'propose'\n[runner]\nenabled = true\nlabels = ['rust']\npermit = 'builds'\ndefault_image = 'node:lts'\n[app]\ndefault = 'codex'\n[agents.profiles.reviewer]\ncommand = ['reviewer', '{prompt}']\nresume_command = ['reviewer', '--resume']\nenabled = true\n\
 base = 'claude'\ninstructions = ['--system', '{instructions}']\nresume = ['--resume', '{session}']\nresume_latest = ['--continue']\n\
 fork = ['--fork', '{session}']\nadd_dir = ['--dir', '{directory}']\ngate = ['-p', '{prompt}', '{schema}', '--shoal']\ngate_resume = ['-p', '{prompt}', '{schema}', '-r', '{session}']\nenv = { MODE = 'review' }\nenv_remove = ['TOKEN']\nretry = true\n\
-prompt_cache_minutes = 5\ntransport = 'terminal'\nskill_dir = '~/reviewer-skills'\nproxy = 'retry'\nmodel = 'opus'\neffort = 'high'\nmodel_args = ['--model', '{model}']\neffort_args = ['--effort', '{effort}']\n[agents.claude]\nretry = false\n[agents.codex]\nretry = false\n";
+prompt_cache_minutes = 5\ntransport = 'terminal'\nskill_dir = '~/reviewer-skills'\nproxy = 'retry'\nmodel = 'opus'\neffort = 'high'\nmodel_args = ['--model', '{model}']\neffort_args = ['--effort', '{effort}']\n[agents.profiles.claude]\nretry = false\n[agents.profiles.codex]\nretry = false\n";
 
 fn json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap()
@@ -509,11 +509,14 @@ fn every_option_survives_layering_in_both_directions() {
             .unwrap();
         *config = full.clone();
         for entry in stack.report().unwrap() {
-            let built_in_agent = entry.key.strip_prefix("agents.").is_some_and(|key| {
-                crate::ai::default_commands()
-                    .keys()
-                    .any(|name| key.starts_with(&format!("{name}.")))
-            });
+            let built_in_agent = entry
+                .key
+                .strip_prefix("agents.profiles.")
+                .is_some_and(|key| {
+                    crate::ai::default_commands()
+                        .keys()
+                        .any(|name| key.starts_with(&format!("{name}.")))
+                });
             let fixed_mode = (entry.key).starts_with(&format!(
                 "modes.{}.",
                 crate::config::modes::ModeName::REVIEW
@@ -530,7 +533,7 @@ fn reported_provenance_names_the_layer_whose_value_is_in_effect() {
     let cases = [
         ("", "", ""),
         (
-            "[cleanup.auto]\nenabled = true\n[agents.codex]\nretry = false\n",
+            "[cleanup.auto]\nenabled = true\n[agents.profiles.codex]\nretry = false\n",
             "[cleanup.auto]\nidle_minutes = 5\n",
             "",
         ),
@@ -538,10 +541,10 @@ fn reported_provenance_names_the_layer_whose_value_is_in_effect() {
             "[ports]\nstart = 3000\nend = 4000\n[commands]\nreview = ['global']\ncheck = ['check']\n",
             "[ports]\nstart = 3500\n[ports.web]\nport = 3600\n[commands]\nreview = ['file']\n",
             "[ports]\nend = 3900\n[ports.web]\nenv = 'WEB'\n[commands]\nreview = ['saved']\n\
-                 [simulators]\npreferred = ['tablet']\n[agent]\ngit_profile = 'saved'\n",
+                 [simulators]\npreferred = ['tablet']\n[agents]\ngit_profile = 'saved'\n",
         ),
         (
-            "[agent]\ngit_profile = 'global'\n[resources.lock]\ncapacity = 1\n",
+            "[agents]\ngit_profile = 'global'\n[resources.lock]\ncapacity = 1\n",
             "[simulators]\npreferred = ['phone']\nrequires_approval = true\n",
             "[resources.lock]\ncapacity = 3\n[cleanup.pr]\nenabled = false\n",
         ),
@@ -762,7 +765,7 @@ fn named_tables_report_replacement_by_name() {
     assert_eq!(command("lint").1, Layer::WorktreeFile);
     let agent_command = entries
         .iter()
-        .find(|entry| entry.key == "agents.codex.command")
+        .find(|entry| entry.key == "agents.profiles.codex.command")
         .unwrap();
     assert_eq!(agent_command.layer, Layer::BuiltInDefault);
     let commands = stack.named(|config| &config.commands);

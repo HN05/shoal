@@ -52,7 +52,7 @@ async fn another_agent(fixture: &Fixture, name: &str) -> (Workspace, ExecutionId
     (workspace, execution)
 }
 
-const RETRY_ON: &str = "[agents.claude]\nretry = true\n";
+const RETRY_ON: &str = "[agents.profiles.claude]\nretry = true\n";
 
 async fn retry(fixture: &Fixture, workspace: &Workspace) -> Option<TurnRetry> {
     get(&fixture.agents.store.state(), &workspace.id)
@@ -297,7 +297,7 @@ async fn turn_failures(fixture: &Fixture) -> Vec<String> {
 
 #[tokio::test]
 async fn a_failed_turn_with_retry_off_is_told_once_until_a_turn_goes_through() {
-    let (fixture, workspace, execution) = agent("[agents.claude]\nretry = false\n").await;
+    let (fixture, workspace, execution) = agent("[agents.profiles.claude]\nretry = false\n").await;
     fail(
         &fixture,
         &workspace,

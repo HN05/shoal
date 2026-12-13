@@ -34,7 +34,7 @@ fn agent_exit_hook_exposes_custom_agent_results_without_completing_the_assignmen
     set_repository_toml(
         &fixture,
         &format!(
-            "hooks.post_agent_exit = '{}'\n[agents.helper]\ncommand = ['/bin/sh', '-c', 'exit 7']\n\
+            "hooks.post_agent_exit = '{}'\n[agents.profiles.helper]\ncommand = ['/bin/sh', '-c', 'exit 7']\n\
              [commands]\nfailing = ['/bin/sh', '-c', 'exit 7']\n",
             hook.display()
         ),
@@ -111,7 +111,7 @@ fn agent_exit_hook_can_signal_completion_without_a_post_done_hook() {
     set_repository_toml(
         &fixture,
         &format!(
-            "hooks.post_agent_exit = '{}'\n[cleanup.done]\nenabled = false\n[agents.helper]\ncommand = ['/bin/sh', '-c', 'exit 7']\n",
+            "hooks.post_agent_exit = '{}'\n[cleanup.done]\nenabled = false\n[agents.profiles.helper]\ncommand = ['/bin/sh', '-c', 'exit 7']\n",
             hook.display()
         ),
     );
@@ -150,7 +150,7 @@ fn agent_exit_acknowledgement_does_not_wait_for_the_hook() {
     set_repository_toml(
         &fixture,
         &format!(
-            "hooks.post_agent_exit = '{}'\n[agents.helper]\ncommand = ['/bin/sh', '-c', 'exit 7']\n",
+            "hooks.post_agent_exit = '{}'\n[agents.profiles.helper]\ncommand = ['/bin/sh', '-c', 'exit 7']\n",
             hook.display()
         ),
     );

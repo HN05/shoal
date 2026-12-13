@@ -280,7 +280,7 @@ async fn report_unavailable_gate(
     };
     let message = format!(
         "the gate could not decide approval {}, which was denied: {error:#}; set [gate] agent \
-         or agent.default to an AI tool with a review template, then run shoal config reload",
+         or agents.default to an AI tool with a review template, then run shoal config reload",
         request.number.approval()
     );
     let kind = AlertKind::GateUnavailable;

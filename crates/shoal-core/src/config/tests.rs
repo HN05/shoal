@@ -17,11 +17,11 @@ impl Config {
 fn global_git_profile_selections_must_name_defined_profiles() {
     let paths = Paths::for_test("/home/test");
     let profiles = "[machine.git_profiles.agent]\nuser.email = 'agent@example.invalid'\n";
-    for key in ["git_profile", "agent.git_profile"] {
+    for key in ["git_profile", "agents.git_profile"] {
         assert!(Config::parse(&format!("{key} = 'agent'\n{profiles}"), &paths).is_ok());
         assert!(Config::parse(&format!("{key} = 'missing'\n{profiles}"), &paths).is_err());
     }
-    assert!(crate::config::repo::parse("[agent]\ngit_profile = 'bad name'").is_err());
+    assert!(crate::config::repo::parse("[agents]\ngit_profile = 'bad name'").is_err());
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn every_setting_the_template_shows_is_valid() {
         .collect();
     let config = Config::parse(&enabled, &paths).unwrap();
     assert_eq!(
-        config.repository.agent.default,
+        config.repository.agents.default,
         "codex".parse::<crate::agent::Agent>().ok()
     );
     assert!(config.machine.simulators.profiles.contains_key("phone"));
@@ -141,11 +141,11 @@ fn repository_limits_accept_dynamic_fixed_and_unlimited_values() {
         ("'unlimited'", RunLimit::Unlimited),
         ("3", RunLimit::Fixed(std::num::NonZeroU32::new(3).unwrap())),
     ] {
-        let config = Config::from_toml(&format!("agent.max_heavy_running = {value}")).unwrap();
-        assert_eq!(config.repository.agent.max_heavy_running, Some(expected));
+        let config = Config::from_toml(&format!("agents.max_heavy_running = {value}")).unwrap();
+        assert_eq!(config.repository.agents.max_heavy_running, Some(expected));
     }
     for value in ["0", "'automatic'"] {
-        assert!(Config::from_toml(&format!("agent.max_heavy_running = {value}")).is_err());
+        assert!(Config::from_toml(&format!("agents.max_heavy_running = {value}")).is_err());
     }
 }
 
@@ -228,30 +228,31 @@ fn repository_values_win_over_global_cleanup_policy() {
 
 #[test]
 fn agent_defaults_come_from_the_repository_before_the_global_config() {
-    let global = Config::from_toml("agent.default = 'claude'\n").unwrap();
-    let repo = repo::parse("agent.default = 'codex'\n").unwrap();
+    let global = Config::from_toml("agents.default = 'claude'\n").unwrap();
+    let repo = repo::parse("agents.default = 'codex'\n").unwrap();
     let effective = global.effective(&repo).unwrap();
     assert_eq!(
-        effective.agent.default,
+        effective.agents.default,
         "codex".parse::<crate::agent::Agent>().ok()
     );
     let repo = repo::parse("").unwrap();
     let effective = global.effective(&repo).unwrap();
     assert_eq!(
-        effective.agent.default,
+        effective.agents.default,
         "claude".parse::<crate::agent::Agent>().ok()
     );
     let effective = Config::default().effective(&repo).unwrap();
-    assert_eq!(effective.agent.default, None);
+    assert_eq!(effective.agents.default, None);
 }
 
 #[test]
 fn launch_profiles_run_with_their_base_tool_as_a_repository_sets_it() {
     let global = Config::from_toml(
-        "[agents.claude-direct]\nbase = 'claude'\nenv_remove = ['ANTHROPIC_BASE_URL']\n",
+        "[agents.profiles.claude-direct]\nbase = 'claude'\nenv_remove = ['ANTHROPIC_BASE_URL']\n",
     )
     .unwrap();
-    let repo = repo::parse("[agents.claude]\ncommand = ['claude', '--verbose']\n").unwrap();
+    let repo =
+        repo::parse("[agents.profiles.claude]\ncommand = ['claude', '--verbose']\n").unwrap();
     let effective = global.effective(&repo).unwrap();
     assert!(crate::ai::agents(&effective.tools).any(|agent| agent == "claude-direct"));
     assert_eq!(
@@ -360,19 +361,20 @@ BAD = "a\u0000b""#,
 
 #[test]
 fn agent_directories_are_absolute_or_under_home() {
-    for valid in ["agent.dirs = ['/tmp', '~/cache']", "agent.dirs = []"] {
+    for valid in ["agents.dirs = ['/tmp', '~/cache']", "agents.dirs = []"] {
         repo::parse(valid).unwrap();
     }
     for invalid in ["relative", "~someone/cache", ""] {
-        let error = repo::parse(&format!("agent.dirs = [{invalid:?}]")).unwrap_err();
-        assert!(format!("{error:#}").contains("agent.dirs"), "{error:#}");
+        let error = repo::parse(&format!("agents.dirs = [{invalid:?}]")).unwrap_err();
+        assert!(format!("{error:#}").contains("agents.dirs"), "{error:#}");
     }
 }
 
 #[test]
 fn an_empty_repository_env_remove_keeps_every_variable() {
     let global =
-        Config::from_toml("[agents.claude]\nenv_remove = ['ANTHROPIC_API_KEY']\n").unwrap();
+        Config::from_toml("[agents.profiles.claude]\nenv_remove = ['ANTHROPIC_API_KEY']\n")
+            .unwrap();
     let removed = |repo: &str| {
         global
             .effective(&repo::parse(repo).unwrap())
@@ -383,14 +385,14 @@ fn an_empty_repository_env_remove_keeps_every_variable() {
             .contains("ANTHROPIC_API_KEY")
     };
     assert!(removed(""));
-    assert!(!removed("[agents.claude]\nenv_remove = []\n"));
+    assert!(!removed("[agents.profiles.claude]\nenv_remove = []\n"));
 }
 
 #[test]
 fn a_launch_model_comes_from_the_request_then_the_choosing_setting_then_the_tool() {
     use crate::agent::ModelChoice;
     let global = Config::from_toml(
-        "[agent]\ndefault = 'codex'\neffort = 'xhigh'\n[agents.codex]\nmodel = 'gpt'\neffort = 'low'\n[agents.claude]\neffort = 'medium'\n",
+        "[agents]\ndefault = 'codex'\neffort = 'xhigh'\n[agents.profiles.codex]\nmodel = 'gpt'\neffort = 'low'\n[agents.profiles.claude]\neffort = 'medium'\n",
     )
     .unwrap();
     let effective = global.effective(&RepoConfig::default()).unwrap();
@@ -419,7 +421,7 @@ fn a_launch_model_comes_from_the_request_then_the_choosing_setting_then_the_tool
     );
     assert!(effective.model(&"pi".into(), Default::default()).is_empty());
     let paths = Paths::for_test("/home/test");
-    assert!(Config::parse("[agent]\nmodel = ''\n", &paths).is_err());
+    assert!(Config::parse("[agents]\nmodel = ''\n", &paths).is_err());
 }
 
 #[test]

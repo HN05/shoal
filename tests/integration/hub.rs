@@ -448,7 +448,7 @@ fn a_machine_s_set_availability_shows_on_the_hub_and_the_machine() {
 #[test]
 fn the_hub_lists_the_agents_each_machine_can_launch() {
     let hub = Machine::hub();
-    let laptop = Machine::start("[agents.probe]\ncommand = ['sh']\n");
+    let laptop = Machine::start("[agents.profiles.probe]\ncommand = ['sh']\n");
     laptop.join_through_command(&hub, "laptop");
     let has_probe = |member: &Value| {
         let agents = member["capacity"]["agents"].as_array();

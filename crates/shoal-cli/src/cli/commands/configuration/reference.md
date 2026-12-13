@@ -47,7 +47,7 @@ between files. An unknown or misplaced key fails with its line and column. An
 unknown value of a typed option is an error.
 
 A named entry, such as `[ports.web]` or `[secrets.TOKEN]`, replaces the entry
-of the same name below it as a whole. Each option of `[agents.<name>]` merges
+of the same name below it as a whole. Each option of `[agents.profiles.<name>]` merges
 on its own. An empty list in a higher layer replaces a lower layer's list,
 which turns inherited entries off.
 
@@ -271,7 +271,7 @@ commit.gpgsign = true
 A profile names Git settings: strings, booleans or integers. Omitted keys keep
 Git's normal inheritance. A profile cannot set repository layout or
 extensions. The top-level `git_profile` selects one for new worktrees, and
-`agent.git_profile` one for agents' Git commands. See
+`agents.git_profile` one for agents' Git commands. See
 [Git profiles](../../../../../../docs/reference/repo.md#git-profiles).
 
 ### Forges
@@ -544,7 +544,7 @@ its HTTP client. `shoal config reload` applies a change.
 ### Agent
 
 ```toml
-[agent]
+[agents]
 default = "claude"       # The agent starts use without --agent; no default
 model = "opus"           # For the default agent, over its tool's own
 effort = "xhigh"         # For the default agent, over its tool's own
@@ -564,7 +564,7 @@ git_profile = "agent"    # A Git profile for agents' Git commands; no default
 
 ### AI tools
 
-An `[agents.<name>]` table changes one of the
+An `[agents.profiles.<name>]` table changes one of the
 [AI tools Shoal includes](../../../../../../docs/reference/agents.md#ai-tools), or adds
 another. A tool is an agent when it is built in or has a `command` or `base`.
 It may share a name with a [command](#commands). A tool's name takes ASCII
@@ -572,16 +572,16 @@ letters, digits, `-` and `_` and starts with a letter or digit. An agent's name 
 starts with a lowercase one.
 
 ```toml
-[agents.claude]
+[agents.profiles.claude]
 command = ["claude"]
 proxy = "cliproxy"      # A [machine.proxies] entry its agents go through
 
-[agents.codex]
+[agents.profiles.codex]
 command = ["codex", "{args}"]
 model = "gpt-5.5"
 effort = "high"
 
-[agents.droid]
+[agents.profiles.droid]
 command = ["droid", "{args}"]
 resume_command = ["droid", "--continue"]             # Optional
 instructions = ["--system-prompt", "{instructions}"] # Optional
@@ -595,20 +595,20 @@ gate = ["exec", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Option
 gate_resume = ["exec", "--resume", "{session}", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 skill_dir = "~/.factory/skills"                       # Optional
 
-[agents.notes]
+[agents.profiles.notes]
 skill_dir = "/srv/notes/skills"   # A tool Shoal never launches
 
-[agents.pi]
+[agents.profiles.pi]
 command = ["pi-acp"]
 transport = "acp"       # "terminal" (default) or "acp"
 
-[agents.claude-direct]
+[agents.profiles.claude-direct]
 base = "claude"
 env = { CLAUDE_CONFIG_DIR = "~/.claude-direct" }
 env_remove = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
 proxy = "retry"         # Shoal's retries without claude's gateway
 
-[agents.happy]
+[agents.profiles.happy]
 enabled = false         # Offer happy-claude and happy-codex
 ```
 
@@ -639,10 +639,10 @@ user arguments stay literal.
 - `fork` starts a new session from a copy of session `{session}`.
   `{directory}` names the workspace it works in.
 - `add_dir` gives an agent another working directory, `{directory}`, for each
-  `agent.dirs` entry and each directory Shoal adds. An empty list gives none.
+  `agents.dirs` entry and each directory Shoal adds. An empty list gives none.
 - `model` and `effort` choose the model and reasoning effort. `model_args` and
   `effort_args` pass them, naming `{model}` and `{effort}`. Without them, the
-  tool uses its own defaults. The `[agent]` values apply over these to the
+  tool uses its own defaults. The `[agents]` values apply over these to the
   default agent, and `--model` and `--effort` over both.
 - `gate` runs the [gate](../../../../../../docs/reference/approvals.md#the-gate)
   once. Its arguments follow the launcher's words before `{args}`, or all of
@@ -667,7 +667,7 @@ user arguments stay literal.
   `~/`, and cannot be removed.
 - `enabled = false` turns a tool's agents off, as
   [AI tools](../../../../../../docs/reference/agents.md#ai-tools) describes.
-  Happy is off until `agents.happy.enabled = true`.
+  Happy is off until `agents.profiles.happy.enabled = true`.
 - `retry` resends a turn that an API error ended. It defaults to `true` for
   Claude Code and its launch profiles, and `false` for other tools.
 - `prompt_cache_minutes` sets how long the tool's prompt cache lives after its
@@ -890,7 +890,7 @@ for how a space's permissions follow from its mode's.
 
 ```toml
 [gate]
-agent = "claude"          # Default: agent.default
+agent = "claude"          # Default: agents.default
 fallback_agent = "codex"  # Optional
 instructions = "Follow CONTRIBUTING.md."
 escalate = ["merging into a release branch"]
@@ -1548,7 +1548,7 @@ and [progress](../../../../../../docs/reference/progress.md).
 
 ```toml
 [review]
-agent = "codex"            # The reviewer's agent; default: agent.default
+agent = "codex"            # The reviewer's agent; default: agents.default
 post = true                # Post a reviewer's PR review on the PR
 require_for_pr = "off"     # A new PR needs a finished, resolved review of HEAD
 require_for_ready = "off"  # `shoal ready` needs one too

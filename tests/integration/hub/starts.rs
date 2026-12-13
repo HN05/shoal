@@ -15,7 +15,7 @@ use super::{
     },
 };
 
-const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+const AGENT: &str = "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
 struct Machines {
     hub: Base,
@@ -214,8 +214,7 @@ fn a_start_on_another_machine_here_attaches_this_terminal_to_its_agent_there() {
     assert!(calls.contains(r#"["attach", "#), "{calls}");
 }
 
-const FORKING_CLAUDE: &str =
-    "[agents.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n";
+const FORKING_CLAUDE: &str = "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n";
 
 fn forking_agent(shoal: &str, start: &str) -> String {
     format!(
@@ -645,7 +644,7 @@ fn a_first_start_below_another_machine_s_space_takes_a_mode_its_repository_defin
 fn a_first_chat_below_another_machine_s_space_takes_an_agent_its_repository_defines() {
     let machines = machines_with(("", &[]), "");
     let notes = &machines.laptop.repo;
-    let agent = "[agents.tracked]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+    let agent = "[agents.profiles.tracked]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
     fs::write(notes.join(".shoal.toml"), agent).unwrap();
     git(notes, &["add", ".shoal.toml"]);
     git_with_identity(notes, &["commit", "-q", "-m", "Add an agent"]);
@@ -825,7 +824,7 @@ fn a_start_on_a_terminal_below_another_machine_s_space_refuses_an_unknown_agent_
 fn a_start_on_a_terminal_below_another_machine_s_space_picks_its_agent() {
     // Two agents and no default, so the terminal picks one, which runs in
     // it and exits at once.
-    let agents = "[agents.quick]\ncommand = ['true']\n[agents.other]\ncommand = ['true']\n";
+    let agents = "[agents.profiles.quick]\ncommand = ['true']\n[agents.profiles.other]\ncommand = ['true']\n";
     let machines = machines_with((agents, &[]), "");
     let there = laptop_space(&machines, None);
     let hub = hub_machine(&machines.hub);

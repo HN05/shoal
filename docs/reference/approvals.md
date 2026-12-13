@@ -413,7 +413,7 @@ refuses that scope every request that changes anything.
 
 ### How the gate runs
 
-The gate is a one-shot run of `[gate] agent`, else `agent.default`, through the
+The gate is a one-shot run of `[gate] agent`, else `agents.default`, through the
 tool's `gate` [template](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools).
 It runs read-only in the repository's registered checkout, and reads the
 `[gate]` rules there, never the requesting workspace's. A run lasts at most 10

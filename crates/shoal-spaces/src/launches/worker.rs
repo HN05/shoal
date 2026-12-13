@@ -17,7 +17,7 @@ use crate::{
 
 impl Spaces {
     /// On the workspace's issue unless the launch names a task, once what
-    /// blocks it is done. The agent it names, else `agent.default`, refused
+    /// blocks it is done. The agent it names, else `agents.default`, refused
     /// without either. A launch that replaces the workspace's stopped agent
     /// discards it as it queues. The workspace reads what the launch names
     /// before its agent queues, so the agent starts with those worktrees.

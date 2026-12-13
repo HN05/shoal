@@ -41,7 +41,7 @@ fn an_agent_pushes_with_its_token_over_the_users_netrc_login() {
     );
     fs::write(
         fixture.topic().join(".shoal.toml"),
-        format!("[agents.claude]\ncommand = ['sh', '-c', '{push}']\n"),
+        format!("[agents.profiles.claude]\ncommand = ['sh', '-c', '{push}']\n"),
     )
     .unwrap();
 

@@ -133,7 +133,7 @@ queue order. For each, it puts to sleep the first idle agent in the
 - has no running agent below it,
 - has a priority no higher than the entry's,
 - belongs to the entry's repository, when that repository's
-  `agent.max_heavy_running` holds the entry back,
+  `agents.max_heavy_running` holds the entry back,
 - holds a heavy slot. A done space's agent holds none.
 
 This reaches an agent still waiting for you, once it has idled those first

@@ -430,7 +430,7 @@ pub(crate) fn upstream_remote(fixture: &Fixture) -> PathBuf {
 }
 
 pub(crate) const SLEEPING_AGENT: &str =
-    "[agents.pi]\ncommand = ['sh', '-c', 'echo agent ran; exec sleep 600']\n";
+    "[agents.profiles.pi]\ncommand = ['sh', '-c', 'echo agent ran; exec sleep 600']\n";
 
 pub(crate) fn sessions(fixture: &Fixture, workspace: &str) -> Vec<String> {
     fixture.ok(&["status", &fixture.id(workspace)])["sessions"]

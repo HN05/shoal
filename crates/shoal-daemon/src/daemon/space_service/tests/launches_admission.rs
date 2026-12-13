@@ -9,7 +9,7 @@ use std::sync::Arc;
 async fn machine_without_heavy_agents(manager: &Manager, temp: &tempfile::TempDir) -> Repository {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     let path = repository(temp.path(), "repo");
     let path = path.to_str().unwrap().into();

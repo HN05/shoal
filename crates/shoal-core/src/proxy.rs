@@ -55,7 +55,7 @@ impl Proxy {
     }
 }
 
-/// The proxy a tool's agents go through, as `[agents.<name>] proxy` names
+/// The proxy a tool's agents go through, as `[agents.profiles.<name>] proxy` names
 /// it: none, the built-in one that only adds Shoal's retries, or a
 /// `[machine.proxies]` entry.
 #[derive(Debug, Clone, PartialEq, Eq)]

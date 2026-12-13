@@ -191,7 +191,9 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
 
 #[test]
 fn workspace_rename_issue_reopens_the_associated_workspace() {
-    let fixture = Fixture::with_config(Some("[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+    ));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(34, "Fix API timeout", ""));
     let repo = fixture.repo.to_str().unwrap();

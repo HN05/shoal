@@ -12,31 +12,33 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
     for (name, agent) in agents {
         entry(name, agent)?;
         if let Some(argv) = &agent.command {
-            validate_command(name, argv).with_context(|| format!("agents.{name}.command"))?;
+            validate_command(name, argv)
+                .with_context(|| format!("agents.profiles.{name}.command"))?;
         }
         if let Some(base) = &agent.base {
-            agent_name(name).with_context(|| format!("agents.{name}"))?;
-            validate_base(agents, name, base).with_context(|| format!("agents.{name}.base"))?;
+            agent_name(name).with_context(|| format!("agents.profiles.{name}"))?;
+            validate_base(agents, name, base)
+                .with_context(|| format!("agents.profiles.{name}.base"))?;
         }
         ensure!(
             (agent.env.is_empty() && agent.env_remove.is_empty()) || runs_as_agent(agents, name),
-            "agents.{name}: env and env_remove need a command or base, or a built-in AI tool"
+            "agents.profiles.{name}: env and env_remove need a command or base, or a built-in AI tool"
         );
         ensure!(
             agent.retry.is_none() || runs_as_agent(agents, name),
-            "agents.{name}.retry needs a command or base, or a built-in AI tool"
+            "agents.profiles.{name}.retry needs a command or base, or a built-in AI tool"
         );
         ensure!(
             (agent.model.is_none() && agent.effort.is_none()) || runs_as_agent(agents, name),
-            "agents.{name}: model and effort need a command or base, or a built-in AI tool"
+            "agents.profiles.{name}: model and effort need a command or base, or a built-in AI tool"
         );
         ensure!(
             agent.proxy.is_none() || runs_as_agent(agents, name),
-            "agents.{name}.proxy needs a command or base, or a built-in AI tool"
+            "agents.profiles.{name}.proxy needs a command or base, or a built-in AI tool"
         );
         ensure!(
             agent.prompt_cache_minutes.is_none() || runs_as_agent(agents, name),
-            "agents.{name}.prompt_cache_minutes needs a command or base, or a built-in AI tool"
+            "agents.profiles.{name}.prompt_cache_minutes needs a command or base, or a built-in AI tool"
         );
     }
     Ok(())
@@ -48,17 +50,18 @@ pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
     crate::validate::name("AI tool", name)?;
     ensure!(
         agent.prompt_cache_minutes != Some(0),
-        "agents.{name}.prompt_cache_minutes must be at least 1"
+        "agents.profiles.{name}.prompt_cache_minutes must be at least 1"
     );
-    environment(agent).with_context(|| format!("agents.{name}"))?;
+    environment(agent).with_context(|| format!("agents.profiles.{name}"))?;
     if let Some(directory) = &agent.skill_dir {
-        written_skill_dir(directory).with_context(|| format!("agents.{name}.skill_dir"))?;
+        written_skill_dir(directory)
+            .with_context(|| format!("agents.profiles.{name}.skill_dir"))?;
     }
     crate::agent::ModelChoice {
         model: agent.model.clone(),
         effort: agent.effort.clone(),
     }
-    .validate(&format!("agents.{name}"))?;
+    .validate(&format!("agents.profiles.{name}"))?;
     for (key, argv, placeholders) in [
         (
             "instructions",
@@ -73,7 +76,7 @@ pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
     ] {
         if let Some(argv) = argv {
             validate_arguments(argv, placeholders)
-                .with_context(|| format!("agents.{name}.{key}"))?;
+                .with_context(|| format!("agents.profiles.{name}.{key}"))?;
         }
     }
     let schema = ["{schema}", "{schema_json}"];
@@ -90,12 +93,12 @@ pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
                 true => validate_arguments(argv, &["{session}"]),
                 false => Ok(()),
             })
-            .with_context(|| format!("agents.{name}.{key}"))?;
+            .with_context(|| format!("agents.profiles.{name}.{key}"))?;
     }
     // An empty `add_dir` turns the built-in one off.
     if let Some(argv) = agent.add_dir.as_ref().filter(|argv| !argv.is_empty()) {
         validate_arguments(argv, &["{directory}"])
-            .with_context(|| format!("agents.{name}.add_dir"))?;
+            .with_context(|| format!("agents.profiles.{name}.add_dir"))?;
     }
     Ok(())
 }

@@ -56,11 +56,9 @@ pub use terminal::*;
 pub struct RepoConfig {
     #[option(named)]
     pub commands: crate::named_commands::Commands,
-    #[option(named_sections, default = crate::config::agents::built_in())]
-    pub(crate) agents: BTreeMap<String, crate::config::agents::AgentToolConfig>,
     pub git_profile: Option<String>,
     #[option(section)]
-    pub agent: AgentConfig,
+    pub agents: AgentConfig,
     #[option(section)]
     pub app: AppConfig,
     #[option(named_sections)]
@@ -171,9 +169,9 @@ impl RepoConfig {
     /// [`Stack::resolve`](crate::config::resolve::Stack::resolve) checks again.
     pub(crate) fn validate(&self) -> Result<()> {
         crate::named_commands::validate(&self.commands)?;
-        crate::config::agents::validate(&self.agents)?;
+        crate::config::agents::validate(&self.agents.profiles)?;
         crate::config::modes::validate(self)?;
-        for name in [&self.git_profile, &self.agent.git_profile]
+        for name in [&self.git_profile, &self.agents.git_profile]
             .into_iter()
             .flatten()
         {
@@ -201,12 +199,12 @@ impl RepoConfig {
         crate::resources::definitions(&self.resources, &self.resource_pools)?;
         crate::triggers::validate(&self.triggers)?;
         crate::env::validate_configured_environment(&self.env)?;
-        crate::config::validate_agent_dirs(self.agent.dirs.as_deref().unwrap_or_default())?;
+        crate::config::validate_agent_dirs(self.agents.dirs.as_deref().unwrap_or_default())?;
         crate::agent::ModelChoice {
-            model: self.agent.model.clone(),
-            effort: self.agent.effort.clone(),
+            model: self.agents.model.clone(),
+            effort: self.agents.effort.clone(),
         }
-        .validate("agent")?;
+        .validate("agents")?;
         validate_caches(&self.caches)?;
         crate::config::mcp::validate(&self.mcp)?;
         shoal_protocol::demos::validate(&self.demos)?;

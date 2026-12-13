@@ -13,7 +13,7 @@ use super::{
     },
 };
 
-const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+const AGENT: &str = "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
 const NO_DISK: &str = "machine.overload.disk.enabled = false\n";
 

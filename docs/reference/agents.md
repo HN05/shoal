@@ -8,7 +8,7 @@ them, what they are given, and the state they report.
 ## Start an agent
 
 Every `shoal start` starts an agent. It starts the agent `-a`/`--agent` names,
-else `agent.default`. Without either, a terminal offers a picker of agents, and
+else `agents.default`. Without either, a terminal offers a picker of agents, and
 a start without a terminal is refused before anything is created.
 `shoal create` makes a workspace without an agent.
 
@@ -335,7 +335,7 @@ Shoal includes Claude Code and Codex, and these tools:
 Each starts with `--agent <name>` once its executable is on `PATH`.
 
 An
-[`[agents.<name>]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+[`[agents.profiles.<name>]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 table in global or repository config adds another AI tool, such as `droid`.
 `--agent droid` then starts it, as in `shoal start --in 3 --agent droid`. The
 picker and completion offer only AI tools.
@@ -626,7 +626,7 @@ gives an agent, fresh or restored, other working directories. A sandbox, or a
 setting such as Claude Code's `blockReadsOutsideWorkingDirectories`, then lets
 it work there:
 
-- every agent and chat gets each `agent.dirs` entry;
+- every agent and chat gets each `agents.dirs` entry;
 - a workspace's agent, and a chat's of a repository, gets the repository's
   workspaces directory, which holds the children `shoal create` makes, a
   workspace's [temporary directory](setup.md#temporary-directories) and the
@@ -692,7 +692,7 @@ directories in the tool's user config:
 - the repository's shared workspaces directory;
 - a workspace placed outside that directory;
 - for Claude, which asks about each, every other directory the launch passes
-  with `--add-dir` that none of those covers, such as an `agent.dirs` entry;
+  with `--add-dir` that none of those covers, such as an `agents.dirs` entry;
 - for a chat without a repository, `root_dir`.
 
 Shoal creates the user config when it is missing, and keeps its other settings.
@@ -755,7 +755,7 @@ activity.
 ## Happy sessions
 
 Happy sessions are an optional integration, off until
-[`agents.happy.enabled = true`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools).
+[`agents.profiles.happy.enabled = true`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools).
 While it is off, pickers and completion leave Happy out, and launches are
 refused before any work starts.
 
@@ -956,7 +956,7 @@ a stopped one; start a new agent instead.
 
 ## Agent accounts
 
-[`agent.git_profile`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent)
+[`agents.git_profile`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent)
 names one of the global [Git profiles](repo.md#git-profiles) for agents' Git
 commands.
 

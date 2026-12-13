@@ -65,7 +65,7 @@ const PROMPT: &str = "Fix the login";
 async fn imported_with_launch() -> Imported {
     let (_source, exporting, repo, origin) = exporter().await;
     let (_target, importing, _) = importer(&origin).await;
-    let agent = "[agents.fake]\ncommand = ['true']\n";
+    let agent = "[agents.profiles.fake]\ncommand = ['true']\n";
     test_support::configure(&exporting, agent).await;
     test_support::configure(&importing, agent).await;
     exporting.agents.suspend_queue(true).await;

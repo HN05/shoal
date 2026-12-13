@@ -1792,7 +1792,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
 #[test]
 fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     let fixture = Fixture::with_config(Some(
-        "[agents.worker]\ncommand = ['sh', '-c', 'git rev-parse HEAD > \"$HOME/agent-head\"', 'worker']\n",
+        "[agents.profiles.worker]\ncommand = ['sh', '-c', 'git rev-parse HEAD > \"$HOME/agent-head\"', 'worker']\n",
     ));
     let author = forge_origin(&fixture);
     let remote = fixture.root.path().join("origin.git");
@@ -1937,7 +1937,7 @@ fn an_apps_workspace_linking_a_pr_takes_its_title_without_a_name() {
 #[test]
 fn a_chat_requests_the_review_of_its_linked_pr() {
     let fixture = Fixture::with_config(Some(
-        "[review]\nagent = 'reviewer'\n[agents.reviewer]\ncommand = ['sleep', '600']\n",
+        "[review]\nagent = 'reviewer'\n[agents.profiles.reviewer]\ncommand = ['sleep', '600']\n",
     ));
     let author = forge_origin(&fixture);
     git(&author, &["switch", "-c", "fix"]);

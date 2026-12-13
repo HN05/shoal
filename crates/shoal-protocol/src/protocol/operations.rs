@@ -425,7 +425,7 @@ impl<A> QueuedLaunch<A> {
 }
 
 /// A launch a client asks for: the agent it names, else the space's
-/// `agent.default`.
+/// `agents.default`.
 pub type LaunchRequest = QueuedLaunch<Option<crate::agent::Agent>>;
 
 impl LaunchRequest {

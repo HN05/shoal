@@ -148,7 +148,7 @@ existing worktree, copying a workspace and renaming.
 `--agent` picks the AI tool: `claude` for Claude Code, `codex`, `opencode`,
 `pi` or `grok`, or `happy-claude` and `happy-codex` for a detached
 [Happy](https://github.com/slopus/happy) session in the Happy app. Without
-`--agent`, `shoal start` uses `agent.default`, or else asks on a terminal. See
+`--agent`, `shoal start` uses `agents.default`, or else asks on a terminal. See
 [agents](docs/reference/agents.md#ai-tools) to add another tool.
 
 Claude Code and Codex run with their own sandbox and approval settings. Shoal
@@ -192,7 +192,7 @@ Ctrl-\ in zmx, or the host's own control elsewhere.
 Shoal starts agents and CI jobs one at a time while memory and disk leave
 room. `machine.load` says how hard to push the machine: `"light"`,
 `"balanced"` or `"full"`. `machine.max_heavy_agents` caps the count of
-agents of heavy modes, and `agent.max_heavy_running` the count per
+agents of heavy modes, and `agents.max_heavy_running` the count per
 repository.
 
 ```sh
@@ -260,7 +260,7 @@ with your login. A [Git profile](docs/reference/repo.md#git-profiles) sets the
 author of the agent's commits:
 
 ```toml
-[agent]
+[agents]
 git_profile = "agent"
 
 [machine.forges."git.example.com"]
@@ -376,8 +376,8 @@ See [setup and hooks](docs/reference/setup.md),
 
 ```sh
 shoal config show 3           # Effective settings and where each comes from
-shoal config set agent.default codex
-shoal config set agent.default claude --repo my-project
+shoal config set agents.default codex
+shoal config set agents.default claude --repo my-project
 shoal config install <name>   # Install a packaged global config
 ```
 

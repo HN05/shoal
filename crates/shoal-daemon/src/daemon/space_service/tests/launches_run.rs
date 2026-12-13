@@ -41,7 +41,7 @@ impl Forge {
             &format!(
                 "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
                  [machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\
-                 [agents.claude]\ncommand = ['sh']\n"
+                 [agents.profiles.claude]\ncommand = ['sh']\n"
             ),
         )
         .await;

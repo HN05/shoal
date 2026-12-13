@@ -161,8 +161,8 @@ shoal skill rm review-checklist        # Remove it from its source
 The daemon installs the `shoal` skill, which says what Shoal's commands do,
 and the skills of the configured [sources](#skill-sources). It installs them
 at user scope, as `<name>/SKILL.md` in the skill directory of every AI tool
-Shoal can launch: the built-in tools, `[agents.<name>]` tables and
-launch profiles. It leaves out a tool whose `[agents.<name>]` entry sets
+Shoal can launch: the built-in tools, `[agents.profiles.<name>]` tables and
+launch profiles. It leaves out a tool whose `[agents.profiles.<name>]` entry sets
 `enabled = false`.
 
 Each tool has a default skill directory. Shoal creates it once the tool's
@@ -174,7 +174,7 @@ config home exists, and writes nothing for a tool without one:
 | Grok | `~/.grok/skills` | `~/.grok` |
 | Codex, opencode and pi | `~/.agents/skills`, one copy for all three | `~/.codex` or `~/.agents` |
 
-[`[agents.<name>] skill_dir`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+[`[agents.profiles.<name>] skill_dir`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 sets a tool's directory, which Shoal creates whatever else exists.
 
 Shoal resolves each directory to its real path, so directories linked

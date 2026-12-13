@@ -72,7 +72,7 @@ impl Start<'_> {
 async fn local_machine(manager: &Manager, temp: &tempfile::TempDir) -> Repository {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     let path = repository(temp.path(), "repo");
     let path = path.to_str().unwrap().into();
@@ -149,7 +149,7 @@ async fn a_terminal_start_at_a_commit_picks_no_source() {
     let repo = local_machine(&manager, &temp).await;
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [modes.inspect]\nbranch = false\n[agents.claude]\ncommand = ['sh']\n",
+         [modes.inspect]\nbranch = false\n[agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     let start = Start {
         manager: &manager,
@@ -218,7 +218,7 @@ async fn a_start_without_a_terminal_takes_the_defaults() {
     assert_eq!((unnamed.mode, unnamed.agent), (ModeName::DEFAULT, None));
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n[agent]\ndefault = 'claude'\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n[agents]\ndefault = 'claude'\n",
     ));
     let settled = start.settled().await;
     assert_eq!(
@@ -423,7 +423,7 @@ async fn an_agent_only_the_branchs_workspace_defines_is_taken() {
     let workspace = workspace.await.unwrap();
     std::fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agents.custom]\ncommand = ['sh']\n",
+        "[agents.profiles.custom]\ncommand = ['sh']\n",
     )
     .unwrap();
     let start = Start {
@@ -449,14 +449,14 @@ async fn a_reader_of_a_workspace_takes_its_repositorys_default_agent() {
     let repo = local_machine(&manager, &temp).await;
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n[agent]\ndefault = 'claude'\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n[agents]\ndefault = 'claude'\n",
     ));
     let workspace =
         manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
     let workspace = workspace.await.unwrap();
     std::fs::write(
         workspace.path.join(".shoal.toml"),
-        "[agent]\ndefault = 'ghost'\n[agents.ghost]\ncommand = ['no-such-program']\n",
+        "[agents]\ndefault = 'ghost'\n[agents.profiles.ghost]\ncommand = ['no-such-program']\n",
     )
     .unwrap();
     let start = Start {
@@ -786,7 +786,7 @@ async fn a_chat_without_a_repository_reads_the_global_settings_from_a_checkout()
     let repo = local_machine(&manager, &temp).await;
     std::fs::write(
         repo.path.join(".shoal.toml"),
-        "[agents.claude]\nenabled = false\n",
+        "[agents.profiles.claude]\nenabled = false\n",
     )
     .unwrap();
     let start = Start {

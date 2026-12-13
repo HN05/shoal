@@ -74,11 +74,11 @@ fn agent_cli_and_config_spellings_remain_compatible() {
         };
         let agent = start.agent;
         assert_eq!(agent, Some(expected.clone()));
-        let text = format!("agent.default = {spelling:?}");
+        let text = format!("agents.default = {spelling:?}");
         let global = crate::config::Config::from_toml(&text).unwrap();
         let repo: crate::config::repo::RepoConfig = toml::from_str(&text).unwrap();
-        assert_eq!(global.repository.agent.default, agent);
-        assert_eq!(repo.agent.default, agent);
+        assert_eq!(global.repository.agents.default, agent);
+        assert_eq!(repo.agents.default, agent);
         assert_eq!(serde_json::to_value(&expected).unwrap(), spelling);
         assert_eq!(
             serde_json::from_value::<Agent>(spelling.into()).unwrap(),
@@ -87,7 +87,7 @@ fn agent_cli_and_config_spellings_remain_compatible() {
     }
     for invalid in ["Codex", "happy-Codex", "", "two words", "-agent"] {
         assert!(Cli::try_parse_from(["shoal", "start", "--agent", invalid]).is_err());
-        let text = format!("agent.default = {invalid:?}");
+        let text = format!("agents.default = {invalid:?}");
         assert!(crate::config::Config::from_toml(&text).is_err());
         assert!(toml::from_str::<crate::config::repo::RepoConfig>(&text).is_err());
         let recorded = serde_json::from_value::<Agent>(invalid.into()).unwrap();
@@ -168,8 +168,8 @@ fn config_show_and_reference_are_available_to_workspace_processes() {
 fn only_the_users_terminal_edits_the_shared_config() {
     let parsed = |args: &[&str]| Cli::try_parse_from(args).unwrap().command.unwrap();
     for verb in [
-        ["set", "agent.default", "codex"].as_slice(),
-        &["unset", "agent.default"],
+        ["set", "agents.default", "codex"].as_slice(),
+        &["unset", "agents.default"],
     ] {
         let mut args = vec!["shoal", "config"];
         args.extend(verb);

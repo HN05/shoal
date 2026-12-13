@@ -589,7 +589,7 @@ and so does a launch's new space. The sequence:
 6. starts a workspace's preparation.
 
 The request names an agent, mode or model only where the caller chose one. The
-daemon resolves the rest under the space's settings, `agent.default` for the
+daemon resolves the rest under the space's settings, `agents.default` for the
 agent. The agent works on the start's issue unless the request gives it an
 issue or a task.
 

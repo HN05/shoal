@@ -148,7 +148,7 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::Disk => "low disk space".into(),
         HeldBy::MaxHeavyAgents => "machine.max_heavy_agents".into(),
         HeldBy::MaxJobs => "machine.max_jobs".into(),
-        HeldBy::RepositoryLimit => "agent.max_heavy_running".into(),
+        HeldBy::RepositoryLimit => "agents.max_heavy_running".into(),
         HeldBy::Permits => "runner.permit pool".into(),
         HeldBy::Reading { reading } => format!("no reading of {}", reading_label(reading)),
         HeldBy::Pressure => "critical memory pressure".into(),

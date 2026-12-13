@@ -143,13 +143,13 @@ async fn launch(
 ) -> Result<i32> {
     ensure!(
         !recovery.command.is_empty(),
-        "configure [agents.{}] resume_command with a session restore command",
+        "configure [agents.profiles.{}] resume_command with a session restore command",
         recovery.agent
     );
     if !recovery.automatic {
         ensure!(
             ctx.on_terminal(),
-            "session picker requires a terminal; configure [agents.{}] resume_command for noninteractive recovery",
+            "session picker requires a terminal; configure [agents.profiles.{}] resume_command for noninteractive recovery",
             recovery.agent
         );
     }

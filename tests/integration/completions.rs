@@ -125,7 +125,7 @@ fn dynamic_completion_covers_nested_commands_flags_and_paths_without_daemon() {
     fs::create_dir_all(home.path().join(".config/shoal")).unwrap();
     fs::write(
         home.path().join(".config/shoal/config.toml"),
-        "[commands]\nreview = ['tuicr']\n[agents.happy]\nenabled = true\n[agents.droid]\ncommand = ['droid']\n",
+        "[commands]\nreview = ['tuicr']\n[agents.profiles.happy]\nenabled = true\n[agents.profiles.droid]\ncommand = ['droid']\n",
     )
     .unwrap();
     fs::create_dir_all(home.path().join(".config/shoal/modes")).unwrap();
@@ -195,7 +195,7 @@ fn agents_without_installed_executables_are_not_completed() {
     fs::create_dir_all(home.path().join(".config/shoal")).unwrap();
     fs::write(
         home.path().join(".config/shoal/config.toml"),
-        "[commands]\nreview = ['tuicr']\n[agents.droid]\ncommand = ['droid']\n[agents.claude-direct]\nbase = 'claude'\n[agents.droid-direct]\nbase = 'droid'\n",
+        "[commands]\nreview = ['tuicr']\n[agents.profiles.droid]\ncommand = ['droid']\n[agents.profiles.claude-direct]\nbase = 'claude'\n[agents.profiles.droid-direct]\nbase = 'droid'\n",
     )
     .unwrap();
     // Only the fixture's bin, so agents installed on this machine stay out.
@@ -257,7 +257,7 @@ fn agents_complete_only_when_enabled_and_installed() {
         candidates(command)
     };
     let agents = |prefix: &str| complete(&["shoal", "start", "--agent", prefix]);
-    fs::write(&config, "[agents.happy]\nenabled = true\n").unwrap();
+    fs::write(&config, "[agents.profiles.happy]\nenabled = true\n").unwrap();
     install_programs(home.path(), &["happy"]);
     for words in [
         &["shoal", "start", "--agent", "happy-"][..],
@@ -269,7 +269,7 @@ fn agents_complete_only_when_enabled_and_installed() {
     assert_eq!(agents("happy-"), ["happy-claude"]);
     assert_eq!(complete(&["shoal", "run", "happy-"]), Vec::<String>::new());
     assert_eq!(agents("cl"), ["claude"]);
-    fs::write(&config, "[agents.claude]\nenabled = false\n").unwrap();
+    fs::write(&config, "[agents.profiles.claude]\nenabled = false\n").unwrap();
     assert_eq!(agents("happy-"), Vec::<String>::new());
     assert_eq!(agents("cl"), Vec::<String>::new());
 }

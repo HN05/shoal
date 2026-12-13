@@ -14,7 +14,7 @@ fn install_writes_the_template_once_and_keeps_edits() {
     crate::test_support::write_beside_global_config(
         &paths,
         "config.toml",
-        "agent.default = 'claude'\n",
+        "agents.default = 'claude'\n",
     );
     let (same, created) = Config::install(&paths).unwrap();
     assert!(!created && same == expected);
@@ -23,7 +23,7 @@ fn install_writes_the_template_once_and_keeps_edits() {
         Config::parse(&text, &paths)
             .unwrap()
             .repository
-            .agent
+            .agents
             .default,
         "claude".parse::<crate::agent::Agent>().ok()
     );

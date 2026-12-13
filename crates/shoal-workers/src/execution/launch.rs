@@ -812,7 +812,7 @@ async fn prepare_agent_launch(
         None => Default::default(),
     };
     let mut git = super::agent_git::Launch::prepare(
-        settings.agent.git_profile.as_deref(),
+        settings.agents.git_profile.as_deref(),
         &config.machine.git_profiles,
     )?;
     git.add_agent_logins(paths, config.machine.forges.agent_token_hosts())?;

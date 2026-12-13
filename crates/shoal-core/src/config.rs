@@ -115,7 +115,7 @@ pub(crate) fn validate_agent_dirs(directories: &[String]) -> Result<()> {
     for directory in directories {
         ensure!(
             Path::new(directory).is_absolute() || directory.starts_with("~/"),
-            "agent.dirs entry {directory} must be an absolute path or start with ~/"
+            "agents.dirs entry {directory} must be an absolute path or start with ~/"
         );
     }
     Ok(())
@@ -244,7 +244,9 @@ impl Config {
 
     pub fn tools(&self) -> Result<crate::ai::Tools> {
         let settings = self.global_settings()?;
-        Ok(crate::ai::tools(&agents::describe(&settings.agents)))
+        Ok(crate::ai::tools(&agents::describe(
+            &settings.agents.profiles,
+        )))
     }
 
     #[cfg(test)]
@@ -313,7 +315,7 @@ impl Config {
         machine.gateway.validate()?;
         sources::enabled(&machine.sources, &paths.home)?;
         machine.skills.validate(&machine.sources)?;
-        let profiles = layers.map(|layer| [&layer.git_profile, &layer.agent.git_profile]);
+        let profiles = layers.map(|layer| [&layer.git_profile, &layer.agents.git_profile]);
         for name in profiles.into_iter().flatten().flatten() {
             machine.git_profiles.profile(name)?;
         }
@@ -347,9 +349,12 @@ impl Config {
 
     fn resolve_over(&self, global: [GlobalLayer; 2], layers: &ConfigLayers) -> Result<Effective> {
         let settings = resolve::Stack::over(global, layers)?.resolve()?;
-        let agents = agents::describe(&settings.agents);
+        let agents = agents::describe(&settings.agents.profiles);
         crate::ai::validate(&agents)?;
-        crate::config::proxies::validate_references(&settings.agents, &self.machine.proxies)?;
+        crate::config::proxies::validate_references(
+            &settings.agents.profiles,
+            &self.machine.proxies,
+        )?;
         let tools = crate::ai::tools(&agents);
         crate::config::proxies::validate_routes(&tools, &self.machine.proxies)?;
         let proxies = crate::config::proxies::routes(&tools, &self.machine.proxies);

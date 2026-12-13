@@ -19,7 +19,7 @@ impl Spaces {
         round: &Round<'_>,
     ) -> Result<()> {
         let settings = self.start_settings(daemon, launch, so_far, round).await?;
-        let default = settings.agent.default.clone();
+        let default = settings.agents.default.clone();
         let Some(agent) = launch.agent.clone().or(default) else {
             return Ok(());
         };
@@ -41,7 +41,7 @@ impl Spaces {
         settings: &Effective,
         round: &Round<'_>,
     ) -> Step<Option<Agent>> {
-        let default = settings.agent.default.clone();
+        let default = settings.agents.default.clone();
         if let Some(agent) = launch.agent.clone().or(default) {
             return Step::Settled(Some(agent));
         }

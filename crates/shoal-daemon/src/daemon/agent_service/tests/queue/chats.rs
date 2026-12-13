@@ -30,7 +30,7 @@ async fn full_machine(manager: &Manager, repo: &Repository) {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
          [modes.pair]\nworktree = false\n[modes.solo]\nworktree = false\nrepository = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     ));
     assert!(admitted(&add(manager, repo, "busy").await));
 }

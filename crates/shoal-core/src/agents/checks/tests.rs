@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn launches_name_the_missing_program_or_undefined_agent() {
     let settings = crate::config::Config::from_toml(
-        "[agents.probe]\ncommand = [\"shoal-test-missing-program\"]\n",
+        "[agents.profiles.probe]\ncommand = [\"shoal-test-missing-program\"]\n",
     )
     .unwrap()
     .resolve(&crate::config::repo::ConfigLayers::default())
@@ -19,7 +19,7 @@ fn launches_name_the_missing_program_or_undefined_agent() {
 #[test]
 fn an_app_run_agent_takes_the_model_of_the_agent_it_starts() {
     let config = crate::config::Config::from_toml(
-        "[agent]\ndefault = 'happy-claude'\neffort = 'xhigh'\n[agents.claude]\nmodel = 'opus'\neffort = 'low'\n",
+        "[agents]\ndefault = 'happy-claude'\neffort = 'xhigh'\n[agents.profiles.claude]\nmodel = 'opus'\neffort = 'low'\n",
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();
@@ -27,7 +27,7 @@ fn an_app_run_agent_takes_the_model_of_the_agent_it_starts() {
         model: model.map(str::to_owned),
         effort: Some(effort.to_owned()),
     };
-    // `[agent]` chose happy-claude, so its effort applies over Claude's own.
+    // `[agents]` chose happy-claude, so its effort applies over Claude's own.
     assert_eq!(
         resolve_model(&settings, &"happy-claude".into(), Default::default()),
         choice(Some("opus"), "xhigh")

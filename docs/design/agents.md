@@ -22,7 +22,7 @@ the demo session and wakes the job runner.
 ## AI tools
 
 Shoal runs AI tools as agents. The tools Shoal includes and each
-`[agents.<name>]` table are AI tools alike. One table holds every setting of
+`[agents.profiles.<name>]` table are AI tools alike. One table holds every setting of
 the tool: its launcher, its resume commands, its argument templates, its skill
 directory and the proxy it uses. Its options merge one by one across config
 layers, so a repository can replace `command` and keep the global `resume`.
@@ -64,7 +64,7 @@ workspace. A command per agent would skip all three. `shoal run` runs only
 ## Model and effort
 
 An agent's model and reasoning effort are its AI tool's `model` and `effort`. A
-setting that chooses an agent, such as `[agent] default`, may set them beside
+setting that chooses an agent, such as `[agents] default`, may set them beside
 it for that use. `--model` and `--effort` override them for one launch.
 
 Shoal passes the values through unchanged, since each tool names its models and
@@ -217,7 +217,7 @@ gets no note.
 
 ## Working directories
 
-Every agent, chats included, gets the `agent.dirs` entries as working
+Every agent, chats included, gets the `agents.dirs` entries as working
 directories. It thus reads what the tools it runs leave there, such as in
 `/tmp`, without a permission prompt. The agent of a workspace or of a chat
 of a repository also gets the repository's workspaces directory. It thus works
@@ -372,7 +372,7 @@ ACP launches do not yet support everything a terminal launch does:
 
 ## Happy sessions
 
-Happy is an optional integration, off until `agents.happy.enabled` turns it on.
+Happy is an optional integration, off until `agents.profiles.happy.enabled` turns it on.
 A Happy session is an agent like any other, started with
 `--agent happy-claude` or `--agent happy-codex`. It serves the phone-driven
 flow: a console session that Happy's daemon started outside any workspace

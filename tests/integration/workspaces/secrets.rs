@@ -9,7 +9,7 @@ fn proxied_claude() -> Fixture {
     text.push_str(
         "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:9'\n\
          key = { env = 'CLIPROXY_TEST_KEY' }\n\
-         \n[agents.claude]\nproxy = 'cliproxy'",
+         \n[agents.profiles.claude]\nproxy = 'cliproxy'",
     );
     fs::write(&config, text).unwrap();
     let reload = fixture.run(&["config", "reload"]);
@@ -108,7 +108,7 @@ fn secrets_reach_agents_but_not_ordinary_executions_or_hooks() {
     );
     fs::write(
         worktree.join(".shoal.toml"),
-        "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n[agents.claude]\ncommand = ['sh', '-c', 'printf \"%s|%s\\n\" \"$AGENT_TOKEN\" \"$SHOAL_SECRET_ENV\"']\n",
+        "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'printf \"%s|%s\\n\" \"$AGENT_TOKEN\" \"$SHOAL_SECRET_ENV\"']\n",
     )
     .unwrap();
     let output = fixture.run(&[
@@ -205,7 +205,7 @@ fn tool_secrets_reach_only_their_tools() {
     );
     fs::write(
         worktree.join(".shoal.toml"),
-        "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n[agents.claude]\ncommand = ['sh', '-c', 'printf \"%s\\n\" \"${TOOL_TOKEN-unset}\"; show-token \"two words\" -x']\n",
+        "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'printf \"%s\\n\" \"${TOOL_TOKEN-unset}\"; show-token \"two words\" -x']\n",
     )
     .unwrap();
     let output = fixture.run(&[
@@ -319,7 +319,7 @@ fn gated_tool_secrets_wait_for_the_users_approval() {
     );
     fs::write(
         worktree.join(".shoal.toml"),
-        "[agents.claude]\ncommand = ['show-token']\n",
+        "[agents.profiles.claude]\ncommand = ['show-token']\n",
     )
     .unwrap();
     let catalog = scoped_command(&fixture, "gated", &["catalog", "secret"]);

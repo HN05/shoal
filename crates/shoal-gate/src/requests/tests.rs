@@ -40,9 +40,9 @@ async fn fixture_deciding_by(gate: &str) -> Fixture {
     let dir = root.path().to_string_lossy();
     install_test_script(&script, AGENT.replace("{dir}", &dir));
     let config = format!(
-        "[agents.fake]\nbase = 'codex'\ncommand = ['{}']\ngate = ['{{prompt}}', '{{schema}}']\n\
+        "[agents.profiles.fake]\nbase = 'codex'\ncommand = ['{}']\ngate = ['{{prompt}}', '{{schema}}']\n\
          gate_resume = ['resume', '{{session}}', '{{prompt}}', '{{schema}}']\n\
-         [agents.reviewer]\ncommand = ['{}']\n\
+         [agents.profiles.reviewer]\ncommand = ['{}']\n\
          [gate]\nagent = '{gate}'\nescalate = ['a push to a tag']\n\
          [permissions]\npush = 'gate'\n",
         script.display(),

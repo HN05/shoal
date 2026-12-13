@@ -7,7 +7,7 @@ fn enabled_turns_an_agent_off_and_happys_agents_on() {
         let config = crate::config::Config::from_toml(text).unwrap();
         config.resolve(&Default::default()).unwrap()
     };
-    let off = settings("[agents.claude]\nenabled = false\n");
+    let off = settings("[agents.profiles.claude]\nenabled = false\n");
     assert!(agent_off(&off, &"claude".into()).is_some());
     assert!(agent_off(&off, &"codex".into()).is_none());
     let listed = names(&off);
@@ -15,6 +15,6 @@ fn enabled_turns_an_agent_off_and_happys_agents_on() {
     assert!(off.check_gate_agent(&"claude".into()).is_err());
     assert!(off.check_gate_agent(&"codex".into()).is_ok());
     assert!(agent_off(&off, &"happy-codex".into()).is_some());
-    let on = settings("[agents.happy]\nenabled = true\n");
+    let on = settings("[agents.profiles.happy]\nenabled = true\n");
     assert!(agent_off(&on, &"happy-codex".into()).is_none());
 }

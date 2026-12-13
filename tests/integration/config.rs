@@ -15,16 +15,16 @@ fn inline_edits_validate_preserve_comments_and_work_without_a_daemon() {
     let home = tempfile::tempdir().unwrap();
     let config = home.path().join("xdg/shoal/config.toml");
     let run = |args: &[&str]| command(home.path()).args(args).output().unwrap();
-    let output = run(&["--json", "config", "set", "agent.default", "codex"]);
+    let output = run(&["--json", "config", "set", "agents.default", "codex"]);
     assert!(output.status.success(), "{}", printed(&output));
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["config"], config.to_str().unwrap());
     assert!(result["backup"].is_null());
     assert_eq!(result["daemon_reloaded"], false);
     let original =
-        "# policy\nagent.default = 'codex' # chosen\n[ports]\nstart = 3000\nend = 4000\n";
+        "# policy\nagents.default = 'codex' # chosen\n[ports]\nstart = 3000\nend = 4000\n";
     fs::write(&config, original).unwrap();
-    let output = run(&["config", "set", "agent.default", "claude"]);
+    let output = run(&["config", "set", "agents.default", "claude"]);
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(
         fs::read_to_string(config.with_extension("toml.backup")).unwrap(),
@@ -38,8 +38,8 @@ fn inline_edits_validate_preserve_comments_and_work_without_a_daemon() {
         vec!["config", "set", "cleanup.auto.enabled", "maybe"],
         vec!["config", "set", "default_agnet", "codex"],
         vec!["config", "unset", "missing"],
-        vec!["config", "set", "agent.default", "claude", "ports.start"],
-        vec!["config", "unset", "agent.default", "missing"],
+        vec!["config", "set", "agents.default", "claude", "ports.start"],
+        vec!["config", "unset", "agents.default", "missing"],
     ] {
         assert!(!run(&args).status.success(), "{args:?}");
         assert_eq!(fs::read_to_string(&config).unwrap(), saved);
@@ -48,9 +48,9 @@ fn inline_edits_validate_preserve_comments_and_work_without_a_daemon() {
             original
         );
     }
-    assert!(run(&["config", "unset", "agent.default"]).status.success());
+    assert!(run(&["config", "unset", "agents.default"]).status.success());
     let written = fs::read_to_string(&config).unwrap();
-    assert!(!written.contains("agent.default"), "{written}");
+    assert!(!written.contains("agents.default"), "{written}");
     assert!(!home.path().join("state").exists());
 }
 
@@ -58,8 +58,8 @@ fn inline_edits_validate_preserve_comments_and_work_without_a_daemon() {
 fn scoped_inline_edits_leave_config_untouched() {
     let home = tempfile::tempdir().unwrap();
     for args in [
-        vec!["config", "set", "agent.default", "codex"],
-        vec!["config", "unset", "agent.default"],
+        vec!["config", "set", "agents.default", "codex"],
+        vec!["config", "unset", "agents.default"],
     ] {
         let output = command(home.path())
             .args(args)
@@ -92,7 +92,7 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
         }
         parent.output().unwrap()
     };
-    let config = "config set agent.default codex";
+    let config = "config set agents.default codex";
     for (args, refusal) in [
         (config, "without its scope"),
         ("send s1/t1 yes", "only with their scope token"),

@@ -35,7 +35,7 @@ fn built_in_tools_receive_skills_once_their_config_home_exists() {
 #[test]
 fn a_launch_profile_receives_skills_in_its_own_config_directory() {
     let directories = directories_of(
-        "[agents.claude-work]\nbase = 'claude'\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-work' }\n",
+        "[agents.profiles.claude-work]\nbase = 'claude'\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-work' }\n",
     );
     assert_eq!(
         directories["claude-work"],
@@ -49,8 +49,8 @@ fn a_launch_profile_receives_skills_in_its_own_config_directory() {
 #[test]
 fn a_configured_skill_directory_needs_no_config_home() {
     let directories = directories_of(
-        "[agents.droid]\ncommand = ['droid']\nskill_dir = '~/.factory/skills'\n\
-         [agents.notes]\nskill_dir = '/notes'\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\nskill_dir = '~/.factory/skills'\n\
+         [agents.profiles.notes]\nskill_dir = '/notes'\n",
     );
     assert_eq!(
         directories["droid"],
@@ -65,9 +65,9 @@ fn a_configured_skill_directory_needs_no_config_home() {
 #[test]
 fn tools_without_a_skill_directory_or_turned_off_receive_none() {
     let directories = directories_of(
-        "[agents.droid]\ncommand = ['droid']\n\
-         [agents.claude]\nenabled = false\n\
-         [agents.happy]\nenabled = true\n",
+        "[agents.profiles.droid]\ncommand = ['droid']\n\
+         [agents.profiles.claude]\nenabled = false\n\
+         [agents.profiles.happy]\nenabled = true\n",
     );
     assert!(!directories.contains_key("droid"), "{directories:?}");
     assert!(!directories.contains_key("claude"), "{directories:?}");
@@ -77,7 +77,7 @@ fn tools_without_a_skill_directory_or_turned_off_receive_none() {
 #[test]
 fn a_launch_follows_its_spaces_environment_below_the_tools_own() {
     let config = crate::config::Config::from_toml(
-        "[agents.claude-work]\nbase = 'claude'\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-work' }\n",
+        "[agents.profiles.claude-work]\nbase = 'claude'\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-work' }\n",
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();

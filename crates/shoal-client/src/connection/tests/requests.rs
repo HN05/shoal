@@ -254,8 +254,11 @@ fn queue_worker(workspace: &str, launch: LaunchRequest) -> QueueMethod {
 async fn an_app_queues_an_agent_once_it_can_run() {
     let daemon = TestDaemon::start().await;
     // An agent whose command is installed wherever the tests run.
-    shoal_daemon::test_daemon::configure(&daemon.manager, "[agents.probe]\ncommand = [\"true\"]\n")
-        .await;
+    shoal_daemon::test_daemon::configure(
+        &daemon.manager,
+        "[agents.profiles.probe]\ncommand = [\"true\"]\n",
+    )
+    .await;
     let worker = daemon.workspace("worker").await;
     let app = daemon.connector();
     let queue = |agent: &str| {
@@ -322,7 +325,7 @@ async fn a_worker_without_an_agent_or_task_takes_the_default_on_its_issue() {
     let daemon = TestDaemon::start().await;
     shoal_daemon::test_daemon::configure(
         &daemon.manager,
-        "[agent]\ndefault = \"probe\"\n[agents.probe]\ncommand = [\"true\"]\n",
+        "[agents]\ndefault = \"probe\"\n[agents.profiles.probe]\ncommand = [\"true\"]\n",
     )
     .await;
     let worker = daemon.workspace("worker").await;
@@ -511,7 +514,10 @@ async fn creation_refuses_a_bad_agent_or_issue_without_leaving_a_workspace() {
     assert_eq!(code(inspect(&app, "child").await), ErrorCode::NotFound);
     // A mode only a file beside the global config defines is one.
     let paths = &daemon.manager.paths;
-    shoal_core::test_support::write_global_config(paths, "[agents.fake]\ncommand = ['sh']\n");
+    shoal_core::test_support::write_global_config(
+        paths,
+        "[agents.profiles.fake]\ncommand = ['sh']\n",
+    );
     shoal_core::test_support::write_beside_global_config(paths, "modes/triage.md", "Label it.");
     daemon.manager.reload_config().await.unwrap();
     let in_file_mode = split(Some(launch("fake", Some("triage"))));
@@ -538,11 +544,11 @@ async fn a_start_without_an_agent_queues_the_configured_default() {
     let error = connection::request::<StartedWorkspace>(&app, create("unnamed"))
         .await
         .unwrap_err();
-    assert!(format!("{error:#}").contains("agent.default"), "{error:#}");
+    assert!(format!("{error:#}").contains("agents.default"), "{error:#}");
     assert_eq!(code(inspect(&app, "unnamed").await), ErrorCode::NotFound);
     shoal_daemon::test_daemon::configure(
         &daemon.manager,
-        "[agent]\ndefault = \"probe\"\n[agents.probe]\ncommand = [\"true\"]\n",
+        "[agents]\ndefault = \"probe\"\n[agents.profiles.probe]\ncommand = [\"true\"]\n",
     )
     .await;
     let started: StartedWorkspace = connection::request(&app, create("api")).await.unwrap();

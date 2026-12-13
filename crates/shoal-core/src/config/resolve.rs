@@ -256,6 +256,7 @@ impl Effective {
         let commands = |command: fn(&AgentTool) -> &Option<Vec<String>>| {
             settings
                 .agents
+                .profiles
                 .iter()
                 .filter_map(|(name, agent)| Some((name.clone(), command(agent).clone()?)))
                 .collect::<crate::named_commands::Commands>()
@@ -303,17 +304,17 @@ impl Effective {
     }
 
     /// The model and effort a launch of `agent` runs with: each
-    /// `requested` value, else `[agent] model` and `effort` when `[agent]
+    /// `requested` value, else `[agents] model` and `effort` when `[agents]
     /// default` names it, else its AI tool's.
     pub fn model(
         &self,
         agent: &Agent,
         requested: crate::agent::ModelChoice,
     ) -> crate::agent::ModelChoice {
-        let chosen = match &self.agent.default {
+        let chosen = match &self.agents.default {
             Some(default) if default == agent => crate::agent::ModelChoice {
-                model: self.agent.model.clone(),
-                effort: self.agent.effort.clone(),
+                model: self.agents.model.clone(),
+                effort: self.agents.effort.clone(),
             },
             _ => Default::default(),
         };
@@ -347,14 +348,14 @@ impl Effective {
         let key = template.key;
         anyhow::ensure!(
             (template.set)(&tool.launch.arguments),
-            "{name} has no {key} template; set agents.{name}.{key} to {}",
+            "{name} has no {key} template; set agents.profiles.{name}.{key} to {}",
             template.role
         );
         Ok(())
     }
 
     pub fn turned_off(&self, agent: &Agent) -> bool {
-        (self.agents.get(agent.name())).and_then(|agent| agent.enabled) == Some(false)
+        (self.agents.profiles.get(agent.name())).and_then(|agent| agent.enabled) == Some(false)
     }
 
     pub fn integration(&self, agent: &Agent) -> crate::ai::IntegrationKind {

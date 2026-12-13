@@ -14,7 +14,7 @@ fn parse(text: &str) -> Result<crate::config::Config> {
 fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
     let config = parse(
         "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:8317'\n\
-         \n[agents.claude-fast]\nbase = 'claude'\n[agents.claude]\nproxy = 'cliproxy'",
+         \n[agents.profiles.claude-fast]\nbase = 'claude'\n[agents.profiles.claude]\nproxy = 'cliproxy'",
     )
     .unwrap();
     let routes = routes(&config.tools().unwrap(), &config.machine.proxies);
@@ -26,8 +26,8 @@ fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
     );
     assert!(!routes.contains_key("codex"));
     for text in [
-        "[agents.claude]\nproxy = 'missing'\n",
-        "[agents.notes]\nproxy = 'retry'\n",
+        "[agents.profiles.claude]\nproxy = 'missing'\n",
+        "[agents.profiles.notes]\nproxy = 'retry'\n",
         "[machine.proxies.retry]\n",
         "[machine.proxies.none]\nupstream = 'http://host'\n",
         "[machine.proxies.local]\nupstream = 'ftp://host'\n",
@@ -45,8 +45,8 @@ fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
 fn claude_codes_agents_go_through_the_retry_proxy_unless_config_names_another() {
     let config = parse(
         "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:8317'\nkey = 'sk-gateway'\n\
-         [agents.claude-direct]\nbase = 'claude'\n\
-         [agents.codex-fast]\nbase = 'codex'\n",
+         [agents.profiles.claude-direct]\nbase = 'claude'\n\
+         [agents.profiles.codex-fast]\nbase = 'codex'\n",
     )
     .unwrap();
     let routes = routes(&config.tools().unwrap(), &config.machine.proxies);
@@ -62,11 +62,11 @@ fn claude_codes_agents_go_through_the_retry_proxy_unless_config_names_another() 
 fn a_profile_replaces_or_turns_off_the_proxy_its_base_names() {
     let config = parse(
         "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:8317'\nkey = 'sk-gateway'\n\
-         [agents.claude]\nproxy = 'cliproxy'\n\
-         [agents.claude-fast]\nbase = 'claude'\n\
-         [agents.claude-fable]\nbase = 'claude'\nproxy = 'retry'\n\
-         [agents.claude-off]\nbase = 'claude'\nproxy = 'none'\n\
-         [agents.codex]\nproxy = 'retry'\n",
+         [agents.profiles.claude]\nproxy = 'cliproxy'\n\
+         [agents.profiles.claude-fast]\nbase = 'claude'\n\
+         [agents.profiles.claude-fable]\nbase = 'claude'\nproxy = 'retry'\n\
+         [agents.profiles.claude-off]\nbase = 'claude'\nproxy = 'none'\n\
+         [agents.profiles.codex]\nproxy = 'retry'\n",
     )
     .unwrap();
     let routes = routes(&config.tools().unwrap(), &config.machine.proxies);
@@ -93,7 +93,7 @@ fn an_upstream_the_proxy_cannot_reach_is_refused_by_its_key() {
 fn a_proxy_codex_names_takes_a_server_root_rather_than_codexs_api_url() {
     let with = |upstream: &str, agent: &str| {
         let text = format!(
-            "agents.codex-fast.base = 'codex'\nagents.{agent}.proxy = 'p'\n\
+            "agents.profiles.codex-fast.base = 'codex'\nagents.profiles.{agent}.proxy = 'p'\n\
              [machine.proxies.p]\nupstream = '{upstream}'\n"
         );
         parse(&text)

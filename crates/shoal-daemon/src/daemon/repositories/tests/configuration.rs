@@ -52,7 +52,7 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
         .await
         .unwrap();
     let tracked = directory.join("config.toml");
-    std::fs::write(&tracked, "agent.default = 'codex'\n").unwrap();
+    std::fs::write(&tracked, "agents.default = 'codex'\n").unwrap();
     test_support::commit(&directory, "config.toml");
     let edit = manager
         .repositories
@@ -61,7 +61,7 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
     assert!(edit.is_err());
     assert_eq!(
         std::fs::read_to_string(&tracked).unwrap(),
-        "agent.default = 'codex'\n"
+        "agents.default = 'codex'\n"
     );
     // Settings resolve without it, so the workspace and repository go as usual.
     let settings = manager
@@ -69,7 +69,7 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
         .repository_settings(&repo.id)
         .await
         .unwrap();
-    let agent = settings.agent.default.as_ref().map(ToString::to_string);
+    let agent = settings.agents.default.as_ref().map(ToString::to_string);
     assert_ne!(agent.as_deref(), Some("codex"));
     manager
         .spaces

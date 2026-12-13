@@ -82,8 +82,10 @@ fn only_a_debug_build_takes_a_valid_test_limit() {
 #[test]
 fn a_repositorys_own_agents_complete_as_agents() {
     let layers = ConfigLayers {
-        worktree_file: crate::config::repo::parse("[agents.repo-only]\ncommand = ['repo-agent']\n")
-            .unwrap(),
+        worktree_file: crate::config::repo::parse(
+            "[agents.profiles.repo-only]\ncommand = ['repo-agent']\n",
+        )
+        .unwrap(),
         ..Default::default()
     };
     let settings = layered_settings(&Config::default(), &layers);

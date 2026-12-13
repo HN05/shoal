@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
     let fixture = Fixture::with_config(Some(
-        "[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
     ));
     let workspace = fixture.add("moving");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
@@ -141,7 +141,7 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
 #[test]
 fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds() {
     let fixture = Fixture::with_config(Some(&format!(
-        "{UNLIMITED_AGENTS}[agents.claude]\ncommand = ['sh', './agent.sh']\n"
+        "{UNLIMITED_AGENTS}[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n"
     )));
     let armed = fixture.root.path().join("fail-post-setup");
     install_test_script(
@@ -259,7 +259,7 @@ fn add_origin(fixture: &Fixture) -> String {
 }
 
 fn agent_config() -> String {
-    format!("{UNLIMITED_AGENTS}[agents.claude]\ncommand = ['sh', './agent.sh']\n")
+    format!("{UNLIMITED_AGENTS}[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n")
 }
 
 fn start_handed_agent(fixture: &Fixture) -> (std::process::Child, PathBuf) {
@@ -866,7 +866,9 @@ fn export_finishes_when_its_terminal_ends_after_the_removal() {
 
 #[test]
 fn import_on_the_exporting_machine_continues_the_session_unless_told_not_to() {
-    let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("carried");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(
@@ -953,7 +955,9 @@ fn import_on_the_exporting_machine_continues_the_session_unless_told_not_to() {
 
 #[test]
 fn export_carries_session_files_that_import_puts_back() {
-    let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("transcript");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(
@@ -1042,7 +1046,7 @@ fn chat_moving_fixture() -> Fixture {
     fixture
 }
 
-const CHAT_AGENT_CONFIG: &str = "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n";
+const CHAT_AGENT_CONFIG: &str = "[agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n";
 
 fn chat_agent() -> String {
     format!(
@@ -1209,12 +1213,14 @@ fn a_removed_chat_moves_from_its_removal_record() {
 
 #[test]
 fn the_sessions_of_a_profile_only_the_workspace_defines_move_with_it() {
-    let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("profiled");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(
         path.join(".shoal.toml"),
-        "[agents.claude-moving]\nbase = 'claude'\n",
+        "[agents.profiles.claude-moving]\nbase = 'claude'\n",
     )
     .unwrap();
     fs::write(
@@ -1271,7 +1277,9 @@ fn the_sessions_of_a_profile_only_the_workspace_defines_move_with_it() {
 
 #[test]
 fn a_carried_space_finds_its_sessions_with_a_profile_only_its_config_defines() {
-    let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     fixture.add("lead");
     let child = fixture.ok(&[
         "create",
@@ -1283,7 +1291,7 @@ fn a_carried_space_finds_its_sessions_with_a_profile_only_its_config_defines() {
     let path = Path::new(child["path"].as_str().unwrap());
     fs::write(
         path.join(".shoal.toml"),
-        "[agents.claude-moving]\nbase = 'claude'\n",
+        "[agents.profiles.claude-moving]\nbase = 'claude'\n",
     )
     .unwrap();
     fs::write(
@@ -1318,7 +1326,9 @@ fn a_carried_space_finds_its_sessions_with_a_profile_only_its_config_defines() {
 
 #[test]
 fn a_restore_that_places_no_session_files_keeps_them_for_the_next() {
-    let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    ));
     let workspace = fixture.add("unplaced");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(
