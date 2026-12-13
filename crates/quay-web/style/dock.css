@@ -176,6 +176,39 @@
   font-size: 0.8125rem;
 }
 
+.request-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  text-align: left;
+}
+
+.pick:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.pick.recommended {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+}
+
+.pick-mark {
+  flex: none;
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
 .request-answer {
   width: 100%;
   padding: 0.5rem 0.625rem;

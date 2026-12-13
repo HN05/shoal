@@ -5,7 +5,7 @@ use quay_core::{
     Msg,
     views::{
         Screen,
-        thread::{ApprovalCard, QuestionCard, Request},
+        thread::{ApprovalCard, Offered, QuestionCard, Request},
     },
 };
 use shoal_protocol::item_numbers::ItemNumber;
@@ -48,7 +48,13 @@ fn card(tab: Tab, request: &Request) -> Option<Card> {
 fn identity(card: &Card) -> String {
     match card {
         Card::Approval(card) => fingerprint(card),
-        Card::Question(card) => fingerprint(&("question", card.thread, &card.sending)),
+        Card::Question(card) => fingerprint(&(
+            "question",
+            card.thread,
+            &card.sending,
+            &card.notes,
+            &card.offered,
+        )),
         Card::Elsewhere(card) => fingerprint(&("elsewhere", card.thread, &card.title)),
     }
 }
@@ -171,6 +177,12 @@ fn question(card: QuestionCard) -> impl IntoView {
                 .into_iter()
                 .map(|text| view! { <p class="request-sending">{text}</p> })
                 .collect_view()}
+            {card
+                .notes
+                .into_iter()
+                .map(|note| view! { <p class="request-reason">{note}</p> })
+                .collect_view()}
+            {(!card.offered.is_empty()).then(|| picks(card.offered))}
             <textarea
                 class="request-answer"
                 rows="2"
@@ -190,6 +202,31 @@ fn question(card: QuestionCard) -> impl IntoView {
                 </button>
             </div>
         </section>
+    }
+}
+
+fn picks(offered: Vec<Offered>) -> impl IntoView {
+    let shell = Shell::expect();
+    view! {
+        <div class="request-picks">
+            {offered
+                .into_iter()
+                .map(|offered| {
+                    view! {
+                        <button
+                            class="pick"
+                            class:recommended=offered.recommended
+                            on:click=shell.on(&offered.pick)
+                        >
+                            <span class="pick-label">{offered.pick.label.clone()}</span>
+                            {offered
+                                .recommended
+                                .then(|| view! { <span class="pick-mark">"Recommended"</span> })}
+                        </button>
+                    }
+                })
+                .collect_view()}
+        </div>
     }
 }
 

@@ -681,7 +681,63 @@
      "created_at": 1799998500,
      "side": "opener",
      "sender": "space",
-     "text": "The test fails when the payment gateway's sandbox answers slowly. I can fix it two ways:\n\n1. **Mock the clock**, so the timeout never fires in the test.\n2. **Mock the gateway**, so the test no longer calls the sandbox.\n\nThe second also makes the suite run offline. Which do you want?"
+     "text": "The test fails when the payment gateway's sandbox answers slowly. I can fix it two ways:\n\n1. **Mock the clock**, so the timeout never fires in the test.\n2. **Mock the gateway**, so the test no longer calls the sandbox.\n\nThe second also makes the suite run offline. Which do you want?",
+     "ui": {
+      "version": "1.0",
+      "createSurface": {
+       "surfaceId": "choices",
+       "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+       "components": [
+        {
+         "id": "root",
+         "component": "Column",
+         "children": [
+          "choice-1",
+          "choice-2",
+          "reason"
+         ]
+        },
+        {
+         "id": "choice-1",
+         "component": "Button",
+         "child": "choice-1-label",
+         "variant": "default",
+         "action": {
+          "event": {
+           "name": "1"
+          }
+         }
+        },
+        {
+         "id": "choice-1-label",
+         "component": "Text",
+         "text": "Mock the clock"
+        },
+        {
+         "id": "choice-2",
+         "component": "Button",
+         "child": "choice-2-label",
+         "variant": "primary",
+         "action": {
+          "event": {
+           "name": "2"
+          }
+         }
+        },
+        {
+         "id": "choice-2-label",
+         "component": "Text",
+         "text": "Mock the gateway"
+        },
+        {
+         "id": "reason",
+         "component": "Text",
+         "text": "Reason: The suite then runs offline",
+         "variant": "caption"
+        }
+       ]
+      }
+     }
     }
    ]
   }
