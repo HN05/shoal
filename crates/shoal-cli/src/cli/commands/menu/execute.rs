@@ -11,7 +11,7 @@ use crate::cli::{
     context::Context,
     ui,
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{protocol::ConfigTarget, space_names::SpaceSelector};
 
 #[derive(Clone)]
 enum ExecuteChoice {
@@ -36,6 +36,7 @@ pub(super) async fn execute_command(
         .clone()
         .context("select a workspace to execute in")?;
     let search_path = crate::env::inherited_path();
+    let target = ConfigTarget::Space(target);
     let agents = crate::client::config::installed_agents(&ctx.paths, target, search_path).await?;
     let agents =
         (agents.into_iter()).map(|agent| (ExecuteChoice::Agent(agent.clone()), agent.into()));

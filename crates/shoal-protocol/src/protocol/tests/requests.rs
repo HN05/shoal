@@ -98,7 +98,7 @@ const REQUESTS: &[&str] = &[
     r#"{"report":{"target":{"space":"fix"}}}"#,
     r#"{"config_files":{"target":{"repository":"app"}}}"#,
     r#"{"demos":{"space":"fix"}}"#,
-    r#"{"installed_agents":{"space":"fix","search_path":"/usr/bin:/bin"}}"#,
+    r#"{"installed_agents":{"target":{"repository":"app"},"search_path":"/usr/bin:/bin"}}"#,
     r#"{"keep_agent_environment":{"workspace":"fix","environment":{}}}"#,
     r#"{"close_owned_place":{"workspace":"fix","place":{"host":"rex","place":"block:1"}}}"#,
     r#"{"place_ownership":{"space":"fix","place":{"host":"herdr","place":"w1:p1"}}}"#,

@@ -75,9 +75,13 @@ pub async fn demos(daemon: &impl Daemon, space: SpaceSelector) -> Result<BTreeMa
 
 pub async fn installed_agents(
     daemon: &impl Daemon,
-    space: SpaceSelector,
+    target: ConfigTarget,
     search_path: &std::ffi::OsStr,
 ) -> Result<Vec<Agent>> {
     let search_path = search_path.to_string_lossy().into_owned();
-    request(daemon, ConfigMethod::InstalledAgents { space, search_path }).await
+    let method = ConfigMethod::InstalledAgents {
+        target,
+        search_path,
+    };
+    request(daemon, method).await
 }

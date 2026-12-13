@@ -66,8 +66,11 @@ pub(super) async fn handle(
             let settings = settings(manager, ConfigTarget::Space(space)).await?;
             Body::ConfiguredDemos(settings.into_settings().demos)
         }
-        ConfigMethod::InstalledAgents { space, search_path } => {
-            let settings = settings(manager, ConfigTarget::Space(space)).await?;
+        ConfigMethod::InstalledAgents {
+            target,
+            search_path,
+        } => {
+            let settings = settings(manager, target).await?;
             let search_path = std::ffi::OsStr::new(&search_path);
             Body::InstalledAgents(shoal_core::agents::installed_agents(&settings, search_path))
         }
@@ -122,12 +125,14 @@ impl Scoped for ConfigMethod {
             | ConfigMethod::NamedCommand { target, .. }
             | ConfigMethod::Commands { target }
             | ConfigMethod::Report { target }
-            | ConfigMethod::ConfigFiles { target } => scope_target(target, manager, caller).await?,
+            | ConfigMethod::ConfigFiles { target }
+            | ConfigMethod::InstalledAgents { target, .. } => {
+                scope_target(target, manager, caller).await?
+            }
             ConfigMethod::TrackedConfig { space }
             | ConfigMethod::ConfigValue { space, .. }
             | ConfigMethod::AgentAbilities { space, .. }
-            | ConfigMethod::Demos { space }
-            | ConfigMethod::InstalledAgents { space, .. } => Some(space),
+            | ConfigMethod::Demos { space } => Some(space),
         })
     }
 
@@ -173,3 +178,6 @@ async fn scope_target<'a>(
         ConfigTarget::Space(space) => Some(space),
     })
 }
+
+#[cfg(test)]
+mod tests;

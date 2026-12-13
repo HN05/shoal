@@ -42,11 +42,10 @@ pub enum ConfigMethod {
     /// The demos the settings of the space `space` configure. Answers with
     /// [`super::Body::ConfiguredDemos`].
     Demos { space: SpaceSelector },
-    /// The agents the settings of the space `space` know whose programs
-    /// `search_path`, the caller's, holds. Answers with
-    /// [`super::Body::InstalledAgents`].
+    /// The agents the target's settings know whose programs `search_path`,
+    /// the caller's, holds. Answers with [`super::Body::InstalledAgents`].
     InstalledAgents {
-        space: SpaceSelector,
+        target: ConfigTarget,
         search_path: String,
     },
 }
@@ -106,9 +105,9 @@ impl ConfigMethod {
             Self::TrackedConfig { space }
             | Self::ConfigValue { space, .. }
             | Self::AgentAbilities { space, .. }
-            | Self::Demos { space }
-            | Self::InstalledAgents { space, .. } => Some(Target::Space(space)),
+            | Self::Demos { space } => Some(Target::Space(space)),
             Self::LayeredConfig { target }
+            | Self::InstalledAgents { target, .. }
             | Self::NamedCommand { target, .. }
             | Self::Commands { target }
             | Self::Report { target }
