@@ -12,8 +12,6 @@ fn member(name: &str) -> MemberId {
     MemberId::from(name.to_owned())
 }
 
-/// `desk`'s report of the space `a`, which a move in `phase` carries away,
-/// or none.
 fn desk_reports(db: &mut Connection, phase: Option<MovePhase>) {
     let snapshot = SpaceSnapshot {
         moving: phase,
@@ -31,7 +29,6 @@ fn desk_reports(db: &mut Connection, phase: Option<MovePhase>) {
     tx.commit().unwrap();
 }
 
-/// `machine`'s restore claim of the space `a`, committed when granted.
 fn restore_claim(db: &mut Connection, machine: &str) -> Result<()> {
     let tx = crate::test_support::write(db).unwrap();
     claim(&tx, &member(machine), &SpaceId::from("a".to_owned()))?;

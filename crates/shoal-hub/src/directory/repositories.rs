@@ -1,5 +1,3 @@
-//! The hub's records of the repositories its machines register, and the
-//! numbers it gives them.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Context as _, Result};
@@ -21,8 +19,6 @@ use crate::members::record::HubMemberKind;
 use numbering::{Checkout, Key, Numbered};
 
 shoal_store::stored_record! {
-    /// A repository a machine registers, kept as the machine sent it, under
-    /// the number the hub gives it.
     pub(crate) RepositoryKind(StoredRepository) kind hub_repositories {
         const REFERENCES: &'static [Reference<StoredRepository>] = &[
             Reference::kind::<HubMemberKind>(
@@ -48,8 +44,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A number the hub gives a repository: to every checkout of one
-    /// origin, or to one machine's repository without an origin.
     pub(crate) RepositoryNumberKind(HeldNumber) kind hub_repository_numbers {
         const REFERENCES: &'static [Reference<HeldNumber>] = &[Reference::kind::<HubMemberKind>(
             "member",
@@ -70,13 +64,11 @@ shoal_store::stored_record! {
     samples = tests::held_numbers();
 }
 
-/// The repositories each machine registers.
 const REGISTERED_BY: Index<StoredRepository> = Index {
     name: "by_member",
     key: |repository| Some(shoal_store::Key::new(repository.member_id.as_str())),
 };
 
-/// The number of each origin, of which there is one.
 const BY_ORIGIN: Index<HeldNumber> = Index {
     name: "by_origin",
     key: |held| match &held.stands_for {
@@ -85,8 +77,6 @@ const BY_ORIGIN: Index<HeldNumber> = Index {
     },
 };
 
-/// The number of each machine's repository without an origin, of which
-/// there is one.
 const BY_LONE: Index<HeldNumber> = Index {
     name: "by_lone",
     key: |held| match &held.stands_for {
@@ -95,20 +85,16 @@ const BY_LONE: Index<HeldNumber> = Index {
     },
 };
 
-/// What the hub keeps of a machine's repository.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRepository {
     member_id: MemberId,
     repository_id: RepositoryId,
-    /// The number the hub gave it, read whichever release wrote its
-    /// summary.
+    /// Read whichever release wrote the summary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     number: Option<RepositoryNumber>,
     summary: Kept,
 }
 
-/// A number the hub holds, with what it stands for: an origin, or else a
-/// machine's repository.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct HeldNumber {
     number: RepositoryNumber,
@@ -123,7 +109,6 @@ fn repository_key(member: &MemberId, repository: &RepositoryId) -> shoal_store::
     shoal_store::Key::of(&[member.as_str(), repository.as_str()])
 }
 
-/// The repositories `member` registers.
 fn registered_by<'s>(state: &'s State, member: &MemberId) -> Vec<&'s StoredRepository> {
     let member = shoal_store::Key::new(member.as_str());
     state
@@ -131,8 +116,6 @@ fn registered_by<'s>(state: &'s State, member: &MemberId) -> Vec<&'s StoredRepos
         .collect()
 }
 
-/// Replace what the hub had of `member`'s repositories with `repositories`,
-/// each under the number the hub gives it.
 pub(super) fn replace(
     tx: &Write<'_>,
     member: &MemberId,
@@ -165,14 +148,12 @@ pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     Ok(())
 }
 
-/// The number the hub gave each of `member`'s repositories, by its ID.
 fn given_numbers(state: &State, member: &MemberId) -> HashMap<RepositoryId, RepositoryNumber> {
     (numbers_of(state, member).into_iter())
         .map(|numbering| (numbering.repository, numbering.number))
         .collect()
 }
 
-/// Each of `repositories` that `number` numbers, under its key of `keys`.
 fn keyed(
     keys: &[Key],
     repositories: &[RegisteredRepository],
@@ -183,8 +164,7 @@ fn keyed(
         .collect()
 }
 
-/// The number the hub gave each of `member`'s repositories. It reads the
-/// records' numbers, so a record whose summary another release wrote gives
+/// Reads the records' numbers, so a record whose summary another release wrote gives
 /// its number too.
 pub(super) fn numbers_of(state: &State, member: &MemberId) -> Vec<RepositoryNumbering> {
     let mut numbers: Vec<RepositoryNumbering> = (registered_by(state, member).into_iter())
@@ -199,11 +179,6 @@ pub(super) fn numbers_of(state: &State, member: &MemberId) -> Vec<RepositoryNumb
     numbers
 }
 
-/// Number the `reported` repositories, each its key with the number its
-/// machine gives it, among the numbers the hub's other rows hold, and free
-/// the numbers no row holds any more. `held` is the hub's numbers before,
-/// and `given` the keys of the numbers it gave the reported repositories
-/// before. Returns each reported repository's number.
 fn renumber(
     tx: &Write<'_>,
     held: &BTreeMap<Key, RepositoryNumber>,
@@ -222,8 +197,6 @@ fn numbers_in_records(state: &State) -> HashSet<RepositoryNumber> {
         .collect()
 }
 
-/// The key the hub numbers each of `member`'s `repositories` by, `given`
-/// the number it gave each before, by its ID.
 fn keys(
     member: &MemberId,
     held: &BTreeMap<Key, RepositoryNumber>,
@@ -241,7 +214,6 @@ fn keys(
     numbering::keys(member, held, &checkouts)
 }
 
-/// Record what `numbered` changes in the hub's numbers.
 fn record(tx: &Write<'_>, numbered: &Numbered) {
     for number in &numbered.freed {
         tx.remove(&RepositoryNumberWriter::new(), &number_key(*number));
@@ -278,7 +250,6 @@ fn insert_row(tx: &Write<'_>, member: &MemberId, repository: &RegisteredReposito
     Ok(())
 }
 
-/// The numbers the hub holds, by what each stands for.
 fn held(state: &State) -> BTreeMap<Key, RepositoryNumber> {
     let mut held = BTreeMap::new();
     for number in state.all::<RepositoryNumberKind>() {
@@ -287,7 +258,6 @@ fn held(state: &State) -> BTreeMap<Key, RepositoryNumber> {
     held
 }
 
-/// Every repository in the directory, by machine, then name.
 pub(super) fn read(state: &State) -> Vec<ListedRepository> {
     let mut listed: Vec<ListedRepository> = (registered(state).into_iter())
         .map(|(machine, repository)| ListedRepository {
@@ -302,7 +272,6 @@ pub(super) fn read(state: &State) -> Vec<ListedRepository> {
     listed
 }
 
-/// Every repository in the directory, with the machine that registers it.
 fn registered(state: &State) -> Vec<(MemberId, RegisteredRepository)> {
     let mut registered = Vec::new();
     for stored in state.all::<RepositoryKind>() {

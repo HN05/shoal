@@ -23,8 +23,6 @@ fn a_summary_round_trips_with_its_id_and_number_out_of_its_json() {
     assert_eq!(serde_json::to_value(read).unwrap(), summary);
 }
 
-/// A summary as `release` kept it, none for one before releases were
-/// recorded.
 fn summary(release: Option<&str>) -> Kept {
     kept_messages::kept_by(release, &json!({"name": "repo"}))
 }

@@ -1,5 +1,3 @@
-//! What holds each space number across the hub, read in one go, and the
-//! decisions the numbering makes over it.
 use std::collections::BTreeSet;
 
 use shoal_ids::{
@@ -11,7 +9,6 @@ use shoal_store::State;
 use super::super::stored::{CopyKind, ListingKind};
 use super::{NumberKind, ReservedKind};
 
-/// A number a machine's space holds, listed or a copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Holding {
     pub member: MemberId,
@@ -19,8 +16,6 @@ pub(super) struct Holding {
     pub number: SpaceNumber,
 }
 
-/// A number the hub keeps for a machine: a space's new one, one in place
-/// of a number the machine reserves, or a spare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Kept {
     pub number: SpaceNumber,
@@ -29,18 +24,12 @@ pub(super) struct Kept {
     pub reserved: Option<SpaceNumber>,
 }
 
-/// Everything that holds a space number.
 #[derive(Debug, Default)]
 pub(super) struct Holders {
-    /// The spaces the directory lists.
     pub listed: Vec<Holding>,
-    /// The copies of spaces other machines own.
     pub copies: Vec<Holding>,
     pub kept: Vec<Kept>,
-    /// The numbers each machine holds without a space.
     pub reserved: Vec<(MemberId, SpaceNumber)>,
-    /// The numbers of the spaces that wait in the pool, which no machine
-    /// records.
     pub pooled: Vec<(SpaceId, SpaceNumber)>,
 }
 
@@ -68,9 +57,6 @@ impl Holders {
         }
     }
 
-    /// What a machine holds without a listed space of its own: each number
-    /// it reserves, without a space, and each copy's number, with its
-    /// space.
     fn held(&self) -> impl Iterator<Item = (&MemberId, SpaceNumber, Option<&SpaceId>)> {
         let reserved = (self.reserved.iter()).map(|(member, number)| (member, *number, None));
         let copies =
@@ -78,7 +64,6 @@ impl Holders {
         reserved.chain(copies)
     }
 
-    /// The numbers `member` holds without a listed space of its own.
     fn held_by(&self, member: &MemberId) -> BTreeSet<SpaceNumber> {
         (self.held())
             .filter(|(holder, ..)| *holder == member)
@@ -86,8 +71,6 @@ impl Holders {
             .collect()
     }
 
-    /// What the hub keeps for `member` that `member` now holds without a
-    /// listed space of its own, which the hub replaces.
     pub fn replaced_for(self, member: &MemberId) -> Vec<Kept> {
         let held = self.held_by(member);
         (self.kept.into_iter())
@@ -95,21 +78,14 @@ impl Holders {
             .collect()
     }
 
-    /// Whether the hub keeps a new number for `member` in place of
-    /// `reserved`, a number it holds without a space.
     fn keeps_in_place_of(&self, member: &MemberId, reserved: SpaceNumber) -> bool {
         (self.kept.iter()).any(|kept| &kept.member == member && kept.reserved == Some(reserved))
     }
 
-    /// Whether the hub gives the space `id` a new number.
     fn renumbers(&self, id: &SpaceId) -> bool {
         (self.kept.iter()).any(|kept| kept.space.as_ref() == Some(id))
     }
 
-    /// Whether another machine than `member` holds `number`, but for
-    /// `member`'s space `id`: its listed space, unless the hub renumbers
-    /// that space, or a number it holds without a listed space, unless the
-    /// hub keeps a new one in its place. A copy of `id` does not count.
     fn held_by_another(
         &self,
         member: &MemberId,
@@ -132,11 +108,6 @@ impl Holders {
         listed || held || pooled
     }
 
-    /// Whether something other than `member`'s space `id` holds `number`:
-    /// another machine's listed space, what the hub keeps for another
-    /// machine or space, or another machine without a listed space of its
-    /// own. That machine's copy of this space does not count, nor a number
-    /// the hub gives that machine a new one for.
     pub fn held_elsewhere(&self, member: &MemberId, id: &SpaceId, number: SpaceNumber) -> bool {
         let kept = (self.kept.iter()).any(|kept| {
             kept.number == number
@@ -145,8 +116,6 @@ impl Holders {
         kept || self.held_by_another(member, Some(id), number)
     }
 
-    /// The smallest number no listed space or machine holds and the hub
-    /// keeps for none.
     pub fn smallest_free(&self) -> SpaceNumber {
         let held = (self.listed.iter().map(|listed| listed.number))
             .chain(self.kept.iter().map(|kept| kept.number))
@@ -155,11 +124,6 @@ impl Holders {
         SpaceNumber::smallest_free(held)
     }
 
-    /// The numbers `member` reserves that another machine held first and
-    /// the hub keeps no new number for yet, smallest first: another
-    /// machine's listed space holds it, unless the hub renumbers that
-    /// space, or what the hub keeps for another machine, or another
-    /// machine's number without a listed space that keeps it.
     pub fn reserved_held_elsewhere(&self, member: &MemberId) -> Vec<SpaceNumber> {
         let own = (self.reserved.iter()).filter(|(holder, _)| holder == member);
         let mut numbers: Vec<_> = own

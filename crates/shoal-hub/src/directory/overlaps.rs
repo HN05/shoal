@@ -1,6 +1,3 @@
-//! The spaces on different machines that work one issue, which the hub finds
-//! as reports arrive. Each machine finds those among its own spaces itself.
-//! See `docs/design/hub.md`.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -22,35 +19,24 @@ use records::{
     claim, delivered, forget, record_delivered, record_told, reserve_new, retry, stale_pending,
 };
 
-/// How long a pair's delivery may take before a later report tries it
-/// again, as after a failed one or a hub that stopped meanwhile: past the
-/// longest a delivery can take, each of its recipients' calls waiting its
+/// Past the longest a delivery can take, each of its recipients' calls waiting its
 /// full time, so a retry never overlaps one still running.
 const RETRY_AFTER: std::time::Duration = crate::session::CALL_TIMEOUT
     .saturating_mul(RECIPIENTS)
     .saturating_add(std::time::Duration::from_secs(60));
 
-/// The most recipients a pair's alerts have: its two spaces and a
-/// coordinator, or the user, for each.
+/// A pair's two spaces, and a coordinator or the user for each.
 const RECIPIENTS: u32 = 4;
 
-/// Two spaces of different machines that work `url`, which the hub has yet
-/// to tell of it: `reported`, of the report that made the overlap, and
-/// `other`.
 #[derive(Debug, Clone)]
 pub(crate) struct Overlap {
     pub(crate) url: String,
     pub(crate) reported: Party,
     pub(crate) other: Party,
-    /// The attempt its report reserved it as, which its delivery claims
-    /// it from.
     pub(crate) attempt: i64,
-    /// When the hub found the pair, which every attempt's deliveries name.
     pub(crate) found_at: UnixTime,
 }
 
-/// A space of an [`Overlap`] with the space whose agent coordinates it,
-/// none for the user.
 #[derive(Debug, Clone)]
 pub(crate) struct Party {
     pub(crate) listed: Listed,
@@ -58,10 +44,6 @@ pub(crate) struct Party {
 }
 
 impl Hub {
-    /// Tell both spaces of each of `overlaps`, and whoever coordinates them,
-    /// or else the user, once where they share one, and record each pair
-    /// whose alerts all went as told. Another stays pending, which a later
-    /// report tries again.
     pub(super) async fn alert_overlaps(
         &self,
         daemon: &dyn Daemon,
@@ -114,9 +96,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Hand `told` on: to the user, or routed from the hub's own machine,
-    /// which holds it for a machine that is offline; whether it went or
-    /// waits.
     async fn deliver(&self, daemon: &dyn Daemon, own: &MemberId, told: Telling) -> bool {
         match told {
             Telling::User { about, message } => {
@@ -127,8 +106,6 @@ impl Hub {
         }
     }
 
-    /// Route `told` from the hub's own machine, which holds it for a machine
-    /// that is offline; whether it went or waits. A failure is logged.
     async fn tell_overlap(&self, daemon: &dyn Daemon, own: &MemberId, told: Told) -> bool {
         let above = told.above.clone();
         match self.route_told(daemon, own, told).await {
@@ -141,7 +118,6 @@ impl Hub {
     }
 }
 
-/// One alert of an [`Overlap`], with the recipient its delivery records.
 /// A routed one keeps its delivery's ID across attempts, so a machine that
 /// queued it before queues it no second time.
 struct Delivery {
@@ -149,15 +125,11 @@ struct Delivery {
     told: Telling,
 }
 
-/// How an alert reaches its recipient.
 enum Telling {
     User { about: About, message: String },
     Routed(Told),
 }
 
-/// The alerts of `overlap`: each space's own, and the pair's for whoever
-/// coordinates each, once where they share one, naming machines by
-/// `machines`.
 fn deliveries(overlap: &Overlap, machines: &[Member]) -> Vec<Delivery> {
     let (reported, other) = (&overlap.reported, &overlap.other);
     let (mine, theirs) = (
@@ -191,8 +163,6 @@ fn deliveries(overlap: &Overlap, machines: &[Member]) -> Vec<Delivery> {
     deliveries
 }
 
-/// The ID of the delivery of `overlap`'s alert to `recipient`, the same
-/// for each attempt.
 fn delivery_id(overlap: &Overlap, recipient: &str) -> DeliveryId {
     let (first, second) = ordered(
         &overlap.reported.listed.space.id,
@@ -204,8 +174,6 @@ fn delivery_id(overlap: &Overlap, recipient: &str) -> DeliveryId {
     ))
 }
 
-/// The pair's alert `message` for whoever coordinates `party` of
-/// `overlap`: the agent of its coordinator, or else the user.
 fn coordinator(overlap: &Overlap, party: &Party, message: String) -> Delivery {
     let space = &party.listed.space;
     let Some(coordinator) = &party.coordinator else {
@@ -233,8 +201,6 @@ fn coordinator(overlap: &Overlap, party: &Party, message: String) -> Delivery {
     }
 }
 
-/// What tells the agent of `listed` `message` by `delivery`, which waits
-/// for that agent to start.
 fn told_space(listed: &Listed, message: String, delivery: DeliveryId) -> Told {
     Told {
         above: listed.space.id.clone(),
@@ -254,7 +220,6 @@ fn alert(message: String) -> ToldRecord {
     }
 }
 
-/// `listed` as the alerts name it, with its machine's name in `machines`.
 fn worker(listed: &Listed, machines: &[Member]) -> Worker {
     let space = &listed.space;
     let machine = (machines.iter())
@@ -272,12 +237,6 @@ fn worker(listed: &Listed, machines: &[Member]) -> Worker {
     }
 }
 
-/// The overlaps to tell at `now`: each the `reported` spaces newly make
-/// with a space of another machine in `listed`, the directory's spaces,
-/// besides those on its ancestor line, and each pending one whose delivery
-/// began [`RETRY_AFTER`] ago. Reserves each, so another report tells it
-/// only once that time passed, and forgets a pending pair that works the
-/// issue no more.
 pub(super) fn due_overlaps(
     tx: &Write<'_>,
     listed: &[Listed],
@@ -317,8 +276,6 @@ pub(super) fn due_overlaps(
     Ok(overlaps)
 }
 
-/// The directory's spaces by the space above each, and those with an
-/// agent.
 struct Tree<'a> {
     parents: HashMap<&'a SpaceId, &'a SpaceId>,
     agents: HashSet<&'a SpaceId>,
@@ -336,9 +293,6 @@ impl<'a> Tree<'a> {
         Self { parents, agents }
     }
 
-    /// The overlap `a` and `b` make on `url`, as the hub finds it
-    /// `found_at`: both work it, on different machines, and neither is
-    /// above the other.
     fn overlap(&self, url: &str, a: &Listed, b: &Listed, found_at: UnixTime) -> Option<Overlap> {
         let works =
             |listed: &Listed| (listed.space.worked_issues()).any(|issue| issue.url() == url);
@@ -352,7 +306,6 @@ impl<'a> Tree<'a> {
         })
     }
 
-    /// `listed` with the nearest space above it with an agent.
     fn party(&self, listed: &Listed) -> Party {
         let coordinator = (self.above(&listed.space.id).into_iter())
             .find(|id| self.agents.contains(id))
@@ -363,12 +316,10 @@ impl<'a> Tree<'a> {
         }
     }
 
-    /// Whether `a` is above `b`, or `b` above `a`.
     fn on_one_line(&self, a: &SpaceId, b: &SpaceId) -> bool {
         self.above(a).contains(&b) || self.above(b).contains(&a)
     }
 
-    /// The spaces above `id`, nearest first.
     fn above(&self, id: &SpaceId) -> Vec<&'a SpaceId> {
         let mut above: Vec<&SpaceId> = Vec::new();
         let mut next = self.parents.get(id).copied();

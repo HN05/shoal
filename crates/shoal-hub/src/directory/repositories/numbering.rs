@@ -1,6 +1,3 @@
-//! How the hub numbers the repositories its machines register: one number
-//! for each origin across its machines, and one for each registration of a
-//! repository without an origin.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use schemars::JsonSchema;
@@ -10,31 +7,23 @@ use shoal_ids::{
     repository_ids::{RepositoryId, RepositoryNumber},
 };
 
-/// What a number of the hub's stands for.
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Key {
-    /// The repositories of this origin, as machines match them, on every
-    /// machine.
     Origin(String),
-    /// The machine `member`'s repository `repository`, which has no origin
-    /// to match another machine's by.
     Lone {
         member: MemberId,
         repository: RepositoryId,
     },
 }
 
-/// One of a machine's repositories, as its machine reports it.
 pub(super) struct Checkout<'a> {
     pub repository: &'a RepositoryId,
     pub origin: Option<&'a str>,
-    /// The number its machine gives it.
     pub number: RepositoryNumber,
-    /// The number the hub gave it before, which its machine may not have
-    /// had when it reported.
+    /// The machine may not have had this number when it reported.
     pub given: Option<RepositoryNumber>,
 }
 
@@ -75,14 +64,10 @@ pub(super) fn keys(
         .collect()
 }
 
-/// What a machine's report changes in the hub's numbers.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Numbered {
-    /// The numbers whose key no machine registers any more.
     pub freed: Vec<RepositoryNumber>,
-    /// The keys numbered anew, with their numbers.
     pub taken: Vec<(Key, RepositoryNumber)>,
-    /// The number of each reported repository, in the report's order.
     pub numbers: Vec<RepositoryNumber>,
 }
 
@@ -109,12 +94,8 @@ pub(super) fn still_held(
         .collect()
 }
 
-/// Number the `reported` repositories, each its key with the number its
-/// machine gives it, in the machine's order. `held` is the hub's numbers
-/// before the report, and `listed` the keys whose numbers stay held.
-///
-/// A key the hub numbers keeps its number. A new one takes the number its
-/// machine gave it while no key holds that, so a repository registered
+/// A new key takes the number its machine gave it while no key holds that,
+/// so a repository registered
 /// while the hub knew its machine's numbers keeps the one it took; else it
 /// takes the smallest number free.
 pub(super) fn number(

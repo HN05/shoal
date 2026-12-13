@@ -1,6 +1,4 @@
-//! The outcome of each move's ticket through the hub: claimed, once the
-//! destination claimed the space with it, or fenced, once the source
-//! settled the move before any such claim. A fenced ticket refuses later
+//! A fenced ticket refuses later
 //! claims that carry it, so the space never runs on both machines.
 use shoal_store::operation_kinds;
 use shoal_store::{State, Write};
@@ -13,30 +11,22 @@ use super::records;
 use crate::operations::{MachineOperation, MachineOperationKind, MachineOperations, Ticket};
 use crate::time::UnixTime;
 
-/// How long a ticket's outcome stays recorded: far longer than an import
-/// takes from its package's end to its claim.
+/// Far longer than an import takes from its package's end to its claim.
 const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 shoal_states::states! {
-    /// The outcome of a move's ticket.
     TicketOutcome {
-        /// The destination claimed the space with the ticket.
         Claimed => "claimed",
-        /// The source settled the move before any claim with the ticket,
-        /// so the hub refuses its claims.
         Fenced => "fenced",
     }
 }
 
 shoal_store::operation_lifecycle! {
-    /// A move's ticket, whose outcome never changes once recorded.
     pub(super) TicketSteps(TicketOutcome) of MachineOperations
     where kind = MachineOperationKind::MoveTicket {}
 }
 
-/// What a claim with a ticket whose outcome is `recorded` records: a
-/// claim repeated after its answer went missing records nothing new.
-/// Refuses a fenced ticket.
+/// A claim repeated after its answer went missing records nothing new.
 fn claimed(recorded: Option<TicketOutcome>) -> Result<Option<TicketOutcome>> {
     match recorded {
         Some(TicketOutcome::Fenced) => {
@@ -47,9 +37,6 @@ fn claimed(recorded: Option<TicketOutcome>) -> Result<Option<TicketOutcome>> {
     }
 }
 
-/// How a settle of a ticket whose outcome is `recorded` goes, while the
-/// destination `holds` the space or not: whether the destination has the
-/// space, and the outcome to record.
 fn settled(recorded: Option<TicketOutcome>, holds: bool) -> (bool, Option<TicketOutcome>) {
     match recorded {
         Some(outcome) => (outcome == TicketOutcome::Claimed, None),
@@ -58,8 +45,6 @@ fn settled(recorded: Option<TicketOutcome>, holds: bool) -> (bool, Option<Ticket
     }
 }
 
-/// Record that `member` claims the space `id` with `ticket`, refusing a
-/// ticket its move's source settled without that claim.
 pub(super) fn record_claim(
     tx: &Write<'_>,
     member: &MemberId,
@@ -74,9 +59,6 @@ pub(super) fn record_claim(
     Ok(())
 }
 
-/// Settle the move `ticket` of the space `id` to `member`: whether
-/// `member` claimed the space with it, or has it since its claim; when
-/// not, refuse its claims that carry the ticket from now on.
 pub(super) fn settle(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -94,9 +76,6 @@ pub(super) fn settle(
     Ok(arrived)
 }
 
-/// The recorded outcome of `ticket`, a move to `member`, for the space
-/// `id`: a package's records share its ticket, and each has an outcome of
-/// its own.
 fn outcome(
     state: &State,
     member: &MemberId,
@@ -132,7 +111,6 @@ fn start(
     Ok(())
 }
 
-/// Forget the outcomes recorded longer than [`KEPT`] ago.
 fn expire(tx: &Write<'_>) {
     let before = UnixTime::now() - KEPT;
     let state = tx.state();

@@ -25,8 +25,6 @@ fn reported(repositories: &[(Key, u32)]) -> Vec<(Key, RepositoryNumber)> {
         .collect()
 }
 
-/// Every key of `held` and `reported`, as machines register them after
-/// the report.
 fn listed(
     held: &BTreeMap<Key, RepositoryNumber>,
     reported: &[(Key, RepositoryNumber)],
@@ -80,8 +78,6 @@ fn a_number_whose_origin_no_machine_registers_is_freed() {
     assert_eq!(numbered.numbers, [1]);
 }
 
-/// The keys of desk's checkouts, each its ID, origin and number, of which
-/// the hub gave those of `given` the number beside their ID.
 fn desk_keys(
     held: &BTreeMap<Key, RepositoryNumber>,
     checkouts: &[(&str, Option<&str>, u32)],
@@ -134,7 +130,6 @@ fn the_checkout_holding_an_origin_s_number_keeps_standing_for_it() {
 
 #[test]
 fn the_checkout_the_hub_gave_an_origin_s_number_stands_for_it_whatever_its_machine_reports() {
-    // Desk lost the hub's answer, so it reports the numbers it gave.
     let checkouts = [
         ("web", Some("forge/web"), 1),
         ("copy", Some("forge/web"), 2),
@@ -166,7 +161,6 @@ fn a_key_stays_held_while_a_row_holds_its_number_or_its_report_gives_it_back() {
 fn a_key_whose_number_the_hub_gave_the_same_repository_stays_held() {
     let held = held(&[(origin("app"), 2), (lone("laptop", "notes"), 3)]);
     let given = reported(&[(origin("app"), 2), (lone("laptop", "notes"), 3)]);
-    // The machine reports its own numbers, not having had the hub's.
     let reported = reported(&[(origin("app"), 1), (lone("laptop", "notes"), 1)]);
 
     let still = still_held(&held, &HashSet::new(), &reported, &given);

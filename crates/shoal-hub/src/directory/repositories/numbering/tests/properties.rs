@@ -1,4 +1,3 @@
-//! Rules the hub's numbering of repositories keeps for every report.
 use std::collections::HashMap;
 
 use proptest::prelude::*;
@@ -13,7 +12,6 @@ fn key() -> impl Strategy<Value = Key> {
     ]
 }
 
-/// Numbers the hub holds, one key to a number.
 fn held_numbers() -> impl Strategy<Value = BTreeMap<Key, RepositoryNumber>> {
     proptest::collection::btree_map(key(), 1..10_u32, 0..6).prop_map(|map| {
         let mut seen = BTreeSet::new();

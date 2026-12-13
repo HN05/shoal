@@ -11,14 +11,11 @@ fn registered(id: &str, name: &str) -> RegisteredRepository {
     serde_json::from_value(json!({"id": id, "number": 1, "name": name})).unwrap()
 }
 
-/// `id`, named `name`, of the origin `origin`, numbered `number` by its
-/// machine.
 fn of_origin(id: &str, origin: &str, number: u32) -> RegisteredRepository {
     serde_json::from_value(json!({"id": id, "number": number, "name": id, "origin": origin}))
         .unwrap()
 }
 
-/// The number the hub gave each of `member`'s repositories, by ID.
 fn numbers(db: &mut Connection, member: &str) -> Vec<(String, u32)> {
     let tx = crate::test_support::write(db).unwrap();
     let mut numbers: Vec<_> = (numbers_of(&tx.state(), &MemberId::from(member.to_owned())))
@@ -35,7 +32,6 @@ fn replaced(db: &mut Connection, member: &str, repositories: &[RegisteredReposit
     tx.commit().unwrap();
 }
 
-/// Each listed repository's machine and name.
 fn listed(db: &mut Connection) -> Vec<(String, String)> {
     let tx = crate::test_support::write(db).unwrap();
     (read(&tx.state()).into_iter())
@@ -105,15 +101,12 @@ fn two_checkouts_of_an_origin_on_one_machine_take_numbers_of_their_own() {
     replaced(&mut db, "laptop", &laptop);
     let numbered = [("copy".into(), 2), ("site".into(), 5)];
     assert_eq!(numbers(&mut db, "laptop"), numbered);
-    // The laptop takes the numbers and reports in their order.
     let renumbered = [
         of_origin("copy", "forge/web", 2),
         of_origin("site", "forge/web", 5),
     ];
     replaced(&mut db, "laptop", &renumbered);
     assert_eq!(numbers(&mut db, "laptop"), numbered);
-    // The laptop removes the checkout that stood for the origin, so its
-    // other checkout of the origin takes the number desk's holds.
     replaced(&mut db, "laptop", &renumbered[..1]);
     assert_eq!(numbers(&mut db, "laptop"), [("copy".into(), 5)]);
 }
@@ -145,7 +138,6 @@ fn a_number_stays_held_while_a_summary_another_release_wrote_holds_it() {
     let mut db = database();
     let web = of_origin("web", "forge/web", 5);
     replaced(&mut db, "desk", std::slice::from_ref(&web));
-    // Desk stays offline across the hub's upgrade.
     written_by_older(&mut db, |stored| stored.member_id.as_str() == "desk", &web);
     replaced(&mut db, "laptop", &[of_origin("app", "forge/app", 5)]);
     assert_eq!(numbers(&mut db, "laptop"), [("app".into(), 1)]);
@@ -182,8 +174,6 @@ fn a_report_that_crossed_the_hub_s_answer_keeps_the_numbers_it_gave() {
     replaced(&mut db, "laptop", &report);
     let given = numbers(&mut db, "laptop");
     assert_eq!(given, [("app".into(), 2), ("notes".into(), 3)]);
-    // Laptop lost that answer and reports its own numbers again, once desk
-    // has freed 1.
     replaced(&mut db, "desk", &[]);
     replaced(&mut db, "laptop", &report);
     assert_eq!(numbers(&mut db, "laptop"), given);
@@ -200,7 +190,6 @@ fn a_report_that_crossed_the_hub_s_answer_keeps_the_checkout_standing_for_its_or
     replaced(&mut db, "laptop", &report);
     let given = numbers(&mut db, "laptop");
     assert_eq!(given, [("copy".into(), 3), ("web".into(), 2)]);
-    // Laptop lost that answer, and copy's own number is the origin's.
     replaced(&mut db, "laptop", &report);
     assert_eq!(numbers(&mut db, "laptop"), given);
 }
@@ -215,8 +204,6 @@ fn a_report_that_crossed_the_hub_s_answer_keeps_its_numbers_across_an_upgrade() 
     ];
     replaced(&mut db, "laptop", &report);
     let given = numbers(&mut db, "laptop");
-    // Laptop lost the answer, and the hub's upgrade leaves the summaries
-    // it wrote unread.
     for repository in &report {
         written_by_older(
             &mut db,
@@ -250,8 +237,6 @@ fn forgetting_a_machine_frees_the_numbers_only_it_held() {
     );
 }
 
-/// Keep `summary` as release 0.1.0 wrote it in each record `which` takes,
-/// as an upgrade leaves the summaries a machine wrote before it.
 fn written_by_older(
     db: &mut Connection,
     which: impl Fn(&StoredRepository) -> bool,

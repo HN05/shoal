@@ -1,4 +1,3 @@
-//! The hub's directory of every joined machine's spaces.
 use anyhow::Result;
 use shoal_daemon_base::notifications::About;
 use shoal_ids::{
@@ -33,8 +32,6 @@ mod tickets;
 
 pub(super) use records::{forget, listed_spaces, listed_under, owner};
 
-/// Record that `member` claims the space `id`, as for a pooled start
-/// granted to it.
 pub(crate) fn claim_space(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
@@ -43,9 +40,7 @@ pub(crate) fn claim_space(
     space_claims::claim(tx, member, id)
 }
 
-/// Drop `member`'s claim of the space `id`, which it will not record, with
-/// the number the hub kept for it there, which no later report of `member`
-/// releases once the claim is gone.
+/// No later report of `member` releases the number once the claim is gone.
 pub(crate) fn release_space_claim(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
@@ -55,9 +50,7 @@ pub(crate) fn release_space_claim(
     numbers::release(tx, member, id)
 }
 
-/// Keep `number` for the pooled space `id`, which `member` claimed and
-/// recorded, until `member` lists the space. The claim its grant took
-/// counts from this revision, since `member` may have recorded the space
+/// The claim its grant took counts from this revision, since `member` may have recorded the space
 /// after it wrote a report the hub has yet to take.
 pub(crate) fn keep_number_for_claim(
     tx: &shoal_store::Write<'_>,
@@ -69,20 +62,16 @@ pub(crate) fn keep_number_for_claim(
     numbers::keep_for_pooled_claim(tx, member, id, number)
 }
 
-/// Whether a machine other than `member` records the space `id`: the
-/// directory lists it there, or the hub keeps its number for that machine.
 pub(crate) fn recorded_elsewhere(state: &State, member: &MemberId, id: &SpaceId) -> bool {
     numbers::recorded_elsewhere(state, member, id)
 }
 
-/// The hub's next revision, later than every one taken before it
-/// committed, whatever its clock does.
+/// Later than every revision taken before it committed, whatever the
+/// clock does.
 pub(crate) fn next_revision(tx: &shoal_store::Write<'_>) -> Result<Revision> {
     space_claims::next_revision(tx)
 }
 
-/// The number the pooled space `id` keeps, which `member` sends to the
-/// pool numbered `number`.
 pub(crate) fn take_number_for_pool(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
@@ -92,28 +81,14 @@ pub(crate) fn take_number_for_pool(
     numbers::take_for_pool(tx, member, id, number)
 }
 
-/// What a machine holds of the spaces it has not, which it reports with
-/// its spaces: the numbers no other space may take, as for a removed
-/// space's issue proposals, and the removed spaces whose records or files
-/// it keeps.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) reserved: Vec<SpaceNumber>,
     pub(crate) kept: KeptRemoved,
-    /// The spaces it had as it read `kept`, in the same read.
     pub(crate) present: Vec<SpaceId>,
 }
 
 impl Hub {
-    /// Record the machine `member`'s `report` of its spaces, what it `held`
-    /// without them, and its `repositories`, none when they did not change.
-    /// Releases what the hub keeps for the spaces it claimed and no longer
-    /// has, as of the answer it `heard` before it wrote the report. Alerts
-    /// the user to each reported space ID another machine owns, tells the
-    /// spaces that came to work an issue a space of another machine works,
-    /// ends the import of each space a hand-over had it claim, and deletes
-    /// the packages of the spaces that ended there. Returns the numbers the
-    /// hub keeps for the machine.
     pub(super) async fn record_report(
         &self,
         daemon: &dyn Daemon,
@@ -148,15 +123,12 @@ impl Hub {
             })
             .await?;
         self.follow_up(arrivals);
-        // A space that ended, or whose ID another machine took over, takes
-        // its package with it.
         self.delete_ended_packages().await;
         self.alert_conflicts(daemon, conflicts).await?;
         self.alert_overlaps(daemon, overlaps).await?;
         Ok(numbering)
     }
 
-    /// Alert the user to each of `conflicts`, which a report raised.
     async fn alert_conflicts(&self, daemon: &dyn Daemon, conflicts: Vec<Conflict>) -> Result<()> {
         if conflicts.is_empty() {
             return Ok(());
@@ -175,11 +147,8 @@ impl Hub {
         Ok(())
     }
 
-    /// Record that the machine `member` claims the space `id`, which it imports
-    /// as another machine moves it there. Returns the number the space keeps,
-    /// if the directory lists it. The claim is refused for the `ticket` of a
-    /// move its source settled, and for a `takeover` once the space's machine
-    /// is connected again, as the write that records it reads.
+    /// The write that records the claim reads whether its `ticket`'s move
+    /// was settled and whether a `takeover`'s machine is connected again.
     pub(super) async fn record_space_claim(
         &self,
         member: &MemberId,
@@ -216,10 +185,6 @@ impl Hub {
         Ok(claimed)
     }
 
-    /// Record that the machine `member` claims the space `id`, whose removal
-    /// record it restores while the directory lists the space on a machine
-    /// that reported it moved away. Returns the number the space keeps.
-    /// Refused while another machine runs the space or claims it.
     pub(super) async fn record_restore_claim(
         &self,
         member: &MemberId,
@@ -231,9 +196,6 @@ impl Hub {
             .await
     }
 
-    /// Settle the move `ticket` of the space `id` to the machine `member`:
-    /// whether that machine claimed it; when not, its later claims with the
-    /// ticket are refused.
     pub(super) async fn record_settled_move(
         &self,
         id: &SpaceId,
@@ -246,11 +208,6 @@ impl Hub {
             .await
     }
 
-    /// The directory this daemon keeps as the hub: its machines, with
-    /// whether each is connected and when it was last seen, their spaces,
-    /// and the removed ones whose records or files they keep, without the
-    /// repositories
-    /// [`Self::local_repositories`] lists.
     pub(super) async fn local_directory(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
         let state = self.store.state();
@@ -265,9 +222,6 @@ impl Hub {
         })
     }
 
-    /// The directory this daemon keeps as the hub without the machines'
-    /// spaces: its machines, the repositories each registers and the starts
-    /// that wait in its pool.
     pub(super) async fn local_repositories(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
         let repositories = repositories::read(&self.store.state());
@@ -279,21 +233,14 @@ impl Hub {
         })
     }
 
-    /// The machines this daemon's directory lists as the hub, with whether
-    /// each is connected and when it was last seen.
     async fn local_machines(&self, daemon: &dyn Daemon) -> Result<Vec<Member>> {
         Ok(self.local_hub_overview(daemon).await?.members)
     }
 
-    /// What a message selects the space `id` by: the number the directory
-    /// lists it with, else its ID, which a directory it cannot read leaves
-    /// it.
     pub(crate) async fn shown_space(&self, id: &SpaceId) -> SpaceSelector {
         shown(&self.store.state(), id)
     }
 
-    /// The machine that owns the space `id` in this hub's directory, as
-    /// `asker` sees it, as [`owner_as_seen`] says.
     pub(super) async fn local_space_owner(
         &self,
         daemon: &dyn Daemon,
@@ -313,8 +260,6 @@ impl Hub {
         }))
     }
 
-    /// The machine the directory lists the space `id` under, as `asker`
-    /// sees it: none while `asker` claims it.
     pub(super) async fn local_listed_owner(
         &self,
         daemon: &dyn Daemon,
@@ -327,18 +272,12 @@ impl Hub {
         }
     }
 
-    /// The machine `id` of this hub's directory, if it lists one.
     async fn local_member(&self, daemon: &dyn Daemon, id: &MemberId) -> Result<Option<Member>> {
         let members = self.local_hub_overview(daemon).await?.members;
         Ok(members.into_iter().find(|member| member.id == *id))
     }
 }
 
-/// The machine that owns the space `id` as `asker` sees it, with whether
-/// it last reported the space moved away: the machine other than `asker`
-/// the hub hands the space over to, whatever the directory lists; else the
-/// machine the directory lists it under, none while `asker` claims it,
-/// which it opens as another machine moves it there.
 fn owner_as_seen(
     state: &State,
     id: &SpaceId,
@@ -351,15 +290,10 @@ fn owner_as_seen(
     Ok(owner.map(|owner| (owner, records::listed_moved_away(state, id))))
 }
 
-/// What a message selects the space `id` by: the number the directory
-/// lists it with, else its ID.
 pub(crate) fn shown(state: &State, id: &SpaceId) -> SpaceSelector {
     SpaceSelector::shown(id, numbers::of_listed(state, id))
 }
 
-/// Release the claims of `member`, whose report this transaction applied,
-/// that it no longer needs, as of the answer it `heard` before it wrote the
-/// report, with the spaces it `held` or kept the removal records of.
 fn release_abandoned_claims(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
@@ -377,7 +311,6 @@ fn release_abandoned_claims(
     space_claims::release_abandoned(tx, member, &kept)
 }
 
-/// The spaces `report` reports.
 fn reported_spaces(report: &Report) -> std::collections::HashSet<SpaceId> {
     let spaces = match report {
         Report::Whole(spaces) => spaces,
@@ -386,8 +319,7 @@ fn reported_spaces(report: &Report) -> std::collections::HashSet<SpaceId> {
     spaces.iter().map(|space| space.id.clone()).collect()
 }
 
-/// The alert that `conflict` raised, naming the command that resolves it on
-/// the machine of the copy, which only the ID selects there.
+/// Only the space's ID selects it on the machine of the copy.
 fn conflict_message(conflict: &Conflict, machines: &[Member]) -> String {
     let name = |id: &MemberId| {
         (machines.iter().find(|machine| &machine.id == id))

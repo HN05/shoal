@@ -1,5 +1,3 @@
-//! The hub's records of the overlapping pairs it tells of, and of whom each
-//! pair's alerts reached.
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -13,7 +11,6 @@ use super::Overlap;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// An overlapping pair the hub tells of, with its delivery.
     pub(crate) OverlapKind(StoredOverlap) kind hub_issue_overlaps {
         fn key(overlap: &StoredOverlap) -> Key {
             pair_key(&overlap.url, &overlap.first_id, &overlap.second_id)
@@ -25,8 +22,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A recipient that received its alert of a pair, which goes with the
-    /// pair.
     pub(crate) DeliveryKind(Delivered) kind hub_issue_overlap_deliveries {
         const REFERENCES: &'static [Reference<Delivered>] = &[Reference::kind::<OverlapKind>(
             "pair",
@@ -45,7 +40,6 @@ shoal_store::stored_record! {
     samples = tests::deliveries();
 }
 
-/// The deliveries of each pair.
 const BY_PAIR: Index<Delivered> = Index {
     name: "by_pair",
     key: |delivered| {
@@ -57,8 +51,6 @@ const BY_PAIR: Index<Delivered> = Index {
     },
 };
 
-/// An overlap's issue URL, the IDs of its pair of spaces in order, whether
-/// the pair heard of it, and its delivery.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredOverlap {
     url: String,
@@ -70,7 +62,6 @@ pub(crate) struct StoredOverlap {
     attempt: Attempt,
 }
 
-/// A recipient that received its alert of the pair of an overlap.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Delivered {
     url: String,
@@ -79,19 +70,16 @@ pub(crate) struct Delivered {
     recipient: String,
 }
 
-/// A pair's delivery: which attempt it is, when it began and when the hub
-/// found the pair.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct Attempt {
     attempt: i64,
     attempted_at: UnixTime,
-    /// When the hub found the pair, which tells its deliveries apart from
+    /// Tells the pair's deliveries apart from
     /// those of the pair it finds again once it forgot this one.
     found_at: UnixTime,
 }
 
 impl Attempt {
-    /// The attempt after this one, begun `at`.
     fn next(self, at: UnixTime) -> Self {
         Self {
             attempt: self.attempt + 1,
@@ -100,27 +88,20 @@ impl Attempt {
         }
     }
 
-    /// The attempt a delivery of `reserved` that begins `begun` claims, if
-    /// `reserved` is still this one: another delivery claimed it since
-    /// otherwise.
     fn claimed(self, reserved: i64, begun: UnixTime) -> Option<Self> {
         (self.attempt == reserved).then(|| self.next(begun))
     }
 }
 
-/// The key of the pair `first` and `second` of the issue `url`.
 fn pair_key(url: &str, first: &SpaceId, second: &SpaceId) -> Key {
     Key::of(&[url, first.as_str(), second.as_str()])
 }
 
-/// The key of `overlap`'s pair.
 fn key_of(overlap: &Overlap) -> Key {
     let (first, second) = pair(overlap);
     pair_key(&overlap.url, first, second)
 }
 
-/// Reserve the pair of `overlap`, found at its `found_at`, for its first
-/// delivery, returning whether the hub had not known it.
 pub(super) fn reserve_new(tx: &Write<'_>, overlap: &Overlap) -> bool {
     if tx.state().get::<OverlapKind>(&key_of(overlap)).is_some() {
         return false;
@@ -141,15 +122,12 @@ pub(super) fn reserve_new(tx: &Write<'_>, overlap: &Overlap) -> bool {
     true
 }
 
-/// An overlap's issue URL and the IDs of its pair of spaces.
 type Pair = (String, SpaceId, SpaceId);
 
-/// The pending pairs whose delivery began before `before`.
 pub(super) fn stale_pending(state: &State, before: UnixTime) -> Vec<Pair> {
     begun_before(pending_pairs(state), before)
 }
 
-/// Each pair not told yet, with its attempt.
 fn pending_pairs(state: &State) -> Vec<(Pair, Attempt)> {
     (state.all::<OverlapKind>())
         .filter(|stored| !stored.told)
@@ -164,7 +142,6 @@ fn pending_pairs(state: &State) -> Vec<(Pair, Attempt)> {
         .collect()
 }
 
-/// The pairs of `pending` whose attempt began before `before`.
 fn begun_before<T>(pending: Vec<(T, Attempt)>, before: UnixTime) -> Vec<T> {
     (pending.into_iter())
         .filter(|(_, attempt)| attempt.attempted_at < before)
@@ -172,9 +149,6 @@ fn begun_before<T>(pending: Vec<(T, Attempt)>, before: UnixTime) -> Vec<T> {
         .collect()
 }
 
-/// Claim `overlap`'s pending pair for a delivery that begins `begun`,
-/// returning whether it is still the attempt its report reserved: another
-/// delivery claimed it since, or it was told, otherwise.
 pub(super) fn claim(tx: &Write<'_>, overlap: &Overlap, begun: UnixTime) -> bool {
     let state = tx.state();
     let pending = (state.get::<OverlapKind>(&key_of(overlap))).filter(|stored| !stored.told);
@@ -192,8 +166,6 @@ pub(super) fn claim(tx: &Write<'_>, overlap: &Overlap, begun: UnixTime) -> bool 
     true
 }
 
-/// Reserve `overlap`'s pending pair `now` for another attempt, returning
-/// the attempt it is and when the hub found the pair.
 pub(super) fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<(i64, UnixTime)> {
     let state = tx.state();
     let stored = (state.get::<OverlapKind>(&key_of(overlap)))
@@ -207,21 +179,16 @@ pub(super) fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<
     Ok((next.attempt, next.found_at))
 }
 
-/// Forget the pair `first` and `second` of the issue `url`, with whom its
-/// alerts reached.
 pub(super) fn forget(tx: &Write<'_>, url: &str, first: &SpaceId, second: &SpaceId) {
     tx.remove(&OverlapWriter::new(), &pair_key(url, first, second));
 }
 
-/// The recipients the pair of `overlap` reached.
 pub(super) fn delivered(state: &State, overlap: &Overlap) -> HashSet<String> {
     (state.find::<DeliveryKind>(&BY_PAIR, &key_of(overlap)))
         .map(|delivered| delivered.recipient.clone())
         .collect()
 }
 
-/// Record that `recipient` received its alert of `overlap`, unless the hub
-/// forgot its pair meanwhile.
 pub(super) fn record_delivered(tx: &Write<'_>, overlap: &Overlap, recipient: &str) {
     if tx.state().get::<OverlapKind>(&key_of(overlap)).is_none() {
         return;
@@ -236,8 +203,6 @@ pub(super) fn record_delivered(tx: &Write<'_>, overlap: &Overlap, recipient: &st
     tx.put(&DeliveryWriter::new(), delivered);
 }
 
-/// Record that the pair of `overlap` heard of it, unless the hub forgot
-/// the pair meanwhile.
 pub(super) fn record_told(tx: &Write<'_>, overlap: &Overlap) {
     let state = tx.state();
     let Some(stored) = state.get::<OverlapKind>(&key_of(overlap)) else {
@@ -250,7 +215,6 @@ pub(super) fn record_told(tx: &Write<'_>, overlap: &Overlap) {
     tx.put(&OverlapWriter::new(), told);
 }
 
-/// The space IDs of `overlap`'s pair, in order.
 fn pair(overlap: &Overlap) -> (&SpaceId, &SpaceId) {
     let (a, b) = (
         &overlap.reported.listed.space.id,

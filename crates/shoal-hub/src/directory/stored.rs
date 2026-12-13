@@ -1,6 +1,5 @@
-//! A space summary as the directory's records keep it: the space's number
-//! in the record, which this release reads whichever release reported the
-//! space, beside its ID, and the rest as the machine's link message.
+//! The space's number stays in the record, beside its ID, so this release
+//! reads it whichever release reported the space.
 use anyhow::{Context as _, Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,7 +15,6 @@ use crate::members::record::HubMemberKind;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A space the directory lists, under the machine that owns it.
     pub(crate) ListingKind(StoredListing) kind hub_spaces {
         const REFERENCES: &'static [Reference<StoredListing>] = &[Reference::kind::<HubMemberKind>(
             "member",
@@ -39,7 +37,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A copy of a space that a machine reports while another owns its ID.
     pub(crate) CopyKind(StoredCopy) kind hub_space_copies {
         const REFERENCES: &'static [Reference<StoredCopy>] = &[Reference::kind::<HubMemberKind>(
             "member",
@@ -61,31 +58,25 @@ shoal_store::stored_record! {
     samples = tests::copies();
 }
 
-/// The spaces the directory lists under each machine.
 pub(crate) const LISTED_UNDER: Index<StoredListing> = Index {
     name: "by_member",
     key: |listing| Some(Key::new(listing.member_id.as_str())),
 };
 
-/// The copies of each space.
 pub(crate) const COPIES_OF: Index<StoredCopy> = Index {
     name: "by_space",
     key: |copy| Some(Key::new(copy.space_id.as_str())),
 };
 
-/// The copies each machine reports.
 pub(crate) const COPIES_ON: Index<StoredCopy> = Index {
     name: "by_member",
     key: |copy| Some(Key::new(copy.member_id.as_str())),
 };
 
-/// The key of `member`'s copy of the space `id`.
 pub(crate) fn copy_key(id: &SpaceId, member: &MemberId) -> Key {
     Key::of(&[id.as_str(), member.as_str()])
 }
 
-/// What the hub keeps of a listed space: the machine it lists it under,
-/// its number, its summary and when its machine last reported it.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredListing {
     pub(crate) space_id: SpaceId,
@@ -95,8 +86,6 @@ pub(crate) struct StoredListing {
     pub(crate) reported_at: UnixTime,
 }
 
-/// What the hub keeps of a copy: its machine, number and summary, since
-/// when its machine reported it, and whether that machine handed it over.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCopy {
     pub(crate) space_id: SpaceId,
@@ -108,11 +97,9 @@ pub(crate) struct StoredCopy {
     pub(crate) handed_over: bool,
 }
 
-/// The fields of a summary that the record keeps outside its message.
 const ID: &str = "id";
 const NUMBER: &str = "number";
 
-/// A summary's number and its other fields but its ID.
 #[derive(Clone)]
 pub(super) struct Stored {
     pub(super) number: SpaceNumber,
@@ -136,8 +123,6 @@ impl Stored {
         })
     }
 
-    /// The summary of the space `id` this keeps; refused when another
-    /// release kept it.
     pub(super) fn summary(&self, id: &SpaceId) -> Result<SpaceSummary> {
         let mut fields: Map<String, Value> =
             kept_messages::take(&self.summary).context("read a space summary the hub kept")?;

@@ -13,7 +13,6 @@ use crate::time::UnixTime;
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
 
-/// Space `id` of `machine`, below `parent` when given, working `issues`.
 fn listed(machine: &str, id: &str, parent: Option<&str>, issues: &[&str]) -> Listed {
     serde_json::from_value(json!({
         "machine": machine,
@@ -28,14 +27,12 @@ fn listed(machine: &str, id: &str, parent: Option<&str>, issues: &[&str]) -> Lis
     .unwrap()
 }
 
-/// `issues` as a summary's items assigned to its space.
 fn assigned(issues: &[&str]) -> Vec<serde_json::Value> {
     (issues.iter())
         .map(|url| json!({"url": url, "role": "assigned"}))
         .collect()
 }
 
-/// `listed` once its work is done.
 fn done(mut listed: Listed) -> Listed {
     listed.space.space_state = Some(
         serde_json::from_value(json!({
@@ -50,7 +47,6 @@ fn done(mut listed: Listed) -> Listed {
     listed
 }
 
-/// [`listed`] for a space with an agent of its own.
 fn with_agent(machine: &str, id: &str, parent: Option<&str>) -> Listed {
     let mut listed = listed(machine, id, parent, &[]);
     listed.space.agent = true;
@@ -63,7 +59,6 @@ fn reported(ids: &[&str]) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// The overlaps due at `now` for a report of `ids`.
 fn due(
     db: &mut rusqlite::Connection,
     listed: &[Listed],
@@ -103,9 +98,7 @@ fn a_pair_of_two_machines_is_due_once_until_its_delivery_is_late() {
 
     let overlaps = due(&mut db, &spaces, &["a"], start);
     assert_eq!(pairs(&overlaps), [("a".into(), "b".into())]);
-    // A report while its delivery runs, of either space, leaves it alone.
     assert!(due(&mut db, &spaces, &["a", "b"], start).is_empty());
-    // A delivery that never finished is tried again by a later report.
     let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
     assert_eq!(due(&mut db, &spaces, &[], late).len(), 1);
 }
@@ -163,7 +156,6 @@ fn a_space_that_works_the_issue_no_more_never_overlaps() {
 #[test]
 fn each_side_takes_the_nearest_space_above_with_an_agent_as_its_coordinator() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    // Neither parent has an agent, so both sides share the lead's.
     let spaces = [
         with_agent("laptop", "lead", None),
         listed("laptop", "left", Some("lead"), &[]),
@@ -179,7 +171,6 @@ fn each_side_takes_the_nearest_space_above_with_an_agent_as_its_coordinator() {
     assert_eq!(overlaps[0].other.coordinator, lead);
 }
 
-/// The recipients of `overlap`'s alerts.
 fn recipients(overlap: &Overlap) -> Vec<String> {
     (deliveries(overlap, &[]).into_iter())
         .map(|delivery| delivery.recipient)
@@ -231,7 +222,6 @@ fn a_recipient_that_received_its_alert_is_left_out_of_a_retry() {
 #[test]
 fn a_retry_waits_out_a_delivery_to_every_recipient() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    // Each side has a coordinator of its own: the most recipients a pair has.
     let spaces = [
         with_agent("laptop", "left", None),
         with_agent("desktop", "right", None),
@@ -255,7 +245,6 @@ fn of_two_attempts_on_a_pair_only_one_claims_it() {
     ];
     let start = UnixTime::now();
     let first = due(&mut db, &spaces, &["a"], start).remove(0);
-    // A report that came while the first attempt waited its turn retries it.
     let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
     let retry = due(&mut db, &spaces, &[], late).remove(0);
 
@@ -265,7 +254,6 @@ fn of_two_attempts_on_a_pair_only_one_claims_it() {
     assert!(!claim(&tx, &retry, late));
 }
 
-/// The IDs of the deliveries of `overlap`'s alerts that the hub routes.
 fn delivery_ids(overlap: &Overlap) -> Vec<DeliveryId> {
     (deliveries(overlap, &[]).into_iter())
         .filter_map(|delivery| match delivery.told {
@@ -302,7 +290,6 @@ fn a_pair_found_again_once_the_hub_forgot_it_delivers_under_new_ids() {
     ];
     let start = UnixTime::now();
     let first = due(&mut db, &spaces, &["a"], start).remove(0);
-    // Space b works the issue no more, so the retry forgets the pair.
     let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
     let apart = [spaces[0].clone(), listed("desktop", "b", None, &[])];
     assert!(due(&mut db, &apart, &[], late).is_empty());

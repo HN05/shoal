@@ -10,7 +10,6 @@ fn database() -> Connection {
     db
 }
 
-/// `member`'s report of its one space `id`.
 fn report(db: &mut Connection, member: &str, id: &str) {
     let space = serde_json::from_value(json!({
         "id": id, "number": 1, "name": "moving", "kind": "chat", "parent": shoal_ids::space_ids::SpaceId::ROOT, "status": "working",
@@ -64,7 +63,6 @@ fn a_move_settles_as_arrived_once_its_destination_claimed_with_the_ticket() {
     let ticket = MoveTicket::generate();
     let tx = crate::test_support::write(&mut db).unwrap();
     record_claim(&tx, &laptop, &space, &ticket).unwrap();
-    // A claim repeated after its answer went missing still stands.
     record_claim(&tx, &laptop, &space, &ticket).unwrap();
     assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
     assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
@@ -78,10 +76,8 @@ fn a_move_settles_as_arrived_once_its_destination_owns_the_space() {
     super::super::space_claims::claim(&tx, &laptop, &space).unwrap();
     let ticket = MoveTicket::generate();
     assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
-    // Its outcome is recorded, so the ticket's claim stands.
     record_claim(&tx, &laptop, &space, &ticket).unwrap();
     tx.commit().unwrap();
-    // Its report spends the claim, and it owns the space from then on.
     report(&mut db, "laptop", "a");
     let tx = crate::test_support::write(&mut db).unwrap();
     assert!(settle(&tx, &space, &laptop, &MoveTicket::generate()).unwrap());

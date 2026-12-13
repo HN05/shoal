@@ -55,10 +55,6 @@ fn a_claim_whose_removal_record_or_grant_the_machine_keeps_is_not_abandoned() {
     assert_eq!(abandoned(claims, &kept), [SpaceId::from("gone")]);
 }
 
-/// Have laptop be granted the pooled space `a` and confirm it, numbered 4,
-/// before or `after` the hub gives the answer it heard, and report its
-/// spaces without it, as once it removed the space before any report
-/// listed it.
 fn removed_before_its_first_listing(db: &mut Connection, after: bool) {
     let (laptop, id) = (MemberId::from("laptop"), SpaceId::from("a"));
     let tx = crate::test_support::write(db).unwrap();
@@ -83,8 +79,6 @@ fn removed_before_its_first_listing(db: &mut Connection, after: bool) {
     tx.commit().unwrap();
 }
 
-/// Whether laptop claims the space `a`, and the spaces the hub keeps a
-/// number for on laptop.
 fn kept_for_laptop(db: &mut Connection) -> (bool, Vec<SpaceId>) {
     let (laptop, id) = (MemberId::from("laptop"), SpaceId::from("a"));
     let tx = crate::test_support::write(db).unwrap();

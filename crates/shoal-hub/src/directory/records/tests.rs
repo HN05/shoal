@@ -12,7 +12,6 @@ fn space(id: &str, name: &str) -> SpaceSummary {
         .unwrap()
 }
 
-/// Record that `member` claims the space `id`.
 fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     super::super::space_claims::claim(tx, member, id)
 }
@@ -24,7 +23,6 @@ fn report(db: &mut Connection, member: &str, report: Report) -> Vec<Conflict> {
     conflicts
 }
 
-/// Each listed space's ID with the machine that owns it.
 fn listed(db: &mut Connection) -> Vec<(String, String)> {
     let tx = crate::test_support::write(db).unwrap();
     let (spaces, _) = read(&tx.state());
@@ -111,14 +109,12 @@ fn a_claimed_space_changes_hands_without_a_conflict() {
     let conflicts = report(&mut db, "laptop", Report::Whole(vec![space("a", "moving")]));
     assert!(conflicts.is_empty());
     assert_eq!(listed(&mut db), [("a".into(), "laptop".into())]);
-    // The machine it moved from reports it until its space ends there.
     let conflicts = report(&mut db, "desk", Report::Whole(vec![space("a", "moving")]));
     assert!(conflicts.is_empty());
     let tx = crate::test_support::write(&mut db).unwrap();
     assert!(read(&tx.state()).1.is_empty());
 }
 
-/// Have desk report the space `a`, then laptop claim and report it.
 fn moved_to_laptop(db: &mut Connection) {
     report(db, "desk", Report::Whole(vec![space("a", "moving")]));
     let tx = crate::test_support::write(db).unwrap();
@@ -138,7 +134,6 @@ fn a_moved_space_its_new_machine_ended_has_no_owner_before_the_old_one_ends_it()
     moved_to_laptop(&mut db);
     report(&mut db, "laptop", Report::Whole(Vec::new()));
     assert!(listed(&mut db).is_empty());
-    // Desk reports its space again as it ends it.
     report(&mut db, "desk", Report::Whole(vec![space("a", "ending")]));
     let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
@@ -193,7 +188,6 @@ fn a_claim_is_spent_when_its_space_ended_at_the_source_first() {
     tx.commit().unwrap();
     report(&mut db, "desk", Report::Whole(Vec::new()));
     report(&mut db, "laptop", Report::Whole(vec![space("a", "moving")]));
-    // It moves back; the claim it spent no longer hides desk as its owner.
     report(&mut db, "laptop", Report::Whole(Vec::new()));
     report(&mut db, "desk", Report::Whole(vec![space("a", "back")]));
     let tx = crate::test_support::write(&mut db).unwrap();
@@ -216,7 +210,6 @@ fn a_space_that_moves_back_before_its_copy_ends_conflicts_with_no_one() {
     report(&mut db, "desk", Report::Whole(vec![space("a", "moving")]));
     claim_by(&mut db, &laptop);
     report(&mut db, "laptop", Report::Whole(vec![space("a", "moving")]));
-    // Back to desk before desk reported that its first copy ended.
     claim_by(&mut db, &desk);
     report(&mut db, "desk", Report::Whole(vec![space("a", "back")]));
     assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);
@@ -225,8 +218,6 @@ fn a_space_that_moves_back_before_its_copy_ends_conflicts_with_no_one() {
     assert!(conflicts.iter().all(|conflict| conflict.copy != desk));
 }
 
-/// The space `id` as its machine reports it while a move in `phase`
-/// carries it away.
 fn moving(id: &str, phase: shoal_protocol::transfer::MovePhase) -> SpaceSummary {
     use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
     let snapshot = SpaceSnapshot {
@@ -256,7 +247,6 @@ fn the_late_report_of_a_space_moved_away_lists_it_moved_away() {
         let tx = crate::test_support::write(db).unwrap();
         listed_moved_away(&tx.state(), &id)
     };
-    // Desk had not reported the space before it moved.
     report(
         &mut db,
         "desk",
@@ -301,8 +291,6 @@ fn a_returning_machine_s_copy_of_a_space_taken_from_it_raises_no_conflict() {
     assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);
 }
 
-/// Each removed space a machine keeps something of, with that machine and
-/// what it keeps.
 fn kept_removed(db: &mut Connection) -> Vec<(String, String, Keeps)> {
     let tx = crate::test_support::write(db).unwrap();
     (kept(&tx.state()).into_iter())
