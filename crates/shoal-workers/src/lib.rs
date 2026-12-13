@@ -19,7 +19,7 @@ pub mod opened_pull;
 pub mod operations;
 pub mod places;
 pub mod preparation;
-pub mod proxy;
+mod proxy;
 pub mod push_gate;
 pub mod queued_launches;
 pub mod queued_starts;
@@ -31,6 +31,10 @@ pub mod secrets;
 pub mod settings;
 pub mod starts;
 pub mod watchers;
+pub mod wrapper_requests;
+
+#[cfg(test)]
+mod test_daemon;
 
 use shoal_client as client;
 use shoal_core::{

@@ -41,7 +41,7 @@ pub(in crate::cli::commands) async fn run(
             approvals::decide_row(&ctx.typed(&args), &args.row, args.decision).await
         }
         InternalCommand::ProxyReport(ProxyReportArgs { report }) => {
-            shoal_workers::proxy::send_relayed(&ctx.paths, &report).await
+            shoal_workers::wrapper_requests::send_relayed(&ctx.paths, &report).await
         }
         InternalCommand::AgentState(args) => {
             let ctx = ctx.typed(&args);

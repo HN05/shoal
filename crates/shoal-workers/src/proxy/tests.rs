@@ -8,63 +8,7 @@ use shoal_protocol::transcripts::AgentEnvironment;
 
 use super::*;
 
-/// A daemon at `paths` that answers each request with protocol `version`,
-/// as an upgraded one does to an older client, and keeps the name of each
-/// request's method.
-fn daemon_speaking(
-    paths: &crate::paths::Paths,
-    version: u32,
-) -> (
-    tokio::task::JoinHandle<()>,
-    std::sync::Arc<std::sync::Mutex<Vec<String>>>,
-) {
-    daemon_refusing(paths, version, &[])
-}
-
-/// [`daemon_speaking`], refusing the requests at the places `refused`
-/// names, counted from 0, with an error, which it keeps as
-/// `refused <method>`.
-fn daemon_refusing(
-    paths: &crate::paths::Paths,
-    version: u32,
-    refused: &[usize],
-) -> (
-    tokio::task::JoinHandle<()>,
-    std::sync::Arc<std::sync::Mutex<Vec<String>>>,
-) {
-    std::fs::create_dir_all(paths.socket.parent().unwrap()).unwrap();
-    let listener = tokio::net::UnixListener::bind(&paths.socket).unwrap();
-    let methods = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let received = methods.clone();
-    let refused = refused.to_vec();
-    let serving = tokio::spawn(async move {
-        let mut place = 0;
-        while let Ok((stream, _)) = listener.accept().await {
-            let (read, mut write) = stream.into_split();
-            let mut read = tokio::io::BufReader::new(read);
-            let request: serde_json::Value = crate::protocol::read(&mut read).await.unwrap();
-            let method = &request["method"];
-            let name = method
-                .as_object()
-                .and_then(|method| method.keys().next().cloned())
-                .unwrap_or_else(|| method.as_str().unwrap_or_default().to_owned());
-            let refuse = refused.contains(&place);
-            place += 1;
-            let body = if refuse {
-                received.lock().unwrap().push(format!("refused {name}"));
-                crate::protocol::Body::error(crate::protocol::ErrorCode::OperationFailed, "busy")
-            } else {
-                received.lock().unwrap().push(name);
-                crate::protocol::Body::Ok
-            };
-            let id = request["id"].as_u64().unwrap();
-            let mut response = crate::protocol::Response::new(id, body);
-            response.protocol = version;
-            crate::protocol::write(&mut write, &response).await.unwrap();
-        }
-    });
-    (serving, methods)
-}
+use crate::test_daemon::{daemon_refusing, daemon_speaking};
 
 #[tokio::test]
 async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() {
@@ -153,78 +97,6 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
     };
     reporter.run(events).await;
     assert_eq!(*methods.lock().unwrap(), ["report_turn_failure"]);
-}
-
-#[tokio::test]
-async fn a_report_the_upgraded_daemon_refuses_goes_through_the_installed_release() {
-    let root = tempfile::tempdir().unwrap();
-    let paths = crate::client::connection::CommandPaths::new(
-        crate::paths::Paths::for_test(root.path()),
-        None,
-    );
-    let binary = root.path().join("shoal");
-    let received = root.path().join("received");
-    // A new file each time, as an upgrade puts one there.
-    let install = |script: &str| crate::test_support::install_test_script(&binary, script);
-    install("#!/bin/sh\nexit 1\n");
-    // The binary the wrapper started from, read before the upgrade.
-    let origin = Origin::at(crate::installed::Executable::at(binary.clone()));
-    let report = || crate::protocol::AgentMethod::ReportUpstreamReset {
-        workspace: "w".into(),
-        execution: "e".into(),
-        resets_at: None,
-    };
-    let (daemon, _) = daemon_speaking(&paths, crate::protocol::VERSION + 1);
-    // Before the upgrade replaced it, there is nothing to hand it to.
-    send_from(&paths, &origin, report()).await;
-    assert!(!received.exists());
-    install(&format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n",
-        received.display()
-    ));
-    send_from(&paths, &origin, report()).await;
-    let args = std::fs::read_to_string(&received).unwrap();
-    let args: Vec<_> = args.lines().collect();
-    assert_eq!(
-        args[args.len() - 3..args.len() - 1],
-        ["internal", "proxy-report"]
-    );
-    let relayed: serde_json::Value = serde_json::from_str(args[args.len() - 1]).unwrap();
-    assert_eq!(relayed["report_upstream_reset"]["execution"], "e");
-    // Once refused, the wrapper goes to the installed release at once.
-    std::fs::remove_file(&received).unwrap();
-    daemon.abort();
-    std::fs::remove_file(&paths.socket).unwrap();
-    send_from(&paths, &origin, report()).await;
-    assert!(received.exists());
-    // A wrapper the daemon never refused needs no relay.
-    std::fs::remove_file(&received).unwrap();
-    let origin = Origin::at(crate::installed::Executable::at(binary.clone()));
-    let _daemon = daemon_speaking(&paths, crate::protocol::VERSION);
-    send_from(&paths, &origin, report()).await;
-    assert!(!received.exists());
-}
-
-#[tokio::test]
-async fn the_proxy_report_worker_sends_only_a_wrappers_reports() {
-    let root = tempfile::tempdir().unwrap();
-    let paths = crate::client::connection::CommandPaths::new(
-        crate::paths::Paths::for_test(root.path()),
-        None,
-    );
-    for report in [
-        r#"{"set_agent_state":{"workspace":"w","state":"idle"}}"#,
-        r#"{"report_turn_failure":{"workspace":"w","failure":"overloaded"}}"#,
-    ] {
-        assert!(send_relayed(&paths, report).await.is_err(), "{report}");
-    }
-    assert!(send_relayed(&paths, "not json").await.is_err());
-    // After an upgrade, the keys an agent reads reach the daemon this way
-    // too.
-    let (_daemon, methods) = daemon_speaking(&paths, crate::protocol::VERSION);
-    let input = r#"{"report_input":{"workspace":"w","execution":"e","at":1700000000}}"#;
-    assert_eq!(send_relayed(&paths, input).await.unwrap(), 0);
-    assert_eq!(*methods.lock().unwrap(), ["report_input"]);
 }
 
 #[tokio::test]

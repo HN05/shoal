@@ -50,7 +50,7 @@
 "crates/shoal-store/src/log/frames.rs COMPRESSORS" = "a thread's compressors, one per dictionary, which keep no state between frames"
 "crates/shoal-store/src/log/frames.rs DECOMPRESSOR" = "a thread's decompressor, which keeps no state between frames"
 "crates/shoal-subprocess/src/lib.rs OBSERVER" = "the profiling observer the process sets at startup"
-"crates/shoal-workers/src/proxy.rs ORIGIN" = "the binary the wrapper started from"
+"crates/shoal-workers/src/wrapper_requests.rs ORIGIN" = "the binary the wrapper started from"
 
 # The offenders that #4238's sub-issues remove, under the number of each.
 [removes]

@@ -123,7 +123,7 @@ async fn report_typing(paths: &CommandPaths, workspace: &SpaceId, execution: &Ex
         workspace: SpaceSelector::id(workspace),
         execution: execution.clone(),
     };
-    crate::proxy::send_report(paths, report).await;
+    crate::wrapper_requests::send_report(paths, report).await;
 }
 
 /// A failed wait or prompt retries no sooner than this, so a persistent

@@ -60,7 +60,7 @@ pub(super) fn start(paths: &CommandPaths, plan: &ExecutionPlan) -> Monitor {
             };
             // The agent owns the terminal, so a failed report stays quiet.
             // After an upgrade, the installed release relays it.
-            crate::proxy::send_report(&paths, report).await;
+            crate::wrapper_requests::send_report(&paths, report).await;
         }
     }))
 }
