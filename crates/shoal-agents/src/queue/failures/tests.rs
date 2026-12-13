@@ -126,3 +126,29 @@ fn a_carried_launch_waiting_for_its_resume_stays_carried() {
 
     assert_eq!(kept_by_record(&db, &chat), Some(kept));
 }
+
+#[tokio::test]
+async fn retrying_a_failed_launch_settles_before_waking_admission() -> Result<()> {
+    let f = crate::stand_in::Fixture::new().await;
+    let space = f.workspace("retry").await.id;
+    let records = f.agents.records.clone();
+    let removals = f.agents.removals.clone();
+    f.agents
+        .store
+        .write(move |tx| {
+            use crate::queue::store::seeds::{QueueEntry, queue_entry};
+            let mut entry = QueueEntry::new("retry", QueueKind::Launch, EntryState::Starting);
+            entry.space = Some(space.clone());
+            queue_entry(tx, &entry)?;
+            let failed = fail_start(tx, &entry.id, "failed")?;
+            assert!(failed.after_renewal.is_some(), "{failed:?}");
+            let (new, effects) = requeue(tx, &entry.id, &*records, &*removals)?;
+            assert_ne!(new, entry.id);
+            assert_eq!(
+                effects,
+                FollowUps::settle(&space).and(FollowUps::wake_queue())
+            );
+            Ok(())
+        })
+        .await
+}

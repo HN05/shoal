@@ -69,6 +69,10 @@ async fn requested(
 #[tokio::test]
 async fn resumed_agents_start_from_the_daemon_as_slots_free() {
     let fixture = Fixture::new().await;
+    fixture
+        .recorded
+        .check_reopen_gate
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     limit_globally(&fixture, 2);
     let mut workspaces = Vec::new();
     for name in ["one", "two", "three"] {

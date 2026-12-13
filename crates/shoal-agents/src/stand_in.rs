@@ -103,6 +103,7 @@ pub(crate) struct State {
     pub(crate) state_failures: Mutex<Vec<(SpaceSelector, String)>>,
     /// The spaces an update waits for.
     pub(crate) updated: Mutex<Vec<SpaceId>>,
+    pub(crate) check_reopen_gate: std::sync::atomic::AtomicBool,
     pub(crate) reopened: Mutex<Vec<(SpaceId, usize)>>,
     pub(crate) settled: Mutex<Vec<SpaceId>>,
     pub(crate) completion_calls: Mutex<Vec<(&'static str, bool)>>,

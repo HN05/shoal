@@ -18,6 +18,20 @@ impl Completions for Recorded {
 
     fn reopen_for_resume<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
         Box::pin(async move {
+            if self
+                .check_reopen_gate
+                .load(std::sync::atomic::Ordering::Relaxed)
+            {
+                let agents = self.service();
+                let gate = tokio::time::timeout(
+                    std::time::Duration::from_secs(60),
+                    agents.claim_admission(),
+                )
+                .await
+                .expect("reopening must run outside admission")
+                .unwrap();
+                gate.release().await.unwrap();
+            }
             let settled = self.settled.lock().unwrap().len();
             self.reopened.lock().unwrap().push((id.clone(), settled));
         })

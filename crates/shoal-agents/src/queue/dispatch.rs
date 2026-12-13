@@ -931,13 +931,23 @@ impl Agents {
     /// Mark the waiting `entry` starting at its caller's request,
     /// returning its start when the daemon starts it. A move of its space
     /// refuses it, even one recorded since the caller chose it.
-    pub async fn mark_requested_starting(&self, entry: &QueueEntry) -> Result<Option<Start>> {
+    pub(super) async fn mark_requested_starting(
+        &self,
+        entry: &QueueEntry,
+    ) -> Result<(Option<Start>, FollowUps)> {
+        let kind = entry.kind;
         let (id, space) = (entry.id.clone(), entry.space_id.clone());
         let records = self.records.clone();
         self.store
             .write(move |tx| {
                 let moving = records.spaces().moving_spaces(&tx.state());
-                mark_requested(tx, id, space.as_ref(), UnixTime::now(), &moving)
+                let start = mark_requested(tx, id, space.as_ref(), UnixTime::now(), &moving)?;
+                let follow_ups = if kind == QueueKind::Job {
+                    FollowUps::call(Call::WakeJobs)
+                } else {
+                    FollowUps::default()
+                };
+                Ok((start, follow_ups))
             })
             .await
     }

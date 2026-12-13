@@ -1,7 +1,7 @@
 //! What `shoal queue` does to a waiting entry: start it now or cancel it. Each
 //! operation holds the queue gate, so dispatch cannot start the entry
 //! meanwhile.
-use crate::follow_ups::{Call, FollowUps};
+use crate::follow_ups::FollowUps;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
@@ -147,16 +147,13 @@ impl Agents {
         }
         self.ensure_unblocked(daemon, &entry).await?;
         match self.waiting_wrapper(&entry).await? {
-            Some(execution) => self.grant_now(&entry, &execution).await?,
+            Some(execution) => self.grant_now(daemon, &entry, &execution).await?,
             None => {
-                let start = self.mark_requested_starting(&entry).await?;
+                let (start, follow_ups) = self.mark_requested_starting(&entry).await?;
                 let caller = here.then_some(&entry.id);
                 self.start_launches(daemon, start.into_iter().collect(), caller)
                     .await?;
-                if entry.kind == QueueKind::Job {
-                    self.follow_up(daemon, FollowUps::call(Call::WakeJobs))
-                        .await;
-                }
+                self.follow_up(daemon, follow_ups).await;
             }
         }
         entry.state = QueueState::Starting;
@@ -179,7 +176,12 @@ impl Agents {
 
     /// Admit the restore `entry` of `execution`, whose wrapper restores its
     /// agent once every process of it is proven stopped.
-    async fn grant_now(&self, entry: &QueueEntry, execution: &ExecutionId) -> Result<()> {
+    async fn grant_now(
+        &self,
+        daemon: &dyn Daemon,
+        entry: &QueueEntry,
+        execution: &ExecutionId,
+    ) -> Result<()> {
         ensure!(
             self.agent_queue.restore_links().contains(execution),
             "{} is still stopping; start it once its processes have stopped",
@@ -187,10 +189,10 @@ impl Agents {
         );
         // The wrapper reads its grant once it sees the entry starting.
         self.agent_queue.grant_restore(execution, Grant::Queue);
-        if let Err(error) = self.mark_requested_starting(entry).await {
+        let (_, follow_ups) = self.mark_requested_starting(entry).await.inspect_err(|_| {
             self.agent_queue.revoke_restore(execution);
-            return Err(error);
-        }
+        })?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 
@@ -223,25 +225,28 @@ impl Agents {
             self.stop_waiting_wrapper(daemon, &entry, execution).await?;
         }
         // A stopped wrapper removes its entry as it finishes, which may come first.
-        let deleted = match &entry.job {
+        let follow_ups = match &entry.job {
             Some(job) => {
                 let repository = entry.job_repository()?;
-                (daemon
+                let deleted = daemon
                     .job_admission()
-                    .pass_over_job(&entry.id, repository, job))
-                .await?
+                    .pass_over_job(&entry.id, repository, job)
+                    .await?;
+                cancelled(&entry, deleted, wrapper.is_some())?
             }
-            None => self.delete_waiting_entry(entry.id.clone()).await?,
+            None => {
+                let records = self.records.clone();
+                let chosen = entry.clone();
+                let stopped = wrapper.is_some();
+                self.store
+                    .write(move |tx| cancel_waiting(tx, &*records, &chosen, stopped))
+                    .await?
+            }
         };
-        ensure!(
-            deleted || wrapper.is_some(),
-            "{} is no longer waiting",
-            entry.name
-        );
         if wrapper.is_none() {
             self.name_cancelled_restore(daemon, &entry).await;
         }
-        self.follow_up(daemon, cancellation(&entry)).await;
+        self.follow_up(daemon, follow_ups).await;
         Ok(entry)
     }
 
@@ -368,6 +373,21 @@ fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<(Vec<QueueE
     Ok((entries, follow_ups))
 }
 
+fn cancel_waiting(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    entry: &QueueEntry,
+    stopped: bool,
+) -> Result<FollowUps> {
+    let deleted = delete_waiting(tx, records, &entry.id)?;
+    cancelled(entry, deleted, stopped)
+}
+
+fn cancelled(entry: &QueueEntry, deleted: bool, stopped: bool) -> Result<FollowUps> {
+    ensure!(deleted || stopped, "{} is no longer waiting", entry.name);
+    Ok(cancellation(entry))
+}
+
 fn cancellation(entry: &QueueEntry) -> FollowUps {
     entry.space().map(FollowUps::settle).unwrap_or_default()
 }
@@ -387,3 +407,6 @@ fn waiting(entry: QueueEntry, starting: &str) -> Result<QueueEntry> {
     );
     Ok(entry)
 }
+
+#[cfg(test)]
+mod tests;

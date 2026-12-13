@@ -50,3 +50,6 @@ impl Agents {
             .await
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -24,3 +24,21 @@ async fn a_waiting_seed_build_is_listed_under_its_task_space() {
     assert_eq!(entry.space_id.as_ref(), Some(&space.id));
     assert_eq!(entry.name, space.name);
 }
+
+#[tokio::test]
+async fn attaching_a_starting_launch_settles_its_workspace() -> anyhow::Result<()> {
+    use crate::{follow_ups::FollowUps, queue::store::seeds};
+    use shoal_store::agent_queue::EntryState;
+    let f = Fixture::new().await;
+    let workspace = f.workspace("started").await;
+    let mut entry = seeds::QueueEntry::new("start", QueueKind::Launch, EntryState::Starting);
+    entry.space = Some(workspace.id.clone());
+    let id = entry.id.clone();
+    f.agents
+        .store
+        .write(move |tx| seeds::queue_entry(tx, &entry))
+        .await?;
+    let expected = FollowUps::settle(&workspace.id);
+    assert_eq!(f.agents.attach_workspace(&id, workspace).await?, expected);
+    Ok(())
+}
