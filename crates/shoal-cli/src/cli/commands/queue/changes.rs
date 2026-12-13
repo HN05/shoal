@@ -8,6 +8,7 @@ use crate::{
     cli::{
         context::{CommandContext, Context},
         leaf::Prints,
+        ui,
     },
     model::{MachineEntry, QueueEntry},
     state::QueueKind,
@@ -32,6 +33,7 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     require_scope_token(ctx)?;
     let attach = starting.attach;
     ensure!(!attach || ctx.on_terminal(), "--attach requires a terminal");
+    let entry = ui::current_space_text(ctx, entry).await?;
     if let Some(pooled) = selection::named_pooled(ctx, entry.as_deref()).await? {
         ensure!(!attach, "--attach applies to an entry of a machine's queue");
         authorize_elsewhere(ctx).await?;
@@ -98,6 +100,7 @@ pub(super) async fn cancel<C: Prints<QueueEntry> + Prints<PooledEntry>>(
     entry: Option<String>,
 ) -> Result<i32> {
     require_scope_token(ctx)?;
+    let entry = ui::current_space_text(ctx, entry).await?;
     let target = selection::target(ctx, entry, "Cancel> ").await?;
     cancel_target(ctx, target).await
 }

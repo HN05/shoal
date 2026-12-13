@@ -68,7 +68,7 @@ async fn show<C: Prints<Bases>>(
     // A base that names nothing is refused before a picker opens.
     let change = match change {
         Some(Change::Set(Some(base))) => {
-            Some(Change::Set(ui::current_base(ctx, Some(base)).await?))
+            Some(Change::Set(ui::current_space_text(ctx, Some(base)).await?))
         }
         change => change,
     };

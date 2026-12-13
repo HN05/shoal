@@ -103,7 +103,7 @@ async fn at_commit(
     args: &CreateArgs,
 ) -> Result<i32> {
     // A base that names nothing is refused before a picker opens.
-    let base = ui::current_base(ctx, args.base.clone()).await?;
+    let base = ui::current_space_text(ctx, args.base.clone()).await?;
     let named = commit_named_repository(ctx, args).await?;
     check_registered(ctx, named.clone()).await?;
     let copy = super::copies::source(ctx, args.copy.clone()).await?;

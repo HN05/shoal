@@ -3665,6 +3665,11 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
         sent[2].contains(" --execution first-agent --focus --queue-entry "),
         "{sent:?}"
     );
+    let cancelled = fixture.ok_from(
+        fixture.command().current_dir(&paths[2]),
+        &["queue", "cancel", "s."],
+    );
+    assert_eq!(cancelled["name"], "third", "{cancelled}");
     fixture.ok(&["queue", "start", &numbers[1]]);
     wait_until("the second restore", || paths[1].join("restored").exists());
 

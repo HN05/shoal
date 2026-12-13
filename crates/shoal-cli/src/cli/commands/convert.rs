@@ -51,7 +51,7 @@ pub(super) async fn to_workspace(
     if let Some(branch) = &branch.branch {
         shoal_refs::check_branch_name(branch)?;
     }
-    let base = ui::current_base(ctx, branch.base.clone()).await?;
+    let base = ui::current_space_text(ctx, branch.base.clone()).await?;
     let converting = to_workspace_request(mode.clone(), agent.clone());
     let space = ui::maybe_space_of(ctx, space).await?;
     let chat = ui::select_space(ctx, space, own_space(ctx, &converting)).await?;
