@@ -30,6 +30,7 @@ fn head() -> PolledHead {
     PolledHead {
         pr: PR.parse().unwrap(),
         head: "a".repeat(40).parse().unwrap(),
+        local_branch: None,
         checks: Vec::new(),
     }
 }

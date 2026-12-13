@@ -141,6 +141,7 @@ async fn a_new_conflict_of_an_owned_pr_cancels_its_runs() {
     let head = PolledHead {
         pr: conflict.pr.clone(),
         head: conflict.head.clone(),
+        local_branch: None,
         checks: Vec::new(),
     };
     let cancel = FollowUp::CancelConflictingRuns(fix(), vec![conflict]);

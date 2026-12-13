@@ -121,7 +121,7 @@ async fn issue_activity(
 
 async fn pr_activity(repo: &ForgeRepo, account: &Account, number: PullNumber) -> Result<Snapshot> {
     let pull = read_pull(repo, account, number).await?;
-    let mut snapshot = Snapshot::item(&pull);
+    let mut snapshot = Snapshot::pull(repo, &pull);
     let (discussion, reviews, inline, checks) = tokio::join!(
         discussion(repo, account, number.get()),
         reviews(repo, account, number),

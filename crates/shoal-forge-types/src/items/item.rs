@@ -97,6 +97,11 @@ impl Current {
             .is_some_and(|path| path.eq_ignore_ascii_case(&repo.path))
     }
 
+    pub fn local_head_branch(&self, repo: &ForgeRepo) -> Option<BranchName> {
+        let pr = self.item.pr.as_ref()?;
+        self.head_in(repo).then(|| pr.head.clone())
+    }
+
     pub fn read_head(&self) -> Result<&str> {
         self.head_sha
             .as_ref()

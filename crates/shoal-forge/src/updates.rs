@@ -43,6 +43,8 @@ pub use watch::WatchRecord;
 pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) kind: Option<SnapshotKind>,
+    #[serde(skip)]
+    pub local_head_branch: Option<shoal_refs::BranchName>,
     pub(crate) comments: BTreeMap<String, Entry>,
     pub(crate) checks: BTreeMap<String, Check>,
     #[serde(default, with = "commits", skip_serializing_if = "Option::is_none")]
@@ -383,6 +385,7 @@ impl Snapshot {
     pub fn kept(&self) -> Self {
         Self {
             conflict_exact: false,
+            local_head_branch: None,
             state: None,
             limited: None,
             unread: false,
@@ -589,6 +592,13 @@ impl Snapshot {
             errors: BTreeMap::from([(kind.noun().into(), format!("{error:#}"))]),
             unread: true,
             ..Self::of(kind.into(), None)
+        }
+    }
+
+    pub(crate) fn pull(repo: &shoal_forge_types::ForgeRepo, current: &Current) -> Self {
+        Self {
+            local_head_branch: current.local_head_branch(repo),
+            ..Self::item(current)
         }
     }
 

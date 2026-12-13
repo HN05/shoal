@@ -1,7 +1,6 @@
 //! The review status, `shoal/review`, which a head's reviews give it.
 use anyhow::Result;
-use shoal_forge::RepoRequests;
-use shoal_forge_types::{ForgeRepo, ci::check_state::CheckState, items::reference::ItemRef};
+use shoal_forge_types::{ForgeRepo, ci::check_state::CheckState};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Workspace;
 use shoal_refs::CommitId;
@@ -19,7 +18,7 @@ impl Links {
         forge: &ForgeRepo,
         head: &PolledHead,
     ) -> Result<()> {
-        let Some(owner) = self.review_owner(daemon, id, forge, &head.pr).await? else {
+        let Some(owner) = self.review_owner(daemon, id, head).await? else {
             return Ok(());
         };
         (self.post_review_status(daemon, &owner, forge, &head.head, &head.checks)).await
@@ -39,23 +38,17 @@ impl Links {
         (self.post_status_where_lacking(forge, head, wanted, checks)).await
     }
 
-    /// The workspace whose reviews are those of the PR `pr` on `forge`,
-    /// which the space `id` follows, as a review request of it finds it:
-    /// the one of the space's repository that owns the PR's head, else the
-    /// PR's top-level reviewer, if any.
     async fn review_owner(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        forge: &ForgeRepo,
-        pr: &ItemRef,
+        head: &PolledHead,
     ) -> Result<Option<Workspace>> {
         let space = daemon.spaces().find_space(id).await?;
         let repository = space.as_ref().and_then(|space| space.repository_id());
-        let pull = forge.pull_request(&self.forges.agent_account(), pr).await?;
-        match pull_owner(daemon, repository, &pull).await? {
+        match pull_owner(daemon, repository, &head.pr, head.local_branch.as_ref()).await? {
             Some(owner) => Ok(Some(owner)),
-            None => daemon.reviews().pull_reviewer(pr).await,
+            None => daemon.reviews().pull_reviewer(&head.pr).await,
         }
     }
 }

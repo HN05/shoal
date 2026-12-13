@@ -158,6 +158,7 @@ fn an_open_prs_head_is_polled_with_the_checks_on_it() -> anyhow::Result<()> {
         Some(PolledHead {
             pr: pr.clone(),
             head: CommitId::from(HEAD),
+            local_branch: None,
             checks: vec![("shoal/review".into(), CheckState::Pending)],
         })
     );

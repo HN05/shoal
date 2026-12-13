@@ -64,6 +64,7 @@ struct OpenPull {
     head: Option<CommitId>,
     base: Option<CommitId>,
     base_branch: Option<BranchName>,
+    local_head_branch: Option<BranchName>,
     conflict: Option<bool>,
     comments: Option<u64>,
 }
@@ -95,6 +96,7 @@ impl Changes {
         if snapshot.state() != Some(SnapshotState::Open)
             || pull.head != snapshot.head
             || pull.base_branch.as_ref() != snapshot.base_branch()
+            || pull.local_head_branch != snapshot.local_head_branch
             || before.is_some_and(|before| before.comments != pull.comments)
         {
             return None;
@@ -105,11 +107,13 @@ impl Changes {
     fn record_open(&mut self, repo: &ForgeRepo, row: &Value) -> Result<()> {
         let number = item_number(repo, row)?;
         let pull = repo.kind().current(repo, ItemKind::Pr, number, row)?;
+        let local_head_branch = pull.local_head_branch(repo);
         self.open.insert(
             PullNumber::new(number),
             OpenPull {
                 head: pull.head_sha,
                 base: pull.base_sha,
+                local_head_branch,
                 base_branch: pull.item.pr.map(|pr| pr.base),
                 conflict: pull.conflict,
                 comments: pull.comments,

@@ -35,7 +35,7 @@ async fn unchanged_pr_reads_only_pending_checks_and_restarts_with_a_full_read() 
     let lists = AtomicUsize::new(0);
     let server = Server::start(move |request| {
         let pull = json!({"number":1,"title":"Fix","state":"open","mergeable":true,
-            "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}});
+            "head":{"ref":"topic","sha":"abc","repo":{"full_name":"team/repo"}},"base":{"ref":"main","sha":"base"}});
         let body = match request.line.split('?').next().unwrap() {
             "GET /api/v1/repos/team/repo/actions/runs" => {
                 if lists.fetch_add(1, Ordering::SeqCst) < 2 {
@@ -188,7 +188,7 @@ async fn merged_pr_refreshes_pending_checks_without_rereading_the_discussion() {
         let body = match request.line.split('?').next().unwrap() {
             "GET /api/v1/repos/team/repo/pulls/1" => json!({
                 "number":1,"title":"Fix","state":"closed","merged":true,
-                "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}
+                "head":{"ref":"topic","sha":"abc","repo":{"full_name":"team/repo"}},"base":{"ref":"main","sha":"base"}
             }),
             "GET /api/v1/repos/team/repo/commits/abc/status" => {
                 let status = if attempts.fetch_add(1, Ordering::SeqCst) == 0 {

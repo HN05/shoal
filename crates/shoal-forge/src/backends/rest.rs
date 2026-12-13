@@ -116,7 +116,7 @@ impl<T: RestReads> Activity for T {
                 self.checks(repo, account, number, pull.head_sha.as_ref())
             ),
         );
-        let mut snapshot = Snapshot::item(&pull);
+        let mut snapshot = Snapshot::pull(repo, &pull);
         snapshot.record_comments(DISCUSSION, discussion);
         snapshot.record_comments("reviews", reviews);
         if let Some(checks) = checks {

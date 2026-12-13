@@ -140,11 +140,26 @@ pub fn follow(item: &ItemRef) -> Follow {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Shared<T> {
+    #[serde(flatten)]
+    snapshot: T,
+    local_head_branch: Option<shoal_refs::BranchName>,
+}
+
 /// What a read that found `snapshot` shares: the whole item, or the
 /// failures of the sources it could not read.
 fn shared_outcome(snapshot: &Snapshot) -> ReadOutcome {
     let whole = !snapshot.unread() && snapshot.errors().next().is_none();
-    let encoded = whole.then(|| serde_json::to_value(snapshot).ok()).flatten();
+    let encoded = whole
+        .then(|| {
+            serde_json::to_value(Shared {
+                snapshot,
+                local_head_branch: snapshot.local_head_branch.clone(),
+            })
+            .ok()
+        })
+        .flatten();
     match encoded {
         Some(snapshot_json) => ReadOutcome::Read {
             snapshot: snapshot_json,
@@ -185,7 +200,11 @@ struct Taken {
 impl Taken {
     /// The snapshot `latest` holds; none when this release cannot read it.
     fn whole(latest: Latest) -> Option<Self> {
-        let snapshot: Snapshot = serde_json::from_value(latest.snapshot).ok()?;
+        let Shared {
+            mut snapshot,
+            local_head_branch,
+        }: Shared<Snapshot> = serde_json::from_value(latest.snapshot).ok()?;
+        snapshot.local_head_branch = local_head_branch;
         Some(Self {
             snapshot: snapshot.with_state(latest.state),
             began: latest.read_at,

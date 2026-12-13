@@ -24,10 +24,12 @@ fn latest(outcome: ReadOutcome, read_at: UnixTime, received_at: UnixTime) -> Lat
 
 #[test]
 fn a_whole_read_shares_the_item_with_its_state() {
-    let read = Snapshot::default().with_state(Some(SnapshotState::Merged));
+    let mut read = Snapshot::default().with_state(Some(SnapshotState::Merged));
+    read.local_head_branch = Some("topic".into());
     let shared = latest(shared_outcome(&read), at(0), at(1));
     let taken = Taken::whole(shared).unwrap();
     assert_eq!(taken.snapshot.state(), Some(SnapshotState::Merged));
+    assert_eq!(taken.snapshot.local_head_branch, read.local_head_branch);
     assert_eq!(taken.began, at(0));
 }
 

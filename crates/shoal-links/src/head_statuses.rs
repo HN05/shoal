@@ -28,6 +28,7 @@ const REMEMBERED_STATUSES: usize = 1024;
 pub struct PolledHead {
     pub pr: ItemRef,
     pub head: CommitId,
+    pub local_branch: Option<shoal_refs::BranchName>,
     pub checks: Vec<(String, CheckState)>,
 }
 
@@ -41,6 +42,7 @@ impl PolledHead {
         Some(Self {
             pr: pr.clone(),
             head: head.clone(),
+            local_branch: snapshot.local_head_branch.clone(),
             checks: (snapshot.head_checks())
                 .map(|(name, state)| (name.to_owned(), state))
                 .collect(),

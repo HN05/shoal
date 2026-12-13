@@ -7,11 +7,15 @@ use shoal_forge::{RepoRequests, capability::CapabilityRequests};
 use shoal_forge_types::{
     PullRequest,
     capability::Capability,
-    items::{action::Action, link::ItemKind, reference::ItemInput},
+    items::{
+        action::Action,
+        link::ItemKind,
+        reference::{ItemInput, ItemRef},
+    },
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Workspace, protocol::RepoTarget};
-use shoal_refs::CommitId;
+use shoal_refs::{BranchName, CommitId};
 
 use crate::{Links, daemon::Daemon, place::Access, target::ForgeTarget};
 
@@ -69,7 +73,8 @@ impl Links {
         }
         let account = self.target_account(&target, Access::Read, caller);
         let pull = forge.pull_request(&account, &url).await?;
-        let owner = match pull_owner(daemon, repository.as_ref(), &pull).await? {
+        let local_branch = (!pull.fork).then_some(&pull.head);
+        let owner = match pull_owner(daemon, repository.as_ref(), &pull.url, local_branch).await? {
             Some(owner) => Some(owner),
             None => daemon.reviews().pull_reviewer(&url).await?,
         };
@@ -110,18 +115,19 @@ async fn target_repository(
 pub(crate) async fn pull_owner(
     daemon: &dyn Daemon,
     repository: Option<&RepositoryId>,
-    pull: &PullRequest,
+    pull: &ItemRef,
+    local_branch: Option<&BranchName>,
 ) -> Result<Option<Workspace>> {
     let Some(repository) = repository else {
         return Ok(None);
     };
-    if pull.fork {
-        return (daemon
+    let Some(branch) = local_branch else {
+        return daemon
             .spaces()
-            .pull_workspace(repository, &pull.url, pull.number))
-        .await;
-    }
-    match daemon.spaces().branch_owner(repository, &pull.head).await? {
+            .pull_workspace(repository, pull, pull.pull()?)
+            .await;
+    };
+    match daemon.spaces().branch_owner(repository, branch).await? {
         Some(owner) => daemon.spaces().workspace_by_id(&owner).await.map(Some),
         None => Ok(None),
     }

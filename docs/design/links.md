@@ -203,6 +203,10 @@ says.
 
 Each pass shares one read per item across this machine's spaces. Each
 space compares the result with its own baseline and watch cursor.
+The read carries the head branch of a PR from the same repository,
+including when a machine shares the read. Shoal uses the branch to
+find the review owner without looking up the PR again. For a fork,
+it finds the workspace by PR.
 
 The poll keeps an activity snapshot of each item. It appends an
 `item_activity` event for each newly observed comment, edit, completed check,

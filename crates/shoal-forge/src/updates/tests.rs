@@ -1103,3 +1103,18 @@ fn a_pr_merged_at_its_head_only() {
     assert!(!merged_at(SnapshotState::Merged, "bbbb"));
     assert!(!merged_at(SnapshotState::Closed, "aaaa"));
 }
+
+#[test]
+fn only_a_head_in_the_pr_repository_names_a_local_branch() -> Result<()> {
+    let repo = ForgeRepo::parse("https://forge.example/team/repo")?;
+    for (source, expected) in [("team/repo", Some("topic")), ("fork/repo", None)] {
+        let pull = json!({"number":7,"title":"Fix","state":"open",
+            "head":{"ref":"topic","sha":"head","repo":{"full_name":source}},
+            "base":{"ref":"main"}});
+        let current = repo.current(ItemKind::Pr, 7, &pull)?;
+        let snapshot = Snapshot::pull(&repo, &current);
+        assert_eq!(snapshot.local_head_branch, expected.map(Into::into));
+        assert_eq!(snapshot.kept().local_head_branch, None);
+    }
+    Ok(())
+}
