@@ -7,7 +7,7 @@ use crate::client::recovery;
 use crate::{
     cli::{
         args::workspace::CheckpointArgs,
-        context::{CommandContext, Context},
+        context::CommandContext,
         leaf::{Effect, LeafCommand},
         output::{Palette, Style},
         ui,
@@ -53,12 +53,12 @@ pub(super) async fn run(
     ensure!(spaces.len() <= 1, "--checkpoint takes one workspace");
     let workspace = spaces.into_iter().next();
     let returning = returning();
-    let workspace = ui::select_worktree(ctx, workspace, &returning, Some("Restore a checkpoint"));
-    let workspace = workspace.await?;
-    match checkpoint {
-        Some(checkpoint) => restore(ctx, workspace, checkpoint).await,
-        None => choose(ctx, workspace).await,
-    }
+    let target = ui::choose_worktree(ctx, workspace, &returning).await?;
+    let Some(number) = choose(ctx, &target, checkpoint).await? else {
+        return Ok(0);
+    };
+    target.confirm(ctx, "Restore a checkpoint")?;
+    restore(ctx, target.workspace, number).await
 }
 
 /// Its name decides nothing of which workspaces it reaches.
@@ -72,12 +72,30 @@ pub(in crate::cli::commands) fn returning() -> Acting {
     Acting::request(|space| recovery::restore_checkpoint(space, CheckpointNumber::new(1)))
 }
 
-async fn choose(ctx: &CommandContext<RestoreArgs>, workspace: SpaceSelector) -> Result<i32> {
-    let checkpoints =
-        (list(ctx, &workspace).await?).with_context(|| format!("no workspace {workspace}"))?;
+async fn choose(
+    ctx: &CommandContext<RestoreArgs>,
+    target: &ui::WorktreeTarget,
+    number: Option<CheckpointNumber>,
+) -> Result<Option<CheckpointNumber>> {
+    if number.is_some() && !target.needs_confirmation(ctx) {
+        return Ok(number);
+    }
+    let workspace = &target.workspace;
+    let checkpoints = recovery::checkpoints(&ctx.paths, workspace)
+        .await?
+        .with_context(|| format!("no workspace {workspace}"))?;
+    if let Some(number) = number {
+        ensure!(
+            checkpoints
+                .iter()
+                .any(|checkpoint| checkpoint.number == number),
+            "no checkpoint {number} in workspace {workspace}"
+        );
+        return Ok(Some(number));
+    }
     if checkpoints.is_empty() || !ctx.interactive() {
         ctx.show(checkpoints, |checkpoints| print_checkpoints(checkpoints))?;
-        return Ok(0);
+        return Ok(None);
     }
     let entries = checkpoints
         .iter()
@@ -87,11 +105,7 @@ async fn choose(ctx: &CommandContext<RestoreArgs>, workspace: SpaceSelector) -> 
     let checkpoint = ui::pick(ctx, "Checkpoint> ", entries)?
         .parse()
         .context("picker returned an invalid checkpoint")?;
-    restore(ctx, workspace, checkpoint).await
-}
-
-async fn list(ctx: &Context, workspace: &SpaceSelector) -> Result<Option<Vec<Checkpoint>>> {
-    recovery::checkpoints(&ctx.paths, workspace).await
+    Ok(Some(checkpoint))
 }
 
 async fn restore(

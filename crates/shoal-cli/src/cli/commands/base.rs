@@ -72,27 +72,11 @@ async fn show<C: Prints<Bases>>(
         }
         change => change,
     };
-    let workspace = ui::select_worktree(
-        ctx,
-        workspace,
-        &acting,
-        change.as_ref().map(|_| "Change the branch base"),
-    );
-    let workspace = workspace.await?;
+    let target = ui::choose_worktree(ctx, workspace, &acting).await?;
     let workspace = match change {
-        Some(change) => {
-            let base = match change {
-                Change::Set(Some(base)) => Some(base),
-                Change::Set(None) => Some(pick(ctx, &workspace).await?),
-                Change::Clear => None,
-            };
-            (crate::client::workspaces::set_base(workspace.clone(), base))
-                .send(&ctx.paths)
-                .await?
-        }
-        // Its machine reads it, wherever it runs.
+        Some(change) => change.apply(ctx, target).await?,
         None => {
-            (crate::client::workspaces::inspect(workspace))
+            crate::client::workspaces::inspect(target.workspace)
                 .send(&ctx.paths)
                 .await?
                 .workspace
@@ -116,6 +100,27 @@ async fn show<C: Prints<Bases>>(
 enum Change {
     Set(Option<String>),
     Clear,
+}
+
+impl Change {
+    async fn apply(self, ctx: &Context, target: ui::WorktreeTarget) -> Result<Workspace> {
+        let base = match self {
+            Self::Set(Some(base)) => Some(base),
+            Self::Set(None) => Some(pick(ctx, &target.workspace).await?),
+            Self::Clear => None,
+        };
+        if target.needs_confirmation(ctx)
+            && let Some(base) = &base
+        {
+            crate::client::workspaces::check_base(target.workspace.clone(), base.clone())
+                .send(&ctx.paths)
+                .await?;
+        }
+        target.confirm(ctx, "Change the branch base")?;
+        crate::client::workspaces::set_base(target.workspace, base)
+            .send(&ctx.paths)
+            .await
+    }
 }
 
 async fn find<'a>(

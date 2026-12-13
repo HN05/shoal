@@ -22,6 +22,10 @@ impl WorktreeTarget {
         }
     }
 
+    pub fn needs_confirmation(&self, ctx: &Context) -> bool {
+        ctx.interactive() && self.inferred.is_some()
+    }
+
     pub fn confirm(&self, ctx: &Context, action: &str) -> Result<()> {
         if ctx.interactive()
             && let Some((number, directory)) = &self.inferred
@@ -80,21 +84,28 @@ pub async fn pick_worktree(ctx: &Context, acting: &Acting) -> Result<SpaceSelect
     Ok(SpaceSelector::Id(workspace_picker(ctx, acting).await?))
 }
 
+pub async fn choose_worktree(
+    ctx: &Context,
+    explicit: Option<SpaceSelector>,
+    acting: &Acting,
+) -> Result<WorktreeTarget> {
+    let selected = match worktree_target(ctx, explicit).await? {
+        Some(target) => target,
+        None => WorktreeTarget::named(pick_worktree(ctx, acting).await?),
+    };
+    record_workspace(ctx, &selected.workspace).await;
+    Ok(selected)
+}
+
 pub async fn select_worktree(
     ctx: &Context,
     explicit: Option<SpaceSelector>,
     acting: &Acting,
     action: Option<&str>,
 ) -> Result<SpaceSelector> {
-    let selected = match worktree_target(ctx, explicit).await? {
-        Some(target) => {
-            if let Some(action) = action {
-                target.confirm(ctx, action)?;
-            }
-            target.workspace
-        }
-        None => pick_worktree(ctx, acting).await?,
-    };
-    record_workspace(ctx, &selected).await;
-    Ok(selected)
+    let selected = choose_worktree(ctx, explicit, acting).await?;
+    if let Some(action) = action {
+        selected.confirm(ctx, action)?;
+    }
+    Ok(selected.workspace)
 }

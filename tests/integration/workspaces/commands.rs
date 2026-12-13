@@ -450,11 +450,14 @@ fn changing_an_inferred_worktree_requires_terminal_confirmation() {
     let fixture = Fixture::new();
     let workspace = fixture.add("confirmation");
     let root = Path::new(workspace["path"].as_str().unwrap());
+    fixture.ok(&["checkpoint", workspace["id"].as_str().unwrap()]);
     let long_name = "x".repeat(201);
     for (args, error) in [
         (&["branch", "rename", "bad..name"][..], "valid Git branch"),
         (&["branch", "create", "bad..name"], "valid Git branch"),
         (&["branch", "rename", "HEAD"], "ambiguous"),
+        (&["branch", "base", "set", "s999999"], "unknown workspace"),
+        (&["restore", "--checkpoint", "999999"], "no checkpoint"),
         (&["checkpoint", "--name", &long_name], "at most"),
         (&["merge", "--auto"], "applies to a PR merge"),
     ] {
