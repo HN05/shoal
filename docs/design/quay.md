@@ -237,6 +237,8 @@ over it and the right panel covers it.
 A space's threads show in tabs over the timeline. The session's tab also
 lists each question that waits, as a link to its thread's tab.
 
+A draft offers its mode and its agent in menus beside the branch.
+
 The timeline stays at its end while the user reads there: when something
 arrives, and when the window or what shows below the timeline resizes it. A
 session with nothing in it says what it waits for. A notice shows below the

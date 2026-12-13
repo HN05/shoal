@@ -18,21 +18,41 @@
   text-align: center;
 }
 
-.draft-branch {
+.draft-starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.draft-field {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  align-self: flex-start;
-  width: min(100%, 24rem);
   height: 2.125rem;
   padding: 0 0.75rem;
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
+  font-size: 0.8125rem;
 }
 
-.draft-branch:focus-within {
+.draft-field:focus-within {
   border-color: var(--accent);
+}
+
+.draft-branch {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+.draft-choice select {
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
 }
 
 .draft-branch input {
