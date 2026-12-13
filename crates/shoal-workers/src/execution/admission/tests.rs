@@ -152,6 +152,7 @@ fn waiting_wrapper(
 
 fn test_run() -> CommandRun {
     CommandRun {
+        directory: None,
         key: CommandKey::Named("test".into()),
         configured: None,
         now: false,

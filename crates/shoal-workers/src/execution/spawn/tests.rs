@@ -366,7 +366,7 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
         "-c".into(),
         r#"printf %s "$LAUNCHED_THROUGH" > launched"#.into(),
     ];
-    let mode = Mode::Command { record: false };
+    let mode = Mode::Command;
     let mut child = spawn(
         (&paths, &Default::default()),
         &plan,

@@ -387,7 +387,9 @@ pub(super) fn spawn(
     };
     let (program, args) = command.split_first().context("no command to run")?;
     let mut process = Command::new(program);
-    process.args(args).current_dir(&plan.space.path);
+    process
+        .args(args)
+        .current_dir(mode.directory(&plan.space.path));
     configure_environment(&mut process, (paths, env), plan);
     if let Some(auth) = auth {
         auth.apply(&mut process, &plan.environment)?;

@@ -18,7 +18,7 @@ fn a_job_and_a_scoped_process_s_command_push_through_their_space_s_gate() {
     // A job's wrapper acts for its workspace whoever started it.
     assert!(gates_own_pushes(&job, &scoped(false)));
     // A `shoal run` of an agent or a job step keeps its space's gate.
-    let command = Mode::Command { record: false };
+    let command = Mode::Command;
     assert!(gates_own_pushes(&command, &scoped(true)));
     // The user's own command pushes as the user.
     assert!(!gates_own_pushes(&command, &scoped(false)));

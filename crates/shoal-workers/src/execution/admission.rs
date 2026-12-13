@@ -58,6 +58,7 @@ fn retries() -> ExponentialBuilder {
 /// A `shoal run` command the daemon admits by its memory.
 #[derive(Debug, Clone)]
 pub struct CommandRun {
+    pub directory: Option<std::path::PathBuf>,
     pub key: CommandKey,
     /// What the configured command `key` names runs as.
     pub configured: Option<Configured>,

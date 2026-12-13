@@ -215,6 +215,7 @@ async fn run_defined(
     let commands = Commands::from([(name.to_owned(), argv)]);
     let command = expand(&ctx.paths, &commands, name, &inspection.workspace, args).await?;
     let run = CommandRun {
+        directory: None,
         key: CommandKey::Named(name.to_owned()),
         configured: Some(configured),
         now,

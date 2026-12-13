@@ -18,6 +18,7 @@ pub(in crate::cli::commands) async fn exec(
     let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&running())).await?;
     let argv = command.iter().map(|arg| arg.to_string_lossy().into_owned());
     let run = CommandRun {
+        directory: None,
         key: CommandKey::Argv(argv.collect()),
         configured: None,
         now,

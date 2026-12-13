@@ -114,7 +114,7 @@ pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) 
             restores: Vec::new(),
             acp: None,
         },
-        None => Mode::Command { record: false },
+        None => Mode::Command,
     };
     let launch = prepare_taken_over_launch(caller, taken, &mode).await?;
     launch.run_to_end(caller, &mode).await

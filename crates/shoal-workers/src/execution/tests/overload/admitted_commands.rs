@@ -24,6 +24,7 @@ async fn admitted_command_child() {
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     // `--now` starts the first run at once, but not the one after a stop.
     let run = CommandRun {
+        directory: Some(std::env::current_dir().unwrap()),
         key: CommandKey::Named("build".into()),
         configured: None,
         now: true,
@@ -35,20 +36,28 @@ async fn admitted_command_child() {
     std::process::exit(code);
 }
 
+fn counted_command(
+    manager: &Manager,
+    workspace: &crate::model::Workspace,
+) -> tokio::process::Command {
+    let directory = workspace.path.join("api");
+    fs::create_dir(&directory).unwrap();
+    let test = "execution::tests::overload::admitted_commands::admitted_command_child";
+    let mut command = child_command(manager, workspace, test);
+    command.current_dir(directory);
+    command
+}
+
 /// How many runs of the command have started in `workspace`.
 fn runs(workspace: &crate::model::Workspace) -> u32 {
-    let counted = fs::read_to_string(workspace.path.join("runs")).unwrap_or_default();
+    let counted = fs::read_to_string(workspace.path.join("api/runs")).unwrap_or_default();
     counted.trim().parse().unwrap_or(0)
 }
 
 #[tokio::test]
 async fn a_command_protection_stops_runs_again_once_readings_recover() {
     let (_root, manager, workspace, serving) = fixture().await;
-    let command = launch_child(
-        &manager,
-        &workspace,
-        "execution::tests::overload::admitted_commands::admitted_command_child",
-    );
+    let command = run_child(counted_command(&manager, &workspace));
     let queue = manager.agents.agent_queue();
     let running = bounded(async {
         loop {
@@ -98,6 +107,7 @@ async fn nested_command_child() {
     let wrapper = super::super::Wrapper::here(None).inheriting(admitted);
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let run = CommandRun {
+        directory: None,
         key: CommandKey::Named("nested".into()),
         configured: None,
         now: false,
@@ -142,8 +152,7 @@ async fn a_command_inside_an_admitted_one_runs_without_its_own_admission() {
 #[tokio::test]
 async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
     let (_root, manager, workspace, serving) = fixture().await;
-    let test = "execution::tests::overload::admitted_commands::admitted_command_child";
-    let mut child = child_command(&manager, &workspace, test).spawn().unwrap();
+    let mut child = counted_command(&manager, &workspace).spawn().unwrap();
     let queue = manager.agents.agent_queue();
     let running = bounded(async {
         loop {

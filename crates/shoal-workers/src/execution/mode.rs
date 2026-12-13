@@ -6,12 +6,14 @@ use shoal_protocol::executions::ExecutionKind;
 
 #[derive(Clone)]
 pub(super) enum Mode {
-    /// An arbitrary command chosen by the caller; `record` keeps it for
-    /// `shoal resume` to report when `shoal stop` interrupts it.
-    Command { record: bool },
+    Command,
+    Recorded {
+        directory: Option<PathBuf>,
+    },
     /// A `shoal run` command that holds `admission` while it runs, kept
     /// for `shoal resume` as a recorded command is.
     Admitted {
+        directory: Option<PathBuf>,
         admission: super::admission::Admission,
     },
     /// A restored agent session, which takes the saved agents and commands
@@ -42,7 +44,9 @@ pub(super) enum Mode {
     },
     /// Unmerging, whose worker writes what it undid, or why it could not,
     /// to `result`.
-    Unmerge { result: PathBuf },
+    Unmerge {
+        result: PathBuf,
+    },
     /// A command publishing for the workspace under its agent account, with
     /// output on stderr so stdout stays for the caller's result.
     Publish,
@@ -55,6 +59,15 @@ pub(super) enum Mode {
 }
 
 impl Mode {
+    pub(super) fn directory<'a>(&'a self, root: &'a std::path::Path) -> &'a std::path::Path {
+        match self {
+            Self::Recorded { directory } | Self::Admitted { directory, .. } => {
+                directory.as_deref().unwrap_or(root)
+            }
+            _ => root,
+        }
+    }
+
     /// Whether the command runs in the caller's terminal: a detached command
     /// or a demo never does.
     pub(super) fn in_callers_terminal(&self) -> bool {
@@ -63,7 +76,8 @@ impl Mode {
 
     pub(super) fn kind(&self) -> ExecutionKind {
         match self {
-            Self::Command { .. }
+            Self::Command
+            | Self::Recorded { .. }
             | Self::Admitted { .. }
             | Self::Recovery { .. }
             | Self::Detached { .. }
@@ -94,7 +108,7 @@ impl Mode {
     /// The admission of the `shoal run` command this mode runs.
     pub(super) fn admission(&self) -> Option<&super::admission::Admission> {
         match self {
-            Self::Admitted { admission } => Some(admission),
+            Self::Admitted { admission, .. } => Some(admission),
             _ => None,
         }
     }
@@ -102,7 +116,7 @@ impl Mode {
     /// Whether `shoal resume` reports its command once `shoal stop`
     /// interrupts it.
     pub(super) fn records_stopped_command(&self) -> bool {
-        matches!(self, Self::Command { record: true } | Self::Admitted { .. })
+        matches!(self, Self::Recorded { .. } | Self::Admitted { .. })
     }
 
     /// Whether it runs a CI job the daemon's runner claimed.
@@ -122,7 +136,8 @@ impl Mode {
     pub(super) fn own_push_gate(&self) -> OwnPushGate {
         match self {
             Self::Detached { job: true, .. } | Self::Demo { .. } => OwnPushGate::Always,
-            Self::Command { .. }
+            Self::Command
+            | Self::Recorded { .. }
             | Self::Admitted { .. }
             | Self::Detached { job: false, .. }
             | Self::Recovery { .. }

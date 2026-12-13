@@ -59,14 +59,7 @@ pub async fn run(
         ..caller
     };
     let ran_agent = agent.is_some();
-    let result = run_tracked(
-        caller,
-        workspace,
-        command,
-        Mode::Command { record: false },
-        agent,
-    )
-    .await;
+    let result = run_tracked(caller, workspace, command, Mode::Command, agent).await;
     if ran_agent {
         return result.map(|code| caller.launch.session_exit_code(code));
     }
@@ -86,15 +79,17 @@ pub async fn run_command(
     run: Option<CommandRun>,
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
+    let directory = run.as_ref().and_then(|run| run.directory.clone());
     let run = run.filter(|_| !caller.env.is_set(env::ADMITTED_RUN));
     let Some(run) = run else {
-        let mode = Mode::Command { record: true };
+        let mode = Mode::Recorded { directory };
         return run_tracked(caller, workspace, command, mode, None).await;
     };
     let mut admit_as = AdmitAs::New;
     loop {
         let admission = Admission::wait(caller.paths, &workspace, &run, admit_as.clone()).await?;
         let mode = Mode::Admitted {
+            directory: directory.clone(),
             admission: admission.clone(),
         };
         let code = run_tracked(caller, workspace.clone(), command.clone(), mode, None).await?;

@@ -103,7 +103,7 @@ async fn adjacent_controls_child() {
                 "-c".into(),
                 "while :; do sleep 1; done".into(),
             ],
-            &Mode::Command { record: false },
+            &Mode::Command,
             None,
             unsaved(),
         )
@@ -124,14 +124,9 @@ async fn adjacent_controls_child() {
                 if reason == "the workspace is being removed"
         ));
         assert!(
-            report_completion(
-                &mut link,
-                End::exited(143),
-                None,
-                &Mode::Command { record: false }
-            )
-            .await
-            .unwrap()
+            report_completion(&mut link, End::exited(143), None, &Mode::Command)
+                .await
+                .unwrap()
         );
     };
     timeout(Duration::from_secs(60), async {
@@ -236,7 +231,7 @@ async fn reattachment_child() {
     std::fs::create_dir_all(&paths.state).unwrap();
     let listener = tokio::net::UnixListener::bind(&paths.socket).unwrap();
     let plan = plan(&root);
-    let mode = Mode::Command { record: false };
+    let mode = Mode::Command;
     let waiting = |marker: &str| -> Vec<OsString> {
         vec![
             "/bin/sh".into(),
@@ -420,7 +415,7 @@ async fn ended_session_child() {
     let root = std::env::current_dir().unwrap();
     let paths = Paths::for_test(&root);
     let plan = plan(&root);
-    let mode = Mode::Command { record: false };
+    let mode = Mode::Command;
     let run =
         |script: &str| -> Vec<OsString> { vec!["/bin/sh".into(), "-c".into(), script.into()] };
 
@@ -579,7 +574,7 @@ async fn signal_report_child() {
         tier: shoal_protocol::executions::Tier::Work,
         ..plan(&root)
     };
-    let mode = Mode::Command { record: false };
+    let mode = Mode::Command;
     let (ready, reported) = (root.join("ready"), root.join("reported"));
     // The command exits 3 when the daemon heard of the signal before it.
     let command: Vec<OsString> = vec![
@@ -729,7 +724,7 @@ async fn terminal_child() {
                     .into(),
                 checked.clone().into(),
             ],
-            &Mode::Command { record: false },
+            &Mode::Command,
             None,
             unsaved(),
         )
