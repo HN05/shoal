@@ -99,6 +99,8 @@
 # [machine.overload.disk]
 # Available space on filesystems holding workspaces or daemon state, in GiB.
 # enabled = true
+# Reset idle workspaces' build outputs to the seed, largest first.
+# reset_free_gib = 20
 # Remove workspaces idle cleanup would remove, without waiting for the delay.
 # cleanup_free_gib = 5
 # Stop tracked executions when cleanup cannot free enough space.

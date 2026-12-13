@@ -53,6 +53,8 @@ fn settings_are_bounded() {
         "[disk]\nstop_free_gib = 0",
         "[disk]\ncleanup_free_gib = 1",
         "[disk]\ncleanup_free_gib = 1048577",
+        "[disk]\nreset_free_gib = 4",
+        "[disk]\nreset_free_gib = 1048577",
         "[warning]\nmemory_used_percent = 100",
         "[warning]\ncpu_used_percent = 0",
         "[warning]\ncpu_sustained_seconds = 0",
@@ -77,4 +79,14 @@ fn settings_are_bounded() {
     assert_eq!(config.memory.used_percent, defaults.memory.used_percent);
     assert!(toml::from_str::<Overload>("[memory]\nunknown = true").is_err());
     assert!(crate::config::repo::parse("[overload.memory]\nenabled = false").is_err());
+}
+
+#[test]
+fn disk_levels_may_coincide_at_the_upper_bound() {
+    let mut settings = Overload::default();
+    settings.disk.stop_free_gib = MAX_FREE_GIB;
+    settings.disk.cleanup_free_gib = MAX_FREE_GIB;
+    settings.disk.reset_free_gib = MAX_FREE_GIB;
+    settings.validate().unwrap();
+    assert_eq!(settings.disk.reset_free_bytes(), 1 << 50);
 }

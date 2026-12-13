@@ -140,6 +140,7 @@ pub struct Cpu {
 #[serde(default, deny_unknown_fields)]
 pub struct Disk {
     pub enabled: bool,
+    pub reset_free_gib: u64,
     pub cleanup_free_gib: u64,
     pub stop_free_gib: u64,
 }
@@ -148,6 +149,7 @@ impl Default for Disk {
     fn default() -> Self {
         Self {
             enabled: true,
+            reset_free_gib: 20,
             cleanup_free_gib: 5,
             stop_free_gib: 2,
         }
@@ -155,6 +157,10 @@ impl Default for Disk {
 }
 
 impl Disk {
+    pub fn reset_free_bytes(&self) -> u64 {
+        self.reset_free_gib << 30
+    }
+
     pub fn cleanup_free_bytes(&self) -> u64 {
         self.cleanup_free_gib << 30
     }
@@ -325,6 +331,10 @@ impl Overload {
         ensure!(
             (self.disk.stop_free_gib..=MAX_FREE_GIB).contains(&self.disk.cleanup_free_gib),
             "machine.overload.disk.cleanup_free_gib must be between overload.disk.stop_free_gib and {MAX_FREE_GIB}"
+        );
+        ensure!(
+            (self.disk.cleanup_free_gib..=MAX_FREE_GIB).contains(&self.disk.reset_free_gib),
+            "machine.overload.disk.reset_free_gib must be between machine.overload.disk.cleanup_free_gib and {MAX_FREE_GIB}"
         );
         validate_seconds(
             self.recovery.sustained_seconds,
