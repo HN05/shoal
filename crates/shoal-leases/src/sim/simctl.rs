@@ -21,7 +21,7 @@ pub struct Device {
     pub is_available: bool,
 }
 
-/// Native simctl state, independent of Shoal's ownership/lease lifecycle.
+/// Independent of Shoal's ownership and lease lifecycle.
 #[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(from = "String")]
 pub enum DeviceState {

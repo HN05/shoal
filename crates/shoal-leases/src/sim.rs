@@ -1,5 +1,5 @@
-//! Exclusive, worktree-owned Xcode simulator leases. Claims are persisted
-//! before every simctl mutation so interrupted work can be reconciled.
+//! Claims are persisted before every simctl mutation so interrupted work can
+//! be reconciled.
 use crate::sim::audit::CleanRequestExt;
 pub(crate) mod audit;
 mod planning;
@@ -44,19 +44,14 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// Operations on the client type [`Simulator`] that only the `shoal` command uses.
 trait SimulatorExt {
-    /// An unclaimed record for a device simctl has not created yet.
     fn new(profile: Profile) -> Self;
 
-    /// Take ownership for a lease; persist it before any simctl mutation.
+    /// Persist the claim before any simctl mutation.
     fn claim(&mut self, workspace_id: &SpaceId, request: SimRequest, acquirer: Acquirer);
 
-    /// Lease a booted device, or mark a boot that failed with `error`
-    /// while keeping the claim.
     fn finish_boot(&mut self, workspace_id: SpaceId, error: Option<String>);
 
-    /// End the lease, leaving the device idle with `installed_apps`.
     fn release(&mut self, installed_apps: Option<usize>);
 
     fn is_leased_by(&self, workspace_id: &SpaceId, name: &str) -> bool;
@@ -65,7 +60,7 @@ trait SimulatorExt {
 
     fn is_booted(&self, inventory: &Inventory) -> bool;
 
-    /// Eviction cost; unknown counts sort last.
+    /// Unknown counts sort last.
     fn app_cost(&self) -> usize;
 }
 
@@ -133,8 +128,6 @@ impl SimulatorExt for Simulator {
     }
 }
 
-/// What an allocation came to, with the limit that keeps it busy where
-/// one does.
 struct SimClaim {
     allocation: Allocation<Box<Simulator>>,
     full: Option<Limit>,
@@ -149,7 +142,6 @@ impl From<Allocation<Box<Simulator>>> for SimClaim {
     }
 }
 
-/// A limit on simulators that keeps a request busy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Limit {
     /// `max_booted`, which booted devices count against.
@@ -158,18 +150,13 @@ enum Limit {
     Devices,
 }
 
-/// The request asking for a simulator, as allocation weighs it.
 #[derive(Clone)]
 struct Claimant {
-    /// Whose lease it becomes.
     acquirer: Acquirer,
-    /// Who asks for it, whose requester decides its approvals.
     caller: Caller,
-    /// Queued requests that arrived earlier.
     ahead: usize,
 }
 
-/// The runtimes simctl reports as usable.
 fn available(runtimes: Vec<simctl::Runtime>) -> Vec<simctl::Runtime> {
     runtimes.into_iter().filter(|r| r.is_available).collect()
 }
@@ -212,7 +199,6 @@ impl Leases {
         })
     }
 
-    /// The simulators of the workspace `selector` names, or all of them.
     pub async fn selected_simulators(
         &self,
         daemon: &dyn Daemon,
@@ -222,12 +208,11 @@ impl Leases {
         Ok(self.list_simulators(owner.as_ref()))
     }
 
-    /// Managed simulators; current ownership takes precedence over last ownership.
+    /// Current ownership takes precedence over last ownership.
     pub fn list_simulators(&self, owner: Option<&SpaceId>) -> Vec<Simulator> {
         records::list(&self.store.state(), owner)
     }
 
-    /// Record the new simulator `sim`.
     async fn insert_sim(&self, sim: &Simulator) -> Result<()> {
         let sim = sim.clone();
         (self.store)
@@ -238,14 +223,11 @@ impl Leases {
             .await
     }
 
-    /// Record the new simulator `sim` as it is, without simctl.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn record_simulator(&self, sim: &Simulator) -> Result<()> {
         self.insert_sim(sim).await
     }
 
-    /// Record with `boot` what the boot of `sim`, claimed for its lease,
-    /// reached, and take `sim` as recorded.
     async fn record_boot(
         &self,
         sim: &mut Simulator,
@@ -266,9 +248,7 @@ impl Leases {
         Ok(())
     }
 
-    /// Give the lease `name` of `owner` on `sim`, while it holds one of
-    /// `from`, the holder `holder` picks for its current one. The simulator
-    /// as recorded, or none when the lease ended.
+    /// None when the lease ended.
     async fn record_holder(
         &self,
         sim: &Simulator,
@@ -564,8 +544,6 @@ impl Leases {
         Ok(Allocation::Granted(Box::new(sim)).into())
     }
 
-    /// Claim `sim` with `claim`: the idle device it holds, when `reused`,
-    /// or else a new one. The simulator as claimed.
     async fn record_claim(
         &self,
         mut sim: Simulator,
@@ -584,11 +562,7 @@ impl Leases {
             .await
     }
 
-    /// Give a request for `workspace` from `caller`, which `limit` keeps
-    /// busy, a simulator lease an asleep agent holds that frees it: a booted
-    /// device for the running limit, any device for the device limit, as
-    /// [`Self::give_to_request`] picks one. The caller holds the simulators'
-    /// lock. Whether one went.
+    /// The caller holds the simulators' lock.
     async fn give_simulator_to_request(
         &self,
         daemon: &dyn Daemon,
@@ -606,8 +580,6 @@ impl Leases {
         (self.give_to_request(daemon, workspace, caller, freeing, Device::ForRequest)).await
     }
 
-    /// Each leased simulator whose release frees what `limit` keeps busy,
-    /// alone.
     async fn freeing_simulators(&self, limit: Limit) -> Result<Vec<Vec<Acquired>>> {
         let inventory = match limit {
             Limit::Booted => Some(simctl::inventory().await?),
@@ -665,7 +637,6 @@ impl Leases {
         ))
     }
 
-    /// Delete an idle device to make room, auditing it first for a clean request.
     async fn evict_sim(
         &self,
         candidate: &Simulator,
@@ -679,7 +650,6 @@ impl Leases {
         self.delete_sim(&mut evicted).await
     }
 
-    /// Create the device if needed, optionally erase it, and boot it.
     async fn boot(
         &self,
         daemon: &dyn Daemon,
@@ -755,11 +725,10 @@ impl Leases {
             .map(drop)
     }
 
-    /// Release the simulator lease `name` of `selector`'s workspace, unless
-    /// `holder` names an acquirer it no longer has, as when the user took
-    /// over an agent's lease since a release of it was decided. Only a
-    /// release without `holder`, which someone asked for, is activity.
-    /// Whether it released the lease.
+    /// Releases nothing when `holder` names an acquirer the lease no longer
+    /// has, as when the user took over an agent's lease since a release of it
+    /// was decided. Only a release without `holder`, which someone asked
+    /// for, counts as activity.
     pub async fn release_simulator_held_by(
         &self,
         daemon: &dyn Daemon,
@@ -770,7 +739,6 @@ impl Leases {
         (self.release_simulator_then(daemon, selector, name, holder, Device::Keep)).await
     }
 
-    /// [`Self::release_simulator_held_by`], then do `then` with its device.
     pub(crate) async fn release_simulator_then(
         &self,
         daemon: &dyn Daemon,
@@ -804,9 +772,7 @@ impl Leases {
         Ok(true)
     }
 
-    /// Release the simulator lease `name` of `selector`'s workspace as
-    /// [`Self::release_simulator_held_by`] does, under the simulators' lock
-    /// the caller holds.
+    /// The caller holds the simulators' lock.
     pub(crate) async fn release_locked_simulator(
         &self,
         daemon: &dyn Daemon,
@@ -877,12 +843,9 @@ impl Leases {
             .await
     }
 
-    /// Give the demo `execution` the simulator lease of the device it runs
-    /// on, as `launch` names it, when an agent acquired it for the demo, so
-    /// the lease ends with the demo rather than with the agent. The user's
-    /// lease stays the user's, and another demo's that demo's. Returns
-    /// whether a lease of `workspace` holds the device then: one the agent
-    /// took ends with the agent, which may end before the demo registers.
+    /// The lease then ends with the demo rather than with the agent. Returns
+    /// whether a lease of `workspace` holds the device: one the agent took
+    /// ends with the agent, which may end before the demo registers.
     pub async fn give_simulator_to_demo(
         &self,
         execution: &ExecutionId,
@@ -921,7 +884,6 @@ impl Leases {
         Ok(held)
     }
 
-    /// Make the simulator lease `name` of `workspace` the user's.
     pub async fn give_simulator_lease_to_user(
         &self,
         workspace: &SpaceId,
@@ -930,8 +892,8 @@ impl Leases {
         (self.give_simulator_to_user_as(workspace, name, Device::Keep)).await
     }
 
-    /// [`Self::give_simulator_lease_to_user`], under the simulators' lock
-    /// the caller holds already when `device` is for a request.
+    /// The caller holds the simulators' lock already when `device` is for a
+    /// request.
     pub(crate) async fn give_simulator_to_user_as(
         &self,
         workspace: &SpaceId,
@@ -959,8 +921,8 @@ impl Leases {
         Ok(())
     }
 
-    /// Delete expired idle devices to bound both storage and file count.
-    /// Compatible devices can be reused during the grace period.
+    /// Expiry bounds both storage and file count. Compatible devices can be
+    /// reused during the grace period.
     pub async fn expire_simulators(&self) -> Result<()> {
         let Some(_guard) = self.gates.try_lock_simulators() else {
             return Ok(());
@@ -978,17 +940,14 @@ impl Leases {
     }
 }
 
-/// What a release of a simulator lease did.
 pub(crate) enum SimRelease {
-    /// Nothing: the lease is no longer the holder's.
+    /// The lease is no longer the holder's.
     Kept,
-    /// It released the lease, with the device it left idle; none when the
-    /// lease had no device yet, which it deleted, or when another release
-    /// went first.
+    /// None when the lease had no device yet, which it deleted, or when
+    /// another release went first.
     Released(Option<Box<Simulator>>),
 }
 
-/// The simctl device name Shoal gives its own devices.
 fn device_name(sim: &Simulator) -> String {
     format!("shoal-{}", sim.id)
 }

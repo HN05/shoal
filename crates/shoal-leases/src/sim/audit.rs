@@ -1,5 +1,5 @@
-//! Audit trail for clean-device requests. Persisted before any destructive
-//! simctl action and retained after the workspace is gone.
+//! The audit trail is persisted before any destructive simctl action and
+//! retained after the workspace is gone.
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -16,8 +16,6 @@ pub(crate) mod records;
 pub use records::insert as record_clean_request;
 pub use records::interrupt as interrupt_clean_requests;
 
-/// Every clean request the store records, newest first, as the daemon's
-/// tests read them.
 #[cfg(any(test, feature = "test-support"))]
 pub fn recorded_clean_requests(state: &shoal_store::State) -> Vec<CleanRequest> {
     (records::history(state, None, u32::MAX, None).into_iter())
@@ -25,16 +23,11 @@ pub fn recorded_clean_requests(state: &shoal_store::State) -> Vec<CleanRequest> 
         .collect()
 }
 
-/// Operations on the client type [`CleanRequest`] that only the `shoal` command uses.
 pub(super) trait CleanRequestExt {
-    /// Record an idle device about to be deleted to make room.
     fn record_eviction(&mut self, sim: &Simulator);
 
-    /// Record the device the request will use and how it becomes clean.
     fn record_selection(&mut self, sim: &Simulator, needs_reset: bool);
 
-    /// Record how the allocation ended. Only a busy outcome, including a
-    /// pending approval, lets the same request ID retry.
     fn record_outcome(&mut self, result: &Result<Allocation<Box<Simulator>>>);
 }
 
@@ -94,8 +87,8 @@ impl CleanRequestExt for CleanRequest {
 }
 
 impl Leases {
-    /// Record a clean request before acting on it. A busy request may be
-    /// retried under the same ID; anything else needs a new one.
+    /// A busy request may be retried under the same ID; anything else needs
+    /// a new one.
     pub async fn start_clean_request(
         &self,
         workspace: &Workspace,
@@ -121,13 +114,10 @@ impl Leases {
             evicted: vec![],
             error: None,
         };
-        // Audit persistence is required before any destructive action. No FK to
-        // workspaces: deleting a worktree must not delete its accountability trail.
+        // Persist the audit before any destructive action.
         self.store.write(move |db| records::begin(db, audit)).await
     }
 
-    /// Persist the allocation outcome of a clean request started by
-    /// `start_clean_request`.
     pub(super) async fn finish_clean_request(
         &self,
         mut audit: CleanRequest,
@@ -137,8 +127,7 @@ impl Leases {
         self.record_clean_progress(&audit).await
     }
 
-    /// Persist what the clean request `audit` did so far, refusing one no
-    /// longer in progress, before the next destructive action.
+    /// Call this before the next destructive action.
     pub(super) async fn record_clean_progress(&self, audit: &CleanRequest) -> Result<()> {
         let audit = audit.clone();
         self.store
@@ -146,8 +135,6 @@ impl Leases {
             .await
     }
 
-    /// The clean requests of the workspace `selector` names, or of all of
-    /// them, newest first.
     pub async fn clean_history(
         &self,
         daemon: &dyn Daemon,

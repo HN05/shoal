@@ -131,7 +131,6 @@ fn a_request_interrupted_since_its_attempt_began_records_nothing_more() -> Resul
     Ok(())
 }
 
-/// A new attempt of the request `audit` records, as a caller makes it.
 fn clean_request_like(audit: &CleanRequest) -> CleanRequest {
     CleanRequest {
         status: CleanRequestStatus::Requested,
@@ -141,8 +140,6 @@ fn clean_request_like(audit: &CleanRequest) -> CleanRequest {
     }
 }
 
-/// Clean requests as their records keep them, which take every part of
-/// their shape.
 pub(super) fn requests() -> Vec<StoredRequest> {
     let requests = serde_json::json!([
         {

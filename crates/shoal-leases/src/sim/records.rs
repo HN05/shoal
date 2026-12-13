@@ -1,5 +1,3 @@
-//! The store's records of managed simulators, each with its state and its
-//! owners, which journal a lease's start and end themselves.
 use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,7 +11,6 @@ use super::{SimRelease, Simulator, SimulatorExt, SimulatorState};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A managed simulator, held by a lease or idle.
     pub(crate) SimulatorKind(StoredSimulator) kind simulators {
         const INDEXES: &'static [Index<StoredSimulator>] = &[BY_OWNER];
         const LIFECYCLE: Option<Lifecycle<StoredSimulator>> = Some(Lifecycle {
@@ -59,8 +56,8 @@ shoal_store::stored_record! {
     samples = tests::simulators();
 }
 
-/// The simulators of each owner: the workspace that holds one, else the
-/// one that last did.
+/// The owner is the workspace that holds a simulator, else the one that last
+/// did.
 const BY_OWNER: Index<StoredSimulator> = Index {
     name: "by_owner",
     key: |sim| {
@@ -72,7 +69,6 @@ const BY_OWNER: Index<StoredSimulator> = Index {
     },
 };
 
-/// A simulator as its record keeps it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredSimulator {
@@ -154,7 +150,6 @@ impl StoredSimulator {
         self.state == SimulatorState::Leased
     }
 
-    /// The simulator as the journal's events of its lease name it.
     fn event(&self) -> SimulatorEvent {
         SimulatorEvent {
             name: self.lease_name.clone().unwrap_or_default(),
@@ -165,8 +160,6 @@ impl StoredSimulator {
     }
 }
 
-/// The event of the end of the lease `sim` holds, in the workspace that
-/// holds it.
 fn released(sim: &StoredSimulator) -> Option<(SpaceId, SpaceEvent)> {
     if !sim.leased() {
         return None;
@@ -178,7 +171,6 @@ fn released(sim: &StoredSimulator) -> Option<(SpaceId, SpaceEvent)> {
     ))
 }
 
-/// The simulators `owner` holds or last held, or every one for none, by ID.
 pub(crate) fn list(state: &State, owner: Option<&SpaceId>) -> Vec<Simulator> {
     let mut simulators: Vec<Simulator> = match owner {
         Some(owner) => (state.find::<SimulatorKind>(&BY_OWNER, &Key::new(owner.as_str())))
@@ -192,12 +184,10 @@ pub(crate) fn list(state: &State, owner: Option<&SpaceId>) -> Vec<Simulator> {
     simulators
 }
 
-/// The spaces that hold a simulator.
 pub(crate) fn holders(state: &State) -> impl Iterator<Item = &SpaceId> {
     (state.all::<SimulatorKind>()).filter_map(|sim| sim.workspace_id.as_ref())
 }
 
-/// The workspaces that hold a leased simulator.
 pub fn leasing_workspaces(state: &State) -> Vec<SpaceId> {
     let mut leasing: Vec<SpaceId> = (state.all::<SimulatorKind>())
         .filter(|sim| sim.leased())
@@ -208,13 +198,10 @@ pub fn leasing_workspaces(state: &State) -> Vec<SpaceId> {
     leasing
 }
 
-/// Record the new simulator `sim`, which a claim created.
 pub(crate) fn insert(tx: &Write<'_>, sim: &Simulator) {
     put(tx, sim);
 }
 
-/// Claim the idle device `id` with `claim`, as the store holds it. The
-/// simulator as claimed.
 pub(crate) fn record_claimed(
     tx: &Write<'_>,
     id: &str,
@@ -231,9 +218,6 @@ pub(crate) fn record_claimed(
     Ok(sim)
 }
 
-/// Record with `boot` what the boot of the device `id` for the lease `name`
-/// of `owner` reached: the device simctl created for it, then the state
-/// its boot ended in. The simulator as recorded.
 pub(crate) fn record_boot(
     tx: &Write<'_>,
     id: &str,
@@ -254,8 +238,6 @@ pub(crate) fn record_boot(
     Ok(sim)
 }
 
-/// Record `udid`, the device simctl has for the simulator `id`, unless
-/// another path deleted it or found its device first.
 pub(crate) fn record_found_device(tx: &Write<'_>, id: &str, udid: &str) {
     let Some(mut sim) = find(&tx.state(), id) else {
         return;
@@ -267,16 +249,12 @@ pub(crate) fn record_found_device(tx: &Write<'_>, id: &str, udid: &str) {
     put(tx, &sim);
 }
 
-/// Every state of a device that a lease holds.
 pub(crate) const HELD: [SimulatorState; 3] = [
     SimulatorState::Booting,
     SimulatorState::Leased,
     SimulatorState::Failed,
 ];
 
-/// Give the lease `name` of `owner` on the device `id`, while it holds one
-/// of `from`, the holder `holder` picks for its current one. The simulator
-/// as recorded, or none when the lease ended.
 pub(crate) fn record_holder(
     tx: &Write<'_>,
     id: &str,
@@ -295,9 +273,6 @@ pub(crate) fn record_holder(
     Ok(Some(sim))
 }
 
-/// Release the lease `name` of `owner` on the device `id`, leaving the
-/// device idle with `installed_apps`, unless `holder` names an acquirer the
-/// lease no longer has.
 pub(crate) fn record_released(
     tx: &Write<'_>,
     id: &str,
@@ -306,7 +281,6 @@ pub(crate) fn record_released(
     installed_apps: Option<usize>,
 ) -> Result<SimRelease> {
     let Some(mut sim) = find(&tx.state(), id).filter(|sim| sim.is_leased_by(owner, name)) else {
-        // Another release went first.
         return Ok(SimRelease::Released(None));
     };
     if holder.is_some_and(|holder| sim.acquirer != *holder) {
@@ -323,13 +297,10 @@ pub(crate) fn record_released(
     Ok(SimRelease::Released(Some(Box::new(sim))))
 }
 
-/// The simulator `id`.
 fn find(state: &State, id: &str) -> Option<Simulator> {
     (state.get::<SimulatorKind>(&Key::new(id))).map(StoredSimulator::simulator)
 }
 
-/// Write `sim`, whose state the store checks against the one the write
-/// began with.
 fn put(tx: &Write<'_>, sim: &Simulator) {
     tx.put(&SimulatorWriter::new(), StoredSimulator::of(sim));
 }

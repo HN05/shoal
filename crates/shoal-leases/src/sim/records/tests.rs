@@ -28,7 +28,6 @@ fn ids(db: &Write<'_>, owner: Option<&SpaceId>) -> Vec<String> {
         .collect()
 }
 
-/// The lease `default` of the workspace `owner`, as [`record`] names it.
 fn lease(owner: &SpaceId) -> (&SpaceId, &str) {
     (owner, "default")
 }
@@ -119,12 +118,10 @@ fn a_lease_journals_its_start_and_its_end_however_the_device_goes() -> Result<()
     Ok(())
 }
 
-/// The simulator `id` as the store holds it.
 fn stored(db: &Write<'_>, id: &str) -> Result<Option<Simulator>> {
     Ok(find(&db.state(), id))
 }
 
-/// The simulator `id` as another path left it, with `change` made.
 fn changed(db: &Write<'_>, id: &str, change: impl FnOnce(&mut Simulator)) {
     let mut sim = stored(db, id).unwrap().expect("the simulator");
     change(&mut sim);
@@ -132,7 +129,6 @@ fn changed(db: &Write<'_>, id: &str, change: impl FnOnce(&mut Simulator)) {
     insert(db, &sim);
 }
 
-/// Record the simulator `sim` of the lease `default` of `A` in `state`.
 fn recorded_in(db: &Write<'_>, state: SimulatorState) -> Result<()> {
     let mut sim = record("sim", Some("A"), None);
     sim.state = state;
@@ -140,7 +136,6 @@ fn recorded_in(db: &Write<'_>, state: SimulatorState) -> Result<()> {
     Ok(())
 }
 
-/// The refusal `result` holds.
 fn failure<T>(result: Result<T>) -> String {
     match result {
         Ok(_) => panic!("the write went ahead"),
@@ -266,7 +261,6 @@ fn a_found_device_is_recorded_only_on_a_simulator_without_one() -> Result<()> {
 
     record_found_device(db, "sim", "U");
     assert_eq!(stored(db, "sim")?.unwrap().udid.as_deref(), Some("V"));
-    // A deleted simulator stays deleted.
     delete(db, "sim");
     record_found_device(db, "sim", "U");
     assert!(stored(db, "sim")?.is_none());
@@ -318,8 +312,6 @@ fn a_simulator_round_trips_through_its_record() -> Result<()> {
     Ok(())
 }
 
-/// Simulators as their records keep them, which take every part of their
-/// shape.
 pub(super) fn simulators() -> Vec<StoredSimulator> {
     let simulators = json!([
         {

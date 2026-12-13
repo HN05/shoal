@@ -10,7 +10,6 @@ use crate::config::Simulators;
 /// The executor rechecks ownership and live capacity before applying it.
 pub(super) struct Plan<'a> {
     pub reusable: Option<&'a Simulator>,
-    /// Unowned records eligible for shutdown or eviction, excluding reuse.
     pub unowned_candidates: Vec<&'a Simulator>,
     pub evictions: Vec<&'a Simulator>,
     pub has_device_capacity: bool,
@@ -97,7 +96,7 @@ pub(super) fn has_running_capacity(
             && reusable.is_some_and(|s| s.is_booted(inventory)))
 }
 
-/// A plan is not ownership evidence. Match its targets against current records.
+/// A plan is not ownership evidence.
 pub(super) fn check_unowned_record(expected: &Simulator, records: &[Simulator]) -> Result<()> {
     ensure!(
         records.iter().any(|s| s.id == expected.id
@@ -237,8 +236,6 @@ pub(super) fn resolve_request(
     Ok(profile)
 }
 
-/// Match a profile's device/runtime names or identifiers against what is
-/// installed, returning canonical identifiers.
 fn resolve_profile(
     inventory: &Inventory,
     profile: &Profile,

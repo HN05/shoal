@@ -1,5 +1,3 @@
-//! The store's records of simulator clean requests, each numbered in the
-//! order the requests arrived, which the history pages by.
 use anyhow::{Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,7 +12,6 @@ use super::{AuditEntry, CleanAction, CleanRequest, CleanRequestStatus, EvictedDe
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A clean request, by the ID its caller gave it.
     pub(crate) CleanRequestKind(StoredRequest) kind simulator_clean_requests {
         const UNIQUE: &'static [Index<StoredRequest>] = &[BY_NUMBER];
         const INDEXES: &'static [Index<StoredRequest>] = &[BY_WORKSPACE, BY_STATUS];
@@ -45,29 +42,25 @@ shoal_store::stored_record! {
 
 const REQUESTED: CleanRequestStatus = CleanRequestStatus::Requested;
 
-/// The request of each number, of which there is one at most.
 const BY_NUMBER: Index<StoredRequest> = Index {
     name: "by_number",
     key: |request| Some(Key::new(request.id.to_string())),
 };
 
-/// The requests of each workspace.
 const BY_WORKSPACE: Index<StoredRequest> = Index {
     name: "by_workspace",
     key: |request| Some(Key::new(request.workspace_id.as_str())),
 };
 
-/// The requests of each status.
 const BY_STATUS: Index<StoredRequest> = Index {
     name: "by_status",
     key: |request| Some(Key::new(request.status.as_str())),
 };
 
-/// A clean request as its record keeps it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredRequest {
-    /// The order it arrived in, which no other request takes.
+    /// The arrival order, which the history pages by.
     id: i64,
     request_id: String,
     workspace_id: SpaceId,
@@ -88,7 +81,6 @@ pub(crate) struct StoredRequest {
     error: Option<String>,
 }
 
-/// What a clean request asked for, without the ID its record keys it by.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -103,7 +95,6 @@ struct Request {
 }
 
 impl StoredRequest {
-    /// The record of `audit`, which arrived `id`th.
     fn of(id: i64, audit: &CleanRequest) -> Self {
         let CleanRequest {
             workspace_id,
@@ -198,14 +189,11 @@ impl StoredRequest {
     }
 }
 
-/// The clean request recorded under `request_id`, if any.
 pub(super) fn find(state: &State, request_id: &str) -> Option<CleanRequest> {
     let stored = state.get::<CleanRequestKind>(&Key::new(request_id))?;
     Some(stored.entry().request)
 }
 
-/// Up to `limit` clean requests before `before`, of `owner` or of every
-/// workspace, newest first.
 pub(super) fn history(
     state: &State,
     owner: Option<&SpaceId>,
@@ -226,10 +214,6 @@ pub(super) fn history(
         .collect()
 }
 
-/// Record the new clean request `audit`, or begin its request's next
-/// attempt when an earlier attempt left it busy, returning what it records.
-/// An attempt that ended any other way, or one in progress, needs a new
-/// request ID.
 pub fn begin(tx: &Write<'_>, audit: CleanRequest) -> Result<CleanRequest> {
     let id = &audit.request.request_id;
     let Some(mut recorded) = find(&tx.state(), id) else {
@@ -256,8 +240,6 @@ pub fn begin(tx: &Write<'_>, audit: CleanRequest) -> Result<CleanRequest> {
     Ok(recorded)
 }
 
-/// Record what the attempt in progress of `audit` did so far, or how it
-/// ended, as its status says. Refuses a request no longer in progress.
 pub fn record(tx: &Write<'_>, audit: &CleanRequest) -> Result<()> {
     let id = &audit.request.request_id;
     let Some(recorded) = find(&tx.state(), id) else {
@@ -272,15 +254,12 @@ pub fn record(tx: &Write<'_>, audit: &CleanRequest) -> Result<()> {
     put(tx, audit)
 }
 
-/// Record the new clean request `audit` with its status, after every
-/// request recorded before it.
 pub fn insert(tx: &Write<'_>, audit: &CleanRequest) {
     let writer = CleanRequestWriter::new();
     let id = shoal_store::kind_ids::next(tx, &writer);
     tx.put(&writer, StoredRequest::of(id, audit));
 }
 
-/// Write `audit` over the record of its request, keeping its number.
 fn put(tx: &Write<'_>, audit: &CleanRequest) -> Result<()> {
     let state = tx.state();
     let key = Key::new(audit.request.request_id.as_str());
@@ -294,8 +273,6 @@ fn put(tx: &Write<'_>, audit: &CleanRequest) -> Result<()> {
     Ok(())
 }
 
-/// Mark the clean requests a stopped daemon left in progress as
-/// interrupted.
 pub fn interrupt(tx: &Write<'_>) -> Result<()> {
     let state = tx.state();
     let requested = Key::new(REQUESTED.as_str());
