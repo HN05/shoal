@@ -1,4 +1,4 @@
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 use crate::{
     cli::{
@@ -22,10 +22,6 @@ pub(in crate::cli::commands) async fn refresh(
     ctx: &CommandContext<RefreshArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    // A chat in a workspace's worktree reads it and changes nothing there.
-    if ui::current_chat(ctx, &workspace).is_some() {
-        bail!("a chat has no worktree to refresh");
-    }
     let refreshing = refreshing();
     let workspace = ui::select_worktree(ctx, workspace, &refreshing, Some("Refresh the worktree"));
     let workspace = workspace.await?;

@@ -1163,12 +1163,21 @@ fn create_in_chat(fixture: &Fixture, chat: &str, dir: &Path, args: &[&str]) -> V
 }
 
 #[test]
-fn a_chat_creates_child_workspaces_below_itself() {
+fn a_chat_creates_children_and_refreshes_the_child_containing_its_directory() {
     let fixture = Fixture::new();
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     let child = create_in_chat(&fixture, &chat, &fixture.repo, &["--branch", "child"]);
     assert_eq!(child["parent"]["id"], chat.as_str(), "{child}");
     assert_eq!(child["branch"], "child", "{child}");
+    let refreshed = fixture.ok_from(
+        fixture
+            .command()
+            .current_dir(child["path"].as_str().unwrap())
+            .env("SHOAL_SPACE", &chat)
+            .env("SHOAL_SCOPE_TOKEN", fixture.chat_scope(&chat)),
+        &["refresh"],
+    );
+    assert_eq!(refreshed["workspace"]["id"], child["id"], "{refreshed}");
     let planning = fixture.id("planning");
     let at_commit = fixture.ok(&["create", "--no-branch", "--parent", &planning]);
     assert_eq!(at_commit["parent"]["id"], chat.as_str(), "{at_commit}");
