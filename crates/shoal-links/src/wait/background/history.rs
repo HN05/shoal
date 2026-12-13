@@ -29,10 +29,16 @@ pub(crate) struct History(Mutex<Previous>);
 
 #[derive(Default)]
 pub(in crate::wait) struct Previous {
-    changed_pulls: HashSet<ItemRef>,
-    changed_commits: HashSet<(String, CommitId)>,
+    activity: LocalActivity,
     started: UnixTime,
     repositories: HashMap<String, Repository>,
+}
+
+#[derive(Default)]
+struct LocalActivity {
+    watches: HashMap<ItemRef, Snapshot>,
+    changed_pulls: HashSet<ItemRef>,
+    changed_commits: HashSet<(String, CommitId)>,
 }
 
 #[derive(Default)]
@@ -49,17 +55,26 @@ impl History {
 
     pub(super) fn save(&self, mut previous: Previous) {
         let mut during = self.lock();
-        previous.changed_pulls = std::mem::take(&mut during.changed_pulls);
-        previous.changed_commits = std::mem::take(&mut during.changed_commits);
+        previous.activity = std::mem::take(&mut during.activity);
         *during = previous;
     }
 
+    pub(in crate::wait) fn watched(&self, item: &ItemRef, read: &Snapshot) {
+        if item.kind() != LinkKind::Ci && !read.unread() {
+            self.lock()
+                .activity
+                .watches
+                .insert(item.clone(), read.clone());
+        }
+    }
+
     pub(crate) fn changed_checks(&self, pull: ItemRef) {
-        self.lock().changed_pulls.insert(pull);
+        self.lock().activity.changed_pulls.insert(pull);
     }
 
     pub(crate) fn changed_commit(&self, repo: &ForgeRepo, head: &CommitId) {
         self.lock()
+            .activity
             .changed_commits
             .insert((repo.repository_url(), head.clone()));
     }
@@ -111,12 +126,21 @@ impl Previous {
     ) -> Option<Reuse> {
         let repo = self.repositories.get(&item.repository().repository_url())?;
         let snapshot = repo.items.get(item)?;
+        if self
+            .activity
+            .watches
+            .get(item)
+            .is_some_and(|watch| watch != snapshot)
+        {
+            return None;
+        }
         let since = self.started - CLOCK_SKEW;
         let current = repo.list_changes(forge, account, since).await?;
         let next = current.unchanged(item.number(), repo.changes.as_ref(), snapshot)?;
-        let changed = self.changed_pulls.contains(item)
+        let changed = self.activity.changed_pulls.contains(item)
             || next.head().is_some_and(|head| {
-                self.changed_commits
+                self.activity
+                    .changed_commits
                     .contains(&(forge.repository_url(), head.clone()))
                     || current.runs_changed(head, repo.changes.as_ref())
             });

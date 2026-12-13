@@ -152,10 +152,12 @@ impl Links {
             read => read,
         };
         // A rate limit withdraws this machine as the forge's poller instead.
-        if let Ok(snapshot) = &read
-            && reader.previous.is_some()
-        {
-            self.share_read(item, snapshot, began);
+        if let Ok(snapshot) = &read {
+            if reader.previous.is_some() {
+                self.share_read(item, snapshot, began);
+            } else {
+                self.poll_history.watched(item, snapshot);
+            }
         }
         read
     }

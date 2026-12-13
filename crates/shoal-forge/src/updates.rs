@@ -39,7 +39,7 @@ mod held;
 mod watch;
 pub use watch::WatchRecord;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) kind: Option<SnapshotKind>,

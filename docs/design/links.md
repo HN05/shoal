@@ -222,7 +222,8 @@ running watch. An agent thus receives activity without watching for it, as
 
 Each machine keeps the complete issue and PR reads it made in the last
 pass in memory. It reads an item in full after a restart, after a failed
-or partial read, or when it takes over polling the item. Linked CI runs
+or partial read, when a watch saw different activity, or when the
+machine takes over polling the item. Linked CI runs
 keep their own reads since a finished run can start another attempt.
 
 For the other items the machine lists changes once per repository. It

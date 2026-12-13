@@ -125,7 +125,8 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
         } else if line.contains("issues/comments?since=") && phase == 2 {
             json!([{"id":7,"issue_url":"https://forge/team/repo/issues/1","updated_at":"2026-12-10T20:01:00Z"}])
         } else if line.ends_with("/issues/1") || line.ends_with("/issues/2") {
-            json!({"number":1,"title":"Fix","state":"open"})
+            let title = if phase >= 4 { "Edited" } else { "Fix" };
+            json!({"number":1,"title":title,"state":"open"})
         } else {
             json!([])
         };
@@ -138,6 +139,8 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
     fixture.origin(&format!("http://{host}/team/repo"));
     let id = fixture.workspace("worker", "topic").await.id;
     let repo = format!("http://{host}/team/repo");
+    let first: shoal_forge_types::items::reference::ItemRef =
+        format!("{repo}/issues/1").parse().unwrap();
     fixture
         .store
         .write(move |tx| {
@@ -148,11 +151,15 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
         })
         .await
         .unwrap();
-    for (i, expected) in [vec![1, 2], vec![2], vec![1], vec![1, 2]]
+    for (i, expected) in [vec![1, 2], vec![2], vec![1], vec![1, 2], vec![1, 2], vec![]]
         .into_iter()
         .enumerate()
     {
         phase.store(i, Ordering::SeqCst);
+        if i == 4 {
+            let reads = fixture.links.complete_reads(vec![first.clone()]).await;
+            assert_eq!(reads[0].1.title(), Some("Edited"));
+        }
         let requests = poll(&fixture, &server).await;
         let read: Vec<_> = (1..=2)
             .filter(|n| requests.contains(&format!("issues/{n}")))
