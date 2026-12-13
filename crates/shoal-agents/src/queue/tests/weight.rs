@@ -31,7 +31,7 @@ async fn a_light_agent_holds_no_slot_and_starts_beside_full_limits() {
         .agents
         .occupied_slots(daemon, &HashSet::new(), &light))
     .await;
-    assert_eq!(slots.unwrap().len(), 1);
+    assert_eq!(slots.len(), 1);
     assert!(!admitted(&add(&fixture, "heavy").await));
     // A light launch is admitted past the waiting heavy one.
     let free = fixture.workspace("free").await;
@@ -66,5 +66,5 @@ async fn a_stopped_light_agent_waiting_for_its_restore_holds_no_slot() {
         .agents
         .occupied_slots(daemon, &HashSet::new(), &light))
     .await;
-    assert_eq!(slots.unwrap().len(), 1);
+    assert_eq!(slots.len(), 1);
 }

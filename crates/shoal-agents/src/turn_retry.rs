@@ -326,26 +326,19 @@ struct DueSnapshot {
 }
 
 /// The space's retry when it is still due at `now`.
-fn due(
-    db: &Write<'_>,
-    records: &dyn Records,
-    space_id: &SpaceId,
-    now: UnixTime,
-) -> Result<Option<Due>> {
-    let Some(retry) = store::get(&db.state(), space_id) else {
-        return Ok(None);
-    };
-    let state = crate::turn_state::store::recorded(&db.state(), space_id);
+fn due(state: &State, records: &dyn Records, space_id: &SpaceId, now: UnixTime) -> Option<Due> {
+    let retry = store::get(state, space_id)?;
+    let turn = crate::turn_state::store::recorded(state, space_id);
     let snapshot = DueSnapshot {
-        state: state.map(|state| (state.state, state.execution)),
-        restored: crate::queue::store::restore_of(&db.state(), &retry.execution).is_some(),
-        work: match records.spaces().space_done(&db.read(), space_id)? {
+        state: turn.map(|turn| (turn.state, turn.execution)),
+        restored: crate::queue::store::restore_of(state, &retry.execution).is_some(),
+        work: match records.spaces().space_done(state, space_id) {
             true => Work::Done,
             false => Work::Unfinished,
         },
         retry,
     };
-    Ok(due_of(&snapshot, now))
+    due_of(&snapshot, now)
 }
 
 /// The retry of `snapshot` when it is not delivered and due at `now`: it
@@ -385,7 +378,7 @@ fn deliver(
     space_id: &SpaceId,
     now: UnixTime,
 ) -> Result<FollowUps> {
-    let Some(due) = due(tx, records, space_id, now)? else {
+    let Some(due) = due(&tx.state(), records, space_id, now) else {
         return Ok(FollowUps::default());
     };
     if !due.deliverable {

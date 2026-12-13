@@ -2,7 +2,7 @@
 //! before it claims the queue's gate, so a pass with nothing to do writes
 //! nothing.
 use anyhow::Result;
-use shoal_store::Read;
+use shoal_store::State;
 
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -19,11 +19,7 @@ impl Agents {
         if !queue.waiting_oneshots().is_empty() || queue.any_paused() {
             return Ok(true);
         }
-        let records = self.records.clone();
-        Ok(self
-            .store
-            .read(move |db| stored_work(db, &*records))
-            .await?
+        Ok(stored_work(&self.store.state(), &*self.records)?
             || !daemon.pool().pooled_offers().await?.is_empty())
     }
 }
@@ -31,10 +27,10 @@ impl Agents {
 /// Whether the queue holds an entry, in any state, a stopped agent
 /// requested a restore for the queue to record, or a restart's new wrapper
 /// starts from an entry the pass may find gone.
-fn stored_work(db: &Read<'_>, records: &dyn crate::daemon::Records) -> Result<bool> {
-    let renewals = crate::restarts::record::renewals(db.state())?;
-    Ok(!shoal_store::agent_queue::all(db.state()).is_empty()
-        || super::stopped::restore_requested(db, records)?
+fn stored_work(state: &State, records: &dyn crate::daemon::Records) -> Result<bool> {
+    let renewals = crate::restarts::record::renewals(state)?;
+    Ok(!shoal_store::agent_queue::all(state).is_empty()
+        || super::stopped::restore_requested(state, records)
         || renewals.iter().any(|renewal| renewal.entry.is_some()))
 }
 

@@ -3,7 +3,7 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::Result;
-use shoal_store::Write;
+use shoal_store::State;
 
 use crate::{
     Agents,
@@ -93,13 +93,15 @@ impl Agents {
         let (space, turn, message) = (id.to_owned(), idle.turn, wake_message(minutes));
         let records = self.records.clone();
         let follow_ups = (self.store)
-            .write(move |tx| match still_idle(tx, &*records, &space, turn)? {
-                true => {
-                    let kind = shoal_daemon_base::alerts::AlertKind::IdleWake;
-                    messages::queue_shoal_message(tx, &*records, &space, kind, &message)
-                }
-                false => Ok(FollowUps::default()),
-            })
+            .write(
+                move |tx| match still_idle(&tx.state(), &*records, &space, turn) {
+                    true => {
+                        let kind = shoal_daemon_base::alerts::AlertKind::IdleWake;
+                        messages::queue_shoal_message(tx, &*records, &space, kind, &message)
+                    }
+                    false => Ok(FollowUps::default()),
+                },
+            )
             .await?;
         self.follow_up(follow_ups);
         woken.0.insert(id.to_owned(), now);
@@ -127,10 +129,10 @@ impl Agents {
 
 /// Whether the agent of the space `id` is still idle in the turn
 /// generation `turn`, neither sleeping nor in a space whose work is done.
-fn still_idle(db: &Write<'_>, records: &dyn Records, id: &SpaceId, turn: i64) -> Result<bool> {
-    let idle = turn_state::idle_in(&db.state(), id, turn);
-    let done = records.spaces().space_done(&db.read(), id)?;
-    Ok(idle && sleep::current(&db.state(), id).is_none() && !done)
+fn still_idle(state: &State, records: &dyn Records, id: &SpaceId, turn: i64) -> bool {
+    turn_state::idle_in(state, id, turn)
+        && sleep::current(state, id).is_none()
+        && !records.spaces().space_done(state, id)
 }
 
 /// What a wake tells an agent idle for `minutes`.

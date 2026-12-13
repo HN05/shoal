@@ -230,7 +230,7 @@ fn record(
             tracked,
             ..super::records::recorded(&tx.read(), id, space)?
         },
-        space_done: records.spaces().space_done(&tx.read(), space)?,
+        space_done: records.spaces().space_done(&tx.state(), space),
         takes_restore: exiting.gated
             && shoal_store::require_ready_space(&tx.state(), space).is_ok(),
     };

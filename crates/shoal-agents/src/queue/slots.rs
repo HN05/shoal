@@ -5,8 +5,6 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::State;
 use std::collections::{HashMap, HashSet};
 
-use anyhow::Result;
-
 use super::weight::Light;
 use crate::Agents;
 use crate::capacity::Activity;
@@ -72,15 +70,15 @@ struct StartingEntry {
 }
 
 /// Read the spaces, executions and queue entries that slots are counted from.
-fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<PersistedSlots> {
+fn persisted_slots(state: &State, records: &dyn Records) -> PersistedSlots {
     let mut open = HashMap::new();
-    for space in shoal_store::spaces::all_facts(db.state()) {
-        if !records.spaces().space_done(db, &space.id)? {
+    for space in shoal_store::spaces::all_facts(state) {
+        if !records.spaces().space_done(state, &space.id) {
             open.insert(space.id, space.repository);
         }
     }
-    let jobs = records.jobs().recorded_job_workspaces(db.state());
-    let mut unknown: Vec<UnknownExecution> = (shoal_store::executions::all(db.state()).into_iter())
+    let jobs = records.jobs().recorded_job_workspaces(state);
+    let mut unknown: Vec<UnknownExecution> = (shoal_store::executions::all(state).into_iter())
         .filter(|execution| execution.state == ExecutionState::Unknown)
         .map(|execution| UnknownExecution {
             id: execution.id.clone(),
@@ -89,7 +87,7 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
         .collect();
     // A CI job's runner holds no agent's slot.
     unknown.retain(|execution| !jobs.contains(&execution.space));
-    let starting = (super::store::record::entries(db.state()).into_iter())
+    let starting = (super::store::record::entries(state).into_iter())
         .filter(|entry| entry.state() == QueueState::Starting && entry.kind() != QueueKind::Job)
         .map(|entry| StartingEntry {
             repository: entry.core.repository_id.clone(),
@@ -99,21 +97,21 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
             mode: entry.queued.entry().mode.clone(),
         })
         .collect();
-    let stopped = (crate::saved_agents::rows::by_space(db.state()).into_iter())
+    let stopped = (crate::saved_agents::rows::by_space(state).into_iter())
         .flat_map(|(space, files)| {
             (files.into_iter())
                 .filter(|file| file.kind() == SavedKind::Stopped)
                 .map(move |file| (space.clone(), file.execution))
         })
         .collect();
-    Ok(PersistedSlots {
+    PersistedSlots {
         open,
         unknown,
         starting,
         stopped,
-        pool_claims: records.pool().pool_claims(db.state()),
-        waiting_at_once: waiting_at_once(db.state()),
-    })
+        pool_claims: records.pool().pool_claims(state),
+        waiting_at_once: waiting_at_once(state),
+    }
 }
 
 /// The spaces whose launch waits in the queue to start at once once its
@@ -138,7 +136,7 @@ impl Agents {
         daemon: &dyn Daemon,
         dormant: &HashSet<ExecutionId>,
         light: &Light,
-    ) -> Result<Vec<Slot>> {
+    ) -> Vec<Slot> {
         let mut agents = self.agent_executions(daemon).await;
         let PersistedSlots {
             open,
@@ -147,12 +145,7 @@ impl Agents {
             stopped: saved,
             pool_claims,
             waiting_at_once,
-        } = {
-            let records = self.records.clone();
-            (self.store)
-                .read(move |db| persisted_slots(db, &*records))
-                .await?
-        };
+        } = persisted_slots(&self.store.state(), &*self.records);
         let now = UnixTime::now();
         let starting_since = |seen_at: Option<UnixTime>| {
             Activity::Starting(now.duration_since(seen_at.unwrap_or(now)))
@@ -204,7 +197,7 @@ impl Agents {
             }
         }
         slots.extend(claimed_slots(pool_claims, &waiting_at_once, busy, &open));
-        Ok(slots)
+        slots
     }
 }
 

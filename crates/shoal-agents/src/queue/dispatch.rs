@@ -347,7 +347,7 @@ impl Agents {
         self.adopt_orphaned_restores().await?;
         self.forget_resolved_restores().await?;
         self.fail_lost_renewals().await?;
-        self.queue_requested_restores().await?;
+        self.queue_requested_restores().await;
         self.leave_unrecovered_restores(daemon).await?;
         self.admit_waiting(daemon, None).await?;
         Ok(())
@@ -601,7 +601,7 @@ impl Agents {
             .collect();
         let slots = self
             .occupied_slots(daemon, &work.dormant(), &work.light)
-            .await?;
+            .await;
         let held = self.held_jobs().await?;
         let jobs = self.job_activities(daemon, &held).await?;
         let mut limits = self

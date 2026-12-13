@@ -928,8 +928,8 @@ async fn only_an_open_spaces_restore_request_is_underway() {
     signal_stop(&fixture, &done.id, "done-agent").await;
     fixture.done(&done.id).await;
 
-    let underway = fixture.agents.restores_underway(&open.id).await.unwrap();
+    let underway = fixture.agents.restores_underway(&open.id);
     assert_eq!(underway, HashSet::from([ExecutionId::from("open-agent")]));
-    let underway = fixture.agents.restores_underway(&done.id).await.unwrap();
+    let underway = fixture.agents.restores_underway(&done.id);
     assert_eq!(underway, HashSet::new());
 }

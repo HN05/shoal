@@ -28,7 +28,7 @@ impl Agents {
     pub async fn queue_room(&self, daemon: &dyn Daemon) -> Result<Capacity> {
         let config = self.config.current();
         let light = self.light(daemon).await?;
-        let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await?;
+        let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await;
         let held = self.held_jobs().await?;
         let jobs = self.job_activities(daemon, &held).await?;
         let (sample, limits) = (self.measured_limits(daemon, Vec::new(), &slots, &jobs)).await?;

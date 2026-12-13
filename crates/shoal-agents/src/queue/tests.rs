@@ -127,7 +127,6 @@ pub(crate) async fn occupied(fixture: &Fixture) -> Vec<Slot> {
     (fixture.agents)
         .occupied_slots(&*fixture.daemon, &HashSet::new(), &Default::default())
         .await
-        .unwrap()
 }
 
 /// An agent connected in `workspace`, which protection may stop, and the
@@ -1181,9 +1180,7 @@ async fn a_heavy_chats_agent_holds_a_slot() {
     let slots = (fixture.agents)
         .occupied_slots(daemon, &HashSet::new(), &light_mode)
         .await;
-    let mut slots: Vec<_> = (slots.unwrap().into_iter())
-        .map(|slot| slot.repository)
-        .collect();
+    let mut slots: Vec<_> = (slots.into_iter()).map(|slot| slot.repository).collect();
     slots.sort();
     assert_eq!(slots, [None, Some(repo.id.clone())]);
     assert!(

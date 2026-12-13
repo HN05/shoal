@@ -30,8 +30,8 @@ impl SpaceRecords for AgentRecords {
         Ok(())
     }
 
-    fn space_done(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-        Ok(spaces::done::is_done(db.state(), id))
+    fn space_done(&self, state: &State, id: &SpaceId) -> bool {
+        spaces::done::is_done(state, id)
     }
 
     fn record_space_mode(
