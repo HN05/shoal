@@ -25,7 +25,7 @@ use crate::{
         self,
         default_branch::DefaultBranchLookup,
         existing_branch::tracking_ref,
-        repo::{clean_branch, merge_temporaries, unfinished_operation, upstream},
+        merge::{clean_branch, merge_temporaries, unfinished_operation},
         run_isolated as git_run,
     },
     model::{
@@ -237,7 +237,10 @@ impl Spaces {
         repo: &Repository,
         default: &BranchName,
     ) -> Result<PulledBranch> {
-        if upstream(repo, &git::local_ref(default)).await?.is_none() {
+        if git::upstream::branch(repo, &git::local_ref(default))
+            .await?
+            .is_none()
+        {
             return Ok(PulledBranch::unchanged(
                 repo,
                 default,
@@ -453,7 +456,7 @@ async fn local_commit(repo: &Repository, branch: &BranchName) -> Result<CommitId
 
 /// Refused when there is none.
 async fn push_target(repo: &Repository, default: &BranchName) -> Result<MergePush> {
-    let (remote, reference) = upstream(repo, &git::local_ref(default))
+    let (remote, reference) = git::upstream::branch(repo, &git::local_ref(default))
         .await?
         .with_context(|| format!("{default} has no upstream to push to"))?;
     Ok(MergePush { remote, reference })

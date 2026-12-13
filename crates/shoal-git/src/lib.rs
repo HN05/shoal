@@ -1,6 +1,7 @@
 //! Shoal's production Git access: the Git commands it runs and the reads it
 //! makes in process with `gix`. See `docs/design/git.md`.
 pub mod branch;
+pub mod branch_name;
 pub mod bundle;
 pub mod changes;
 pub mod clone_base;
@@ -19,6 +20,7 @@ pub mod files;
 pub mod fold;
 pub mod fork_head;
 pub mod ignored;
+pub mod merge;
 pub mod merge_into;
 mod origins;
 pub use origins::{origin_url, origins};
@@ -44,10 +46,9 @@ pub mod profile;
 mod reader;
 pub(crate) mod refs;
 mod remotes;
-pub(crate) use remotes::{RemoteUrls, config_values, fetched_into, remote_urls, upstream};
+pub(crate) use remotes::{RemoteUrls, config_values, fetched_into, remote_urls};
 pub use remotes::{configured_remote_url, remote_names, remote_push_urls, remote_url};
 pub mod remote_deletion;
-pub mod repo;
 pub mod revert;
 pub(crate) mod scratch;
 pub mod seed;
@@ -56,6 +57,7 @@ pub mod source_clone;
 pub mod status;
 mod temporary_index;
 pub mod unmerge;
+pub mod upstream;
 mod version;
 pub mod worktree;
 mod worktree_add;

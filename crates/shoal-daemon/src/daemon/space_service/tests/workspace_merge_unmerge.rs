@@ -68,7 +68,7 @@ impl Fixture {
             .prepare_merge(&*self.manager, &selector, &options, Caller::root())
             .await
             .unwrap();
-        let merged = crate::git::repo::finish_merge(plan.clone()).await;
+        let merged = crate::git::merge::finish_merge(plan.clone()).await;
         let change = RecordChange::Merge(Box::new(plan));
         self.manager.spaces.update_merge_records(&change).await;
         merged.unwrap();

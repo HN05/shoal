@@ -52,7 +52,7 @@ pub async fn list(repo: &Path) -> Result<Vec<Branch>> {
 }
 
 pub async fn upstream_ref(repo: &Path, name: &BranchName) -> Result<String> {
-    let upstream = crate::upstream(repo, &crate::local_ref(name)).await?;
+    let upstream = crate::remotes::upstream(repo, &crate::local_ref(name)).await?;
     Ok(upstream
         .map(|upstream| upstream.tracking)
         .unwrap_or_default())

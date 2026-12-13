@@ -49,7 +49,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
             )
             .await
             .unwrap();
-        crate::git::repo::finish_merge(plan.clone()).await.unwrap();
+        crate::git::merge::finish_merge(plan.clone()).await.unwrap();
         manager.spaces.record_merge(&plan).await.unwrap();
     };
     // A branch the default branch already contains merges nothing.
@@ -108,7 +108,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
         )
         .await
         .unwrap();
-    crate::git::repo::finish_merge(plan.clone()).await.unwrap();
+    crate::git::merge::finish_merge(plan.clone()).await.unwrap();
     let merged = git(&repo, &["rev-parse", "main"]).trim().to_owned();
     fs::write(repo.join("later"), "after the merge\n").unwrap();
     commit(&repo, "later");

@@ -475,7 +475,7 @@ async fn roll_back_failed_merge(plan: &ExecutionPlan, result: Result<i32>) -> Re
         return result;
     }
     if let Some(merge) = &plan.merge {
-        crate::git::repo::rollback_merge(merge).await?;
+        crate::git::merge::rollback_merge(merge).await?;
     }
     if let Some(unmerge) = &plan.unmerge {
         crate::git::unmerge::rollback_unmerge(unmerge).await?;

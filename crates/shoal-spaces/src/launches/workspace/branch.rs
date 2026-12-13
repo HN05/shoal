@@ -58,7 +58,7 @@ impl Spaces {
                 .filter_map(|workspace| workspace.branch().cloned()),
         );
         ensure!(
-            git::repo::allocate_branch(&name, &taken) == name,
+            git::branch_name::allocate(&name, &taken) == name,
             "branch {name} conflicts with an existing branch or workspace; name another"
         );
         creation.branch = Some(name);

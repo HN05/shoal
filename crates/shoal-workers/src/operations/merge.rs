@@ -62,5 +62,5 @@ async fn finish(caller: Caller<'_>, plan: String) -> Result<MergedBranch> {
         crate::env::own_space(caller.env).as_ref() == Some(&plan.workspace.id),
         "merge worker requires its authorized workspace"
     );
-    crate::git::repo::finish_merge(plan).await
+    crate::git::merge::finish_merge(plan).await
 }

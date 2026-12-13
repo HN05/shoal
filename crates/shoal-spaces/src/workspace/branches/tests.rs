@@ -88,7 +88,7 @@ impl Fixture {
             message: None,
             confirmed: None,
         };
-        crate::git::repo::finish_merge(
+        crate::git::merge::finish_merge(
             (self.manager.spaces)
                 .prepare_merge(&*self.manager, &selector, &options, Caller::root())
                 .await?,

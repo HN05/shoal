@@ -6,47 +6,9 @@ use shoal_refs::BranchName;
 use crate::{
     fsutil::off_runtime,
     merge_into, merge_methods,
-    model::{MergePlan, MergePush, MergedBranch, Repository},
+    model::{MergePlan, MergePush, MergedBranch},
     run_isolated as git_run,
 };
-
-pub async fn upstream(repo: &Repository, local_ref: &str) -> Result<Option<(String, String)>> {
-    let upstream = crate::upstream(&repo.path, local_ref)
-        .await?
-        .with_context(|| format!("{local_ref} does not exist"))?;
-    Ok(
-        (!upstream.remote.is_empty() && crate::strip_local(&upstream.merge).is_some())
-            .then_some((upstream.remote, upstream.merge)),
-    )
-}
-
-/// A branch at an ancestor
-/// blocks all its descendants, so that component is suffixed rather than
-/// repeatedly suffixing an unreachable leaf.
-pub fn allocate_branch(name: &str, taken: &[BranchName]) -> BranchName {
-    let mut prefix = String::new();
-    let mut components = name.split('/').peekable();
-    while let Some(component) = components.next() {
-        let base = format!("{prefix}{component}");
-        let mut candidate = base.clone();
-        let mut suffix = 2_u64;
-        let last = components.peek().is_none();
-        while (last && crate::branch::is_reserved_name(&candidate))
-            || taken.iter().any(|existing| {
-                *existing == candidate
-                    || (last && existing.as_str().starts_with(&format!("{candidate}/")))
-            })
-        {
-            candidate = format!("{base}-{suffix}");
-            suffix += 1;
-        }
-        prefix = candidate;
-        if !last {
-            prefix.push('/');
-        }
-    }
-    prefix.into()
-}
 
 pub async fn clean_branch(path: &Path, branch: &BranchName) -> Result<()> {
     // A detached HEAD has no symbolic ref; that is the same refusal.

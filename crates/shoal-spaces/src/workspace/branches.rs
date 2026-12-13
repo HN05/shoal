@@ -16,7 +16,7 @@ use crate::{
         default_branch::DefaultBranchLookup,
         existing_branch::{Branch, ensure_not_checked_out},
         fetch,
-        repo::{allocate_branch, clean_branch, upstream},
+        merge::clean_branch,
         run_isolated as git_run,
     },
     model::{OpenedWorkspace, PulledBranch, Repository, SyncedRepository, Workspace},
@@ -116,14 +116,14 @@ impl Spaces {
     ) -> Result<BranchName> {
         let mut taken = self.branches_taken(repo).await?;
         taken.extend_from_slice(reserved);
-        Ok(allocate_branch(name, &taken))
+        Ok(git::branch_name::allocate(name, &taken))
     }
 
     /// For a copy of the work on `name`, whether or not `name` exists here.
     pub async fn copy_branch(&self, repo: &Repository, name: &str) -> Result<BranchName> {
         let mut taken = self.branches_taken(repo).await?;
         taken.push(name.into());
-        Ok(allocate_branch(name, &taken))
+        Ok(git::branch_name::allocate(name, &taken))
     }
 
     async fn branches_taken(&self, repo: &Repository) -> Result<Vec<BranchName>> {
@@ -149,7 +149,7 @@ impl Spaces {
         let mut remotes = Vec::new();
         let local = git::local_ref(&default.name);
         if git::ref_exists(&repo.path, &local).await?
-            && let Some((remote, _)) = upstream(repo, &local).await?
+            && let Some((remote, _)) = git::upstream::branch(repo, &local).await?
         {
             remotes.push(remote);
         }
@@ -172,7 +172,7 @@ impl Spaces {
         repo: &Repository,
         default: &BranchName,
     ) -> Result<SyncedRepository> {
-        let remote = upstream(repo, &git::local_ref(default))
+        let remote = git::upstream::branch(repo, &git::local_ref(default))
             .await?
             .map(|(remote, _)| remote);
         let default_branch = self
@@ -292,7 +292,7 @@ impl Spaces {
             .with_context(|| format!("repository has no local {branch} branch"))?
             .trim()
             .to_owned();
-        let upstream = upstream(repo, &local_ref).await?;
+        let upstream = git::upstream::branch(repo, &local_ref).await?;
         if matches!(policy, UpstreamPolicy::AllowLocalOnly)
             && upstream.is_none()
             && git::remote_names(&repo.path).await?.is_empty()

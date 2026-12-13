@@ -5,10 +5,10 @@ use shoal_refs::{BranchName, CommitId};
 
 use crate::{
     forge::items::action::MergeMethod,
+    merge::clean_branch,
     merge_methods::{self, Applied},
     merge_tree,
     model::{UnmergePlan, Unmerged},
-    repo::clean_branch,
     run_isolated as git_run, scratch,
 };
 

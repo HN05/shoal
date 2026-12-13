@@ -71,7 +71,7 @@ impl Fixture {
         let plan = (self.manager.spaces)
             .prepare_merge(&*self.manager, &selector, &options, Caller::root())
             .await?;
-        crate::git::repo::finish_merge(plan).await
+        crate::git::merge::finish_merge(plan).await
     }
 }
 

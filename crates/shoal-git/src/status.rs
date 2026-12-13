@@ -175,7 +175,7 @@ pub async fn default_refs(repo: &Path, default: &DefaultBranch) -> Result<Vec<St
 }
 
 async fn upstream_of(repo: &Path, reference: &str) -> Result<Option<String>> {
-    let upstream = super::upstream(repo, reference).await?;
+    let upstream = super::remotes::upstream(repo, reference).await?;
     let upstream = upstream.map(|upstream| upstream.tracking);
     // A listing skips a broken ref with only a warning, where an existence
     // check fails, so the check confirms a branch the listing left out.

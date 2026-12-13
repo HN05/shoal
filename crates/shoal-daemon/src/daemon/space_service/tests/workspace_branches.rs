@@ -185,7 +185,7 @@ impl Manager {
             message: None,
             confirmed: None,
         };
-        crate::git::repo::finish_merge(
+        crate::git::merge::finish_merge(
             self.spaces
                 .prepare_merge(self, &selector, &options, Caller::root())
                 .await?,

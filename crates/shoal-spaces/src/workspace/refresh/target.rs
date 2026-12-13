@@ -232,7 +232,7 @@ async fn branch_target(
     workspace: &Workspace,
     branch: &shoal_refs::BranchName,
 ) -> Result<Target> {
-    if let Some((remote, reference)) = git::repo::upstream(repo, &git::local_ref(branch)).await? {
+    if let Some((remote, reference)) = git::upstream::branch(repo, &git::local_ref(branch)).await? {
         return Ok(Target::Upstream { remote, reference });
     }
     if let Some(base) = (workspace.base_workspace.as_ref()).and_then(|base| base.branch.clone()) {

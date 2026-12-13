@@ -71,7 +71,7 @@ impl Fixture {
             .prepare_merge(&*self.manager, &selector, &options, Caller::root())
             .await;
         let plan = plan.unwrap();
-        let merged = crate::git::repo::finish_merge(plan.clone()).await;
+        let merged = crate::git::merge::finish_merge(plan.clone()).await;
         (plan, merged.is_ok())
     }
 
