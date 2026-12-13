@@ -140,6 +140,78 @@ fn a_draft_starts_once_it_has_a_task_with_a_branch_only_when_named() {
 }
 
 #[test]
+fn an_agent_takes_one_interrupt_or_resume_until_the_daemon_answers() {
+    let mut target = workspace("w1", 1, "fix", 0);
+    target.space.space_state.agent = shoal_protocol::space_state::AgentStage::Running {
+        turn: Some(shoal_protocol::state::AgentState::Working),
+    };
+    let space_id = target.space.id.clone();
+    let mut model = model_with(vec![space(target)]);
+    model.update(Msg::SelectSpace(space_id.clone()));
+    let interrupts = |model: &Model| {
+        let crate::views::Main::Thread(view) = model.screen().main else {
+            panic!("expected a thread");
+        };
+        (view.header.actions.iter()).any(|action| matches!(action.msg, Msg::Interrupt(_)))
+    };
+    assert!(interrupts(&model));
+
+    let effects = model.update(Msg::Interrupt(space_id.clone()));
+
+    let interrupt = Write::Interrupt {
+        space: space_id.clone(),
+    };
+    assert_eq!(written(&effects), [interrupt]);
+    assert!(!interrupts(&model), "an interrupt is on its way");
+    assert!(model.update(Msg::Interrupt(space_id.clone())).is_empty());
+    assert!(model.update(Msg::Resume(space_id.clone())).is_empty());
+    let id = model.writes.pending().next().unwrap().id;
+    let accepted = Accepted::default();
+    model.update(Msg::WriteAccepted { id, accepted });
+    assert_eq!(model.writes.pending().count(), 0);
+    assert!(
+        interrupts(&model),
+        "the agent works until an update says otherwise"
+    );
+
+    model.update(Msg::Interrupt(space_id));
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "claude takes no interrupt".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    let refused = (
+        "Turn not interrupted".to_owned(),
+        "claude takes no interrupt".to_owned(),
+    );
+    assert_eq!(notices(&model), [refused]);
+}
+
+#[test]
+fn a_resume_names_the_commands_it_left_stopped() {
+    let mut target = workspace("w1", 1, "fix", 0);
+    target.space.space_state.agent =
+        shoal_protocol::space_state::AgentStage::Stopped { cause: None };
+    let space_id = target.space.id.clone();
+    let mut model = model_with(vec![space(target)]);
+    model.update(Msg::Resume(space_id));
+    let id = model.writes.pending().next().unwrap().id;
+    let accepted = Accepted {
+        stopped_commands: vec![
+            vec!["cargo".to_owned(), "test".to_owned()],
+            vec!["npm".to_owned(), "start".to_owned()],
+        ],
+        ..Accepted::default()
+    };
+
+    model.update(Msg::WriteAccepted { id, accepted });
+
+    let [(title, detail)] = &notices(&model)[..] else {
+        panic!("expected one notice: {:?}", notices(&model));
+    };
+    assert_eq!(title, "Commands not restarted");
+    assert!(detail.ends_with("cargo test; npm start"), "{detail}");
+}
+
+#[test]
 fn a_draft_reads_what_its_repository_offers_each_time_it_opens() {
     let mut model = model_with(Vec::new());
     let repository: shoal_ids::repository_ids::RepositoryId = REPOSITORY.into();

@@ -92,6 +92,14 @@ decides, a thread or agent waiting for the user, failure, a blocker, work
 under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
+A thread offers to interrupt the turn its agent works on, as `shoal stop
+--interrupt` does, and to resume an agent that stopped or failed to start,
+as `shoal resume` of that space alone does. Either is a write, and the
+thread offers neither while one is on its way. The daemon's acceptance
+confirms it, since the agent's stage can change again before a subscription
+reports the change. A resume leaves the commands that stopped with the agent
+stopped. The daemon names them only in its answer, so a notice lists them.
+
 A thread that waits for the user takes an answer in text. Where its latest
 post from the other side carries a [surface](coordination.md#surfaces) the
 user has not answered, the question also offers the surface's actions that
@@ -306,6 +314,8 @@ hide from every subscription:
 - a decision whose approved work the daemon started, such as a push, whose
   request stays pending while the work runs and again if it fails.
 
+- an interrupt or a resume, whose agent can start its next turn or fail to
+  start before any update shows it;
 A later rename of a space replaces a pending one.
 
 When the daemon refuses a write, it rolls back with the daemon's reason.

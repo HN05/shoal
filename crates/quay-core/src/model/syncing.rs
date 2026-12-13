@@ -79,11 +79,26 @@ impl Model {
         let created = (self.ui.selection == Selection::Starting(id))
             .then(|| accepted.created.clone())
             .flatten();
+        self.report_stopped_commands(&accepted);
         self.writes.accept(id, accepted, &self.replica);
         match created {
             Some(space) => self.select_space(space),
             None => Vec::new(),
         }
+    }
+
+    fn report_stopped_commands(&mut self, accepted: &Accepted) {
+        if accepted.stopped_commands.is_empty() {
+            return;
+        }
+        let commands: Vec<String> = (accepted.stopped_commands.iter())
+            .map(|command| command.join(" "))
+            .collect();
+        let detail = format!(
+            "The agent is back. Shoal left these stopped; run each again where you need it: {}",
+            commands.join("; ")
+        );
+        self.ui.notify("Commands not restarted", detail, None);
     }
 
     pub(super) fn refuse_write(&mut self, id: WriteId, reason: String) -> Vec<Effect> {
@@ -107,6 +122,7 @@ impl Model {
             }
             Write::Pick(_) => "Answer not sent",
             Write::Decide { .. } => "Decision not recorded",
+            Write::Interrupt { .. } => "Turn not interrupted",
             Write::Message { space, text } => {
                 match self.replica.space(&space) {
                     Some(_) => self.ui.restore_composer(space, text),
@@ -116,6 +132,7 @@ impl Model {
             }
             Write::ReadAlerts(_) => "Alerts not marked read",
             Write::Rename { .. } => "Rename refused",
+            Write::Resume { .. } => "Agent not resumed",
             Write::Start(start) => {
                 if self.ui.selection == Selection::Starting(pending.id) {
                     self.ui.selection = Selection::Draft(start.repository.clone());

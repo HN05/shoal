@@ -114,6 +114,8 @@ pub enum Msg {
         approve: bool,
     },
     ReadAlerts(Vec<Alert>),
+    Interrupt(SpaceId),
+    Resume(SpaceId),
     Rename {
         space: SpaceId,
         name: String,

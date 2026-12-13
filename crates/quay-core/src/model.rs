@@ -13,7 +13,7 @@ use crate::{
     messages::Msg,
     replica::{Replica, ReplicaContents},
     settings::Settings,
-    writes::Writes,
+    writes::{Write, Writes},
 };
 pub(crate) use composing::start_of;
 pub(crate) use forwards::{Forward, Forwards};
@@ -177,6 +177,18 @@ impl Model {
             Msg::Pick(pick) => self.pick(pick),
             Msg::Decide { request, approve } => self.decide(request, approve),
             Msg::ReadAlerts(alerts) => self.read_alerts(alerts),
+            Msg::Interrupt(space) => {
+                let interrupt = Write::Interrupt {
+                    space: space.clone(),
+                };
+                self.control_agent(&space, interrupt)
+            }
+            Msg::Resume(space) => {
+                let resume = Write::Resume {
+                    space: space.clone(),
+                };
+                self.control_agent(&space, resume)
+            }
             Msg::Rename { space, name } => self.rename(space, name),
             Msg::OpenPanel(tab) => self.open_panel(tab),
             Msg::ClosePanel => {

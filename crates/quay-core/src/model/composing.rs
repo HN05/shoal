@@ -99,6 +99,15 @@ impl Model {
         self.issue(Write::Decide { shown, approve }).1
     }
 
+    /// Send `control`, an interrupt or a resume of the agent of `space`,
+    /// which takes one at a time.
+    pub(super) fn control_agent(&mut self, space: &SpaceId, control: Write) -> Vec<Effect> {
+        if self.writes.controls_agent_of(space) {
+            return Vec::new();
+        }
+        self.issue(control).1
+    }
+
     pub(super) fn rename(&mut self, space: SpaceId, name: String) -> Vec<Effect> {
         match SpaceName::parse(&name) {
             Ok(name) => self.issue(Write::Rename { space, name }).1,

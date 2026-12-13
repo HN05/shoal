@@ -17,12 +17,32 @@ pub struct WriteId(u64);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Write {
-    Answer { thread: ItemNumber, text: String },
+    Answer {
+        thread: ItemNumber,
+        text: String,
+    },
     Pick(Pick),
-    Decide { shown: ShownRequest, approve: bool },
-    Message { space: SpaceId, text: String },
+    Decide {
+        shown: ShownRequest,
+        approve: bool,
+    },
+    /// Cancel the turn the space's agent works on.
+    Interrupt {
+        space: SpaceId,
+    },
+    Message {
+        space: SpaceId,
+        text: String,
+    },
     ReadAlerts(Vec<Alert>),
-    Rename { space: SpaceId, name: SpaceName },
+    Rename {
+        space: SpaceId,
+        name: SpaceName,
+    },
+    /// Bring the space's stopped agent back.
+    Resume {
+        space: SpaceId,
+    },
     Start(Start),
 }
 
@@ -86,6 +106,9 @@ pub struct Start {
 pub struct Accepted {
     pub created: Option<SpaceId>,
     pub started: bool,
+    /// The commands a resume found stopped and left so. The daemon forgets
+    /// them once it answers, so only this answer names them.
+    pub stopped_commands: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +157,10 @@ impl Pending {
                         shown.is(request) && request.status == DecisionStatus::Pending
                     })
             }
+            // The agent's stage can change again before any subscription
+            // reports this change, as when its next turn starts or its
+            // launch fails.
+            Write::Interrupt { .. } | Write::Resume { .. } => true,
             // Its alert lasts only until the agent reads it, which can come
             // before any subscription reports it.
             Write::Message { .. } => true,
@@ -177,9 +204,11 @@ fn baseline(write: &Write, replica: &Replica) -> i64 {
         .and_then(|thread| thread.posts.iter().map(|post| post.id).max())
         .unwrap_or(0),
         Write::Decide { .. }
+        | Write::Interrupt { .. }
         | Write::Message { .. }
         | Write::ReadAlerts(_)
         | Write::Rename { .. }
+        | Write::Resume { .. }
         | Write::Start(_) => 0,
     }
 }
@@ -237,6 +266,17 @@ impl Writes {
                 } if *renamed == *space => Some(name),
                 _ => None,
             })
+    }
+
+    /// Whether an interrupt or a resume of the agent of `space` is on its
+    /// way.
+    pub fn controls_agent_of(&self, space: &SpaceId) -> bool {
+        self.pending().any(|pending| match &pending.write {
+            Write::Interrupt { space: controlled } | Write::Resume { space: controlled } => {
+                controlled == space
+            }
+            _ => false,
+        })
     }
 
     pub fn decision_on(&self, request: &ApprovalRequest) -> Option<bool> {

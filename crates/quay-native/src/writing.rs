@@ -16,7 +16,7 @@ use shoal_protocol::{
 
 use tokio::sync::mpsc;
 
-use crate::{reason, starting};
+use crate::{agents, reason, starting};
 
 pub(crate) async fn send_in_order(
     connector: Connector,
@@ -84,6 +84,13 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             .await?;
             return Ok(Accepted {
                 started: decided.operation.is_some(),
+                ..Accepted::default()
+            });
+        }
+        Write::Interrupt { space } => agents::interrupt(connector, space).await?,
+        Write::Resume { space } => {
+            return Ok(Accepted {
+                stopped_commands: agents::resume(connector, space).await?,
                 ..Accepted::default()
             });
         }

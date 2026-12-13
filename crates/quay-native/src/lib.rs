@@ -1,6 +1,7 @@
 //! Quay's native runtime: it runs the core's daemon effects with tokio and
 //! `shoal-client` against the local daemon, reporting each result as a
 //! message.
+mod agents;
 mod app;
 mod forwarding;
 mod reading;

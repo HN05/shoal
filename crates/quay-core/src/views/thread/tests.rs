@@ -199,6 +199,27 @@ fn the_composer_sends_only_text() {
 }
 
 #[test]
+fn the_header_interrupts_a_working_agent_and_resumes_one_that_stopped_or_failed() {
+    let offered = |agent: AgentStage| {
+        let mut target = workspace("w1", 1, "fix", 0);
+        target.space.space_state.agent = agent;
+        let header = thread_view(&selected(vec![space(target)])).header;
+        (header.actions.into_iter())
+            .find(|action| matches!(action.msg, Msg::Interrupt(_) | Msg::Resume(_)))
+            .map(|action| action.label)
+    };
+    let running = |turn| AgentStage::Running { turn };
+    let working = offered(running(Some(AgentState::Working)));
+    assert_eq!(working.as_deref(), Some("Interrupt"));
+    assert_eq!(offered(running(Some(AgentState::Waiting))), None);
+    assert_eq!(offered(running(None)), None);
+    let stopped = offered(AgentStage::Stopped { cause: None });
+    assert_eq!(stopped.as_deref(), Some("Resume"));
+    assert_eq!(offered(AgentStage::Failed).as_deref(), Some("Resume"));
+    assert_eq!(offered(AgentStage::None), None);
+}
+
+#[test]
 fn the_header_offers_a_diff_only_for_a_workspace() {
     let mut chat = crate::fixtures::chat("w1", 1, 0);
     chat.space.repository = Some(shoal_protocol::model::SpaceRepository::without_worktree(

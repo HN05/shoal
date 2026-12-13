@@ -17,7 +17,9 @@ pub use work::{Detail, DetailTone, Work, WorkState};
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
+    model::Space,
     space_state::{AgentStage, StartKind},
+    state::AgentState,
     subscriptions::records::{RecordKey, RecordKind, SpaceRecord},
 };
 
@@ -160,6 +162,7 @@ fn header(model: &Model, record: &SpaceRecord) -> Header {
         actions.push(Action::new("Diff", Msg::OpenPanel(PanelTab::Diff)));
     }
     actions.push(Action::new("Pull request", Msg::OpenPanel(PanelTab::Pr)));
+    actions.extend(agent_control(model, space));
     Header {
         title: title(model, record),
         number: format!("#{}", space.number.get()),
@@ -169,6 +172,28 @@ fn header(model: &Model, record: &SpaceRecord) -> Header {
         mode: space.mode.as_ref().map(|mode| mode.as_str().to_owned()),
         progress: (space.progress.as_ref()).and_then(|progress| progress.status.clone()),
         actions,
+    }
+}
+
+/// What interrupts the turn the agent of `space` works on, or brings its
+/// stopped or failed agent back, unless either is on its way.
+fn agent_control(model: &Model, space: &Space) -> Option<Action> {
+    if model.writes.controls_agent_of(&space.id) {
+        return None;
+    }
+    let id = space.id.clone();
+    match &space.space_state.agent {
+        AgentStage::Running {
+            turn: Some(AgentState::Working),
+        } => Some(Action::with_role(
+            "Interrupt",
+            Msg::Interrupt(id),
+            Role::Destructive,
+        )),
+        AgentStage::Stopped { .. } | AgentStage::Failed => {
+            Some(Action::new("Resume", Msg::Resume(id)))
+        }
+        _ => None,
     }
 }
 
