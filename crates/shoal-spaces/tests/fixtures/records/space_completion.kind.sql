@@ -15,6 +15,7 @@ INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposab
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-12',NULL,13,NULL,NULL,NULL,0,'{"name":"space-12","created_at":0}',NULL);
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-13',NULL,14,NULL,NULL,NULL,0,'{"name":"space-13","created_at":0}',NULL);
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-14',NULL,15,NULL,NULL,NULL,0,'{"name":"space-14","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-15',NULL,16,NULL,NULL,NULL,0,'{"name":"space-15","created_at":0}',NULL);
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-1','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-10','00000000-0000-0000-0000-000000000000');
@@ -22,6 +23,7 @@ INSERT INTO space_parents(space_id,parent_id) VALUES ('space-11','00000000-0000-
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-12','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-13','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-14','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('space-15','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-2','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-3','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('space-4','00000000-0000-0000-0000-000000000000');
@@ -37,12 +39,13 @@ INSERT INTO space_completion(space_id,record) VALUES ('space-3','{"cleanup":fals
 INSERT INTO space_completion(space_id,record) VALUES ('space-4','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"completion"}');
 INSERT INTO space_completion(space_id,record) VALUES ('space-5','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"missing_directory"}');
 INSERT INTO space_completion(space_id,record) VALUES ('space-6','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"disk_space"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-7','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"merged"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-8','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"removed"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-9','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"parent"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-10','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"repository"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-11','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"parent_completion"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-12','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"start_failed"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-13','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"blocker"}');
-INSERT INTO space_completion(space_id,record) VALUES ('space-14','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"absorbed"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-7','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"requested"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-8','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"merged"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-9','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"removed"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-10','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"parent"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-11','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"repository"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-12','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"parent_completion"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-13','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"start_failed"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-14','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"blocker"}');
+INSERT INTO space_completion(space_id,record) VALUES ('space-15','{"cleanup":false,"head":"cccccccccccccccccccccccccccccccccccccccc","integrated":false,"cause":"absorbed"}');
 COMMIT;

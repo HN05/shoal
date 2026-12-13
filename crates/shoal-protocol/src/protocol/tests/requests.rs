@@ -117,7 +117,7 @@ const REQUESTS: &[&str] = &[
     r#"{"remove_space":{"space":"fix","unsaved":"all"}}"#,
     r#"{"start_removal":{"space":"fix","unsaved":"all"}}"#,
     r#"{"absorb_space":{"space":"fix","into":"parent","method":"squash","force":true}}"#,
-    r#"{"cleanup":{"dry_run":true,"spaces":"all","caches":"none"}}"#,
+    r#"{"cleanup":{"dry_run":true,"spaces":"all","caches":"none","outputs":"all","requester":1234}}"#,
     r#""removed_spaces""#,
     r#"{"removed_space":{"space":"fix"}}"#,
     r#"{"locate_removed_space":{"space":"fix"}}"#,
