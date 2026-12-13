@@ -294,9 +294,8 @@ to a space. The opener's role goes only to a space on the thread's machine.
 
 The forward is a post that names the new party, with `--note` as its text. The
 new party receives a `thread_forwarded` alert with what the thread says so far,
-and its posts from then on. A new opener numbers the thread in its own space,
-or you in the holder's. The holder and the spaces that linked the thread hear
-the new number.
+and its posts from then on. A new party numbers the thread in its own
+sequence, and no number changes.
 
 The forwarding space stays linked to the thread and receives its later posts,
 unless `--unlink`. Earlier openers and holders still post on their side, but
@@ -328,20 +327,28 @@ Threads and [approval requests](approvals.md#approval-requests) share one
 sequence of numbers per space, and a selector names each with its space:
 `s3/t2` is thread 2 of space 3, and `s3/ap4` approval request 4.
 
-- The space is the [one](workspaces.md#space-numbers) the thread belongs to:
-  its opener's, or the one you or Shoal opened it with.
-- Its own number is the smallest that no thread or request of that space
-  holds, so `s3/t2` and `s3/ap2` never both exist.
+- Each space that takes part in a thread numbers it in its own sequence when
+  it joins: as its opener or holder, as a space it is forwarded to, or by
+  linking it. `s3/t2` and `s12/t5` may name one thread.
+- The thread's canonical number is that of the space it was opened in: its
+  opener's, or the one you or Shoal opened it with. You number no thread, and
+  neither does a space of another machine, which names it by that number.
+- A number is the smallest that no thread or request of its space holds, so
+  `s3/t2` and `s3/ap2` never both exist.
+
+Output prints the number of the space that reads the thread, and the
+canonical number elsewhere.
 
 Inside a space, `t2`, or `2` where a command takes only threads, names a
 thread of that space. Elsewhere Shoal refuses a number without its space, and
 a selector of the other kind, naming the form or command to use.
 
-A thread keeps its number, resolved or not, until its space goes. The thread is
+A thread keeps each number, resolved or not, until that number's space goes. The thread is
 kept on the machine of that space, while its holder may run on another machine
 of the [network](network.md).
 
-`--json` gives `space_number`, `item` and the `selector`.
+`--json` gives `space_number`, `item` and the `selector`, and the `numbers`
+of every space that numbers the thread, the canonical first.
 
 ## Read and link
 

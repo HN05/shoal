@@ -4234,6 +4234,31 @@
       ],
       "type": "object"
     },
+    "PartyNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_id",
+        "space_number",
+        "item",
+        "selector"
+      ],
+      "type": "object"
+    },
     "Percent": {
       "format": "double",
       "type": "number"
@@ -7054,6 +7079,12 @@
         },
         "name": {
           "type": "string"
+        },
+        "numbers": {
+          "items": {
+            "$ref": "#/$defs/PartyNumber"
+          },
+          "type": "array"
         },
         "opener": {
           "$ref": "#/$defs/Sender"

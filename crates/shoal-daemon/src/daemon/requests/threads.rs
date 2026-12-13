@@ -17,14 +17,19 @@ use shoal_coordination::threads::ThreadTarget;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 
+/// `thread` as a body for `reader`, numbered as its space numbers it.
+fn thread(reader: &Caller, thread: Thread) -> Body {
+    let reader = reader.space_id.clone().unless_root();
+    Body::SpaceThread(Box::new(thread.read_by(reader.as_ref())))
+}
+
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ThreadMethod,
     caller: &Caller,
 ) -> Result<Answer> {
-    let thread = |thread| Body::SpaceThread(Box::new(thread));
     let method = match reviewer_writes(manager, caller, method).await? {
-        Routed::Review(written) => return Ok(Answer::Body(thread(*written))),
+        Routed::Review(written) => return Ok(Answer::Body(thread(caller, *written))),
         Routed::Thread(method) => method,
     };
     Ok(Answer::Body(match method {
@@ -63,13 +68,15 @@ pub(super) async fn handle(
                 manager
                     .coordination
                     .open_thread(&**manager, &acting, opening, kind, to.as_ref());
-            thread(opened.await?)
+            thread(&acting, opened.await?)
         }
         ThreadMethod::OpenComment { workspace, opening } => {
             let opened = manager
                 .coordination
                 .open_comment(&**manager, caller, &workspace, opening);
-            opened.await?.map_or(Body::Ok, thread)
+            opened
+                .await?
+                .map_or(Body::Ok, |opened| thread(caller, opened))
         }
         ThreadMethod::CloseOpened { opener, cause } => {
             let closed = manager.spaces.close_opened(&**manager, &opener, cause);
@@ -101,7 +108,7 @@ pub(super) async fn handle(
                 code,
                 edits,
             );
-            thread(posted.await?)
+            thread(&acting, posted.await?)
         }
         ThreadMethod::PostInChat {
             space,
@@ -137,7 +144,7 @@ pub(super) async fn handle(
                 note,
                 unlink,
             );
-            thread(forwarded.await?)
+            thread(&acting, forwarded.await?)
         }
         ThreadMethod::ResolveThread {
             thread: number,
@@ -150,7 +157,7 @@ pub(super) async fn handle(
             let resolved = manager
                 .coordination
                 .resolve_thread(&**manager, &acting, target, resolving);
-            thread(resolved.await?)
+            thread(&acting, resolved.await?)
         }
         ThreadMethod::ListThreads {
             space,
@@ -164,6 +171,7 @@ pub(super) async fn handle(
             Body::SpaceThreads(listed.await?)
         }
         ThreadMethod::ShowThread { thread: number } => thread(
+            caller,
             manager
                 .coordination
                 .thread(&**manager, caller, number)
@@ -224,6 +232,7 @@ pub(super) async fn handle(
             space,
             thread: number,
         } => thread(
+            caller,
             manager
                 .coordination
                 .link_thread(&**manager, caller, &space, number, true)
@@ -233,6 +242,7 @@ pub(super) async fn handle(
             space,
             thread: number,
         } => thread(
+            caller,
             manager
                 .coordination
                 .link_thread(&**manager, caller, &space, number, false)

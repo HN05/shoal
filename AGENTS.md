@@ -203,9 +203,11 @@ Never branch on forge kind. Read each item through its `ForgeRepo` operation.
 - Use short, unique names. Drop old names on rename. No clap aliases.
   Give frequent flags a consistent short form exclusive to that long flag.
 - Use [selectors](docs/design/cli.md#selectors) such as `s12`. Omit a
-  prefix only when the argument accepts one kind. Use “space” in code and
-  UI for chats and workspaces. Reserve “workspace” for worktree operations.
-  Rename the flag to `--space` when adding chat support.
+  prefix only when the argument accepts one kind. Each owner numbers an
+  entity in its own sequence, so `s3/t2` and `s12/t5` may name one thread.
+  Use “space” in code and UI for chats and workspaces. Reserve “workspace”
+  for worktree operations. Rename the flag to `--space` when adding chat
+  support.
 - Keep space operations such as `start`, `status` and `merge` at the top
   level. Put shared verbs at the top level too. Extend them to each new
   kind of linked item. Use a selector for one item, a prefix for all items

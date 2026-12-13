@@ -973,9 +973,10 @@ opening post is the body, else the thread's name, with the references.
 Nobody hears of an empty thread.
 
 Each post reaches the other side as an alert, which wakes an idle agent, and
-reaches the user as one line. Inside a space, `t2`, or a bare `2` where only a
-thread fits, names a thread of that space; give others with their space, as
-`s3/t2`.
+reaches the user as one line. Each space taking part numbers the thread in
+its own sequence, so `s3/t2` and `s12/t5` may name one thread, and output
+prints your space's number. Inside a space, `t2`, or a bare `2` where only a
+thread fits, names a thread of your space; give others with their space.
 
 You post on the side you took part on, such as the opener's or an earlier
 holder's, and your post reaches that side's current party too. A space above
@@ -1007,8 +1008,7 @@ reference with the lines' snippet. Shoal follows the code as it changes:
 The opener or the holder forwards its role in a thread, down to a space it
 reaches, or up to its coordinator, never to the other side. The
 new party reads what came before and receives the posts from then on. You
-receive them too, unless `--unlink`. A new opener numbers the thread in its
-own space.
+receive them too, unless `--unlink`.
 
 The opener resolves its thread:
 

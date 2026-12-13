@@ -156,6 +156,9 @@ impl Deriving<'_> {
         let shown = shoal_coordination::threads::shown(self.read, id, &mut bodies)?;
         let mut derived = Derived::default();
         let Some((thread, parties)) = shown else {
+            // A party that gains a number shows the thread again.
+            let parties = shoal_coordination::threads::shown_parties(self.read.state(), id);
+            derived.names.extend(parties);
             return Ok(derived);
         };
         bodies.keep_used();

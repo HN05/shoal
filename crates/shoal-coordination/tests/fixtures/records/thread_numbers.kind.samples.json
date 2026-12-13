@@ -1,0 +1,22 @@
+[
+  {
+    "number": 2,
+    "space_id": "work",
+    "thread_id": 1
+  },
+  {
+    "number": 1,
+    "space_id": "side",
+    "thread_id": 2
+  },
+  {
+    "number": 3,
+    "space_id": "work",
+    "thread_id": 2
+  },
+  {
+    "number": 3,
+    "space_id": "lead",
+    "thread_id": 3
+  }
+]

@@ -171,6 +171,7 @@ pub(in crate::execution::acp) fn thread(posts: Vec<Post>, resolved: bool) -> Thr
         name: "Proceed?".into(),
         opener: Sender::Space,
         opener_space: None,
+        numbers: Vec::new(),
         holder: Holder::User,
         created_at: shoal_protocol::time::UnixTime::from_seconds(1),
         posts,

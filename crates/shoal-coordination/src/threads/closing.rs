@@ -142,7 +142,7 @@ pub fn reopen(
         };
         let reopened = records::reread(tx, thread.id)?;
         let label = party_label(&tx.read(), thread, space_id)?;
-        let texts = Texts::resolved(&reopened, &label);
+        let texts = Texts::resolved(&reopened, &label, &opener);
         delivery::deliver(
             tx,
             outside,
@@ -194,7 +194,7 @@ fn reopens(
     let holder = thread.holder.space().map(|holder| &holder.id);
     let involved = resolver == Some(space_id)
         || (cause == CloseCause::Removal
-            && (thread.space_id == *space_id || holder == Some(space_id)));
+            && (thread.opener_id() == Some(space_id) || holder == Some(space_id)));
     let waits = [resolver, holder]
         .into_iter()
         .flatten()

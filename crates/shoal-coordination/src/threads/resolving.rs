@@ -226,7 +226,7 @@ fn tell_resolution(
     if withdrawn && delivery::retract(tx, thread, &party)? {
         return Ok(follow_ups);
     }
-    let texts = Texts::resolved(thread, by);
+    let texts = Texts::resolved(thread, by, &party);
     delivery::deliver(tx, outside, thread, None, &party, texts, &mut follow_ups)?;
     Ok(follow_ups)
 }

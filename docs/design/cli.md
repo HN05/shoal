@@ -83,7 +83,10 @@ A machine's or a repository's name, and an issue, PR or CI run's URL, also
 select it where its kind fits; neither name may have a selector's shape.
 
 Output always prints the prefix. Threads and approval requests share one
-sequence per space, so `s3/t2` and `s3/ap2` never both exist.
+sequence per space, so `s3/t2` and `s3/ap2` never both exist. Each space that
+takes part in a thread numbers it, so `s3/t2` and `s12/t5` may name one
+thread, and output prints the reader's own number, as
+[coordination](coordination.md#numbers) says.
 
 ### Sets
 

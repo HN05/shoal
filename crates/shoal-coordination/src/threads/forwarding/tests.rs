@@ -26,7 +26,6 @@ async fn a_forward_tells_the_new_holder() {
         side: Side::Holder,
         successor: Successor {
             party: Some(ThreadSpace::here(tree.sibling.id.clone())),
-            numbered_in: None,
         },
         note: String::new(),
         unlink: false,

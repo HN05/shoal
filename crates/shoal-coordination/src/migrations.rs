@@ -3,7 +3,7 @@
 //! with the migrations that bring an older database to this build's
 //! version. They live apart from the rest of the subsystem so that two
 //! changes that each add a migration conflict here.
-use shoal_store::schema::{Migration, Schema, Step};
+use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 
 use crate::approvals::row::RequestKind;
 use crate::code::CodeKind;
@@ -11,11 +11,14 @@ use crate::edits::baselines::{BaseKind, CommandKind, EditReportKind};
 use crate::edits::records::{EntryKind, NumberingKind, PointerKind, StateKind, SwitchKind};
 use crate::scope::tokens::ScopeKind;
 use crate::threads::settling::SettlingKind;
-use crate::threads::{HolderKind, LinkKind, PostFileKind, PostKind, ThreadStateKind};
+use crate::threads::{
+    HolderKind, LinkKind, PartyNumberKind, PostFileKind, PostKind, ThreadStateKind,
+};
 
 mod edit_index_in_records;
 mod edits_in_log;
 mod moved;
+mod party_numbers;
 mod requests_in_records;
 mod scopes_in_records;
 mod threads_in_records;
@@ -24,7 +27,7 @@ mod threads_in_records;
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 15,
+    version: 16,
     floor: 8,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -47,6 +50,7 @@ pub static SCHEMA: Schema = Schema {
         CodeKind::INFO,
         RequestKind::INFO,
         SettlingKind::INFO,
+        PartyNumberKind::INFO,
     ],
 };
 
@@ -91,6 +95,14 @@ const MIGRATIONS: &[Migration] = &[
         15,
         include_str!("migrations/0015_requests_in_records.sql"),
         Some(Step::Before(requests_in_records::move_into_records)),
+    ),
+    (
+        16,
+        include_str!("migrations/0016_party_numbers.sql"),
+        Some(Step::Records(&[RecordEdit::Derive {
+            kind: "thread_numbers",
+            derive: party_numbers::derive,
+        }])),
     ),
 ];
 

@@ -5250,6 +5250,14 @@ class Paired:
 
 
 @dataclass(frozen=True)
+class PartyNumber:
+    space_id: SpaceId
+    space_number: SpaceNumber
+    item: int
+    selector: str
+
+
+@dataclass(frozen=True)
 class PartyShoal:
     party: Literal["shoal"]
 
@@ -7630,6 +7638,7 @@ class Thread:
     space_number: SpaceNumber
     item: int
     selector: str
+    numbers: Optional[List[PartyNumber]] = _runtime.field(absent=None)
     space_id: SpaceId
     space: SpaceName
     kind: ThreadKind

@@ -146,10 +146,9 @@ impl StoredThread {
         (self.resolution.as_ref()).map(|resolution| resolution.outcome)
     }
 
-    /// Whether the space `id` is the one it is numbered in, its holder or
-    /// its opener.
+    /// Whether the space `id` holds it or opened it.
     pub(super) fn involves(&self, id: &SpaceId) -> bool {
-        self.space_id == *id || self.holder_id == *id || self.opener_id.as_ref() == Some(id)
+        self.holder_id == *id || self.opener_id.as_ref() == Some(id)
     }
 }
 

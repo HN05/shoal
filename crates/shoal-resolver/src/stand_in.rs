@@ -199,6 +199,7 @@ pub(crate) fn thread(number: (u32, u32), opener: &str, holder: &str) -> Thread {
         name: "Which database?".into(),
         opener: Sender::Space,
         opener_space: Some(space(opener)),
+        numbers: Vec::new(),
         holder: Holder::Space(space(holder)),
         created_at: UnixTime::from_seconds(1),
         posts: Vec::new(),

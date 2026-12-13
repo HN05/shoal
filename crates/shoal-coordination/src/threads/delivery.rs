@@ -28,6 +28,22 @@ pub(super) enum Party {
 }
 
 impl Party {
+    /// The party the space `id` stands for: the user for space 0.
+    pub(super) fn of_space(id: SpaceId) -> Self {
+        match id.unless_root() {
+            Some(id) => Self::Space(id),
+            None => Self::User,
+        }
+    }
+
+    /// The space it is, none for the user.
+    fn space(&self) -> Option<&SpaceId> {
+        match self {
+            Self::Space(id) => Some(id),
+            Self::User => None,
+        }
+    }
+
     /// The party on `side` of `thread`; none for Shoal.
     pub(super) fn of(thread: &Thread, side: Side) -> Option<Self> {
         match (side, thread.opener, &thread.holder) {
@@ -62,6 +78,11 @@ pub struct Elsewhere {
     /// The text the agent that takes it reads, as an agent here would.
     agent: String,
     files: Vec<shoal_protocol::files::SentFile>,
+}
+
+/// `thread` as `reader` numbers it, canonically for none.
+pub(super) fn read_by(thread: &Thread, reader: Option<&Party>) -> Thread {
+    thread.clone().read_by(reader.and_then(Party::space))
 }
 
 /// The subject that names `thread` on its alerts.
@@ -181,6 +202,8 @@ impl Texts {
     /// `post`, the latest in `thread`, for the party on `to`, who answers
     /// it.
     pub(super) fn post(thread: &Thread, post: &Post, to: Side) -> Self {
+        let reader = Party::of(thread, to);
+        let thread = &read_by(thread, reader.as_ref());
         let number = thread.number;
         let mut agent = format!(
             "Thread {number} ({}), {}:",
@@ -195,7 +218,6 @@ impl Texts {
         }
         agent.push_str(&post.post.text);
         agent.push_str(&indented(thread.shown_lines(post)));
-        let reader = Party::of(thread, to);
         agent.push_str(&code_lines(post, reader.as_ref()));
         let actions = thread.action_lines(post);
         let mut tail = String::new();
@@ -220,6 +242,7 @@ impl Texts {
 
     /// `post` in `thread`, for the space `linker` that linked it.
     pub(super) fn linked(thread: &Thread, post: &Post, linker: &Party) -> Self {
+        let thread = &read_by(thread, Some(linker));
         let text = format!(
             "Thread {} ({}), which you linked, {}: {}",
             thread.number.thread(),
@@ -241,6 +264,8 @@ impl Texts {
     /// `thread`, which `forward` gave the new party on `side`, with what it
     /// says.
     pub(super) fn forwarded(thread: &Thread, forward: &Post, side: Side) -> Self {
+        let reader = Party::of(thread, side);
+        let thread = &read_by(thread, reader.as_ref());
         let number = thread.number;
         let note = match forward.post.text.as_str() {
             "" => String::new(),
@@ -253,7 +278,6 @@ impl Texts {
             number = number.thread()
         );
         let mut agent = format!("{heading}\nIt reads:");
-        let reader = Party::of(thread, side);
         for post in thread.posts.iter().filter(|post| post.speaks()) {
             agent.push_str(&format!("\n{}: {}", post.author(), post.post.text));
             agent.push_str(&indented(thread.shown_lines(post)));
@@ -276,8 +300,9 @@ impl Texts {
         }
     }
 
-    /// `thread`, resolved as it is now, or reopened, by `by`.
-    pub(super) fn resolved(thread: &Thread, by: &str) -> Self {
+    /// `thread`, resolved as it is now, or reopened, by `by`, for `reader`.
+    pub(super) fn resolved(thread: &Thread, by: &str, reader: &Party) -> Self {
+        let thread = &read_by(thread, Some(reader));
         let text = match &thread.resolution {
             Some(resolution) => format!(
                 "Thread {} ({}) was {} by {by}.",
@@ -478,7 +503,7 @@ pub(super) fn deliver_post(
         reached.push(party);
     }
     for linker in super::records::linkers(&tx.state(), thread.id) {
-        let linker = Party::Space(linker);
+        let linker = Party::of_space(linker);
         if !reached.contains(&linker) {
             let texts = Texts::linked(thread, post, &linker);
             deliver(tx, outside, thread, Some(post), &linker, texts, follow_ups)?;

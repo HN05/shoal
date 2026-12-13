@@ -30,6 +30,7 @@ mod journal;
 mod moving;
 mod outcomes;
 mod parties;
+pub(crate) mod party_numbers;
 mod post_columns;
 mod post_files;
 pub mod posting;
@@ -45,13 +46,16 @@ mod target;
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
 pub use delivery::Elsewhere;
+pub(crate) use party_numbers::PartyNumberKind;
 pub(crate) use post_files::PostFileKind;
 pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces, waiting_openers};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::delete as delete_threads;
 #[cfg(test)]
 pub(crate) use records::give_to_user;
-pub use records::{forget_space, number_space, renumber_alert, shown, shown_ids, thread_space};
+pub use records::{
+    forget_space, number_space, renumber_alert, shown, shown_ids, shown_parties, thread_space,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::{give_to, numbers_of_space, seed, seed_post};
 pub(crate) use stored::get as stored_thread;

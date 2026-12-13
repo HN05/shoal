@@ -123,6 +123,7 @@ fn a_release_records_the_opening_then_each_held_post_that_forwards_nothing() {
         name: "Which database?".into(),
         opener: Sender::Shoal,
         opener_space: None,
+        numbers: Vec::new(),
         holder: Holder::User,
         created_at: UnixTime::from_seconds(1),
         posts: vec![

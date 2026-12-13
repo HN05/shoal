@@ -25,6 +25,7 @@ fn closed(space: &str, holder: &str, resolver: &str, cause: CloseCause) -> Threa
         name: "Which database?".into(),
         opener: Sender::Space,
         opener_space: Some(space_of(space)),
+        numbers: Vec::new(),
         holder: Holder::Space(space_of(holder)),
         created_at: UnixTime::from_seconds(1),
         posts: Vec::new(),

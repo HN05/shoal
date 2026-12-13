@@ -171,7 +171,7 @@ impl Coordination {
         let id = thread.id;
         let changed = self
             .store
-            .write(move |tx| Ok(records::set_link(tx, &space.id, id, linked)))
+            .write(move |tx| records::set_link(tx, &space.id, id, linked))
             .await?;
         ensure!(
             changed,

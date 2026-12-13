@@ -487,9 +487,15 @@ impl Disputed {
 pub struct Thread {
     /// Its record's ID, which outlasts a change of its number.
     pub id: i64,
+    /// Its number as its reader names it: the reader's own while the
+    /// reader's space numbers it, else its canonical number.
     #[serde(flatten, serialize_with = "crate::item_numbers::as_thread::serialize")]
     #[schemars(schema_with = "crate::item_numbers::as_thread::schema")]
     pub number: ItemNumber,
+    /// The number each space that takes part in it gives it, the canonical
+    /// one first: the number of the space it was opened in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub numbers: Vec<PartyNumber>,
     pub space_id: SpaceId,
     pub space: SpaceName,
     pub kind: ThreadKind,
@@ -518,7 +524,39 @@ pub struct Thread {
     pub edits: Vec<crate::edits::EditEntry>,
 }
 
+/// The number a space that takes part in a thread gives it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PartyNumber {
+    pub space_id: SpaceId,
+    #[serde(flatten, serialize_with = "crate::item_numbers::as_thread::serialize")]
+    #[schemars(schema_with = "crate::item_numbers::as_thread::schema")]
+    pub number: ItemNumber,
+}
+
 impl Thread {
+    /// The number the space `space` gives it, none for a space that
+    /// numbers it not.
+    pub fn number_of(&self, space: &SpaceId) -> Option<ItemNumber> {
+        (self.numbers.iter())
+            .find(|party| party.space_id == *space)
+            .map(|party| party.number)
+    }
+
+    /// Its canonical number: the one of the space it was opened in.
+    pub fn canonical(&self) -> ItemNumber {
+        self.numbers
+            .first()
+            .map_or(self.number, |party| party.number)
+    }
+
+    /// It as the space `reader` reads it, none for the user: numbered as
+    /// that space numbers it, else canonically.
+    pub fn read_by(mut self, reader: Option<&SpaceId>) -> Self {
+        self.number =
+            (reader.and_then(|reader| self.number_of(reader))).unwrap_or_else(|| self.canonical());
+        self
+    }
+
     pub fn files_kept_on(&mut self, machine: &str) {
         for file in self.posts.iter_mut().flat_map(|post| &mut post.files) {
             file.copy.kept_on(machine);

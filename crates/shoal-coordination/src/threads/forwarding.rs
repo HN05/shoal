@@ -2,7 +2,6 @@
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::Located,
     space_names::SpaceSelector,
@@ -19,12 +18,10 @@ use super::{
 };
 use crate::{daemon::Records, notifications::Source, scope::Caller};
 
-/// Whom a forward gives the forwarder's role to: a space, none for the
-/// user, and for the opener's role the space the thread is numbered in
-/// from then on.
+/// Whom a forward gives the forwarder's role to: a space, which numbers
+/// the thread from then on, none for the user.
 struct Successor {
     party: Option<ThreadSpace>,
-    numbered_in: Option<SpaceId>,
 }
 
 /// A forward to record: who gives which side's role to whom, with what
@@ -78,20 +75,12 @@ impl Forward {
     }
 
     /// Give the forwarder's role in the thread, as it was `before`, to the
-    /// successor, numbering it in a new opener's space.
+    /// successor.
     fn pass_role(&self, tx: &Write<'_>, before: &Thread) -> Result<()> {
         let party = self.successor.party.as_ref();
         match self.side {
             Side::Holder => records::set_holder(tx, before.id, party),
-            Side::Opener => {
-                records::set_opener(tx, before.id, party)?;
-                match &self.successor.numbered_in {
-                    Some(space) if *space != before.space_id => {
-                        records::renumber(tx, before.id, space).map(drop)
-                    }
-                    _ => Ok(()),
-                }
-            }
+            Side::Opener => records::set_opener(tx, before.id, party),
         }
     }
 
@@ -101,8 +90,7 @@ impl Forward {
             return Ok(());
         };
         if self.unlink {
-            records::set_link(tx, &forwarder.id, id, false);
-            Ok(())
+            records::set_link(tx, &forwarder.id, id, false).map(drop)
         } else {
             records::link_here(tx, &forwarder.id, id)
         }
@@ -148,12 +136,12 @@ fn tell_reopened(
     reached: &[Party],
     follow_ups: &mut FollowUps,
 ) -> Result<()> {
-    let text = reopened_text(before, thread, forward);
     let mut reached = reached.to_vec();
-    let linkers = (records::linkers(&tx.state(), thread.id).into_iter()).map(Party::Space);
+    let linkers = (records::linkers(&tx.state(), thread.id).into_iter()).map(Party::of_space);
     for party in Party::of(thread, Side::Holder).into_iter().chain(linkers) {
         if !reached.contains(&party) {
-            let texts = Texts::notice(text.clone());
+            let before = delivery::read_by(before, Some(&party));
+            let texts = Texts::notice(reopened_text(&before, thread, forward));
             delivery::deliver(tx, outside, thread, None, &party, texts, follow_ups)?;
             reached.push(party);
         }
@@ -165,9 +153,6 @@ fn tell_reopened(
 /// opener's role away, which made it `after`.
 fn reopened_text(before: &Thread, after: &Thread, forward: &Post) -> String {
     let mut text = format!("Thread {} ({})", before.number.thread(), before.one_line());
-    if before.number != after.number {
-        text.push_str(&format!(" is thread {} now,", after.number.thread()));
-    }
     text.push_str(&format!(
         " opened by {}: {} passed it on.",
         after.party(Side::Opener),
@@ -260,17 +245,13 @@ impl Coordination {
             thread.party(Side::Opener),
             thread.number.thread()
         );
-        Ok(Successor {
-            party: holder,
-            numbered_in: None,
-        })
+        Ok(Successor { party: holder })
     }
 
     /// Who opens `thread` next: the space `to` names, else its opener's
-    /// coordinator or the user; never its opener, nor its holder. The
-    /// thread is numbered in the new opener's space, or the holder's for
-    /// the user, which must be this machine's, since a thread does not move
-    /// between machines.
+    /// coordinator or the user; never its opener, nor its holder. A new
+    /// opener must be this machine's, since a thread does not move between
+    /// machines.
     async fn next_opener(
         &self,
         daemon: &dyn Daemon,
@@ -304,19 +285,7 @@ impl Coordination {
             thread.holder.label(),
             thread.number.thread()
         );
-        let numbered_in = (opener.as_ref().or(thread.holder.space()))
-            .map(|space| space.id.clone())
-            .context("a thread the user opens is numbered in its holder's space")?;
-        ensure!(
-            daemon.spaces().find_space(&numbered_in).await?.is_some(),
-            "thread {} would be numbered in a space on another machine, where Shoal moves no \
-             thread yet",
-            thread.number.thread()
-        );
-        Ok(Successor {
-            party: opener,
-            numbered_in: Some(numbered_in),
-        })
+        Ok(Successor { party: opener })
     }
 }
 

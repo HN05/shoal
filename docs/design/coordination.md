@@ -394,10 +394,10 @@ A forward is a post that names the new party, with its note as text. The
 thread's history thus shows who took part. A forward does not count as an
 answer.
 
-A new opener numbers the thread in its own space, or the user in the holder's,
-so the thread's waiting and lifetime follow the opener. The holder and the
-linked spaces hear the new number. A thread does not move between machines, so
-an opener's role goes only to a space of the thread's machine.
+A new party numbers the thread in its own space as it joins, and no number
+changes. The thread's waiting follows its opener. The holder and the linked
+spaces hear who opens it now. A thread does not move between machines, so an
+opener's role goes only to a space of the thread's machine.
 
 ### Resolving
 
@@ -430,8 +430,8 @@ after the holder's. The inbox lists the threads whose turn is the user's.
 
 ### Completion and removal
 
-`done` closes every open thread the space is numbered in, opened or holds, on
-any machine, since finished work waits on no answer. It tells an opener other
+`done` closes every open thread the space opened or holds, on any machine,
+since finished work waits on no answer. It tells an opener other
 than the space that the holder finished. Removing a space does the same.
 
 `done --undo` and a restore reopen the threads closed for that cause, without
@@ -630,8 +630,16 @@ records no reply, since alerts are one-way.
 Threads and approval requests share one sequence per space, which their
 selectors name with the space: `s3/t2`, `s3/ap4`. Each takes the smallest
 number no thread or request of that space holds.
-A thread belongs to its opener's space, or to the space the user or Shoal
-opened it with.
+
+Every space that takes part in a thread numbers it in its own sequence when it
+joins: the space it is opened in, its opener and holder, each later holder or
+opener a forward gives it to, a participant that posts, and a space that links
+it. So `s3/t2` and `s12/t5` can name one thread, and `s12/t` is exactly the
+threads space 12 numbers. Output prints the reader's own number, and
+elsewhere the canonical one: the number of the space the thread was opened in,
+the space the user or Shoal opened it with for theirs. The user numbers no
+thread. A space of another machine than the thread's numbers it not, since
+its machine keeps its sequence, and reads the canonical number.
 
 Both kinds share the space's sequence, so a number names one item and says
 which space it belongs to. Counting per space keeps the numbers short, because
@@ -642,10 +650,11 @@ for an agent. Elsewhere, and for approval requests, Shoal refuses a bare number
 or one of the other kind rather than guessing. It names the form or command to
 use. The records keep a separate internal key that is never shown.
 
-A thread keeps its number until its space goes, resolved or not. A late post is
-thus refused instead of reaching a later thread. A wait finds its thread by its
-space's ID, which a renumbering leaves alone, then follows the thread itself,
-which a new opener numbers in its own space.
+A thread keeps each number until that number's space goes, resolved or not. A
+late post is thus refused instead of reaching a later thread. A wait finds its
+thread by its space's ID, which a renumbering of the space leaves alone, then
+follows the thread itself. The space that absorbs another's work takes over
+the threads numbered there, keeping the number it gave them already.
 
 A request that binds a commit and no longer applies stays as outdated until its
 workspace goes. Its number is thus never reused, and a decision meant for it
@@ -784,8 +793,10 @@ The crate keeps all it records as record kinds of the store's
 goes with what it belongs to, such as a post with its thread and a scope
 token with its space.
 
-Core keeps each thread's number as a record of its own, since other schemas'
-records refer to a thread, and the thread's record goes with its number. A record
+Core keeps each thread's canonical number as a record of its own, since
+other schemas' records refer to a thread, and the thread's record goes with
+its number. The numbers its other parties give it are records that go with
+the thread. A record
 that a client names by an ID the store gives, such as a post, takes it from
 its kind's sequence, which never gives an ID twice, so an ID a client holds
 never names a later record. Threads and approval requests take their

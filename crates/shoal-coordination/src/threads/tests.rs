@@ -150,8 +150,10 @@ async fn an_empty_thread_reaches_its_holder_with_its_first_post() {
     send(fixture, &child, &thread, "Postgres or SQLite?").await;
     let received = alerts(fixture, &tree.parent).await;
     assert_eq!(received.len(), 1, "{received:?}");
+    // The holder reads the thread by its own number.
+    let own = thread.number_of(&tree.parent.id).unwrap();
     assert!(
-        received[0].contains(&thread.number.thread().to_string()),
+        received[0].contains(&own.thread().to_string()),
         "{}",
         received[0]
     );
@@ -334,7 +336,7 @@ async fn a_holder_forwards_its_thread_up_and_down() {
     );
 }
 
-async fn forward(
+pub(crate) async fn forward(
     fixture: &Fixture,
     from: &Caller,
     thread: &Thread,
@@ -357,7 +359,7 @@ async fn resolve(fixture: &Fixture, from: &Caller, number: ThreadNumber) -> anyh
 }
 
 #[tokio::test]
-async fn an_opener_passes_its_role_on_and_the_thread_its_number() {
+async fn an_opener_passes_its_role_on_and_the_new_opener_numbers_the_thread() {
     let tree = tree().await;
     let fixture = &tree.fixture;
     let below = fixture.workspace("below", Some(&tree.child.id)).await;
@@ -371,20 +373,22 @@ async fn an_opener_passes_its_role_on_and_the_thread_its_number() {
             .is_err()
     );
 
-    // Up, to the child's coordinator, in whose space it is numbered now.
+    // Up, to the child's coordinator, which numbers it too.
     let moved = forward(fixture, &child, &thread, None).await.unwrap();
     assert_eq!(moved.opener_id(), Some(&tree.parent.id));
-    assert_eq!(moved.number.space, tree.parent.number);
+    assert!(moved.number_of(&tree.parent.id).is_some());
+    assert_eq!(moved.canonical(), thread.canonical());
     let told = alerts(fixture, &tree.parent).await;
     assert!(
         told.iter().any(|alert| alert.contains("Which port?")),
         "{told:?}"
     );
     let heard = alerts(fixture, &below).await;
+    let own = moved.number_of(&below.id).unwrap();
     assert!(
         heard
             .iter()
-            .any(|alert| alert.contains(&moved.number.thread().to_string())),
+            .any(|alert| alert.contains(&own.thread().to_string())),
         "{heard:?}"
     );
 
@@ -411,7 +415,7 @@ async fn an_opener_passes_its_role_on_and_the_thread_its_number() {
 }
 
 #[tokio::test]
-async fn a_wait_follows_its_thread_past_a_new_opener_and_its_old_number() {
+async fn a_wait_follows_its_thread_past_a_new_opener() {
     let tree = tree().await;
     let fixture = &tree.fixture;
     let below = fixture.workspace("below", Some(&tree.child.id)).await;
@@ -420,9 +424,7 @@ async fn a_wait_follows_its_thread_past_a_new_opener_and_its_old_number() {
     let asked = send(fixture, &child, &thread, "Which port?").await;
     let after = asked.last_post().unwrap().id;
     let moved = forward(fixture, &child, &thread, None).await.unwrap();
-    // The child's next thread takes the number the moved one left.
     let next = open(fixture, &child, Some(&below)).await;
-    assert_eq!(next.number, thread.number);
     send(fixture, &child, &next, "Another question").await;
     send(fixture, &caller(&below), &moved, "8080").await;
     let awaited = (fixture.coordination).await_post_of(&**fixture, &child, thread.id, after);
@@ -430,8 +432,8 @@ async fn a_wait_follows_its_thread_past_a_new_opener_and_its_old_number() {
     assert_eq!(replied.id, thread.id);
     assert_eq!(replied.number, moved.number);
 
-    // The old number names the next thread now, which a caller that still
-    // means the moved one neither posts in nor resolves.
+    // A caller that means the moved thread neither posts in nor resolves
+    // the one another number names.
     let meant = |number| super::ThreadTarget {
         number,
         expected: Some(thread.id),
@@ -482,7 +484,8 @@ async fn the_user_passes_the_opener_s_role_of_its_thread_to_a_space() {
         .await
         .unwrap();
     assert_eq!(moved.opener, Sender::Space);
-    assert_eq!(moved.number.space, tree.sibling.number);
+    assert!(moved.number_of(&tree.sibling.id).is_some());
+    assert_eq!(moved.canonical(), thread.canonical());
     // The user posts on the side it opened.
     let earlier = send(fixture, Caller::root(), &moved, "Any news?").await;
     assert_eq!(earlier.last_post().unwrap().side, Some(Side::Opener));
