@@ -5,11 +5,16 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use unicode_width::UnicodeWidthStr as _;
 
 use super::{text, theme};
 
 const UNSENT_INDENT: &str = "   ";
 const KEYS_GAP: &str = "  ";
+const ALERTS_KEY: &str = "  ctrl+n read";
+/// How many columns of an alert's message its key leaves it, or the
+/// message whole.
+const MESSAGE_ROOM: usize = 24;
 
 /// The most lines of what the user wrote that a notice shows.
 const UNSENT_ROWS: usize = 4;
@@ -115,7 +120,8 @@ fn requests(count: usize) -> Option<Line<'static>> {
 }
 
 /// The newest of the user's unread `alerts` on one line of `columns`,
-/// with how many more there are.
+/// with how many more there are, and the key that shows them where the
+/// message keeps its room.
 fn alerts(alerts: &[AlertView], columns: usize) -> Option<Line<'static>> {
     let newest = alerts.first()?;
     let about = match &newest.space {
@@ -126,13 +132,18 @@ fn alerts(alerts: &[AlertView], columns: usize) -> Option<Line<'static>> {
         0 => String::new(),
         more => format!(" · {more} more"),
     };
-    let tail = format!(" · {}{more}", newest.time);
-    let fixed = 3 + text::width(&[Span::raw(about.clone()), Span::raw(tail.clone())]);
     let message = newest.text.lines().next().unwrap_or_default();
+    let tail = |key: &str| format!(" · {}{more}{key}", newest.time);
+    let lead = 3 + about.width();
+    let room = |tail: &str| columns.saturating_sub(lead + tail.width());
+    let tail = match room(&tail(ALERTS_KEY)) >= message.width().min(MESSAGE_ROOM) {
+        true => tail(ALERTS_KEY),
+        false => tail(""),
+    };
     Some(Line::from(vec![
         Span::styled(" ! ", theme::tone(Tone::Attention)),
         Span::styled(about, theme::bold()),
-        Span::raw(text::truncate(message, columns.saturating_sub(fixed))),
+        Span::raw(text::truncate(message, room(&tail))),
         Span::styled(tail, theme::dim()),
     ]))
 }

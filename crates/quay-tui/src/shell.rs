@@ -14,6 +14,7 @@ pub struct Shell {
     /// Which of the settings the cursor is on, while they show.
     pub settings_cursor: usize,
     pub requests: RequestsState,
+    pub alerts: AlertsState,
     /// What tells the thread the main view shows apart from another.
     pub shown: Option<String>,
     /// The shortcuts, while they show.
@@ -118,6 +119,14 @@ impl ThreadState {
 pub struct RequestsState {
     pub open: bool,
     pub choice: usize,
+}
+
+/// Whether the user's unread alerts lie over the view, and which of them
+/// the cursor is on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AlertsState {
+    pub open: bool,
+    pub cursor: usize,
 }
 
 /// Where the user is among a repository's open issues and PRs.

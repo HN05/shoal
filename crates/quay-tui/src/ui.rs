@@ -148,6 +148,8 @@ fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Option<usi
     } else if shell.requests.open {
         let (requests, choice) = (&screen.requests_without_space, shell.requests.choice);
         overlay::requests::draw(frame, area, requests, choice, colours);
+    } else if shell.alerts.open && !screen.alerts.is_empty() {
+        overlay::alerts::draw(frame, area, &screen.alerts, shell.alerts.cursor, colours);
     } else if let Some(help) = shell.help {
         return Some(overlay::help(frame, area, help.scroll, colours));
     }

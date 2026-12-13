@@ -37,9 +37,12 @@ fn the_newest_alert_shows_with_its_space_and_how_many_more_wait() {
     ];
     assert_eq!(
         printed(&unread, 80).as_deref(),
-        Some(" ! fix: push failed · 5m · 2 more")
+        Some(" ! fix: push failed · 5m · 2 more  ctrl+n read")
     );
-    assert_eq!(printed(&unread[1..2], 80).as_deref(), Some(" ! older · 5m"));
+    assert_eq!(
+        printed(&unread[1..2], 80).as_deref(),
+        Some(" ! older · 5m  ctrl+n read")
+    );
 }
 
 #[test]

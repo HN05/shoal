@@ -1,3 +1,4 @@
+mod alerts;
 mod draft;
 pub mod editing;
 mod help;
@@ -18,7 +19,7 @@ use quay_core::{
     },
 };
 
-use crate::shell::{Focus, RequestsState, Shell};
+use crate::shell::{AlertsState, Focus, RequestsState, Shell};
 
 /// How many lines half a page scrolls.
 const HALF_PAGE_LINES: usize = 10;
@@ -63,6 +64,7 @@ enum Takes<'a> {
     Settings(&'a SettingsView),
     /// A request no thread shows.
     Request(&'a ApprovalCard),
+    Alerts,
     Help,
     Sidebar,
     /// The right panel, which shows in the main view's place.
@@ -80,6 +82,9 @@ impl<'a> Takes<'a> {
         }
         if let Some(request) = request_over_view(shell, screen) {
             return Self::Request(request);
+        }
+        if alerts_over_view(shell, screen) {
+            return Self::Alerts;
         }
         match (shell.help, shell.focus, crate::panel::shown(screen)) {
             (Some(_), ..) => Self::Help,
@@ -109,6 +114,7 @@ fn handle_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
         Takes::Palette(palette) => palette_key(shell, palette, key),
         Takes::Settings(settings) => settings::key(shell, settings, key),
         Takes::Request(request) => request_key(shell, request, key),
+        Takes::Alerts => alerts::key(shell, screen, key),
         Takes::Help => {
             shell.help = shell.help.and_then(|shown| help::key(shown, key));
             Outcome::none()
@@ -129,7 +135,9 @@ fn handle_paste(shell: &mut Shell, screen: &Screen, text: &str) -> Outcome {
         }
         Takes::Sidebar => sidebar::paste(shell, &screen.sidebar, text),
         Takes::Main => typing::paste(shell, screen, text),
-        Takes::Settings(_) | Takes::Request(_) | Takes::Help | Takes::Panel(_) => Outcome::none(),
+        Takes::Settings(_) | Takes::Request(_) | Takes::Alerts | Takes::Help | Takes::Panel(_) => {
+            Outcome::none()
+        }
     }
 }
 
@@ -168,6 +176,13 @@ fn anywhere(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Option<Outcome
             };
             Some(Outcome::none())
         }
+        KeyCode::Char('n') => {
+            shell.alerts = AlertsState {
+                open: !screen.alerts.is_empty(),
+                cursor: 0,
+            };
+            Some(Outcome::none())
+        }
         KeyCode::Char('y') => {
             let unsent = screen.notices.first()?.unsent.clone()?;
             shell.copied = true;
@@ -190,6 +205,13 @@ fn request_over_view<'a>(shell: &mut Shell, screen: &'a Screen) -> Option<&'a Ap
     let first = screen.requests_without_space.first();
     shell.requests.open &= first.is_some();
     first.filter(|_| shell.requests.open)
+}
+
+/// Whether the user's unread alerts lie over the view. They no longer do
+/// once none is unread.
+fn alerts_over_view(shell: &mut Shell, screen: &Screen) -> bool {
+    shell.alerts.open &= !screen.alerts.is_empty();
+    shell.alerts.open
 }
 
 /// What `key` does while a request no thread shows lies over the view.

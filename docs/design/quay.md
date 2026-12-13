@@ -198,7 +198,8 @@ row. A row goes to the thread that works the item, or opens it on the forge.
 
 The settings show over the view. The client keeps them for its run only:
 it has nowhere to store them yet. The newest of the user's unread alerts
-shows on a line above the view, with how many more wait.
+shows on a line above the view, with how many more wait. A key shows them
+all over the view, where they are read, opened and marked read.
 
 A request that outlives its space has no thread to show in. A line above
 the view tells of it, and it is decided over the view.

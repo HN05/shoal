@@ -697,3 +697,53 @@ fn the_shortcuts_scroll_by_the_keys_and_the_wheel_and_close_by_another_key() {
     press(&mut shell, &mut model, &typed("x"));
     assert_eq!(shell.help, None);
 }
+
+fn with_alerts() -> Model {
+    use quay_core::fixtures::alert;
+    model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Alert(alert(1, "push_failed", "push failed")),
+        Record::Alert(alert(2, "workspace_done", "fix is done")),
+    ])
+}
+
+fn unread(model: &Model) -> Vec<String> {
+    (model.screen().alerts.into_iter())
+        .map(|alert| alert.text)
+        .collect()
+}
+
+#[test]
+fn the_alerts_are_marked_read_one_by_one_or_all_at_once() {
+    let (mut shell, mut model) = (Shell::default(), with_alerts());
+    press(&mut shell, &mut model, &[control('n')]);
+    assert!(shell.alerts.open);
+    press(&mut shell, &mut model, &typed("jx"));
+    assert_eq!(unread(&model), ["fix is done"]);
+    assert_eq!(shell.sidebar.cursor, 0);
+    press(&mut shell, &mut model, &[control('n')]);
+    press(&mut shell, &mut model, &typed("X"));
+    assert_eq!(unread(&model), Vec::<String>::new());
+    press(&mut shell, &mut model, &typed("j"));
+    assert!(!shell.alerts.open);
+}
+
+#[test]
+fn enter_on_an_alert_shows_its_space() {
+    let (mut shell, mut model) = (Shell::default(), with_alerts());
+    press(&mut shell, &mut model, &[control('n'), key(KeyCode::Enter)]);
+    assert!(!shell.alerts.open);
+    assert_eq!(shell.focus, Focus::Thread);
+    assert!(
+        matches!(model.screen().main, quay_core::views::Main::Thread(_)),
+        "{:?}",
+        model.screen().main
+    );
+}
+
+#[test]
+fn ctrl_n_shows_nothing_where_no_alert_is_unread() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &[control('n')]);
+    assert!(!shell.alerts.open);
+}

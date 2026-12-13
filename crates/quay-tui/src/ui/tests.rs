@@ -391,3 +391,31 @@ fn a_view_without_a_thread_names_the_keys_that_lead_to_one() {
         "{home}"
     );
 }
+
+#[test]
+fn the_alert_on_the_cursor_stays_within_what_shows() {
+    use quay_core::fixtures::alert;
+    let alerts =
+        (1..=9).map(|seq| Record::Alert(alert(seq, "push_failed", &format!("alert {seq}"))));
+    let model = model_with(alerts.collect());
+    let mut shell = Shell::default();
+    shell.alerts.open = true;
+    let first = screen(&model, &shell, 80, 12);
+    assert!(
+        first.contains("9 unread alerts")
+            && first.contains("alert 9")
+            && !first.contains("alert 1"),
+        "{first}"
+    );
+    shell.alerts.cursor = 8;
+    let last = screen(&model, &shell, 80, 12);
+    assert!(last.contains("▌ alert 1"), "{last}");
+}
+
+#[test]
+fn the_alerts_leave_the_view_with_the_last_unread_one() {
+    let mut shell = Shell::default();
+    shell.alerts.open = true;
+    let shown = screen(&model_with(Vec::new()), &shell, 80, 12);
+    assert!(!shown.contains("unread alert"), "{shown}");
+}

@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod requests;
 pub mod settings;
 
@@ -76,6 +77,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("shift+tab", "show the next tab"),
             ("ctrl+b", "show or hide the threads"),
             ("ctrl+r", "decide a request that no thread shows"),
+            ("ctrl+n", "read the alerts, and mark them read"),
             ("ctrl+y", "copy what a notice kept of what you wrote"),
             ("q", "quit, as ctrl+c does while typing nothing"),
         ],
