@@ -49,7 +49,7 @@ crate::stored_record! {
         }
 
         fn affects(_state: &State, workspace: &WorkspaceRow) -> Vec<Affected> {
-            let base = workspace.base_workspace_id.clone().map(Affected::Space);
+            let base = workspace.base_worktree_id.clone().map(Affected::Worktree);
             [Affected::Worktree(workspace.id.clone())].into_iter().chain(base).collect()
         }
     }

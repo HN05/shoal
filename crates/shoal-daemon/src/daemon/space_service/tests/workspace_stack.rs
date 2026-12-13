@@ -165,3 +165,47 @@ async fn a_base_change_waits_while_the_pr_sweep_claims_the_base() {
     let stacked = stacking.await.unwrap();
     assert_eq!(stacked.base_writer().map(|base| &base.id), Some(&lower.id));
 }
+
+/// The view's record of a base lists the worktrees stacked on it as a
+/// workspace takes it as its base and leaves it.
+#[tokio::test]
+async fn the_view_shows_a_bases_stack_as_it_changes() {
+    use shoal_protocol::subscriptions::records::Record;
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let mut created = Vec::new();
+    for name in ["lower", "upper"] {
+        let workspace = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        created.push(workspace.await.unwrap());
+    }
+    let [lower, upper] = &created[..] else {
+        unreachable!()
+    };
+    let stacked = || async {
+        let current = manager.view.current().await.unwrap();
+        (current.records.members()).find_map(|member| match &member.record {
+            Record::Space(record) if record.space.id == lower.id => {
+                Some(record.space.worktree()?.stacked_worktrees.len())
+            }
+            _ => None,
+        })
+    };
+    assert_eq!(stacked().await, Some(0));
+    let upper = SpaceSelector::id(&upper.id);
+
+    (manager
+        .spaces
+        .set_base_workspace(&upper, Some("lower".into())))
+    .await
+    .unwrap();
+    assert_eq!(stacked().await, Some(1));
+
+    (manager.spaces.set_base_workspace(&upper, None))
+        .await
+        .unwrap();
+    assert_eq!(stacked().await, Some(0));
+}
