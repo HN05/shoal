@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
-use futures_util::{StreamExt, TryStreamExt};
 use serde_json::Value;
 
 use crate::{
@@ -9,14 +8,9 @@ use crate::{
         Activity,
         status::{StatusRecords, Statuses, Verdict},
     },
-    items::{
-        ItemShapes,
-        dependency::DependencyRequests,
-        item::{ItemRequests, ItemSteps},
-    },
+    items::{dependency::DependencyRequests, item::ItemRequests},
     transport::{
         account::Account,
-        api::TransportRequests,
         backend::{Backend, LoginHint},
     },
     updates::{DISCUSSION, Entry, HeadCheck, Snapshot, verdict_entries},
@@ -25,13 +19,14 @@ use shoal_forge_types::{
     ForgeRepo,
     activity::status::PrStatus,
     items::{
-        item::{Current, Item, ItemState},
+        item::{Current, ItemState},
         link::ItemKind,
-        list::Search,
         reference::ItemRef,
     },
     numbers::{IssueNumber, PullNumber},
 };
+
+pub(crate) mod list;
 
 pub(crate) trait RestReads: Backend {
     /// Every page: a comment missing from the set reads as deleted.
@@ -176,75 +171,6 @@ pub(crate) async fn read_pull(
     repo.read(account, ItemKind::Pr, number.get())
         .await
         .hint_login(&repo.kind())
-}
-
-pub(crate) async fn list_items(
-    repo: &ForgeRepo,
-    account: &Account,
-    kind: ItemKind,
-    endpoint: &str,
-    search: &Search,
-) -> Result<Vec<Item>> {
-    listed(repo, account, endpoint, search.limit, |value| {
-        let item = repo.current(kind, listed_number(repo, value)?, value)?.item;
-        Ok(search.includes(item.state).then_some(item))
-    })
-    .await
-}
-
-const PULL_READS: usize = 8;
-
-pub(crate) async fn read_pulls(
-    repo: &ForgeRepo,
-    account: &Account,
-    numbers: Vec<u64>,
-) -> Result<Vec<Item>> {
-    futures_util::stream::iter(numbers)
-        .map(|number| async move {
-            Ok::<_, anyhow::Error>(repo.read(account, ItemKind::Pr, number).await?.item)
-        })
-        .buffered(PULL_READS)
-        .try_collect()
-        .await
-}
-
-pub(crate) async fn listed_numbers(
-    repo: &ForgeRepo,
-    account: &Account,
-    endpoint: &str,
-    limit: usize,
-) -> Result<Vec<u64>> {
-    listed(repo, account, endpoint, limit, |value| {
-        listed_number(repo, value).map(Some)
-    })
-    .await
-}
-
-async fn listed<T>(
-    repo: &ForgeRepo,
-    account: &Account,
-    endpoint: &str,
-    limit: usize,
-    mut read: impl FnMut(&Value) -> Result<Option<T>>,
-) -> Result<Vec<T>> {
-    let mut entries = Vec::new();
-    repo.pages_while(account, &repo.repo_endpoint(endpoint), |batch| {
-        for value in batch {
-            entries.extend(read(value)?);
-        }
-        Ok(entries.len() < limit)
-    })
-    .await
-    .hint_login(&repo.kind())?;
-    entries.truncate(limit);
-    Ok(entries)
-}
-
-fn listed_number(repo: &ForgeRepo, value: &Value) -> Result<u64> {
-    value[repo.kind().number_field()]
-        .as_u64()
-        .filter(|number| *number > 0)
-        .context("listed item has no number")
 }
 
 pub(crate) fn fingerprints(

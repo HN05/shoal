@@ -41,10 +41,10 @@ impl Items for Forgejo {
     ) -> Result<Vec<Item>> {
         let endpoint = search_endpoint(kind, search);
         if kind == ItemKind::Issue {
-            return rest::list_items(repo, account, kind, &endpoint, search).await;
+            return rest::list::list_items(repo, account, kind, &endpoint, search).await;
         }
-        let numbers = rest::listed_numbers(repo, account, &endpoint, search.limit).await?;
-        rest::read_pulls(repo, account, numbers)
+        let numbers = rest::list::listed_numbers(repo, account, &endpoint, search.limit).await?;
+        rest::list::read_pulls(repo, account, numbers)
             .await
             .hint_login(self)
     }

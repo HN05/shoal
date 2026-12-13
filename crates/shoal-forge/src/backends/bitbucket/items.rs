@@ -42,7 +42,7 @@ impl Items for Bitbucket {
         search: &Search,
     ) -> Result<Vec<Item>> {
         let endpoint = search_endpoint(kind, search);
-        rest::list_items(repo, account, kind, &endpoint, search).await
+        rest::list::list_items(repo, account, kind, &endpoint, search).await
     }
 
     /// Bitbucket has no labels, keeps draft state as a flag, replaces reviewers

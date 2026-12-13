@@ -48,7 +48,7 @@ impl Items for GitHub {
                 .collect();
         }
         let numbers = found.iter().map(item_number).collect::<Result<_>>()?;
-        rest::read_pulls(repo, account, numbers)
+        rest::list::read_pulls(repo, account, numbers)
             .await
             .hint_login(self)
     }

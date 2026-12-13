@@ -42,7 +42,7 @@ impl Items for GitLab {
         search: &Search,
     ) -> Result<Vec<Item>> {
         let endpoint = search_endpoint(kind, search);
-        rest::list_items(repo, account, kind, &endpoint, search).await
+        rest::list::list_items(repo, account, kind, &endpoint, search).await
     }
 
     /// A merge request names the project it comes from only by ID, so one from
