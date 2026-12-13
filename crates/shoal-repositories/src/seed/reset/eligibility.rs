@@ -1,7 +1,46 @@
 use super::Layout;
 use anyhow::Result;
 use shoal_protocol::cleanup::OutputSkip as Skip;
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
+
+pub(super) fn installs_packages(paths: &[String]) -> bool {
+    paths
+        .iter()
+        .any(|path| Path::new(path).ends_with("node_modules"))
+}
+
+pub(super) fn dependency_change(paths: &[String], changed: &HashSet<String>) -> Option<Skip> {
+    if !installs_packages(paths) {
+        return None;
+    }
+    changed
+        .iter()
+        .filter(|path| dependency_input(path))
+        .min()
+        .cloned()
+        .map(Skip::DependencyInput)
+}
+
+fn dependency_input(path: &str) -> bool {
+    matches!(
+        path.rsplit('/').next(),
+        Some(
+            "package.json"
+                | "package-lock.json"
+                | "npm-shrinkwrap.json"
+                | ".npmrc"
+                | "pnpm-lock.yaml"
+                | "pnpm-workspace.yaml"
+                | ".pnpmfile.cjs"
+                | "yarn.lock"
+                | ".yarnrc"
+                | ".yarnrc.yml"
+                | "bun.lock"
+                | "bun.lockb"
+                | "bunfig.toml"
+        )
+    ) || path.ends_with(".patch")
+}
 
 pub(super) async fn check_outputs(
     layout: &Layout,

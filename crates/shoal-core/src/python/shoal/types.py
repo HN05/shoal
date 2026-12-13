@@ -5016,6 +5016,11 @@ class OutputOutcomeSkipped:
 
 
 @dataclass(frozen=True)
+class OutputSkipDependencyInput:
+    dependency_input: str
+
+
+@dataclass(frozen=True)
 class OutputSkipExecution:
     execution: str
 
@@ -8518,6 +8523,7 @@ OutputSkip = Union[
     OutputSkipExecution,
     OutputSkipProcess,
     OutputSkipSettings,
+    OutputSkipDependencyInput,
     OutputSkipTracked,
     OutputSkipFilesystem,
 ]

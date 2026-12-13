@@ -93,6 +93,7 @@ pub enum OutputSkip {
     Process(String),
     NoSnapshot,
     Settings(Vec<String>),
+    DependencyInput(String),
     Tracked(String),
     Filesystem(String),
     NothingToGain,

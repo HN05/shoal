@@ -22,6 +22,10 @@ fn skips_name_the_blocker() {
             Settings(vec!["build".into(), "tracks_env".into()]),
             "build, tracks_env",
         ),
+        (
+            DependencyInput("yarn.lock".into()),
+            "dependency input yarn.lock",
+        ),
         (Tracked("target".into()), "target holds a tracked file"),
         (Filesystem("out".into()), "out is on another filesystem"),
         (NothingToGain, "nothing to gain"),

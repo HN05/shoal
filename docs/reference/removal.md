@@ -644,7 +644,9 @@ even with less to gain or a missing output.
 
 `--dry-run` shows the estimated bytes and each skip reason. Shoal skips
 chats, workspaces without a compatible snapshot, outputs with tracked files
-or on another filesystem, and worktrees in use. An agent can reset its
+or on another filesystem, and worktrees in use. Shoal also skips resets of
+`node_modules` when package manifests, lockfiles or package manager settings
+differ from the seed commit. An agent can reset its
 own workspace while its session runs. A background build still blocks it.
 
 Shoal records the reset in the [space log](log.md#entries). It alerts

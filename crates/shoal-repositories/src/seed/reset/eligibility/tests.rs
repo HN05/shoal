@@ -12,3 +12,29 @@ fn only_untracked_outputs_on_the_same_filesystem_can_move() {
     );
     assert_eq!(ineligible("out", true, true), None);
 }
+
+#[test]
+fn changed_package_inputs_block_only_package_installations() {
+    let outputs = ["web/node_modules".into()];
+    for file in [
+        "packages/lib/package.json",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "bun.lock",
+        "bun.lockb",
+        ".npmrc",
+        "patches/lib.patch",
+    ] {
+        let changed = HashSet::from([file.to_owned()]);
+        assert_eq!(
+            dependency_change(&outputs, &changed),
+            Some(Skip::DependencyInput(file.into()))
+        );
+        assert_eq!(dependency_change(&["target".into()], &changed), None);
+    }
+    assert_eq!(
+        dependency_change(&outputs, &HashSet::from(["app.js".into()])),
+        None
+    );
+}

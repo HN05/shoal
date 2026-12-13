@@ -317,7 +317,12 @@ time differs. This estimate includes artifacts two workspaces still share
 from a retired snapshot. Exclusive extent counts would miss those files.
 
 A reset requires compatible settings and untracked outputs on the same
-filesystem. Every space with access to the worktree must be idle, apart
+filesystem. Ordinary builds may use installed packages without reinstalling
+them. For outputs named `node_modules`, Shoal checks package manifests,
+lockfiles and package manager configuration against the seed commit during
+planning and again before installation.
+
+Every space with access to the worktree must be idle, apart
 from the requesting workspace's own agent. Shoal also checks for processes
 in the worktree, excluding that agent's command and its ancestors.
 

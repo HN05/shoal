@@ -641,6 +641,18 @@
         {
           "additionalProperties": false,
           "properties": {
+            "dependency_input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dependency_input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "tracked": {
               "type": "string"
             }

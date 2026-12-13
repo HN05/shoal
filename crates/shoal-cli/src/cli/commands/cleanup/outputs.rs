@@ -43,6 +43,9 @@ fn skip(reason: &OutputSkip) -> String {
         OutputSkip::Process(name) => format!("process in worktree: {name}"),
         OutputSkip::NoSnapshot => "no seed snapshot".into(),
         OutputSkip::Settings(parts) => format!("seed settings differ in {}", parts.join(", ")),
+        OutputSkip::DependencyInput(path) => {
+            format!("dependency input {path} differs from the seed")
+        }
         OutputSkip::Tracked(path) => format!("{path} holds a tracked file"),
         OutputSkip::Filesystem(path) => format!("{path} is on another filesystem"),
         OutputSkip::NothingToGain => "nothing to gain".into(),

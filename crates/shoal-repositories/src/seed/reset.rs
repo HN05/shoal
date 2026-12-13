@@ -173,7 +173,15 @@ impl Repositories {
                 differences.iter().map(ToString::to_string).collect(),
             )));
         }
-        check_outputs(&layout, &ws.path, &snapshot.paths).await
+        if let Some(reason) = check_outputs(&layout, &ws.path, &snapshot.paths).await? {
+            return Ok(Some(reason));
+        }
+        if eligibility::installs_packages(&snapshot.paths) {
+            let changed =
+                shoal_git::seed::changed_since(&ws.path, snapshot.commit.as_str()).await?;
+            return Ok(eligibility::dependency_change(&snapshot.paths, &changed));
+        }
+        Ok(None)
     }
 
     async fn reset_outputs(
@@ -230,6 +238,9 @@ impl Repositories {
         }
         let changed =
             shoal_git::seed::changed_since(&ws.path, seed.snapshot.commit.as_str()).await?;
+        if let Some(reason) = eligibility::dependency_change(&seed.snapshot.paths, &changed) {
+            return Ok(OutputOutcome::Skipped(reason));
+        }
         if let Some(reason) = activity.process(&DirectoryUsers::default(), ws).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
