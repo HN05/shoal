@@ -22,8 +22,8 @@ impl SpaceRecords for AgentRecords {
         tree::parent_ids(state)
     }
 
-    fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
-        let present = (shoal_store::spaces::facts(db.state(), id))
+    fn ensure_takes_alerts(&self, state: &State, id: &SpaceId) -> Result<()> {
+        let present = (shoal_store::spaces::facts(state, id))
             .map(|space| space.state != Some(WorkspaceState::Removing));
         ensure!(present.is_some(), "no space {id}");
         ensure!(present == Some(true), "the workspace is being removed");
@@ -44,9 +44,9 @@ impl SpaceRecords for AgentRecords {
         spaces::records::record_mode(db, id, mode, narrowing)
     }
 
-    fn converting_to_workspaces(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>> {
-        let converting = shoal_spaces::conversions::pending::converting_to_workspaces(db.state());
-        Ok(converting.into_iter().collect())
+    fn converting_to_workspaces(&self, state: &State) -> HashSet<SpaceId> {
+        let converting = shoal_spaces::conversions::pending::converting_to_workspaces(state);
+        converting.into_iter().collect()
     }
 
     fn moving_spaces(&self, state: &State) -> HashSet<SpaceId> {
@@ -59,11 +59,11 @@ impl SpaceRecords for AgentRecords {
         id: &SpaceId,
         pushing: &dyn Fn(&str) -> bool,
     ) -> Result<Option<SpaceStatus>> {
-        let Some(name) = space_name(db, id)? else {
+        let Some(name) = shoal_store::space_records::name_of(db.state(), id) else {
             return Ok(None);
         };
         Ok(Some(SpaceStatus {
-            name,
+            name: name.to_string(),
             thread: threads::newest_waiting_for_user(db, id)?.map(|thread| Waiting {
                 number: thread.number,
                 about: first_line(
@@ -88,11 +88,6 @@ impl SpaceRecords for AgentRecords {
             }),
         }))
     }
-}
-
-fn space_name(db: &Read<'_>, id: &SpaceId) -> Result<Option<String>> {
-    let name = shoal_store::space_records::name_of(db.state(), id);
-    Ok(name.map(|name| name.to_string()))
 }
 
 fn first_line(text: &str) -> String {

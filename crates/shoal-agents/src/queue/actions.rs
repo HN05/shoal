@@ -4,7 +4,6 @@
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
-use std::collections::HashSet;
 
 use anyhow::{Context as _, Result, bail, ensure};
 
@@ -298,13 +297,6 @@ impl Agents {
             daemon.links().settle_agent(workspace_id);
         }
         Ok(cancelled)
-    }
-
-    /// The spaces, workspaces and chats, a launch waits or starts in.
-    /// Requires the queue gate, which keeps them there until it is released.
-    pub async fn launch_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let kinds = [QueueKind::Launch];
-        Ok(super::store::spaces_of_kinds(&self.store.state(), &kinds))
     }
 
     /// Stop the wrapper of `execution` waiting for the restore `entry`, as

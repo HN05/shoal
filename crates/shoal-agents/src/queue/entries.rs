@@ -41,6 +41,10 @@ use shoal_protocol::{
 };
 use shoal_schedule::scheduler::Ranked;
 
+pub(crate) fn queued_agent_workspaces(state: &State) -> HashSet<SpaceId> {
+    super::store::spaces_of_kinds(state, &[QueueKind::Launch, QueueKind::Restore])
+}
+
 impl Agents {
     /// Admit `request` to a free slot or queue it, while its space has no
     /// agent of its own. The daemon starts an admitted launch unless its
@@ -474,8 +478,7 @@ impl Agents {
     /// The workspaces in which an agent launch or restore waits in the queue
     /// or starts.
     pub fn queued_agent_workspaces(&self) -> HashSet<SpaceId> {
-        let kinds = [QueueKind::Launch, QueueKind::Restore];
-        super::store::spaces_of_kinds(&self.store.state(), &kinds)
+        queued_agent_workspaces(&self.store.state())
     }
 
     /// End a starting entry that cannot start its agent and say why. A launch

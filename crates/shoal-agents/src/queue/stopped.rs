@@ -283,6 +283,21 @@ fn recorded_executions(state: &State) -> HashSet<ExecutionId> {
         .collect()
 }
 
+/// The workspaces with a stopped agent whose restore is requested or in
+/// the queue, or that a restart starts in a new wrapper. Requires the
+/// queue gate, which keeps restores in the queue, and a restart from
+/// recording its own, until it is released.
+pub(crate) fn pending_restore_workspaces(state: &State) -> Result<HashSet<SpaceId>> {
+    let mut pending = restoring_workspaces(state);
+    pending.extend(crate::restarts::record::renewing_spaces(state)?);
+    for space in shoal_store::spaces::all_facts(state) {
+        if !crate::saved_agents::rows::restore_requests(state, &space.id).is_empty() {
+            pending.insert(space.id);
+        }
+    }
+    Ok(pending)
+}
+
 /// The workspaces with a restore in the queue.
 fn restoring_workspaces(state: &State) -> HashSet<SpaceId> {
     (restores(state).into_iter())
@@ -838,22 +853,6 @@ impl Agents {
         if let Err(error) = named.await {
             crate::log!("why a restore was cancelled is unsaved: {error:#}");
         }
-    }
-
-    /// The workspaces with a stopped agent whose restore is requested or in
-    /// the queue, or that a restart starts in a new wrapper. Requires the
-    /// queue gate, which keeps restores in the queue, and a restart from
-    /// recording its own, until it is released.
-    pub async fn pending_restore_workspaces(&self) -> Result<HashSet<SpaceId>> {
-        let state = self.store.state();
-        let mut pending = restoring_workspaces(&state);
-        pending.extend(crate::restarts::record::renewing_spaces(&state)?);
-        for space in shoal_store::spaces::all_facts(&state) {
-            if !crate::saved_agents::rows::restore_requests(&state, &space.id).is_empty() {
-                pending.insert(space.id);
-            }
-        }
-        Ok(pending)
     }
 
     /// The executions of stopped agents whose restore the daemon starts from

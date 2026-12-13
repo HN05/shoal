@@ -952,7 +952,7 @@ pub trait SpaceRecords: Send + Sync {
     /// Refuse an alert for the agent of the space `id` once the space is
     /// gone or being removed, since its removal decides from the alerts it
     /// has.
-    fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()>;
+    fn ensure_takes_alerts(&self, state: &State, id: &SpaceId) -> Result<()>;
 
     /// Whether `shoal done` recorded the work of the space `id` complete.
     fn space_done(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool>;
@@ -968,7 +968,7 @@ pub trait SpaceRecords: Send + Sync {
 
     /// The workspaces in which a chat's agent has yet to restart after a
     /// conversion into them.
-    fn converting_to_workspaces(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>>;
+    fn converting_to_workspaces(&self, state: &State) -> HashSet<SpaceId>;
 
     /// The spaces a recorded move takes, whose agents stay stopped here
     /// until it ends.

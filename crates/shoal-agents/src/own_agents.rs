@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::tree::OwnAgents;
+use shoal_store::{State, tree::OwnAgents};
 
 use crate::{Agents, turn_state};
 
@@ -15,18 +15,13 @@ impl Agents {
     /// chat's agent runs in the workspace it became until it is handed over
     /// there, while the daemon may not list it.
     pub async fn own_agents(&self) -> Result<OwnAgents> {
-        let records = self.records.clone();
-        let mut running = (self.store)
-            .read(move |db| {
-                let mut running = turn_state::reported_untracked(db.state());
-                running.extend(records.spaces().converting_to_workspaces(db)?);
-                Ok(running)
-            })
-            .await?;
-        running.extend(self.running_agent_workspaces().await);
-        let mut waiting = self.recorded_agent_spaces().await?;
-        waiting.extend(self.queued_agent_workspaces());
-        waiting.extend(self.saved_agent_spaces().await?);
+        let connected = self.running_agent_workspaces().await;
+        let state = self.store.state();
+        let mut running = turn_state::reported_untracked(&state);
+        running.extend(self.records.spaces().converting_to_workspaces(&state));
+        running.extend(connected);
+        let mut waiting = recorded_and_queued(&state);
+        waiting.extend(crate::saved_agents::rows::by_space(&state).into_keys());
         Ok(OwnAgents::new(running, waiting))
     }
 
@@ -36,17 +31,17 @@ impl Agents {
     /// An agent saved for `shoal resume` and a failed launch report nothing
     /// until someone acts.
     pub async fn working_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let mut working = turn_state::reported_untracked(&self.store.state());
-        working.extend(self.running_agent_workspaces().await);
-        working.extend(self.recorded_agent_spaces().await?);
-        working.extend(self.queued_agent_workspaces());
+        let connected = self.running_agent_workspaces().await;
+        let state = self.store.state();
+        let mut working = turn_state::reported_untracked(&state);
+        working.extend(connected);
+        working.extend(recorded_and_queued(&state));
         Ok(working)
     }
+}
 
-    /// The spaces a stop saved an agent of: one a wrapper waits to restore,
-    /// stopped work or a last session, which `shoal resume` restores.
-    async fn saved_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let saved = crate::saved_agents::rows::by_space(&self.store.state());
-        Ok(saved.into_keys().collect())
-    }
+fn recorded_and_queued(state: &State) -> HashSet<SpaceId> {
+    let mut spaces = crate::queue::entries::queued_agent_workspaces(state);
+    spaces.extend(shoal_store::agent_executions(state).into_keys());
+    spaces
 }

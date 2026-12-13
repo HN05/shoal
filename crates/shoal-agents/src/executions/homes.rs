@@ -193,8 +193,9 @@ impl Home {
         parent_execution: Option<&ExecutionId>,
     ) -> Result<()> {
         if agent {
-            let moving = records.spaces().moving_spaces(&tx.state());
-            crate::moving::ensure_not_moving(&tx.read(), &moving, self.id())?;
+            let state = tx.state();
+            let moving = records.spaces().moving_spaces(&state);
+            crate::moving::ensure_not_moving(&state, &moving, self.id())?;
         }
         match self {
             Self::Workspace { workspace, .. } => {

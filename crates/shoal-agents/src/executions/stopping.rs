@@ -13,8 +13,8 @@ use crate::process::execution::Processes;
 use crate::process::identity::Identity;
 use crate::protocol::timing;
 use crate::protocol::{QueuedLaunches, UntrackedProcesses};
-use crate::state::ExecutionState;
 use crate::state::WorkspaceState;
+use crate::state::{ExecutionState, QueueKind};
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -111,8 +111,8 @@ impl Agents {
     /// the spaces where a command waits to run, and the workspaces whose
     /// preparation waits unstopped. The queue gate keeps
     /// restores and launches from moving between the queue and their agents
-    /// meanwhile. Executions are read before requests, since an agent a signal
-    /// stops saves its request before its execution ends.
+    /// meanwhile. One snapshot covers executions and restore requests, so a stop
+    /// that saves a request before ending its execution cannot escape both checks.
     pub async fn stop_targets(
         &self,
         daemon: &dyn Daemon,
@@ -131,15 +131,16 @@ impl Agents {
         daemon: &dyn Daemon,
         launches: QueuedLaunches,
     ) -> Result<Vec<Space>> {
-        let mut targets = running_workspaces(&self.store.state());
-        let records = self.records.clone();
-        let converting = (self.store)
-            .read(move |db| records.spaces().converting_to_workspaces(db))
-            .await?;
+        let state = self.store.state();
+        let mut targets = running_workspaces(&state);
+        let converting = self.records.spaces().converting_to_workspaces(&state);
         targets.extend(converting.iter().cloned());
-        targets.extend(self.pending_restore_workspaces().await?);
+        targets.extend(crate::queue::stopped::pending_restore_workspaces(&state)?);
         if launches == QueuedLaunches::Cancel {
-            targets.extend(self.launch_spaces().await?);
+            targets.extend(crate::queue::store::spaces_of_kinds(
+                &state,
+                &[QueueKind::Launch],
+            ));
             targets.extend(self.agent_queue.waiting_command_spaces());
         }
         let cancels = launches == QueuedLaunches::Cancel;

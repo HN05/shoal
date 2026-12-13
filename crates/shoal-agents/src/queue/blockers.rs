@@ -4,7 +4,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
@@ -60,7 +60,7 @@ pub fn record(
             Blocker::Pr(url) => (BlockerKind::Pr, url.to_string()),
             Blocker::CiRun(url) => (BlockerKind::CiRun, url.to_string()),
             Blocker::Space(selector) => {
-                space(&db.read(), records, Some(entry), repository, selector)?
+                space(&db.state(), records, Some(entry), repository, selector)?
             }
         };
         records::add(db, entry, kind, &target);
@@ -71,14 +71,14 @@ pub fn record(
 /// Refuse the workspaces and queued launches of `blockers` that `repository`
 /// lacks, or that do not exist for a launch in none.
 fn ensure_spaces_exist(
-    db: &Read<'_>,
+    state: &State,
     records: &dyn Records,
     repository: Option<&RepositoryId>,
     blockers: &[Blocker],
 ) -> Result<()> {
     for blocker in blockers {
         if let Blocker::Space(selector) = blocker {
-            space(db, records, None, repository, selector)?;
+            space(state, records, None, repository, selector)?;
         }
     }
     Ok(())
@@ -88,16 +88,16 @@ fn ensure_spaces_exist(
 /// `selector` names, as [`selected`] finds it, refusing a space a move
 /// takes.
 fn space(
-    db: &Read<'_>,
+    state: &State,
     records: &dyn Records,
     entry: Option<&QueueEntryId>,
     repository: Option<&RepositoryId>,
     selector: &str,
 ) -> Result<(BlockerKind, String)> {
-    let (kind, target) = selected(db.state(), records, entry, repository, selector)?;
+    let (kind, target) = selected(state, records, entry, repository, selector)?;
     if kind == BlockerKind::Space {
-        let moving = records.spaces().moving_spaces(db.state());
-        crate::moving::ensure_waitable(db, &moving, &SpaceId::from(target.clone()))?;
+        let moving = records.spaces().moving_spaces(state);
+        crate::moving::ensure_waitable(state, &moving, &SpaceId::from(target.clone()))?;
     }
     Ok((kind, target))
 }
@@ -172,10 +172,7 @@ impl Agents {
         repository: Option<&RepositoryId>,
         blockers: Vec<Blocker>,
     ) -> Result<()> {
-        let (repository, records) = (repository.cloned(), self.records.clone());
-        self.store
-            .read(move |db| ensure_spaces_exist(db, &*records, repository.as_ref(), &blockers))
-            .await
+        ensure_spaces_exist(&self.store.state(), &*self.records, repository, &blockers)
     }
 
     /// The readiness of each waiting launch with blockers, by entry ID.

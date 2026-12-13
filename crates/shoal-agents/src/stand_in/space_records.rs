@@ -26,8 +26,8 @@ impl SpaceRecords for Recorded {
             .collect()
     }
 
-    fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
-        let present = shoal_store::spaces::exists(db.state(), id);
+    fn ensure_takes_alerts(&self, state: &State, id: &SpaceId) -> Result<()> {
+        let present = shoal_store::spaces::exists(state, id);
         anyhow::ensure!(present, "no space {id}");
         Ok(())
     }
@@ -49,8 +49,8 @@ impl SpaceRecords for Recorded {
     }
 
     /// No chat converts into a workspace.
-    fn converting_to_workspaces(&self, _: &Read<'_>) -> Result<HashSet<SpaceId>> {
-        Ok(HashSet::new())
+    fn converting_to_workspaces(&self, _: &State) -> HashSet<SpaceId> {
+        HashSet::new()
     }
 
     /// No move takes a space.
