@@ -56,6 +56,7 @@ states!(AlertKind: Variants {
     IssueShared => "issue_shared",
     StartFailed => "start_failed",
     PreparationFailed => "preparation_failed",
+    OutputsReset => "outputs_reset",
     SeedFailed => "seed_failed",
     CachesEmptied => "caches_emptied",
     ResultsDeleted => "results_deleted",

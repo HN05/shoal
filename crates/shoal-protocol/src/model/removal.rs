@@ -8,6 +8,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
 
 shoal_states::states!(EventCause {
+    Requested => "requested",
     Manual => "manual",
     Idle => "idle",
     Issue => "issue",

@@ -106,6 +106,7 @@ states!(EventKind {
     ApprovalDecided => "approval_decided",
     GateDecided => "gate_decided",
     AlertSent => "alert_sent",
+    OutputsReset => "outputs_reset",
     ProgressChanged => "progress_changed",
     BlockerAdded => "blocker_added",
     BlockerRemoved => "blocker_removed",
@@ -256,6 +257,9 @@ pub enum SpaceEvent {
     AlertSent {
         alert: AlertEvent,
     },
+    OutputsReset {
+        bytes: u64,
+    },
     ProgressChanged {
         progress: Box<crate::progress::Progress>,
     },
@@ -336,6 +340,7 @@ impl SpaceEvent {
             Self::ApprovalDecided { .. } => EventKind::ApprovalDecided,
             Self::GateDecided { .. } => EventKind::GateDecided,
             Self::AlertSent { .. } => EventKind::AlertSent,
+            Self::OutputsReset { .. } => EventKind::OutputsReset,
             Self::ProgressChanged { .. } => EventKind::ProgressChanged,
             Self::BlockerAdded { .. } => EventKind::BlockerAdded,
             Self::BlockerRemoved { .. } => EventKind::BlockerRemoved,

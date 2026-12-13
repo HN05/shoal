@@ -36,6 +36,10 @@ fn journal() -> Log {
     work(&mut log);
     files(&mut log);
     shoal(&mut log);
+    log.caused(
+        "requested",
+        json!({"kind":"outputs_reset","bytes":1073741824}),
+    );
     log
 }
 

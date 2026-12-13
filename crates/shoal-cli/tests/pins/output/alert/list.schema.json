@@ -142,6 +142,7 @@
         "issue_shared",
         "start_failed",
         "preparation_failed",
+        "outputs_reset",
         "seed_failed",
         "caches_emptied",
         "results_deleted",

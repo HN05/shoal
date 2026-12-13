@@ -466,6 +466,15 @@
       "read": false,
       "sender": "user",
       "seq": 1018
+    },
+    {
+      "created_at": 1795900780,
+      "id": 1000,
+      "kind": "outputs_reset",
+      "message": "message 13",
+      "read": false,
+      "sender": "space",
+      "seq": 2000
     }
   ],
   {

@@ -3099,6 +3099,20 @@ class JournaledSpaceEventNoMergeRuns:
 
 
 @dataclass(frozen=True)
+class JournaledSpaceEventOutputsReset:
+    id: int
+    created_at: UnixTime
+    space_id: SpaceId
+    worktree: Optional[EventWorktree] = _runtime.field(absent=None)
+    repository_id: Optional[RepositoryId]
+    name: SpaceName
+    cause: Optional[EventCause]
+    error: Optional[str]
+    kind: Literal["outputs_reset"]
+    bytes: int
+
+
+@dataclass(frozen=True)
 class JournaledSpaceEventParentChanged:
     id: int
     created_at: UnixTime
@@ -4302,6 +4316,21 @@ class LogEntryEventNoMergeRuns:
     error: Optional[str]
     kind: Literal["no_merge_runs"]
     merge: MergeEvent
+
+
+@dataclass(frozen=True)
+class LogEntryEventOutputsReset:
+    type: Literal["event"]
+    id: int
+    created_at: UnixTime
+    space_id: SpaceId
+    worktree: Optional[EventWorktree] = _runtime.field(absent=None)
+    repository_id: Optional[RepositoryId]
+    name: SpaceName
+    cause: Optional[EventCause]
+    error: Optional[str]
+    kind: Literal["outputs_reset"]
+    bytes: int
 
 
 @dataclass(frozen=True)
@@ -7826,6 +7855,7 @@ AlertKind = Literal[
     "issue_shared",
     "start_failed",
     "preparation_failed",
+    "outputs_reset",
     "seed_failed",
     "caches_emptied",
     "results_deleted",
@@ -8099,6 +8129,7 @@ EntryClass = Literal["state", "journal", "edit", "usage"]
 EntryWait = Union[EntryWaitNext, EntryWaitHeld, EntryWaitWaitsForUpdate, EntryWaitBlocked]
 EstimateSource = Literal["own", "family", "repository"]
 EventCause = Literal[
+    "requested",
     "manual",
     "idle",
     "issue",
@@ -8261,6 +8292,7 @@ JournaledSpaceEvent = Union[
     JournaledSpaceEventApprovalDecided,
     JournaledSpaceEventGateDecided,
     JournaledSpaceEventAlertSent,
+    JournaledSpaceEventOutputsReset,
     JournaledSpaceEventProgressChanged,
     JournaledSpaceEventBlockerAdded,
     JournaledSpaceEventBlockerRemoved,
@@ -8362,6 +8394,7 @@ LogEntry = Union[
     LogEntryEventApprovalDecided,
     LogEntryEventGateDecided,
     LogEntryEventAlertSent,
+    LogEntryEventOutputsReset,
     LogEntryEventProgressChanged,
     LogEntryEventBlockerAdded,
     LogEntryEventBlockerRemoved,
