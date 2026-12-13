@@ -2926,6 +2926,7 @@
     },
     "EventCause": {
       "enum": [
+        "requested",
         "manual",
         "idle",
         "issue",
@@ -4208,6 +4209,24 @@
           "required": [
             "kind",
             "alert"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "bytes": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "const": "outputs_reset",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "bytes"
           ],
           "type": "object"
         },
