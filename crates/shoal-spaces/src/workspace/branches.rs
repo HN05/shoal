@@ -571,7 +571,7 @@ impl Spaces {
     async fn validate_existing_branch(&self, repo: &Repository, branch: &Branch) -> Result<()> {
         let name = &branch.name;
         ensure!(
-            !git::branch::is_reserved_name(name.as_str()),
+            !shoal_refs::is_reserved_branch_name(name.as_str()),
             "branch name is ambiguous as a Git revision: {name}"
         );
         shoal_refs::check_branch_name(name.as_str())?;

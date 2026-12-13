@@ -187,6 +187,13 @@ pub fn check_branch_name(name: &str) -> Result<(), InvalidBranchName> {
     }
 }
 
+/// Git treats `@` as HEAD. Reserve full object IDs for both hash formats
+/// regardless of the repository's current format.
+pub fn is_reserved_branch_name(name: &str) -> bool {
+    matches!(name, "HEAD" | "@")
+        || (matches!(name.len(), 40 | 64) && name.bytes().all(|c| c.is_ascii_hexdigit()))
+}
+
 fn is_branch_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')

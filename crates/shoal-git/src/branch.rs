@@ -51,16 +51,6 @@ async fn branch_refs(repo: &Path) -> Result<Vec<String>> {
     Ok(refs.into_iter().map(|reference| reference.name).collect())
 }
 
-/// Names Git reads as a revision rather than as a branch: `@` is HEAD's
-/// shorthand, Git refuses a branch named `HEAD`, and a full object ID names a
-/// commit. Both object-ID lengths are reserved whatever the repository's
-/// format. The whole name counts, not its components: `topic/HEAD` and
-/// `HEAD/topic` are literal branches.
-pub fn is_reserved_name(name: &str) -> bool {
-    matches!(name, "HEAD" | "@")
-        || (matches!(name.len(), 40 | 64) && name.bytes().all(|c| c.is_ascii_hexdigit()))
-}
-
 pub async fn create(repo: &Path, name: &BranchName, rev: &str) -> Result<String> {
     let args = ["branch", "--no-track", "--", name.as_str(), rev];
     crate::run_isolated(repo, &args).await

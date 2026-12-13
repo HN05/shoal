@@ -213,7 +213,7 @@ async fn the_archive_limit_caps_only_an_agents_checkpoint() {
 #[tokio::test]
 async fn listings_come_in_pages_that_fit_a_protocol_frame() {
     let f = Fixture::new().await;
-    let long = "n".repeat(NAME_LIMIT + 1);
+    let long = "n".repeat(shoal_core::worktree_names::CHECKPOINT_NAME_CHARS + 1);
     f.manager
         .spaces
         .take_checkpoint(&*f.manager, &f.manager.named("topic").await, Some(long))
@@ -225,7 +225,7 @@ async fn listings_come_in_pages_that_fit_a_protocol_frame() {
         .take_checkpoint(
             &*f.manager,
             &f.manager.named("topic").await,
-            Some("n".repeat(NAME_LIMIT)),
+            Some("n".repeat(shoal_core::worktree_names::CHECKPOINT_NAME_CHARS)),
         )
         .await
         .unwrap();

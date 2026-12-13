@@ -58,6 +58,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ChangesCommand)
 async fn branch(ctx: Context, command: BranchCommand) -> Result<i32> {
     match command {
         BranchCommand::Rename(args) => {
+            shoal_core::worktree_names::branch_name(&args.branch)?;
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             branch_rename::rename_branch(&ctx, workspace, args.branch).await

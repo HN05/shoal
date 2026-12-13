@@ -56,6 +56,7 @@ pub mod update;
 pub mod value;
 pub mod workers;
 pub mod workspace_context;
+pub mod worktree_names;
 
 use shoal_forge_types as forge;
 pub use shoal_protocol::refusal;

@@ -10,7 +10,7 @@ pub fn allocate(name: &str, taken: &[BranchName]) -> BranchName {
         let mut candidate = base.clone();
         let mut suffix = 2_u64;
         let last = components.peek().is_none();
-        while (last && crate::branch::is_reserved_name(&candidate))
+        while (last && shoal_refs::is_reserved_branch_name(&candidate))
             || taken.iter().any(|existing| {
                 *existing == candidate
                     || (last && existing.as_str().starts_with(&format!("{candidate}/")))

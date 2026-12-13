@@ -36,6 +36,9 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
             refresh::refresh(&ctx, workspace).await
         }
         WorkspaceCommand::Checkpoint(args) => {
+            if let Some(name) = &args.name {
+                shoal_core::worktree_names::check_checkpoint_name(name)?;
+            }
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             restore::checkpoint(&ctx, workspace, args.name).await

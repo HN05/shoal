@@ -73,6 +73,7 @@ impl BranchCreateArgs {
     pub fn new_branch(&self) -> anyhow::Result<(Option<SpaceArg>, NewBranch)> {
         match (self.head, &self.workspace, &self.branch) {
             (false, workspace, Some(branch)) => {
+                shoal_core::worktree_names::branch_name(branch)?;
                 Ok((workspace.clone(), NewBranch::Named(branch.clone())))
             }
             (true, workspace, None) => Ok((workspace.clone(), NewBranch::PullHead)),

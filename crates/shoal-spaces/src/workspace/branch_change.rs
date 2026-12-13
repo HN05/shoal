@@ -20,12 +20,12 @@ use crate::{
 };
 use anyhow::{Result, bail, ensure};
 use intent::{BranchIntent, ChangeKind};
+use shoal_core::worktree_names::branch_name;
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::gates::Gate;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_refs::BranchName;
 
 /// What a branch change holds while it runs: the workspace's item claim, its
 /// repository's Git gate and its resources claim.
@@ -255,17 +255,6 @@ fn recorded_head(head: &Head) -> String {
         Head::Branch(branch) => format!("branch {branch}"),
         Head::Commit(_) => "a detached HEAD".to_owned(),
     }
-}
-
-/// `branch` as a branch name, refusing one Git would read as something
-/// else.
-fn branch_name(branch: &str) -> Result<BranchName> {
-    shoal_refs::check_branch_name(branch)?;
-    ensure!(
-        !git::branch::is_reserved_name(branch),
-        "branch name is ambiguous as a Git revision: {branch}"
-    );
-    Ok(BranchName::from(branch))
 }
 
 #[cfg(test)]

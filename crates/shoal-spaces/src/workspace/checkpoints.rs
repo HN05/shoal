@@ -38,10 +38,7 @@ impl Spaces {
         let workspace = self.workspace_by_id(&workspace.id).await?;
         crate::target_checks::checkpointed(workspace.state).require()?;
         if let Some(name) = &name {
-            ensure!(
-                name.chars().count() <= NAME_LIMIT,
-                "checkpoint names have at most {NAME_LIMIT} characters"
-            );
+            shoal_core::worktree_names::check_checkpoint_name(name)?;
         }
         self.verify_worktree(daemon, &workspace).await?;
         self.checkpoint(daemon, &workspace, CheckpointCause::Manual, name)
@@ -658,11 +655,8 @@ fn kept_commits(state: &State, repository_id: &RepositoryId) -> HashSet<String> 
         .collect()
 }
 
-/// Leaves room in a protocol frame for the envelope. [`NAME_LIMIT`] keeps
-/// one record well below it.
+/// Leave room in a protocol frame for the envelope.
 pub const PAGE_BYTES: usize = crate::protocol::MAX_FRAME / 2;
-/// In characters.
-pub const NAME_LIMIT: usize = 200;
 
 /// Oldest first, as many as fit in [`PAGE_BYTES`] and at least one.
 fn checkpoint_page(
