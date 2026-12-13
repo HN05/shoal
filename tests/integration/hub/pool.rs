@@ -197,8 +197,8 @@ fn assert_trigger_source(source: &serde_json::Value) {
     assert!(source["firing"].is_string(), "{source}");
 }
 
-fn pooled(machines: &Machines) -> usize {
-    let database = machines.hub.root.path().join("state/state.db");
+pub(super) fn pooled(hub: &Base) -> usize {
+    let database = hub.root.path().join("state/state.db");
     let database = shoal_store::test_support::open_database(&database).unwrap();
     shoal_store::test_support::kept_keys(&database, "hub_pool")
         .unwrap()
@@ -214,7 +214,7 @@ fn a_heavy_start_waits_in_the_pool_while_a_machine_has_room_which_claims_it() {
     assert_eq!(claimed["number"], waiting["number"], "{claimed}");
     running_on_server(&machines, "child");
     wait_for("the start out of the pool", || {
-        (pooled(&machines) == 0).then_some(())
+        (pooled(&machines.hub) == 0).then_some(())
     });
 }
 
@@ -251,14 +251,14 @@ fn a_burst_while_a_machine_is_dark_waits_in_the_pool_for_it_to_return() {
         // The hub lists the claimed space before its grant takes the start
         // out of the pool.
         wait_for("the rest still in the pool", || {
-            (pooled(&machines) == 2).then_some(())
+            (pooled(&machines.hub) == 2).then_some(())
         });
     });
     wait_for("the desk's claims of the rest", || {
         (on_machine(&machines, &names, &desk_id) == 2).then_some(())
     });
     wait_for("the starts out of the pool", || {
-        (pooled(&machines) == 0).then_some(())
+        (pooled(&machines.hub) == 0).then_some(())
     });
 }
 
@@ -269,13 +269,13 @@ fn a_start_waits_unplaced_until_a_machine_frees_a_slot_and_claims_it() {
     let shown = started(&machines, &["--branch", "child"]);
     pooled_start(&shown);
     let waiting = listed_pooled(&machines, "child");
-    assert_eq!(pooled(&machines), 1);
+    assert_eq!(pooled(&machines.hub), 1);
     machines.server.ok(&["stop", &held]);
     let claimed = listed_on(&machines, "child", &machines.server_id);
     assert_eq!(claimed["number"], waiting["number"], "{claimed}");
     running_on_server(&machines, "child");
     wait_for("the start out of the pool", || {
-        (pooled(&machines) == 0).then_some(())
+        (pooled(&machines.hub) == 0).then_some(())
     });
     let listed = machines.hub.ok(&["list"]);
     let children = (listed.as_array().unwrap().iter()).filter(|space| space["name"] == "child");
@@ -311,7 +311,7 @@ fn an_unplaced_start_survives_a_hub_restart_and_queue_cancel_takes_it_out() {
     pooled_start(&shown);
     let waiting = listed_pooled(&machines, "child");
     machines.hub.restart();
-    assert_eq!(pooled(&machines), 1);
+    assert_eq!(pooled(&machines.hub), 1);
     let queue = machines.hub.ok(&["queue"]);
     let id = waiting["id"].as_str().unwrap();
     let listed = (queue["pooled"].as_array().unwrap().iter()).any(|space| space["id"] == id);
@@ -319,7 +319,7 @@ fn an_unplaced_start_survives_a_hub_restart_and_queue_cancel_takes_it_out() {
     let number = waiting["number"].to_string();
     machines.hub.ok(&["queue", "cancel", &number]);
     wait_for("the cancelled start out of the pool", || {
-        (pooled(&machines) == 0).then_some(())
+        (pooled(&machines.hub) == 0).then_some(())
     });
 }
 

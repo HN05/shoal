@@ -3,6 +3,7 @@ use rustix::process::{Pid, Signal};
 use serde_json::{Value, json};
 
 use super::directory::{give_origin, join};
+use super::pool::pooled;
 use super::support::{
     fixture::{Base, home},
     install_test_script, printed,
@@ -66,6 +67,29 @@ fn machines_with(laptop: &str) -> (Base, Base) {
     (hub, laptop)
 }
 
+fn wait_for_starts(hub: &Base, laptop: &Base, spaces: &[&str]) {
+    for id in spaces {
+        wait_for("the laptop to record the agent's child process", || {
+            let status = laptop.ok(&["status", id]);
+            let mut runs = status["executions"].as_array()?.iter();
+            runs.any(|run| run["agent"] == "pi" && run["child"].is_object())
+                .then_some(())
+        });
+    }
+    wait_for("the hub to remove the granted starts from its pool", || {
+        (pooled(hub) == 0).then_some(())
+    });
+}
+
+fn assert_only_on_laptop(hub: &Base, laptop: &Base, id: &str, name: &str) {
+    let on_laptop = own(laptop, id).is_some();
+    let on_hub = own(hub, id).is_some();
+    assert!(
+        on_laptop && !on_hub,
+        "ownership of {name} ({id}) on laptop={on_laptop}, on hub={on_hub}"
+    );
+}
+
 fn shut_down(machine: &mut Base) {
     rustix::process::kill_process(Pid::from_child(&machine.daemon.child), Signal::TERM).unwrap();
     machine.daemon.child.wait().unwrap();
@@ -94,6 +118,7 @@ fn a_machine_away_past_its_wait_has_a_space_with_something_to_do_continue_elsewh
     let work = running(&laptop, &["start", &repo, "--branch", "work"], "work");
     let idle = running(&laptop, &["start", &repo, "--branch", "idle"], "idle");
 
+    wait_for_starts(&hub, &laptop, &[&work, &idle]);
     shut_down(&mut laptop);
     wait_for_laptop_offline(&hub);
     alert(&hub, &work);
@@ -105,8 +130,7 @@ fn a_machine_away_past_its_wait_has_a_space_with_something_to_do_continue_elsewh
     wait_for("the laptop's copy retired", || {
         own(&laptop, &work).is_none().then_some(())
     });
-    assert!(own(&laptop, &idle).is_some());
-    assert!(own(&hub, &idle).is_none());
+    assert_only_on_laptop(&hub, &laptop, &idle, "idle");
 }
 
 #[test]
@@ -115,6 +139,7 @@ fn a_machine_back_within_its_wait_keeps_every_space() {
     let repo = laptop.repo.to_str().unwrap().to_owned();
     let work = running(&laptop, &["start", &repo, "--branch", "work"], "work");
 
+    wait_for_starts(&hub, &laptop, &[&work]);
     shut_down(&mut laptop);
     wait_for_laptop_offline(&hub);
     alert(&hub, &work);
@@ -127,6 +152,5 @@ fn a_machine_back_within_its_wait_keeps_every_space() {
             .any(|alert| alert["message"] == "Continue")
             .then_some(())
     });
-    assert!(own(&laptop, &work).is_some());
-    assert!(own(&hub, &work).is_none());
+    assert_only_on_laptop(&hub, &laptop, &work, "work");
 }
