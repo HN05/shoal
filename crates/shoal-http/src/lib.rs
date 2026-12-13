@@ -11,10 +11,10 @@ mod tail;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-pub use client::{Client, Failure, read_body, read_body_tail, websocket_tls};
+pub use client::{Client, Failure, read_body, read_body_tail};
 pub use diversion::DIVERTED_FROM;
 pub use holds::Unreachable;
 pub use lazy::LazyClient;
 pub use proxies::Proxies;
-pub use reqwest::{Method, Request, RequestBuilder, Response, Url, header, multipart};
+pub use reqwest::{Method, Request, RequestBuilder, Response, Upgraded, Url, header, multipart};
 pub use resolver::{Lookup, SystemLookup};

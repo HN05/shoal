@@ -143,7 +143,9 @@ with the socket.
 - **wasm32.** The gateway transport and the helper build for
   `wasm32-unknown-unknown`, over the browser's `fetch` and WebSocket, for the
   web client. A native app uses the HTTP client and the TLS settings every
-  Shoal process uses.
+  Shoal process uses. The relay follows the same proxy settings and
+  exemptions as the token endpoint. The HTTP client keeps a separate
+  HTTP/1.1 pool for upgrades so TLS cannot negotiate HTTP/2 for them.
 
 ### The client's spec
 

@@ -1,9 +1,14 @@
+mod upgrade;
+
 use anyhow::{Context as _, Result};
 use futures_util::{SinkExt as _, StreamExt as _, future};
 use shoal_protocol::protocol::MAX_FRAME;
 use tokio_tungstenite::{
-    Connector,
-    tungstenite::{Message, protocol::WebSocketConfig},
+    WebSocketStream,
+    tungstenite::{
+        Message,
+        protocol::{Role, WebSocketConfig},
+    },
 };
 
 use crate::gateway::relay::{Sent, Socket};
@@ -36,17 +41,14 @@ impl Web {
         Ok((status, body))
     }
 
-    /// A WebSocket to the relay at `url`.
     pub(crate) async fn socket(&self, url: &str) -> Result<impl Socket + Send + use<>> {
-        let tls = Connector::Rustls(shoal_http::websocket_tls()?);
+        let stream = upgrade::open(&self.http, url)
+            .await
+            .with_context(|| format!("could not reach the gateway's relay at {url}"))?;
         let limits = WebSocketConfig::default()
             .max_message_size(Some(MAX_FRAME))
             .max_frame_size(Some(MAX_FRAME));
-        let connected =
-            tokio_tungstenite::connect_async_tls_with_config(url, Some(limits), false, Some(tls));
-        let (socket, _) = connected
-            .await
-            .with_context(|| format!("could not reach the gateway's relay at {url}"))?;
+        let socket = WebSocketStream::from_raw_socket(stream, Role::Client, Some(limits)).await;
         let socket = socket.sink_map_err(anyhow::Error::from).with(|sent| {
             future::ready(Ok::<_, anyhow::Error>(match sent {
                 Sent::Token(token) => Message::text(token.expose()),

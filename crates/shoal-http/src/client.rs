@@ -1,29 +1,33 @@
-use std::{error::Error as _, sync::Arc, time::Duration};
+mod pools;
 
-use anyhow::{Context, Result};
-use reqwest::{Method, Request, RequestBuilder, Response, Url, redirect::Policy};
-use rustls_platform_verifier::BuilderVerifierExt as _;
+use std::{
+    error::Error as _,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
+
+use anyhow::Result;
+use reqwest::{Method, Request, RequestBuilder, Response, Url};
 use tokio::time::Instant;
 
 use crate::{
     diversion::Diversion,
     holds::{Admission, Holds, Unreachable},
     proxies::{Broken, Proxies},
-    resolver::{Lookup, LookupFailed, Resolver, Shared, SystemLookup},
+    resolver::{LookupFailed, Resolver},
     tail::Tail,
 };
 
-/// Bounds connecting and the TLS handshake, so a host that drops
-/// connections goes on hold well before a request's own timeout.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_BOUND: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
+    upgrades: Arc<OnceLock<reqwest::Client>>,
+    proxy_settings: Arc<Proxies>,
     resolver: Arc<Resolver>,
     holds: Holds,
-    proxies: Arc<[String]>,
+    proxy_hosts: Arc<[String]>,
     broken: Broken,
     diversion: Option<Diversion>,
 }
@@ -52,31 +56,6 @@ impl std::fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 impl Client {
-    pub fn new(proxies: &Proxies) -> Result<Self> {
-        Self::resolving(proxies, Arc::new(SystemLookup))
-    }
-
-    pub fn resolving(proxies: &Proxies, lookup: Arc<dyn Lookup>) -> Result<Self> {
-        let resolver = Arc::new(Resolver::new(lookup));
-        let builder = reqwest::Client::builder()
-            .tls_backend_preconfigured(tls()?)
-            .dns_resolver(Arc::new(Shared(resolver.clone())))
-            // Callers follow redirects themselves, deciding per request.
-            .redirect(Policy::none())
-            .connect_timeout(CONNECT_TIMEOUT)
-            .user_agent(concat!("shoal/", env!("CARGO_PKG_VERSION")));
-        let routes = proxies.apply(builder);
-        let http = (routes.builder.build()).context("build the HTTP client")?;
-        Ok(Self {
-            http,
-            resolver,
-            holds: Holds::default(),
-            proxies: routes.hosts.into(),
-            broken: routes.broken,
-            diversion: None,
-        })
-    }
-
     pub fn diverting(self, server: Url) -> Self {
         Self {
             diversion: Some(Diversion::to(server)),
@@ -100,10 +79,11 @@ impl Client {
         if let Some(diversion) = &self.diversion {
             diversion.apply(&mut request);
         }
+        let client = self.pool_for(&request)?;
         let bound = request.timeout().copied().unwrap_or(DEFAULT_BOUND);
         let admission =
             (self.holds.admit(&host, Instant::now(), bound)).map_err(Failure::Unreachable)?;
-        match self.http.execute(request).await {
+        match client.execute(request).await {
             Ok(response) => {
                 admission.answered();
                 Ok(response)
@@ -122,7 +102,8 @@ impl Client {
             Ending::ConnectFailed => {
                 // The connection may have gone to a proxy instead, which
                 // reqwest does not say.
-                for host in std::iter::once(host).chain(self.proxies.iter().map(String::as_str)) {
+                for host in std::iter::once(host).chain(self.proxy_hosts.iter().map(String::as_str))
+                {
                     self.resolver.expire(host);
                 }
                 admission.unreached(Instant::now());
@@ -184,31 +165,6 @@ pub async fn read_body_tail(
         tail.push(&chunk);
     }
     Ok(tail.into_parts())
-}
-
-/// The TLS settings of a WebSocket a process opens, such as an app's to a
-/// gateway's relay: those of its HTTP requests, over HTTP/1.1 alone, which
-/// a WebSocket's upgrade needs.
-pub fn websocket_tls() -> Result<Arc<rustls::ClientConfig>> {
-    let mut tls = tls()?;
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(Arc::new(tls))
-}
-
-fn tls() -> Result<rustls::ClientConfig> {
-    #[expect(
-        deprecated,
-        reason = "ring lacks post-quantum key exchange; aws-lc-rs, which has it, builds C on every target"
-    )]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut tls = (rustls::ClientConfig::builder_with_provider(provider))
-        .with_safe_default_protocol_versions()
-        .context("choose the TLS versions")?
-        .with_platform_verifier()
-        .context("load the system's trust store")?
-        .with_no_client_auth();
-    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-    Ok(tls)
 }
 
 fn looked_up_in_vain(error: &reqwest::Error) -> bool {

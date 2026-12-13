@@ -7,6 +7,7 @@ use std::{
 use futures_util::future::BoxFuture;
 
 use super::*;
+use crate::Lookup;
 
 struct Recorded {
     hosts: Mutex<Vec<String>>,
