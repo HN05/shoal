@@ -37,6 +37,29 @@ fn a_key_takes_its_targets_value_after_every_layer() {
 }
 
 #[test]
+fn a_profile_can_reference_a_builtin_without_a_written_profile() {
+    let config = Config::from_toml("agents.profiles.copy = { same_as = 'codex' }").unwrap();
+    for worktree in ["", "agents.command = ['wrapper']", "agents.base = 'claude'"] {
+        let settings = config.resolve(&layers(worktree, "")).unwrap();
+        assert_eq!(settings.launchers["copy"], settings.launchers["codex"]);
+    }
+}
+
+#[test]
+fn resume_command_can_reference_a_builtin_or_overridden_launcher() {
+    let config =
+        Config::from_toml("[agents.profiles.codex]\nresume_command = { same_as = 'command' }")
+            .unwrap();
+    for worktree in ["", "agents.profiles.codex.command = ['wrapper']"] {
+        let settings = config.resolve(&layers(worktree, "")).unwrap();
+        assert_eq!(
+            settings.resume_commands["codex"],
+            settings.launchers["codex"]
+        );
+    }
+}
+
+#[test]
 fn a_chain_of_references_ends_at_a_value() {
     // Named ports sit in [ports] beside its options.
     let global = "[ports]\nweb = { same_as = \"api\" }\napi = { same_as = \"db\" }\n\

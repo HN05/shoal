@@ -77,6 +77,21 @@ impl AgentConfig {
         crate::ai::validate::layer(&Self::layered([self])?)
     }
 
+    pub(super) fn fill_reference_targets(&mut self) {
+        for (name, command) in crate::ai::default_commands() {
+            let base = self.base.as_ref().filter(|base| **base != name);
+            let profile = self.profiles.entry(name).or_default();
+            if profile.command.is_some() || profile.base.is_some() {
+                continue;
+            }
+            if let Some(base) = base {
+                profile.base = Some(base.clone());
+            } else {
+                profile.command = Some(self.command.clone().unwrap_or(command));
+            }
+        }
+    }
+
     pub(super) fn add_launchers<'a>(
         &mut self,
         layers: impl Iterator<Item = &'a Self>,

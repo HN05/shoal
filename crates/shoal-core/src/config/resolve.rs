@@ -191,14 +191,15 @@ fn follow_references(layers: &mut [RepoConfig]) -> Result<()> {
     same_as::follow(
         layers,
         |config| &config.same_as,
-        |layers| Ok(serde_json::to_value(merged(layers))?),
+        |layers| Ok(serde_json::to_value(reference_targets(layers))?),
         "",
     )
 }
 
-fn merged(layers: &[RepoConfig]) -> RepoConfig {
+fn reference_targets(layers: &[RepoConfig]) -> RepoConfig {
     let (mut base, repository) = levels(layers);
     base.merge(repository, Merge::RepositoryOverGlobal);
+    base.agents.fill_reference_targets();
     base
 }
 
