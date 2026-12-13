@@ -244,7 +244,8 @@ mergeability, the poll uses the listed result at the listed commits.
 A new head or a PR that left the list calls for a full read.
 
 A change to an item or its discussion calls for a full read. Otherwise
-the poll reads only the checks on an open PR's head while any are pending.
+the poll reads only the head checks of an open or merged PR while any
+are pending.
 It checks a settled head again when Shoal acts on its checks or posts a
 status, or when the repository's 50 newest runs show a new or changed
 run on that head. A forge can hide the run list. An outside status posted

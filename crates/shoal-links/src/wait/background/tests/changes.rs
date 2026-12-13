@@ -177,3 +177,47 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
         }
     }
 }
+
+#[tokio::test]
+async fn merged_pr_refreshes_pending_checks_without_rereading_the_discussion() {
+    let attempts = AtomicUsize::new(0);
+    let server = Server::start(move |request| {
+        let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v1/repos/team/repo/pulls/1" => json!({
+                "number":1,"title":"Fix","state":"closed","merged":true,
+                "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}
+            }),
+            "GET /api/v1/repos/team/repo/commits/abc/status" => {
+                let status = if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                    "pending"
+                } else {
+                    "success"
+                };
+                json!({"statuses":[{"context":"build","status":status}],"total_count":1})
+            }
+            _ => json!([]),
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    let id = fixture.chat("chat", Some("repo"), "chat").await.id;
+    fixture
+        .watch(&id, &format!("http://{host}/team/repo/pulls/1"))
+        .await;
+    poll(&fixture, &server).await;
+    let merge = fixture.pending_pr_activity(&id).await.unwrap();
+    fixture.acknowledge(&id, &merge).await;
+    let requests = poll(&fixture, &server).await;
+    assert!(
+        !requests
+            .iter()
+            .any(|path| path.starts_with("pulls/1") || path.starts_with("issues/1")),
+        "{requests:?}"
+    );
+    let updates = fixture.pending_pr_activity(&id).await.unwrap();
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::CiCompleted);
+}

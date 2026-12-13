@@ -178,7 +178,10 @@ pub(in crate::wait) enum Reuse {
 
 fn reuse(number: ItemNumber, snapshot: Snapshot, checks_changed: bool) -> Reuse {
     if let ItemNumber::Pr(number) = number
-        && snapshot.state() == Some(SnapshotState::Open)
+        && matches!(
+            snapshot.state(),
+            Some(SnapshotState::Open | SnapshotState::Merged)
+        )
         && (checks_changed || snapshot.checks_pending())
     {
         return Reuse::RefreshChecks(number, snapshot);
