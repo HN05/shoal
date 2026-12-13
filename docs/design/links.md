@@ -231,6 +231,11 @@ and updates during that pass. It reads every page. An item or comment
 timestamp already seen in the overlap costs no new item read. A failed
 list makes the poll read the repository's items in full.
 
+The poll also lists open PRs. A push to the base can change a PR's
+mergeability without changing its timestamp. Where the list reports
+mergeability, the poll uses the listed result at the listed commits.
+A new head or a PR that left the list calls for a full read.
+
 A change to an item or its discussion calls for a full read. Otherwise
 the poll refreshes only pending checks on an open PR's head, until all
 finish. It uses the last complete read for the rest. A cursor waiting

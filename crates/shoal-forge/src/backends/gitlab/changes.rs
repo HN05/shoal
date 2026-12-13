@@ -12,6 +12,10 @@ impl ChangeFeeds for GitLab {
                 path: format!("merge_requests?state=all&updated_after={since}"),
                 source: Source::Pulls,
             });
+            feeds.push(Feed {
+                path: "merge_requests?state=opened".into(),
+                source: Source::OpenPulls,
+            });
         }
         feeds
     }

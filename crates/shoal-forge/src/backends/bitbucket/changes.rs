@@ -15,6 +15,10 @@ impl ChangeFeeds for Bitbucket {
                 ),
                 source: Source::Pulls,
             });
+            feeds.push(Feed {
+                path: "pullrequests?state=OPEN".into(),
+                source: Source::OpenPulls,
+            });
         }
         feeds
     }

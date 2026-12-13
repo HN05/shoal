@@ -19,6 +19,12 @@ impl<T: GitHubShapes> ChangeFeeds for T {
                 source: Source::Inline,
             });
         }
+        if pulls {
+            feeds.push(Feed {
+                path: "pulls?state=open".into(),
+                source: Source::OpenPulls,
+            });
+        }
         feeds
     }
 }

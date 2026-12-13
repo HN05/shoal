@@ -17,6 +17,8 @@ async fn changed_items_include_later_pages_and_edited_pr_comments() -> Result<()
             }
         } else if line.contains("issues/comments?since=") {
             json!([{"id":1,"issue_url":"","pull_request_url":"https://forge/team/repo/pulls/77","updated_at":UPDATED}])
+        } else if line.contains("pulls?state=open") {
+            json!([])
         } else {
             return (400, vec![], vec![]);
         };
@@ -49,5 +51,27 @@ fn an_issue_change_leaves_a_separately_numbered_pr_alone() -> Result<()> {
             .record(&repo, Source::Pulls, &json!({"iid":7}))
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn a_base_push_changes_mergeability_and_a_head_push_requires_a_full_read() -> Result<()> {
+    let repo = ForgeRepo::parse("https://forge.example/team/repo")?;
+    let mut changes = Changes::default();
+    let pull = ItemNumber::Pr(PullNumber::new(5));
+    let mut seen = Snapshot::default().with_state(Some(SnapshotState::Open));
+    seen.head = Some("topic1".into());
+    seen.base = Some("base1".into());
+    seen.conflict = Some(false);
+    let listed = |head| {
+        json!({"number":5,"title":"Fix","state":"open","mergeable":false,
+        "head":{"ref":"topic","sha":head},"base":{"ref":"main","sha":"base2"}})
+    };
+    changes.record(&repo, Source::OpenPulls, &listed("topic1"))?;
+    let next = changes.unchanged(pull, None, &seen).unwrap();
+    assert_eq!(next.head_conflict(), Some(true));
+    assert_eq!(next.base, Some("base2".into()));
+    changes.record(&repo, Source::OpenPulls, &listed("topic2"))?;
+    assert!(changes.unchanged(pull, None, &next).is_none());
     Ok(())
 }

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::updates::{MergeRevision, Snapshot};
 use anyhow::{Context, Result};
 use futures_util::future::try_join_all;
 use serde_json::Value;
@@ -9,6 +10,8 @@ use shoal_forge_types::{
     items::reference::ItemNumber,
     numbers::{IssueNumber, PullNumber},
 };
+use shoal_forge_types::{items::link::ItemKind, updates::SnapshotState};
+use shoal_refs::CommitId;
 use shoal_time::UnixTime;
 
 use crate::{
@@ -34,18 +37,67 @@ pub(crate) enum Source {
     Issues,
     Pulls,
     Both,
+    OpenPulls,
     Comments,
     Inline,
 }
 
 #[derive(Default)]
 pub struct Changes {
+    open: HashMap<PullNumber, OpenPull>,
     items: HashMap<ItemNumber, String>,
     comments: HashMap<ItemNumber, HashMap<(Source, u64), String>>,
 }
 
+struct OpenPull {
+    head: Option<CommitId>,
+    base: Option<CommitId>,
+    conflict: Option<bool>,
+    comments: Option<u64>,
+}
+
 impl Changes {
-    pub fn changed(&self, number: ItemNumber, previous: Option<&Self>) -> bool {
+    pub fn unchanged(
+        &self,
+        number: ItemNumber,
+        previous: Option<&Self>,
+        snapshot: &Snapshot,
+    ) -> Option<Snapshot> {
+        if self.changed(number, previous) {
+            return None;
+        }
+        let ItemNumber::Pr(number) = number else {
+            return Some(snapshot.clone());
+        };
+        let before = previous.and_then(|list| list.open.get(&number));
+        let Some(pull) = self.open.get(&number) else {
+            return (snapshot.state() != Some(SnapshotState::Open)).then(|| snapshot.clone());
+        };
+        if snapshot.state() != Some(SnapshotState::Open)
+            || pull.head != snapshot.head
+            || before.is_some_and(|before| before.comments != pull.comments)
+        {
+            return None;
+        }
+        pull.refresh_conflict(snapshot)
+    }
+
+    fn record_open(&mut self, repo: &ForgeRepo, row: &Value) -> Result<()> {
+        let number = item_number(repo, row)?;
+        let pull = repo.kind().current(repo, ItemKind::Pr, number, row)?;
+        self.open.insert(
+            PullNumber::new(number),
+            OpenPull {
+                head: pull.head_sha,
+                base: pull.base_sha,
+                conflict: pull.conflict,
+                comments: pull.comments,
+            },
+        );
+        Ok(())
+    }
+
+    fn changed(&self, number: ItemNumber, previous: Option<&Self>) -> bool {
         let item = self.items.get(&number);
         if item.is_some() && item != previous.and_then(|list| list.items.get(&number)) {
             return true;
@@ -59,22 +111,19 @@ impl Changes {
     }
 
     fn record(&mut self, repo: &ForgeRepo, source: Source, row: &Value) -> Result<()> {
+        if source == Source::OpenPulls {
+            return self.record_open(repo, row);
+        }
         let updated = row["updated_at"]
             .as_str()
             .or_else(|| row["updated_on"].as_str())
             .context("change has no update time")?;
         UnixTime::from_rfc3339(updated).context("invalid update time")?;
-        match source {
-            Source::Comments | Source::Inline => self.record_comment(source, row, updated),
-            Source::Issues | Source::Pulls | Source::Both => {
-                let number = row[repo.kind().number_field()]
-                    .as_u64()
-                    .filter(|n| *n > 0)
-                    .context("change has no item number")?;
-                self.record_item(source, number, updated);
-                Ok(())
-            }
+        if matches!(source, Source::Comments | Source::Inline) {
+            return self.record_comment(source, row, updated);
         }
+        self.record_item(source, item_number(repo, row)?, updated);
+        Ok(())
     }
 
     fn record_comment(&mut self, source: Source, row: &Value, updated: &str) -> Result<()> {
@@ -99,6 +148,30 @@ impl Changes {
             self.items.insert(pull, updated.to_owned());
         }
     }
+}
+
+impl OpenPull {
+    fn refresh_conflict(&self, snapshot: &Snapshot) -> Option<Snapshot> {
+        if self.conflict.is_none() {
+            return (self.base == snapshot.base && snapshot.conflict != Some(true))
+                .then(|| snapshot.clone());
+        }
+        let mut next = snapshot.clone();
+        next.base = self.base.clone();
+        next.conflict = self.conflict;
+        next.conflict_at = MergeRevision {
+            head: self.head.clone(),
+            base: self.base.clone(),
+        };
+        Some(next)
+    }
+}
+
+fn item_number(repo: &ForgeRepo, row: &Value) -> Result<u64> {
+    row[repo.kind().number_field()]
+        .as_u64()
+        .filter(|n| *n > 0)
+        .context("change has no item number")
 }
 
 fn shared_numbers(number: u64) -> [ItemNumber; 2] {

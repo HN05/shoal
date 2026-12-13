@@ -11,8 +11,8 @@ use shoal_forge_types::{
         link::LinkKind,
         reference::{ItemNumber, ItemRef},
     },
-    updates::SnapshotState,
     numbers::PullNumber,
+    updates::SnapshotState,
 };
 use shoal_protocol::time::UnixTime;
 use tokio::sync::OnceCell;
@@ -83,33 +83,39 @@ impl Previous {
         forge: &ForgeRepo,
         account: &Account,
         item: &ItemRef,
-    ) -> Option<Reuse<'_>> {
+    ) -> Option<Reuse> {
         let repo = self.repositories.get(&item.repository().repository_url())?;
         let snapshot = repo.items.get(item)?;
         let since = self.started - CLOCK_SKEW;
         let current = repo.list_changes(forge, account, since).await?;
-        if current.changed(item.number(), repo.changes.as_ref()) {
-            return None;
-        }
-        Some(reuse(item.number(), snapshot))
+        let next = current.unchanged(item.number(), repo.changes.as_ref(), snapshot)?;
+        Some(reuse(item.number(), next))
     }
 }
 
 impl Repository {
-    async fn list_changes(&self, forge: &ForgeRepo, account: &Account, since: UnixTime) -> Option<&Changes> {
-        self.current.get_or_init(|| async {
-            let pulls = self.items.keys().any(|item| item.kind() == LinkKind::Pr);
-            forge.changes_since(account, since, pulls).await.ok()
-        }).await.as_ref()
+    async fn list_changes(
+        &self,
+        forge: &ForgeRepo,
+        account: &Account,
+        since: UnixTime,
+    ) -> Option<&Changes> {
+        self.current
+            .get_or_init(|| async {
+                let pulls = self.items.keys().any(|item| item.kind() == LinkKind::Pr);
+                forge.changes_since(account, since, pulls).await.ok()
+            })
+            .await
+            .as_ref()
     }
 }
 
-pub(in crate::wait) enum Reuse<'a> {
-    Whole(&'a Snapshot),
-    RefreshChecks(PullNumber, &'a Snapshot),
+pub(in crate::wait) enum Reuse {
+    Whole(Snapshot),
+    RefreshChecks(PullNumber, Snapshot),
 }
 
-fn reuse(number: ItemNumber, snapshot: &Snapshot) -> Reuse<'_> {
+fn reuse(number: ItemNumber, snapshot: Snapshot) -> Reuse {
     if let ItemNumber::Pr(number) = number
         && snapshot.state() == Some(SnapshotState::Open)
         && snapshot.head_checks().any(|(_, state)| !state.complete())

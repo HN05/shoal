@@ -56,11 +56,15 @@ impl Reader<'_> {
             None => None,
         };
         match reuse {
-            Some(Reuse::Whole(snapshot)) => Ok(snapshot.clone()),
+            Some(Reuse::Whole(snapshot)) => Ok(snapshot),
             Some(Reuse::RefreshChecks(number, snapshot)) => {
-                forge.refresh_head_checks(account, number, snapshot.clone()).await
+                forge.refresh_head_checks(account, number, snapshot).await
             }
-            None => forge.item_activity(account, &lookup.item, lookup.known.as_ref()).await,
+            None => {
+                forge
+                    .item_activity(account, &lookup.item, lookup.known.as_ref())
+                    .await
+            }
         }
     }
 }
