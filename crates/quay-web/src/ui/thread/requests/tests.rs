@@ -17,6 +17,8 @@ fn question(item: u32) -> Request {
         number: format!("3.{item}"),
         title: "Mock the clock?".to_owned(),
         prompt: "Which one?".to_owned(),
+        notes: Vec::new(),
+        offered: Vec::new(),
         answer: String::new(),
         sending: Vec::new(),
         submit: None,

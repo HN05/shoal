@@ -7,7 +7,7 @@ mod work;
 
 pub use plan::{PlanCard, PlanStep, StepState};
 pub(crate) use requests::without_space;
-pub use requests::{ApprovalCard, QuestionCard, Request};
+pub use requests::{ApprovalCard, Offered, QuestionCard, Request};
 pub use tabs::ThreadTab;
 pub use timeline::{Author, Content, Said, TimelineItem};
 pub use usage::UsageView;

@@ -105,6 +105,7 @@ impl Model {
                 }
                 "Answer not sent"
             }
+            Write::Pick(_) => "Answer not sent",
             Write::Decide { .. } => "Decision not recorded",
             Write::Message { space, text } => {
                 match self.replica.space(&space) {

@@ -4,7 +4,7 @@ use shoal_protocol::{item_numbers::ItemNumber, space_names::SpaceName};
 use super::{Draft, Model, Selection};
 use crate::{
     effects::{DaemonEffect, Effect},
-    writes::{ShownRequest, Start, Write, WriteId},
+    writes::{Pick, ShownRequest, Start, Write, WriteId},
 };
 
 impl Model {
@@ -57,6 +57,14 @@ impl Model {
             text: text.to_owned(),
         };
         self.issue(write).1
+    }
+
+    /// A thread takes one pick at a time: its surface is answered once.
+    pub(super) fn pick(&mut self, pick: Pick) -> Vec<Effect> {
+        if self.writes.pick_in(pick.thread).is_some() {
+            return Vec::new();
+        }
+        self.issue(Write::Pick(pick)).1
     }
 
     pub(super) fn decide(&mut self, shown: ShownRequest, approve: bool) -> Vec<Effect> {

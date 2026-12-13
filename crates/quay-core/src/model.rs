@@ -158,6 +158,7 @@ impl Model {
                 Vec::new()
             }
             Msg::SubmitAnswer(thread) => self.submit_answer(thread),
+            Msg::Pick(pick) => self.pick(pick),
             Msg::Decide { request, approve } => self.decide(request, approve),
             Msg::Rename { space, name } => self.rename(space, name),
             Msg::OpenPanel(tab) => self.open_panel(tab),

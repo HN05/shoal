@@ -17,7 +17,7 @@ use crate::{
     effects::{LoadId, TerminalTarget},
     replica::Source,
     settings::{Change, Settings},
-    writes::{Accepted, ShownRequest, WriteId},
+    writes::{Accepted, Pick, ShownRequest, WriteId},
 };
 
 #[derive(Debug, Clone)]
@@ -93,6 +93,7 @@ pub enum Msg {
         text: String,
     },
     SubmitAnswer(ItemNumber),
+    Pick(Pick),
     Decide {
         request: ShownRequest,
         approve: bool,

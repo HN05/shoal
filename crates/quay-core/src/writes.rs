@@ -4,6 +4,7 @@ use shoal_protocol::{
     approvals::{ApprovalRequest, DecisionStatus},
     item_numbers::ItemNumber,
     space_names::SpaceName,
+    threads::Answer,
     time::UnixTime,
 };
 
@@ -15,10 +16,22 @@ pub struct WriteId(u64);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Write {
     Answer { thread: ItemNumber, text: String },
+    Pick(Pick),
     Decide { shown: ShownRequest, approve: bool },
     Message { space: SpaceId, text: String },
     Rename { space: SpaceId, name: SpaceName },
     Start(Start),
+}
+
+/// One of the actions that the surface of a thread's post offers, as the
+/// user picked it. It names the post, so a surface posted since is never
+/// answered by it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pick {
+    pub thread: ItemNumber,
+    pub post: i64,
+    pub action: String,
+    pub label: String,
 }
 
 /// An approval request as the user was shown it. A decision binds to that
@@ -95,6 +108,16 @@ impl Pending {
                         && post.post.text == *text
                 })
             }
+            Write::Pick(pick) => {
+                let Some(thread) = replica.thread(pick.thread) else {
+                    return true;
+                };
+                (thread.posts.iter()).any(|post| {
+                    let answers =
+                        (post.post.answer.as_ref()).is_some_and(|answer| pick.answers(answer));
+                    post.id > self.baseline && post.sender == Sender::User && answers
+                })
+            }
             // A request whose approved push runs stays pending, and again if
             // the push fails: the daemon's answer settles the decision.
             Write::Decide { shown, .. } => {
@@ -116,6 +139,12 @@ impl Pending {
     }
 }
 
+impl Pick {
+    fn answers(&self, answer: &Answer) -> bool {
+        answer.post == Some(self.post) && answer.action == self.action
+    }
+}
+
 impl Write {
     fn supersedes(&self, earlier: &Write) -> bool {
         match (self, earlier) {
@@ -127,9 +156,10 @@ impl Write {
 
 fn baseline(write: &Write, replica: &Replica) -> i64 {
     match write {
-        Write::Answer { thread, .. } => (replica.thread(*thread))
-            .and_then(|thread| thread.posts.iter().map(|post| post.id).max())
-            .unwrap_or(0),
+        Write::Answer { thread, .. } | Write::Pick(Pick { thread, .. }) => (replica
+            .thread(*thread))
+        .and_then(|thread| thread.posts.iter().map(|post| post.id).max())
+        .unwrap_or(0),
         Write::Decide { .. } | Write::Message { .. } | Write::Rename { .. } | Write::Start(_) => 0,
     }
 }
@@ -205,6 +235,14 @@ impl Writes {
                 } if *answered == thread => Some((pending, text.as_str())),
                 _ => None,
             })
+    }
+
+    /// The pick on its way to the thread `thread`.
+    pub fn pick_in(&self, thread: ItemNumber) -> Option<&Pick> {
+        self.pending().find_map(|pending| match &pending.write {
+            Write::Pick(pick) if pick.thread == thread => Some(pick),
+            _ => None,
+        })
     }
 
     pub fn messages_to<'a>(

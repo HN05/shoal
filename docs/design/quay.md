@@ -91,6 +91,14 @@ decides, a thread or agent waiting for the user, failure, a blocker, work
 under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
+A thread that waits for the user takes an answer in text. Where its latest
+post from the other side carries a [surface](coordination.md#surfaces) the
+user has not answered, the question also offers the surface's actions that
+take no values as picks, marks the one it recommends, and shows the rest of
+the surface as text. A pick answers that post's surface by its action, as
+`shoal send --action` does, so a surface posted since is never answered by
+it. An action that takes values is answered from the command line.
+
 The timeline holds the agent's session too: what it was prompted with, what
 it wrote, and its tool calls as the work log. The core follows the session
 of the thread the main view shows, through the daemon's event follow, and no

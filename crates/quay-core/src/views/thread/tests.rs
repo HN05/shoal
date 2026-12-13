@@ -131,6 +131,65 @@ fn a_question_shows_the_spaces_latest_post_and_the_answer_being_written() {
     assert!(card.submit.is_none());
 }
 
+/// A thread of space 1 that the user holds, whose only post offers
+/// `choices` and recommends the first for `reason`.
+fn offering(choices: &[&str], reason: &str) -> Record {
+    let choices: Vec<String> = choices.iter().map(ToString::to_string).collect();
+    let surface = shoal_protocol::surfaces::Surface::choices(
+        &choices,
+        choices.first().map(String::as_str),
+        Some(reason),
+    );
+    let mut asking = post(1, "space", "Which storage?", 0);
+    asking["ui"] = surface.as_json().clone();
+    Record::Thread(Box::new(thread("w1", 1, 1, true, vec![asking])))
+}
+
+fn question(model: &Model) -> super::QuestionCard {
+    match &thread_view(model).requests[..] {
+        [Request::Question(card)] => card.clone(),
+        requests => panic!("expected one question: {requests:?}"),
+    }
+}
+
+#[test]
+fn a_question_offers_what_its_surface_does_until_the_user_picks() {
+    let mut model = selected(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        offering(&["SQLite", "Postgres"], "No server to run"),
+    ]);
+    let card = question(&model);
+    let offered: Vec<_> = (card.offered.iter())
+        .map(|offered| (offered.pick.label.as_str(), offered.recommended))
+        .collect();
+    assert_eq!(offered, [("SQLite", true), ("Postgres", false)]);
+    assert_eq!(card.notes, ["Reason: No server to run"]);
+    model.update(card.offered[1].pick.msg.clone());
+    let picking = question(&model);
+    assert!(picking.offered.is_empty(), "{:?}", picking.offered);
+    assert_eq!(picking.sending, ["Postgres"]);
+    model.update(card.offered[0].pick.msg.clone());
+    assert_eq!(model.writes.pending().count(), 1);
+}
+
+#[test]
+fn a_question_offers_nothing_of_a_surface_the_user_answered() {
+    let Record::Thread(mut asked) = offering(&["SQLite", "Postgres"], "No server to run") else {
+        unreachable!();
+    };
+    let mut answer = post(2, "user", "SQLite", 1);
+    answer["answer"] = json!({"post": 1, "action": "1"});
+    let again = post(3, "space", "With which schema?", 2);
+    (asked.posts).extend([answer, again].map(|post| serde_json::from_value(post).unwrap()));
+    let model = selected(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(asked),
+    ]);
+    let card = question(&model);
+    assert_eq!(card.prompt, "With which schema?");
+    assert!(card.offered.is_empty() && card.notes.is_empty());
+}
+
 #[test]
 fn the_composer_sends_only_text() {
     let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);

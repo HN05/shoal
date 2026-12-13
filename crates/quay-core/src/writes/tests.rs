@@ -5,7 +5,7 @@ use shoal_protocol::{
     subscriptions::{Update, records::Record},
 };
 
-use super::{Accepted, ShownRequest, Start, Write, WriteId, Writes};
+use super::{Accepted, Pick, ShownRequest, Start, Write, WriteId, Writes};
 use crate::{
     fixtures::{REPOSITORY, approval, at, named, post, space, thread, workspace},
     replica::{Replica, ReplicaBatch, Source},
@@ -64,6 +64,31 @@ fn an_answer_is_confirmed_by_a_newer_post_of_the_user_with_its_text() {
     let answered = thread("w1", 1, 1, false, posts);
     let answered = vec![Record::Thread(Box::new(answered))];
     assert_eq!(pending_after(&mut writes, answered), 0);
+}
+
+#[test]
+fn a_pick_is_confirmed_by_the_users_answer_to_its_post() {
+    let offer = post(3, "space", "Which?", 4);
+    let asked = thread("w1", 1, 1, true, vec![offer.clone()]);
+    let mut writes = Writes::default();
+    let records = vec![Record::Thread(Box::new(asked))];
+    let pick = Write::Pick(Pick {
+        thread: number("1.1"),
+        post: 3,
+        action: "2".to_owned(),
+        label: "Postgres".to_owned(),
+    });
+    let id = writes.issue(pick, &replica(records.clone()), at(10));
+    accept(&mut writes, id, records.clone());
+    assert_eq!(pending_after(&mut writes, records), 1);
+    let answering = |action: &str| {
+        let mut answer = post(4, "user", "Postgres", 11);
+        answer["answer"] = serde_json::json!({"post": 3, "action": action});
+        let answered = thread("w1", 1, 1, false, vec![offer.clone(), answer]);
+        vec![Record::Thread(Box::new(answered))]
+    };
+    assert_eq!(pending_after(&mut writes, answering("1")), 1);
+    assert_eq!(pending_after(&mut writes, answering("2")), 0);
 }
 
 #[test]

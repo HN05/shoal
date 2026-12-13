@@ -11,7 +11,7 @@ use shoal_protocol::{
     launches::{Launch, StartTarget},
     protocol::{AlertTarget, LaunchAnswer},
     space_names::SpaceSelector,
-    threads::{NewPost, ThreadNumber},
+    threads::{Answer, NewPost, ThreadNumber},
 };
 
 use tokio::sync::mpsc;
@@ -60,6 +60,14 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
                 None,
             );
             posted.await?;
+        }
+        Write::Pick(pick) => {
+            let answer = Answer {
+                post: Some(pick.post),
+                action: pick.action,
+                ..Answer::default()
+            };
+            threads::answer(connector, ThreadNumber::Full(pick.thread), answer, None).await?;
         }
         Write::Decide { shown, approve } => {
             let (number, shown) = (shown.number(), Box::new(shown.request().clone()));
