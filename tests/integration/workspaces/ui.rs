@@ -712,6 +712,33 @@ fn view_shows_a_space_s_overview_and_one_of_its_sections() {
     assert_eq!(lease["ports"][0]["name"], "web", "{lease}");
     let refused = fixture.run(&["view", &format!("{space}/commit")]);
     assert!(!refused.status.success(), "{}", printed(&refused));
+
+    git(
+        &fixture.repo,
+        &["remote", "add", "origin", "https://forge.example/team/repo"],
+    );
+    let path = fixture.ok(&["status", &id])["workspace"]["path"].clone();
+    let worktree = std::path::Path::new(path.as_str().unwrap());
+    let parent = fixture.repo.parent().unwrap();
+    let name = fixture.repo.file_name().unwrap().to_str().unwrap();
+    for (directory, repo) in [
+        (worktree, None),
+        (worktree, Some("r.")),
+        (parent, Some(name)),
+    ] {
+        let mut command = fixture.command();
+        command.args(["--json", "view", "pr7/commit"]);
+        command.args(repo.map(|repo| ["--repo", repo]).into_iter().flatten());
+        let pr = command.current_dir(directory).output().unwrap();
+        // The test forge has no fixture for the commits, so the read
+        // reaching the repository's PR shows the repository resolved.
+        let stderr = String::from_utf8_lossy(&pr.stderr);
+        assert!(
+            stderr.contains("repos/team/repo/pulls/7/commits"),
+            "{repo:?}: {}",
+            printed(&pr)
+        );
+    }
 }
 
 #[test]

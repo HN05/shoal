@@ -193,7 +193,13 @@ pub async fn current_item(ctx: &Context, current: Current) -> Result<ItemRef> {
 /// it, which a request sent without a space could not tell, so the
 /// repository resolves too.
 pub async fn current_selector(ctx: &Context, current: Current) -> Result<Selector> {
-    let mut selector = resolved(ctx, current).await?.selector;
+    let selector = resolved(ctx, current).await?.selector;
+    in_current_repository(ctx, selector).await
+}
+
+/// `selector` with an issue, PR or CI run that names no repository in the
+/// one the current directory is in.
+pub async fn in_current_repository(ctx: &Context, mut selector: Selector) -> Result<Selector> {
     if let Selector::Pr(item) | Selector::Issue(item) | Selector::Ci(item) = &mut selector
         && item.repository.is_none()
     {

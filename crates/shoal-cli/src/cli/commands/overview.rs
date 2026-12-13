@@ -12,29 +12,44 @@ use crate::cli::{
 
 mod sections;
 
-/// The overview of the entity `shown` names, or one of its sections, where
-/// an item without its owner takes the one of the space `space`.
 /// Which part of a long section to show.
 pub(super) struct Page {
     pub limit: Option<u32>,
     pub after: Option<String>,
 }
 
+/// The overview of the entity `shown` names, or one of its sections, where
+/// an item without its owner is in the repository `repository` names, else
+/// takes the one of the space `space`.
 pub(super) async fn show(
     ctx: &CommandContext<ViewArgs>,
     shown: Shown,
     space: Option<SpaceArg>,
+    repository: Option<String>,
     page: Page,
 ) -> Result<i32> {
-    let selector = match shown.entity {
+    let mut selector = match shown.entity {
         Viewed::One(selector) => selector,
         Viewed::Current(current) => ui::current_selector(ctx, current).await?,
     };
-    let context = ui::maybe_space_of(ctx, space).await?;
+    let context = match space {
+        Some(space) => Some(ui::space_of(ctx, space).await?),
+        None => ui::space_here(ctx).await?,
+    };
+    // The user's terminal has no space, so its directory names the
+    // repository of a bare item.
+    if context.is_none() && repository.is_none() {
+        selector = ui::in_current_repository(ctx, selector).await?;
+    }
+    let repository = match repository {
+        Some(value) => Some(ui::named_repository(ctx, value).await?),
+        None => None,
+    };
     let palette = Palette::stdout(ctx.json);
     match shown.section {
         None => {
-            let overview = crate::client::overviews::overview(&ctx.paths, selector, context);
+            let overview =
+                crate::client::overviews::overview(&ctx.paths, selector, context, repository);
             let overview = overview.await?;
             if !ctx.json {
                 for note in &overview.partial {
@@ -49,7 +64,7 @@ pub(super) async fn show(
         }
         Some(section) => {
             let content = crate::client::overviews::section(
-                &ctx.paths, selector, section, context, page.limit, page.after,
+                &ctx.paths, selector, section, context, repository, page.limit, page.after,
             );
             ctx.show(content.await?, |content| {
                 for line in sections::lines(content, palette) {
@@ -69,7 +84,7 @@ pub(super) async fn preview(ctx: &crate::cli::context::Context, id: &str) -> Res
     let shown = async {
         let located = crate::client::spaces::locate(&ctx.paths, space).await?;
         let selector = shoal_selectors::Selector::Space(located.number());
-        crate::client::overviews::overview(&ctx.paths, selector, None).await
+        crate::client::overviews::overview(&ctx.paths, selector, None, None).await
     };
     match shown.await {
         Ok(overview) => {

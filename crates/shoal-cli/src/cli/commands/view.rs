@@ -42,7 +42,8 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
             limit: args.limit,
             after: args.after,
         };
-        return super::overview::show(ctx, shown, args.items.space, page).await;
+        let (space, repository) = (args.items.space, args.repo.name);
+        return super::overview::show(ctx, shown, space, repository, page).await;
     }
     ensure!(
         args.limit.is_none() && args.after.is_none(),

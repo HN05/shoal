@@ -5,8 +5,10 @@ use shoal_selectors::{Section, Selector};
 use super::{Forwarding, Target};
 use crate::space_names::SpaceSelector;
 
-/// Reads of what `view` shows of one entity. An item without its owner
-/// takes the one of the space `space`, as `resolve` does.
+/// Reads of what `view` shows of one entity. An issue, PR or CI run
+/// without its repository is in the registered repository `repository`
+/// names, as `r12/pr42` names one. Another item without its owner takes
+/// the one of the space `space`, as `resolve` does.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OverviewMethod {
@@ -16,6 +18,8 @@ pub enum OverviewMethod {
         selector: Selector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<crate::repository::Selector>,
     },
     /// The section `section` of the entity `selector` names: at most
     /// `limit` entries of a log, or files of a diff, those of a diff after
@@ -25,6 +29,8 @@ pub enum OverviewMethod {
         section: Section,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<crate::repository::Selector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

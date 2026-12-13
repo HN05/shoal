@@ -7,13 +7,19 @@ use shoal_selectors::{Section, Selector};
 use crate::connection::{Daemon, request};
 
 /// The overview of the entity `selector` names, where an item without its
-/// owner takes the one of the space `space`.
+/// owner is in the repository `repository` names, else takes the one of
+/// the space `space`.
 pub async fn overview(
     daemon: &impl Daemon,
     selector: Selector,
     space: Option<SpaceSelector>,
+    repository: Option<shoal_protocol::repository::Selector>,
 ) -> Result<Overview> {
-    let method = OverviewMethod::ViewOverview { selector, space };
+    let method = OverviewMethod::ViewOverview {
+        selector,
+        space,
+        repository,
+    };
     let overview: Box<Overview> = request(daemon, method).await?;
     Ok(*overview)
 }
@@ -26,6 +32,7 @@ pub async fn section(
     selector: Selector,
     section: Section,
     space: Option<SpaceSelector>,
+    repository: Option<shoal_protocol::repository::Selector>,
     limit: Option<u32>,
     after: Option<String>,
 ) -> Result<Content> {
@@ -33,6 +40,7 @@ pub async fn section(
         selector,
         section,
         space,
+        repository,
         limit,
         after,
     };

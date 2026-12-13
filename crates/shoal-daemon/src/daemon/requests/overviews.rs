@@ -3,11 +3,12 @@
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
+use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::sections::{Content, Overview, SectionSummary, Summary};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Kind, Query, Section, Selector};
+use shoal_selectors::{Kind, Query, RepositoryItem, Section, Selector};
 
 use super::super::{
     Manager,
@@ -33,7 +34,12 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        OverviewMethod::ViewOverview { selector, space } => {
+        OverviewMethod::ViewOverview {
+            selector,
+            space,
+            repository,
+        } => {
+            let selector = in_repository(manager, selector, repository).await?;
             let context = super::spaces::resolution_context(manager, caller, space.as_ref());
             let context = context.await?;
             let overview = overview(manager, caller, context.as_ref(), selector);
@@ -43,9 +49,11 @@ pub(super) async fn handle(
             selector,
             section,
             space,
+            repository,
             limit,
             after,
         } => {
+            let selector = in_repository(manager, selector, repository).await?;
             let context = super::spaces::resolution_context(manager, caller, space.as_ref());
             let context = context.await?;
             let reads = Reads::of(manager, caller, context.as_ref(), selector).await?;
@@ -53,6 +61,53 @@ pub(super) async fn handle(
             Body::Section(Box::new(reads.section(section, &page).await?))
         }
     }))
+}
+
+/// The item `selector` names in the registered repository `repository`
+/// names, which wins over the repository of the caller's space.
+async fn in_repository(
+    manager: &Manager,
+    selector: Selector,
+    repository: Option<shoal_protocol::repository::Selector>,
+) -> Result<Selector> {
+    let Some(repository) = repository else {
+        return Ok(selector);
+    };
+    let named = manager.repositories.repository(repository).await?;
+    let registered = shoal_resolver::daemon::Repositories::registered(manager).await?;
+    let number = (registered.members.into_iter())
+        .find(|registered| registered.repository.id == named.id)
+        .map(|registered| registered.repository.number)
+        .ok_or_else(|| anyhow::anyhow!("repository {} has no number here", named.id))?;
+    qualified(selector, number)
+}
+
+/// `selector` with its issue, PR or CI run in the repository `number`.
+fn qualified(selector: Selector, number: RepositoryNumber) -> Result<Selector> {
+    let in_number = |item: RepositoryItem| match item.repository {
+        Some(named) if named != number => bail!(
+            "{selector} names {}, not the repository --repo names, {}",
+            Selector::Repository(named),
+            Selector::Repository(number)
+        ),
+        _ => Ok(RepositoryItem {
+            repository: Some(number),
+            ..item
+        }),
+    };
+    Ok(match selector {
+        Selector::Issue(item) => Selector::Issue(in_number(item)?),
+        Selector::Pr(item) => Selector::Pr(in_number(item)?),
+        Selector::Ci(item) => Selector::Ci(in_number(item)?),
+        Selector::Space(_)
+        | Selector::Machine(_)
+        | Selector::Repository(_)
+        | Selector::Alert(_)
+        | Selector::Thread(_)
+        | Selector::Approval(_) => {
+            bail!("--repo names the repository of an issue, PR or CI run, not of {selector}")
+        }
+    })
 }
 
 /// Which part of a long section a read shows: at most `limit` entries or
@@ -233,3 +288,6 @@ impl Scoped for OverviewMethod {
         shoal_daemon_base::callers::reach::Question::Read
     }
 }
+
+#[cfg(test)]
+mod tests;
