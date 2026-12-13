@@ -16,6 +16,7 @@ use anyhow::Result;
 use super::records::{self, HandoverState};
 use super::*;
 use crate::{
+    daemon::Daemon,
     members::record::OpenLink,
     packages::tests::{decision, hub, kept, report},
     packages::{Continuation, Sent},
