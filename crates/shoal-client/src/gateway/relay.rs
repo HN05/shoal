@@ -54,6 +54,10 @@ pub(crate) struct Relayed {
     _dropped: oneshot::Sender<()>,
 }
 
+/// How long a relay's WebSocket has to open, so that a peer that takes the
+/// connection and never answers fails it as an unreachable gateway.
+const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Where the gateway at `gateway` relays connections, as a WebSocket URL.
 pub(crate) fn relay_url(gateway: &WebUrl) -> String {
     let url = gateway.join(paths::RELAY);
@@ -66,7 +70,14 @@ pub(crate) fn relay_url(gateway: &WebUrl) -> String {
 /// A connection through the gateway of `session`'s device.
 pub(crate) async fn open(session: Arc<Session>) -> Result<Relayed> {
     let (gateway, access, expires_at) = session.access().await.map_err(unreachable)?;
-    let socket = session.web().socket(&relay_url(&gateway)).await;
+    let url = relay_url(&gateway);
+    let opened = crate::clock::timeout(OPEN_TIMEOUT, session.web().socket(&url)).await;
+    let socket = opened.unwrap_or_else(|_| {
+        let limit = OPEN_TIMEOUT.as_secs();
+        Err(anyhow::anyhow!(
+            "the gateway's relay at {url} did not open within {limit}s"
+        ))
+    });
     let mut socket = socket.map_err(unreachable)?;
     socket
         .send(Sent::Token(access))

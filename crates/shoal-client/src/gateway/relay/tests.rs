@@ -183,3 +183,58 @@ fn the_relay_is_a_websocket_at_the_gateways_address() {
     assert_eq!(relay_url(&secure), "wss://shoal.example.com/gateway/relay");
     assert_eq!(relay_url(&plain), "ws://127.0.0.1:8080/relay");
 }
+
+/// A keeper that holds nothing, for a device the test builds itself.
+struct Nowhere;
+
+impl super::super::Keeper for Nowhere {
+    fn load(&self) -> crate::platform::Boxed<'_, Result<Option<super::super::Kept>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn keep<'a>(&'a self, _: &'a super::super::Kept) -> crate::platform::Boxed<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn forget<'a>(
+        &'a self,
+        _: &'a shoal_ids::device_ids::DeviceId,
+    ) -> crate::platform::Boxed<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn exclusively<'a>(
+        &'a self,
+        work: crate::platform::Boxed<'a, ()>,
+    ) -> crate::platform::Boxed<'a, ()> {
+        work
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_relay_that_takes_the_connection_and_never_answers_is_unreachable() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gateway: WebUrl = format!("http://{}", listener.local_addr().unwrap())
+        .parse()
+        .unwrap();
+    let held = tokio::spawn(async move {
+        let (connection, _) = listener.accept().await.unwrap();
+        pending::<()>().await;
+        drop(connection);
+    });
+    let kept = super::super::Kept {
+        gateway,
+        device: "0190a5b1-7c1e-7000-8000-000000000001".parse().unwrap(),
+        access: token("access"),
+        access_expires_at: crate::clock::now() + Duration::from_secs(900),
+        renewal: shoal_protocol::devices::RenewalToken::from("renewal".to_owned()),
+    };
+    let http = shoal_http::Client::new(&shoal_http::Proxies::from_variables(|_| None)).unwrap();
+    let device = super::super::Device::new(super::super::Web::new(http), kept, Arc::new(Nowhere));
+
+    let error = device.connect().await.unwrap_err();
+
+    assert!(crate::connection::is_unreachable(&error), "{error:#}");
+    assert!(format!("{error:#}").contains("did not open"), "{error:#}");
+    held.abort();
+}
