@@ -89,7 +89,6 @@ impl Skills {
         }
     }
 
-    /// Runs before the tool launches, so it never starts on an old copy.
     pub async fn install_for(
         &self,
         agent: &Agent,

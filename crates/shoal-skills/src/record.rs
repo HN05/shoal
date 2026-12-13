@@ -23,19 +23,6 @@ pub(crate) struct Record {
     pub(crate) shadowed: BTreeSet<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Stored {
-    Current(Record),
-    Previous(Previous),
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Previous {
-    skills: BTreeMap<String, serde::de::IgnoredAny>,
-}
-
 impl Record {
     pub(crate) fn load(directory: &Path) -> Result<Option<Self>> {
         let path = directory.join(FILE);
@@ -50,13 +37,7 @@ impl Record {
     }
 
     fn parse(text: &str) -> Result<Self> {
-        let record = match serde_json::from_str(text)? {
-            Stored::Current(record) => record,
-            Stored::Previous(previous) => Self {
-                managed: previous.skills.into_keys().collect(),
-                ..Self::default()
-            },
-        };
+        let record: Self = serde_json::from_str(text)?;
         // Names and files become paths that a pass replaces or removes.
         for name in (record.managed.iter())
             .chain(&record.shadowed)

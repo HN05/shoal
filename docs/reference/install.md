@@ -267,8 +267,7 @@ terminal changes the source at once.
 
 The daemon installs the skill when it starts, which an upgrade causes, and
 when it reloads its config. Before an agent launches or starts again in place,
-it checks that the tool's skill directory holds the current copy, so no agent
-starts on an old one.
+the daemon checks that the tool's skill directory holds the current copy.
 
 That check follows the space's config, such as a launch profile a repository
 adds or a `CLAUDE_CONFIG_DIR` its `[env]` sets. A `CLAUDE_CONFIG_DIR` the
@@ -283,3 +282,10 @@ Every other entry is a local skill, linked or copied, which Shoal never
 changes, replaces or removes. A local skill that has a managed skill's name
 takes its place: Shoal leaves its own copy out of that directory and alerts
 once, naming it. Once the local skill goes, Shoal installs its copy there.
+
+If `shoal skill ls` reports that it cannot parse `.shoal-skills.json`, the
+daemon skips updates in that directory. This includes records with a
+`skills` map from `shoal skill install`. To start over, move the folders of
+skills you want Shoal to reinstall outside the skill directory. Then remove
+only the named `.shoal-skills.json` file and run `shoal config reload`.
+Shoal treats any skills you leave in place as local.

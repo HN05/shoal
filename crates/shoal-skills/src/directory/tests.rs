@@ -22,25 +22,23 @@ fn write_skill(entry: &Path, contents: &str) {
 }
 
 #[test]
-fn a_skill_an_earlier_release_kept_is_replaced() {
+fn an_old_record_stops_installation_without_changing_the_directory() {
     let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(".shoal-skills.json");
+    let record = r#"{"skills": {"shoal": "kept"}}"#;
+    fs::write(&path, record).unwrap();
     write_skill(&directory.path().join("shoal"), "changed by hand");
-    fs::write(
-        directory.path().join(".shoal-skills.json"),
-        r#"{"skills": {"shoal": "kept"}}"#,
-    )
-    .unwrap();
-    assert!(
-        install(directory.path(), &BUILT_IN, true)
-            .unwrap()
-            .is_empty()
-    );
+
+    let error = install(directory.path(), &BUILT_IN, true)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(&path.display().to_string()), "{error}");
+    assert!(error.contains("remove it to start over"), "{error}");
+    assert_eq!(read(&path), record);
     assert_eq!(
         read(&directory.path().join("shoal/SKILL.md")),
-        "this version"
+        "changed by hand"
     );
-    let record = Record::load(directory.path()).unwrap().unwrap();
-    assert_eq!(record.managed, ["shoal".to_owned()].into());
 }
 
 #[test]

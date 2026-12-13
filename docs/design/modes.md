@@ -283,9 +283,8 @@ receive skills.
 
 The daemon installs skills at user scope, through the `shoal-skills`
 subsystem. It installs at startup, which an upgrade causes, and after a config
-reload. Before each agent launch, it checks the tool's directory. No install
-step is left to forget, and no agent starts on an old copy. Its availability
-registers nothing.
+reload. Before each agent launch, it checks the tool's directory. If the
+install fails, the agent can still launch with the files already there.
 
 A tool's `skill_dir` is an option of its `[agents.<name>]` table. Each launch
 installs into the directory it resolves under its space's settings and its
@@ -378,3 +377,8 @@ The record tells a managed skill from a local one, which the user put there.
 Shoal never changes, replaces or removes a local skill. A local skill that has
 a managed skill's name wins, since the user chose it, and Shoal alerts once so
 the user can remove it.
+
+Shoal requires a valid record with a `managed` list before it can replace or
+remove skills. If the daemon cannot parse the record, it logs the error and
+skips that directory. [Skill updates](../reference/install.md#skill-updates)
+explains how to start over.
