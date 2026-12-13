@@ -7,14 +7,14 @@ use shoal_forge_types::items::{
     link::{ItemKind, LinkKind},
     reference::ItemRef,
 };
-use shoal_forge_types::updates::{Update, UpdateKind};
+use shoal_forge_types::updates::{SnapshotState, UpdateKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Relation;
 use shoal_refs::CommitId;
 
 use super::{
     cursor::cursor_record,
-    records::{ObservedKind, PendingKind, key},
+    records::{CursorKind, ObservedKind, PendingKind, StoredCursor, StoredObserved, key},
 };
 use shoal_store::State;
 
@@ -162,18 +162,30 @@ pub fn conflict_reported(state: &State, pull: &ItemRef, head: &CommitId) -> bool
 }
 
 pub(super) fn pending_or_held(state: &State, id: &SpaceId, url: &str, kind: UpdateKind) -> bool {
-    let Some(pending) = state.get::<PendingKind>(&key(id, url)) else {
+    let item = key(id, url);
+    let Some(pending) = state.get::<PendingKind>(&item) else {
         return false;
     };
-    let wanted = |update: &Update| update.kind == kind;
-    if pending.updates.iter().any(wanted) {
+    if pending.updates.iter().any(|update| update.kind == kind) {
         return true;
     }
-    let Some(observed) = observed_item(state, id, url) else {
-        return false;
-    };
-    let watched = recorded_activity(state, id, url).unwrap_or_default();
-    watched.changes(&observed, url).iter().any(wanted)
+    state
+        .get::<ObservedKind>(&item)
+        .is_some_and(|observed| held_result(state.get::<CursorKind>(&item), observed) == Some(kind))
+}
+
+fn held_result(cursor: Option<&StoredCursor>, observed: &StoredObserved) -> Option<UpdateKind> {
+    use SnapshotState::{Cancelled, Failed, Finished, Merged};
+    let changed = cursor.and_then(|cursor| cursor.state) != observed.state;
+    match observed.state? {
+        Merged if changed => Some(UpdateKind::Merged),
+        Failed | Finished | Cancelled => {
+            let rerun = cursor
+                .is_some_and(|cursor| cursor.record.snapshot.finish_changed(&observed.snapshot));
+            (changed || rerun).then_some(UpdateKind::CiCompleted)
+        }
+        _ => None,
+    }
 }
 
 /// The item as the space `id` last saw it: the background poll's

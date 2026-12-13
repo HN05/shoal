@@ -212,6 +212,15 @@ impl Following {
             .unwrap();
     }
 
+    async fn acknowledge(&self, updates: Vec<Update>) {
+        let deliveries = updates.into_iter().map(|update| update.delivery).collect();
+        let selector = SpaceSelector::id(&self.workspace.id);
+        self.links
+            .acknowledge_pr_updates(&self.daemon, &selector, deliveries)
+            .await
+            .unwrap();
+    }
+
     fn merge_update_pending(&self) -> bool {
         crate::wait::merge_lookups::merge_update_pending(&self.store.state(), &self.workspace.id)
     }
@@ -417,7 +426,7 @@ async fn a_run_the_background_poll_saw_finish_ends_its_wait_while_its_updates_wa
 #[tokio::test]
 async fn a_cursor_that_sees_the_merge_after_its_lookup_ended_starts_none() {
     let following = following(true, json!([])).await;
-    let (pr, id) = (following.pr.clone(), following.workspace.id.clone());
+    let pr = following.pr.clone();
     hold_a_comment(&following).await;
     for snapshot in [
         pull(SnapshotState::Open, None),
@@ -434,11 +443,7 @@ async fn a_cursor_that_sees_the_merge_after_its_lookup_ended_starts_none() {
     let held = following
         .observe(&pr, pull(SnapshotState::Merged, Some(MERGED)))
         .await;
-    let deliveries = held.into_iter().map(|update| update.delivery).collect();
-    let space = SpaceSelector::id(&id);
-    let acknowledged =
-        (following.links).acknowledge_pr_updates(&following.daemon, &space, deliveries);
-    acknowledged.await.unwrap();
+    following.acknowledge(held).await;
     let merged = following
         .observe(&pr, pull(SnapshotState::Merged, Some(MERGED)))
         .await;
@@ -531,14 +536,35 @@ async fn a_merge_result_stays_pending_until_acknowledged_even_after_the_lookup_e
 
     let run = run_url(&following);
     let updates = following.links.pending_activity(id, &[run]).await.unwrap();
-    let deliveries = updates.into_iter().map(|update| update.delivery).collect();
-    let selector = SpaceSelector::id(id);
-    following
-        .links
-        .acknowledge_pr_updates(&following.daemon, &selector, deliveries)
-        .await
-        .unwrap();
+    following.acknowledge(updates).await;
     assert!(!following.merge_update_pending());
+}
+
+#[tokio::test]
+async fn a_pending_lookup_error_holds_only_a_new_finish_of_the_same_run() {
+    let following = opening(true, json!([listed_run("running")])).await;
+    following.poll().await;
+    following.follow().await;
+    let run = run_url(&following);
+    let finished = |finish: &str, errors: Value| {
+        let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": errors,
+            "finish": finish});
+        serde_json::from_value::<Snapshot>(record)
+            .unwrap()
+            .with_state(Some(SnapshotState::Finished))
+    };
+    let first = following.observe(&run, finished("1", json!({}))).await;
+    following.acknowledge(first).await;
+    let error = finished("1", json!({"CI run": "unreachable"}));
+    let pending = following.observe(&run, error).await;
+    assert_eq!(pending[0].kind, UpdateKind::LookupFailed, "{pending:?}");
+    for (finish, expected) in [("1", false), ("2", true)] {
+        following
+            .record_background(&run, finished(finish, json!({})))
+            .await
+            .unwrap();
+        assert_eq!(following.merge_update_pending(), expected, "{finish}");
+    }
 }
 
 #[tokio::test]

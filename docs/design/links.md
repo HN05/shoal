@@ -622,9 +622,11 @@ Unacknowledged deliveries persist with the cursor, so a timeout or disconnection
 cannot discard unseen updates. The CLI acknowledges them after successful
 output.
 
-Deliveries are stored apart from what the cursor saw of each item. Hook
-deliveries and wake checks thus read only queued updates, never an item's
-discussion history.
+Shoal stores deliveries apart from what the cursor saw of each item.
+Hook deliveries and wake checks read queued updates without reading
+discussion history. To recognize a [merge result](queue.md#bookings) waiting behind
+an earlier delivery, the queue also compares the cursor's item state and
+run finish time with the background poll's.
 
 ### Waits
 

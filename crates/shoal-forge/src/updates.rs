@@ -257,10 +257,11 @@ impl Snapshot {
 
     /// A rerun between two reads leaves the run in one state.
     fn finished_again(&self, next: &Self) -> bool {
-        self.run_finished()
-            && next.run_finished()
-            && self.finish.is_some()
-            && next.finish != self.finish
+        self.run_finished() && next.run_finished() && self.finish_changed(next)
+    }
+
+    pub fn finish_changed(&self, next: &Self) -> bool {
+        self.finish.is_some() && next.finish != self.finish
     }
 
     pub(crate) fn same_finish(&self, known: &Self) -> bool {
