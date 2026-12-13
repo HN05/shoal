@@ -128,7 +128,8 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
             json!([{"id":7,"issue_url":"https://forge/team/repo/issues/1","updated_at":"2026-12-10T20:01:00Z"}])
         } else if line.ends_with("/issues/1") || line.ends_with("/issues/2") {
             let title = if phase >= 4 { "Edited" } else { "Fix" };
-            json!({"number":1,"title":title,"state":"open"})
+            let number = if line.ends_with("/1") { 1 } else { 2 };
+            json!({"number":number,"title":title,"state":"open"})
         } else {
             json!([])
         };
