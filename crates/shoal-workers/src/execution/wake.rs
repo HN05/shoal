@@ -83,12 +83,12 @@ async fn prompt_when_due<S>(
     paths: &CommandPaths,
     space: &SpaceId,
     hooked: Option<ExecutionId>,
-    mut submit: impl FnMut() -> S,
+    submit: impl Fn() -> S,
 ) where
     S: Future<Output = Result<()>>,
 {
     loop {
-        retry_wake(paths, space, async || {
+        retry_wake(paths, space, || async {
             await_wake(paths, space, true, hooked.clone()).await;
             submit().await.context("cannot submit the wake prompt")
         })
@@ -109,7 +109,7 @@ pub(super) async fn await_wake(
     } else {
         "cannot wait for the agent to take updates"
     };
-    retry_wake(paths, space, async || {
+    retry_wake(paths, space, || async {
         let wait = AgentMethod::AwaitAgentWake {
             workspace: SpaceSelector::id(space),
             due,
@@ -127,11 +127,10 @@ fn wake_retries() -> ExponentialBuilder {
         .with_jitter()
 }
 
-async fn retry_wake(
-    paths: &CommandPaths,
-    space: &SpaceId,
-    mut attempt: impl AsyncFnMut() -> Result<()>,
-) {
+async fn retry_wake<F>(paths: &CommandPaths, space: &SpaceId, attempt: impl Fn() -> F)
+where
+    F: Future<Output = Result<()>>,
+{
     let mut delays = Delays::new(wake_retries());
     let mut reported = false;
     let mut printed = false;
