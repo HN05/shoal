@@ -3,14 +3,13 @@ use std::{fs, path::Path, time::Duration};
 use shoal_repositories::seed::{Layout, Snapshot};
 
 use crate::daemon::claims::ClaimKind;
+use crate::daemon::test_support::seeds::{NO_PRESSURE, admitting, seeded};
 use crate::daemon::test_support::{
     commit, git, install_test_script, manager, native_cloning, repository,
 };
 use crate::daemon::{Manager, notifications::AlertKind};
-use crate::model::Repository;
 use crate::state::WorkspaceState;
 use shoal_protocol::space_names::SpaceSelector;
-use std::path::PathBuf;
 
 fn modified(path: &Path) -> std::time::SystemTime {
     fs::metadata(path).unwrap().modified().unwrap()
@@ -20,24 +19,6 @@ fn modified(path: &Path) -> std::time::SystemTime {
 async fn configure(manager: &Manager, text: &str) {
     crate::daemon::test_support::configure(manager, text).await;
 }
-
-/// Admit what the agent queue admits, seed builds among it, as the daemon's
-/// dispatcher does, until the returned task is dropped.
-fn admitting(manager: &std::sync::Arc<Manager>) -> AbortOnDrop {
-    let dispatching = crate::daemon::queued_starts::run(manager.agents.clone(), manager.clone());
-    AbortOnDrop(tokio::spawn(dispatching))
-}
-
-struct AbortOnDrop(tokio::task::JoinHandle<()>);
-
-impl Drop for AbortOnDrop {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-const NO_PRESSURE: &str =
-    "[machine.overload.memory]\nenabled = false\n[machine.overload.disk]\nenabled = false\n";
 
 /// Wait until no task space remains, as once a seed build's admission
 /// dropped its space, whose removal runs on its own task.
@@ -155,27 +136,6 @@ async fn new_workspaces_start_from_the_default_branch_build() {
         .await
         .unwrap();
     assert!(!layout.root().exists());
-}
-
-/// A repository whose checkout configures `script` as its seed.
-async fn seeded(manager: &Manager, root: &Path, script: &str) -> (PathBuf, Repository) {
-    let checkout = repository(root, "repo");
-    let path = checkout.join("seed.sh");
-    install_test_script(&path, script);
-    fs::write(
-        checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n",
-    )
-    .unwrap();
-    for file in ["seed.sh", ".shoal.toml"] {
-        commit(&checkout, file);
-    }
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    (checkout, repo)
 }
 
 #[tokio::test]
