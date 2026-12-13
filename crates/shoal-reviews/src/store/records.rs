@@ -11,8 +11,6 @@ use crate::agent::Agent;
 use crate::reviews::{CommitPart, Posted, ReviewId, ReviewState, Verdict};
 
 shoal_store::stored_record! {
-    /// A review of a workspace's work, which goes with that space: who
-    /// writes it, what it is of, where it stands and what it found.
     pub(crate) ReviewKind(StoredReview) kind reviews {
         const REFERENCES: &'static [Reference<StoredReview>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |review| Some(Key::new(review.workspace_id.as_str())),
@@ -42,8 +40,6 @@ shoal_store::stored_record! {
     samples = tests::reviews();
 }
 
-/// The pending review each writer other than a reviewer writes of a
-/// workspace, of which there is one at most.
 const PENDING_OF_WRITER: Index<StoredReview> = Index {
     name: "pending_of_writer",
     key: |review| {
@@ -59,20 +55,16 @@ const PENDING_OF_WRITER: Index<StoredReview> = Index {
     },
 };
 
-/// The reviews of each workspace.
 pub(super) const BY_WORKSPACE: Index<StoredReview> = Index {
     name: "by_workspace",
     key: |review| Some(Key::new(review.workspace_id.as_str())),
 };
 
-/// The reviews each writer writes.
 pub(super) const BY_OPENER: Index<StoredReview> = Index {
     name: "by_opener",
     key: |review| Some(opener_key(review.opener, &review.opener_id)),
 };
 
-/// The number of the workspace `workspace`'s next review, after its
-/// highest.
 pub(super) fn next_number(state: &State, workspace: &SpaceId) -> u32 {
     let reviews = state.find::<ReviewKind>(&BY_WORKSPACE, &Key::new(workspace.as_str()));
     reviews.map(|review| review.number).max().unwrap_or(0) + 1
@@ -86,30 +78,23 @@ pub(super) fn opener_key(opener: OpenerKind, id: &SpaceId) -> Key {
     Key::of(&[opener.as_str(), id.as_str()])
 }
 
-/// What a review's record keeps.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredReview {
     pub id: ReviewId,
     pub workspace_id: SpaceId,
-    /// Its number among the workspace's reviews, from 1.
     pub number: u32,
     pub target: StoredTarget,
-    /// Who writes it, and the space that does, space 0 for the user.
     pub opener: OpenerKind,
     pub opener_id: SpaceId,
-    /// The reviewer's agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<Agent>,
     pub state: ReviewState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
-    /// What posting it to its PR did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posted: Option<StoredPosted>,
     pub created_at: UnixTime,
-    /// The commit it covers, and the one that commit is compared with: a
-    /// reviewer's from its request, a written one's from its submit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<CommitId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,26 +103,20 @@ pub(crate) struct StoredReview {
     pub ended_at: Option<UnixTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
-    /// The space whose process cancelled it, whose agents are not told
-    /// about it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancelled_by: Option<SpaceId>,
-    /// Whether the reviewer it was asked of has yet to be told: from a
-    /// wake's record until its message, so a request after a crash in
-    /// between tells it.
+    /// Set from a wake's record until its message, so a request after a
+    /// crash in between tells the reviewer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untold: bool,
-    /// How many of the influences that touched it, the earliest first,
-    /// the user vouched for.
+    /// How many of the influences that touched the review, the earliest
+    /// first, the user vouched for.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub vouched: usize,
-    /// The commit of a series it reviews on its own; none for a review of
-    /// a whole change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<StoredPart>,
 }
 
-/// What a review's record keeps of a [`CommitPart`].
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredPart {
@@ -183,9 +162,6 @@ fn is_zero(count: &usize) -> bool {
 }
 
 impl StoredReview {
-    /// The record of the new pending review `id`, numbered `number`, of
-    /// `target` of the workspace `workspace_id`, which `opener` writes,
-    /// created at `now`.
     pub(crate) fn new(
         (id, number): (ReviewId, u32),
         (workspace_id, target): (&SpaceId, StoredTarget),
@@ -216,7 +192,6 @@ impl StoredReview {
     }
 }
 
-/// What a review's record keeps of a [`Posted`].
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "posted", rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoredPosted {
@@ -224,7 +199,6 @@ pub enum StoredPosted {
     Failed { error: String },
 }
 
-/// What a review's record keeps of `posted`.
 pub(super) fn stored_posted(posted: &Posted) -> StoredPosted {
     match posted.clone() {
         Posted::Posted { url } => StoredPosted::Posted { url },
@@ -232,7 +206,6 @@ pub(super) fn stored_posted(posted: &Posted) -> StoredPosted {
     }
 }
 
-/// What posting a review did, as its record keeps it.
 pub(super) fn read_posted(stored: &StoredPosted) -> Posted {
     match stored.clone() {
         StoredPosted::Posted { url } => Posted::Posted { url },

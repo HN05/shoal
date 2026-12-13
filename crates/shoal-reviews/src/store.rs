@@ -29,8 +29,6 @@ pub(crate) mod target;
 
 pub(crate) use opener::{Opener, OpenerKind};
 
-/// Refuse the request whose move of the review found it `moved`
-/// elsewhere, naming the state it holds.
 pub(crate) fn ensure_moved(moved: Transition<ReviewState>) -> Result<()> {
     match moved {
         Transition::Moved => Ok(()),
@@ -39,8 +37,6 @@ pub(crate) fn ensure_moved(moved: Transition<ReviewState>) -> Result<()> {
     }
 }
 
-/// The refusal of a request that the review no longer takes, as it holds
-/// `state`, or none once it is gone.
 pub(crate) fn refusal(state: Option<ReviewState>) -> anyhow::Error {
     match state {
         Some(state) => anyhow!("the review is {state}"),
@@ -48,7 +44,6 @@ pub(crate) fn refusal(state: Option<ReviewState>) -> anyhow::Error {
     }
 }
 
-/// The selector of review `id`, such as `s3/review2`, while it exists.
 pub(crate) fn selector(state: &State, id: ReviewId) -> Option<Selector> {
     let review = stored(state, id)?;
     Some(stored_selector(state, review))
@@ -59,15 +54,11 @@ fn stored_selector(state: &State, review: &StoredReview) -> Selector {
     reviews::selector(workspace.and_then(|named| named.number), review.number)
 }
 
-/// The commit a review covers and the one it is compared with.
 pub struct Commits<'a> {
     pub head: &'a CommitId,
     pub base: &'a CommitId,
 }
 
-/// Record a new pending review of `target` of the workspace `workspace_id`,
-/// which `opener` writes; a reviewer's records the `commits` it reviews,
-/// and the `part` of a series they are.
 pub(crate) fn insert(
     tx: &Write<'_>,
     workspace_id: &SpaceId,
@@ -95,9 +86,6 @@ pub(crate) fn insert(
     Ok(id)
 }
 
-/// Record the review of `target` of the workspace `workspace_id` at
-/// `commits` that a request asks of the reviewer in the space `reviewer`,
-/// which runs `agent`, pending until the reviewer submits it.
 pub fn request(
     tx: &Write<'_>,
     workspace_id: &SpaceId,
@@ -121,11 +109,6 @@ pub fn request(
     )
 }
 
-/// Record the reviews of `target` of the workspace `workspace_id` that a
-/// request asks of the reviewer in the space `reviewer`, which runs
-/// `agent`: one of each of `commits`, on its own against its parent, of
-/// the series `series` gives the head and base of, each pending until the
-/// reviewer submits it. The first names the series, and is returned.
 pub fn request_series(
     tx: &Write<'_>,
     workspace_id: &SpaceId,
@@ -175,10 +158,8 @@ pub fn request_series(
     lead.context("a series to review has commits")
 }
 
-/// Refuse a request of the reviewer in the space `reviewer` while it
-/// writes another review. Checked in the write that records the request,
-/// so of two requests at once the second is refused before its reviewer's
-/// checkout moves.
+/// Checked in the write that records the request, so of two requests at
+/// once the second is refused before its reviewer's checkout moves.
 fn ensure_free(state: &State, reviewer: &SpaceId) -> Result<()> {
     if let Some(review) = reviewing(state, reviewer).and_then(|id| selector(state, id)) {
         anyhow::bail!(
@@ -189,12 +170,10 @@ fn ensure_free(state: &State, reviewer: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The review `id`, none once it is gone.
 fn stored(state: &State, id: ReviewId) -> Option<&StoredReview> {
     state.get::<ReviewKind>(&records::review_key(id))
 }
 
-/// The reviews of the workspace `workspace`.
 fn of_workspace<'s>(
     state: &'s State,
     workspace: &SpaceId,
@@ -202,7 +181,6 @@ fn of_workspace<'s>(
     state.find::<ReviewKind>(&BY_WORKSPACE, &Key::new(workspace.as_str()))
 }
 
-/// The reviews `opener` in the space `id` writes.
 fn written_by<'s>(
     state: &'s State,
     opener: OpenerKind,
@@ -211,17 +189,12 @@ fn written_by<'s>(
     state.find::<ReviewKind>(&BY_OPENER, &records::opener_key(opener, id))
 }
 
-/// The IDs of `reviews`, oldest first.
 fn oldest_first<'s>(reviews: impl Iterator<Item = &'s StoredReview>) -> Vec<ReviewId> {
     let mut ids: Vec<ReviewId> = reviews.map(|review| review.id).collect();
     ids.sort();
     ids
 }
 
-/// Record the reviews a request asks of the reviewer in the space
-/// `reviewer`, which runs `agent`: one of the whole change `commits`, as
-/// [`request`] does, or one of each commit of `parts`, as
-/// [`request_series`] does, whose first it returns.
 pub(crate) fn ask(
     tx: &Write<'_>,
     workspace_id: &SpaceId,
@@ -236,9 +209,6 @@ pub(crate) fn ask(
     }
 }
 
-/// Record the reviews the reviewer in the space `reviewer` is woken for, as
-/// [`ask`] does, unless anyone but the user influenced it since the request
-/// found it: none then, since a request never wakes an influenced reviewer.
 pub(crate) fn wake(
     tx: &Write<'_>,
     workspace_id: &SpaceId,
@@ -253,8 +223,6 @@ pub(crate) fn wake(
     ask(tx, workspace_id, target, (reviewer, agent), asked, now).map(Some)
 }
 
-/// A pending review that a reviewer writes of one of `spaces`, or that one
-/// of them writes as a reviewer.
 pub fn written_by_reviewers(state: &State, spaces: &[SpaceId]) -> Option<ReviewId> {
     let pending = |review: &&StoredReview| {
         review.opener == OpenerKind::Reviewer && review.state == ReviewState::Pending
@@ -266,8 +234,6 @@ pub fn written_by_reviewers(state: &State, spaces: &[SpaceId]) -> Option<ReviewI
     })
 }
 
-/// The pending reviews `opener` in the space `id` writes, oldest first,
-/// each with the workspace it is of.
 pub(crate) fn pending_written(
     state: &State,
     opener: OpenerKind,
@@ -282,26 +248,20 @@ pub(crate) fn pending_written(
     written
 }
 
-/// The pending reviews of the workspace `workspace`, whoever writes them,
-/// oldest first.
 pub(crate) fn pending_of_workspace(state: &State, workspace: &SpaceId) -> Vec<ReviewId> {
     let pending =
         of_workspace(state, workspace).filter(|review| review.state == ReviewState::Pending);
     oldest_first(pending)
 }
 
-/// Who writes review `id`, and the space that does.
 pub(crate) fn opener(state: &State, id: ReviewId) -> Option<(OpenerKind, SpaceId)> {
     stored(state, id).map(|review| (review.opener, review.opener_id.clone()))
 }
 
-/// Whether the space `id` is a reviewer's: one that a review names as its
-/// reviewer.
 pub(crate) fn is_reviewer(state: &State, id: &SpaceId) -> bool {
     written_by(state, OpenerKind::Reviewer, id).next().is_some()
 }
 
-/// The spaces of every reviewer, each once.
 pub(crate) fn reviewer_spaces(state: &State) -> Vec<SpaceId> {
     let reviewers = (state.all::<ReviewKind>())
         .filter(|review| review.opener == OpenerKind::Reviewer)
@@ -312,8 +272,6 @@ pub(crate) fn reviewer_spaces(state: &State) -> Vec<SpaceId> {
     spaces
 }
 
-/// The finished reviews the reviewer in the space `reviewer` wrote, with
-/// their threads.
 pub(crate) fn finished_by(
     db: &Read<'_>,
     records: &dyn Records,
@@ -326,25 +284,18 @@ pub(crate) fn finished_by(
         .collect()
 }
 
-/// The pending review the reviewer in the space `reviewer` writes: of a
-/// series it reviews commit by commit, the first it has yet to submit.
 pub fn reviewing(state: &State, reviewer: &SpaceId) -> Option<ReviewId> {
     all_reviewing(state, reviewer).into_iter().next()
 }
 
-/// Every pending review the reviewer in the space `reviewer` writes,
-/// oldest first: one, or the reviews of a series' commits it has yet to
-/// submit.
 pub(crate) fn all_reviewing(state: &State, reviewer: &SpaceId) -> Vec<ReviewId> {
     let pending = written_by(state, OpenerKind::Reviewer, reviewer)
         .filter(|review| review.state == ReviewState::Pending);
     oldest_first(pending)
 }
 
-/// Whether review `id`, which the caller's transaction just ended, ends
-/// its request: a review of a whole change does, and of a series' reviews
-/// the one that leaves none of them pending. Exactly one transaction sees
-/// that, so a submit and a cancel that cross deliver the series once.
+/// Exactly one transaction sees the series' last pending review end, so a
+/// submit and a cancel that cross deliver the series once.
 pub(crate) fn ends_request(state: &State, id: ReviewId) -> bool {
     let in_series = stored(state, id).is_some_and(|review| review.part.is_some());
     match (in_series, reviewer(state, id)) {
@@ -353,8 +304,6 @@ pub(crate) fn ends_request(state: &State, id: ReviewId) -> bool {
     }
 }
 
-/// The reviews of the series review `id` is the first of, in its order,
-/// with their threads; none for a review of a whole change.
 pub(crate) fn series_of(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Vec<Review>> {
     let state = db.state();
     let Some(workspace) = stored(state, id).map(|review| review.workspace_id.clone()) else {
@@ -370,16 +319,12 @@ pub(crate) fn series_of(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> R
         .collect()
 }
 
-/// The reviews reviewers wrote of the workspace `workspace_id`, newest
-/// first, as the choice of a reviewer to wake reads them.
 pub(crate) fn by_reviewers(state: &State, workspace_id: &SpaceId) -> Vec<select::ReviewerRow> {
     let reviews =
         of_workspace(state, workspace_id).filter(|review| review.opener == OpenerKind::Reviewer);
     reviewer_rows(state, reviews)
 }
 
-/// The reviews top-level reviewers wrote, each of a PR in the reviewer's
-/// own workspace, newest first.
 pub(crate) fn by_top_level_reviewers(state: &State) -> Vec<select::ReviewerRow> {
     let reviews = (state.all::<ReviewKind>()).filter(|review| {
         review.opener == OpenerKind::Reviewer && review.opener_id == review.workspace_id
@@ -387,8 +332,6 @@ pub(crate) fn by_top_level_reviewers(state: &State) -> Vec<select::ReviewerRow> 
     reviewer_rows(state, reviews)
 }
 
-/// `reviews`, which reviewers wrote, newest first, as the choice of a
-/// reviewer to wake reads them.
 fn reviewer_rows<'s>(
     state: &State,
     reviews: impl Iterator<Item = &'s StoredReview>,
@@ -415,15 +358,12 @@ fn reviewer_rows<'s>(
     rows
 }
 
-/// The space of the reviewer that writes review `id`, none for a review the
-/// user or a space writes.
 pub fn reviewer(state: &State, id: ReviewId) -> Option<SpaceId> {
     stored(state, id)
         .filter(|review| review.opener == OpenerKind::Reviewer)
         .map(|review| review.opener_id.clone())
 }
 
-/// Make `change` to review `id`, while it exists.
 pub(crate) fn change_record(tx: &Write<'_>, id: ReviewId, change: impl FnOnce(&mut StoredReview)) {
     let Some(mut review) = stored(&tx.state(), id).cloned() else {
         return;
@@ -432,8 +372,6 @@ pub(crate) fn change_record(tx: &Write<'_>, id: ReviewId, change: impl FnOnce(&m
     tx.put(&ReviewWriter::new(), review);
 }
 
-/// Move review `id` to `to` from one of `from`: moved when it holds one,
-/// stale in another state, gone when there is none.
 fn transition(
     tx: &Write<'_>,
     id: ReviewId,
@@ -450,24 +388,18 @@ fn transition(
     Transition::Moved
 }
 
-/// Whether the reviewer review `id` was asked of has yet to be told.
 pub(crate) fn untold(state: &State, id: ReviewId) -> bool {
     stored(state, id).is_some_and(|review| review.untold)
 }
 
-/// Record whether the reviewer review `id` was asked of has yet to be told.
 pub(crate) fn set_untold(tx: &Write<'_>, id: ReviewId, untold: bool) {
     change_record(tx, id, |review| review.untold = untold);
 }
 
-/// The state of review `id`, none once it is gone.
 pub fn state(state: &State, id: ReviewId) -> Option<ReviewState> {
     stored(state, id).map(|review| review.state)
 }
 
-/// What a review submitted with `comments` says: it approves when its
-/// writer says so, else asks for changes when it comments, else only
-/// comments.
 pub(crate) fn verdict(approve: bool, comments: usize) -> Verdict {
     match (approve, comments) {
         (true, _) => Verdict::Approve,
@@ -476,18 +408,12 @@ pub(crate) fn verdict(approve: bool, comments: usize) -> Verdict {
     }
 }
 
-/// What submitting a review records: the commits a written review covers,
-/// which a reviewer's recorded when it was requested, its summary and
-/// whether it approves the work.
 pub struct Submitted<'a> {
     pub commits: Option<Commits<'a>>,
     pub summary: Option<&'a str>,
     pub approve: bool,
 }
 
-/// Finish pending review `id` of the workspace `workspace` as `submitted`,
-/// with the verdict its threads give: post the reopens it held and let its
-/// threads post as any thread does.
 pub fn submit(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -517,10 +443,8 @@ pub fn submit(
     Ok(moved)
 }
 
-/// End pending review `id` as cancelled, for a process of the space `by`
-/// when one asked, dropping its threads and the reopens it held; for a
-/// review of one commit of a series, with the series' other pending
-/// reviews, since its reviewer writes them as one request.
+/// A review of one commit of a series is cancelled with the series' other
+/// pending reviews, since its reviewer writes them as one request.
 pub fn cancel(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -542,7 +466,6 @@ pub fn cancel(
     Ok(moved)
 }
 
-/// End pending review `id` alone as cancelled, as [`cancel`] does.
 fn cancel_one(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -562,7 +485,6 @@ fn cancel_one(
     Ok(moved)
 }
 
-/// The space whose process cancelled the review.
 pub fn cancelled_by(state: &State, id: ReviewId) -> Option<SpaceId> {
     stored(state, id).and_then(|review| review.cancelled_by.clone())
 }
@@ -573,7 +495,6 @@ pub fn set_posted(tx: &Write<'_>, id: ReviewId, posted: &Posted) {
     });
 }
 
-/// Review `id` with its threads.
 pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
     let Some(review) = stored(db.state(), id).map(review) else {
         return Ok(None);
@@ -583,8 +504,6 @@ pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option
         .transpose()
 }
 
-/// `review` with its workspace's name and number, and the number and name
-/// of the space that wrote it, or none once the workspace is gone.
 fn named(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Option<Review>> {
     let workspace = records.spaces().thread_space(db, &review.workspace_id)?;
     let Some(name) = workspace.name else {
@@ -598,7 +517,6 @@ fn named(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Opt
     Ok(Some(review))
 }
 
-/// The reviews of the workspaces `ids`, newest first.
 pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec<Review>> {
     let state = db.state();
     let mut reviews: Vec<&StoredReview> = (ids.iter())
@@ -614,8 +532,6 @@ pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec
     Ok(listed)
 }
 
-/// The workspace's newest review but one its writer has yet to submit; a
-/// reviewer's shows while it reviews.
 pub fn latest(
     db: &Read<'_>,
     records: &dyn Records,
@@ -627,7 +543,6 @@ pub fn latest(
     }
 }
 
-/// The workspace's newest review as lists show it, as [`latest`] picks it.
 pub fn latest_status(
     db: &Read<'_>,
     records: &dyn Records,
@@ -637,21 +552,18 @@ pub fn latest_status(
     Ok(review.as_ref().map(ReviewStatus::from))
 }
 
-/// The threads review `id` reopened or holds reopens of, which it counts
-/// as findings beside those it opened.
 pub fn reopened_threads(state: &State, id: ReviewId) -> Vec<i64> {
     reopens::threads(state, id)
 }
 
-/// The workspace's newest review but a pending one the user or a space
-/// writes, which is its writer's until submitted.
-/// The review numbered `number` among the workspace `workspace_id`'s.
 pub fn numbered(state: &State, workspace_id: &SpaceId, number: u32) -> Option<ReviewId> {
     (of_workspace(state, workspace_id))
         .find(|review| review.number == number)
         .map(|review| review.id)
 }
 
+/// A pending review the user or a space writes is its writer's until
+/// submitted.
 fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {
     (of_workspace(state, workspace_id))
         .filter(|review| {
@@ -661,8 +573,6 @@ fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {
         .max()
 }
 
-/// The review `stored` keeps, without its threads, its workspace's name
-/// or its writer's.
 fn review(stored: &StoredReview) -> Review {
     Review {
         id: stored.id,
@@ -690,8 +600,6 @@ fn review(stored: &StoredReview) -> Review {
     }
 }
 
-/// Who wrote the review `stored`: a reviewer, with its agent, the user, or
-/// a space, which [`named`] names.
 fn author(stored: &StoredReview) -> Author {
     let space = || ThreadSpace::here(stored.opener_id.clone());
     match (stored.opener, &stored.agent) {
@@ -704,8 +612,6 @@ fn author(stored: &StoredReview) -> Author {
     }
 }
 
-/// `review` with the threads it opened and those it reopened, and the
-/// influences that touched it.
 fn with_details(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {
     review.threads = records.threads().review_threads(db, review.id)?;
     let reopened = reopens::threads(db.state(), review.id);
@@ -714,8 +620,6 @@ fn with_details(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Res
     Ok(review)
 }
 
-/// The influences that touched `review`, each vouched for when it lies
-/// within the user's vouch; none for a review the user or a space wrote.
 fn influences_of(db: &Read<'_>, records: &dyn Records, review: &Review) -> Result<Vec<Influence>> {
     let Some(reviewer) = review.reviewer() else {
         return Ok(Vec::new());
@@ -727,8 +631,6 @@ fn influences_of(db: &Read<'_>, records: &dyn Records, review: &Review) -> Resul
         .collect()
 }
 
-/// `influence` with the space that made it, by its number and name, and
-/// whether the user `vouched` for the review over it.
 fn influence_named(
     db: &Read<'_>,
     records: &dyn Records,
@@ -743,8 +645,6 @@ fn influence_named(
     })
 }
 
-/// Record that the user vouched for review `id` over its first `count`
-/// influences, none to withdraw a vouch.
 pub(crate) fn set_vouched(tx: &Write<'_>, id: ReviewId, count: usize) {
     change_record(tx, id, |review| review.vouched = count);
 }

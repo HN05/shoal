@@ -4,9 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::agent::Agent;
 
-/// Who opens a new review.
 pub(crate) enum Opener<'a> {
-    /// The reviewer in the space `space`, which runs `agent`.
     Reviewer {
         space: &'a SpaceId,
         agent: &'a Agent,
@@ -24,7 +22,6 @@ impl Opener<'_> {
         }
     }
 
-    /// The space that writes it, space 0 for the user.
     pub(super) fn space(&self) -> SpaceId {
         match self {
             Self::Reviewer { space, .. } | Self::Space(space) => (*space).clone(),
@@ -32,7 +29,6 @@ impl Opener<'_> {
         }
     }
 
-    /// The agent of a reviewer, none for any other writer.
     pub(super) fn agent(&self) -> Option<&Agent> {
         match self {
             Self::Reviewer { agent, .. } => Some(agent),
@@ -41,7 +37,6 @@ impl Opener<'_> {
     }
 }
 
-/// Who writes a review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum OpenerKind {

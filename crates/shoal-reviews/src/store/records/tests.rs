@@ -1,6 +1,5 @@
 use super::StoredReview;
 
-/// Reviews' records, which take every part of their shape.
 pub(super) fn reviews() -> Vec<StoredReview> {
     let workspace = serde_json::json!({"kind": "workspace"});
     let pr = serde_json::json!({

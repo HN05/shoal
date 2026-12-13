@@ -10,12 +10,10 @@ use shoal_store::Store;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
-/// A migrated store with one workspace, `work`, in the stand-in's records.
 async fn store(directory: &tempfile::TempDir) -> Store {
     crate::stand_in::store(directory.path().join("state.sqlite3"), "work").await
 }
 
-/// The records of one workspace, `work`, named `fix-login`, without threads.
 fn records() -> StandInRecords {
     StandInRecords {
         workspace: "work",
@@ -24,15 +22,11 @@ fn records() -> StandInRecords {
     }
 }
 
-/// The reopen of the finding `thread`, which a run holds until its submit.
 struct Reopened {
     thread: ItemNumber,
     reason: String,
 }
 
-/// Write pending review `id` as its reviewer does: `findings` findings in
-/// the commit `head`, the reopens `reopened` of those `fixed`, then submit
-/// it.
 fn submit_with(
     tx: &Write<'_>,
     records: &StandInRecords,
@@ -78,14 +72,10 @@ fn submit_with(
     submit(tx, records, id, &workspace, &submitted, now)
 }
 
-/// Request a review of `work` at `head` from the reviewer in the space
-/// `reviewer`.
 fn requested(tx: &Write<'_>, target: &ReviewTarget, head: &str) -> Result<ReviewId> {
     requested_from(tx, &SpaceId::from("reviewer"), target, head)
 }
 
-/// Request a review of `work` at `head` from the reviewer in the space
-/// `reviewer`.
 fn requested_from(
     tx: &Write<'_>,
     reviewer: &SpaceId,
@@ -119,7 +109,6 @@ async fn findings_open_threads_and_a_later_review_reopens_a_fix_still_present() 
             let first = requested(tx, &ReviewTarget::Workspace, "one")?;
             let submitted = submit_with(tx, &records, first, (2, Vec::new()))?;
             assert_eq!(submitted, Transition::Moved);
-            // A second submit finds it finished.
             let again = submit_with(tx, &records, first, (0, Vec::new()))?;
             assert_eq!(again, Transition::Stale(ReviewState::Finished));
             let review = load(&tx.read(), &records, first)?.unwrap();
@@ -147,7 +136,6 @@ async fn findings_open_threads_and_a_later_review_reopens_a_fix_still_present() 
                 thread,
                 reason: "Still breaks.".into(),
             };
-            // Only a thread resolved fixed reopens.
             let checked = (0, vec![still(fixed), still(wrong)]);
             let submitted = submit_with(tx, &records, second, checked)?;
             assert_eq!(submitted, Transition::Moved);
@@ -239,13 +227,11 @@ async fn a_reviewer_writes_one_review_at_a_time_and_the_newest_shows_while_it_do
             let records = records();
             let first = requested(tx, &ReviewTarget::Workspace, "one")?;
             assert_eq!(reviewing(&tx.state(), &"reviewer".into()), Some(first));
-            // A second request while it writes is refused in its write.
             let refused = requested(tx, &ReviewTarget::Workspace, "other").unwrap_err();
             assert!(
                 refused.to_string().contains("still writing s1/review1"),
                 "{refused}"
             );
-            // The pending review a reviewer writes shows as the latest.
             let status = latest_status(&tx.read(), &records, &SpaceId::from("work"))?.unwrap();
             assert_eq!((status.id, status.status.as_str()), (first, "reviewing"));
             let submitted = submit_with(tx, &records, first, (0, Vec::new()))?;
@@ -277,7 +263,6 @@ async fn a_review_a_reviewer_writes_holds_back_its_spaces_until_told_and_ended()
         .write(|tx| {
             let records = records();
             let id = requested(tx, &ReviewTarget::Workspace, "one")?;
-            // The reviewed workspace and the reviewer both hold it.
             for space in ["work", "reviewer"] {
                 let written = written_by_reviewers(&tx.state(), &[SpaceId::from(space)]);
                 assert_eq!(written, Some(id), "{space}");
@@ -303,8 +288,6 @@ async fn a_review_a_reviewer_writes_holds_back_its_spaces_until_told_and_ended()
         .unwrap();
 }
 
-/// Request a review of each of the commits `commits` of the series of
-/// `work` that ends at `series`; the first.
 fn requested_series(tx: &Write<'_>, series: &str, commits: &[&str]) -> Result<ReviewId> {
     let commits: Vec<SeriesCommit> = (commits.iter())
         .map(|commit| SeriesCommit {
@@ -352,16 +335,12 @@ async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled
             assert_eq!(second.base, Some("two-parent".into()));
             assert_eq!(second.asked_head(), Some(&"s".into()));
             assert_eq!(part.base, "base");
-            // The reviewer writes the first, then the next.
             let submitted = submit_with(tx, &records, lead, (0, Vec::new()))?;
             assert_eq!(submitted, Transition::Moved);
             assert_eq!(reviewing(&tx.state(), &reviewer), Some(pending[1]));
-            // A request while the series is written is refused.
             let refused = requested(tx, &ReviewTarget::Workspace, "other").unwrap_err();
             assert!(refused.to_string().contains("still writing"), "{refused}");
-            // Only the transaction that leaves none pending ends the request.
             assert!(!ends_request(&tx.state(), lead));
-            // A cancel of one cancels the rest of the series.
             let cancelled = cancel(tx, &records, pending[1], None, UnixTime::from_seconds(4))?;
             assert_eq!(cancelled, Transition::Moved);
             assert!(ends_request(&tx.state(), pending[1]));
@@ -397,8 +376,6 @@ async fn a_workspace_numbers_its_reviews_from_1_in_the_order_they_begin() {
         .unwrap();
 }
 
-/// The space of the reviewer that `requested` asks, which an influence
-/// names.
 fn reviewer_space(tx: &Write<'_>) -> Result<SpaceId> {
     let path = std::path::Path::new("/reviewer");
     let reviewer = shoal_protocol::test_support::workspace("reviewer", "repo", "reviewer", path);
@@ -471,7 +448,6 @@ async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_each_review_o
             };
             influences::record(tx, &reviewer, influence);
             set_vouched(tx, first, 1);
-            // Another reviewer's review reopens the finding.
             let other = other_reviewer(tx)?;
             let second = requested_from(tx, &other, &ReviewTarget::Workspace, "two")?;
             let reopened = Reopened {
@@ -481,8 +457,6 @@ async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_each_review_o
             let submitted = submit_with(tx, &records, second, (0, vec![reopened]))?;
             assert_eq!(submitted, Transition::Moved);
 
-            // Only the finding's reviewer agrees, not a space it was
-            // forwarded to.
             let forwarded = influences::record_reviewer_agreement(tx, first, finding.id, &other);
             assert!(forwarded.is_err());
             influences::record_reviewer_agreement(tx, first, finding.id, &reviewer)?;
@@ -498,7 +472,6 @@ async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_each_review_o
         .unwrap();
 }
 
-/// The space of a reviewer other than `requested`'s.
 fn other_reviewer(tx: &Write<'_>) -> Result<SpaceId> {
     let path = std::path::Path::new("/other");
     let other = shoal_protocol::test_support::workspace("other", "repo", "other", path);

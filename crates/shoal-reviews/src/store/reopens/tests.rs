@@ -1,6 +1,5 @@
 use super::*;
 
-/// Reopens as their records keep them: one held, one posted.
 pub(super) fn reopens() -> Vec<Reopen> {
     vec![
         Reopen {

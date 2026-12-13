@@ -36,8 +36,6 @@ fn agent(name: &str) -> Agent {
     Agent::unchecked(name.into())
 }
 
-/// A reviewer's review: its ID, the reviewer's space and agent, and its
-/// subject, 0 for the workspace or a PR's number.
 fn reviewer_row(id: i64, reviewer: &str, by: &str, subject: u32) -> ReviewerRow {
     ReviewerRow {
         id: ReviewId(id),
@@ -66,9 +64,7 @@ fn a_request_wakes_the_newest_reviewer_of_its_agent() {
         let pull = pull.map(super::tests::pull);
         reviewer_of(&rows, &agent(by), pull.as_ref()).map(|row| row.reviewer.clone())
     };
-    // A workspace's reviewers review its work whatever names it.
     assert_eq!(found("claude", None), Some("new-reviewer".into()));
-    // A PR reviewed without a workspace has reviewers of its own.
     assert_eq!(found("claude", Some(8)), Some("old-reviewer".into()));
     assert_eq!(found("claude", Some(9)), None);
     assert_eq!(found("pi", None), None);
@@ -85,8 +81,6 @@ fn only_the_reviews_of_one_commit_of_a_series_are_in_it() {
     assert_eq!(in_series(rows, ReviewId(2)), [ReviewId(2), ReviewId(3)]);
 }
 
-/// The record of a review of one commit of the series review `lead` is
-/// the first of.
 fn part_of(lead: i64) -> StoredReview {
     StoredReview {
         part: Some(StoredPart {
@@ -106,7 +100,6 @@ fn part_of(lead: i64) -> StoredReview {
 /// is of, if any.
 type Given = (i64, Option<i64>);
 
-/// A workspace's reviews, in any order.
 fn workspace_reviews() -> impl Strategy<Value = Vec<Given>> {
     vec(option::of(0..3i64), 0..12)
         .prop_map(|leads| (1..).zip(leads).collect::<Vec<_>>())
@@ -116,8 +109,6 @@ fn workspace_reviews() -> impl Strategy<Value = Vec<Given>> {
 proptest! {
     #![proptest_config(config())]
 
-    /// The reviews of a series are those whose record names its first, in
-    /// the order the rows list them.
     #[test]
     fn the_reviews_of_a_series_are_its_own_in_order(
         reviews in workspace_reviews(),
