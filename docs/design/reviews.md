@@ -273,11 +273,13 @@ not malice, since [scope is cooperative](overview.md#scope-is-cooperative).
 
 A request from any space's process influences the reviewer whose space it
 names when it tells the reviewer's agent something: a message, a thread opened
-with it, forwarded to it or that it is invited into, a post in a thread with it other than a finding, a
-start in its space with a task, a prompt, a fork, a mode or permissions, a
-conversion, or a restart or resume that changes its permissions. Posts in its
-findings, their outcomes and requests that only stop, start or wake it are
-none. Neither is anything the user does, since the attestation guards the
+with it, forwarded to it or that it is invited into, a post a thread delivers
+to it, a start in its space with a task, a prompt, a fork, a mode or
+permissions, a conversion, or a restart or resume that changes its
+permissions. A thread delivers a post to its opener, its holder and the
+spaces that linked it, so a reviewer invited into another's finding hears its
+posts as any. Posts in the reviewer's own findings, their outcomes and
+requests that only stop, start or wake it are none. Neither is anything the user does, since the attestation guards the
 user's own judgment.
 
 Shoal records each influence on the reviewer before the request acts, so a

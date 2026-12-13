@@ -1,8 +1,6 @@
 //! Which requests influence the agent of the space they name, as
 //! `docs/design/reviews.md` says under Influence: every request group
 //! declares it with no default arm, so a new method decides it.
-use std::collections::BTreeSet;
-
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, SpaceChoice};
@@ -252,9 +250,8 @@ impl Influencing for ConversionMethod {
 }
 
 /// Record that `caller`'s post in the thread `number` influences the agent
-/// of each other space in it, unless the thread is a finding, whose posts
-/// discuss the review. A thread the caller cannot read is left to the post,
-/// which is refused.
+/// of each other space it reaches. A thread the caller cannot read is left
+/// to the post, which is refused.
 pub(super) async fn record_post(
     manager: &Manager,
     caller: &Caller,
@@ -263,10 +260,9 @@ pub(super) async fn record_post(
     let Ok(thread) = manager.coordination.thread(manager, caller, number).await else {
         return Ok(());
     };
-    if thread.finding.is_some() {
-        return Ok(());
-    }
-    for space in parties(&thread) {
+    let recipients = manager.coordination.recipients(thread.id).await?;
+    let reviewer = finding_reviewer(manager, &thread).await;
+    for space in influenced(&recipients, reviewer.as_ref()) {
         (manager.reviews)
             .record_influence_on(caller, space, InfluenceKind::Message)
             .await?;
@@ -274,16 +270,36 @@ pub(super) async fn record_post(
     Ok(())
 }
 
-/// The spaces that take part in `thread`: its opener, its holder and
-/// every space that numbers it, such as one invited into it.
-fn parties(thread: &Thread) -> BTreeSet<&SpaceId> {
-    let holder = thread.holder.space().map(|space| &space.id);
-    let opener = thread.opener_space.as_ref().map(|space| &space.id);
-    let numbering = thread.numbers.iter().map(|party| &party.space_id);
-    [opener, holder]
-        .into_iter()
-        .flatten()
-        .chain(numbering)
+/// The reviewer whose review raised `thread`, none for a thread that is no
+/// finding or a review the user or a space wrote. A forward may have
+/// passed the finding's opener role on, so its review names the reviewer,
+/// and the opener only stands in for a review this machine cannot read.
+async fn finding_reviewer(manager: &Manager, thread: &Thread) -> Option<SpaceId> {
+    let finding = thread.finding.as_ref()?;
+    let review = match finding.review {
+        Some(id) => manager.reviews.review(manager, id).await.ok(),
+        None => None,
+    };
+    let read = review.map(|review| review.reviewer().map(|space| space.id.clone()));
+    exempt(read, thread.opener_id())
+}
+
+/// The reviewer a finding's posts leave uninfluenced: the one its review
+/// names when this machine reads the review, `read`, none for a review
+/// without a reviewer, else the finding's `opener`.
+fn exempt(read: Option<Option<SpaceId>>, opener: Option<&SpaceId>) -> Option<SpaceId> {
+    match read {
+        Some(reviewer) => reviewer,
+        None => opener.cloned(),
+    }
+}
+
+/// The spaces among `recipients` of a post whose agents the post
+/// influences: all but `reviewer`, the reviewer of a finding, whose posts
+/// there discuss its own review.
+fn influenced<'a>(recipients: &'a [SpaceId], reviewer: Option<&SpaceId>) -> Vec<&'a SpaceId> {
+    (recipients.iter())
+        .filter(|space| Some(*space) != reviewer)
         .collect()
 }
 

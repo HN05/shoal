@@ -150,6 +150,14 @@ impl Coordination {
         self.store.read_log(records::open_with_posts).await
     }
 
+    /// The spaces a new post in the thread `id` reaches: its opener, its
+    /// holder and the spaces that linked it.
+    pub async fn recipients(&self, id: i64) -> Result<Vec<SpaceId>> {
+        (self.store)
+            .read(move |read| Ok(records::recipients(read.state(), id)))
+            .await
+    }
+
     /// How many threads the space `id` opened here wait for their holder.
     pub async fn waiting_here(&self, id: &SpaceId) -> Result<usize> {
         let id = id.clone();

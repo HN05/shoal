@@ -106,19 +106,27 @@ fn a_message_names_the_space_a_process_without_a_token_acts_as() {
 }
 
 #[test]
-fn a_post_influences_every_space_that_numbers_its_thread() {
-    let thread = serde_json::json!({
-        "id": 1, "space_number": 1, "item": 1, "space_id": "w1", "space": "cache",
-        "kind": "question", "name": "Which database?", "opener": "space",
-        "opener_space": {"id": "w1"}, "holder": {"kind": "space", "id": "w2"},
-        "created_at": 0, "posts": [],
-        "numbers": [
-            {"space_id": "w1", "space_number": 1, "item": 1},
-            {"space_id": "w2", "space_number": 2, "item": 1},
-            {"space_id": "w3", "space_number": 3, "item": 4},
-        ],
-    });
-    let thread: Thread = serde_json::from_value(thread).unwrap();
-    let parties: Vec<String> = parties(&thread).iter().map(ToString::to_string).collect();
-    assert_eq!(parties, ["w1", "w2", "w3"]);
+fn a_post_influences_each_recipient_but_the_reviewer_of_its_finding() {
+    let recipients: Vec<SpaceId> = ["w1", "w2", "w3"].map(SpaceId::from).into();
+    let influenced = |reviewer: Option<&str>| -> Vec<String> {
+        let reviewer = reviewer.map(SpaceId::from);
+        (influenced(&recipients, reviewer.as_ref()).into_iter())
+            .map(ToString::to_string)
+            .collect()
+    };
+    assert_eq!(influenced(None), ["w1", "w2", "w3"]);
+    // A reviewer invited into the finding hears its discussion as any
+    // message, whoever holds the finding's opener role now.
+    assert_eq!(influenced(Some("w2")), ["w1", "w3"]);
+}
+
+#[test]
+fn a_finding_exempts_the_reviewer_its_review_names_or_else_its_opener() {
+    let (reviewer, opener) = (SpaceId::from("w1"), SpaceId::from("w2"));
+    let exempt = |read| exempt(read, Some(&opener));
+    assert_eq!(exempt(Some(Some(reviewer.clone()))), Some(reviewer));
+    // A review the user wrote has no reviewer to exempt, whoever opens its
+    // finding now.
+    assert_eq!(exempt(Some(None)), None);
+    assert_eq!(exempt(None), Some(opener.clone()));
 }

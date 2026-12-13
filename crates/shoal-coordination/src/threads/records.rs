@@ -446,6 +446,22 @@ pub fn shown(
     Ok(Some((thread, parties(state, stored))))
 }
 
+/// The spaces a new post in the thread `id` reaches: its opener, its holder
+/// and the spaces that linked it, none for the user.
+pub(super) fn recipients(state: &State, id: i64) -> Vec<SpaceId> {
+    let Some(stored) = stored::get(state, id) else {
+        return Vec::new();
+    };
+    let mut recipients: Vec<SpaceId> = (stored.opener_id.iter().cloned())
+        .chain(std::iter::once(stored.holder_id.clone()))
+        .chain(stored::linkers(state, id))
+        .filter(|space| !space.is_root())
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    recipients.retain(|space| seen.insert(space.clone()));
+    recipients
+}
+
 /// The spaces that take part in the thread `id`, numbered or not: those
 /// whose number would show it.
 pub fn shown_parties(state: &State, id: i64) -> Vec<SpaceId> {
