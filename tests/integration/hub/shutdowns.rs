@@ -66,11 +66,18 @@ fn machines_with(laptop: &str) -> (Base, Base) {
     (hub, laptop)
 }
 
-/// Send `machine`'s daemon the signal a shutdown sends, which on macOS
-/// every such signal is, and wait until it exits.
 fn shut_down(machine: &mut Base) {
     rustix::process::kill_process(Pid::from_child(&machine.daemon.child), Signal::TERM).unwrap();
     machine.daemon.child.wait().unwrap();
+}
+
+fn wait_for_laptop_offline(hub: &Base) {
+    wait_for("the hub to see the laptop offline", || {
+        let network = hub.ok(&["network", "ls"]);
+        let members = network["members"].as_array().unwrap();
+        let laptop = members.iter().find(|member| member["name"] == "laptop")?;
+        (laptop["connected"] == false).then_some(())
+    });
 }
 
 fn alert(machine: &Base, id: &str) {
@@ -88,6 +95,7 @@ fn a_machine_away_past_its_wait_has_a_space_with_something_to_do_continue_elsewh
     let idle = running(&laptop, &["start", &repo, "--branch", "idle"], "idle");
 
     shut_down(&mut laptop);
+    wait_for_laptop_offline(&hub);
     alert(&hub, &work);
 
     wait_for("the space's agent running on the hub", || {
@@ -108,6 +116,7 @@ fn a_machine_back_within_its_wait_keeps_every_space() {
     let work = running(&laptop, &["start", &repo, "--branch", "work"], "work");
 
     shut_down(&mut laptop);
+    wait_for_laptop_offline(&hub);
     alert(&hub, &work);
     laptop.restart();
 
