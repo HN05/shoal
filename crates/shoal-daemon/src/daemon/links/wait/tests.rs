@@ -289,53 +289,44 @@ async fn a_chats_hooks_receive_the_activity_on_its_items() {
         .await
         .unwrap();
     register_watch(&manager, &chat.id, PR.as_str()).await;
-    let manager = std::sync::Arc::new(manager);
-    // The chat's wake hook waits for the activity the poll queues.
-    let waiting = tokio::spawn({
-        let (manager, chat) = (manager.clone(), chat.id.clone());
-        async move {
-            manager
-                .links
-                .wait_space_updates(&**manager, &SpaceSelector::id(&chat))
-                .await
-        }
-    });
+    let queued = manager.signals.watch_item_updates();
     manager
         .links
         .queue_background_updates(
-            &**manager,
+            &*manager,
             &chat.id,
             vec![(PR.as_str().into(), snapshot("first"))],
             manager.links.poll_start(),
         )
         .await
         .unwrap();
-    let woken = waiting.await.unwrap().unwrap();
+    assert!(queued.has_changed().unwrap());
+    let selector = SpaceSelector::id(&chat.id);
+    let woken = manager
+        .links
+        .wait_space_updates(&*manager, &selector)
+        .await
+        .unwrap();
     assert_eq!(woken.updates[0].kind, UpdateKind::Comment);
-    // A watch in the chat yields to its hook's delivery, which hands over
-    // the same update once acknowledged.
     let watch = manager.links.waits().start(&chat.id);
     let delivered = manager
         .links
-        .agent_updates(&**manager, &SpaceSelector::id(&chat.id))
+        .agent_updates(&*manager, &selector)
         .await
         .unwrap();
     watch.superseded.notified().await;
     assert!(!watch.is_current());
     assert_eq!(delivered.updates, woken.updates);
+    let delivery = delivered.updates[0].delivery.clone();
     manager
         .links
-        .acknowledge_pr_updates(
-            &**manager,
-            &SpaceSelector::id(&chat.id),
-            vec![delivered.updates[0].delivery.clone()],
-        )
+        .acknowledge_pr_updates(&*manager, &selector, vec![delivery])
         .await
         .unwrap();
     assert!(
         manager
             .links
-            .agent_updates(&**manager, &SpaceSelector::id(&chat.id))
+            .agent_updates(&*manager, &selector)
             .await
             .unwrap()
             .updates
