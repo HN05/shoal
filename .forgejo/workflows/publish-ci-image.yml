@@ -21,7 +21,7 @@ on:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && !github.event.pull_request
     runs-on: [shoal, linux-x86_64]
     timeout-minutes: 120
     env:
@@ -41,6 +41,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
           [[ "$OWNER" =~ ^[A-Za-z0-9_-]+$ && "$NAME" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]
           if [[ -z "$TAG" ]]; then
             TAG=$(sed -n 's/^ARG RUST=//p' -- "$FILE")

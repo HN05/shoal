@@ -43,6 +43,7 @@ class PublishImage(unittest.TestCase):
         docker.chmod(0o700)
         self.env = dict(PATH=f"{self.root}:/usr/bin:/bin", TMPDIR=temp.name,
                         HOME=temp.name, GIT_CONFIG_NOSYSTEM="1", OWNER="HN05",
+                        GITHUB_REF="refs/heads/main",
                         GITHUB_OUTPUT=str(self.root / "output"), NAME="ci-shoal",
                         FILE=".forgejo/ci-image/Containerfile", TAG="", BUILD_ARGS="",
                         CONTEXT_PATHS=textwrap.dedent(CALLER.split("paths: |-\n")[1]
@@ -88,6 +89,12 @@ class PublishImage(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--build-arg PNPM=12.14.0", (self.root / "calls").read_text())
         self.assertIn("/hn05/ci-quay:node26.12.1-rust1.99", (self.root / "output").read_text())
+
+    def test_only_exact_main_ref_can_build(self):
+        for ref in ("refs/heads/Main", "refs/heads/topic", "refs/tags/main", "refs/pull/1/head"):
+            result = self.step(BUILD, GITHUB_REF=ref)
+            self.assertNotEqual(result.returncode, 0, ref)
+        self.assertFalse((self.root / "calls").exists())
 
     def test_invalid_inputs_stop_before_docker(self):
         for env in [dict(NAME="../other"), dict(TAG="bad\ntag"), dict(BUILD_ARGS="--push")]:
