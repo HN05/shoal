@@ -168,11 +168,15 @@ Jobs that gain nothing from the seed build run on the Docker runner. Examples
 are jobs that only query the forge, build nothing, or build with feature sets
 the seed lacks. The `crates` job also needs the image's Zig and musl targets.
 
-A Shoal runner whose machine has a container runtime also registers `docker`,
-and runs such a job in its image, as
-[container jobs](reference/ci.md#container-jobs) says.
+Jobs with `runs-on: docker` can run on the standalone Forgejo runner on
+Proxmox or on any [Shoal runner with a container runtime](reference/ci.md#container-jobs).
+Jobs that need host mounts use `runs-on: [docker, linux-amd64]`. Only the
+Proxmox runner advertises both labels. It mounts the Cargo caches for jobs
+that build in `/ci-target` and allows the review bot to mount its authentication
+directories. Shoal uses `linux-x86_64` on x86 Linux hosts.
 
-The Docker jobs run in the image built from `.forgejo/ci-image/Containerfile`,
+Except for the review bot, Docker jobs use the image built from
+`.forgejo/ci-image/Containerfile`,
 `git.henriknordvik.com/hn05/ci-shoal:<rust version>`, so a run installs
 nothing. New tooling for them goes into the Containerfile. Keep the workspace's
 `rust-version` in `Cargo.toml`, the Containerfile's `ARG RUST` and all workflow

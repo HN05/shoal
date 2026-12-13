@@ -10,7 +10,7 @@ env:
 jobs:
   linux:
     name: build Linux release binaries
-    runs-on: docker
+    runs-on: [docker, linux-amd64]
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:

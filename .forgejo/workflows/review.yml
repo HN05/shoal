@@ -40,7 +40,7 @@ jobs:
           (contains(github.event.pull_request.labels.*.name, 'review/default') ||
            contains(github.event.pull_request.labels.*.name, 'review/codex') ||
            contains(github.event.pull_request.labels.*.name, 'review/claude'))))))
-    runs-on: docker
+    runs-on: [docker, linux-amd64]
     timeout-minutes: 60
     container:
       image: docker.io/library/node:22-bookworm

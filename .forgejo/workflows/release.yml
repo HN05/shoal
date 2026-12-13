@@ -22,7 +22,7 @@ jobs:
   publish:
     outputs:
       tag: ${{ steps.publish.outputs.tag }}
-    runs-on: docker
+    runs-on: [docker, linux-amd64]
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     defaults:
@@ -159,7 +159,7 @@ jobs:
 
   linux-binaries:
     needs: publish
-    runs-on: docker
+    runs-on: [docker, linux-amd64]
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     defaults:

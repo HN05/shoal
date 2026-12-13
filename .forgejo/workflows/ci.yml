@@ -232,7 +232,7 @@ jobs:
     strategy:
       matrix:
         checks: ["${{ needs.gate.outputs.crates_checks }}"]
-    runs-on: docker
+    runs-on: [docker, linux-amd64]
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
@@ -370,7 +370,7 @@ jobs:
     name: spec (fresh traces)
     needs: gate
     if: "!cancelled() && github.event_name == 'push'"
-    runs-on: docker
+    runs-on: [docker, linux-amd64]
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
