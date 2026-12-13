@@ -376,7 +376,8 @@ pub fn start_lookup(
 }
 
 pub fn merge_update_pending(state: &State, id: &SpaceId) -> bool {
-    let pending = |item: &ItemRef, kind| super::cursor::has_pending(state, id, item.url(), kind);
+    let pending =
+        |item: &ItemRef, kind| super::followed::pending_or_held(state, id, item.url(), kind);
     let prs = crate::pr::watched_prs(state, id);
     let lookups = state.find::<LookupKind>(&BY_SPACE, &Key::new(id.as_str()));
     prs.iter().any(|pr| pending(pr, UpdateKind::Merged))

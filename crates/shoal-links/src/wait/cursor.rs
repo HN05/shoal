@@ -4,7 +4,7 @@
 use anyhow::Result;
 use shoal_forge::updates::WatchRecord;
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_forge_types::updates::{Update, UpdateKind};
+use shoal_forge_types::updates::Update;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Key, State, Write};
 
@@ -78,12 +78,6 @@ pub fn pending_updates(state: &State, id: &SpaceId, url: &str) -> Vec<Update> {
     pending
         .map(|pending| pending.updates.clone())
         .unwrap_or_default()
-}
-
-pub(super) fn has_pending(state: &State, id: &SpaceId, url: &str, kind: UpdateKind) -> bool {
-    state
-        .get::<PendingKind>(&key(id, url))
-        .is_some_and(|record| record.updates.iter().any(|update| update.kind == kind))
 }
 
 /// Store `updates` as the pending updates of the item on the workspace's

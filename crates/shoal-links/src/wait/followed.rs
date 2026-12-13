@@ -7,13 +7,14 @@ use shoal_forge_types::items::{
     link::{ItemKind, LinkKind},
     reference::ItemRef,
 };
+use shoal_forge_types::updates::{Update, UpdateKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Relation;
 use shoal_refs::CommitId;
 
 use super::{
     cursor::cursor_record,
-    records::{ObservedKind, key},
+    records::{ObservedKind, PendingKind, key},
 };
 use shoal_store::State;
 
@@ -158,6 +159,21 @@ pub fn conflict_reported(state: &State, pull: &ItemRef, head: &CommitId) -> bool
         .map(|observed| observed.snapshot.clone().with_state(observed.state));
     (observed.filter(|snapshot| !snapshot.concluded()))
         .any(|snapshot| snapshot.conflict_reported_at(head))
+}
+
+pub(super) fn pending_or_held(state: &State, id: &SpaceId, url: &str, kind: UpdateKind) -> bool {
+    let Some(pending) = state.get::<PendingKind>(&key(id, url)) else {
+        return false;
+    };
+    let wanted = |update: &Update| update.kind == kind;
+    if pending.updates.iter().any(wanted) {
+        return true;
+    }
+    let Some(observed) = observed_item(state, id, url) else {
+        return false;
+    };
+    let watched = recorded_activity(state, id, url).unwrap_or_default();
+    watched.changes(&observed, url).iter().any(wanted)
 }
 
 /// The item as the space `id` last saw it: the background poll's

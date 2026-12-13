@@ -212,6 +212,10 @@ impl Following {
             .unwrap();
     }
 
+    fn merge_update_pending(&self) -> bool {
+        crate::wait::merge_lookups::merge_update_pending(&self.store.state(), &self.workspace.id)
+    }
+
     async fn awaits(&self) -> bool {
         self.links.awaits_merge_runs(&self.workspace.id)
     }
@@ -346,6 +350,7 @@ async fn the_background_poll_follows_a_merge_while_older_updates_wait() {
     let pr = following.pr.clone();
     hold_a_comment(&following).await;
     assert!(!following.awaits().await);
+    assert!(!following.merge_update_pending());
 
     for snapshot in [
         pull(SnapshotState::Open, None),
@@ -354,6 +359,7 @@ async fn the_background_poll_follows_a_merge_while_older_updates_wait() {
         following.record_background(&pr, snapshot).await.unwrap();
     }
     assert!(following.awaits().await);
+    assert!(following.merge_update_pending());
 }
 
 #[tokio::test]
@@ -378,18 +384,8 @@ async fn a_merge_seen_while_its_default_branch_is_unknown_is_followed_by_the_nex
 
 #[tokio::test]
 async fn a_run_the_background_poll_saw_finish_ends_its_wait_while_its_updates_wait() {
-    let following = following(true, json!([listed_run("running")])).await;
-    let pr = following.pr.clone();
-    following
-        .observe(&pr, pull(SnapshotState::Open, None))
-        .await;
-    let delivered = following
-        .observe(&pr, pull(SnapshotState::Open, None))
-        .await;
-    assert!(delivered.is_empty(), "{delivered:?}");
-    following
-        .observe(&pr, pull(SnapshotState::Merged, Some(MERGED)))
-        .await;
+    let following = opening(true, json!([listed_run("running")])).await;
+    following.poll().await;
     following.follow().await;
     let run = run_url(&following);
     let read = |state, errors: Value| -> Snapshot {
@@ -409,13 +405,13 @@ async fn a_run_the_background_poll_saw_finish_ends_its_wait_while_its_updates_wa
     following.end_window().await;
     following.follow().await;
     assert!(following.awaits().await);
-
-    // The background poll's own reads see it finish.
+    assert!(!following.merge_update_pending());
     for state in [SnapshotState::Running, SnapshotState::Failed] {
         let finishing = read(state, json!({}));
         following.record_background(&run, finishing).await.unwrap();
     }
     assert!(!following.awaits().await);
+    assert!(following.merge_update_pending());
 }
 
 #[tokio::test]
@@ -526,13 +522,12 @@ async fn a_merge_run_finished_at_its_first_poll_logs_one_completion() {
 async fn a_merge_result_stays_pending_until_acknowledged_even_after_the_lookup_ends() {
     let following = opening(true, json!([listed_run("success")])).await;
     let id = &following.workspace.id;
-    let pending = || crate::wait::merge_lookups::merge_update_pending(&following.store.state(), id);
     following.poll().await;
     following.end_window().await;
     following.poll().await;
     following.follow().await;
     assert!(!following.awaits().await);
-    assert!(pending());
+    assert!(following.merge_update_pending());
 
     let run = run_url(&following);
     let updates = following.links.pending_activity(id, &[run]).await.unwrap();
@@ -543,7 +538,7 @@ async fn a_merge_result_stays_pending_until_acknowledged_even_after_the_lookup_e
         .acknowledge_pr_updates(&following.daemon, &selector, deliveries)
         .await
         .unwrap();
-    assert!(!pending());
+    assert!(!following.merge_update_pending());
 }
 
 #[tokio::test]
