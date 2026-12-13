@@ -68,6 +68,7 @@ pub async fn store_issue_proposal(manager: &Manager, space: &LinkSpace) -> Appro
             commit: "head".into(),
         }),
         agent: None,
+        blockers: Vec::new(),
         duplicates: Vec::new(),
         follow_up: None,
     });

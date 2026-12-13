@@ -147,6 +147,7 @@ fn other_requests_run_no_push() {
             link: false,
             workspace: None,
             agent: None,
+            blockers: Vec::new(),
             duplicates: Vec::new(),
             follow_up: None,
         }),

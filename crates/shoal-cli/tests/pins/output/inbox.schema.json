@@ -2859,6 +2859,12 @@
             }
           ]
         },
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/ItemInput"
+          },
+          "type": "array"
+        },
         "duplicates": {
           "items": {
             "$ref": "#/$defs/Finding2"
@@ -3215,6 +3221,9 @@
           "type": "object"
         }
       ]
+    },
+    "ItemInput": {
+      "type": "string"
     },
     "ItemKind": {
       "enum": [

@@ -20,6 +20,7 @@ use crate::{
         action::Edit,
         attach::Attachment,
         create::{NewIssue, NewPull},
+        reference::ItemInput,
     },
     item_numbers::ItemNumber,
     reach::Question,
@@ -616,6 +617,8 @@ pub struct IssueSpecification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     pub link: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<ItemInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<ProposedAt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

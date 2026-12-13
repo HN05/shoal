@@ -41,6 +41,7 @@ impl Links {
             issue,
             repository,
             link,
+            blockers: Vec::new(),
             workspace: proposed_from(space).await?,
             agent: proposer.agent,
             duplicates: Vec::new(),

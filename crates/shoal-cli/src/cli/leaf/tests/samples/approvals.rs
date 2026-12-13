@@ -129,6 +129,7 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
             "issue_open",
             json!({
                 "agent": "claude",
+                "blockers": ["20", "https://git.example.com/owner/repo/pulls/30"],
                 "duplicates": [
                     {"attachments": [{"alt": null, "path": "log.txt"}], "body": "Same failure"},
                     {"body": "Seen on main"},

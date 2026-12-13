@@ -195,6 +195,7 @@ async fn a_decision_refuses_a_proposal_changed_while_it_waited() {
             commit: "head".into(),
         }),
         agent: None,
+        blockers: Vec::new(),
         duplicates: Vec::new(),
         follow_up: None,
     });
@@ -338,6 +339,7 @@ async fn a_withdrawn_issue_proposal_goes_with_its_unread_notification() {
             commit: "head".into(),
         }),
         agent: None,
+        blockers: Vec::new(),
         duplicates: Vec::new(),
         follow_up: None,
     });
@@ -422,6 +424,7 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
             commit: "head".into(),
         }),
         agent: None,
+        blockers: Vec::new(),
         duplicates: Vec::new(),
         follow_up: None,
     });
@@ -534,6 +537,7 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
             commit: "head".into(),
         }),
         agent: None,
+        blockers: Vec::new(),
         duplicates: Vec::new(),
         follow_up: None,
     });
@@ -585,6 +589,7 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
             commit: "head".into(),
         }),
         agent: None,
+        blockers: Vec::new(),
         duplicates: Vec::new(),
         follow_up: None,
     });

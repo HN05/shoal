@@ -397,6 +397,10 @@
     "space_number": 3,
     "specification": {
       "agent": "claude",
+      "blockers": [
+        "20",
+        "https://git.example.com/owner/repo/pulls/30"
+      ],
       "duplicates": [
         {
           "attachments": [

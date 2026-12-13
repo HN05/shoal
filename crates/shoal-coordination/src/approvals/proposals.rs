@@ -38,17 +38,23 @@ pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Rec
         .find(|r| {
             r.space_id == request.space_id
                 && r.status == DecisionStatus::Pending
-                && r.proposed_issue()
-                    .map(|i| (&i.issue, &i.repository, i.link))
-                    == request
-                        .proposed_issue()
-                        .map(|i| (&i.issue, &i.repository, i.link))
+                && same_issue(r, &request)
         });
     if let Some(existing) = existing {
         return Ok((existing, false));
     }
     request.repository_id = Some(repository);
     Ok((insert(tx, request)?, true))
+}
+
+fn same_issue(one: &ApprovalRequest, other: &ApprovalRequest) -> bool {
+    let (Some(one), Some(other)) = (one.proposed_issue(), other.proposed_issue()) else {
+        return false;
+    };
+    one.issue == other.issue
+        && one.repository == other.repository
+        && one.link == other.link
+        && one.blockers == other.blockers
 }
 
 /// Record the workspace's PR proposal. A pending one from the same

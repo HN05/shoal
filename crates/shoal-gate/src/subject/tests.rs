@@ -35,6 +35,7 @@ fn issue(repository: Option<&str>, title: &str, body: &str) -> ApprovalRequest {
         link: false,
         workspace: None,
         agent: None,
+        blockers: Vec::new(),
         duplicates: Vec::new(),
         follow_up: None,
     };

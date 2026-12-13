@@ -55,3 +55,28 @@ fn a_pr_proposal_from_a_renamed_branch_is_a_new_one() {
     assert!(same_pull(&pull_from("topic"), &pull_from("topic")));
     assert!(!same_pull(&pull_from("topic"), &pull_from("fix")));
 }
+
+#[test]
+fn only_identical_blockers_reuse_the_issue_proposal() {
+    use crate::approvals::ApprovalRequestExt;
+    use shoal_protocol::config::repo::Lifetime;
+    let proposal = |blockers: &[&str]| {
+        let specification = serde_json::json!({
+            "issue": {"title": "Release", "body": "", "labels": []},
+            "link": false,
+            "blockers": blockers,
+        });
+        ApprovalRequest::new(
+            &"space".into(),
+            Target::IssueOpen,
+            "issue",
+            serde_json::from_value(specification).unwrap(),
+            Lifetime::Lease,
+            None,
+        )
+    };
+    let issue = proposal(&["12"]);
+    assert!(same_issue(&issue, &proposal(&["12"])));
+    assert!(!same_issue(&issue, &proposal(&[])));
+    assert!(!same_issue(&issue, &proposal(&["13"])));
+}

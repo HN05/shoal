@@ -594,6 +594,10 @@
     "repository_id": "repo",
     "space": "worker",
     "specification": {
+      "blockers": [
+        "11",
+        "https://forge.example/team/repo/pulls/12"
+      ],
       "issue": {
         "assignees": [],
         "attachments": [],

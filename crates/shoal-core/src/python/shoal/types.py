@@ -2605,6 +2605,7 @@ class IssueSpecification:
     issue: NewIssue
     repository: Optional[str] = _runtime.field(absent=None)
     link: bool
+    blockers: Optional[List[ItemInput]] = _runtime.field(absent=None)
     workspace: Optional[ProposedAt] = _runtime.field(absent=None)
     agent: Optional[Agent] = _runtime.field(absent=None)
     duplicates: Optional[List[Finding]] = _runtime.field(absent=None)

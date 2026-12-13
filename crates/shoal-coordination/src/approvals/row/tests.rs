@@ -256,7 +256,10 @@ fn specifications() -> Vec<serde_json::Value> {
             "workspace": {"branch": null, "commit": commit},
             "duplicates": [{"body": "Maybe #9"}], "follow_up": {"milestone": "clear"},
         }),
-        serde_json::json!({"issue": {"title": "Idea", "body": "", "labels": []}, "link": true}),
+        serde_json::json!({
+            "issue": {"title": "Idea", "body": "", "labels": []}, "link": true,
+            "blockers": ["11", "https://forge.example/team/repo/pulls/12"],
+        }),
         serde_json::json!({
             "pull": {"title": "Fix login", "body": "Closes #12", "head": "fix",
                 "head_repository": "fork/repo", "base": "main", "draft": true, "labels": ["bug"],
