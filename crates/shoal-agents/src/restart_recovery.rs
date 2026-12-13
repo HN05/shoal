@@ -15,6 +15,7 @@ use crate::Agents;
 use crate::execution::recovery::Record;
 use crate::execution::recovery::SavedValue;
 use crate::execution::recovery::Stage;
+use crate::follow_ups::{Call, FollowUps};
 use crate::log;
 use crate::model::Execution;
 use crate::model::Space;
@@ -342,20 +343,10 @@ impl Agents {
         let (id, records) = (interrupted.execution.id.clone(), self.records.clone());
         let forgotten = self
             .write_saved(daemon, move |tx| {
-                let forgotten = forget_unknown_execution(tx, &*records, &id)?;
-                let released = match forgotten {
-                    Some(_) => crate::saved_agents::rows::release_with_execution(tx, &id)?
-                        .and(crate::restarts::record::wrapper_lost(tx, &id)?),
-                    None => crate::follow_ups::FollowUps::default(),
-                };
-                Ok((forgotten, released))
+                forget_unknown_execution(tx, &*records, &id)
             })
             .await?;
-        if let Some(Some(space)) = &forgotten {
-            daemon.links().settle_agent(space);
-            daemon.usage().record_exit(space);
-        }
-        if forgotten.is_some() {
+        if forgotten {
             log!(
                 "reconciled stopped {} in {}",
                 interrupted.record.agent,
@@ -417,30 +408,34 @@ fn assess(interrupted: &Interrupted, processes: &Processes) -> Outcome {
     }
 }
 
-/// Delete the execution `id` while it is unknown, recording its agent's end
-/// for its space. Returns, once deleted, the space whose agent it ran, if
-/// it ran one.
 fn forget_unknown_execution(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
-) -> Result<Option<Option<shoal_ids::space_ids::SpaceId>>> {
+) -> Result<(bool, FollowUps)> {
     let execution = shoal_store::find_execution(&tx.state(), id)?;
     let session = crate::saved_agents::sessions::continued(&tx.state(), id).session;
     if !crate::executions::lifecycle::forget(tx, id, Some(ExecutionState::Unknown))? {
-        return Ok(None);
+        return Ok((false, FollowUps::default()));
     }
+    let released = crate::saved_agents::rows::release_with_execution(tx, id)?
+        .and(crate::restarts::record::wrapper_lost(tx, id)?);
     let Some((space, agent)) = execution.and_then(|execution| {
         let agent = execution.agent?;
         Some((execution.space_id, agent))
     }) else {
-        return Ok(Some(None));
+        return Ok((true, released));
     };
     records.links().agent_ended(tx, &space)?;
     if let Some(session) = &session {
         crate::usage::record_end(tx, records.usage(), (&space, session), (&agent, id))?;
     }
-    Ok(Some(Some(space)))
+    Ok((
+        true,
+        released
+            .and(FollowUps::settle(&space))
+            .and(FollowUps::call(Call::RecordExit(space))),
+    ))
 }
 
 #[cfg(test)]

@@ -105,6 +105,8 @@ pub(crate) struct State {
     pub(crate) updated: Mutex<Vec<SpaceId>>,
     pub(crate) reopened: Mutex<Vec<(SpaceId, usize)>>,
     pub(crate) settled: Mutex<Vec<SpaceId>>,
+    pub(crate) completion_calls: Mutex<Vec<(&'static str, bool)>>,
+    pub(crate) fail_release: std::sync::atomic::AtomicBool,
     /// The spaces whose agents' turns usage was asked to read.
     pub(crate) turns_read: Mutex<Vec<SpaceId>>,
     /// The spaces whose ended agents usage was asked to read.
@@ -187,7 +189,11 @@ impl Recorded {
         *self.agents.lock().unwrap() = Arc::downgrade(agents);
     }
 
-    /// The service the fixture runs.
+    fn observe_completion(&self, call: &'static str) {
+        let locked = self.service().executions.connections_locked();
+        self.completion_calls.lock().unwrap().push((call, locked));
+    }
+
     fn service(&self) -> Arc<Agents> {
         let agents = self.agents.lock().unwrap().upgrade();
         agents.expect("the fixture gives the stand-in its service")

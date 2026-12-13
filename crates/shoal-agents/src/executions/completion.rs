@@ -7,19 +7,18 @@ use shoal_store::{State, Write};
 use super::ExecutionKind;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{Call, FollowUps};
 use crate::log;
 use crate::state::ExecutionState;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::approvals::Released;
 
-/// What a verified completion recorded: the demo the execution ran, the
-/// requests its chat released as no one attends them, and the space whose
-/// agent it ran.
+#[must_use]
+#[derive(Debug, PartialEq)]
 pub struct Completed {
-    pub demo: Option<String>,
-    pub released: Option<Released>,
-    pub agent_space: Option<SpaceId>,
+    pub(crate) before_disconnect: FollowUps,
+    pub(crate) wakes: FollowUps,
+    pub(crate) after_disconnect: FollowUps,
 }
 
 impl Agents {
@@ -45,7 +44,7 @@ impl Agents {
         kind: ExecutionKind,
         exit_code: Option<i32>,
         issue: Option<String>,
-    ) -> Result<(Completed, FollowUps)> {
+    ) -> Result<Completed> {
         let end = self.execution_end(id, kind, exit_code, issue);
         let records = self.records.clone();
         self.store
@@ -101,28 +100,40 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         id: &ExecutionId,
-    ) -> Result<Option<String>> {
+    ) -> Result<()> {
         let ended = id.to_owned();
         let hosts: Vec<_> = self.session_hosts.iter().map(|host| host.name()).collect();
         let records = self.records.clone();
-        let (demo, agent_space, follow_ups) = self
+        let follow_ups = self
             .store
-            .write(move |tx| {
-                let demo = crate::sessions::pending::record_demo(tx, &*records, &ended, &hosts)?;
-                let agent_space = record_agent_end(tx, &*records, &ended)?;
-                let follow_ups = record_execution_end(tx, &ended, true)?;
-                let lost = crate::restarts::record::wrapper_lost(tx, &ended)?;
-                Ok((demo, agent_space, follow_ups.and(lost)))
-            })
+            .write(move |tx| delete_execution(tx, &*records, &ended, &hosts))
             .await?;
         self.follow_up(daemon, follow_ups).await;
-        if let Some(space) = &agent_space {
-            daemon.links().settle_agent(space);
-        }
-        // A demo's viewer goes with it.
-        daemon.viewers().end_viewer(id);
-        Ok(demo)
+        Ok(())
     }
+}
+
+fn delete_execution(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    id: &ExecutionId,
+    hosts: &[shoal_terminal::sessions::HostName],
+) -> Result<FollowUps> {
+    let demo = crate::sessions::pending::record_demo(tx, records, id, hosts)?;
+    let agent_space = record_agent_end(tx, records, id)?;
+    let ended = record_execution_end(tx, id, true)?;
+    let lost = crate::restarts::record::wrapper_lost(tx, id)?;
+    let mut effects = ended.and(lost);
+    if let Some(space) = &agent_space {
+        effects = effects.and(FollowUps::settle(space));
+    }
+    effects = effects
+        .and(FollowUps::call(Call::EndViewer(id.clone())))
+        .and(FollowUps::close_demo(demo));
+    if let Some(space) = agent_space {
+        effects = effects.and(FollowUps::call(Call::RecordExit(space)));
+    }
+    Ok(effects)
 }
 
 /// The end of an execution, as its completion records it.
@@ -144,7 +155,7 @@ pub fn record_completion(
     tx: &Write<'_>,
     records: &dyn Records,
     end: &ExecutionEnd,
-) -> Result<(Completed, FollowUps)> {
+) -> Result<Completed> {
     let ExecutionEnd {
         id,
         kind,
@@ -165,12 +176,23 @@ pub fn record_completion(
         (None, None, None)
     };
     let follow_ups = record_execution_end(tx, id, complete)?;
-    let completed = Completed {
-        demo,
-        released,
-        agent_space,
-    };
-    Ok((completed, kept.and(follow_ups)))
+    let mut before_disconnect = FollowUps::default();
+    if let Some(released) = released {
+        before_disconnect = FollowUps::call(Call::PassOn(released));
+    }
+    if let Some(space) = agent_space {
+        before_disconnect = before_disconnect
+            .and(FollowUps::settle(&space))
+            .and(FollowUps::call(Call::ReleaseEnded(space)));
+    }
+    let wakes = kept.and(follow_ups);
+    let after_disconnect =
+        FollowUps::close_demo(demo).and(FollowUps::call(Call::WakeRunner(id.clone())));
+    Ok(Completed {
+        before_disconnect,
+        wakes,
+        after_disconnect,
+    })
 }
 
 /// Persist setup readiness and its diagnostic only for the preparing workspace
@@ -275,3 +297,6 @@ fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Res
         .and(unknown)
         .and(FollowUps::wake_if(agent, Wake::Agents)))
 }
+
+#[cfg(test)]
+mod tests;

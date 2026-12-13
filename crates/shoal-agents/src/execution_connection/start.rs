@@ -97,6 +97,10 @@ async fn record(
         None => Vec::new(),
     };
     let takes = Takes {
+        reopen: child.restored
+            && agent
+                .as_ref()
+                .is_some_and(|agent| !agent.resumed_here && agent.unqueued),
         restored_record,
         narrowing: agent.as_ref().map(|agent| agent.tracked.narrowing),
         // What no claim holds goes only to an agent's restore, which says
@@ -106,13 +110,14 @@ async fn record(
     };
     record_child(daemon, agents, execution_id, &space.id, &child, takes).await?;
     if let Some(agent) = agent {
-        record_agent_start(agents, daemon, execution_id, space, agent, &child).await;
+        record_agent_start(agents, daemon, execution_id, space, agent).await;
     }
     Ok(Recorded { update_hold, left })
 }
 
 /// What a start takes besides the saved agents it restores.
 struct Takes {
+    reopen: bool,
     /// The record its waiting wrapper restored from.
     restored_record: bool,
     /// The permissions its agent runs with, which what it restores must
@@ -142,7 +147,7 @@ async fn record_child(
     let (execution, space) = (execution.clone(), space.clone());
     let (identity, group_id) = (child.child.clone(), child.group_id);
     let restored_from = child.restored_from.clone();
-    let (killed, follow_ups) = (agents.store)
+    let (killed, follow_ups, after_reset) = (agents.store)
         .write(move |tx| {
             crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
             let named = restored_from.len();
@@ -171,9 +176,15 @@ async fn record_child(
                 Some(false) => follow_ups = follow_ups.and(rows::forget_last_sessions(tx, &space)?),
                 None => {}
             }
+            let after_reset = if takes.reopen {
+                FollowUps::call(crate::follow_ups::Call::Reopen(space.clone()))
+            } else {
+                FollowUps::default()
+            };
             Ok((
                 killed,
                 follow_ups.and(rows::forget(tx, &space, &restored_from)?),
+                after_reset,
             ))
         })
         .await?;
@@ -181,6 +192,7 @@ async fn record_child(
     if killed {
         agents.overload_recovery.reset();
     }
+    agents.follow_up(daemon, after_reset).await;
     Ok(())
 }
 
@@ -192,13 +204,7 @@ async fn record_agent_start(
     execution_id: &ExecutionId,
     space: &Space,
     agent: StartingAgent<'_>,
-    child: &StartedChild,
 ) {
-    // A restore the agent queue starts withdrew it when queued if `shoal
-    // resume` asked for it.
-    if child.restored && !agent.resumed_here && agent.unqueued {
-        daemon.completions().reopen_for_resume(&space.id).await;
-    }
     agents.agent_started(daemon, execution_id).await;
     let started = AgentEvent {
         source: agent.source,

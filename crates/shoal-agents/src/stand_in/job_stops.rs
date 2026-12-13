@@ -15,6 +15,7 @@ impl JobStops for Recorded {
     }
 
     fn wake_runner_for_ended_job<'a>(&'a self, _: &'a ExecutionId) -> BoxFuture<'a, ()> {
+        self.observe_completion("wake");
         Box::pin(async {})
     }
 

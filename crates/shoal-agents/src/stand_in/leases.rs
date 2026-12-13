@@ -24,6 +24,10 @@ impl Leases for Recorded {
     }
 
     fn release_ended_leases_of<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        self.observe_completion("release");
+        if self.fail_release.load(Ordering::Relaxed) {
+            return Box::pin(async { anyhow::bail!("lease failure") });
+        }
         Box::pin(async { Ok(()) })
     }
 

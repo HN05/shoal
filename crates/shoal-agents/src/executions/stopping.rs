@@ -2,6 +2,7 @@
 //! that stop a workspace's executions, connected or disconnected.
 use super::{Connections, lifecycle, registrations, stop_requests};
 use crate::Agents;
+use crate::follow_ups::{Call, FollowUps};
 use crate::fsutil::off_runtime;
 use crate::log;
 use crate::model::Execution;
@@ -19,7 +20,6 @@ use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
-use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
 use std::collections::HashSet;
@@ -324,7 +324,11 @@ impl Agents {
                     .stop_converting_agent(&chat.id, holds, stopping.request.handovers)
                     .await?;
                 let stopped = self.stop_and_keep(daemon, &chat.id, stopping).await;
-                release_stopped_leases(daemon, &chat.id, &chat.name).await;
+                self.follow_up(
+                    daemon,
+                    FollowUps::call(Call::ReleaseStopped(chat.id.clone(), chat.name.clone())),
+                )
+                .await;
                 stopped
             }
         }
@@ -381,7 +385,14 @@ impl Agents {
         let error = (failure.map(|e| format!("{e:#}"))).or(workspace.repository.worktree.error);
         (daemon.lifecycles().release_lifecycle(reserved, error)).await?;
         // The stopped agents' leases waited for the stop to end.
-        release_stopped_leases(daemon, &workspace.id, &workspace.name).await;
+        self.follow_up(
+            daemon,
+            FollowUps::call(Call::ReleaseStopped(
+                workspace.id.clone(),
+                workspace.name.clone(),
+            )),
+        )
+        .await;
         result
     }
 
@@ -801,12 +812,4 @@ fn stop_progress(execution: &Execution) -> String {
         _ => "command still running",
     };
     format!("execution {}: {step}", execution.id)
-}
-
-/// Release the leases held in the space `id` named `name`, or by its agent,
-/// that its stop ended. A failure is logged.
-async fn release_stopped_leases(daemon: &dyn Daemon, id: &SpaceId, name: &SpaceName) {
-    if let Err(error) = daemon.leases().release_ended_leases_of(id).await {
-        log!("leases of the agents stopped in {name} not released: {error:#}");
-    }
 }

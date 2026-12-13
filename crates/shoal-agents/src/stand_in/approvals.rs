@@ -8,6 +8,7 @@ use crate::daemon::Approvals;
 
 impl Approvals for Recorded {
     fn pass_on_released<'a>(&'a self, _: &'a Released) -> BoxFuture<'a, ()> {
+        self.observe_completion("pass on");
         Box::pin(async {})
     }
 

@@ -6,11 +6,19 @@ use shoal_store::operations::OperationId;
 
 use crate::Agents;
 use crate::restarts::answers::Answer;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{alerts::AlertKind, space_names::SpaceName};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Call {
+    PassOn(shoal_protocol::approvals::Released),
+    ReleaseEnded(SpaceId),
+    ReleaseStopped(SpaceId, SpaceName),
+    EndViewer(ExecutionId),
+    CloseDemo(String),
+    WakeRunner(ExecutionId),
+    RecordExit(SpaceId),
+    RecordMemory(ExecutionId, shoal_protocol::protocol::ScopeMemory),
     Settle(SpaceId),
     Reopen(SpaceId),
     WakeJobs,
@@ -41,6 +49,11 @@ impl FollowUps {
             calls: vec![call],
             ..Self::default()
         }
+    }
+
+    pub(crate) fn close_demo(demo: Option<String>) -> Self {
+        demo.map(|id| Self::call(Call::CloseDemo(id)))
+            .unwrap_or_default()
     }
 
     pub(crate) fn settle(space: &SpaceId) -> Self {
@@ -160,6 +173,24 @@ impl Agents {
 
     async fn dispatch_call(&self, daemon: &dyn crate::daemon::Daemon, call: Call) {
         match call {
+            Call::PassOn(released) => daemon.approvals().pass_on_released(&released).await,
+            Call::ReleaseEnded(space) => {
+                if let Err(error) = daemon.leases().release_ended_leases_of(&space).await {
+                    crate::log!("leases of the agent of {space} not released: {error:#}");
+                }
+            }
+            Call::ReleaseStopped(space, name) => {
+                if let Err(error) = daemon.leases().release_ended_leases_of(&space).await {
+                    crate::log!("leases of the agents stopped in {name} not released: {error:#}");
+                }
+            }
+            Call::EndViewer(id) => daemon.viewers().end_viewer(&id),
+            Call::CloseDemo(id) => Box::pin(self.close_demo_session(daemon, Some(id))).await,
+            Call::WakeRunner(id) => daemon.job_stops().wake_runner_for_ended_job(&id).await,
+            Call::RecordExit(space) => daemon.usage().record_exit(&space),
+            Call::RecordMemory(id, memory) => {
+                daemon.memory().record_scope_memory(&id, memory).await
+            }
             Call::Reopen(space) => daemon.completions().reopen_for_resume(&space).await,
             Call::StillBlocked(space, why) => daemon.alerts().tell_still_blocked(&space, why).await,
             Call::WakeJobs => daemon.job_admission().wake_jobs(),

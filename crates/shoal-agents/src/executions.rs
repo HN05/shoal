@@ -948,7 +948,7 @@ impl Agents {
         self.prepare_completion(daemon, id, complete).await;
         let connections = self.executions.connections().await;
         let recorded = (self.record_execution_completion(id, kind, exit_code, issue)).await?;
-        (self.follow_completion(daemon, id, connections, recorded, complete)).await;
+        (self.follow_completion(daemon, id, connections, recorded)).await;
         Ok(complete)
     }
 
@@ -961,33 +961,19 @@ impl Agents {
         }
     }
 
-    /// What follows the end of execution `id` that `recorded` recorded,
-    /// verified when `complete`, once it committed under `connections`.
     pub async fn follow_completion(
         &self,
         daemon: &dyn Daemon,
         id: &ExecutionId,
         connections: Connections<'_>,
-        recorded: (completion::Completed, FollowUps),
-        complete: bool,
+        recorded: completion::Completed,
     ) {
-        let (completed, follow_ups) = recorded;
-        if let Some(released) = &completed.released {
-            daemon.approvals().pass_on_released(released).await;
-        }
-        if let Some(space) = &completed.agent_space {
-            daemon.links().settle_agent(space);
-            // An agent that comes back, asleep or restarting, keeps them.
-            if complete && let Err(error) = daemon.leases().release_ended_leases_of(space).await {
-                log!("leases of the agent of {space} not released: {error:#}");
-            }
-        }
+        self.follow_up(daemon, recorded.before_disconnect).await;
         if connections.disconnect(id).await {
             self.follow_up(daemon, FollowUps::wake_queue()).await;
         }
-        self.follow_up(daemon, follow_ups).await;
-        self.close_demo_session(daemon, completed.demo).await;
-        daemon.job_stops().wake_runner_for_ended_job(id).await;
+        self.follow_up(daemon, recorded.wakes.and(recorded.after_disconnect))
+            .await;
     }
 
     /// Restore the connection of a wrapper that kept its command running while
@@ -1259,14 +1245,7 @@ impl Agents {
         // Before its record and its demo's session go, so a start waiting on
         // the demo it never ran learns so, as on the wrapper's own end.
         daemon.demos().demo_execution_ending(id).await;
-        let agent_space = crate::executions::agent_execution_space(&self.store.state(), id)?;
-        let demo = self.delete_execution_record(daemon, id).await?;
-        self.close_demo_session(daemon, demo).await;
-        // Its agent ended once its record went, which usage finishes reading.
-        if let Some(space) = agent_space {
-            daemon.usage().record_exit(&space);
-        }
-        Ok(())
+        self.delete_execution_record(daemon, id).await
     }
 }
 

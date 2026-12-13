@@ -758,11 +758,15 @@ async fn an_unverified_end_keeps_the_restart_for_the_wrapper_that_reattaches() {
     let _answer = request(&fixture, &workspace, &id, true, change.clone()).await;
     let issue = Some("PID 7 survives".to_owned());
     let command = ExecutionKind::Command;
-    let (_, follow_ups) = (fixture.agents)
+    let connections = fixture.agents.executions.connections().await;
+    let completed = (fixture.agents)
         .record_execution_completion(&id, command, Some(0), issue)
         .await
         .unwrap();
-    fixture.agents.follow_up(&*fixture.daemon, follow_ups).await;
+    fixture
+        .agents
+        .follow_completion(&*fixture.daemon, &id, connections, completed)
+        .await;
     let kept = fixture.agents.restart_under_way(&id).await.unwrap();
     assert_eq!(kept.restart.change, change);
     assert!(kept.restart.in_place);

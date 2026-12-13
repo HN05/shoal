@@ -19,6 +19,7 @@ impl Links for Recorded {
     }
 
     fn settle_agent(&self, id: &SpaceId) {
+        self.observe_completion("settle");
         self.settled.lock().unwrap().push(id.clone());
     }
 
