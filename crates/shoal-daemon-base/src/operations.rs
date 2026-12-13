@@ -6,8 +6,7 @@ mod reserved;
 mod unrecorded;
 mod worker;
 
-pub use recorded::{PushRecords, Recorded, Records, RevertRecords};
-pub use reserved::Reserved;
+pub use recorded::{MoveRecords, MoveWorker, PushRecords, Recorded, Records, RevertRecords};
 pub use unrecorded::Unrecorded;
 
 use shoal_ids::space_ids::SpaceId;

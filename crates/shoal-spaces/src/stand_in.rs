@@ -74,6 +74,7 @@ pub(crate) mod links;
 pub(crate) mod machines;
 pub(crate) mod merges;
 pub(crate) mod messages;
+mod move_records;
 pub(crate) mod number_records;
 pub(crate) mod places;
 pub(crate) mod pool_records;
@@ -239,12 +240,14 @@ impl StandIn {
         let mut supplied = Supplied::recorded(&recorded);
         supply(&mut supplied);
         let supplied = Arc::new(supplied);
-        // Workers are fakes: no test here drives them.
         let operations = shoal_daemon_base::operations::Operations::new(
             paths.clone(),
             gates.clone(),
             store.clone(),
-            Default::default(),
+            shoal_daemon_base::operations::Records {
+                moves: Arc::new(move_records::WorkerRecords),
+                ..Default::default()
+            },
         );
         let operations = Arc::new(operations);
         operations.fake_workers();

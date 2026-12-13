@@ -5,7 +5,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, sync::Arc};
 
-pub struct Reserved<'a> {
+pub(super) struct Reserved<'a> {
     operations: &'a Arc<Operations>,
     caller: &'a Caller,
     id: String,
@@ -14,7 +14,7 @@ pub struct Reserved<'a> {
 }
 
 impl Operations {
-    pub fn reserve<'a>(
+    pub(super) fn reserve<'a>(
         self: &'a Arc<Self>,
         workspace: SpaceId,
         kind: OperationKind,
@@ -33,11 +33,11 @@ impl Operations {
 }
 
 impl Reserved<'_> {
-    pub fn id(&self) -> &str {
+    pub(super) fn id(&self) -> &str {
         &self.id
     }
 
-    pub async fn start(
+    pub(super) async fn start(
         mut self,
         spec: OperationSpec,
         env: Option<BTreeMap<String, String>>,

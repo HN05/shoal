@@ -8,6 +8,10 @@ use shoal_protocol::{
 };
 use shoal_store::{Write, operations::OperationId};
 
+mod moves;
+
+pub use moves::{MoveRecords, MoveWorker};
+
 use super::{Operations, reserved::Reserved};
 use crate::{
     callers::Caller,
@@ -31,6 +35,7 @@ pub trait RevertRecords: Send + Sync {
 }
 
 pub struct Records {
+    pub moves: Arc<dyn MoveRecords>,
     pub pushes: Arc<dyn PushRecords>,
     pub reverts: Arc<dyn RevertRecords>,
 }
@@ -39,6 +44,7 @@ pub struct Records {
 impl Default for Records {
     fn default() -> Self {
         Self {
+            moves: Arc::new(crate::Absent),
             pushes: Arc::new(crate::Absent),
             reverts: Arc::new(crate::Absent),
         }

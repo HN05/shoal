@@ -3,7 +3,6 @@ use shoal_daemon_base::operations::fake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::protocol::operations::OperationSpec;
 use crate::refusal::Reason;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
@@ -14,13 +13,9 @@ async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim(
     let manager = Fixture::new().await;
     let chat = manager.chat("talk", "chat", None, None).await;
     let selector = SpaceSelector::id(&chat.id);
-    let spec = OperationSpec::Move {
-        order: Box::new(held_move(&chat.id)),
-    };
-    let spaces = [chat.id.clone()];
     let started = manager
         .spaces
-        .spawn_claiming(&spaces, spec, None, Caller::root())
+        .spawn_claiming(held_move(&chat.id), None, Caller::root())
         .await;
     let worker = started.unwrap().unwrap();
 
@@ -72,13 +67,9 @@ async fn a_worker_s_claim_stays_held_until_its_steps_end() {
     let manager = Fixture::new().await;
     let chat = manager.chat("talk", "chat", None, None).await;
     let selector = SpaceSelector::id(&chat.id);
-    let spaces = [chat.id.clone()];
-    let spec = OperationSpec::Move {
-        order: Box::new(held_move(&chat.id)),
-    };
     let started = manager
         .spaces
-        .spawn_claiming(&spaces, spec, None, Caller::root())
+        .spawn_claiming(held_move(&chat.id), None, Caller::root())
         .await;
     let worker = started.unwrap().unwrap();
     let step = manager.spaces.packing_step(&selector, &worker).await;
@@ -129,17 +120,62 @@ async fn a_failed_carrier_record_starts_no_worker() {
         })
         .await
         .unwrap();
-    let spec = OperationSpec::Move {
-        order: Box::new(held_move(&chat.id)),
-    };
     let error = manager
         .spaces
-        .spawn_claiming(std::slice::from_ref(&chat.id), spec, None, Caller::root())
+        .spawn_claiming(held_move(&chat.id), None, Caller::root())
         .await
         .unwrap_err();
     assert!(
         format!("{error:#}").contains("worker record failed"),
         "{error:#}"
     );
+    assert!(!manager.spaces.operations.runs_in(&chat.id));
+}
+
+#[tokio::test]
+async fn another_spaces_claim_cannot_start_a_move() {
+    let manager = Fixture::new().await;
+    let space = SpaceId::generate();
+    let claim = manager
+        .spaces
+        .claim_move(&[SpaceId::generate()])
+        .await
+        .unwrap()
+        .unwrap();
+    let work = shoal_daemon_base::operations::MoveWorker::Start(held_move(&space));
+    let result = manager
+        .spaces
+        .operations
+        .record_move(work, claim, Caller::root())
+        .await;
+    let error = result.err().unwrap();
+    assert!(error.to_string().contains("claim"), "{error}");
+    assert!(!manager.spaces.operations.runs_in(&space));
+}
+
+#[tokio::test]
+async fn a_finisher_refuses_a_record_for_an_earlier_move() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("talk", "chat", None, None).await;
+    let space = chat.id.clone();
+    manager
+        .store
+        .write(move |tx| crate::spaces::export::records::tests::moving(tx, &space))
+        .await
+        .unwrap();
+    let mut record = manager.spaces.move_record(&chat.id).await.unwrap().unwrap();
+    record.ticket = shoal_ids::move_tickets::MoveTicket::generate();
+    let claim = manager
+        .spaces
+        .claim_move(std::slice::from_ref(&chat.id))
+        .await
+        .unwrap()
+        .unwrap();
+    let error = manager
+        .spaces
+        .start_finisher(claim, record)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("changed"), "{error}");
     assert!(!manager.spaces.operations.runs_in(&chat.id));
 }

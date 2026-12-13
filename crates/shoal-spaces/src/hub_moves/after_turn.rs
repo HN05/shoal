@@ -5,11 +5,15 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::RunningAgent;
 use anyhow::Result;
+use shoal_daemon_base::{
+    claims::Claim,
+    operations::{MoveWorker, Recorded},
+};
 use shoal_ids::space_ids::SpaceId;
 
 use crate::spaces::export::records;
 use crate::{
-    protocol::operations::{Ended, Failure, OperationSpec, Outcome},
+    protocol::operations::{Ended, Failure, Outcome},
     transfer::{DeferredMove, MoveOrder},
     {alerts::AlertKind, log, scope::Caller},
 };
@@ -53,14 +57,14 @@ impl Spaces {
                 continue;
             }
             let caller = Caller::of_space(space.clone());
-            let reserved = self
-                .reserve_move_after_turn(daemon, waiting.order, &caller)
+            let recorded = self
+                .record_move_after_turn(daemon, waiting.order, &caller)
                 .await;
-            let (worker, error) = match reserved {
+            let (worker, error) = match recorded {
                 Ok(None) => continue,
-                Ok(Some(reserved)) => {
-                    let id = reserved.id().to_owned();
-                    match reserved.start(None).await {
+                Ok(Some(recorded)) => {
+                    let id = recorded.id().to_owned();
+                    match self.start_move_worker(recorded, None).await {
                         Ok(_) => continue,
                         Err(error) => (Some(id), error),
                     }
@@ -74,21 +78,18 @@ impl Spaces {
         Ok(())
     }
 
-    async fn reserve_move_after_turn<'a>(
+    async fn record_move_after_turn<'a>(
         &'a self,
         daemon: &dyn Daemon,
         order: MoveOrder,
         caller: &'a Caller,
-    ) -> Result<Option<crate::moves::ReservedMove<'a>>> {
+    ) -> Result<Option<Recorded<'a, Claim>>> {
         self.ensure_waits_stay(daemon, &order).await?;
         let Some(claim) = self.claim_move(&order.spaces).await? else {
             return Ok(None);
         };
-        let spaces = order.spaces.clone();
-        let spec = OperationSpec::Move {
-            order: Box::new(order),
-        };
-        self.reserve_move(claim, &spaces, spec, caller, Some(&caller.space_id))
+        self.operations
+            .record_move(MoveWorker::AfterTurn(order), claim, caller)
             .await
             .map(Some)
     }

@@ -6,7 +6,6 @@
 //! reader.
 use crate::Spaces;
 use crate::fsutil::off_runtime;
-use crate::scope::Caller;
 use std::{
     fs::File,
     io::Read as _,
@@ -26,7 +25,6 @@ use tokio::{io::AsyncWriteExt as _, net::UnixStream};
 use crate::{
     frames::OperationGuard,
     log,
-    protocol::operations::OperationSpec,
     spaces::HELD_FOR_READER,
     transfer::{MovePhase, MoveRecord, held_copies, package_name},
 };
@@ -153,14 +151,7 @@ impl Spaces {
         let (claim, mut record) = self.claim_held_move(selector, ticket).await?;
         self.record_unread_move(&record.space, ticket).await?;
         record.phase = MovePhase::Packing;
-        let spaces = [record.space.clone()];
-        let spec = OperationSpec::FinishMove {
-            record: Box::new(record),
-        };
-        // The finisher takes the claim over, so no step moves the move on
-        // between this and its start.
-        let started = self.spawn_under(claim, &spaces, spec, (None, Caller::root()));
-        started.await.map(drop)
+        self.start_finisher(claim, record).await.map(drop)
     }
 
     /// The move `ticket` of `selector`, whose package what reads it, a

@@ -214,9 +214,11 @@ agents' restores queued, or, when the destination may have them, stay with
 their agents stopped.
 
 A [claim](daemon.md#claims) of the daemon run carries out each step. The
-daemon takes one on the move's spaces when it starts the move's worker, and
-holds it until the worker and each step it asked for end, so it takes the
-steps of only a worker it started and still runs. A read of a package Shoal
+daemon checks the exclusive claim against the spaces in the worker's
+order. In the same write it records the claim on existing moves and the
+worker ID on a move that waited for a turn. A finisher also checks that
+the recorded move still matches its order. The daemon holds the claim
+until the worker and each step it asked for end. A read of a package Shoal
 holds for its reader, and the end that the command or machine that read it
 asks for, each wait for and run under a claim the daemon takes for the
 step. Startup releases the claims of earlier runs,

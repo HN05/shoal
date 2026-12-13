@@ -2,17 +2,15 @@
 //! goes. See `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 
-use crate::spaces::export::records;
-use shoal_daemon_base::claims::{self, Claim, ClaimId, ClaimKind, Wanted};
-use shoal_daemon_base::operations::Reserved;
+use shoal_daemon_base::claims::{self, Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::{sync::Arc, time::Duration};
 
 use super::{hub_moves::moves_without_permission, log, notifications::AlertKind, scope::Caller};
-use crate::protocol::operations::{Ended, OperationSpec, Outcome};
+use crate::protocol::operations::{Ended, Outcome};
 use crate::refusal::{Reason, Refusal};
 use crate::transfer::{Carrying, DeferredMove, MoveDestination, MoveOrder, MoveRecord, MoveReport};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
@@ -20,27 +18,10 @@ use shoal_store::State;
 
 mod steps;
 mod waits;
+mod workers;
 pub use steps::{MoveStep, WorkerSteps};
 pub use waits::{SpaceWait, WaitedFor};
-
-pub(crate) struct ReservedMove<'a> {
-    service: &'a Spaces,
-    worker: Reserved<'a>,
-    claim: Claim,
-    spec: OperationSpec,
-}
-
-impl ReservedMove<'_> {
-    pub(crate) fn id(&self) -> &str {
-        self.worker.id()
-    }
-
-    pub(crate) async fn start(self, env: Option<BTreeMap<String, String>>) -> Result<String> {
-        let id = self.worker.start(self.spec, env).await?;
-        self.service.release_when_ended(self.claim, id.clone());
-        Ok(id)
-    }
-}
+pub use workers::carry_move;
 
 const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -117,11 +98,7 @@ impl Spaces {
                 ));
             }
         }
-        let spaces = order.spaces.clone();
-        let spec = OperationSpec::Move {
-            order: Box::new(order),
-        };
-        match self.spawn_claiming(&spaces, spec, env, caller).await? {
+        match self.spawn_claiming(order, env, caller).await? {
             Some(started) => Ok(MoveStart::Started(started)),
             None => Err(Refusal::new(
                 Reason::MoveInProgress,
@@ -129,62 +106,6 @@ impl Spaces {
             )
             .into()),
         }
-    }
-
-    /// Starts the worker of `spec`, which moves `spaces`, under an
-    /// exclusive claim of the move's step on each of them, which it holds
-    /// until the worker ends. None while another step holds one of them, as
-    /// another move's worker or a read of a held package does. A restart
-    /// releases the claim, and [`Self::finish_interrupted_moves`] then
-    /// finishes the move from its state.
-    pub(crate) async fn spawn_claiming(
-        &self,
-        spaces: &[SpaceId],
-        spec: OperationSpec,
-        env: Option<BTreeMap<String, String>>,
-        caller: &Caller,
-    ) -> Result<Option<String>> {
-        let Some(claim) = self.claim_move(spaces).await? else {
-            return Ok(None);
-        };
-        let started = self.spawn_under(claim, spaces, spec, (env, caller)).await?;
-        Ok(Some(started))
-    }
-
-    /// Starts the worker of `spec`, which moves `spaces`, under `claim`, a
-    /// claim of the move's step on them, which it holds until the worker
-    /// ends.
-    pub(crate) async fn spawn_under(
-        &self,
-        claim: Claim,
-        spaces: &[SpaceId],
-        spec: OperationSpec,
-        (env, caller): (Option<BTreeMap<String, String>>, &Caller),
-    ) -> Result<String> {
-        self.reserve_move(claim, spaces, spec, caller, None)
-            .await?
-            .start(env)
-            .await
-    }
-
-    pub(crate) async fn reserve_move<'a>(
-        &'a self,
-        claim: Claim,
-        spaces: &[SpaceId],
-        spec: OperationSpec,
-        caller: &'a Caller,
-        mover: Option<&SpaceId>,
-    ) -> Result<ReservedMove<'a>> {
-        let first = spaces.first().context("a move takes at least one space")?;
-        let worker = self.operations.reserve(first.clone(), spec.kind(), caller);
-        let waiting = mover.map(|space| (space.clone(), worker.id().to_owned()));
-        self.record_carrier(spaces, claim.id(), waiting).await?;
-        Ok(ReservedMove {
-            service: self,
-            worker,
-            claim,
-            spec,
-        })
     }
 
     /// The step of a worker that packs a move, which this daemon run
@@ -240,41 +161,6 @@ impl Spaces {
         let space = self.space(selector).await?;
         let wanted = Wanted::exclusive(ClaimKind::OperationStep, [space.id.as_str()]);
         Ok(MoveStep::Claimed(self.claims.take(wanted).await?))
-    }
-
-    /// Records that `claim` carries the step of the move of each of
-    /// `spaces`.
-    async fn record_carrier(
-        &self,
-        spaces: &[SpaceId],
-        claim: ClaimId,
-        waiting: Option<(SpaceId, String)>,
-    ) -> Result<()> {
-        let spaces = spaces.to_vec();
-        (self.store)
-            .write(move |tx| {
-                for space in &spaces {
-                    records::carried_by(tx, space, claim)?;
-                }
-                if let Some((mover, worker)) = waiting {
-                    records::started(tx, &mover, Some(&worker))?;
-                }
-                Ok(())
-            })
-            .await
-    }
-
-    /// Releases `claim` once the worker `worker`, which it carries, ends,
-    /// and each step it asked for ends too.
-    fn release_when_ended(&self, claim: Claim, worker: String) {
-        let (operations, steps) = (self.operations.clone(), self.move_steps.clone());
-        tokio::spawn(async move {
-            operations.ended(&worker).await;
-            steps.drained(&worker).await;
-            if let Err(error) = claim.release().await {
-                log!("the claim of the move that worker {worker} ran stays: {error:#}");
-            }
-        });
     }
 
     /// A move to a file takes a space another joined machine runs or keeps
@@ -417,11 +303,7 @@ impl Spaces {
             if self.held_for_reader().await?.contains(&space) {
                 continue;
             }
-            let spec = OperationSpec::FinishMove {
-                record: Box::new(record),
-            };
-            let spaces = [space.clone()];
-            (self.spawn_under(claim, &spaces, spec, (None, Caller::root()))).await?;
+            self.start_finisher(claim, record).await?;
             log!("finishing the move of {space}, which no worker carries");
         }
         Ok(())

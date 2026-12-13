@@ -163,11 +163,16 @@ unmerging. Each new worker specification must say whether that path can
 start it. An approved push, a move, a move finisher and a revert require
 their own records.
 
-A caller that records an operation's ID reserves the operation first. The
-reservation counts as running. The caller commits the ID in its own
-transaction before starting the worker. If the write fails, the caller drops
-the reservation. A restart can leave a recorded ID the daemon does not know
-even if the worker never started.
+The registry reserves an ID that counts as running. It uses the record
+owner that the daemon supplied at startup to write the ID or claim.
+Only after the store commits does the registry return a worker the caller
+can start. Starting consumes the reservation, the order and any claim
+together. The caller cannot substitute another order.
+
+A failed write or start drops the reservation and wakes its followers.
+A restart can leave a recorded ID the daemon does not know even if the
+worker never started. The owners recover [approved pushes](permissions.md#approval-runs-the-push),
+[moves](moves.md#recovery) and [reverts](forge.md#reverts) from their records.
 
 A client follows an operation by its ID: its typed steps and output as they
 come, then a result or a typed failure. The CLI starts and follows operations

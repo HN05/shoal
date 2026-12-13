@@ -49,6 +49,16 @@ pub fn release_other_runs(tx: &Write, run: &DaemonRun) -> Wakes {
     Wake::Claims.into()
 }
 
+pub fn matches(state: &State, id: ClaimId, wanted: &Wanted) -> bool {
+    state
+        .get::<ClaimsKind>(&claims::key(id))
+        .is_some_and(|claim| {
+            claim.kind == wanted.kind
+                && claim.mode == wanted.mode
+                && claim.subjects == wanted.subjects
+        })
+}
+
 /// The subjects the claim `id` holds, none once it is released.
 pub fn subjects(state: &State, id: ClaimId) -> Vec<String> {
     let claim = state.get::<ClaimsKind>(&claims::key(id));
