@@ -117,6 +117,9 @@ Checks skip a stalled directory until a recheck is due, and while another
 check rechecks it. So each sweep rechecks it once. Work that must not act on
 what it cannot read waits for the directory:
 
+- Disk protection skips stalled directories when it plans output resets.
+  The time limit covers each workspace inspection, including measurement.
+  It ends before installation so a timeout cannot interrupt a swap.
 - The sweep's cleanup phases skip a workspace or checkout in a stalled
   directory. When a recheck is due, they read its HEAD themselves, since
   branch observation left nothing there for them to read.

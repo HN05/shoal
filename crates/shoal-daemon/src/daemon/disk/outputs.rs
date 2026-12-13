@@ -73,11 +73,9 @@ impl<'a> Resets<'a> {
 }
 
 async fn reset_targets(manager: &Manager, workspaces: &[Workspace], device: u64) -> Vec<Space> {
-    let mounted = workspaces
-        .iter()
-        .filter_map(|ws| Some((ws.path.metadata().ok()?.dev(), ws)));
+    let mounted = accessible_workspaces(manager, workspaces).await;
     let mut targets = Vec::new();
-    for mut space in candidates(device, mounted) {
+    for mut space in candidates(device, mounted.into_iter()) {
         match manager.spaces.agent_of(&space.id).await {
             Ok(agent) => {
                 space.agent = agent;
@@ -90,6 +88,33 @@ async fn reset_targets(manager: &Manager, workspaces: &[Workspace], device: u64)
         }
     }
     targets
+}
+
+async fn accessible_workspaces<'a>(
+    manager: &Manager,
+    workspaces: &'a [Workspace],
+) -> Vec<(u64, &'a Workspace)> {
+    let mut mounted = Vec::new();
+    for ws in workspaces {
+        if manager
+            .file_access
+            .sweep_skips(&manager.notifications, &ws.path)
+            .await
+        {
+            continue;
+        }
+        let path = ws.path.clone();
+        let device = shoal_core::fsutil::off_runtime::run(move || Ok(path.metadata()?.dev()));
+        match manager
+            .file_access
+            .checked(&manager.notifications, &ws.path, device)
+            .await
+        {
+            Ok(on) => mounted.push((on, ws)),
+            Err(error) => log!("disk space cleanup could not read {}: {error:#}", ws.name),
+        }
+    }
+    mounted
 }
 
 fn candidates<'a>(

@@ -45,7 +45,20 @@ pub(super) async fn check_outputs(
     paths: &[String],
 ) -> Result<Option<Skip>> {
     let untracked = shoal_git::seed::untracked_outputs(root, paths).await?;
-    let fsid = filesystem(&layout.snapshot())?;
+    let snapshot = layout.snapshot();
+    let root = root.to_owned();
+    let paths = paths.to_vec();
+    shoal_core::fsutil::off_runtime::run(move || check_paths(&snapshot, &root, &paths, &untracked))
+        .await
+}
+
+fn check_paths(
+    snapshot: &Path,
+    root: &Path,
+    paths: &[String],
+    untracked: &[String],
+) -> Result<Option<Skip>> {
+    let fsid = filesystem(snapshot)?;
     for path in paths {
         super::super::ensure_no_symlink(root, path)?;
         let output = root.join(path);

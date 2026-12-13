@@ -62,6 +62,10 @@ impl Activity {
         }
     }
 
+    pub fn for_disk_space(&self) -> bool {
+        self.caller.is_none()
+    }
+
     fn awaiting_restore(&self, state: &State, run: &shoal_store::RecordedExecution) -> bool {
         self.waiting.contains(&run.id)
             && run.details.child.is_none()

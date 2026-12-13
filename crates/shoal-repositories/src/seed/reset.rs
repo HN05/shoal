@@ -5,7 +5,7 @@ use activity::Activity;
 use anyhow::Result;
 use eligibility::check_outputs;
 use measure::Listing;
-use shoal_core::process::DirectoryUsers;
+use shoal_core::{fsutil::off_runtime, process::DirectoryUsers};
 use shoal_daemon_base::{callers::Caller, log};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
@@ -143,6 +143,23 @@ impl Repositories {
         let Some(ws) = workspace else {
             return Ok(OutputOutcome::Skipped(Skip::NoWorktree));
         };
+        let disk = inspection.activity.for_disk_space();
+        let check = self.inspect_workspace(daemon, ws, inspection);
+        if disk {
+            self.file_access
+                .checked(&self.notifications, &ws.path, check)
+                .await
+        } else {
+            check.await
+        }
+    }
+
+    async fn inspect_workspace(
+        &self,
+        daemon: &dyn Daemon,
+        ws: &Workspace,
+        inspection: &mut Inspection<'_>,
+    ) -> Result<OutputOutcome> {
         let Some(repo) = inspection
             .repositories
             .iter()
@@ -159,9 +176,9 @@ impl Repositories {
         };
         let slot = self.seeds.slot(&repo.id);
         let _reading = slot.snapshot().read().await;
-        let layout = Layout::of(repo);
         if let std::collections::hash_map::Entry::Vacant(entry) = snapshots.entry(repo.id.clone()) {
-            entry.insert(SnapshotFiles::read(&layout)?);
+            let layout = Layout::of(repo);
+            entry.insert(off_runtime::run(move || SnapshotFiles::read(&layout)).await?);
         }
         let Some(seed) = snapshots.get_mut(&repo.id).and_then(Option::as_mut) else {
             return Ok(OutputOutcome::Skipped(Skip::NoSnapshot));

@@ -79,6 +79,30 @@ async fn resets_stop_at_the_target_before_removal_and_share_one_alert() -> anyho
 }
 
 #[tokio::test]
+async fn a_stalled_directory_waits_for_recovery_before_output_reset() -> anyhow::Result<()> {
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["stalled"]).await;
+    let ws = &spaces[0];
+    let extra = output(ws, 1);
+    let mut monitor = Monitor::default();
+    let start = Instant::now();
+    let low = manager.config().machine.overload.disk.reset_free_bytes() - 1;
+    let available = |_: &Path| Ok(low);
+
+    manager.file_access.stall_rechecking(&ws.path);
+    assert!(accessible_workspaces(&manager, &spaces).await.is_empty());
+    monitor.check(&manager, start, available).await?;
+    assert!(extra.exists(), "{}", extra.display());
+
+    manager.file_access.recover_at(&ws.path);
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, available)
+        .await?;
+    assert!(!extra.exists(), "{}", extra.display());
+    Ok(())
+}
+
+#[tokio::test]
 async fn measurements_survive_repeated_passes_until_a_command_runs() -> anyhow::Result<()> {
     let (root, manager) = manager().await;
     let spaces = seeded_workspaces(&manager, root.path(), &["feature"]).await;
