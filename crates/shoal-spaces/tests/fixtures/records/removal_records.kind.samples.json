@@ -559,7 +559,7 @@
     "space_id": "space-9"
   },
   {
-    "cause": "issue",
+    "cause": "requested",
     "links": {
       "issues": [],
       "opened": [],
@@ -576,7 +576,7 @@
     "space_id": "space-10"
   },
   {
-    "cause": "missing_directory",
+    "cause": "issue",
     "links": {
       "issues": [],
       "opened": [],
@@ -593,7 +593,7 @@
     "space_id": "space-11"
   },
   {
-    "cause": "parent_completion",
+    "cause": "missing_directory",
     "links": {
       "issues": [],
       "opened": [],
@@ -610,7 +610,7 @@
     "space_id": "space-12"
   },
   {
-    "cause": "pr",
+    "cause": "parent_completion",
     "links": {
       "issues": [],
       "opened": [],
@@ -627,7 +627,7 @@
     "space_id": "space-13"
   },
   {
-    "cause": "removed",
+    "cause": "pr",
     "links": {
       "issues": [],
       "opened": [],
@@ -644,6 +644,23 @@
     "space_id": "space-14"
   },
   {
+    "cause": "removed",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-15",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 49,
+    "space_id": "space-15"
+  },
+  {
     "cause": "manual",
     "links": {
       "issues": [],
@@ -651,13 +668,13 @@
       "prs": [],
       "related": []
     },
-    "name": "space-15",
+    "name": "space-16",
     "parent": {
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "user"
     },
     "removed_at": 50,
-    "space_id": "space-15",
+    "space_id": "space-16",
     "worktree": {
       "branch": "fix-7",
       "builds_on": 7,
@@ -1671,13 +1688,13 @@
       "related": []
     },
     "mode": "chat",
-    "name": "space-16",
+    "name": "space-17",
     "parent": {
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "user"
     },
     "removed_at": 51,
-    "space_id": "space-16"
+    "space_id": "space-17"
   },
   {
     "cause": "manual",
@@ -1688,7 +1705,7 @@
       "related": []
     },
     "mode": "worker",
-    "name": "space-17",
+    "name": "space-18",
     "narrowing": {
       "agent_tool_calls": "deny",
       "push": "propose"
@@ -1698,7 +1715,7 @@
       "name": "user"
     },
     "removed_at": 52,
-    "space_id": "space-17",
+    "space_id": "space-18",
     "worktree": {
       "branch": "topic",
       "checkpoint": {

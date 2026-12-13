@@ -50,6 +50,12 @@
     "integrated": false
   },
   {
+    "cause": "requested",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
     "cause": "merged",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",

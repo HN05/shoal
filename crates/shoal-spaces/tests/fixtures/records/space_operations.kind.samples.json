@@ -459,7 +459,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "merged",
+          "cause": "requested",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -482,7 +482,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "removed",
+          "cause": "merged",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -505,7 +505,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "parent",
+          "cause": "removed",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -528,7 +528,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "repository",
+          "cause": "parent",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -551,7 +551,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "parent_completion",
+          "cause": "repository",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -574,7 +574,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "start_failed",
+          "cause": "parent_completion",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -597,7 +597,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "blocker",
+          "cause": "start_failed",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -620,7 +620,7 @@
         "id": "c",
         "mode": "chat",
         "space_completion": {
-          "cause": "absorbed",
+          "cause": "blocker",
           "record": {
             "cleanup": true,
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -637,6 +637,29 @@
   {
     "created_at": 1,
     "id": 26,
+    "kind": "to_workspace",
+    "record": {
+      "chat": {
+        "id": "c",
+        "mode": "chat",
+        "space_completion": {
+          "cause": "absorbed",
+          "record": {
+            "cleanup": true,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "integrated": false
+          }
+        }
+      },
+      "execution": "e8",
+      "mode": "worker"
+    },
+    "state": "creating",
+    "subject": "space-25"
+  },
+  {
+    "created_at": 1,
+    "id": 27,
     "kind": "move",
     "record": {
       "carrying": "subtree",
@@ -667,11 +690,11 @@
       }
     },
     "state": "packing",
-    "subject": "space-25"
+    "subject": "space-26"
   },
   {
     "created_at": 1,
-    "id": 27,
+    "id": 28,
     "kind": "move",
     "record": {
       "carrying": {
@@ -696,11 +719,11 @@
       }
     },
     "state": "packing",
-    "subject": "space-26"
+    "subject": "space-27"
   },
   {
     "created_at": 1,
-    "id": 28,
+    "id": 29,
     "kind": "move",
     "record": {
       "after_turn": true,
@@ -713,22 +736,6 @@
       "unsaved": "all"
     },
     "state": "packing",
-    "subject": "space-27"
-  },
-  {
-    "created_at": 1,
-    "id": 29,
-    "kind": "move",
-    "record": {
-      "carrying": "subtree",
-      "destination": {
-        "kind": "file",
-        "path": "/backups/space.shoal"
-      },
-      "ticket": "ticket-3",
-      "unsaved": "all"
-    },
-    "state": "packing",
     "subject": "space-28"
   },
   {
@@ -738,10 +745,10 @@
     "record": {
       "carrying": "subtree",
       "destination": {
-        "kind": "directory",
-        "path": "/backups"
+        "kind": "file",
+        "path": "/backups/space.shoal"
       },
-      "ticket": "ticket-4",
+      "ticket": "ticket-3",
       "unsaved": "all"
     },
     "state": "packing",
@@ -754,10 +761,10 @@
     "record": {
       "carrying": "subtree",
       "destination": {
-        "kind": "client",
-        "path": "/tmp/space.shoal"
+        "kind": "directory",
+        "path": "/backups"
       },
-      "ticket": "ticket-5",
+      "ticket": "ticket-4",
       "unsaved": "all"
     },
     "state": "packing",
@@ -770,11 +777,10 @@
     "record": {
       "carrying": "subtree",
       "destination": {
-        "host": "user@near",
-        "kind": "ssh",
-        "resume": false
+        "kind": "client",
+        "path": "/tmp/space.shoal"
       },
-      "ticket": "ticket-6",
+      "ticket": "ticket-5",
       "unsaved": "all"
     },
     "state": "packing",
@@ -783,6 +789,23 @@
   {
     "created_at": 1,
     "id": 33,
+    "kind": "move",
+    "record": {
+      "carrying": "subtree",
+      "destination": {
+        "host": "user@near",
+        "kind": "ssh",
+        "resume": false
+      },
+      "ticket": "ticket-6",
+      "unsaved": "all"
+    },
+    "state": "packing",
+    "subject": "space-32"
+  },
+  {
+    "created_at": 1,
+    "id": 34,
     "kind": "move",
     "record": {
       "order": {
@@ -803,11 +826,11 @@
       "worker": "operation-1"
     },
     "state": "waiting",
-    "subject": "space-32"
+    "subject": "space-33"
   },
   {
     "created_at": 1,
-    "id": 34,
+    "id": 35,
     "kind": "move",
     "record": {
       "order": {
@@ -826,12 +849,12 @@
       }
     },
     "state": "waiting",
-    "subject": "space-33"
+    "subject": "space-34"
   },
   {
     "claim": 7,
     "created_at": 1,
-    "id": 35,
+    "id": 36,
     "kind": "move",
     "record": {
       "order": {
@@ -847,6 +870,6 @@
       }
     },
     "state": "waiting",
-    "subject": "space-34"
+    "subject": "space-35"
   }
 ]

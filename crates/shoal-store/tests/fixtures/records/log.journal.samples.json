@@ -1026,6 +1026,19 @@
     }
   },
   {
+    "bytes": 4096,
+    "cause": "requested",
+    "error": null,
+    "kind": "outputs_reset",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
     "cause": "idle",
     "error": null,
     "kind": "retained",

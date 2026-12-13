@@ -45,12 +45,13 @@ struct ColumnRecord {
 }
 
 /// The causes the first samples leave out.
-const CAUSES: [&str; 13] = [
+const CAUSES: [&str; 14] = [
     "idle",
     "issue",
     "completion",
     "missing_directory",
     "disk_space",
+    "requested",
     "merged",
     "removed",
     "parent",

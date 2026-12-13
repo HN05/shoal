@@ -87,6 +87,7 @@ pub(crate) fn samples() -> Vec<Pending> {
         "completion",
         "missing_directory",
         "disk_space",
+        "requested",
         "merged",
         "removed",
         "parent",

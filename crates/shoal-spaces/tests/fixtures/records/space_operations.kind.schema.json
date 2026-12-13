@@ -170,6 +170,7 @@
     },
     "EventCause": {
       "enum": [
+        "requested",
         "manual",
         "idle",
         "issue",

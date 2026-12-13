@@ -549,7 +549,7 @@
     "removed_at": 49
   },
   {
-    "cause": "issue",
+    "cause": "requested",
     "links": {
       "issues": [],
       "opened": [],
@@ -565,7 +565,7 @@
     "removed_at": 49
   },
   {
-    "cause": "missing_directory",
+    "cause": "issue",
     "links": {
       "issues": [],
       "opened": [],
@@ -581,7 +581,7 @@
     "removed_at": 49
   },
   {
-    "cause": "parent_completion",
+    "cause": "missing_directory",
     "links": {
       "issues": [],
       "opened": [],
@@ -597,7 +597,7 @@
     "removed_at": 49
   },
   {
-    "cause": "pr",
+    "cause": "parent_completion",
     "links": {
       "issues": [],
       "opened": [],
@@ -613,7 +613,7 @@
     "removed_at": 49
   },
   {
-    "cause": "removed",
+    "cause": "pr",
     "links": {
       "issues": [],
       "opened": [],
@@ -629,6 +629,22 @@
     "removed_at": 49
   },
   {
+    "cause": "removed",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-15",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 49
+  },
+  {
     "cause": "manual",
     "links": {
       "issues": [],
@@ -636,7 +652,7 @@
       "prs": [],
       "related": []
     },
-    "name": "space-15",
+    "name": "space-16",
     "parent": {
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "user"
@@ -1655,7 +1671,7 @@
       "related": []
     },
     "mode": "chat",
-    "name": "space-16",
+    "name": "space-17",
     "parent": {
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "user"
@@ -1671,7 +1687,7 @@
       "related": []
     },
     "mode": "worker",
-    "name": "space-17",
+    "name": "space-18",
     "narrowing": {
       "agent_tool_calls": "deny",
       "push": "propose"

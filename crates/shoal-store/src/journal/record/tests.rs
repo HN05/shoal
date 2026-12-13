@@ -228,6 +228,9 @@ fn space_events() -> Vec<Value> {
         "restored",
     ];
     events.extend(bare.map(|kind| workspace(json!({"kind": kind}))));
+    events.push(workspace(
+        json!({"kind": "outputs_reset", "cause": "requested", "bytes": 4096}),
+    ));
     let causes = [
         "idle",
         "issue",

@@ -57,59 +57,66 @@
     "space_id": "space-6"
   },
   {
-    "cause": "merged",
+    "cause": "requested",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-7"
   },
   {
-    "cause": "removed",
+    "cause": "merged",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-8"
   },
   {
-    "cause": "parent",
+    "cause": "removed",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-9"
   },
   {
-    "cause": "repository",
+    "cause": "parent",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-10"
   },
   {
-    "cause": "parent_completion",
+    "cause": "repository",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-11"
   },
   {
-    "cause": "start_failed",
+    "cause": "parent_completion",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-12"
   },
   {
-    "cause": "blocker",
+    "cause": "start_failed",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-13"
   },
   {
-    "cause": "absorbed",
+    "cause": "blocker",
     "cleanup": false,
     "head": "cccccccccccccccccccccccccccccccccccccccc",
     "integrated": false,
     "space_id": "space-14"
+  },
+  {
+    "cause": "absorbed",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-15"
   }
 ]

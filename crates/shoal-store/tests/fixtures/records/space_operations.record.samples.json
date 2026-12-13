@@ -336,6 +336,22 @@
       "id": "c",
       "mode": "chat",
       "space_completion": {
+        "cause": "requested",
+        "record": {
+          "cleanup": true,
+          "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "integrated": false
+        }
+      }
+    },
+    "execution": "e8",
+    "mode": "worker"
+  },
+  {
+    "chat": {
+      "id": "c",
+      "mode": "chat",
+      "space_completion": {
         "cause": "merged",
         "record": {
           "cleanup": true,

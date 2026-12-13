@@ -183,6 +183,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     ];
     let causes = [
         "disk_space",
+        "requested",
         "issue",
         "missing_directory",
         "parent_completion",
