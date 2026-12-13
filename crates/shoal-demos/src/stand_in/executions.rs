@@ -1,4 +1,3 @@
-//! The executions the fixture recorded in its store.
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result};

@@ -1,4 +1,3 @@
-//! Fixtures the tests of demos share with the daemon's tests of demos.
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
@@ -13,9 +12,6 @@ use crate::{
     viewers::{START_POLL, Viewer},
 };
 
-/// A viewer that writes the device it was given to each connection on the
-/// port it was given, once the file it may name exists. It exits with the
-/// test that started it.
 pub const ECHO_DEVICE: &str = r#"
 import os, socket, sys, threading, time
 parent = os.getppid()
@@ -36,10 +32,8 @@ while True:
 
 pub const ECHO_VIEWER: &[&str] = &["python3", "-c", ECHO_DEVICE, "{port}", "{udid}"];
 
-/// How often a test checks what a viewer does.
 pub const POLL: Duration = START_POLL;
 
-/// The simulator demo `app` on device `UDID-1` with `viewer`.
 pub fn launch(viewer: Option<&[&str]>) -> Launch {
     Launch {
         id: "launch".into(),
@@ -56,22 +50,17 @@ pub fn launch(viewer: Option<&[&str]>) -> Launch {
     }
 }
 
-/// Whether `process` runs, as a viewer's leader is taken to.
 pub fn runs(process: &Identity) -> bool {
     crate::viewers::runs(process)
 }
 
-/// Record `viewer` for the demo `execution` runs, as an earlier daemon
-/// left it.
 pub async fn record_viewer(demos: &Demos, execution: &ExecutionId, viewer: &Viewer) -> Result<()> {
     demos.record_viewer(execution, viewer).await
 }
 
-/// A shell command that starts a helper writing its PID to `pid_file`,
-/// which runs well past every wait here unless something stops it. It is
-/// the running test binary, whose marker a scan reads where a system
-/// binary's environment is hidden, as on macOS; the binary defines it with
-/// `shoal_core::helper_tests!`.
+/// The helper is the running test binary, whose marker a scan reads where a
+/// system binary's environment is hidden, as on macOS. The binary defines it
+/// with `shoal_core::helper_tests!`.
 pub fn helper(pid_file: &Path) -> String {
     let binary = std::env::current_exe().unwrap();
     format!(
@@ -81,20 +70,16 @@ pub fn helper(pid_file: &Path) -> String {
     )
 }
 
-/// A shell command that waits until `gate` exists.
 pub fn await_file(gate: &Path) -> String {
     format!("while [ ! -e {} ]; do sleep 0.05; done", gate.display())
 }
 
-/// A helper a test viewer started, killed as the test ends unless the
-/// cleanup under test stopped it.
 pub struct Helper {
     pid: u32,
     pub process: Option<Identity>,
 }
 
 impl Helper {
-    /// The helper whose PID `pid_file` holds, once it holds one.
     pub async fn read(pid_file: &Path) -> Self {
         let pid = loop {
             let written = std::fs::read_to_string(pid_file).unwrap_or_default();
@@ -107,7 +92,6 @@ impl Helper {
         Self { pid, process }
     }
 
-    /// Wait, with a hang guard, until the helper no longer runs.
     pub async fn assert_stopped(&self) {
         let Some(process) = &self.process else {
             return;

@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the tests
-//! of demos build. It does not stop or inspect executions, so tests of
-//! those live in `shoal-daemon`.
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -32,10 +29,8 @@ mod simulators;
 mod spaces;
 mod stops;
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 pub(crate) const TESTED: shoal_store::Schemas = &[&crate::SCHEMA, &shoal_daemon_base::SCHEMA];
 
-/// The service over the stand-ins of the fixture's records.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) demos: Arc<Demos>,
@@ -83,8 +78,6 @@ impl Fixture {
         }
     }
 
-    /// Record a ready workspace `name` with its directory under the root.
-    /// Put the space `id` below the system space, as the machine's own work.
     pub(crate) fn below_system(&self, id: &SpaceId) {
         let mut spaces = self.recorded.0.spaces.lock().unwrap();
         let space = spaces.iter_mut().find(|space| space.id == *id).unwrap();
@@ -113,8 +106,6 @@ impl Fixture {
         workspace
     }
 
-    /// Record `launch` as a demo of `workspace`, run by an execution of its
-    /// own, as listings show it.
     pub(crate) async fn demo(&self, workspace: &SpaceId, launch: Launch) -> Running {
         let execution = ExecutionId::generate();
         (self.recorded.0.scope_tokens.lock().unwrap())
@@ -135,68 +126,54 @@ impl Fixture {
             .expect("the demo runs")
     }
 
-    /// Reserve `port` under `name`, as a port the test holds.
     pub(crate) fn reserved(&self, name: &str, port: u16) {
         (self.recorded.0.ports.lock().unwrap()).insert(name.to_owned(), port);
     }
 
-    /// Say that `execution` verifies its end, as its wrapper's end does.
     pub(crate) fn complete(&self, execution: &ExecutionId) {
         (self.recorded.0.verifying.lock().unwrap()).insert(execution.clone());
     }
 
-    /// The executions asked to stop, whose wrappers all listen.
     pub(crate) fn asked_to_stop(&self) -> Vec<ExecutionId> {
         self.recorded.0.asked_to_stop.lock().unwrap().clone()
     }
 
-    /// Configure the demo `name` as `demo`.
     pub(crate) fn configure(&self, name: &str, demo: Demo) {
         (self.recorded.0.configured.lock().unwrap()).insert(name.to_owned(), demo);
     }
 
-    /// Configure no demo `name`.
     pub(crate) fn unconfigure(&self, name: &str) {
         self.recorded.0.configured.lock().unwrap().remove(name);
     }
 
-    /// Grant the simulator from now on.
     pub(crate) fn grant_simulator(&self) {
         *self.recorded.0.simulator_granted.lock().unwrap() = true;
     }
 
-    /// Wait until the daemon has asked for a simulator `count` times.
     pub(crate) async fn simulator_requests(&self, count: usize) {
         let requests = || *self.recorded.0.simulator_requests.lock().unwrap();
         self.until(|| requests() >= count).await;
     }
 
-    /// Make starting the worker that places a demo fail.
     pub(crate) fn fail_placing(&self) {
         *self.recorded.0.placing_fails.lock().unwrap() = true;
     }
 
-    /// How many times starting that worker failed.
     pub(crate) fn failed_placings(&self) -> usize {
         *self.recorded.0.failed_placings.lock().unwrap()
     }
 
-    /// Wait until the daemon has asked to place `count` demos, and return
-    /// them.
     pub(crate) async fn placements(&self, count: usize) -> Vec<Placement> {
         let placements = || self.recorded.0.placements.lock().unwrap().clone();
         self.until(|| placements().len() >= count).await;
         placements()
     }
 
-    /// Wait until the daemon has asked `execution` to stop.
     pub(crate) async fn stopping(&self, execution: &ExecutionId) {
         self.until(|| self.asked_to_stop().contains(execution))
             .await;
     }
 
-    /// Wait until `done` holds, checking whenever the daemon asks to place
-    /// a demo or stop one, or sends a message up.
     async fn until(&self, done: impl Fn() -> bool) {
         loop {
             let acted = self.recorded.0.acted.notified();
@@ -207,12 +184,10 @@ impl Fixture {
         }
     }
 
-    /// Make every demo's place show `screen`.
     pub(crate) fn show(&self, screen: &str) {
         *self.recorded.0.screen.lock().unwrap() = screen.to_owned();
     }
 
-    /// Wait until `count` messages were sent up, and return them.
     pub(crate) async fn told(&self, count: usize) -> Vec<String> {
         let sent = || self.recorded.0.sent_up.lock().unwrap().clone();
         self.until(|| sent().len() >= count).await;
@@ -220,42 +195,24 @@ impl Fixture {
     }
 }
 
-/// What the fixture records of the rest of the daemon, which its own
-/// stand-ins read.
 #[derive(Clone)]
 struct Recorded(Arc<State>);
 
 struct State {
-    /// The store the executions' records are in.
     store: Store,
     spaces: Mutex<Vec<Space>>,
-    /// The executions asked to stop.
     asked_to_stop: Mutex<Vec<ExecutionId>>,
-    /// The executions a test says verify their end, whatever their record
-    /// holds.
     verifying: Mutex<HashSet<ExecutionId>>,
-    /// The scope token each demo's execution acts with.
     scope_tokens: Mutex<HashMap<ExecutionId, ScopeToken>>,
-    /// The ports reserved, by name.
     ports: Mutex<BTreeMap<String, u16>>,
-    /// The demos configured, by name.
     configured: Mutex<BTreeMap<String, Demo>>,
-    /// The demos asked to be placed.
     placements: Mutex<Vec<Placement>>,
-    /// Notified once a demo is asked to be placed or to stop, or a message is
-    /// sent up.
     acted: Notify,
-    /// What every demo's place shows.
     screen: Mutex<String>,
-    /// How many times the daemon asked for a simulator.
     simulator_requests: Mutex<usize>,
-    /// Whether the simulator is granted, else busy.
     simulator_granted: Mutex<bool>,
-    /// Whether starting the worker that places a demo fails.
     placing_fails: Mutex<bool>,
-    /// How many times starting that worker failed.
     failed_placings: Mutex<usize>,
-    /// The messages sent up.
     sent_up: Mutex<Vec<String>>,
 }
 
@@ -271,10 +228,8 @@ impl Recorded {
     }
 }
 
-/// What a test reached that the fixture did not record.
 const NOT_HERE: &str = "the demos' fixture has no such space";
 
-/// One stand-in per interface demos take of the rest of the daemon.
 pub(crate) struct Supplied {
     spaces: Box<dyn Spaces>,
     executions: Box<dyn Executions>,
@@ -287,7 +242,6 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    /// The fixture's records for every interface.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),

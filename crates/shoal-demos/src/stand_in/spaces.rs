@@ -1,4 +1,3 @@
-//! The spaces the fixture recorded.
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

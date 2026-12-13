@@ -1,5 +1,3 @@
-//! A simulator that stays busy until a test grants it, counting each
-//! request for it.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::allocation::Allocation;
@@ -28,7 +26,6 @@ impl Simulators for Recorded {
     }
 }
 
-/// The device `UDID-1`, leased to `workspace` as `name`.
 fn simulator(workspace: &SpaceId, name: &str) -> Simulator {
     serde_json::from_value(serde_json::json!({
         "id": "sim-1", "udid": "UDID-1", "device": "iPhone", "runtime": "iOS",

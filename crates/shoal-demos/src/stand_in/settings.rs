@@ -1,4 +1,3 @@
-//! The demos a test configures, under the default global config.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};

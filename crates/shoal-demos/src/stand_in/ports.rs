@@ -1,4 +1,3 @@
-//! Free ports, each reserved under its name.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -34,7 +33,6 @@ impl Ports for Recorded {
     }
 }
 
-/// A loopback port free for a viewer to bind later that no name holds yet.
 fn unreserved_free_port(reserved: &BTreeMap<String, u16>) -> u16 {
     free_port(|port| {
         !reserved.values().any(|&taken| taken == port)

@@ -1,4 +1,3 @@
-//! Alerts sent up, which the fixture keeps.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;

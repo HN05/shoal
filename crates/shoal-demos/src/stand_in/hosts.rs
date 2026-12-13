@@ -1,5 +1,3 @@
-//! A terminal host that records each demo it is asked to place, and whose
-//! places show what a test gives.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_protocol::demos::Launch;
