@@ -317,6 +317,9 @@ directly still pass the waiting build.
 
 An agent asleep after an idle stop also passes that wait for a pending
 merge of a watched PR or the result of a [merge run](links.md#merge-runs).
+This includes updates the agent receives from spaces below it that have
+no agent of their own.
+
 A space can lose its `finishing` tier at merge just when the agent needs
 to check the default branch and finish its work. A backlog of builds could
 then delay every space that waits on it. The queue admits the restore for

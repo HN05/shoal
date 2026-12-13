@@ -355,11 +355,11 @@ async fn completion_cleanup_waits_for_a_poll_to_see_an_opened_prs_merge() {
 }
 
 impl Following {
-    async fn stop_idle_agent(&self) -> ExecutionId {
+    async fn stop_idle_agent(&self, owner: &Workspace) -> ExecutionId {
         let manager = &*self.manager;
         let agents = &manager.agents;
-        let id = &self.workspace.id;
-        let (execution, stop) = connected_agent(manager, &self.workspace).await;
+        let id = &owner.id;
+        let (execution, stop) = connected_agent(manager, owner).await;
         agents
             .set_agent_state(
                 manager,
@@ -380,11 +380,15 @@ impl Following {
         execution
     }
 
-    async fn assert_poll_restores_idle_agent(&self, url: &str, kind: UpdateKind) {
-        let execution = self.stop_idle_agent().await;
+    async fn assert_poll_restores_idle_agent(
+        &self,
+        owner: &Workspace,
+        url: &str,
+        kind: UpdateKind,
+    ) {
+        let execution = self.stop_idle_agent(owner).await;
         let manager = &*self.manager;
         let agents = &manager.agents;
-        let id = &self.workspace.id;
         let queue = agents.agent_queue();
         let _link = queue.link_restore(&execution);
         agents.dispatch_queue(manager).await.unwrap();
@@ -394,7 +398,7 @@ impl Following {
 
         let pending = manager
             .links
-            .pending_activity(id, &[url.to_owned()])
+            .pending_activity(&self.workspace.id, &[url.to_owned()])
             .await
             .unwrap();
         assert!(
@@ -402,7 +406,7 @@ impl Following {
             "{pending:?}"
         );
         let wake = agents
-            .restore_wake(manager, id, &execution, true)
+            .restore_wake(manager, &owner.id, &execution, true)
             .await
             .unwrap();
         assert_eq!(wake, Wake::Merge);
@@ -415,7 +419,26 @@ impl Following {
 async fn a_watched_pr_merge_restores_an_idle_agent_without_watching_runs() {
     let following = following(false, json!([])).await;
     following
-        .assert_poll_restores_idle_agent(&following.pr, UpdateKind::Merged)
+        .assert_poll_restores_idle_agent(&following.workspace, &following.pr, UpdateKind::Merged)
+        .await;
+}
+
+#[tokio::test]
+async fn a_childs_watched_pr_merge_restores_the_idle_parent_agent() {
+    let following = following(false, json!([])).await;
+    let manager = &*following.manager;
+    let child = &following.workspace;
+    let parent = manager
+        .create_workspace(child.repository_id(), "parent".into(), None, None, None)
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .assign_parent(manager, &child.id, parent.id.clone())
+        .await
+        .unwrap();
+    following
+        .assert_poll_restores_idle_agent(&parent, &following.pr, UpdateKind::Merged)
         .await;
 }
 
@@ -429,6 +452,6 @@ async fn a_merge_run_finishing_restores_an_idle_agent_after_the_lookup_window() 
     following.follow().await;
     let url = format!("http://{}/team/repo/actions/runs/7", following.server.host);
     following
-        .assert_poll_restores_idle_agent(&url, UpdateKind::CiCompleted)
+        .assert_poll_restores_idle_agent(&following.workspace, &url, UpdateKind::CiCompleted)
         .await;
 }

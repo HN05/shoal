@@ -1007,7 +1007,7 @@ pub trait SetupRecords: Send + Sync {
 /// The links' records.
 #[interface]
 pub trait LinkRecords: Send + Sync {
-    fn merge_update_pending(&self, state: &State, id: &SpaceId) -> bool;
+    fn receives_merge_update(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool>;
 
     /// Whether the agent of the space `id`, or of a space below it whose
     /// activity it receives while the spaces `own` have agents of their

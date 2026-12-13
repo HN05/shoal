@@ -193,19 +193,25 @@ impl Agents {
             Stopped::Blocked | Stopped::BetweenTurns => {
                 let due = self.restore_due(daemon, id, execution).await?;
                 let cause = record.and_then(|record| record.cause);
-                Ok(self.update_wake(id, cause, due))
+                self.update_wake(id, cause, due).await
             }
         }
     }
 
-    fn update_wake(&self, id: &SpaceId, cause: Option<EndCause>, due: bool) -> Wake {
-        let links = self.records.links();
-        let idle = cause == Some(EndCause::IdleSleep);
-        if due && idle && links.merge_update_pending(&self.store.state(), id) {
-            Wake::Merge
-        } else {
-            Wake::Update { due }
+    async fn update_wake(&self, id: &SpaceId, cause: Option<EndCause>, due: bool) -> Result<Wake> {
+        if due && cause == Some(EndCause::IdleSleep) && self.receives_merge_update(id).await? {
+            return Ok(Wake::Merge);
         }
+        Ok(Wake::Update { due })
+    }
+
+    async fn receives_merge_update(&self, id: &SpaceId) -> Result<bool> {
+        let own = self.own_agents().await?;
+        let records = self.records.clone();
+        let id = id.to_owned();
+        self.store
+            .read(move |db| records.links().receives_merge_update(db, &id, &own))
+            .await
     }
 
     /// What holds the restore in the space `id`, which waits for `wake`,

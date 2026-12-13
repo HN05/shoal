@@ -15,8 +15,10 @@ use shoal_links::wait::followed::{awaits_activity, watches_open_pr};
 use shoal_store::{Read, Write};
 
 impl LinkRecords for AgentRecords {
-    fn merge_update_pending(&self, state: &shoal_store::State, id: &SpaceId) -> bool {
-        shoal_links::wait::merge_lookups::merge_update_pending(state, id)
+    fn receives_merge_update(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
+        Ok(received(read, id, own)?.iter().any(|space| {
+            shoal_links::wait::merge_lookups::merge_update_pending(read.state(), space)
+        }))
     }
 
     fn receives_open_pr_activity(

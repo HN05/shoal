@@ -10,8 +10,8 @@ use super::Recorded;
 use crate::daemon::LinkRecords;
 
 impl LinkRecords for Recorded {
-    fn merge_update_pending(&self, _: &shoal_store::State, _: &SpaceId) -> bool {
-        false
+    fn receives_merge_update(&self, _: &Read, _: &SpaceId, _: &OwnAgents) -> Result<bool> {
+        Ok(false)
     }
 
     fn receives_open_pr_activity(&self, _: &Read, id: &SpaceId, _: &OwnAgents) -> Result<bool> {
