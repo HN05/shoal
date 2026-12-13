@@ -1,5 +1,3 @@
-//! The demos running now: listing them, stopping them and running a demo's
-//! command again.
 use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 
@@ -17,8 +15,6 @@ use crate::{
 };
 
 impl Demos {
-    /// The running demos of `selector`'s workspace, none of a chat's, or
-    /// those of every workspace.
     pub async fn list(
         &self,
         daemon: &dyn Daemon,
@@ -37,8 +33,7 @@ impl Demos {
         let recorded = records::list(&self.store.state(), workspace.as_ref());
         let mut demos = Vec::new();
         for demo in recorded {
-            // Its record goes with its workspace, which a removal may
-            // delete meanwhile.
+            // A removal may delete the workspace meanwhile.
             if let Some(space) = daemon.spaces().find_space(&demo.workspace_id).await? {
                 demos.push(demo.running(space.name));
             }
@@ -52,11 +47,6 @@ impl Demos {
         Ok(demos)
     }
 
-    /// Ask the space's demo `name`, or every demo there, to stop, failing
-    /// the starts of those not recorded yet. Their records go once their
-    /// wrappers finish; a demo whose wrapper has not reconnected since a
-    /// daemon restart has its verified processes stopped as `shoal stop`
-    /// stops them.
     pub async fn stop(
         &self,
         daemon: &dyn Daemon,
@@ -82,8 +72,6 @@ impl Demos {
         (self.stop_executions(daemon, executions, EndCause::DemoStop)).await
     }
 
-    /// Ask every demo of this machine to stop for `cause`, as
-    /// [`Self::stop`] stops a space's.
     pub async fn stop_all(&self, daemon: &dyn Daemon, cause: EndCause) -> Result<()> {
         self.fail_stopped_starts(Reach::default()).await?;
         let demos = self.list(daemon, None).await?;
@@ -91,8 +79,6 @@ impl Demos {
         self.stop_executions(daemon, executions, cause).await
     }
 
-    /// Ask the demos `executions` run to stop for `cause`, stopping the
-    /// verified processes of those whose wrappers are away.
     pub(crate) async fn stop_executions(
         &self,
         daemon: &dyn Daemon,
@@ -108,10 +94,6 @@ impl Demos {
         Ok(())
     }
 
-    /// Stop a demo whose wrapper is away. With no child recorded, before its
-    /// first run registers or once the last run's stop was proven, nothing
-    /// names a process group, so the proof is that nothing carrying the
-    /// execution's marker survives and every live process could be read.
     async fn stop_disconnected(&self, daemon: &dyn Daemon, execution: &Execution) -> Result<()> {
         let between_runs = execution.child.is_none() && execution.group_id.is_none();
         if !between_runs {
@@ -136,9 +118,6 @@ impl Demos {
         daemon.stops().forget_execution(&execution.id).await
     }
 
-    /// Stop the verified processes of the demo `execution` runs, whose
-    /// wrapper runs its command again, freeing what it held, short of its
-    /// viewer, which outlives the demo's runs; returns whether any ran.
     pub async fn restart_command(
         &self,
         daemon: &dyn Daemon,

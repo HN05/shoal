@@ -1,4 +1,3 @@
-//! The store's record of each demo with the execution that runs it.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
@@ -17,8 +16,6 @@ use crate::starts::records as starts;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A demo with the launch it started from, which goes with the
-    /// execution that runs it.
     pub(crate) DemoKind(StoredDemo) kind demos {
         const REFERENCES: &'static [Reference<StoredDemo>] = &[
             Reference::kind::<RecordedExecutionKind>(
@@ -52,26 +49,21 @@ shoal_store::stored_record! {
     samples = tests::demos();
 }
 
-/// The demo of each name in a workspace, of which there is one at most.
 const BY_NAME: Index<StoredDemo> = Index {
     name: "by_name",
     key: |demo| Some(Key::of(&[demo.workspace_id.as_str(), &demo.name])),
 };
 
-/// The demos of each workspace.
 const BY_WORKSPACE: Index<StoredDemo> = Index {
     name: "by_workspace",
     key: |demo| Some(Key::new(demo.workspace_id.as_str())),
 };
 
-/// A demo's record: where and since when it runs, and each field of its
-/// [`Launch`].
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredDemo {
     execution_id: ExecutionId,
     workspace_id: SpaceId,
     name: String,
-    /// Whether its command has started.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     has_run: bool,
     started_at: UnixTime,
@@ -91,8 +83,6 @@ pub(crate) struct StoredDemo {
 }
 
 impl StoredDemo {
-    /// The record of `launch`, which `execution` runs in `workspace` from
-    /// `started_at`.
     fn of(
         execution: &ExecutionId,
         workspace: &SpaceId,
@@ -148,7 +138,6 @@ impl StoredDemo {
         }
     }
 
-    /// The demo as the journal's events of its start and stop name it.
     fn event(&self) -> DemoEvent {
         DemoEvent {
             name: self.name.clone(),
@@ -158,7 +147,6 @@ impl StoredDemo {
     }
 }
 
-/// Whether execution `execution` runs a demo.
 pub fn runs_demo(state: &State, execution: &ExecutionId) -> bool {
     state
         .get::<DemoKind>(&Key::new(execution.as_str()))
@@ -174,25 +162,19 @@ pub(crate) fn named_launch(state: &State, workspace: &SpaceId, name: &str) -> Op
     named(state, workspace, name).map(StoredDemo::launch)
 }
 
-/// The launch of the demo `execution` runs, which a caller resolves before
-/// deleting the execution removes its record.
+/// Deleting the execution removes this record, so resolve the launch first.
 pub fn execution_launch(state: &State, execution: &ExecutionId) -> Option<Launch> {
     (state.get::<DemoKind>(&Key::new(execution.as_str()))).map(StoredDemo::launch)
 }
 
-/// The launch of the demo `execution` runs, while its command has not
-/// started.
 pub(crate) fn unrun_launch(state: &State, execution: &ExecutionId) -> Option<Launch> {
     let demo = state.get::<DemoKind>(&Key::new(execution.as_str()))?;
     (!demo.has_run).then(|| demo.launch())
 }
 
-/// Record `launch` as the demo `execution` runs, in the transaction that
-/// registers the execution. A record lasts as long as its execution, so a
-/// name still recorded belongs to a demo that runs or is stopping. A start
-/// of another launch that claims the name refuses it too, and so does its
-/// own start unless it places the demo, so a wrapper whose start ended never
-/// runs.
+/// Call this in the transaction that registers the execution. A record
+/// lasts as long as its execution, so a name still recorded belongs to a
+/// demo that runs or is stopping.
 pub fn record(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -220,7 +202,6 @@ pub fn record(
     Ok(())
 }
 
-/// A demo as its record keeps it.
 pub(crate) struct Recorded {
     pub workspace_id: SpaceId,
     pub execution_id: ExecutionId,
@@ -230,7 +211,6 @@ pub(crate) struct Recorded {
 }
 
 impl Recorded {
-    /// The demo as it runs in the workspace named `workspace`.
     pub(crate) fn running(self, workspace: SpaceName) -> Running {
         let Self {
             workspace_id,
@@ -254,7 +234,6 @@ impl Recorded {
     }
 }
 
-/// The demos of `workspace`, or of every workspace.
 pub(crate) fn list(state: &State, workspace: Option<&SpaceId>) -> Vec<Recorded> {
     match workspace {
         Some(workspace) => (state.find::<DemoKind>(&BY_WORKSPACE, &Key::new(workspace.as_str())))
@@ -264,8 +243,6 @@ pub(crate) fn list(state: &State, workspace: Option<&SpaceId>) -> Vec<Recorded> 
     }
 }
 
-/// Note in the transaction registering an execution's child that its demo,
-/// if it runs one, has started its command, and journal its start.
 pub fn mark_run(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     let state = tx.state();
     let Some(demo) = state.get::<DemoKind>(&Key::new(execution.as_str())) else {

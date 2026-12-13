@@ -26,15 +26,9 @@ pub use viewers::connect;
 pub struct Demos {
     store: Store,
     paths: paths::Paths,
-    /// The environment the daemon inherited, which the processes demos
-    /// start leave behind.
     inherited: shoal_core::env::Environment,
-    /// The operations a start's steps that change something hold, which
-    /// its waits release.
     gates: Arc<Gates>,
-    /// The locks of demos' viewers.
     viewers: viewers::Viewers,
-    /// What the inventories of this user's processes remember.
     inventories: process::identity::Inventories,
 }
 
