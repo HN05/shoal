@@ -27,77 +27,81 @@ async fn fixture() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
     (root, manager, workspace)
 }
 
+#[track_caller]
+fn bounded<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
+    let caller = std::panic::Location::caller();
+    async move {
+        tokio::time::timeout(std::time::Duration::from_secs(60), future)
+            .await
+            .unwrap_or_else(|_| panic!("cleanup test timed out at {caller}"))
+    }
+}
+
 #[tokio::test]
 async fn completion_without_cleanup_blocks_idle_and_pr_cleanup_until_requested() {
-    let (_root, manager, workspace) = fixture().await;
-    manager
-        .write_local_config(
-            workspace.repository_id(),
-            Some("[cleanup.done]\nenabled = false\n".into()),
-        )
-        .await
-        .unwrap();
-    manager
-        .links
-        .set_pr(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            Action::Acknowledge,
-        )
-        .await
-        .unwrap();
-    manager
-        .spaces
-        .mark_space_done(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            Done::default(),
-            &Attacher::User,
-        )
-        .await
-        .unwrap();
-    let reopened = Manager::open(
-        manager.paths.clone(),
+    let (_root, manager, workspace) = bounded(fixture()).await;
+    bounded(manager.write_local_config(
+        workspace.repository_id(),
+        Some("[cleanup.done]\nenabled = false\n".into()),
+    ))
+    .await
+    .unwrap();
+    bounded(manager.links.set_pr(
+        &*manager,
+        &SpaceSelector::id(&workspace.id),
+        Action::Acknowledge,
+    ))
+    .await
+    .unwrap();
+    bounded(manager.spaces.mark_space_done(
+        &*manager,
+        &SpaceSelector::id(&workspace.id),
+        Done::default(),
+        &Attacher::User,
+    ))
+    .await
+    .unwrap();
+    let paths = manager.paths.clone();
+    bounded(manager.store.shutdown()).await;
+    drop(manager);
+    let reopened = bounded(Manager::open(
+        paths,
         Default::default(),
         crate::daemon::Workers::Fake,
-    )
+    ))
     .await
     .unwrap();
     assert!(
-        reopened
-            .spaces
-            .cleanup_snapshot(&*reopened, &workspace.id)
+        bounded(reopened.spaces.cleanup_snapshot(&*reopened, &workspace.id))
             .await
             .unwrap()
             .is_none()
     );
-    reopened.spaces.sweep_completed(&*reopened).await.unwrap();
-    reopened.sweep_prs().await.unwrap();
-    assert!(workspace.path.exists());
-    reopened
-        .spaces
-        .mark_space_done(
-            &*reopened,
-            &SpaceSelector::id(&workspace.id),
-            Done {
-                cleanup: true,
-                ..Done::default()
-            },
-            &Attacher::User,
-        )
+    bounded(reopened.spaces.sweep_completed(&*reopened))
         .await
         .unwrap();
-    reopened.sweep_prs().await.unwrap();
+    bounded(reopened.sweep_prs()).await.unwrap();
+    assert!(workspace.path.exists());
+    bounded(reopened.spaces.mark_space_done(
+        &*reopened,
+        &SpaceSelector::id(&workspace.id),
+        Done {
+            cleanup: true,
+            ..Done::default()
+        },
+        &Attacher::User,
+    ))
+    .await
+    .unwrap();
+    bounded(reopened.sweep_prs()).await.unwrap();
     assert!(!workspace.path.exists());
     assert!(
-        reopened
-            .spaces
-            .completion(&workspace.id)
+        bounded(reopened.spaces.completion(&workspace.id))
             .await
             .unwrap()
             .is_none()
     );
-    reopened.store.shutdown().await;
+    bounded(reopened.store.shutdown()).await;
 }
 
 #[tokio::test]
