@@ -357,6 +357,17 @@ fn a_merge_that_pushes_asks_first_unless_confirmed() {
     commit_file(path, "third", "three\n");
     let confirmed = fixture.ok(&["merge", "--push", "--yes", "-s", &fixture.id("worker")]);
     assert_eq!(confirmed["pushed_to"], "origin");
+    commit_file(path, "confirmed", "inferred worktree\n");
+    let (output, transcript) = fixture.interactive_command(
+        fixture
+            .command()
+            .current_dir(path)
+            .args(["merge", "--push", "--yes"]),
+        "n\n",
+    );
+    assert!(output.status.success(), "{transcript}");
+    assert!(!transcript.contains("[y/N]"), "{transcript}");
+    assert_eq!(pushed(), git(path, &["rev-parse", "HEAD"]));
     let repo = fixture.ok(&["repo", "ls"])[0]["id"].clone();
     let repo = repo.as_str().unwrap();
     fixture.ok(&["config", "set", "merge.confirm", "false", "--repo", repo]);

@@ -108,7 +108,9 @@ async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result
     {
         MergePath::Pr { pr } => {
             args.ensure_pull_flags(&pr.selector().to_string())?;
-            selected.confirm(ctx, "Merge the PR")?;
+            if !args.confirmation.yes {
+                selected.confirm(ctx, "Merge the PR")?;
+            }
             let target = RepoTarget {
                 context: Some(ItemContext::space(selected.workspace)),
                 repository: None,
@@ -117,7 +119,9 @@ async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result
         }
         MergePath::Local => {
             args.ensure_local_flags(&named_space(args))?;
-            selected.confirm(ctx, "Merge the branch")?;
+            if !args.confirmation.yes {
+                selected.confirm(ctx, "Merge the branch")?;
+            }
             local::merge(ctx, selected.workspace, args).await
         }
     }
