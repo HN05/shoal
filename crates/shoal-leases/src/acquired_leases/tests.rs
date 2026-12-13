@@ -5,8 +5,6 @@ use crate::stand_in::{self, Fixture, StandInHook};
 
 const POOL: &str = "[resources.lock]\ncapacity = 4\n";
 
-/// A caller of the agent of `space`, acquiring for the fixture's workspace,
-/// as a coordinator does for a space below.
 fn agent(space: &SpaceId) -> Caller {
     let mut caller = Caller::of_space(space.clone());
     caller.execution = Some(crate::callers::ScopedExecution {
@@ -17,7 +15,6 @@ fn agent(space: &SpaceId) -> Caller {
     caller
 }
 
-/// Acquire a permit of the pool `lock` named `name` as `caller`.
 async fn acquire(fixture: &Fixture, name: &str, caller: &Caller) {
     let request = ResourceRequest {
         mode: None,
@@ -36,7 +33,6 @@ async fn acquire(fixture: &Fixture, name: &str, caller: &Caller) {
     ));
 }
 
-/// The workspace's permits by name, with who acquired each.
 async fn permits(fixture: &Fixture) -> Vec<(String, Acquirer)> {
     let leases = fixture.leases.list_resources(&fixture.daemon, None).await;
     let mut permits: Vec<_> = (leases.unwrap().into_iter())
@@ -46,8 +42,6 @@ async fn permits(fixture: &Fixture) -> Vec<(String, Acquirer)> {
     permits
 }
 
-/// The sweep releases the permits of an agent whose space has no agent
-/// left, keeps those of an agent that has not ended and the user's.
 #[tokio::test]
 async fn the_sweep_releases_the_permits_of_ended_agents_alone() {
     let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;
@@ -70,8 +64,6 @@ async fn the_sweep_releases_the_permits_of_ended_agents_alone() {
     );
 }
 
-/// A permit whose release hook fails becomes the user's, who is told how to
-/// release it, so a later pass does not run the failing hook again.
 #[tokio::test]
 async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user() {
     let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;
@@ -111,8 +103,6 @@ async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user
     );
 }
 
-/// A release decided for an agent's lease leaves it alone once the user
-/// has taken it over since.
 #[tokio::test]
 async fn a_release_decided_for_an_agent_leaves_a_lease_the_user_took_over_since() {
     let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;

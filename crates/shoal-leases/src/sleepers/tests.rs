@@ -1,14 +1,10 @@
 use super::*;
 use crate::stand_in::Fixture;
 
-/// The spaces of `sleepers`, in order.
 fn spaces(sleepers: Vec<Sleeper>) -> Vec<SpaceId> {
     sleepers.into_iter().map(|sleeper| sleeper.space).collect()
 }
 
-/// Three spaces whose agents sleep, ranked in the agent queue urgent,
-/// normal and low, with the fixture's workspace, the requester, at normal
-/// after them.
 fn three_asleep(fixture: &Fixture) -> [SpaceId; 3] {
     let [urgent, normal, low] = [(); 3].map(|()| SpaceId::generate());
     for space in [&urgent, &normal, &low] {
@@ -24,7 +20,6 @@ fn three_asleep(fixture: &Fixture) -> [SpaceId; 3] {
     [urgent, normal, low]
 }
 
-/// Without a requester, every asleep agent yields, the lowest-ranked first.
 #[tokio::test]
 async fn every_sleeper_yields_lowest_ranked_first_without_a_requester() {
     let fixture = Fixture::new("", "").await;
@@ -35,8 +30,6 @@ async fn every_sleeper_yields_lowest_ranked_first_without_a_requester() {
     assert_eq!(spaces(sleepers.unwrap()), [low, normal, urgent]);
 }
 
-/// With a requester, a sleeper of higher priority keeps its leases, and
-/// one of equal or lower priority yields, the lowest-ranked first.
 #[tokio::test]
 async fn only_sleepers_no_higher_than_the_requester_yield() {
     let fixture = Fixture::new("", "").await;
@@ -48,7 +41,6 @@ async fn only_sleepers_no_higher_than_the_requester_yield() {
     assert_eq!(spaces(sleepers.await.unwrap()), [low, normal]);
 }
 
-/// An asleep agent whose space was removed meanwhile keeps nothing.
 #[tokio::test]
 async fn the_agent_of_a_removed_space_is_skipped() {
     let fixture = Fixture::new("", "").await;
@@ -61,8 +53,6 @@ async fn the_agent_of_a_removed_space_is_skipped() {
     assert_eq!(spaces(sleepers.unwrap()), [kept]);
 }
 
-/// A sleeper keeps its running leases as long as its space's
-/// `[sleep] keep_leases_minutes` says, from when it fell asleep.
 #[tokio::test]
 async fn a_sleeper_keeps_its_running_leases_as_its_settings_say() {
     let fixture = Fixture::new("", "[sleep]\nkeep_leases_minutes = 45\n").await;

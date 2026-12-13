@@ -1,5 +1,3 @@
-//! The asleep agents that keep leases, and which of them yield one to a
-//! request.
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -9,28 +7,20 @@ use shoal_protocol::{priority::Priority, space_names::SpaceSelector};
 
 use crate::{Leases, daemon::Daemon, time::UnixTime};
 
-/// An asleep agent, as the leases it keeps read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Sleeper {
     pub(crate) space: SpaceId,
-    /// When its harness stopped.
     pub(crate) since: UnixTime,
-    /// How long it keeps the leases that keep something running: its
-    /// space's `[sleep] keep_leases_minutes`.
     pub(crate) keeps_running: Duration,
 }
 
 impl Sleeper {
-    /// Whether it has slept past how long it keeps its running leases.
     pub(crate) fn overdue(&self, now: UnixTime) -> bool {
         now.duration_since(self.since) >= self.keeps_running
     }
 }
 
 impl Leases {
-    /// The asleep agents, the one whose space ranks lowest in the agent
-    /// queue first: every one, or with `yielding_to` those whose space's
-    /// priority is no higher than that space's, which may give it a lease.
     pub(crate) async fn sleepers(
         &self,
         daemon: &dyn Daemon,
@@ -46,9 +36,6 @@ impl Leases {
         Ok(sleepers)
     }
 
-    /// The agent of the space `id`, asleep `since`, with how long its
-    /// space's settings keep its running leases; `None` once the space is
-    /// removed, which keeps nothing.
     async fn sleeper(
         &self,
         daemon: &dyn Daemon,
@@ -69,8 +56,6 @@ impl Leases {
     }
 }
 
-/// The spaces of the `asleep` agents and `requester`'s, in the order their
-/// agents would start, each with its priority.
 async fn ranked(
     daemon: &dyn Daemon,
     asleep: &HashMap<SpaceId, UnixTime>,
@@ -81,9 +66,6 @@ async fn ranked(
     daemon.queue().ranked_spaces(&ids).await
 }
 
-/// The spaces of `ranked` whose agent is `asleep` and may yield to
-/// `requester`, lowest-ranked first: every one without a requester, else
-/// those whose priority is no higher than the requester's.
 fn yielding_lowest_first(
     ranked: Vec<(SpaceId, Priority)>,
     asleep: &HashMap<SpaceId, UnixTime>,

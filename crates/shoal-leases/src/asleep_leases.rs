@@ -1,4 +1,3 @@
-//! The leases Shoal takes back from asleep agents.
 use shoal_selectors::Selector;
 use std::collections::HashMap;
 
@@ -18,14 +17,11 @@ use crate::{
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::model::{KeptKind, KeptLease};
 
-/// Why Shoal took a lease back from an asleep agent.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Taken {
     /// Its agent slept past its limit, in minutes.
     Overslept(u64),
-    /// The machine ran short of memory.
     Memory,
-    /// A request for the space numbered so needed it.
     Given(SpaceNumber),
 }
 
@@ -44,8 +40,6 @@ impl std::fmt::Display for Taken {
 }
 
 impl Leases {
-    /// Stop the running leases of every agent asleep past how long it
-    /// keeps them.
     pub async fn stop_leases_of_long_sleepers(&self, daemon: &dyn Daemon) -> Result<()> {
         let now = UnixTime::now();
         let overdue: HashMap<SpaceId, Sleeper> = (self.sleepers(daemon, None).await?.into_iter())
@@ -66,8 +60,6 @@ impl Leases {
         Ok(())
     }
 
-    /// Stop one running lease of the lowest-ranked asleep agent that holds
-    /// one, to free memory, returning whether one stopped.
     pub async fn stop_a_sleepers_running_lease(&self, daemon: &dyn Daemon) -> Result<bool> {
         let sleepers = self.sleepers(daemon, None).await?;
         let leases = self.acquired_leases().await?;
@@ -84,15 +76,7 @@ impl Leases {
         Ok(false)
     }
 
-    /// Release one of the sets of leases in `freeing`, each of which would
-    /// grant a request for `workspace` from `caller` that capacity keeps
-    /// busy. Only a set held wholly by asleep agents that may yield goes:
-    /// every agent yields to the user, and otherwise one whose space's
-    /// priority is no higher than the workspace's. The set whose
-    /// highest-ranked holder ranks lowest goes, the smallest among equals,
-    /// once every holder's workspace can release it. `device` says what to
-    /// do with a simulator's device. Returns whether any of it went, so the
-    /// request claims again.
+    /// Returns whether any lease went, so the request claims again.
     pub(crate) async fn give_to_request(
         &self,
         daemon: &dyn Daemon,
@@ -127,8 +111,6 @@ impl Leases {
         any
     }
 
-    /// Whether every lease of `leases` sits in a ready workspace, which
-    /// its release needs.
     async fn all_releasable(&self, daemon: &dyn Daemon, leases: &[Acquired]) -> bool {
         for lease in leases {
             let workspace = daemon.spaces().workspace_by_id(&lease.workspace).await;
@@ -139,8 +121,6 @@ impl Leases {
         true
     }
 
-    /// The leases the asleep agent of the space `id` keeps, each running
-    /// one with when it stops; none while its agent is not asleep.
     pub async fn kept_by(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Vec<KeptLease>> {
         let sleepers = self.sleepers(daemon, None).await?;
         let Some(sleeper) = sleepers.iter().find(|sleeper| sleeper.space == *id) else {
@@ -154,8 +134,6 @@ impl Leases {
         )
     }
 
-    /// Stop the running `lease` of an asleep agent for `why`, shutting a
-    /// simulator down, and tell its agent; whether it stopped.
     async fn stop_running(&self, daemon: &dyn Daemon, lease: &Acquired, why: Taken) -> bool {
         let released = self.release_acquired_lease(daemon, lease, Device::ShutDown);
         let Some(workspace) = released.await else {
@@ -166,7 +144,6 @@ impl Leases {
     }
 }
 
-/// `held` as `sleeper` keeps it.
 fn kept(held: Held, sleeper: &Sleeper) -> KeptLease {
     let until = (held.running()).then(|| sleeper.since + sleeper.keeps_running);
     let (kind, name) = match held {
@@ -177,8 +154,6 @@ fn kept(held: Held, sleeper: &Sleeper) -> KeptLease {
     KeptLease { kind, name, until }
 }
 
-/// The set in `freeing` held wholly by `sleepers`, lowest-ranked first,
-/// whose highest-ranked holder ranks lowest, the smallest among equals.
 fn lowest_ranked(sleepers: &[Sleeper], freeing: Vec<Vec<Acquired>>) -> Option<Vec<Acquired>> {
     let rank = |lease: &Acquired| {
         let space = lease.acquirer.agent_space()?;
@@ -193,8 +168,6 @@ fn lowest_ranked(sleepers: &[Sleeper], freeing: Vec<Vec<Acquired>>) -> Option<Ve
         .map(|(_, leases)| leases)
 }
 
-/// Tell the agent that acquired `lease` in `workspace` that Shoal took it
-/// back for `why`, and how to get it back.
 async fn tell_taken(
     daemon: &dyn Daemon,
     lease: &Acquired,
@@ -208,8 +181,6 @@ async fn tell_taken(
     daemon.messages().tell_agent(space, message).await;
 }
 
-/// What the agent reads of `held` in `workspace`, which Shoal took back
-/// for `why` while it slept.
 fn taken_message(held: &Held, workspace: &Workspace, why: impl std::fmt::Display) -> String {
     format!(
         "While you slept, Shoal took back your {held} in space {}: {why}. `{}` gets it back.",

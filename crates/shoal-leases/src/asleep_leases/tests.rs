@@ -8,11 +8,8 @@ use shoal_protocol::acquirers::Acquirer;
 
 const POOL: &str = "[resources.lock]\ncapacity = 4\n";
 
-/// A repository whose asleep agents keep their running leases 30 minutes.
 const KEEPS_30: &str = "[sleep]\nkeep_leases_minutes = 30\n";
 
-/// Record the agents of `spaces` as asleep since now, the first ranked
-/// lowest in the agent queue.
 fn sleep_lowest_first(fixture: &Fixture, spaces: &[&SpaceId]) {
     for space in spaces {
         fixture.sleep(space, UnixTime::now());
@@ -28,7 +25,6 @@ fn agent(space: &SpaceId) -> Acquirer {
     }
 }
 
-/// Acquire a permit of the pool `lock` named `name` as the agent of `space`.
 async fn acquire_permit(fixture: &Fixture, name: &str, space: &SpaceId) {
     let request = ResourceRequest {
         mode: None,
@@ -47,8 +43,6 @@ async fn acquire_permit(fixture: &Fixture, name: &str, space: &SpaceId) {
     ));
 }
 
-/// An agent asleep past its limit loses its simulator, keeps its permit and
-/// reads why; one within its limit keeps its simulator.
 #[tokio::test]
 async fn an_agent_asleep_past_its_limit_loses_its_simulator_and_keeps_its_permit() {
     let fixture = Fixture::new(POOL, KEEPS_30).await;
@@ -79,8 +73,6 @@ async fn an_agent_asleep_past_its_limit_loses_its_simulator_and_keeps_its_permit
     );
 }
 
-/// Memory pressure stops one running lease, the lowest-ranked asleep
-/// agent's, and nothing once no asleep agent holds one.
 #[tokio::test]
 async fn memory_pressure_stops_one_running_lease_of_the_lowest_ranked_sleeper() {
     let fixture = Fixture::new(POOL, "").await;
@@ -102,8 +94,6 @@ async fn memory_pressure_stops_one_running_lease_of_the_lowest_ranked_sleeper() 
     assert!(told[0].1.contains("to free memory"), "{}", told[0].1);
 }
 
-/// Request a lease of the pool `lock` named `name` in `mode`, as the user,
-/// returning whether it was granted.
 async fn request_lock(fixture: &Fixture, name: &str, mode: Option<LockMode>) -> bool {
     let request = ResourceRequest {
         mode,
@@ -123,7 +113,6 @@ async fn request_lock(fixture: &Fixture, name: &str, mode: Option<LockMode>) -> 
     )
 }
 
-/// The names of the pool's leases, with who acquired each.
 async fn holders(fixture: &Fixture) -> Vec<(String, Acquirer)> {
     let leases = fixture.leases.list_resources(&fixture.daemon, None).await;
     let mut holders: Vec<_> = (leases.unwrap().into_iter())
@@ -133,8 +122,6 @@ async fn holders(fixture: &Fixture) -> Vec<(String, Acquirer)> {
     holders
 }
 
-/// Acquire a lease of the pool `lock` named `name` in `mode` as the agent
-/// of `space`.
 async fn agent_lock(fixture: &Fixture, name: &str, space: &SpaceId, mode: Option<LockMode>) {
     let request = ResourceRequest {
         mode,
@@ -153,8 +140,6 @@ async fn agent_lock(fixture: &Fixture, name: &str, space: &SpaceId, mode: Option
     ));
 }
 
-/// A busy request takes the permit of the lowest-ranked asleep agent, who
-/// reads that it went to the request's space.
 #[tokio::test]
 async fn a_busy_request_takes_the_lowest_ranked_asleep_agents_permit() {
     let fixture = Fixture::new("[resources.lock]\ncapacity = 2\n", "").await;
@@ -176,7 +161,6 @@ async fn a_busy_request_takes_the_lowest_ranked_asleep_agents_permit() {
     assert!(told[0].1.contains("given to space s1"), "{}", told[0].1);
 }
 
-/// A running agent's permit is never taken: the request stays busy.
 #[tokio::test]
 async fn a_busy_request_leaves_a_running_agents_permit() {
     let fixture = Fixture::new("[resources.lock]\ncapacity = 1\n", "").await;
@@ -190,8 +174,6 @@ async fn a_busy_request_leaves_a_running_agents_permit() {
     );
 }
 
-/// A writer takes asleep readers' leases only when every reader in its way
-/// is asleep.
 #[tokio::test]
 async fn a_writer_takes_readers_leases_only_when_every_reader_sleeps() {
     let pool = "[resources.lock]\nkind = \"rwlock\"\ncapacity = 1\n";
@@ -217,9 +199,6 @@ fn permit_of(name: &str, acquirer: Acquirer) -> (String, Acquirer) {
     (name.to_owned(), acquirer)
 }
 
-/// A simulator a busy request takes while it holds the simulators' lock
-/// goes, or becomes the user's where its release fails, without waiting on
-/// that lock.
 #[tokio::test]
 async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it() {
     let fixture = Fixture::new(POOL, "").await;
@@ -246,8 +225,6 @@ async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it()
         .expect("the release waited on the lock its request holds");
 }
 
-/// An asleep agent keeps its permit with no end and its simulator until it
-/// has slept its limit; an agent that is not asleep keeps nothing to show.
 #[tokio::test]
 async fn an_asleep_agent_keeps_its_permit_and_its_simulator_until_its_limit() {
     let fixture = Fixture::new(POOL, KEEPS_30).await;

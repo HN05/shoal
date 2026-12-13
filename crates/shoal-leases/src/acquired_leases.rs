@@ -1,5 +1,3 @@
-//! The simulator leases, containers and resource permits that end with the
-//! agent or demo that acquired them.
 use shoal_selectors::Selector;
 use std::collections::HashSet;
 
@@ -18,7 +16,6 @@ use shoal_protocol::{
     acquirers::Acquirer, alerts::AlertKind, demos::Launch, space_names::SpaceSelector,
 };
 
-/// A lease that ends with the agent or demo that acquired it.
 pub(crate) struct Acquired {
     pub(crate) workspace: SpaceId,
     pub(crate) acquirer: Acquirer,
@@ -26,7 +23,6 @@ pub(crate) struct Acquired {
 }
 
 impl Acquired {
-    /// The simulator lease `sim` holds, none for an idle device.
     pub(crate) fn simulator(sim: Simulator) -> Option<Self> {
         Some(Self {
             workspace: sim.workspace_id?,
@@ -37,7 +33,6 @@ impl Acquired {
         })
     }
 
-    /// The resource or repository permit `lease`.
     pub(crate) fn permit(lease: ResourceLease) -> Self {
         Self {
             workspace: lease.workspace_id,
@@ -50,19 +45,16 @@ impl Acquired {
     }
 }
 
-/// What a release does with the device it leaves idle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Device {
-    /// Keep it as it is, booted for the next lease.
     Keep,
-    /// Shut it down, keeping its apps and data, to free what it runs.
+    /// Keeps its apps and data.
     ShutDown,
-    /// Keep it for the request that holds the simulators' lock and
-    /// allocates next, which may take this device.
+    /// The request that holds the simulators' lock allocates next, and may
+    /// take this device.
     ForRequest,
 }
 
-/// What a lease holds, as its kind's release names it.
 pub(crate) enum Held {
     Simulator { name: String },
     Containers,
@@ -70,19 +62,14 @@ pub(crate) enum Held {
 }
 
 impl Held {
-    /// The command that releases it in the workspace numbered `number`.
     fn release_command(&self, number: impl std::fmt::Display) -> String {
         format!("shoal release {}", self.command_arguments(number))
     }
 
-    /// The command that acquires it again in the workspace numbered
-    /// `number`.
     pub(crate) fn acquire_command(&self, number: impl std::fmt::Display) -> String {
         format!("shoal acquire {}", self.command_arguments(number))
     }
 
-    /// What `shoal acquire` and `shoal release` take to name it in the
-    /// workspace numbered `number`.
     fn command_arguments(&self, number: impl std::fmt::Display) -> String {
         match self {
             Self::Simulator { name } => format!("sim --name {name} --space {number}"),
@@ -93,8 +80,6 @@ impl Held {
         }
     }
 
-    /// Whether it keeps something running on the machine: a booted
-    /// simulator or started containers.
     pub(crate) fn running(&self) -> bool {
         matches!(self, Self::Simulator { .. } | Self::Containers)
     }
@@ -111,10 +96,6 @@ impl std::fmt::Display for Held {
 }
 
 impl Leases {
-    /// Whose lease a request from `caller` acquires: the demo its execution
-    /// runs, else the agent of the space whose agent runs it or registered
-    /// it, else the user's, as for the user's own process or a command no
-    /// agent started.
     pub async fn acquirer(&self, daemon: &dyn Daemon, caller: &Caller) -> Acquirer {
         if let Some(execution) = caller.execution_id()
             && runs_demo(daemon, execution).await
@@ -129,11 +110,9 @@ impl Leases {
         }
     }
 
-    /// Give the demo `execution` of `workspace` the lease its preset
-    /// acquired for it, as `launch` records, so the lease ends with the demo
-    /// rather than with the agent that started it. Fails when no lease holds
-    /// the demo's device any more, as when the agent's ended before the demo
-    /// registered. A lease that cannot be given otherwise stays the agent's.
+    /// The lease then ends with the demo rather than with the agent that
+    /// started it. Fails when no lease holds the demo's device any more, as
+    /// when the agent's ended before the demo registered.
     pub async fn give_demo_its_leases(
         &self,
         execution: &ExecutionId,
@@ -153,8 +132,6 @@ impl Leases {
         }
     }
 
-    /// Release the leases the demo execution `id` acquired, whose processes
-    /// are proven ended.
     pub async fn release_execution_leases(&self, daemon: &dyn Daemon, id: &ExecutionId) {
         let demo = |acquirer: &Acquirer| match acquirer {
             Acquirer::Demo { execution_id } => execution_id == id,
@@ -163,24 +140,19 @@ impl Leases {
         self.release_acquired(daemon, demo).await;
     }
 
-    /// Release the leases of demos whose end is recorded and of agents that
-    /// ended for good: those whose workspace was in another lifecycle
-    /// operation then, such as a stop, and those whose end nothing released
-    /// at once, such as a cancelled restore.
+    /// Catches the leases whose workspace was in another lifecycle operation
+    /// as their acquirer ended, such as a stop, and those whose end nothing
+    /// released at once, such as a cancelled restore.
     pub async fn release_leases_of_ended_executions(&self, daemon: &dyn Daemon) -> Result<()> {
         self.release_ended_leases(daemon, |_| true).await
     }
 
-    /// [`Self::release_leases_of_ended_executions`] for the leases held in
-    /// the space `id` or by its agent alone, as its stop or its agent's end
-    /// leaves them.
     pub async fn release_ended_leases_of(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let concerns =
             |lease: &Acquired| lease.workspace == *id || lease.acquirer.agent_space() == Some(id);
         self.release_ended_leases(daemon, concerns).await
     }
 
-    /// Release the leases `selects` among those whose acquirer ended.
     async fn release_ended_leases(
         &self,
         daemon: &dyn Daemon,
@@ -203,8 +175,6 @@ impl Leases {
         Ok(())
     }
 
-    /// Release every lease whose acquirer `selects`, each through its
-    /// kind's release.
     async fn release_acquired(&self, daemon: &dyn Daemon, selects: impl Fn(&Acquirer) -> bool) {
         let leases = match self.acquired_leases().await {
             Ok(leases) => leases,
@@ -219,8 +189,6 @@ impl Leases {
         }
     }
 
-    /// Every simulator lease, running project and resource permit an agent
-    /// or demo acquired.
     pub(crate) async fn acquired_leases(&self) -> Result<Vec<Acquired>> {
         let permits = self.permit_leases().into_iter();
         let simulators = self.list_simulators(None).into_iter();
@@ -234,13 +202,10 @@ impl Leases {
             .collect())
     }
 
-    /// Release `lease` as `shoal release` does, doing what `device` says
-    /// with a simulator's, while it is still its acquirer's, returning its
-    /// workspace once it went. One in a workspace that is not ready, or
-    /// whose resources another operation holds, waits for the next pass,
-    /// since a release cannot overlap them, or goes with the workspace's
-    /// removal. A failed release hands the lease to the user, so a failing
-    /// hook is not retried.
+    /// A lease in a workspace that is not ready, or whose resources another
+    /// operation holds, waits for the next pass, since a release cannot
+    /// overlap them. A failed release hands the lease to the user, so a
+    /// failing hook is not retried.
     pub(crate) async fn release_acquired_lease(
         &self,
         daemon: &dyn Daemon,
@@ -288,9 +253,6 @@ impl Leases {
         }
     }
 
-    /// Keep `lease`, whose release that did what `device` says with a
-    /// simulator's failed with `error`, as the user's, and tell the user how
-    /// to release it.
     async fn hand_to_user(
         &self,
         daemon: &dyn Daemon,
@@ -333,8 +295,8 @@ impl Leases {
     }
 }
 
-/// Whether `execution` runs a demo; one that cannot be read is taken for
-/// none, so its lease falls to the agent that started it.
+/// An execution that cannot be read is taken for none, so its lease falls to
+/// the agent that started it.
 async fn runs_demo(daemon: &dyn Daemon, execution: &ExecutionId) -> bool {
     daemon
         .demos()
@@ -346,25 +308,18 @@ async fn runs_demo(daemon: &dyn Daemon, execution: &ExecutionId) -> bool {
         })
 }
 
-/// Whether a release that failed with `error` can succeed once what holds
-/// the workspace ends: another resource operation, or a lifecycle operation
-/// that began after the workspace was found ready.
 fn waits(error: &anyhow::Error) -> bool {
     error.downcast_ref::<ResourcesBusy>().is_some() || Reason::of(error) == Some(Reason::NotReady)
 }
 
-/// The acquirers that have not ended, as the daemon records them.
 struct Live {
-    /// Every recorded execution, a demo's among them.
     executions: HashSet<ExecutionId>,
-    /// The spaces whose agent runs, sleeps or restarts.
     agents: HashSet<SpaceId>,
 }
 
 impl Live {
-    /// Whether `acquirer` ended: an agent once its space has none, a demo,
-    /// which runs nothing between its command's runs, once its execution
-    /// ended.
+    /// A demo runs nothing between its command's runs, so only its
+    /// execution's end ends it.
     fn ended(&self, acquirer: &Acquirer) -> bool {
         match acquirer {
             Acquirer::User => false,
