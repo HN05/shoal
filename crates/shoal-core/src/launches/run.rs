@@ -66,7 +66,7 @@ pub fn settled_run(launch: &Launch) -> Option<&ItemRef> {
     }
 }
 
-pub fn ensure_run_fits(launch: &Launch) -> Result<()> {
+pub(super) fn ensure_run_fits(launch: &Launch) -> Result<()> {
     if !names_run(launch) {
         return Ok(());
     }

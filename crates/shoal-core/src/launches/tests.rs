@@ -140,11 +140,12 @@ fn a_start_in_a_workspace_refuses_what_no_role_takes_before_its_picker() {
 #[test]
 fn a_chat_takes_a_positional_issue_as_its_issue() {
     let target = |positional: &str, repository: Option<&str>, issue: Option<ItemChoice>| {
-        chat_target(
-            Some(positional.to_owned().parse().unwrap()),
-            repository.map(str::to_owned),
-            issue,
-        )
+        let mut start = launch(Some(positional), |l| {
+            l.repository = repository.map(str::to_owned);
+            l.issue = issue;
+        });
+        start.target = decide_arguments(&start)?;
+        chat_target(&start)
     };
     let url = "https://forge.example/team/repo/issues/37";
     assert_eq!(
@@ -156,26 +157,15 @@ fn a_chat_takes_a_positional_issue_as_its_issue() {
         target("repo", None, Some(ItemChoice::Pick)).unwrap(),
         (Some("repo".into()), Some(ItemChoice::Pick))
     );
-    for (positional, repository, named, refusal) in [
-        ("37", None, issue("38"), "name the issue once"),
-        (
-            "repo",
-            Some("other"),
-            None,
-            "cannot be combined with --repo",
-        ),
-        (
-            "https://forge.example/team/repo/pulls/4",
-            None,
-            None,
-            "a chat starts on an issue",
-        ),
-    ] {
-        let error = target(positional, repository, named)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains(refusal), "{positional}: {error}");
-    }
+    assert_eq!(
+        target("37", None, issue("38")).unwrap(),
+        (Some("37".into()), issue("38"))
+    );
+    let error = target("https://forge.example/team/repo/pulls/4", None, None).unwrap_err();
+    assert!(
+        error.to_string().contains("a chat starts on an issue"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -231,7 +221,7 @@ fn a_start_names_a_pr_with_pr_or_a_link() {
     );
     assert_eq!(named(launch(Some(url), |_| ())).as_deref(), Some(url));
     assert_eq!(named(launch(Some("8"), |_| ())), None);
-    let target = decided_target(&launch(Some("8"), |l| l.pr = issue("9"))).unwrap();
+    let target = decide_arguments(&launch(Some("8"), |l| l.pr = issue("9"))).unwrap();
     assert_eq!(target, Some(StartTarget::Repository("8".into())));
 }
 
@@ -286,6 +276,31 @@ fn a_start_names_its_repository_unless_it_gives_only_an_issue_number() {
 }
 
 #[test]
+fn a_number_names_an_issue_unless_another_argument_names_the_work() {
+    for repository in [None, Some("repo".into())] {
+        let start = launch(Some("8"), |l| l.repository = repository);
+        assert_eq!(
+            decide_arguments(&start).unwrap(),
+            Some(StartTarget::Issue(ItemInput::Number(8)))
+        );
+    }
+    for start in [
+        launch(Some("8"), |l| l.branch = Some("topic".into())),
+        launch(Some("8"), |l| l.issue = issue("9")),
+        launch(Some("8"), |l| l.ci = issue("9")),
+        launch(Some("8"), |l| {
+            l.branch = Some("topic".into());
+            l.issue = issue("9");
+        }),
+    ] {
+        assert_eq!(
+            decide_arguments(&start).unwrap(),
+            Some(StartTarget::Repository("8".into()))
+        );
+    }
+}
+
+#[test]
 fn a_ci_run_or_its_picker_names_the_work_alone() {
     let run = "https://forge.example/team/app/actions/runs/2765";
     let ci = |named: Option<&str>| match named {
@@ -294,7 +309,7 @@ fn a_ci_run_or_its_picker_names_the_work_alone() {
     };
     for named in [Some(run), Some("2765"), None] {
         let alone = launch(None, |launch| launch.ci = ci(named));
-        ensure_arguments_fit(&alone).unwrap();
+        decide_arguments(&alone).unwrap();
     }
     let refused = [
         launch(None, |launch| {
@@ -311,15 +326,15 @@ fn a_ci_run_or_its_picker_names_the_work_alone() {
         launch(Some(run), |launch| launch.pr = issue("3")),
     ];
     for launch in refused {
-        assert!(ensure_arguments_fit(&launch).is_err(), "{launch:?}");
+        assert!(decide_arguments(&launch).is_err(), "{launch:?}");
     }
 }
 
 #[test]
 fn a_branch_must_be_a_literal_git_branch_name() {
     let branched = |branch: &str| launch(None, |launch| launch.branch = Some(branch.into()));
-    ensure_arguments_fit(&branched("fix/login")).unwrap();
-    let error = ensure_arguments_fit(&branched("fix..login")).unwrap_err();
+    decide_arguments(&branched("fix/login")).unwrap();
+    let error = decide_arguments(&branched("fix..login")).unwrap_err();
     assert!(
         error.to_string().contains("not a valid Git branch name"),
         "{error}"

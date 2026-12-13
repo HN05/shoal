@@ -441,6 +441,12 @@ to another joined machine carries its source there, as
 entry carries the source to the agent's start, and the journal records it
 there.
 
+Each dialogue round, independent check and launch starts with the same
+argument decision. The daemon refuses conflicts before it requests a reviewer
+or chooses a machine. A positional number names an issue unless `--branch`,
+`--issue`, `--pr` or `--ci` makes it a repository. Chats and workspaces use
+that decision. A CI run can then supply a branch or PR and keep its link.
+
 The daemon alone decides what the launch leaves out, with the steps in
 `shoal-core`:
 

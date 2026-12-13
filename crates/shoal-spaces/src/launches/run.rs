@@ -24,7 +24,7 @@ use crate::{
 };
 use shoal_core::launches::{
     self,
-    run::{RunStart, ensure_run_fits, named_run},
+    run::{RunStart, named_run},
 };
 
 impl Spaces {
@@ -40,7 +40,6 @@ impl Spaces {
         let Some(input) = named_run(launch)? else {
             return Ok(());
         };
-        ensure_run_fits(launch)?;
         let repo = self.run_repository(daemon, launch, &input, caller).await?;
         let context = self.run_context(&repo, caller).await?;
         let run = daemon.items().launch_run(&context, &input, caller).await?;

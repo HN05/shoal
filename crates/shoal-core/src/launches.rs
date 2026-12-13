@@ -38,7 +38,7 @@ pub fn ensure_fits(
     }
 }
 
-pub fn ensure_in_fits(launch: &Launch) -> Result<()> {
+fn ensure_in_fits(launch: &Launch) -> Result<()> {
     if launch.in_workspace.is_none() {
         return Ok(());
     }
@@ -177,7 +177,7 @@ fn links_branch(launch: &Launch) -> bool {
     linked || launch.pr.is_some()
 }
 
-pub fn ensure_arguments_fit(launch: &Launch) -> Result<()> {
+pub fn decide_arguments(launch: &Launch) -> Result<Option<StartTarget>> {
     let positional = decided_target(launch)?;
     ensure!(
         launch.repository.is_none() || !matches!(positional, Some(StartTarget::Repository(_))),
@@ -198,13 +198,13 @@ pub fn ensure_arguments_fit(launch: &Launch) -> Result<()> {
         shoal_refs::check_branch_name(branch)?;
     }
     ensure_in_fits(launch)?;
-    match &launch.mode {
-        Some(mode) => config::modes::ensure_startable(mode),
-        None => Ok(()),
+    if let Some(mode) = &launch.mode {
+        config::modes::ensure_startable(mode)?;
     }
+    Ok(positional)
 }
 
-pub fn ensure_copy_fits(launch: &Launch) -> Result<()> {
+fn ensure_copy_fits(launch: &Launch) -> Result<()> {
     let copies = launch.copy.is_some() || launch.checkpoint.is_some();
     ensure!(
         !copies || !links_branch(launch),
@@ -304,42 +304,19 @@ pub fn ensure_no_repository(launch: &Launch, mode: &ModeName) -> Result<()> {
     Ok(())
 }
 
-pub fn chat_target(
-    positional: Option<StartTarget>,
-    repository: Option<String>,
-    issue: Option<ItemChoice>,
-) -> Result<(Option<String>, Option<ItemChoice>)> {
-    match positional {
-        Some(positional) => positional_target(positional, repository, issue),
-        None => Ok((repository, issue)),
-    }
-}
-
-fn positional_target(
-    positional: StartTarget,
-    repository: Option<String>,
-    issue: Option<ItemChoice>,
-) -> Result<(Option<String>, Option<ItemChoice>)> {
-    // A chat takes a positional number as its issue.
-    match positional.decided(false)? {
-        StartTarget::Pull(_) | StartTarget::Branch { .. } => anyhow::bail!(
+pub fn chat_target(launch: &Launch) -> Result<(Option<String>, Option<ItemChoice>)> {
+    match &launch.target {
+        Some(StartTarget::Pull(_) | StartTarget::Branch { .. }) => anyhow::bail!(
             "a chat starts on an issue, not a PR or branch link; start it in a mode that starts in a workspace, such as -m worker"
         ),
-        StartTarget::Run(_) => anyhow::bail!("a CI run is read before its start is placed"),
-        StartTarget::Issue(positional) => {
-            ensure!(
-                issue.is_none(),
-                "name the issue once, positionally or with --issue"
-            );
-            Ok((repository, Some(ItemChoice::Named(positional))))
-        }
-        StartTarget::Repository(positional) | StartTarget::Number(positional) => {
-            ensure!(
-                repository.is_none(),
-                "a positional repository cannot be combined with --repo"
-            );
-            Ok((Some(positional), issue))
-        }
+        Some(StartTarget::Run(_)) => anyhow::bail!("a CI run is read before its start is placed"),
+        Some(StartTarget::Issue(issue)) => Ok((
+            launch.repository.clone(),
+            Some(ItemChoice::Named(issue.clone())),
+        )),
+        Some(StartTarget::Repository(named)) => Ok((Some(named.clone()), launch.issue.clone())),
+        Some(StartTarget::Number(_)) => unreachable!("the argument decision resolves numbers"),
+        None => Ok((launch.repository.clone(), launch.issue.clone())),
     }
 }
 

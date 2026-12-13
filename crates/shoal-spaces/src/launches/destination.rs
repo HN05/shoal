@@ -251,7 +251,6 @@ impl Spaces {
     async fn starts_chat(&self, daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> bool {
         let mut here = Launch {
             machine: None,
-            target: launches::decided_target(launch).ok().flatten(),
             ..launch.clone()
         };
         if self.select_launch_spaces(daemon, &mut here).await.is_err()
@@ -279,7 +278,6 @@ impl Spaces {
     ) -> Result<Option<Located>> {
         let mut here = Launch {
             machine: None,
-            target: launches::decided_target(launch)?,
             ..launch.clone()
         };
         if self
@@ -365,8 +363,8 @@ fn named_branch(launch: &Launch) -> Option<String> {
     if let Some(branch) = &launch.branch {
         return Some(branch.clone());
     }
-    match launches::decided_target(launch).ok().flatten() {
-        Some(StartTarget::Branch { branch, .. }) => Some(branch),
+    match &launch.target {
+        Some(StartTarget::Branch { branch, .. }) => Some(branch.clone()),
         _ => None,
     }
 }

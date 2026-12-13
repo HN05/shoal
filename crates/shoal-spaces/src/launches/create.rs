@@ -32,7 +32,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
         ensure_creates(&launch)?;
-        launches::ensure_copy_fits(&launch)?;
+        launch.target = launches::decide_arguments(&launch)?;
         self.launch_given_spaces(&**daemon, &mut launch, caller)
             .await?;
         self.select_launch_spaces(&**daemon, &mut launch).await?;

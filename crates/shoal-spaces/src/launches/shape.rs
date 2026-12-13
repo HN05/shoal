@@ -139,6 +139,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
+        launch.target = launches::decide_arguments(&launch)?;
         self.route_to_destination(daemon, &mut launch, caller)
             .await?;
         self.launch_modes(daemon, &launch, caller).await

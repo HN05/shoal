@@ -188,11 +188,7 @@ impl Spaces {
         reading: Reading,
         caller: &Caller,
     ) -> Result<(Repository, Option<StartIssue>)> {
-        let (named, issue) = launches::chat_target(
-            launch.target.clone(),
-            launch.repository.clone(),
-            launch.issue.clone(),
-        )?;
+        let (named, issue) = launches::chat_target(launch)?;
         let issue = named_issue(issue, reading.picks())?;
         let state = self.launch_state(daemon, launch, caller).await?;
         let target = self.target(daemon, launch, named, issue, &state).await?;

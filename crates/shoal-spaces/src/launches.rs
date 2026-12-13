@@ -40,10 +40,11 @@ impl Spaces {
     pub async fn launch(
         &self,
         daemon: &Arc<dyn Daemon>,
-        launch: Launch,
+        mut launch: Launch,
         source: LaunchSource,
         caller: &Caller,
     ) -> Result<LaunchAnswer> {
+        launch.target = launches::decide_arguments(&launch)?;
         if !review::starts_reviewer(&launch) {
             return self.launch_given(daemon, launch, source, caller).await;
         }
@@ -108,8 +109,6 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Launched> {
         self.take_carried(&**daemon, &mut launch).await?;
-        launches::ensure_copy_fits(&launch)?;
-        launches::ensure_in_fits(&launch)?;
         self.select_launch_spaces(&**daemon, &mut launch).await?;
         self.take_parent_repository(&**daemon, &mut launch, caller)
             .await?;

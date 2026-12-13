@@ -3,7 +3,7 @@
 //! link's branch.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 
 use crate::{
@@ -48,25 +48,16 @@ impl Spaces {
                 .flagged_pull_target(daemon, launch, pull, creation, reading)
                 .await;
         }
-        let Some(positional) = shoal_core::launches::decided_target(launch)? else {
+        let Some(positional) = launch.target.clone() else {
             let named = launch
                 .repository
                 .clone()
                 .or(copied.map(|repo| repo.id.to_string()));
             return self.target(daemon, launch, named, issue, state).await;
         };
-        let names_branch = creation.branch.is_some() || issue.is_some();
         if let StartTarget::Repository(named) = positional {
-            ensure!(
-                launch.repository.is_none(),
-                "a positional repository cannot be combined with --repo"
-            );
             return self.target(daemon, launch, Some(named), issue, state).await;
         }
-        ensure!(
-            !names_branch,
-            "an item or branch link cannot be combined with --branch or --issue"
-        );
         if let StartTarget::Issue(issue) = positional {
             let named = launch.repository.clone();
             return self.target(daemon, launch, named, Some(issue), state).await;
@@ -91,8 +82,7 @@ impl Spaces {
         Ok(Target { repo, issue: None })
     }
 
-    /// Completes `creation` as a positional PR link does, and refuses what
-    /// that link refuses beside it.
+    /// Completes `creation` as a positional PR link does.
     async fn flagged_pull_target(
         &self,
         daemon: &dyn Daemon,
@@ -106,10 +96,6 @@ impl Spaces {
                 "specify a PR number or URL after --pr, or run in a terminal to choose a PR"
             );
         };
-        ensure!(
-            creation.branch.is_none() && launch.issue.is_none(),
-            "--pr cannot be combined with --branch or --issue"
-        );
         let repo = self
             .flagged_pull_repository(daemon, launch, pull, state)
             .await?;
@@ -127,17 +113,9 @@ impl Spaces {
         pull: &ItemInput,
         state: &LaunchState,
     ) -> Result<Repository> {
-        let named = match shoal_core::launches::decided_target(launch)? {
-            Some(StartTarget::Repository(named)) => {
-                ensure!(
-                    launch.repository.is_none(),
-                    "a positional repository cannot be combined with --repo"
-                );
-                Some(named)
-            }
-            Some(_) => anyhow::bail!("--pr cannot be combined with an item or branch link"),
-            None => launch.repository.clone(),
-        };
+        let named = shoal_core::launches::positional_repository(launch)
+            .map(str::to_owned)
+            .or_else(|| launch.repository.clone());
         let repo = match (named, pull) {
             (None, ItemInput::Url(link)) => {
                 let positional = StartTarget::Pull(link.clone());

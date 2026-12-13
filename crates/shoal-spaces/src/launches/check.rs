@@ -48,14 +48,13 @@ impl Spaces {
         starts: Starts,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
+        launch.target = launches::decide_arguments(&launch)?;
         // That machine checks a launch its destination fixes there.
         self.route_to_destination(daemon, &mut launch, caller)
             .await?;
         if self.launches_elsewhere(daemon, &launch).await? {
             return Ok(None);
         }
-        launches::ensure_copy_fits(&launch)?;
-        launches::ensure_in_fits(&launch)?;
         self.select_launch_spaces(daemon, &mut launch).await?;
         self.settle_launch_run(daemon, &mut launch, caller).await?;
         let repository = self.checked_repository(daemon, &launch, caller).await?;

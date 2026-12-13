@@ -12,16 +12,16 @@ use shoal_core::launches;
 /// an issue. A creation asks again for the name of the branch it was given
 /// in the dialogue where that name is refused.
 pub(super) fn settle(launch: &mut Launch, dialogue: &Dialogue) -> Result<Step<()>> {
-    if let Err(error) = launches::ensure_arguments_fit(launch) {
-        return match typed_branch(launch, dialogue) {
-            true => Ok(Step::Open(OpenChoice::BranchName {
-                refused: Some(format!("{error:#}")),
-            })),
-            false => Err(error),
-        };
+    match launches::decide_arguments(launch) {
+        Ok(target) => {
+            launch.target = target;
+            Ok(Step::Settled(()))
+        }
+        Err(error) if typed_branch(launch, dialogue) => Ok(Step::Open(OpenChoice::BranchName {
+            refused: Some(format!("{error:#}")),
+        })),
+        Err(error) => Err(error),
     }
-    launch.target = launches::decided_target(launch)?;
-    Ok(Step::Settled(()))
 }
 
 /// Whether the launch's branch is the one the caller typed for a new

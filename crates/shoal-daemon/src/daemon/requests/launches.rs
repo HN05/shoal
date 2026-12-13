@@ -131,3 +131,6 @@ impl Scoped for LaunchMethod {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
