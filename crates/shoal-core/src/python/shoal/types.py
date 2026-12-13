@@ -5588,7 +5588,6 @@ class Progress:
 @dataclass(frozen=True)
 class Proposed:
     proposed: ApprovalRequest
-    warnings: Optional[List[str]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)

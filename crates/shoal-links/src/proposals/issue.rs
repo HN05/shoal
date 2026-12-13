@@ -1,11 +1,16 @@
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
-use shoal_daemon_base::log;
+use anyhow::{Context, Result, ensure};
+use shoal_daemon_base::{
+    blockers::{ChangedBlockers, IssueBlockerEdit},
+    log,
+};
 use shoal_forge::{items::create::CreateRequests, transport::account::Account};
 use shoal_forge_types::{
     ForgeRepo,
-    items::{create::NewIssue, item::Item, link::ItemKind},
+    items::{
+        create::NewIssue, dependency::blocker_lines, item::Item, link::ItemKind, reference::ItemRef,
+    },
 };
 use shoal_protocol::{
     approvals::{ApprovalRequest, ISSUE, IssueSpecification, ProposedAt, Specification, Target},
@@ -16,7 +21,7 @@ use shoal_protocol::{
 use super::{comment, proposal};
 use crate::{
     Links,
-    actions::Proposer,
+    actions::{IssueOptions, Proposer, issue_blockers::named_items},
     daemon::{Daemon, ProposalKind},
     space::LinkSpace,
 };
@@ -24,13 +29,13 @@ use crate::{
 impl Links {
     /// Record `issue` for the user's approval instead of opening it, in the
     /// repository at the URL `repository` when it is not the space's.
-    pub async fn propose_issue(
+    pub(crate) async fn propose_issue(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         space: &LinkSpace,
         mut issue: NewIssue,
         repository: Option<String>,
-        link: bool,
+        options: IssueOptions<'_>,
         proposer: Proposer,
     ) -> Result<Proposed> {
         let (id, home) = (&space.id, space.repository_id());
@@ -40,8 +45,8 @@ impl Links {
         let specification = Specification::Issue(IssueSpecification {
             issue,
             repository,
-            link,
-            blockers: Vec::new(),
+            link: options.link,
+            blockers: options.blockers.to_vec(),
             workspace: proposed_from(space).await?,
             agent: proposer.agent,
             duplicates: Vec::new(),
@@ -80,6 +85,45 @@ impl Links {
         self.post_findings(daemon, request, space, &forge, &account, &item)
             .await?;
         Ok((item, linked))
+    }
+
+    pub(super) async fn record_proposed_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        request: &mut ApprovalRequest,
+        space: Option<&LinkSpace>,
+        issue: &ItemRef,
+    ) -> Vec<String> {
+        let Some(proposed) = request
+            .proposed_issue()
+            .filter(|issue| !issue.blockers.is_empty())
+        else {
+            return Vec::new();
+        };
+        let changed = self
+            .add_proposed_blockers(daemon, proposed, space, issue)
+            .await;
+        blocker_report(changed, &mut request.warnings)
+    }
+
+    async fn add_proposed_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        proposed: &IssueSpecification,
+        space: Option<&LinkSpace>,
+        issue: &ItemRef,
+    ) -> Result<ChangedBlockers> {
+        ensure!(proposed.repository.is_none(), crate::target::ELSEWHERE);
+        let account = self.forges.agent_account();
+        let add = named_items(issue.repository(), &account, &proposed.blockers).await?;
+        let edit = IssueBlockerEdit {
+            space: space.map(|space| space.id.clone()),
+            issue: issue.clone(),
+            account,
+            add,
+            remove: Vec::new(),
+        };
+        daemon.issue_blockers().change_issue_blockers(edit).await
     }
 
     /// Post the issue, keep its URL and the edit that finishes it on the
@@ -165,6 +209,23 @@ impl Links {
     }
 }
 
+fn blocker_report(changed: Result<ChangedBlockers>, warnings: &mut Vec<String>) -> Vec<String> {
+    let (mut lines, failure) = match changed {
+        Ok(changed) => (blocker_lines(&changed.blockers), changed.failure),
+        Err(error) => (Vec::new(), Some(error)),
+    };
+    if let Some(error) = failure {
+        let warning = if lines.is_empty() {
+            format!("blockers not recorded: {error:#}")
+        } else {
+            format!("stopped recording blockers: {error:#}")
+        };
+        warnings.push(warning.clone());
+        lines.push(warning);
+    }
+    lines
+}
+
 /// The branch and commit a space proposes an issue from: a workspace's; a
 /// chat works on neither.
 async fn proposed_from(space: &LinkSpace) -> Result<Option<ProposedAt>> {
@@ -177,3 +238,6 @@ async fn proposed_from(space: &LinkSpace) -> Result<Option<ProposedAt>> {
         commit: commit.trim().into(),
     }))
 }
+
+#[cfg(test)]
+mod tests;

@@ -40,3 +40,9 @@ pub struct IssueBlockerEdit {
     pub add: Vec<shoal_forge_types::items::reference::ItemRef>,
     pub remove: Vec<shoal_forge_types::items::reference::ItemRef>,
 }
+
+#[derive(Default)]
+pub struct ChangedBlockers {
+    pub blockers: Vec<shoal_forge_types::items::dependency::IssueBlocker>,
+    pub failure: Option<anyhow::Error>,
+}

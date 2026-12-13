@@ -2,6 +2,7 @@ use crate::support;
 
 mod agent_git;
 mod branches;
+mod issue_blockers;
 
 use support::{
     fixture::Base,

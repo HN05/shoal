@@ -5,6 +5,7 @@ use futures_util::future::BoxFuture;
 use shoal_core::config::Effective;
 use shoal_daemon_base::{
     alerts::{About, Alert, AlertKind, NewAlert, Unread},
+    blockers::{ChangedBlockers, IssueBlockerEdit},
     callers::Caller,
     notifications::Coordinators,
     permitted_actions::Action,
@@ -46,6 +47,7 @@ pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &dyn Spaces;
     fn conflicts(&self) -> &dyn Conflicts;
     fn progress(&self) -> &dyn Progress;
+    fn issue_blockers(&self) -> &dyn IssueBlockers;
     fn leftovers(&self) -> &dyn Leftovers;
     fn usage(&self) -> &dyn Usage;
     fn repositories(&self) -> &dyn Repositories;
@@ -143,6 +145,14 @@ pub trait Conflicts: Send + Sync {
         selector: &'a SpaceSelector,
         only_sensitive: bool,
     ) -> BoxFuture<'a, Result<Option<ConflictCheck>>>;
+}
+
+#[interface]
+pub trait IssueBlockers: Send + Sync {
+    fn change_issue_blockers(
+        &self,
+        edit: IssueBlockerEdit,
+    ) -> BoxFuture<'_, Result<ChangedBlockers>>;
 }
 
 /// The progress spaces publish on their PRs.

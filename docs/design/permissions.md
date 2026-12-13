@@ -443,6 +443,12 @@ An issue proposal belongs to the repository, not to the space that made it,
 since agents file follow-ups just before `done`. Once the space is gone, the
 issue opens through the repository's checkout and agent account.
 
+Shoal keeps the requested [issue blockers](progress.md#issue-blockers) with
+the proposal. Two requests with different blockers need separate decisions.
+After approval, Shoal resolves the numbers in the issue's repository and
+records the blockers once the issue and its duplicate comments are complete.
+A failure warns the approver and the proposing agent. The issue stays open.
+
 ### PR proposals
 
 A PR proposal binds the branch and its commit, as a merge request does. The

@@ -228,7 +228,7 @@ async fn a_chat_without_a_repository_opens_no_issue_elsewhere_unless_allowed_dir
                     repository: Some("https://github.com/other/unregistered".into()),
                 },
                 issue(),
-                false,
+                Default::default(),
                 &caller,
             )
             .await;

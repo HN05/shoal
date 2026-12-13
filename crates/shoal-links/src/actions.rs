@@ -2,7 +2,7 @@
 //! checkout.
 mod accounts;
 mod created;
-mod issue_blockers;
+pub(crate) mod issue_blockers;
 mod open_issue;
 mod opening;
 
@@ -58,6 +58,12 @@ impl OpenOutcomeExt for OpenOutcome {
     fn opened(opened: Opened) -> Self {
         Self::Opened(Box::new(opened))
     }
+}
+
+#[derive(Default)]
+pub struct IssueOptions<'a> {
+    pub link: bool,
+    pub blockers: &'a [ItemInput],
 }
 
 /// A caller, which proposes what its permissions keep it from opening

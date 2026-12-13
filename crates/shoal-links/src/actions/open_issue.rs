@@ -31,7 +31,7 @@ use shoal_protocol::{
     protocol::{ItemContext, RepoTarget},
 };
 
-use super::{OpenOutcomeExt, Proposer, proposer};
+use super::{IssueOptions, OpenOutcomeExt, Proposer, proposer};
 use crate::{Links, daemon::Daemon, forges, space::LinkSpace};
 
 /// Why `--link` is refused outside a workspace or chat.
@@ -49,9 +49,10 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         issue: NewIssue,
-        link: bool,
+        options: IssueOptions<'_>,
         caller: &Caller,
     ) -> Result<OpenOutcome> {
+        let link = options.link;
         anyhow::ensure!(!issue.title.trim().is_empty(), "the issue needs a title");
         let repository = target.repository.clone();
         let context = match &target.context {
@@ -73,7 +74,7 @@ impl Links {
             .await?
         {
             Some(space) => {
-                (self.open_space_issue(daemon, space, issue, repository, link, caller)).await
+                (self.open_space_issue(daemon, space, issue, repository, options, caller)).await
             }
             None => {
                 anyhow::ensure!(!link, "{LINK_NEEDS_REPOSITORY}");
@@ -174,9 +175,10 @@ impl Links {
         space: LinkSpace,
         issue: NewIssue,
         repository: Option<String>,
-        link: bool,
+        options: IssueOptions<'_>,
         caller: &Caller,
     ) -> Result<OpenOutcome> {
+        let link = options.link;
         anyhow::ensure!(!link || space.keeps_links(), "{LINK_NEEDS_REPOSITORY}");
         let proposer = proposer(daemon, caller).await;
         // Cleanup claims the space's items, so it cannot remove the space
@@ -203,7 +205,7 @@ impl Links {
                 &destination,
                 required,
                 issue,
-                link,
+                options,
                 proposer,
             ))
             .await;
@@ -279,7 +281,7 @@ impl Links {
         destination: &IssueDestination,
         required: &[String],
         issue: NewIssue,
-        link: bool,
+        options: IssueOptions<'_>,
         proposer: Proposer,
     ) -> Result<OpenOutcome> {
         let (forge, account) = (&destination.forge, self.forges.agent_account());
@@ -287,7 +289,7 @@ impl Links {
         forge.check_uploads(&account, &issue.attachments).await?;
         let repository = destination.repository();
         let proposed = self
-            .propose_issue(daemon, space, issue, repository, link, proposer)
+            .propose_issue(daemon, space, issue, repository, options, proposer)
             .await?;
         Ok(OpenOutcome::Proposed(proposed))
     }

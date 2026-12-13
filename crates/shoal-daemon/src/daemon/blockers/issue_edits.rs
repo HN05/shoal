@@ -2,6 +2,8 @@
 //! `shoal issue open` ask for: the links service names the issue and its
 //! items, and the spaces service records them.
 use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::blockers::{ChangedBlockers, IssueBlockerEdit};
 use shoal_forge_types::items::{
     dependency::{BlockerChanges, IssueBlockers},
     reference::ItemInput,
@@ -10,6 +12,15 @@ use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::protocol::RepoTarget;
 
 use crate::daemon::{Manager, scope::Caller};
+
+impl shoal_links::daemon::IssueBlockers for Manager {
+    fn change_issue_blockers(
+        &self,
+        edit: IssueBlockerEdit,
+    ) -> BoxFuture<'_, Result<ChangedBlockers>> {
+        Box::pin(self.spaces.change_issue_blockers(self, edit))
+    }
+}
 
 impl Manager {
     /// Add and remove the blockers `changes` names of the issue `item`
@@ -36,9 +47,6 @@ impl Manager {
         })
     }
 
-    /// `outcome` of opening an issue in `target`, once `blockers` are
-    /// recorded on the issue it opened. A failure is a warning, since the
-    /// issue stands, and a proposal records none, since no issue is open.
     pub(crate) async fn record_new_issue_blockers(
         &self,
         target: &RepoTarget,
@@ -49,16 +57,8 @@ impl Manager {
         if blockers.is_empty() {
             return outcome;
         }
-        let mut opened = match outcome {
-            OpenOutcome::Opened(opened) => opened,
-            OpenOutcome::Proposed(mut proposed) => {
-                proposed.warnings.push(
-                    "the blockers wait for the issue: record them with `shoal issue edit \
-                     --add-blocker` once it opens"
-                        .to_owned(),
-                );
-                return OpenOutcome::Proposed(proposed);
-            }
+        let OpenOutcome::Opened(mut opened) = outcome else {
+            return outcome;
         };
         let changes = BlockerChanges {
             add: blockers,

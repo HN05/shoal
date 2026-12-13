@@ -242,8 +242,12 @@ pub(super) async fn handle(
             link,
             blockers,
         } => {
+            let options = shoal_links::actions::IssueOptions {
+                link,
+                blockers: &blockers,
+            };
             let opened = (manager.links)
-                .open_issue(&**manager, &target, issue, link, caller)
+                .open_issue(&**manager, &target, issue, options, caller)
                 .await?;
             let recorded = manager.record_new_issue_blockers(&target, opened, blockers, caller);
             Body::Opened(recorded.await)

@@ -35,8 +35,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::{
     approvals::{
-        ApprovalRequest, DecisionStatus, Duplicate, Finding, PR, ProposalDecision, PullSpecification,
-        PushSpecification, Specification, Target,
+        ApprovalRequest, DecisionStatus, Duplicate, Finding, PR, ProposalDecision,
+        PullSpecification, PushSpecification, Specification, Target,
     },
     config::repo::Lifetime,
     links::Proposed,
@@ -125,7 +125,6 @@ impl Links {
         }
         Ok(Proposed {
             proposed: Box::new(request),
-            warnings: Vec::new(),
         })
     }
 
@@ -287,16 +286,13 @@ impl Links {
             .convention_warnings(daemon, &request, space, &item)
             .await;
         request.warnings.extend(warnings);
+        let blockers = self
+            .record_proposed_blockers(daemon, &mut request, space, &item.url)
+            .await;
+        let message = approval_message(&request, &item.url, linked, &blockers);
         request.status = DecisionStatus::Approved;
         request.decided_at = Some(UnixTime::now());
-        request.url = Some(item.url.clone());
-        let linked = if linked { " and linked" } else { "" };
-        let message = format!(
-            "Approval {} to {} was approved: {} was opened{linked}.",
-            request.number.approval(),
-            request.subject(),
-            item.url
-        );
+        request.url = Some(item.url);
         Ok((request, message))
     }
 
@@ -678,6 +674,25 @@ impl Links {
         let repository = daemon.repositories().repository(repository).await?;
         self.checkout_forge_account(&repository).await
     }
+}
+
+fn approval_message(
+    request: &ApprovalRequest,
+    url: &ItemRef,
+    linked: bool,
+    blockers: &[String],
+) -> String {
+    let linked = if linked { " and linked" } else { "" };
+    let mut message = format!(
+        "Approval {} to {} was approved: {url} was opened{linked}.",
+        request.number.approval(),
+        request.subject(),
+    );
+    if !blockers.is_empty() {
+        message.push_str("\nBlockers:\n");
+        message.push_str(&blockers.join("\n"));
+    }
+    message
 }
 
 /// Refuse to finish a PR an earlier approval posted once the workspace's

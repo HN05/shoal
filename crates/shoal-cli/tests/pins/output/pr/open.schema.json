@@ -1062,12 +1062,6 @@
       "properties": {
         "proposed": {
           "$ref": "#/$defs/ApprovalRequest"
-        },
-        "warnings": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         }
       },
       "required": [

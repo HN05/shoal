@@ -539,9 +539,10 @@ to the issue's assignees on the forge, and removes it when the work stops.
 number or URL, blocks the issue: as a dependency on the forge, or where the
 forge records none, as a line of the issue's "Blocked by" section. Keep that
 section when you edit the issue's body. `--remove-blocker ITEM` removes the dependency or line, whoever wrote it, and
-`issue open --blocker ITEM` records one on the new issue. Such a blocker
-belongs to the issue and stays until removed: it holds back an agent that
-starts on the issue, not one that already runs. A space's own blocker, which
+`issue open --blocker ITEM` records one on the new issue. If the issue needs
+approval, Shoal keeps the blockers and reports their outcomes in the
+decision message. An issue blocker stays until removed and holds back an
+agent that starts on the issue. A space's own blocker, which
 `shoal progress --add-blocker` records, stops its running agent and goes with
 the space. `--json` gives each blocker's `outcome`: `dependency`, `existing`,
 `line` or `removed`.

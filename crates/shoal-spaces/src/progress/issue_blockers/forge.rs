@@ -3,8 +3,8 @@
 //! that edits the issue. Each change holds the issue's `IssueDependencies`
 //! claim, which a watch's poll reads as Shoal's own change under way, and
 //! records the change as the acting space's own.
-use anyhow::{Context as _, Error, Result};
-use shoal_daemon_base::blockers::IssueBlockerEdit;
+use anyhow::{Context as _, Result};
+use shoal_daemon_base::blockers::{ChangedBlockers, IssueBlockerEdit};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_forge::items::dependency::DependencyRequests;
 use shoal_forge::updates::Edited;
@@ -19,14 +19,6 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::progress::issue_forge::{IssueForge, blocks, own_edit};
-
-/// What a change of an issue's blockers did.
-pub struct Changed {
-    /// What each blocker it reached became.
-    pub blockers: Vec<IssueBlocker>,
-    /// Why it stopped before the rest; what it did before stays done.
-    pub failure: Option<Error>,
-}
 
 /// What a change of one blocker did.
 struct Done {
@@ -48,7 +40,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         edit: IssueBlockerEdit,
-    ) -> Result<Changed> {
+    ) -> Result<ChangedBlockers> {
         let IssueBlockerEdit {
             space,
             issue,
@@ -61,10 +53,7 @@ impl Spaces {
         let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [issue.identity()]);
         let claim = self.claims.take(wanted).await?;
         let steps = (add.iter().map(Step::Add)).chain(remove.iter().map(Step::Remove));
-        let mut changed = Changed {
-            blockers: Vec::new(),
-            failure: None,
-        };
+        let mut changed = ChangedBlockers::default();
         let mut follow_ups = FollowUps::default();
         for step in steps {
             match self

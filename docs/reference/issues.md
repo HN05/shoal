@@ -245,7 +245,10 @@ records it nowhere there, and refuses `--link`.
 
 Repeated `--blocker ITEM`, an issue or PR by number or URL, records that it
 blocks the new issue, once the issue is open, as
-[`--add-blocker`](#blockers-of-an-issue) does.
+[`--add-blocker`](#blockers-of-an-issue) does. If the issue
+[needs approval](approvals.md#propose-an-issue), Shoal saves the blockers
+with the proposal. The decision alert reports the outcome for each blocker
+Shoal tried to record.
 
 `--json` adds `created`, `linked`, `warnings` and, with `--blocker`,
 `blockers`. The warnings also go to stderr. They are:
@@ -256,8 +259,7 @@ blocks the new issue, once the issue is open, as
 - a failure to read the new issue,
 - removal that started before the workspace could record and link the new
   issue,
-- a failure to record the blockers, or a proposal, which records none until
-  the issue opens.
+- a failure to record the blockers.
 
 Shoal still records an issue with such a failure. It records the labels and
 details the forge reports, or those it posted when it cannot read the issue.

@@ -1,8 +1,8 @@
 //! The daemon as links reach it: `Manager` provides each interface.
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_links::daemon::{
-    Agents, Alerts, Approvals, Conflicts, Daemon, Gate, Hub, Leftovers, Messages, Permissions,
-    Progress, Relay, Repositories, Reviews, Routing, Scope, Settings, Spaces, Usage,
+    Agents, Alerts, Approvals, Conflicts, Daemon, Gate, Hub, IssueBlockers, Leftovers, Messages,
+    Permissions, Progress, Relay, Repositories, Reviews, Routing, Scope, Settings, Spaces, Usage,
 };
 
 use crate::daemon::Manager;
@@ -17,6 +17,10 @@ impl Daemon for Manager {
     }
 
     fn progress(&self) -> &dyn Progress {
+        self
+    }
+
+    fn issue_blockers(&self) -> &dyn IssueBlockers {
         self
     }
 

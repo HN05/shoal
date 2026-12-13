@@ -54,7 +54,7 @@ impl Links {
 
 /// The items `inputs` name, a number by the kind the forge gives it in
 /// `forge`.
-async fn named_items(
+pub(crate) async fn named_items(
     forge: &ForgeRepo,
     account: &Account,
     inputs: &[ItemInput],

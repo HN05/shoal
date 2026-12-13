@@ -104,9 +104,6 @@ pub(super) fn report_proposed<C: Prints<Proposed>>(
     item: &str,
     proposed: &Proposed,
 ) -> Result<i32> {
-    for warning in &proposed.warnings {
-        eprintln!("{warning}");
-    }
     let request = &proposed.proposed;
     let (kind, decides) = match (&request.target, request.pending_push()) {
         (Target::Push, _) => ("Push", "pushes it"),

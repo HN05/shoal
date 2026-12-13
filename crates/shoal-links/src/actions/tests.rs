@@ -134,7 +134,13 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
     let (links, daemon) = (&fixture.links, &fixture.daemon);
     for context in contexts {
         let target = context.into();
-        let opened = links.open_issue(daemon, &target, issue.clone(), false, Caller::root());
+        let opened = links.open_issue(
+            daemon,
+            &target,
+            issue.clone(),
+            Default::default(),
+            Caller::root(),
+        );
         let error = opened.await.unwrap_err();
         assert!(
             format!("{error:#}").contains("cannot accept an issue"),

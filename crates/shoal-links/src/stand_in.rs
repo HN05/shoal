@@ -25,8 +25,9 @@ use shoal_store::test_support::seeds;
 use crate::{
     Links,
     daemon::{
-        Agents, Alerts, Approvals, Conflicts, Daemon, Gate, Hub, Leftovers, Messages, Permissions,
-        Progress, Relay, Repositories, Reviews, Routing, Scope, Settings, Spaces, Usage,
+        Agents, Alerts, Approvals, Conflicts, Daemon, Gate, Hub, IssueBlockers, Leftovers,
+        Messages, Permissions, Progress, Relay, Repositories, Reviews, Routing, Scope, Settings,
+        Spaces, Usage,
     },
 };
 
@@ -191,6 +192,10 @@ impl Daemon for StandIn {
     }
 
     fn progress(&self) -> &dyn Progress {
+        &Absent
+    }
+
+    fn issue_blockers(&self) -> &dyn IssueBlockers {
         &Absent
     }
 

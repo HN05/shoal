@@ -838,10 +838,7 @@
       },
       "status": "pending",
       "target": "hold/review"
-    },
-    "warnings": [
-      "the blockers wait for the issue"
-    ]
+    }
   },
   {
     "assignees": [],

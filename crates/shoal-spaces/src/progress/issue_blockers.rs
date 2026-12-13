@@ -15,8 +15,6 @@ use crate::follow_ups::FollowUps;
 mod forge;
 pub(crate) mod lines;
 
-pub use forge::Changed;
-
 /// Refuse a change of the blockers of `issue` that names the issue itself,
 /// or an item that is no issue or PR.
 pub fn check<'a>(issue: &ItemRef, blockers: impl IntoIterator<Item = &'a ItemRef>) -> Result<()> {
