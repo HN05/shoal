@@ -179,3 +179,40 @@ async fn a_finisher_refuses_a_record_for_an_earlier_move() {
     assert!(error.to_string().contains("changed"), "{error}");
     assert!(!manager.spaces.operations.runs_in(&chat.id));
 }
+
+#[tokio::test]
+async fn a_move_after_a_turn_starts_with_the_id_on_the_waiting_move() {
+    use crate::spaces::export::records;
+    use shoal_daemon_base::operations::MoveWorker;
+
+    let manager = Fixture::new().await;
+    let chat = manager.chat("talk", "chat", None, None).await;
+    let caller = Caller::of_space(chat.id.clone());
+    let order = held_move(&chat.id);
+    manager
+        .spaces
+        .move_after_turn(&caller, order.clone())
+        .await
+        .unwrap();
+    let claim = manager
+        .spaces
+        .claim_move(&order.spaces)
+        .await
+        .unwrap()
+        .unwrap();
+    let recorded = manager
+        .spaces
+        .operations
+        .record_move(MoveWorker::AfterTurn(order), claim, &caller)
+        .await
+        .unwrap();
+    let waiting = records::all_waiting(&manager.store.state());
+    assert_eq!(waiting[0].1.worker.as_deref(), Some(recorded.id()));
+
+    let id = manager
+        .spaces
+        .start_move_worker(recorded, None)
+        .await
+        .unwrap();
+    assert_eq!(waiting[0].1.worker, Some(fake::take(&id).order.id));
+}

@@ -293,6 +293,47 @@ async fn a_failed_push_record_starts_no_worker() {
 }
 
 #[tokio::test]
+async fn a_failed_worker_start_releases_the_push_for_another_approval() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let request = proposed_push(&manager, &workspace, &caller).await;
+    let approve = || {
+        manager.coordination.decide_approval(
+            &*manager,
+            request.number,
+            true,
+            None,
+            Default::default(),
+            None,
+        )
+    };
+    manager.operations.fail_next_start();
+    let error = approve().await.unwrap_err();
+    assert!(
+        format!("{error:#}").contains("failed to start"),
+        "{error:#}"
+    );
+    assert!(!manager.operations.runs_in(&workspace.id));
+    let pending = manager
+        .coordination
+        .approval_by_key(&request.key)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pending.status, DecisionStatus::Pending);
+    assert_eq!(pending.operation, None);
+
+    let retry = approve().await.unwrap();
+    let stored = manager
+        .coordination
+        .approval_by_key(&request.key)
+        .await
+        .unwrap()
+        .unwrap();
+    let worker = shoal_daemon_base::operations::fake::take(retry.operation.as_ref().unwrap());
+    assert_eq!(stored.operation, Some(worker.order.id));
+}
+
+#[tokio::test]
 async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
     let (_root, manager, workspace, caller) = setup().await;
     let request = proposed_push(&manager, &workspace, &caller).await;

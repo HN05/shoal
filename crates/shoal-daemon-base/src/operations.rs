@@ -49,6 +49,8 @@ pub struct Operations {
     /// Whether workers are fakes tests drive.
     #[cfg(any(test, feature = "test-support"))]
     faked: std::sync::atomic::AtomicBool,
+    #[cfg(any(test, feature = "test-support"))]
+    fail_next_start: std::sync::atomic::AtomicBool,
 }
 
 /// One operation's progress, as its followers read it.
@@ -85,6 +87,8 @@ impl Operations {
             scopes: Mutex::default(),
             #[cfg(any(test, feature = "test-support"))]
             faked: Default::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            fail_next_start: Default::default(),
         }
     }
 
@@ -97,6 +101,13 @@ impl Operations {
     #[cfg(any(test, feature = "test-support"))]
     pub fn fake_workers(&self) {
         self.faked.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fail_next_start(&self) {
+        assert!(self.fakes());
+        self.fail_next_start
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Whether the daemon starts fake workers that tests drive, of
@@ -118,6 +129,12 @@ impl Operations {
     ) -> Result<worker::Worker> {
         #[cfg(any(test, feature = "test-support"))]
         if self.fakes() {
+            if self
+                .fail_next_start
+                .swap(false, std::sync::atomic::Ordering::Relaxed)
+            {
+                anyhow::bail!("fake worker failed to start");
+            }
             return Ok(fake::start(order, token));
         }
         worker::spawn(&self.paths, order, env, token)

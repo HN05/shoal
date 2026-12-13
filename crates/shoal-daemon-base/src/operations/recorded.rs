@@ -51,6 +51,18 @@ impl Default for Records {
     }
 }
 
+/// Only the registry can reserve a worker and bind it to its record.
+///
+/// ```compile_fail,E0624
+/// # use shoal_daemon_base::{callers::Caller, operations::Operations};
+/// # use shoal_protocol::protocol::operations::OperationSpec;
+/// # use shoal_ids::space_ids::SpaceId;
+/// # async fn bypass(operations: &std::sync::Arc<Operations>, space: SpaceId) {
+/// let spec = OperationSpec::Revert { revert: 1 };
+/// let reserved = operations.reserve(space, spec.kind(), Caller::root());
+/// reserved.start(spec, None).await.unwrap();
+/// # }
+/// ```
 #[must_use]
 pub struct Recorded<'a, C> {
     reservation: Reserved<'a>,
