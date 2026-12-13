@@ -101,13 +101,14 @@ impl LogEntry {
     }
 }
 
-const ENTRY_KINDS: [EventKind; 37] = [
+const ENTRY_KINDS: [EventKind; 38] = [
     EventKind::Created,
     EventKind::Renamed,
     EventKind::RemovalStarted,
     EventKind::Removed,
     EventKind::Retained,
     EventKind::Restored,
+    EventKind::OutputsReset,
     EventKind::AgentStarted,
     EventKind::AgentStopped,
     EventKind::AgentExited,
