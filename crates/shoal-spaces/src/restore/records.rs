@@ -286,22 +286,17 @@ fn present(state: &State) -> HashSet<SpaceId> {
     shoal_store::spaces::ids(state).into_iter().collect()
 }
 
-/// The conversion makes a chat that keeps the ID, so the record and its
-/// checkpoints get one of their own, which a restore opens the workspace
-/// under beside the chat. A disposable workspace has none. Runs in the
-/// transaction that commits the conversion, so one that fails leaves them
-/// the workspace's.
+/// The conversion makes a chat that keeps the ID, so the record gets one
+/// of its own, which a restore opens the workspace under beside the chat.
+/// Its checkpoints stay its worktree's. A disposable workspace has none.
+/// Runs in the transaction that commits the conversion, so one that fails
+/// leaves the record the workspace's.
 pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let recorded = row::read(&tx.state(), id);
     let Some(mut removed) = recorded.filter(|removed| removed.worktree.is_some()) else {
         return Ok(());
     };
-    let own = SpaceId::generate();
-    let kept = removed.kept_worktree_mut()?;
-    let worktree = crate::model::keyed_as(&own);
-    super::super::workspace::checkpoints::reassign(tx, &kept.checkpoint.worktree_id, &worktree)?;
-    kept.checkpoint.worktree_id = worktree;
-    removed.space_id = own;
+    removed.space_id = SpaceId::generate();
     row::replace(tx, id, &removed);
     Ok(())
 }

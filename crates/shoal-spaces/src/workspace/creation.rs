@@ -29,6 +29,7 @@ use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber,
     space_ids::{SpaceId, SpaceNumber},
+    worktree_ids::WorktreeId,
 };
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
@@ -52,6 +53,9 @@ pub struct NewWorkspace<'a> {
     pub exact_branch: bool,
     /// The ID it keeps, as a restored space does; a new one otherwise.
     pub id: Option<SpaceId>,
+    /// The ID its worktree keeps, as a restored worktree does, which its
+    /// checkpoints name; a new one otherwise.
+    pub worktree: Option<WorktreeId>,
     /// The number it keeps with `id`, as a pooled start's space does; the
     /// smallest free one otherwise.
     pub number: Option<SpaceNumber>,
@@ -75,6 +79,7 @@ impl Default for NewWorkspace<'_> {
             converts: None,
             exact_branch: false,
             id: None,
+            worktree: None,
             number: None,
             pending: false,
             files: None,
@@ -238,6 +243,7 @@ impl Spaces {
             converts,
             exact_branch: _,
             id,
+            worktree,
             number,
             pending,
             files,
@@ -277,6 +283,9 @@ impl Spaces {
         workspace.disposable = options.disposable;
         if let Some(number) = number {
             workspace.number = number;
+        }
+        if let Some(worktree) = worktree {
+            workspace.repository.worktree.id = worktree;
         }
         let mode = converts
             .as_ref()

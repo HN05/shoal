@@ -1195,8 +1195,9 @@ it creates, with a hold, and the space's agent works there. A space's
 record names the one worktree its agent works in, whatever its access to
 it; its accesses hold the rest. A worktree belongs to its repository, not
 to a space, and removing or converting a space removes the worktree its
-agent works in. Until what lives in a worktree is keyed by the worktree, a
-start keys the worktree with its space's ID.
+agent works in. A start gives its worktree an ID of its own. A restore
+opens the worktree under the ID its removal checkpoint names, which keeps
+the worktree's checkpoints its own, and a copy's worktree takes a new one.
 
 A space's processes, demos, containers, ports, simulators, resource
 permits and secrets belong to the space, and go with it. Its processes,

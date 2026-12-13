@@ -115,6 +115,9 @@
         "kind"
       ],
       "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -134,12 +137,12 @@
     "source": {
       "$ref": "#/$defs/StoredSource"
     },
-    "workspace_id": {
-      "$ref": "#/$defs/SpaceId"
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
     }
   },
   "required": [
-    "workspace_id",
+    "worktree_id",
     "source"
   ],
   "title": "PlanRow",

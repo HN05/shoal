@@ -86,6 +86,7 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
     (steps.into_iter().zip(extras).chain(elsewhere).enumerate())
         .map(|(index, (steps, mut waiting))| {
             waiting["workspace_id"] = json!(format!("work-{index}"));
+            waiting["worktree_id"] = json!(format!("work-{index}"));
             waiting["steps"] = steps;
             serde_json::from_value(waiting).unwrap()
         })

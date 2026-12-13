@@ -2,7 +2,7 @@
 //! starts, the environment it runs them in and what it waits for.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
+use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
@@ -13,10 +13,11 @@ use crate::model::PreparationWait;
 use crate::protocol::operations::{Preparation, QueuedLaunch};
 
 shoal_store::stored_record! {
-    /// A workspace's preparation that waits, which goes with the workspace.
+    /// A workspace's preparation that waits, which goes with the worktree
+    /// it prepares.
     pub(crate) WaitingKind(StoredPreparation) kind waiting_preparations {
-        const REFERENCES: &'static [Reference<StoredPreparation>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
-            |waiting| Some(Key::new(waiting.workspace_id.as_str())),
+        const REFERENCES: &'static [Reference<StoredPreparation>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("worktree",
+            |waiting| Some(Key::new(waiting.worktree_id.as_str())),
             OnRemove::Cascade,
         )];
 
@@ -37,6 +38,8 @@ shoal_store::stored_record! {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredPreparation {
     pub(super) workspace_id: SpaceId,
+    /// The worktree it prepares, which the workspace works in.
+    pub(super) worktree_id: WorktreeId,
     pub(super) steps: StoredSteps,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) env: Option<BTreeMap<String, String>>,

@@ -176,11 +176,11 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     assert!(record(&manager, workspace.id.as_str()).await.is_some());
     assert_eq!(checkpoint_refs(&checkout), [reference]);
     let id = workspace.id.clone();
+    let worktree = workspace.repository.worktree.id.clone();
     manager
         .store
         .write(move |db| {
             seeds::expire_removal_record(db, &id, UnixTime::from_seconds(0));
-            let worktree = crate::model::keyed_as(&id);
             shoal_spaces::workspace::checkpoints::expire(db, Some(&worktree));
             Ok(())
         })

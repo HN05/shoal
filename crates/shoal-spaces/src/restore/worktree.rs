@@ -28,6 +28,7 @@ impl Spaces {
     ) -> Result<()> {
         let new = NewRecord {
             id: Some(removed.space_id.clone()),
+            worktree: Some(removed.kept_worktree()?.checkpoint.worktree_id.clone()),
             parent,
         };
         let opened = match removed.kept_worktree()?.head.clone() {
@@ -110,6 +111,7 @@ impl Spaces {
                 ..Default::default()
             },
             id: new.id,
+            worktree: new.worktree,
             parent: new.parent,
             ..Default::default()
         };

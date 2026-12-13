@@ -50,13 +50,6 @@ pub struct Worktree {
     pub job: Option<Box<QueuedJob>>,
 }
 
-/// The ID of the worktree a start gives the space `id`, which takes the
-/// space's ID while tables still key what lives in a worktree by its
-/// space.
-pub fn keyed_as(id: &SpaceId) -> WorktreeId {
-    WorktreeId::from(id.to_string())
-}
-
 impl Worktree {
     /// The space that commands about the worktree this one builds on act
     /// through, while it builds on one.
@@ -375,7 +368,7 @@ impl Workspace {
         state: WorkspaceState,
     ) -> Self {
         let worktree = Worktree {
-            id: keyed_as(&id),
+            id: WorktreeId::generate(),
             number: WorktreeNumber::default(),
             path,
             head,

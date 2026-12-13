@@ -57,8 +57,8 @@ enum PendingSource {
     },
     /// The restored workspace's own branch, or a detached HEAD for one at a
     /// commit, at the HEAD of its removal checkpoint, with the unsaved files
-    /// the checkpoint keeps. The checkpoint keeps the restored workspace's
-    /// ID. A branch's diff compares with `base`.
+    /// the checkpoint keeps. The checkpoint names the restored worktree's
+    /// ID, which the worktree keeps. A branch's diff compares with `base`.
     Restore {
         checkpoint: CheckpointNumber,
         base: Option<String>,

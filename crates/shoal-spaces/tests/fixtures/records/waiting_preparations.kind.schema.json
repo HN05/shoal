@@ -960,10 +960,14 @@
     },
     "workspace_id": {
       "$ref": "#/$defs/SpaceId"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
     }
   },
   "required": [
     "workspace_id",
+    "worktree_id",
     "steps",
     "waits"
   ],

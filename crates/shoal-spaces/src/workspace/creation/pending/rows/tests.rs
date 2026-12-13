@@ -24,7 +24,7 @@ pub(super) fn samples() -> Vec<StoredPendingPlan> {
 pub(super) fn rows() -> Vec<PlanRow> {
     (samples().into_iter().enumerate())
         .map(|(n, plan)| PlanRow {
-            workspace_id: SpaceId::from(format!("workspace-{n}").as_str()),
+            worktree_id: WorktreeId::from(format!("workspace-{n}")),
             plan,
         })
         .collect()
@@ -60,7 +60,8 @@ fn a_workspace_keeps_its_plan_until_its_worktree_is_created() -> Result<()> {
     let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let id = shoal_store::test_support::seeds::ready_workspace(&tx, "repo", "work", "fix")?.id;
     let plan = PendingWorktree::restore(4.into());
-    put(&tx, &id, &plan);
+    let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
+    put(&tx, &worktree, &plan);
     assert_eq!(read(&tx.state(), &id)?, Some(plan));
     forget(&tx, &id);
     assert_eq!(read(&tx.state(), &id)?, None);

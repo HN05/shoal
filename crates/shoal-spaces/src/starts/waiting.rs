@@ -10,7 +10,7 @@ use records::{StoredPreparation, StoredWait};
 use shoal_store::Write;
 use std::{collections::BTreeMap, sync::Arc};
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::space_names::SpaceSelector;
@@ -209,17 +209,26 @@ impl Spaces {
         caller: &Caller,
         waits: &PreparationWait,
     ) -> Result<()> {
-        let waiting = StoredPreparation {
-            workspace_id: id.clone(),
-            steps: start.steps.clone().into(),
-            env: start.env.clone(),
-            scope_space_id: caller.space_id.clone().unless_root(),
-            vouched: caller.vouched.as_deref().cloned(),
-            for_agent: start.for_agent,
-            waits: waits.clone().into(),
-        };
+        let id = id.clone();
+        let steps = start.steps.clone().into();
+        let (env, for_agent) = (start.env.clone(), start.for_agent);
+        let scope_space_id = caller.space_id.clone().unless_root();
+        let vouched = caller.vouched.as_deref().cloned();
+        let waits = waits.clone().into();
         self.store
             .write(move |db| {
+                let worktree_id = shoal_store::spaces::worktree_of(&db.state(), &id)
+                    .context("the workspace has no worktree")?;
+                let waiting = StoredPreparation {
+                    workspace_id: id,
+                    worktree_id,
+                    steps,
+                    env,
+                    scope_space_id,
+                    vouched,
+                    for_agent,
+                    waits,
+                };
                 records::record(db, waiting);
                 Ok(())
             })

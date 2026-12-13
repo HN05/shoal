@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 40,
+    version: 41,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -239,6 +239,22 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0040_worktree_keys.sql"),
         Some(Step::Records(WORKTREE_KEYS)),
     ),
+    (
+        41,
+        include_str!("migrations/0041_worktree_plans.sql"),
+        Some(Step::Records(WORKTREE_PLANS)),
+    ),
+];
+
+/// The worktree each pending plan and waiting preparation prepares, which
+/// took its workspace's ID until starts gave worktrees IDs of their own.
+const WORKTREE_PLANS: &[RecordEdit] = &[
+    worktree_named("pending_plans", &["workspace_id"]),
+    RecordEdit::Field {
+        kind: "waiting_preparations",
+        path: &["worktree_id"],
+        change: FieldChange::Copy("workspace_id"),
+    },
 ];
 
 /// The worktree each of these records belongs to, which they named as its

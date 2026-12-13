@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_refs::{BranchName, CommitId};
 use std::path::PathBuf;
 
@@ -52,9 +53,11 @@ impl RecordedJobWorkspace {
     }
 }
 
-/// A new ID unless a restore keeps its own.
+/// New IDs for the space and its worktree unless a restore keeps their
+/// own.
 pub struct NewRecord {
     pub id: Option<SpaceId>,
+    pub worktree: Option<WorktreeId>,
     pub parent: SpaceId,
 }
 
@@ -185,7 +188,11 @@ impl Spaces {
             Some(given) => given.checked()?,
             None => start.name,
         };
-        let new = NewRecord { id: None, parent };
+        let new = NewRecord {
+            id: None,
+            worktree: None,
+            parent,
+        };
         let workspace = self
             .record_commit_workspace(
                 daemon,
@@ -505,6 +512,9 @@ impl Spaces {
         };
         let head = Head::Commit(at);
         let mut workspace = Workspace::record(id, repo.id.clone(), name, path, head, state);
+        if let Some(worktree) = new.worktree {
+            workspace.repository.worktree.id = worktree;
+        }
         workspace.checkout = Checkout::Pending {
             base: Some(base),
             git_dir: None,

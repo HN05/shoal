@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Caller;
-use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
+use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::repository::Selector;
 use shoal_protocol::transcripts::CarriedSessionFile;
 use shoal_refs::CommitId;
@@ -226,12 +226,6 @@ impl Spaces {
         removed: RemovedSpace,
     ) -> Result<RemovedSpace> {
         let repo = here.repo;
-        if let Some(kept) = removed.worktree.as_deref() {
-            ensure!(
-                kept.checkpoint.worktree_id == crate::model::keyed_as(&removed.space_id),
-                "the export's checkpoint belongs to another workspace"
-            );
-        }
         if let (Some(commit), Some(repo)) = (prerequisite, repo) {
             self.fetch_missing(daemon, repo, &commit.into()).await?;
         }
@@ -369,9 +363,8 @@ impl Spaces {
         repo: &Repository,
         mut removed: RemovedSpace,
     ) -> Result<RemovedSpace> {
-        let id = removed.space_id.clone();
         let kept = removed.kept_worktree_mut()?;
-        kept.checkpoint.worktree_id = crate::model::keyed_as(&id);
+        kept.checkpoint.worktree_id = WorktreeId::generate();
         let name = match kept.head.clone() {
             Head::Branch(branch) => {
                 let branch = self.copy_branch(repo, branch.as_str()).await?;

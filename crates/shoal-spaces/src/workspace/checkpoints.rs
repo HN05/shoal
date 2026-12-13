@@ -616,23 +616,6 @@ pub fn unexpired_in(state: &State, repository_id: &RepositoryId) -> bool {
     (rows::of_repository(state, repository_id).iter()).any(|checkpoint| checkpoint.expires_at > now)
 }
 
-/// Give the worktree `to` the numbering and kept checkpoints of `from`.
-pub fn reassign(tx: &Write<'_>, from: &WorktreeId, to: &WorktreeId) -> Result<()> {
-    numbers::reassign(tx, from, to);
-    for checkpoint in worktree_checkpoints(&tx.read(), from)? {
-        rows::forget(tx, from, checkpoint.number);
-        let worktree_id = to.clone();
-        rows::put(
-            tx,
-            &Checkpoint {
-                worktree_id,
-                ..checkpoint
-            },
-        );
-    }
-    Ok(())
-}
-
 /// Also deletes the numbering of worktrees that neither exist nor have a
 /// removal record or checkpoint left.
 fn delete_expired_removals(db: &Write<'_>) -> Result<()> {

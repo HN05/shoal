@@ -45,7 +45,7 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
         .unwrap();
 
     // Each record has its own ID: the chat the workspace's, the workspace
-    // a new one, which its checkpoints moved to.
+    // a new one. Its checkpoints stay its worktree's.
     let removed = manager.spaces.removed_spaces().await.unwrap();
     let ids = |kind: fn(&RemovedSpace) -> bool| -> Vec<SpaceId> {
         (removed.iter().filter(|removed| kind(removed)))
@@ -63,8 +63,11 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
     let record = record.clone();
     let owner = record.clone();
     let state = manager.store.state();
-    let checkpoints =
-        crate::workspace::checkpoints::rows::of_worktree(&state, &crate::model::keyed_as(&owner));
+    let kept = (removed.iter().find(|removed| removed.space_id == owner))
+        .and_then(|removed| removed.worktree.as_ref())
+        .map(|kept| kept.checkpoint.worktree_id.clone())
+        .unwrap();
+    let checkpoints = crate::workspace::checkpoints::rows::of_worktree(&state, &kept);
     assert_eq!(checkpoints.len(), 1);
 
     let restored = manager

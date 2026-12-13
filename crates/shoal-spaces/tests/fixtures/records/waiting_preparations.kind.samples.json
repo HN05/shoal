@@ -70,7 +70,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-0"
+    "workspace_id": "work-0",
+    "worktree_id": "work-0"
   },
   {
     "env": {},
@@ -103,7 +104,8 @@
     "waits": {
       "for": "disk"
     },
-    "workspace_id": "work-1"
+    "workspace_id": "work-1",
+    "worktree_id": "work-1"
   },
   {
     "steps": {
@@ -134,7 +136,8 @@
     "waits": {
       "for": "stopped"
     },
-    "workspace_id": "work-2"
+    "workspace_id": "work-2",
+    "worktree_id": "work-2"
   },
   {
     "steps": {
@@ -158,7 +161,8 @@
       "for": "base",
       "space": "api"
     },
-    "workspace_id": "work-3"
+    "workspace_id": "work-3",
+    "worktree_id": "work-3"
   },
   {
     "steps": {
@@ -176,7 +180,8 @@
     "waits": {
       "for": "disk"
     },
-    "workspace_id": "work-4"
+    "workspace_id": "work-4",
+    "worktree_id": "work-4"
   },
   {
     "for_agent": true,
@@ -282,7 +287,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-5"
+    "workspace_id": "work-5",
+    "worktree_id": "work-5"
   },
   {
     "for_agent": true,
@@ -403,7 +409,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-6"
+    "workspace_id": "work-6",
+    "worktree_id": "work-6"
   },
   {
     "for_agent": true,
@@ -515,7 +522,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-7"
+    "workspace_id": "work-7",
+    "worktree_id": "work-7"
   },
   {
     "for_agent": true,
@@ -626,7 +634,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-8"
+    "workspace_id": "work-8",
+    "worktree_id": "work-8"
   },
   {
     "for_agent": true,
@@ -732,7 +741,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-9"
+    "workspace_id": "work-9",
+    "worktree_id": "work-9"
   },
   {
     "for_agent": true,
@@ -841,7 +851,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-10"
+    "workspace_id": "work-10",
+    "worktree_id": "work-10"
   },
   {
     "for_agent": true,
@@ -953,7 +964,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-11"
+    "workspace_id": "work-11",
+    "worktree_id": "work-11"
   },
   {
     "for_agent": true,
@@ -1064,7 +1076,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-12"
+    "workspace_id": "work-12",
+    "worktree_id": "work-12"
   },
   {
     "for_agent": true,
@@ -1170,7 +1183,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-13"
+    "workspace_id": "work-13",
+    "worktree_id": "work-13"
   },
   {
     "for_agent": true,
@@ -1279,7 +1293,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-14"
+    "workspace_id": "work-14",
+    "worktree_id": "work-14"
   },
   {
     "for_agent": true,
@@ -1391,7 +1406,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-15"
+    "workspace_id": "work-15",
+    "worktree_id": "work-15"
   },
   {
     "for_agent": true,
@@ -1502,7 +1518,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-16"
+    "workspace_id": "work-16",
+    "worktree_id": "work-16"
   },
   {
     "for_agent": true,
@@ -1608,7 +1625,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-17"
+    "workspace_id": "work-17",
+    "worktree_id": "work-17"
   },
   {
     "for_agent": true,
@@ -1717,7 +1735,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-18"
+    "workspace_id": "work-18",
+    "worktree_id": "work-18"
   },
   {
     "for_agent": true,
@@ -1829,7 +1848,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-19"
+    "workspace_id": "work-19",
+    "worktree_id": "work-19"
   },
   {
     "for_agent": true,
@@ -1940,7 +1960,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-20"
+    "workspace_id": "work-20",
+    "worktree_id": "work-20"
   },
   {
     "for_agent": true,
@@ -2046,7 +2067,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-21"
+    "workspace_id": "work-21",
+    "worktree_id": "work-21"
   },
   {
     "for_agent": true,
@@ -2155,7 +2177,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-22"
+    "workspace_id": "work-22",
+    "worktree_id": "work-22"
   },
   {
     "for_agent": true,
@@ -2278,7 +2301,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-23"
+    "workspace_id": "work-23",
+    "worktree_id": "work-23"
   },
   {
     "for_agent": true,
@@ -2386,7 +2410,8 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-24"
+    "workspace_id": "work-24",
+    "worktree_id": "work-24"
   },
   {
     "for_agent": true,
@@ -2492,6 +2517,7 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-25"
+    "workspace_id": "work-25",
+    "worktree_id": "work-25"
   }
 ]

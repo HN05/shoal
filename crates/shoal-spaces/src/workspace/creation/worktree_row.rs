@@ -23,7 +23,8 @@ pub(super) fn record_worktree(
     pending: Option<&PendingWorktree>,
 ) -> Result<()> {
     let number = store::spaces::free_worktree_number(&tx.state());
-    record.identify_worktree(crate::model::keyed_as(&record.id), number);
+    let id = record.repository.worktree.id.clone();
+    record.identify_worktree(id, number);
     // The worktree starts on its branch, which it has observed.
     let observed = StoredWorkspace {
         observed_branch: record.branch().cloned(),
@@ -45,7 +46,7 @@ pub(super) fn record_worktree(
     };
     tx.put(&WorkspaceWriter::new(), row);
     if let Some(plan) = pending {
-        rows::put(tx, &record.id, plan);
+        rows::put(tx, &record.repository.worktree.id, plan);
     }
     let worktree = &record.repository.worktree.id;
     crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);

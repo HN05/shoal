@@ -40,18 +40,6 @@ pub(super) fn take(tx: &Write<'_>, id: &WorktreeId) -> CheckpointNumber {
     last
 }
 
-/// Give the worktree `to` the numbering of `from`, keeping the later of
-/// their last numbers, and forget `from`'s.
-pub(super) fn reassign(tx: &Write<'_>, from: &WorktreeId, to: &WorktreeId) {
-    let state = tx.state();
-    let Some(moved) = last(&state, from) else {
-        return;
-    };
-    let kept = last(&state, to).map_or(moved, |kept| kept.max(moved));
-    set(tx, to, kept);
-    tx.remove(&NumberingWriter::new(), &Key::new(from.as_str()));
-}
-
 /// Forget the numbering of each worktree that `kept` does not keep.
 pub(super) fn forget_unless(
     tx: &Write<'_>,

@@ -309,7 +309,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             let reconciling = shoal_protocol::state::WorkspaceState::Reconciling;
             shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, reconciling)
                 .unwrap();
-            interrupted_rename(&db, id);
+            interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap());
         });
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         if branch == "unrelated" {
@@ -368,7 +368,7 @@ fn work_rename_finishes_an_interrupted_rename() {
             shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, reconciling)
                 .unwrap();
             shoal_store::test_support::seeded(&mut db, seed).unwrap();
-            interrupted_rename(&db, id);
+            interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap());
         });
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         let refused = fixture.run(&["branch", "rename", id, requested]);
@@ -402,7 +402,7 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
     let id = workspace["id"].as_str().unwrap();
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
-    fixture.restart_after(|| interrupted_rename(&db, id));
+    fixture.restart_after(|| interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap()));
     fixture.put_workspace(id, shoal_protocol::state::WorkspaceState::Failed);
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
     drop(db);
@@ -553,9 +553,10 @@ fn invalid_branch_names_fail_and_normalized_directories_take_suffixes() {
     }
 }
 
-fn interrupted_rename(db: &rusqlite::Connection, id: &str) {
-    let intent = serde_json::json!({"worktree_id": id, "kind": "rename", "branch": "new/topic"});
-    shoal_store::test_support::put_kept(db, "workspace_renames", id, None, &intent).unwrap();
+fn interrupted_rename(db: &rusqlite::Connection, worktree: &str) {
+    let intent =
+        serde_json::json!({"worktree_id": worktree, "kind": "rename", "branch": "new/topic"});
+    shoal_store::test_support::put_kept(db, "workspace_renames", worktree, None, &intent).unwrap();
 }
 
 fn renames(db: &rusqlite::Connection) -> usize {

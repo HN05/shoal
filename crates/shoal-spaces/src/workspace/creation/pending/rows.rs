@@ -1,9 +1,11 @@
-//! The record that keeps a pending worktree's plan, which goes with its
-//! workspace.
+//! The record that keeps a pending worktree's plan, which goes with the
+//! worktree.
 use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
+use shoal_ids::{
+    checkpoint_numbers::CheckpointNumber, space_ids::SpaceId, worktree_ids::WorktreeId,
+};
 use shoal_refs::CommitId;
 use shoal_store::kinds::{OnRemove, Reference};
 #[cfg(test)]
@@ -17,21 +19,17 @@ use crate::config::modes::ModeName;
 use crate::git::existing_branch::Branch;
 
 shoal_store::stored_record! {
-    /// A pending worktree's plan, which its workspace keeps until Git
-    /// creates the worktree.
+    /// A pending worktree's plan, which the worktree keeps until Git
+    /// creates it.
     pub(crate) PendingPlanKind(PlanRow) kind pending_plans {
         const REFERENCES: &'static [Reference<PlanRow>] = &[Reference::kind::<WorkspaceKind>(
-            "workspace",
-            |plan| Some(Key::new(plan.workspace_id.as_str())),
+            "worktree",
+            |plan| Some(Key::new(plan.worktree_id.as_str())),
             OnRemove::Cascade,
         )];
 
         fn key(plan: &PlanRow) -> Key {
-            Key::new(plan.workspace_id.as_str())
-        }
-
-        fn space(plan: &PlanRow) -> Option<SpaceId> {
-            Some(plan.workspace_id.clone())
+            Key::new(plan.worktree_id.as_str())
         }
     }
     schema = crate::SCHEMA;
@@ -49,7 +47,7 @@ shoal_store::stored_record! {
 /// A pending worktree's plan, as its record keeps it.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PlanRow {
-    workspace_id: SpaceId,
+    worktree_id: WorktreeId,
     #[serde(flatten)]
     plan: StoredPendingPlan,
 }
@@ -70,8 +68,15 @@ shoal_states::states!(
 /// The plan of the pending worktree of the workspace `id`; none once the
 /// worktree exists or the workspace is gone.
 pub(super) fn read(state: &State, id: &SpaceId) -> Result<Option<PendingWorktree>> {
-    let plan = state.get::<PendingPlanKind>(&Key::new(id.as_str()));
+    let plan = plan_key(state, id).and_then(|key| state.get::<PendingPlanKind>(&key));
     plan.map(|row| row.plan.worktree()).transpose()
+}
+
+/// The key of the plan of the worktree the workspace `id` works in, while
+/// it has one.
+fn plan_key(state: &State, id: &SpaceId) -> Option<Key> {
+    let worktree = shoal_store::spaces::worktree_of(state, id)?;
+    Some(Key::new(worktree.as_str()))
 }
 
 /// The plans of the pending worktrees of the repository `repository`.
@@ -87,7 +92,9 @@ pub(super) fn of_repository(
 
 /// Keep `plan` as the plan of the pending worktree of the workspace `id`.
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
-    put(db, id, plan);
+    let worktree = shoal_store::spaces::worktree_of(&db.state(), id)
+        .context("the workspace has no worktree")?;
+    put(db, &worktree, plan);
     Ok(())
 }
 
@@ -113,11 +120,11 @@ pub(crate) fn cut_short(db: &Write<'_>, id: &SpaceId, base: Option<StoredBase>) 
     write(db, id, &plan)
 }
 
-/// Put `plan` as the record of the plan of the workspace `id`, whose
+/// Put `plan` as the record of the plan of the worktree `id`, whose
 /// record exists.
-pub(in crate::workspace) fn put(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) {
+pub(in crate::workspace) fn put(db: &Write<'_>, id: &WorktreeId, plan: &PendingWorktree) {
     let row = PlanRow {
-        workspace_id: id.clone(),
+        worktree_id: id.clone(),
         plan: StoredPendingPlan::of(plan),
     };
     db.put(&PlanWriter::new(), row);
@@ -125,7 +132,9 @@ pub(in crate::workspace) fn put(db: &Write<'_>, id: &SpaceId, plan: &PendingWork
 
 /// Forget the plan of the workspace `id`, whose worktree Git created.
 pub(in crate::workspace) fn forget(db: &Write<'_>, id: &SpaceId) {
-    db.remove(&PlanWriter::new(), &Key::new(id.as_str()));
+    if let Some(key) = plan_key(&db.state(), id) {
+        db.remove(&PlanWriter::new(), &key);
+    }
 }
 
 /// What a plan's record holds.

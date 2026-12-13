@@ -7,7 +7,7 @@
       "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "kind": "new"
     },
-    "workspace_id": "workspace-0"
+    "worktree_id": "workspace-0"
   },
   {
     "source": {
@@ -18,7 +18,7 @@
       },
       "kind": "existing"
     },
-    "workspace_id": "workspace-1"
+    "worktree_id": "workspace-1"
   },
   {
     "source": {
@@ -28,14 +28,14 @@
       },
       "kind": "existing"
     },
-    "workspace_id": "workspace-2"
+    "worktree_id": "workspace-2"
   },
   {
     "source": {
       "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "kind": "commit"
     },
-    "workspace_id": "workspace-3"
+    "worktree_id": "workspace-3"
   },
   {
     "git_profile": "work",
@@ -44,7 +44,7 @@
       "kind": "copy",
       "workspace": "source"
     },
-    "workspace_id": "workspace-4"
+    "worktree_id": "workspace-4"
   },
   {
     "mode": "chat",
@@ -52,21 +52,21 @@
       "checkpoint": 2,
       "kind": "restore"
     },
-    "workspace_id": "workspace-5"
+    "worktree_id": "workspace-5"
   },
   {
     "source": {
       "kind": "outside",
       "path": "/elsewhere/topic"
     },
-    "workspace_id": "workspace-6"
+    "worktree_id": "workspace-6"
   },
   {
     "source": {
       "kind": "new",
       "workspace": "base-space"
     },
-    "workspace_id": "workspace-7"
+    "worktree_id": "workspace-7"
   },
   {
     "source": {
@@ -77,6 +77,6 @@
       "kind": "existing",
       "workspace": "base-space"
     },
-    "workspace_id": "workspace-8"
+    "worktree_id": "workspace-8"
   }
 ]
