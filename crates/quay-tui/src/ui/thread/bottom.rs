@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 
 use super::{approval, header, status, timeline::PROMPT};
 use crate::{
-    pane::BottomPane,
+    pane::{self, BottomPane},
     shell::{Mode, ThreadState},
     ui::{
         Look,
@@ -73,7 +73,8 @@ pub fn pane(view: &ThreadView, state: &ThreadState, look: Look, columns: usize) 
         BottomPane::Question(card) => pane.question(card, state, look, columns),
         BottomPane::Quiet(tab) => pane.quiet(tab.resolved),
     };
-    pane.push(footer(state.mode, hints, &place(view), look, columns));
+    let mode = pane::mode(view, state);
+    pane.push(footer(mode, hints, &place(view), look, columns));
     pane
 }
 
@@ -106,7 +107,7 @@ impl Pane {
         look: Look,
         columns: usize,
     ) -> Hints {
-        if crate::pane::approval(view).is_some() {
+        if pane::approval(view).is_some() {
             let note = format!("{INDENT}An approval waits for you · esc to decide");
             self.push(Line::styled(note, theme::tone(Tone::Attention)));
             self.gap();

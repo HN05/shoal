@@ -23,9 +23,12 @@ pub fn key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
     let scrolled_from = shell.thread.scroll;
     let outcome = match thread_chord(shell, view, key) {
         Some(outcome) => outcome,
-        None => match shell.thread.mode {
+        None => match pane::mode(view, &shell.thread) {
             Mode::Insert => insert_key(shell, view, key),
-            Mode::Normal => normal_key(shell, view, key),
+            Mode::Normal => {
+                leave_insert(&mut shell.thread);
+                normal_key(shell, view, key)
+            }
         },
     };
     match (outcome, earlier_read(&shell.thread, view, scrolled_from)) {
@@ -77,12 +80,16 @@ fn insert_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
     let typed = Typed::in_thread(&shell.thread, view);
     match (key.code, typed) {
         (KeyCode::Esc, _) | (_, None) => {
-            shell.thread.mode = Mode::Normal;
-            shell.thread.composing = false;
+            leave_insert(&mut shell.thread);
             Outcome::none()
         }
         (_, Some(typed)) => typing::key(shell, &typed, key, true),
     }
+}
+
+fn leave_insert(state: &mut ThreadState) {
+    state.mode = Mode::Normal;
+    state.composing = false;
 }
 
 /// Move about the thread: an approval that waits takes the keys that

@@ -2,7 +2,7 @@ use quay_core::views::thread::{
     ApprovalCard, Composer, QuestionCard, Request, ThreadTab, ThreadView,
 };
 
-use crate::shell::{Tab, ThreadState};
+use crate::shell::{Mode, Tab, ThreadState};
 
 /// The tab of `view` that shows: the one the user chose while the space
 /// has its thread, or else the agent's session.
@@ -66,6 +66,22 @@ impl<'a> BottomPane<'a> {
                 }
             }
         }
+    }
+}
+
+impl BottomPane<'_> {
+    fn has_field(&self) -> bool {
+        matches!(self, Self::Composer(_) | Self::Question(_))
+    }
+}
+
+/// The mode the keys of the thread `view` are in: insert only while its
+/// bottom has a field the user types in, so a thread whose question went
+/// while the user answered it takes the keys of normal mode.
+pub fn mode(view: &ThreadView, state: &ThreadState) -> Mode {
+    match BottomPane::of(view, state).has_field() {
+        true => state.mode,
+        false => Mode::Normal,
     }
 }
 

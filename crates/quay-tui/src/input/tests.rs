@@ -142,6 +142,16 @@ fn a_g_that_nothing_completes_is_forgotten() {
 }
 
 #[test]
+fn a_thread_without_a_field_takes_the_keys_of_normal_mode() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("gtgti"));
+    let quiet = shell.thread.tab;
+    press(&mut shell, &mut model, &typed("gT"));
+    assert_ne!(shell.thread.tab, quiet);
+    assert_eq!(shell.thread.mode, Mode::Normal);
+}
+
+#[test]
 fn an_answer_goes_to_the_thread_whose_tab_shows() {
     let (mut shell, mut model) = (in_thread(), shown());
     let mut keys = typed("gtiB");
