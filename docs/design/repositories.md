@@ -321,6 +321,8 @@ filesystem. Ordinary builds may use installed packages without reinstalling
 them. For outputs named `node_modules`, Shoal checks package manifests,
 lockfiles and package manager configuration against the seed commit during
 planning and again before installation.
+Shoal skips changed symbolic links and submodules because updating the
+link or directory time cannot invalidate artifacts built from their contents.
 
 Every space with access to the worktree must be idle, apart
 from the requesting workspace's own agent. Shoal also checks for processes

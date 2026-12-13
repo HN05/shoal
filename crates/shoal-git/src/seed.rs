@@ -60,10 +60,24 @@ pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<HashSe
     Ok(names(&listing).collect())
 }
 
-pub async fn changed_since(worktree: &Path, commit: &str) -> Result<HashSet<String>> {
+#[derive(Debug)]
+pub enum Changes {
+    Paths(HashSet<String>),
+    Indirect(String),
+}
+
+pub async fn changed_since(worktree: &Path, commit: &str) -> Result<Changes> {
     let diff = run(
         worktree,
-        &["diff", "--name-only", "-z", "--no-renames", commit, "--"],
+        &[
+            "diff",
+            "--raw",
+            "-z",
+            "--no-renames",
+            "--ignore-submodules=none",
+            commit,
+            "--",
+        ],
     )
     .await?;
     let extra = run(
@@ -71,7 +85,34 @@ pub async fn changed_since(worktree: &Path, commit: &str) -> Result<HashSet<Stri
         &["ls-files", "-z", "--others", "--exclude-standard"],
     )
     .await?;
-    Ok(names(&diff).chain(names(&extra)).collect())
+    let root = worktree.to_owned();
+    crate::fsutil::off_runtime::run(move || changed_inputs(&root, &diff, &extra)).await
+}
+
+fn changed_inputs(root: &Path, diff: &str, extra: &str) -> Result<Changes> {
+    let mut paths = HashSet::new();
+    let mut records = names(diff);
+    while let Some(header) = records.next() {
+        let path = records
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("missing path in Git diff"))?;
+        if header
+            .trim_start_matches(':')
+            .split_whitespace()
+            .take(2)
+            .any(|mode| matches!(mode, "120000" | "160000"))
+        {
+            return Ok(Changes::Indirect(path));
+        }
+        paths.insert(path);
+    }
+    for path in names(extra) {
+        if root.join(&path).symlink_metadata()?.is_symlink() {
+            return Ok(Changes::Indirect(path));
+        }
+        paths.insert(path);
+    }
+    Ok(Changes::Paths(paths))
 }
 
 pub async fn unmodified_files(worktree: &Path) -> Result<Vec<String>> {

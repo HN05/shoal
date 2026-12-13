@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::{commit, git};
+use crate::test_support::{commit, git, git_with_identity};
 
 #[tokio::test]
 async fn outputs_holding_a_tracked_file_are_left_out() {
@@ -63,6 +63,14 @@ async fn an_output_holding_a_submodule_file_is_left_out() {
     let untracked = untracked_outputs(&repo, &outputs).await.unwrap();
 
     assert_eq!(untracked, ["lib/target"]);
+    git_with_identity(&repo, &["commit", "-m", "add submodule"]);
+    git(&repo, &["config", "submodule.lib.ignore", "all"]);
+    std::fs::write(repo.join("lib/out/file"), "changed").unwrap();
+    let changed = changed_since(&repo, "HEAD").await.unwrap();
+    assert!(
+        matches!(&changed, Changes::Indirect(path) if path == "lib"),
+        "{changed:?}"
+    );
 }
 
 #[tokio::test]
@@ -79,9 +87,31 @@ async fn changes_since_seed_include_commits_edits_and_unignored_files() -> Resul
     std::fs::write(repo.join("extra"), "extra")?;
     std::fs::create_dir(repo.join("target"))?;
     std::fs::write(repo.join("target/app"), "ignored")?;
+    let changed = changed_since(repo, seed.as_str()).await?;
+    let Changes::Paths(paths) = changed else {
+        panic!("{changed:?}")
+    };
     assert_eq!(
-        changed_since(repo, seed.as_str()).await?,
+        paths,
         HashSet::from(["added", ".gitignore", "extra"].map(String::from))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn retargeted_symlink_is_an_indirect_seed_input() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let repo = temp.path();
+    git(repo, &["init", "-b", "main"]);
+    std::os::unix::fs::symlink("a.h", repo.join("input.h"))?;
+    git(repo, &["add", "input.h"]);
+    git_with_identity(repo, &["commit", "-m", "add header link"]);
+    std::os::unix::fs::symlink("b.h", repo.join("new"))?;
+    std::fs::rename(repo.join("new"), repo.join("input.h"))?;
+    let changed = changed_since(repo, "HEAD").await?;
+    assert!(
+        matches!(&changed, Changes::Indirect(path) if path == "input.h"),
+        "{changed:?}"
     );
     Ok(())
 }

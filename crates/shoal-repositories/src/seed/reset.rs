@@ -176,12 +176,7 @@ impl Repositories {
         if let Some(reason) = check_outputs(&layout, &ws.path, &snapshot.paths).await? {
             return Ok(Some(reason));
         }
-        if eligibility::installs_packages(&snapshot.paths) {
-            let changed =
-                shoal_git::seed::changed_since(&ws.path, snapshot.commit.as_str()).await?;
-            return Ok(eligibility::dependency_change(&snapshot.paths, &changed));
-        }
-        Ok(None)
+        Ok(eligibility::inputs(&ws.path, snapshot).await?.err())
     }
 
     async fn reset_outputs(
@@ -236,11 +231,10 @@ impl Repositories {
         if let Some(reason) = check_outputs(layout, &ws.path, &seed.snapshot.paths).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
-        let changed =
-            shoal_git::seed::changed_since(&ws.path, seed.snapshot.commit.as_str()).await?;
-        if let Some(reason) = eligibility::dependency_change(&seed.snapshot.paths, &changed) {
-            return Ok(OutputOutcome::Skipped(reason));
-        }
+        let changed = match eligibility::inputs(&ws.path, &seed.snapshot).await? {
+            Ok(changed) => changed,
+            Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
+        };
         if let Some(reason) = activity.process(&DirectoryUsers::default(), ws).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
