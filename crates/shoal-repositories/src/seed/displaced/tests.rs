@@ -98,3 +98,39 @@ async fn purge_destroys_staged_subvolumes_and_displaced_outputs_after_interrupti
     assert_eq!(fs::read_to_string(root.join("target/app"))?, "target/app");
     Ok(())
 }
+
+#[tokio::test]
+async fn partial_swap_leaves_changed_sources_newer_than_installed_artifacts() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let layout = built(temp.path(), &["target/app", "dist/app"]);
+    let paths = vec!["target".into(), "dist".into()];
+    set_time(&layout.worktree().join("target/app"), 100);
+    freeze_with(
+        &copy,
+        &FakeSubvolumes::unsupported(),
+        &layout,
+        "c1",
+        &paths,
+        Vec::new(),
+    )
+    .await?;
+    let snapshot = Snapshot::open(&layout)?.unwrap();
+    let root = temp.path().join("workspace");
+    fs::create_dir_all(root.join("dist"))?;
+    fs::write(root.join("source"), "changed")?;
+    set_time(&root.join("source"), 10);
+    let staging = Staging::of(&layout);
+    let destination = staging.prepare(&paths)?;
+    snapshot
+        .clone_outputs_with(&copy, &layout, &destination, &paths)
+        .await?;
+    fs::create_dir_all(staging.0.join("old/dist/occupied"))?;
+    snapshot
+        .install_reset(&staging, &root, &HashSet::from(["source".into()]))
+        .unwrap_err();
+    staging.purge().await?;
+    let source = time(&root.join("source"));
+    let artifact = time(&root.join("target/app"));
+    assert!(source > artifact, "source {source}, artifact {artifact}");
+    Ok(())
+}
