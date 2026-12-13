@@ -691,6 +691,10 @@ the hub resolves where a request goes, at the moment it goes. A copy of the
 directory on the caller's machine could be stale, and turn a number the hub
 reassigned into another space's ID, which that space's machine would accept.
 
+For a request or stream that already names a machine by ID, the hub reads
+that member from the [live state](daemon.md#live-state). A revoked member
+counts as absent even while its link remains open.
+
 The caller's daemon looks for the space among its own before it handles the
 request. When it has none of that space, it sends the request to the hub,
 naming the space as its caller named it, by number or ID. The hub finds the

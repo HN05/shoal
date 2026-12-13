@@ -238,7 +238,7 @@ impl Hub {
     ) {
         log!("hub: space {space} handed over did not continue: {error:#}");
         let departure = Departure::HandedOver;
-        let message = (self.failed_message(daemon, space, (from, to), departure, error)).await;
+        let message = (self.failed_message(space, (from, to), departure, error)).await;
         let about = About::named(None);
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
     }
@@ -260,7 +260,7 @@ impl Hub {
         (from, to): (&MemberId, &MemberId),
         (departure, claimed): (Departure, bool),
     ) -> Result<()> {
-        let from = self.hub_machine(daemon, from).await?.name;
+        let from = self.hub_machine(from).await?.name;
         let call = Call::Continue {
             space: id.clone(),
             from,

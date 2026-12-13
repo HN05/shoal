@@ -179,7 +179,7 @@ impl Hub {
         if let Err(error) = continued.await {
             log!("hub: space {id} of dark machine {from} did not continue: {error:#}");
             let failed = (from, &decision.machine);
-            let message = (self.failed_message(daemon, id, failed, WENT_DARK, &error)).await;
+            let message = (self.failed_message(id, failed, WENT_DARK, &error)).await;
             (self.notify(
                 daemon,
                 About::named(None),
@@ -193,7 +193,7 @@ impl Hub {
             .await;
         let away = UnixTime::now().duration_since(dark_at);
         let message = self
-            .taken_over_message(daemon, (from, away), &[label.as_str()], &decision.name)
+            .taken_over_message((from, away), &[label.as_str()], &decision.name)
             .await;
         (self.notify(
             daemon,
@@ -238,12 +238,11 @@ impl Hub {
 
     async fn taken_over_message(
         &self,
-        daemon: &dyn Daemon,
         (from, away): (&MemberId, Duration),
         went: &[&str],
         to: &str,
     ) -> String {
-        let from = self.member_name(daemon, from).await;
+        let from = self.member_name(from).await;
         format!(
             "Machine {from} has been away for {} while its spaces had work to do, so {} continue on machine {to}; {from} removes its copies once it is back",
             elapsed(away),

@@ -99,7 +99,7 @@ impl Hub {
     }
 
     async fn tell_kept_space_stays(&self, daemon: &dyn Daemon, id: &SpaceId, from: &MemberId) {
-        let from = self.member_name(daemon, from).await;
+        let from = self.member_name(from).await;
         let space = self.shown_space(id).await;
         let message = format!(
             "Space {space}, which machine {from} handed over, waited on the hub for a machine that can launch its agent; {from} is back, where shoal resume {space} continues it"

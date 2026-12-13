@@ -376,7 +376,7 @@ impl Hub {
             let call = Call::Stream { machine, request };
             return Ok((self.hub_calls().await?, call));
         }
-        let machine = self.hub_machine(daemon, &machine.id).await?;
+        let machine = self.hub_machine(&machine.id).await?;
         let Some(calls) = self.links.calls(&machine.id) else {
             return Err(super::routing::offline(&machine).into());
         };

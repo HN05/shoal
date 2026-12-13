@@ -3,7 +3,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::packages::Departure;
 use tokio::sync::watch;
 
-use crate::{Hub, daemon::Daemon, log};
+use crate::{Hub, log};
 use decide::{Event, Step};
 pub(crate) use records::Handover;
 #[cfg(test)]
@@ -51,14 +51,13 @@ impl Hub {
 
     pub(in crate::packages) async fn failed_message(
         &self,
-        daemon: &dyn Daemon,
         id: &SpaceId,
         (from, to): (&MemberId, &MemberId),
         departure: Departure,
         error: &anyhow::Error,
     ) -> String {
-        let to = self.member_name(daemon, to).await;
-        let from = self.member_name(daemon, from).await;
+        let to = self.member_name(to).await;
+        let from = self.member_name(from).await;
         let space = self.shown_space(id).await;
         let (left, back) = match departure {
             Departure::HandedOver => (
@@ -75,8 +74,8 @@ impl Hub {
         )
     }
 
-    pub(crate) async fn member_name(&self, daemon: &dyn Daemon, member: &MemberId) -> String {
-        match self.hub_machine(daemon, member).await {
+    pub(crate) async fn member_name(&self, member: &MemberId) -> String {
+        match self.hub_machine(member).await {
             Ok(machine) => machine.name,
             Err(_) => member.to_string(),
         }

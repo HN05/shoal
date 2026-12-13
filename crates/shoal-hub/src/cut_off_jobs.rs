@@ -90,7 +90,7 @@ impl Hub {
             let rerun = self.rerun_anywhere(daemon, &machines, &held.job).await;
             match outcome(&held.job, rerun, now) {
                 Outcome::Waiting => continue,
-                Outcome::Reran => reran.push(self.reran_line(daemon, &held).await),
+                Outcome::Reran => reran.push(self.reran_line(&held).await),
                 Outcome::Settled => {}
                 Outcome::GivenUp(reason) => self.alert_given_up(daemon, &held, &reason).await,
             }
@@ -137,8 +137,8 @@ impl Hub {
         }
     }
 
-    async fn reran_line(&self, daemon: &dyn Daemon, held: &Held) -> String {
-        let machine = self.member_name(daemon, &held.member).await;
+    async fn reran_line(&self, held: &Held) -> String {
+        let machine = self.member_name(&held.member).await;
         let job = &held.job;
         log!(
             "hub: reran {} of run {}, which machine {machine} cut off",
@@ -163,7 +163,7 @@ impl Hub {
     }
 
     async fn alert_given_up(&self, daemon: &dyn Daemon, held: &Held, reason: &str) {
-        let machine = self.member_name(daemon, &held.member).await;
+        let machine = self.member_name(&held.member).await;
         let job = &held.job;
         let message = format!(
             "CI job {}, which machine {machine} cut off, was not rerun: {reason}; rerun {} on its forge",

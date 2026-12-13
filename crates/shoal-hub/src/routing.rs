@@ -18,6 +18,8 @@ use crate::{
 };
 
 mod spaces;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use spaces::{Routed, frames, kept_elsewhere, listed_elsewhere, pooled_in, refusal};
 
@@ -30,7 +32,7 @@ impl Hub {
         request: Forwarded,
         delivery: Delivery,
     ) -> Result<Reply> {
-        let machine = self.hub_machine(daemon, machine).await?;
+        let machine = self.hub_machine(machine).await?;
         self.pass_on(daemon, from, &machine, request, delivery)
             .await
     }
@@ -42,7 +44,7 @@ impl Hub {
         request: Forwarded,
         answering: Answering,
     ) -> Result<Reply> {
-        let machine = self.hub_machine(&**daemon, machine).await?;
+        let machine = self.hub_machine(machine).await?;
         self.stream_to(daemon, &machine, request, answering).await
     }
 
@@ -120,7 +122,7 @@ impl Hub {
         sender: &MemberId,
         expired: Expired,
     ) -> Result<()> {
-        let machine = self.hub_machine(daemon, sender).await?;
+        let machine = self.hub_machine(sender).await?;
         let held = Held {
             sender: self.own_member().await?,
             sender_space: None,
@@ -151,10 +153,11 @@ impl Hub {
         Ok(Reply::Queued(self.hold_for(machine, held).await?))
     }
 
-    pub(super) async fn hub_machine(&self, daemon: &dyn Daemon, id: &MemberId) -> Result<Member> {
-        let members = self.local_hub_overview(daemon).await?.members;
-        (members.into_iter())
-            .find(|member| &member.id == id)
+    pub(super) async fn hub_machine(&self, id: &MemberId) -> Result<Member> {
+        let identity = self.hub_identity().await?;
+        crate::members::find(&self.store.state(), id, &identity.public)
+            .filter(|recorded| recorded.revoked_at.is_none())
+            .map(|recorded| recorded.member)
             .ok_or_else(|| anyhow!("the network has no machine {id}"))
     }
 
