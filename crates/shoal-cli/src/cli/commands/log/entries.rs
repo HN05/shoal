@@ -95,6 +95,7 @@ fn event_line(details: &EventDetails) -> (String, String) {
         SpaceEvent::AgentStarted { agent } => fixed("Agent started", started(agent)),
         SpaceEvent::AgentStopped { agent } => fixed("Agent stopped", stop(agent)),
         SpaceEvent::AgentExited { agent } => fixed("Agent exited", exit(agent)),
+        SpaceEvent::WakeFailed => fixed("Wake failed", error()),
         SpaceEvent::RestoreFailed { agent } => fixed(
             "Restore failed",
             restore_failed(agent, details.error.as_deref()),

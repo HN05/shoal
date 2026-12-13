@@ -3484,6 +3484,19 @@ class JournaledSpaceEventUnlinked:
 
 
 @dataclass(frozen=True)
+class JournaledSpaceEventWakeFailed:
+    id: int
+    created_at: UnixTime
+    space_id: SpaceId
+    worktree: Optional[EventWorktree] = _runtime.field(absent=None)
+    repository_id: Optional[RepositoryId]
+    name: SpaceName
+    cause: Optional[EventCause]
+    error: Optional[str]
+    kind: Literal["wake_failed"]
+
+
+@dataclass(frozen=True)
 class KeepAwakeState:
     configured: KeepAwake
     caffeine: Optional[Caffeine] = _runtime.field(absent=None)
@@ -4731,6 +4744,20 @@ class LogEntryEventUnlinked:
     error: Optional[str]
     kind: Literal["unlinked"]
     link: LinkEvent
+
+
+@dataclass(frozen=True)
+class LogEntryEventWakeFailed:
+    type: Literal["event"]
+    id: int
+    created_at: UnixTime
+    space_id: SpaceId
+    worktree: Optional[EventWorktree] = _runtime.field(absent=None)
+    repository_id: Optional[RepositoryId]
+    name: SpaceName
+    cause: Optional[EventCause]
+    error: Optional[str]
+    kind: Literal["wake_failed"]
 
 
 @dataclass(frozen=True)
@@ -8543,6 +8570,7 @@ JournaledSpaceEvent = Union[
     JournaledSpaceEventAgentStarted,
     JournaledSpaceEventAgentStopped,
     JournaledSpaceEventAgentExited,
+    JournaledSpaceEventWakeFailed,
     JournaledSpaceEventRestoreFailed,
     JournaledSpaceEventThreadOpened,
     JournaledSpaceEventThreadPosted,
@@ -8656,6 +8684,7 @@ LogEntry = Union[
     LogEntryEventAgentStarted,
     LogEntryEventAgentStopped,
     LogEntryEventAgentExited,
+    LogEntryEventWakeFailed,
     LogEntryEventRestoreFailed,
     LogEntryEventThreadOpened,
     LogEntryEventThreadPosted,

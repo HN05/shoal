@@ -209,6 +209,9 @@ fixed prompt into the place it runs in, where its host types into its places.
 It does so once Codex is idle with updates, at most once per idle stretch. The
 prompt's hook then delivers the updates.
 
+The space log records a wrapper's failed wake attempt with its error. The
+agent owns the terminal, so the user may never see the wrapper's stderr.
+
 Claude Code's wake hook does not run after an interrupted turn. Its wrapper
 prompts it the same way while it idles after one. The wrapper also prompts it
 once no wait for its updates has run for three minutes. That is longer than the

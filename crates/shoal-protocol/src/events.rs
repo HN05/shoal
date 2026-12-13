@@ -97,6 +97,7 @@ states!(EventKind {
     AgentStarted => "agent_started",
     AgentStopped => "agent_stopped",
     AgentExited => "agent_exited",
+    WakeFailed => "wake_failed",
     RestoreFailed => "restore_failed",
     ThreadOpened => "thread_opened",
     ThreadPosted => "thread_posted",
@@ -230,6 +231,7 @@ pub enum SpaceEvent {
     AgentExited {
         agent: Box<AgentEvent>,
     },
+    WakeFailed,
     RestoreFailed {
         agent: Box<AgentEvent>,
     },
@@ -331,6 +333,7 @@ impl SpaceEvent {
             Self::AgentStarted { .. } => EventKind::AgentStarted,
             Self::AgentStopped { .. } => EventKind::AgentStopped,
             Self::AgentExited { .. } => EventKind::AgentExited,
+            Self::WakeFailed => EventKind::WakeFailed,
             Self::RestoreFailed { .. } => EventKind::RestoreFailed,
             Self::ThreadOpened { .. } => EventKind::ThreadOpened,
             Self::ThreadPosted { .. } => EventKind::ThreadPosted,

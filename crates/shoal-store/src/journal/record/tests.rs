@@ -58,6 +58,7 @@ fn space_events() -> Vec<Value> {
     });
     let chat_child = json!({"id": "chat", "name": "talk"});
     let mut events = vec![
+        chat(json!({"kind": "wake_failed"})),
         workspace(json!({"kind": "created", "base_ref": "refs/heads/main",
             "base_workspace": workspace_ref, "parent": workspace_child})),
         chat(

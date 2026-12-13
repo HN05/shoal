@@ -28,6 +28,15 @@ fn details(record: serde_json::Value) -> String {
 }
 
 #[test]
+fn a_failed_wake_names_the_failure() {
+    let entry = event(serde_json::json!({"kind": "wake_failed", "error": "cannot submit prompt"}));
+    assert_eq!(
+        describe(&entry),
+        ("Wake failed".into(), "cannot submit prompt".into())
+    );
+}
+
+#[test]
 fn details_name_what_each_entry_is_about() {
     assert_eq!(
         details(

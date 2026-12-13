@@ -2012,6 +2012,18 @@
         },
         {
           "properties": {
+            "kind": {
+              "const": "wake_failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "agent": {
               "$ref": "#/$defs/AgentEvent"
             },

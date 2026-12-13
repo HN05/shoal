@@ -53,6 +53,8 @@ A space's log shows these events of the space:
   95%`. With `--json`, it is the `reading` of the stop's cause;
 - a restore of its agent that failed before the agent started, with the
   wrapper's exit code and error;
+- a `wake_failed` event with the error a wrapper reports while waiting for or
+  submitting a [wake prompt](alerts.md#wake-prompts).
 - its ready marks, its completion, and the withdrawal of each;
 - the issues, PRs and CI runs it links and unlinks, and the changes Shoal makes
   to them;

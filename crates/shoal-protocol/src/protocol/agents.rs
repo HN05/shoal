@@ -199,11 +199,13 @@ pub struct WokenTurn {
     pub starts: bool,
 }
 
-/// Why a wake hook ended without starting its agent's turn, apart from a
-/// newer delivery taking its updates, which the daemon sees itself.
+/// Why a hook or wrapper ended a wake attempt without starting a turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WakeEnd {
+    Failed {
+        error: String,
+    },
     AgentExited,
     /// The agent's process could not be inspected, which counts as exited.
     AgentUnknown,

@@ -1,15 +1,13 @@
-//! The daemon log's record of a wake hook that ends without starting its
-//! agent's turn, so that an idle agent can be traced to how its hook ended.
 use anyhow::Result;
 
 use shoal_daemon_base::log;
-use shoal_protocol::{links::Updates, protocol::WakeEnd, space_names::SpaceSelector};
+use shoal_protocol::{
+    events::SpaceEvent, links::Updates, protocol::WakeEnd, space_names::SpaceSelector,
+};
 
 use crate::{Links, daemon::Daemon};
 
 impl Links {
-    /// Log that the wake hook of the agent of the workspace or running chat
-    /// `selector` names ended for `ended` without starting the agent's turn.
     pub async fn report_wake_end(
         &self,
         daemon: &dyn Daemon,
@@ -19,6 +17,20 @@ impl Links {
         let space = daemon.spaces().space(selector).await?;
         let name = &space.name;
         match ended {
+            WakeEnd::Failed { error } => {
+                let error = error.clone();
+                self.store
+                    .write(move |db| {
+                        shoal_store::journal::append_caused(
+                            db,
+                            &space.id,
+                            SpaceEvent::WakeFailed,
+                            None,
+                            Some(&error),
+                        )
+                    })
+                    .await?;
+            }
             WakeEnd::AgentExited => log!("wake hook of {name} ended: its agent exited"),
             WakeEnd::AgentUnknown => {
                 log!("wake hook of {name} ended: its agent's process could not be inspected");

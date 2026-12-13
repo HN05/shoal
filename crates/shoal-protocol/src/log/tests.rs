@@ -27,6 +27,7 @@ fn the_log_shows_lifecycle_work_and_coordination_but_not_turns_or_comments() {
         "update": {"kind": kind, "message": "m"}}})
     };
     let shown = [
+        event("wake_failed", serde_json::json!({"error":"prompt failed"})),
         event("created", serde_json::json!({})),
         event(
             "agent_exited",

@@ -1,5 +1,13 @@
 [
   {
+    "cause": null,
+    "error": "it failed",
+    "kind": "wake_failed",
+    "name": "talk",
+    "repository_id": null,
+    "space_id": "chat"
+  },
+  {
     "base_ref": "refs/heads/main",
     "base_workspace": {
       "branch": "main",
