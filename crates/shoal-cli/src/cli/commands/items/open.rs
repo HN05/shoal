@@ -7,7 +7,7 @@ use crate::cli::{
 };
 use anyhow::Result;
 
-use crate::client::output::items::blocker_lines;
+use crate::forge::items::dependency::blocker_lines;
 use crate::forge::items::reference::ItemInput;
 
 use super::{content::read_content, context::select_open_context};

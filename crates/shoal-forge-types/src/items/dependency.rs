@@ -85,3 +85,34 @@ pub struct IssueBlockers {
     pub issue: ItemRef,
     pub blockers: Vec<IssueBlocker>,
 }
+
+pub fn blocker_lines(blockers: &[IssueBlocker]) -> Vec<String> {
+    (blockers.iter())
+        .map(|changed| format!("- {}: {}", changed.blocker, done(&changed.change)))
+        .collect()
+}
+
+fn done(change: &BlockerChange) -> String {
+    match change {
+        BlockerChange::Dependency => "recorded as a dependency".to_owned(),
+        BlockerChange::Existing => "already recorded as a dependency".to_owned(),
+        BlockerChange::Line { reason } => {
+            format!("listed in the Blocked by section, since {reason}")
+        }
+        BlockerChange::Removed {
+            dependency: false,
+            line: false,
+        } => "not recorded as a blocker".to_owned(),
+        BlockerChange::Removed { dependency, line } => {
+            let removed = match (dependency, line) {
+                (true, true) => "dependency and line",
+                (true, false) => "dependency",
+                (false, _) => "line",
+            };
+            format!("removed its {removed}")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

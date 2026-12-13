@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::forge::items::{
-    dependency::{BlockerChange, IssueBlocker, IssueBlockers},
+    dependency::{IssueBlockers, blocker_lines},
     item::{Item, Opened},
 };
 use shoal_protocol::model::Workspace;
@@ -26,34 +26,6 @@ impl std::fmt::Display for IssueEdited {
             lines.extend(blocker_lines(&blockers.blockers));
         }
         f.write_str(&lines.join("\n"))
-    }
-}
-
-pub fn blocker_lines(blockers: &[IssueBlocker]) -> Vec<String> {
-    (blockers.iter())
-        .map(|changed| format!("- {}: {}", changed.blocker, done(&changed.change)))
-        .collect()
-}
-
-fn done(change: &BlockerChange) -> String {
-    match change {
-        BlockerChange::Dependency => "recorded as a dependency".to_owned(),
-        BlockerChange::Existing => "already recorded as a dependency".to_owned(),
-        BlockerChange::Line { reason } => {
-            format!("listed in the Blocked by section, since {reason}")
-        }
-        BlockerChange::Removed {
-            dependency: false,
-            line: false,
-        } => "not recorded as a blocker".to_owned(),
-        BlockerChange::Removed { dependency, line } => {
-            let removed = match (dependency, line) {
-                (true, true) => "dependency and line",
-                (true, false) => "dependency",
-                (false, _) => "line",
-            };
-            format!("removed its {removed}")
-        }
     }
 }
 
