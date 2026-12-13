@@ -64,6 +64,7 @@
 
 @media (max-width: 48rem) {
   .item-row {
+    align-items: baseline;
     flex-wrap: wrap;
   }
 
