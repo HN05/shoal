@@ -2,7 +2,6 @@ use tokio::io::AsyncWriteExt as _;
 
 use super::{Framed, MAX_CARRIED, Payload, Wire as _, read_frame};
 
-/// What `read_frame` takes from `bytes`, frame by frame, up to an error.
 async fn frames(bytes: &[u8]) -> (Vec<Payload>, Option<String>) {
     let mut reader = bytes;
     let mut frames = Vec::new();

@@ -1,4 +1,3 @@
-//! A queue with no room and nothing asked of it.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -8,7 +7,6 @@ use shoal_protocol::placement::snapshot::{Capacity, Demand};
 
 use crate::daemon::{PooledStart, Queue};
 
-/// The queue has no room and no repository asks anything of it.
 pub(super) struct Idle;
 
 impl Queue for Idle {
@@ -31,8 +29,6 @@ impl Queue for Idle {
     }
 }
 
-/// The [`Idle`] queue, counting how often the machine reads its room, once
-/// per measurement of its capacity.
 pub(super) struct Measured(pub tokio::sync::watch::Sender<usize>);
 
 impl Queue for Measured {

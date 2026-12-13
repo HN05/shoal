@@ -1,4 +1,3 @@
-//! The repositories a test registers, with their local configs.
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -49,7 +48,6 @@ impl Registrations for Recorded {
         Box::pin(async move { text })
     }
 
-    /// Keeps a replaced file at `<repository directory>/config.toml.backup`.
     fn take_local_config_copy<'a>(
         &'a self,
         id: &'a RepositoryId,

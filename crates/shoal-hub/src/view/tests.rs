@@ -39,8 +39,6 @@ fn a_scope_reaches_the_spaces_below_it_through_other_machines() {
     assert_eq!(kept, ["child", "grandchild"]);
 }
 
-/// A space an approval of the command let it reach is kept with the spaces
-/// below it, though it runs on another machine.
 #[test]
 fn a_command_reaches_the_space_it_was_granted_and_those_below() {
     let spaces = vec![
@@ -121,9 +119,6 @@ fn a_scope_sees_only_the_conflicts_over_the_spaces_it_reaches() {
     );
 }
 
-/// The spaces another machine lists that a caller answers yes for: those
-/// below its own space or a space its command was granted, that granted
-/// space among them, and every one where it takes every space.
 #[test]
 fn a_caller_answers_for_the_spaces_below_its_own_and_its_granted_ones() {
     let directory = Directory {

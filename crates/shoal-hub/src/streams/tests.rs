@@ -9,12 +9,8 @@ use crate::{
     session::{Calls, Side, open, serve},
 };
 
-/// The answering side's ends of the streams a link's calls asked for.
 type Answered = (Outgoing, Option<Incoming>);
 
-/// A link over memory whose hub answers [`Call::FollowAlerts`] with a
-/// stream, and [`Call::Stay`] with a duplex one, whose ends come on the
-/// receiver; and the member's calls.
 fn linked() -> (Arc<Calls>, mpsc::UnboundedReceiver<Answered>) {
     let (member, hub) = tokio::io::duplex(1 << 16);
     let (calls, served) = open(member, Side::Member, "the hub");
@@ -48,7 +44,6 @@ fn linked() -> (Arc<Calls>, mpsc::UnboundedReceiver<Answered>) {
     (calls, ends)
 }
 
-/// Everything `incoming` brings until it ends.
 async fn read_all(incoming: &mut Incoming) -> Vec<u8> {
     let mut all = Vec::new();
     while let Some(bytes) = incoming.next().await.unwrap() {
@@ -91,7 +86,6 @@ async fn a_duplex_stream_carries_each_side_s_bytes_to_the_other() {
     up.end(None).await;
     assert_eq!(read_all(&mut from_caller).await, b"up");
     to_caller.write(b"down").await.unwrap();
-    // Its end waits until the caller dropped the stream.
     let ended = tokio::spawn(to_caller.end(None));
     assert_eq!(read_all(&mut down).await, b"down");
     drop((down, from_caller));
@@ -113,7 +107,6 @@ async fn a_relay_passes_each_chunk_on_whole() {
     let (mut reader, relayed) = pair();
     let (incoming, mut writer) = pair();
     tokio::spawn(relay(incoming, relayed));
-    // A chunk that compresses, and others that do not.
     let mut bytes = vec![7; 1000];
     bytes.extend(noise(1 << 20));
     let written = bytes.clone();
@@ -237,7 +230,6 @@ async fn a_caller_that_ended_its_side_and_dropped_its_reader_is_gone() {
         .unwrap();
 }
 
-/// How long a test waits for what must come, as a guard against a hang.
 const HANG: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[tokio::test(start_paused = true)]
@@ -261,8 +253,6 @@ async fn an_end_cancelled_partway_resets_its_stream() {
 
 #[tokio::test]
 async fn a_duplex_relay_ends_once_its_caller_ended_its_side_and_left() {
-    // The caller's stream through the hub, and the hub's to the machine
-    // that answers, which writes nothing.
     let (caller, hub_answering) = super::exchange();
     let (down, up) = caller.duplex();
     let (to_caller, from_caller) = hub_answering.streams(true);

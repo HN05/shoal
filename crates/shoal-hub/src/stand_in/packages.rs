@@ -1,4 +1,3 @@
-//! Packages this machine continues none of.
 use std::path::Path;
 
 use anyhow::{Result, bail};
@@ -13,7 +12,6 @@ use shoal_protocol::{
 
 use crate::daemon::Packages;
 
-/// A machine that cannot continue a space handed over to it.
 pub(super) struct ContinuesNone;
 
 impl Packages for ContinuesNone {

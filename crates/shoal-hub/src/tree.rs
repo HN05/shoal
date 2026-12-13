@@ -1,5 +1,3 @@
-//! The tree of spaces across joined machines, whose parent may run on
-//! another machine.
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::Question;
 use std::collections::HashMap;
@@ -21,10 +19,6 @@ use crate::{Hub, daemon::Daemon, log};
 use shoal_core::launches::SpaceRepository;
 
 impl Hub {
-    /// The spaces above the space `id` from the first one this machine
-    /// does not have, nearest first, as the hub's directory lists them;
-    /// none when every space above it is here, or while the hub cannot be
-    /// asked.
     pub async fn ancestors_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Vec<SpaceId> {
         match self.try_ancestors_elsewhere(daemon, id).await {
             Ok(ancestors) => ancestors,
@@ -35,9 +29,6 @@ impl Hub {
         }
     }
 
-    /// This machine's spaces below the space `root` through spaces on other
-    /// machines: those whose parent elsewhere is below `root` there, as the
-    /// hub lists it, or as it last did while it cannot be asked.
     pub async fn reached_through_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -68,15 +59,10 @@ impl Hub {
         }
     }
 
-    /// Whether the hub lists the space `id` on another machine, so a space here
-    /// may have it as its parent. While the hub cannot be asked, the tree this
-    /// machine last learned decides.
     pub async fn runs_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
         self.space_elsewhere(daemon, id).await.is_some()
     }
 
-    /// The space `id` as the hub lists it on another machine, or as the tree
-    /// this machine last learned does while the hub cannot be asked.
     pub async fn space_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Option<SpaceRef> {
         match self.directory_or_known(daemon).await {
             Ok(Some((machine, directory))) => (directory.tree_spaces())
@@ -90,11 +76,6 @@ impl Hub {
         }
     }
 
-    /// Whether a space below the space `root`, reached through another
-    /// machine, sends `root`'s agent reports through the hub: its agent can
-    /// still report on its own, or it watches items whose activity it passes
-    /// up to that agent. While the hub cannot be asked, the tree this machine
-    /// last learned decides, which keeps neither.
     pub async fn awaits_below_elsewhere(&self, daemon: &dyn Daemon, root: &SpaceId) -> bool {
         match self.directory_or_known(daemon).await {
             Ok(Some((machine, directory))) => awaits_below(&directory, &machine, root),
@@ -106,9 +87,7 @@ impl Hub {
         }
     }
 
-    /// Whether a space above the space `id` on another machine has an
-    /// agent, which may work in it; true while the hub cannot be asked
-    /// whether one does, as when this machine is offline.
+    /// True while the hub cannot be asked, as when this machine is offline.
     pub async fn coordinator_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
         match self.chain_above(daemon, id).await {
             Ok(Some((chain, directory))) => !with_agents(chain, &directory, false).is_empty(),
@@ -120,10 +99,6 @@ impl Hub {
         }
     }
 
-    /// Whether `caller` answers yes to `question` for the space `id`, which
-    /// another machine runs: it is below the caller's space or a space its
-    /// command was granted for the question, or is one, as the hub lists the
-    /// tree.
     pub async fn reaches_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -141,10 +116,6 @@ impl Hub {
         Ok(roots.any(|root| reaches_in(&directory, root, id)))
     }
 
-    /// The spaces with an agent above the space `id` on other machines,
-    /// which may decide what it passes up, nearest first, leaving out those
-    /// of offline machines when `online`; none while the hub cannot be
-    /// asked.
     pub async fn deciders_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -166,9 +137,6 @@ impl Hub {
         }
     }
 
-    /// The spaces with an agent from the space `id`, which another machine
-    /// runs, up, nearest first, as [`Self::deciders_elsewhere`] lists those
-    /// above it.
     pub async fn deciders_from_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -191,9 +159,7 @@ impl Hub {
         }
     }
 
-    /// The space above the space `id` when it runs on another machine, as a
-    /// record of `id` names it, so a move or restore keeps it; its name as
-    /// the hub last listed it, or its ID while it cannot be asked.
+    /// Named as a record of `id` names it, so a move or restore keeps it.
     pub async fn parent_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -224,8 +190,6 @@ impl Hub {
         }))
     }
 
-    /// The spaces directly below the space `id` that other machines run, as
-    /// the hub lists them, or as it last did while it cannot be asked.
     pub async fn child_refs_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -237,11 +201,6 @@ impl Hub {
             .collect())
     }
 
-    /// Refuse the space `parent`, which runs on another machine, as the parent
-    /// of the space `space` of `repository`, none for a new one. Decides by
-    /// what the parent's machine last reported to the hub, as a parent here is
-    /// refused. The parent must be a ready workspace or a chat of the same
-    /// repository by origin, or a chat without one, and not below `space`.
     pub async fn ensure_parent_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -281,11 +240,6 @@ impl Hub {
         Ok(())
     }
 
-    /// The effective permissions of the first space above the space `id` that
-    /// runs on another machine, as its machine reports them, as
-    /// [`Self::space_permissions_elsewhere`] reads them. Returns none when
-    /// every space above it is here or that space is gone, which leaves the
-    /// space wider than no parent.
     pub async fn permissions_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -298,10 +252,6 @@ impl Hub {
         (self.space_permissions_elsewhere(daemon, &first, repository)).await
     }
 
-    /// The effective permissions of the space `id`, which another machine
-    /// runs, as its machine reports them. For a chat without a repository,
-    /// they are its tree's modes resolved in `repository`, where the action
-    /// is. Returns none once no machine lists it.
     pub async fn space_permissions_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -322,10 +272,6 @@ impl Hub {
         }
     }
 
-    /// What the machine of the first space above the space `id` that runs
-    /// elsewhere reports of that space's permissions, as
-    /// [`Self::reported_of`] reads them; none when every space above it is
-    /// here or that space is gone.
     pub async fn reported_above(
         &self,
         daemon: &dyn Daemon,
@@ -337,8 +283,6 @@ impl Hub {
         self.reported_of(daemon, &first).await
     }
 
-    /// The first space above the space `id` that this machine does not
-    /// have.
     async fn first_absent_above(&self, id: &SpaceId) -> Result<Option<SpaceId>> {
         let owned = id.clone();
         let records = self.records.clone();
@@ -347,13 +291,8 @@ impl Hub {
             .await
     }
 
-    /// What the machine of the space `id`, which another machine runs,
-    /// reports of its permissions; none once no machine lists it, as a
-    /// removed parent here leaves the space at the top level. A space that
-    /// waits in the hub's pool caps nothing of its own yet, so its nearest
-    /// space above that a machine runs reports for it. While the hub
-    /// cannot be asked, what it last reported stands; a machine that never
-    /// read it refuses, rather than leave a space wider than it allows. A
+    /// While the hub cannot be asked, what it last reported stands; a machine
+    /// that never read it refuses, rather than leave a space wider than it allows. A
     /// link the daemon still opens is waited for, so that a restore at its
     /// start finds the hub.
     async fn reported_of(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Reported>> {
@@ -382,8 +321,6 @@ impl Hub {
         Ok(Some(reported))
     }
 
-    /// The repository of the space `id`, which another machine runs, as
-    /// this machine knows it by the origin the hub lists it with.
     pub async fn repository_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -401,15 +338,11 @@ impl Hub {
         })
     }
 
-    /// The origin of the repository of the space `id`, which another
-    /// machine runs, as the hub lists it; none for a chat without one.
     async fn origin_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<String>> {
         let repository = self.listed_repository(daemon, id).await?;
         Ok(repository.and_then(|repository| repository.origin))
     }
 
-    /// The URL the origin of the repository of the space `id`, which
-    /// another machine runs, is cloned from, as that machine reports it.
     pub async fn origin_url_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -419,8 +352,6 @@ impl Hub {
         Ok(repository.and_then(|repository| repository.url))
     }
 
-    /// The repository of the space `id`, which another machine runs, as
-    /// the hub lists it; none for a chat without one.
     async fn listed_repository(
         &self,
         daemon: &dyn Daemon,
@@ -433,7 +364,6 @@ impl Hub {
         Ok(listed.and_then(|listed| listed.space.repository.clone()))
     }
 
-    /// The origin other machines know the registered repository `id` by.
     async fn repository_origin(
         &self,
         daemon: &dyn Daemon,
@@ -461,10 +391,6 @@ impl Hub {
             .unwrap_or_default())
     }
 
-    /// The spaces above the space `id` on other machines, nearest first,
-    /// with the hub's directory that lists them: from the first one above
-    /// it this machine does not have, or for a space elsewhere, from its
-    /// own parent there.
     async fn chain_above(
         &self,
         daemon: &dyn Daemon,
@@ -490,8 +416,6 @@ impl Hub {
     }
 }
 
-/// The spaces of `chain` that `directory` lists with an agent, on a
-/// connected machine too when `online`.
 fn with_agents(chain: Vec<SpaceId>, directory: &Directory, online: bool) -> Vec<SpaceId> {
     let listed: HashMap<&SpaceId, &Listed> = (directory.spaces.iter())
         .map(|listed| (&listed.space.id, listed))
@@ -505,21 +429,12 @@ fn with_agents(chain: Vec<SpaceId>, directory: &Directory, online: bool) -> Vec<
     chain.into_iter().filter(|id| decides(id)).collect()
 }
 
-/// What a machine reports of a space's permissions: its effective ones,
-/// and for a chat without a repository its tree's modes.
 pub(super) type Reported = (Option<Permissions>, Vec<ChainedMode>);
 
-/// Whether a scope that reaches the space `root` reaches the space `id`
-/// as `directory` lists the tree: `id` is below `root`, or is it.
 pub(super) fn reaches_in(directory: &Directory, root: &SpaceId, id: &SpaceId) -> bool {
     chain_from(directory, id.clone()).contains(root)
 }
 
-/// Whether `directory` lists a space below `root`, on a machine other than
-/// `here` or below one, whose agent can still report on its own, or that
-/// awaits its items' activity and passes it up to `root`'s agent, since
-/// neither it nor a space between them has an agent of its own. This machine's own tree
-/// decides the rest.
 fn awaits_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool {
     let listed: HashMap<&SpaceId, &Listed> = (directory.spaces.iter())
         .map(|listed| (&listed.space.id, listed))
@@ -538,9 +453,6 @@ fn awaits_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool 
     })
 }
 
-/// The space whose permissions cap the space `id`, as `directory` lists it:
-/// `id` itself, or past the spaces that wait in the hub's pool, the nearest
-/// above them a machine runs; none at the top of the tree.
 fn capping<'a>(directory: &'a Directory, id: &SpaceId) -> Option<&'a Listed> {
     let mut id = id.clone();
     // A tree has no more levels than spaces, which bounds a cycle.
@@ -554,7 +466,6 @@ fn capping<'a>(directory: &'a Directory, id: &SpaceId) -> Option<&'a Listed> {
     None
 }
 
-/// `first` and the spaces above it in `directory`, nearest first.
 pub(crate) fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {
     let parents: HashMap<&SpaceId, &SpaceId> = (directory.tree_spaces())
         .map(|listed| (&listed.space.id, &listed.space.parent))
@@ -571,8 +482,7 @@ pub(crate) fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> 
     chain
 }
 
-/// Refuses `parent`, named `name`, when `directory` shows it below the
-/// system space: the machine's own work starts no spaces on any machine.
+/// The machine's own work starts no spaces on any machine.
 fn ensure_not_machine_work(
     directory: &Directory,
     parent: &SpaceId,
@@ -586,10 +496,6 @@ fn ensure_not_machine_work(
     Ok(())
 }
 
-/// Whether a space in `status` takes children: a workspace only once it is
-/// ready, while it is not being changed or removed.
-/// Refuses a parent whose state takes no children, or a task's space,
-/// which takes none.
 fn parent_takes_children(summary: &SpaceSummary) -> Result<()> {
     if let Some(task) = summary.task {
         return Err(task.refusal(summary.number));

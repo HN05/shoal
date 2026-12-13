@@ -1,6 +1,3 @@
-//! The stand-ins for the rest of the daemon, which the tests of the hub's
-//! own operations build the service over. Each interface is `Absent` unless
-//! the fixture's records stand in for it.
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -54,12 +51,8 @@ mod space_records;
 mod spaces;
 mod threads;
 
-/// How long a test waits for what should come at once before it fails, a
-/// guard against hanging, not a limit it tests.
 pub(crate) const HANG: Duration = Duration::from_secs(60);
 
-/// The service over a store in `root` and the global `config`, whose
-/// operations take [`StandIn`] for the daemon.
 pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.sqlite3"),
@@ -83,8 +76,6 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
     ))
 }
 
-/// Keep a report from the machine `member` that it can launch `agents`
-/// outside a repository, with no room for lasting work.
 pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
     let capacity = Capacity {
         launches: launching(agents),
@@ -102,8 +93,6 @@ pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
     );
 }
 
-/// Settings that launch `agents`, in the heavy `worker` and the light
-/// `plan` in a repository, and the light `chat` without one.
 pub(crate) fn launching(agents: &[&str]) -> Launches {
     let mode = |name: &str, worktree, repository, weight| Mode {
         name: name.into(),
@@ -124,8 +113,6 @@ pub(crate) fn launching(agents: &[&str]) -> Launches {
     }
 }
 
-/// The rest of the daemon: the repositories a test registers and the files
-/// it keeps here, with one stand-in per interface.
 pub(crate) struct StandIn {
     recorded: Recorded,
     spaces: Box<dyn Spaces>,
@@ -162,8 +149,6 @@ impl Default for StandIn {
     }
 }
 
-/// A repository a test registers with the stand-in, with the text of its
-/// local config.
 #[derive(Clone)]
 pub(crate) struct Registered {
     pub repository: Repository,
@@ -171,9 +156,6 @@ pub(crate) struct Registered {
 }
 
 impl StandIn {
-    /// The stand-ins of what `recorded` holds for the registrations, their
-    /// settings, the kept files and the reruns of cut-off jobs, and `Absent`
-    /// for the rest.
     fn recorded(recorded: Recorded) -> Self {
         Self {
             spaces: Box::new(Absent),
@@ -206,7 +188,6 @@ impl StandIn {
         }
     }
 
-    /// A stand-in with `registered` repositories.
     pub(crate) fn registering(registered: Vec<Registered>) -> Self {
         Self::recorded(Recorded(Arc::new(State {
             registered: Mutex::new(registered),
@@ -214,7 +195,6 @@ impl StandIn {
         })))
     }
 
-    /// A stand-in that keeps the files `kept` here.
     pub(crate) fn keeping(kept: Vec<SentFile>) -> Self {
         Self::recorded(Recorded(Arc::new(State {
             kept,
@@ -222,8 +202,6 @@ impl StandIn {
         })))
     }
 
-    /// A stand-in on a machine with nothing to report whose approval
-    /// requests fail to read with `error`.
     pub(crate) fn unreadable_approvals(error: &str) -> Self {
         Self {
             signals: Box::new(signals::Quiet::default()),
@@ -235,9 +213,6 @@ impl StandIn {
         }
     }
 
-    /// A stand-in on a machine with nothing to report but its
-    /// registrations, whose agents start or end as `agents` says, and which
-    /// counts each measurement of its capacity in `measured`.
     pub(crate) fn reporting(
         agents: tokio::sync::watch::Receiver<u64>,
         measured: tokio::sync::watch::Sender<usize>,
@@ -255,13 +230,10 @@ impl StandIn {
         }
     }
 
-    /// Register `registered` here, as `repo add` does.
     pub(crate) fn register(&self, registered: Registered) {
         self.recorded.registered.lock().unwrap().push(registered);
     }
 
-    /// This stand-in on a machine whose agents start or end as `agents`
-    /// says, which counts each measurement of its capacity in `measured`.
     pub(crate) fn measuring(
         self,
         agents: tokio::sync::watch::Receiver<u64>,
@@ -274,7 +246,6 @@ impl StandIn {
         }
     }
 
-    /// This stand-in on a machine with no spaces.
     pub(crate) fn without_spaces(self) -> Self {
         Self {
             spaces: Box::new(spaces::NoSpaces),
@@ -282,8 +253,6 @@ impl StandIn {
         }
     }
 
-    /// This stand-in on a machine whose space 0 records the user's alerts
-    /// in `notifications`.
     pub(crate) fn telling_user(self, notifications: &Arc<Notifications>) -> Self {
         Self {
             messages: Box::new(messages::UserAlerts(notifications.clone())),
@@ -291,7 +260,6 @@ impl StandIn {
         }
     }
 
-    /// This stand-in under a global config that reloads.
     pub(crate) fn reloading(self) -> Self {
         Self {
             global_config: Box::new(global_config::Reloads),
@@ -299,8 +267,6 @@ impl StandIn {
         }
     }
 
-    /// This stand-in on a machine that cannot continue a space handed over
-    /// to it.
     pub(crate) fn continuing_none(self) -> Self {
         Self {
             packages: Box::new(packages::ContinuesNone),
@@ -308,18 +274,14 @@ impl StandIn {
         }
     }
 
-    /// The spaces this machine was asked to resume, in order.
     pub(crate) fn resumed(&self) -> Vec<SpaceId> {
         self.recorded.resumed.lock().unwrap().clone()
     }
 
-    /// The spaces whose restores this machine was asked to cancel, in order.
     pub(crate) fn cancelled(&self) -> Vec<SpaceId> {
         self.recorded.cancelled.lock().unwrap().clone()
     }
 
-    /// Fail every write of the local config of the repository `id` while
-    /// `refuse` holds.
     pub(crate) fn refuse_writes(&self, id: &RepositoryId, refuse: bool) {
         let mut refusing = self.recorded.refusing.lock().unwrap();
         match refuse {
@@ -328,7 +290,6 @@ impl StandIn {
         };
     }
 
-    /// Have each rerun of a CI job another machine cut off find `rerun`.
     pub(crate) fn rerun_finds(&self, rerun: CutOffRerun) {
         *self.recorded.rerun.lock().unwrap() = Some(rerun);
     }
@@ -338,24 +299,16 @@ impl StandIn {
     }
 }
 
-/// What the fixture records of the rest of the daemon, which its own
-/// stand-ins read.
 #[derive(Clone, Default)]
 pub(crate) struct Recorded(Arc<State>);
 
 #[derive(Default)]
 pub(crate) struct State {
     registered: Mutex<Vec<Registered>>,
-    /// The repositories whose local config a write fails to replace.
     refusing: Mutex<HashSet<RepositoryId>>,
-    /// The records of the files a test keeps here, with their paths.
     kept: Vec<SentFile>,
-    /// What a rerun of a CI job another machine cut off finds, none for a
-    /// machine without the user's login for its forge.
     rerun: Mutex<Option<CutOffRerun>>,
-    /// The spaces this machine was asked to resume.
     resumed: Mutex<Vec<SpaceId>>,
-    /// The spaces whose restores this machine was asked to cancel.
     cancelled: Mutex<Vec<SpaceId>>,
 }
 
@@ -372,7 +325,6 @@ impl State {
         self.registered.lock().unwrap().clone()
     }
 
-    /// Change the registration `id` as `change` does.
     fn change(&self, id: &RepositoryId, change: impl FnOnce(&mut Registered)) -> Result<()> {
         let mut registered = self.registered.lock().unwrap();
         let found = registered.iter_mut().find(|r| &r.repository.id == id);
@@ -499,8 +451,6 @@ impl Daemon for StandIn {
     }
 }
 
-/// The alerts' records as the store holds them, and `Absent` for the
-/// spaces'.
 pub(crate) struct SuppliedRecords;
 
 impl Records for SuppliedRecords {

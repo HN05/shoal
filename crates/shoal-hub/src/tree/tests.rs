@@ -52,7 +52,6 @@ fn the_spaces_above_end_on_a_cycle() {
     assert_eq!(chain(spaces, "one").len(), 3);
 }
 
-/// A space `id` below `parent` on `machine`, whose fields `fields` sets.
 fn on(machine: &str, id: &str, parent: Option<&str>, fields: serde_json::Value) -> Listed {
     let mut listed = json!({
         "machine": machine,
@@ -131,7 +130,6 @@ fn awaited_activity_below_elsewhere_counts_while_no_agent_takes_it_first() {
         on("laptop", "grandchild", Some("child"), awaiting.clone()),
     ];
     assert!(!awaits(taken, "root"));
-    // A saved agent of its own keeps the activity, though none runs.
     let own = json!({"awaits_activity": true, "own_agent": true});
     assert!(!awaits(
         vec![on("laptop", "child", Some("root"), own)],
@@ -168,8 +166,6 @@ fn a_space_a_move_carries_takes_no_children() {
     assert!(!takes_children(ListStatus::Moving));
 }
 
-/// A workspace shown blocked while its preparation waits has no worktree
-/// yet, unlike one whose progress records a blocker.
 #[test]
 fn a_preparation_waiting_for_blockers_takes_no_children() {
     assert!(takes_children(ListStatus::Blocked));

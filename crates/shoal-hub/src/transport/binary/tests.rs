@@ -5,7 +5,6 @@ use shoal_protocol::hub::{
 
 use super::{decode, encode};
 
-/// A frame large enough to compress.
 fn large() -> Frame {
     Frame::Refused(Refusal {
         reason: RefusalReason::Version,
@@ -15,7 +14,6 @@ fn large() -> Frame {
     })
 }
 
-/// A frame too small to compress.
 fn small() -> Frame {
     Frame::Proof {
         signature: Signature::try_from([7u8; 64].as_slice()).unwrap(),

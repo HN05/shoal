@@ -6,8 +6,6 @@ use crate::{
     transport::Channel,
 };
 
-/// Records sealed with `keys` over a byte stream, and the stream's other
-/// end.
 async fn records(keys: Keys) -> (Records, DuplexStream) {
     let (ours, theirs) = tokio::io::duplex(1 << 20);
     let (read, write) = tokio::io::split(ours);
@@ -16,7 +14,6 @@ async fn records(keys: Keys) -> (Records, DuplexStream) {
     (channel.into_records().unwrap(), theirs)
 }
 
-/// Each length-prefixed frame `theirs` holds until it ends.
 async fn frames(mut theirs: DuplexStream) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     while let Ok(length) = theirs.read_u32().await {

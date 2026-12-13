@@ -8,7 +8,6 @@ use shoal_store::Write;
 
 use crate::daemon::{LeftPool, LinkRecords, Links};
 
-/// No space here awaits the activity of what it follows.
 pub(super) struct FollowsNothing;
 
 impl Links for FollowsNothing {
@@ -17,7 +16,6 @@ impl Links for FollowsNothing {
     }
 }
 
-/// No pooled start links an issue.
 pub(crate) struct NoPooledIssues;
 
 impl LinkRecords for NoPooledIssues {

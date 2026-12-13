@@ -1,15 +1,7 @@
-//! A link's transport: its handshake's frames, then its sealed records, as
-//! WebSocket messages, or as frames of a byte stream. Each direction runs
-//! in a task of its own, so waiting for a frame never holds up sending
-//! one.
-//!
-//! A frame is MessagePack, compressed as [`binary`] says, sealed once the
-//! channel is, and goes as binary. The frames a side of another release
-//! must read, the opening, a refusal before the link is sealed and a
-//! member's proof in answer to it, go as JSON text instead. On a byte
-//! stream, a binary frame is its length in 4 bytes, big-endian, then its
-//! bytes, and a text frame is a line. Once the handshake is done, the
-//! channel carries [`Records`].
+//! Each direction runs in a task of its own, so waiting for a frame never
+//! holds up sending one. The frames a side of another release must read,
+//! the opening, a refusal before the link is sealed and a member's proof in
+//! answer to it, go as JSON text.
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_protocol::hub::link::{Frame, SILENCE};
@@ -21,38 +13,28 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use crate::sealing::{Keys, Opener, Sealer};
 
-/// The largest handshake frame either side takes, once decompressed.
 const MAX_FRAME: usize = 1 << 20;
 
-/// The largest frame the transport carries: a sealed record.
 const MAX_CARRIED: usize = records::RECORD + ring::aead::MAX_TAG_LEN;
 
-/// Frames and records waiting to be sent before a sender waits: few, so
+/// Few, so
 /// that what the link multiplexes waits in its streams, where it can
 /// interleave, rather than here.
 const QUEUED: usize = 4;
 
-/// How long closing a channel waits for its queued frames to go.
 const CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The limits a link's WebSocket holds a message, and each of its
-/// fragments, to: [`MAX_CARRIED`].
 pub fn websocket_limits() -> WebSocketConfig {
     WebSocketConfig::default()
         .max_message_size(Some(MAX_CARRIED))
         .max_frame_size(Some(MAX_CARRIED))
 }
 
-/// A frame as the transport carries it.
 enum Payload {
-    /// JSON, which a side of any release reads.
     Text(String),
-    /// MessagePack, sealed once the channel is.
     Binary(Vec<u8>),
 }
 
-/// A frame as a sender queues it: its binary frame, and its JSON when it
-/// goes as text until the channel is sealed.
 struct Encoded {
     binary: Vec<u8>,
     json: Option<String>,
@@ -73,8 +55,6 @@ impl Encoded {
         })
     }
 
-    /// What the transport carries of this frame, sealed with `sealer` once
-    /// the channel is sealed.
     fn payload(self, sealer: Option<&mut Sealer>) -> Payload {
         match (sealer, self.json) {
             (Some(sealer), _) => Payload::Binary(sealer.seal(self.binary)),
@@ -84,20 +64,17 @@ impl Encoded {
     }
 }
 
-/// One side of an open transport.
 pub struct Channel {
     incoming: mpsc::Receiver<Result<Payload>>,
     outgoing: mpsc::Sender<Out>,
-    /// Opens the frames received once the channel is sealed.
     opener: Option<Opener>,
-    /// Whether the last frame received came sealed, which only the other
+    /// Only the other
     /// side of the key exchange can send.
     sealed_last: bool,
     _reader: Reader,
     writer: Writer,
 }
 
-/// The task that writes a channel's frames, which ends with it.
 struct Writer(JoinHandle<()>);
 
 impl Drop for Writer {
@@ -106,21 +83,15 @@ impl Drop for Writer {
     }
 }
 
-/// What the writer takes, in the order senders queued it.
 enum Out {
-    /// A frame, with whom to tell once it is written.
     Frame {
         frame: Encoded,
         written: Option<oneshot::Sender<()>>,
     },
-    /// Seal every later frame with this.
     Seal(Box<Sealer>),
-    /// A record of the byte stream that follows the handshake, which goes
-    /// sealed.
     Record(Vec<u8>),
 }
 
-/// The task that reads a channel's frames, which ends with it.
 struct Reader(AbortHandle);
 
 impl Drop for Reader {
@@ -130,8 +101,6 @@ impl Drop for Reader {
 }
 
 impl Channel {
-    /// A channel whose frames `read` passes on as it receives them, and
-    /// `wire` writes.
     fn new<F>(read: impl FnOnce(mpsc::Sender<Result<Payload>>) -> F, wire: impl Wire) -> Self
     where
         F: Future<Output = ()> + Send + 'static,
@@ -152,21 +121,15 @@ impl Channel {
         self.queue(Encoded::binary(frame)?, None).await
     }
 
-    /// Send `frame` and return once it is written to the transport. Fails
-    /// once the other side has read nothing for [`SILENCE`], whether the
-    /// frame waited to be queued or to be written.
     pub async fn send_written(&self, frame: &Frame) -> Result<()> {
         self.queue_written(Encoded::binary(frame)?).await
     }
 
-    /// Send `frame` as JSON text, which a side of another release reads,
-    /// unless the channel is sealed by the time it goes.
+    /// A side of another release reads JSON text.
     pub async fn send_json(&self, frame: &impl Serialize) -> Result<()> {
         self.queue(Encoded::readable(frame)?, None).await
     }
 
-    /// Send `frame` as [`Self::send_json`] does, and return once it is
-    /// written as [`Self::send_written`] does.
     pub async fn send_json_written(&self, frame: &impl Serialize) -> Result<()> {
         self.queue_written(Encoded::readable(frame)?).await
     }
@@ -190,8 +153,6 @@ impl Channel {
         (self.outgoing.send(out).await).map_err(|_| anyhow!("the link closed"))
     }
 
-    /// Seal the frames sent after those already queued, and open those
-    /// received from the next one on.
     pub async fn seal(&mut self, keys: Keys) -> Result<()> {
         let Keys { sending, receiving } = keys;
         self.opener = Some(receiving);
@@ -199,15 +160,11 @@ impl Channel {
             .map_err(|_| anyhow!("the link closed"))
     }
 
-    /// Send `frame` as [`Self::send_json`] does, then close the channel
-    /// once it went, or the other side stopped reading.
     pub async fn close_with(self, frame: &impl Serialize) {
         let _ = self.send_json(frame).await;
         self.close().await;
     }
 
-    /// Close the channel once the frames queued went, or the other side
-    /// stopped reading.
     pub async fn close(self) {
         let Self {
             outgoing,
@@ -218,7 +175,6 @@ impl Channel {
         let _ = tokio::time::timeout(CLOSE_TIMEOUT, &mut writer.0).await;
     }
 
-    /// The next frame, none once the other side closed the link.
     pub async fn receive<T: DeserializeOwned>(&mut self) -> Result<Option<T>> {
         let Some(payload) = self.incoming.recv().await else {
             return Ok(None);
@@ -226,14 +182,11 @@ impl Channel {
         self.read(payload?).map(Some)
     }
 
-    /// Whether the last frame received came sealed, so that the other side
-    /// of the key exchange sent it.
     pub fn sealed_last(&self) -> bool {
         self.sealed_last
     }
 
-    /// The frame `payload` carries, opened once the channel is sealed. A
-    /// refusal before the first sealed frame comes as JSON text: the hub
+    /// A refusal before the first sealed frame comes as JSON text: the hub
     /// refuses some links before it can seal them. Anyone between the sides
     /// could send one, so [`Self::sealed_last`] tells it apart.
     fn read<T: DeserializeOwned>(&mut self, payload: Payload) -> Result<T> {
@@ -259,7 +212,6 @@ impl Channel {
         }
     }
 
-    /// The next frame, which must come.
     pub async fn expect<T: DeserializeOwned>(&mut self) -> Result<T> {
         match self.receive().await? {
             Some(frame) => Ok(frame),
@@ -273,16 +225,11 @@ fn is_refusal(text: &str) -> bool {
         .is_ok_and(|frame| frame.get("refused").is_some())
 }
 
-/// Where a writer puts a frame.
 trait Wire: Send + 'static {
-    /// Write `payload` whole, failing once the transport is gone.
     fn write(&mut self, payload: Payload) -> impl Future<Output = Result<()>> + Send;
     fn close(&mut self) -> impl Future<Output = ()> + Send;
 }
 
-/// Write each frame and record `to_send` passes to `wire`, until the
-/// channel closes or a write fails. Seals frames once it receives a
-/// sealer, and tells each waiting sender once its frame is written.
 async fn write_frames(mut wire: impl Wire, mut to_send: mpsc::Receiver<Out>) {
     let mut sealer = None;
     while let Some(out) = to_send.recv().await {
@@ -308,7 +255,6 @@ async fn write_frames(mut wire: impl Wire, mut to_send: mpsc::Receiver<Out>) {
     wire.close().await;
 }
 
-/// The start of `text`, enough to tell what it is.
 fn excerpt(text: &str) -> &str {
     let end = (text.char_indices().map(|(at, _)| at))
         .nth(200)

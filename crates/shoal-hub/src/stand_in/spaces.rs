@@ -1,4 +1,3 @@
-//! A machine with no spaces.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -9,7 +8,6 @@ use shoal_protocol::{hub::directory::UnfinishedBranch, model::Space, priority::P
 
 use crate::daemon::{Receiver, Spaces};
 
-/// This machine has no space, so none receives what is told up here.
 pub(super) struct NoSpaces;
 
 impl Spaces for NoSpaces {

@@ -1,4 +1,3 @@
-//! The records of a machine with no spaces.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -9,7 +8,6 @@ use shoal_store::{Read, State, Write};
 
 use crate::daemon::SpaceRecords;
 
-/// No space is recorded here, and nothing holds a number without one.
 pub(super) struct NoSpaceRecords;
 
 impl SpaceRecords for NoSpaceRecords {

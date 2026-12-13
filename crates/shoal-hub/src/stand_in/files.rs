@@ -1,4 +1,3 @@
-//! The copies of the files a test keeps here.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_protocol::files::SentFile;

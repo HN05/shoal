@@ -1,4 +1,3 @@
-//! What a machine's callers see of the hub's directory.
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::Question;
 use std::collections::{HashMap, HashSet};
@@ -15,8 +14,6 @@ use super::membership;
 use crate::{Hub, daemon::Daemon};
 
 impl Hub {
-    /// The other machines' spaces for which `caller` answers yes to
-    /// `question`; none on a machine that is not the hub and joined none.
     pub async fn hub_view(
         &self,
         daemon: &dyn Daemon,
@@ -48,8 +45,6 @@ impl Hub {
         }))
     }
 
-    /// The spaces of `view`, on machines or in the hub's pool, for which
-    /// `caller` answers yes to `question`.
     pub async fn answered_in(
         &self,
         daemon: &dyn Daemon,
@@ -61,10 +56,6 @@ impl Hub {
         Ok(reached_in(&view.directory, reached.as_ref()))
     }
 
-    /// This machine's spaces through which `caller` answers yes to
-    /// `question` for the other machines' spaces below them: those below the
-    /// space whose subtree it takes for the question, with those an approval
-    /// of its command let it take; none where it takes every space.
     async fn reached_here(
         &self,
         daemon: &dyn Daemon,
@@ -87,9 +78,6 @@ impl Hub {
         Ok(Some(reached))
     }
 
-    /// The other machines that run a space `caller` sees, which keep what
-    /// it does there; none on a machine that is not the hub and joined
-    /// none.
     pub async fn machines_seen(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Member>> {
         let Some(view) = self.hub_view(daemon, caller, Question::Control).await? else {
             return Ok(Vec::new());
@@ -104,9 +92,6 @@ impl Hub {
             .collect())
     }
 
-    /// The other machines' repositories, with the hub's machines and this
-    /// machine's ID there, without any space; none on a machine that is
-    /// not the hub and joined none.
     pub async fn repositories_view(&self, daemon: &dyn Daemon) -> Result<Option<HubView>> {
         let (machine, mut directory) = if self.is_hub(daemon) {
             let machine = self.own_member().await?;
@@ -130,9 +115,6 @@ impl Hub {
         }))
     }
 
-    /// [`Self::hub_directory`], once a member's link is no longer opening
-    /// for the first time, for a reader that refuses without the hub's
-    /// answer.
     pub(super) async fn opened_hub_directory(
         &self,
         daemon: &dyn Daemon,
@@ -143,8 +125,6 @@ impl Hub {
         self.hub_directory(daemon).await
     }
 
-    /// This machine's ID at the hub and the hub's directory, none on a
-    /// machine that is not the hub and joined none.
     pub(super) async fn hub_directory(
         &self,
         daemon: &dyn Daemon,
@@ -166,9 +146,6 @@ impl Hub {
     }
 }
 
-/// Keep of `directory` the spaces that are one of `reached` or below one,
-/// on machines or in the hub's pool, and the conflicts over the IDs of
-/// those and of `reached`.
 fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
     let below = Below::of(directory, reached);
     let (spaces, pooled): (Vec<bool>, Vec<bool>) = (
@@ -193,9 +170,6 @@ fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
     (directory.conflicts).retain(|conflict| kept.contains(&conflict.space));
 }
 
-/// The spaces of `directory`, on machines or in the hub's pool, that are one
-/// of `reached` or lie below one; every one where `reached` is none, for a
-/// caller that takes every space.
 fn reached_in(directory: &Directory, reached: Option<&HashSet<SpaceId>>) -> HashSet<SpaceId> {
     let below = reached.map(|reached| Below::of(directory, reached));
     (directory.spaces.iter())
@@ -205,14 +179,11 @@ fn reached_in(directory: &Directory, reached: Option<&HashSet<SpaceId>>) -> Hash
         .collect()
 }
 
-/// Keep the entries of `listed` whose flag in `kept` is set.
 fn retain_by(listed: &mut Vec<Listed>, kept: Vec<bool>) {
     let mut kept = kept.into_iter();
     listed.retain(|_| kept.next().unwrap_or(false));
 }
 
-/// Which spaces lie below one of `reached`, through the spaces above them
-/// on any machine or in the hub's pool.
 struct Below<'a> {
     parents: HashMap<SpaceId, SpaceId>,
     reached: &'a HashSet<SpaceId>,
@@ -226,7 +197,6 @@ impl<'a> Below<'a> {
         Self { parents, reached }
     }
 
-    /// Whether `listed` is one of the reached spaces or lies below one.
     fn reaches(&self, listed: &Listed) -> bool {
         if self.reached.contains(&listed.space.id) {
             return true;

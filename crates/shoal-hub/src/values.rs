@@ -1,5 +1,5 @@
-//! Values a machine's settings take from a command another machine of the
-//! hub runs. Only a machine's daemon asks, never a scoped caller.
+//! Only a machine's daemon asks for another machine's values, never a
+//! scoped caller.
 use std::sync::{Arc, Weak};
 
 use anyhow::{Result, anyhow};
@@ -17,7 +17,6 @@ use shoal_protocol::{
 
 use crate::{Hub, daemon::Daemon, log, members, value_fetches};
 
-/// The daemon's way to the other machines of its hub.
 struct ThroughHub {
     hub: Arc<Hub>,
     daemon: Weak<dyn Daemon>,
@@ -43,21 +42,18 @@ impl Remote for ThroughHub {
     }
 }
 
-/// A setting's request for what its command prints on another machine.
 pub(super) struct Asked<'a> {
     pub(super) machine: &'a str,
     pub(super) setting: &'a str,
     pub(super) command: &'a [String],
 }
 
-/// The machine that asks for a value.
 pub(super) struct Requester<'a> {
     pub(super) id: &'a MemberId,
     pub(super) name: &'a str,
 }
 
 impl Hub {
-    /// Have the daemon reach other machines' values through this hub.
     pub(crate) fn connect_values(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
         let remote = ThroughHub {
             hub: self.clone(),
@@ -66,9 +62,6 @@ impl Hub {
         self.config.values().connect(Arc::new(remote));
     }
 
-    /// What `asked` prints on the machine it names: run here for this
-    /// machine, else routed by the hub, which is this daemon or the one its
-    /// link reaches.
     async fn fetch_value(
         &self,
         daemon: &dyn Daemon,
@@ -90,8 +83,6 @@ impl Hub {
         answered(reply)
     }
 
-    /// The hub's reply to this machine's request `asked`, over its link:
-    /// unreachable without one, or once it fails.
     async fn ask_hub(&self, asked: Asked<'_>) -> Result<Reply, Unanswered> {
         let calls = (self.hub_calls().await).map_err(Unanswered::Unreachable)?;
         let call = Call::Value {
@@ -102,8 +93,6 @@ impl Hub {
         (calls.call(call).await).map_err(unanswered)
     }
 
-    /// The ID and name of this machine as its hub knows it: the hub's own,
-    /// under the name a rename may have given it, or the one it joined as.
     async fn own_identity(&self, daemon: &dyn Daemon) -> Result<(MemberId, String)> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
@@ -116,9 +105,6 @@ impl Hub {
         Ok((joined.membership.member, joined.membership.name))
     }
 
-    /// The hub's answer to `from`'s request `asked`: what the machine it
-    /// names printed, which the hub records it fetched, never the value,
-    /// or that the machine is offline.
     pub(super) async fn route_value(&self, from: Requester<'_>, asked: Asked<'_>) -> Result<Reply> {
         let target = self.value_machine(asked.machine).await?;
         let reply = match target.hub {
@@ -132,9 +118,6 @@ impl Hub {
         Ok(reply)
     }
 
-    /// The reply of `target`, another machine than the hub's, to the
-    /// request `asked` of the machine named `requester`: unreachable while
-    /// its link is down, or once it ends meanwhile.
     async fn ask_value_machine(
         &self,
         target: &Member,
@@ -164,7 +147,6 @@ impl Hub {
         }
     }
 
-    /// Record that `requester` fetched `setting` from `machine` now.
     async fn record_fetch(
         &self,
         requester: &MemberId,
@@ -182,15 +164,11 @@ impl Hub {
             .await
     }
 
-    /// The machine `named` names by ID or name, which runs a value's
-    /// command.
     async fn value_machine(&self, named: &str) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
         members::select(&self.store.state(), named, &own)
     }
 
-    /// This machine's answer to the hub's call to run `command` for the
-    /// setting `setting` of the machine named `requester`.
     pub(super) async fn serve_value(
         &self,
         requester: &str,
@@ -202,9 +180,6 @@ impl Hub {
     }
 }
 
-/// Why a call over a link gave no reply: unreachable when the link failed,
-/// before or after the call went, and failed when the other side answered
-/// with a failure, such as a command that failed there.
 fn unanswered(error: anyhow::Error) -> Unanswered {
     let link_failed =
         error.is::<crate::session::Unsent>() || error.is::<crate::session::Unanswered>();
@@ -214,7 +189,6 @@ fn unanswered(error: anyhow::Error) -> Unanswered {
     }
 }
 
-/// The value `reply` carries, or why it carries none.
 fn answered(reply: Reply) -> Result<String, Unanswered> {
     match reply {
         Reply::Value(Resolved(value)) => Ok(value),
@@ -224,8 +198,6 @@ fn answered(reply: Reply) -> Result<String, Unanswered> {
     }
 }
 
-/// What `command` prints on this machine, as the daemon runs its own
-/// values' commands.
 async fn run_value(command: &[String]) -> Result<String> {
     shoal_core::value::bounded_output(command).await
 }

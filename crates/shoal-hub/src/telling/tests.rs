@@ -40,7 +40,6 @@ fn the_outbox_sends_in_the_order_events_came() {
 async fn a_message_no_coordinator_takes_reaches_the_user_from_its_space() {
     let root = tempfile::tempdir().unwrap();
     let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
-    // A message of a child on another machine, with no agent above it.
     let mut event = told(&[]);
     event.record = ToldRecord::Alert {
         kind: AlertKind::Message,
@@ -54,7 +53,6 @@ async fn a_message_no_coordinator_takes_reaches_the_user_from_its_space() {
     let [alert] = alerts.as_slice() else {
         panic!("{alerts:?}");
     };
-    // The space that sent it, which may withdraw it.
     assert_eq!(
         (alert.sender, alert.space_id.as_ref().map(|id| id.as_str())),
         (Sender::Space, Some("child"))
@@ -76,7 +74,6 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
     let kept = file(7, "kept.md", json!({"path": "/shoal/kept.md"}));
     let daemon = (crate::stand_in::StandIn::keeping(vec![kept]).without_spaces())
         .telling_user(&hub.notifications);
-    // The record the daemon keeps of it, by which the user's alerts list it.
     (hub.store)
         .write(|tx| {
             let file = serde_json::from_value(json!({
@@ -90,8 +87,6 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
         })
         .await
         .unwrap();
-    // The event this machine passed up, back with its files: one it keeps,
-    // one whose record it removed since, and one another machine keeps.
     let mut event = told(&[]);
     event.record = ToldRecord::Alert {
         kind: AlertKind::Message,
@@ -157,8 +152,6 @@ async fn an_event_sent_again_after_its_reply_was_lost_queues_nothing() {
     let daemon =
         (crate::stand_in::StandIn::default().without_spaces()).telling_user(&hub.notifications);
     let event = told(&[]);
-    // It went, but its reply never reached the sender, which sends it again
-    // once the user read it.
     hub.deliver_told(&daemon, event.clone()).await.unwrap();
     let unread = hub.notifications.list(true, 10).await.unwrap();
     let marks = unread.iter().map(MarkedAlert::of).collect();
@@ -170,7 +163,6 @@ async fn an_event_sent_again_after_its_reply_was_lost_queues_nothing() {
     assert_eq!(alerts.len(), 1, "{alerts:?}");
 }
 
-/// Calls as the outbox keeps them.
 pub(super) fn outgoing() -> Vec<Outgoing> {
     let call = serde_json::json!({"tell": {"told": {}}});
     let outgoing = |seq, release| Outgoing {

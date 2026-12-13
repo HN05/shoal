@@ -1,5 +1,3 @@
-//! A link's frames on a byte stream, such as a command's standard input and
-//! output: a JSON frame as a line, any other as its length, then its bytes.
 use anyhow::{Result, ensure};
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt as _, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _},
@@ -9,7 +7,6 @@ use tokio::{
 use super::{Channel, MAX_CARRIED, Payload, Wire};
 
 impl Channel {
-    /// A channel over the byte streams `reader` and `writer`.
     pub fn stream(
         reader: impl AsyncBufRead + Send + Unpin + 'static,
         writer: impl AsyncWrite + Send + Unpin + 'static,
@@ -18,7 +15,6 @@ impl Channel {
     }
 }
 
-/// A byte stream that takes frames.
 struct Framed<W>(W);
 
 impl<W: AsyncWrite + Send + Unpin + 'static> Wire for Framed<W> {
@@ -39,7 +35,6 @@ impl<W: AsyncWrite + Send + Unpin + 'static> Wire for Framed<W> {
     }
 }
 
-/// Pass each frame of `reader` to `incoming`, until it ends or fails.
 async fn read_frames(
     mut reader: impl AsyncBufRead + Send + Unpin,
     incoming: mpsc::Sender<Result<Payload>>,
@@ -56,7 +51,7 @@ async fn read_frames(
     }
 }
 
-/// The next frame of `reader`, none at its end. A first byte of `{` starts
+/// A first byte of `{` starts
 /// a line: no length up to [`MAX_CARRIED`] starts with it.
 async fn read_frame(reader: &mut (impl AsyncBufRead + Send + Unpin)) -> Result<Option<Payload>> {
     let Some(&first) = reader.fill_buf().await?.first() else {
@@ -77,7 +72,6 @@ async fn read_frame(reader: &mut (impl AsyncBufRead + Send + Unpin)) -> Result<O
     Ok(Some(Payload::Binary(bytes)))
 }
 
-/// Fill `bytes` from `reader`, which must hold them.
 async fn read_whole(
     reader: &mut (impl AsyncBufRead + Send + Unpin),
     bytes: &mut [u8],
@@ -91,7 +85,6 @@ async fn read_whole(
     }
 }
 
-/// The line that starts at `reader`.
 async fn read_line(reader: &mut (impl AsyncBufRead + Send + Unpin)) -> Result<String> {
     let mut bytes = Vec::new();
     (reader.take(MAX_CARRIED as u64 + 1))

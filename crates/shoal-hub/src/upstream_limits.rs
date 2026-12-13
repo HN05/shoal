@@ -1,7 +1,3 @@
-//! The upstream limits a hub's machines share, which
-//! [upstream limits](../../../docs/design/hub.md#upstream-limits) describes:
-//! a member's link carries its reports and the hub's news, and the hub
-//! relays them.
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -25,8 +21,6 @@ pub(crate) mod relay;
 
 use relay::Relay;
 
-/// Forgets the other machines' upstream limits once dropped, as when the
-/// link that brought them ends.
 struct Forgetting<'a>(&'a SharedLimits);
 
 impl Drop for Forgetting<'_> {
@@ -36,8 +30,6 @@ impl Drop for Forgetting<'_> {
 }
 
 impl Hub {
-    /// Share this machine's upstream limits over its link for as long as it
-    /// stays open, again once [`RETRY`] passes after a failure.
     pub(crate) async fn keep_sharing_limits(&self, calls: &Calls) -> std::convert::Infallible {
         loop {
             if let Err(error) = self.share_limits(calls).await {
@@ -47,9 +39,7 @@ impl Hub {
         }
     }
 
-    /// Follow the other machines' upstream limits and report this
-    /// machine's, whole and then each change, until either fails. This
-    /// machine then forgets the others' limits and acts on its own, since
+    /// Once either fails, this machine forgets the others' limits and acts on its own, since
     /// it could neither hear of their lifts nor probe a limit only another
     /// machine met.
     async fn share_limits(&self, calls: &Calls) -> Result<()> {
@@ -61,8 +51,6 @@ impl Hub {
         }
     }
 
-    /// Take the hub's news of the other machines' upstream limits from
-    /// `incoming` until it ends.
     async fn take_limit_news(&self, incoming: Incoming) -> Result<()> {
         let mut messages = Messages::new(incoming);
         while let Some(news) = messages.next::<LimitNews>().await? {
@@ -71,8 +59,6 @@ impl Hub {
         bail!("the hub ended the stream of upstream limits")
     }
 
-    /// Report this machine's upstream limits to the hub, then each change,
-    /// until a call fails.
     async fn report_limits(&self, calls: &Calls) -> Result<()> {
         let mut reports = self.shared_limits.reports();
         loop {
@@ -82,10 +68,6 @@ impl Hub {
         }
     }
 
-    /// As the hub: write the other machines' upstream limits on `out`, the
-    /// stream `member` follows them on: all of them at once, then each
-    /// change, until the member stops reading or falls too far behind. The
-    /// member then follows them again.
     pub(crate) fn serve_limit_news(self: &Arc<Self>, member: MemberId, mut out: Outgoing) {
         let hub = self.clone();
         tokio::spawn(async move {
@@ -109,8 +91,6 @@ impl Hub {
         });
     }
 
-    /// As the hub: share this machine's upstream limits through the relay
-    /// while this daemon takes the hub role.
     pub(crate) async fn keep_own_limits(&self, daemon: &dyn Daemon) {
         let mut reloaded = self.config.watch();
         loop {
@@ -132,9 +112,6 @@ impl Hub {
         }
     }
 
-    /// Share this machine's upstream limits through the relay directly, as
-    /// a member does over its link, until it falls too far behind the
-    /// relay.
     async fn share_own_limits(&self, daemon: &dyn Daemon) -> Result<()> {
         let own = self.own_machine(daemon).await?;
         let (relay, shared) = (&self.limit_relay, &self.shared_limits);

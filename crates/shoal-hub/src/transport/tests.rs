@@ -4,14 +4,12 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, Buf
 use super::{Channel, binary};
 use crate::sealing::tests::linked;
 
-/// A channel over a byte stream, and the stream's other end.
 fn raw() -> (Channel, tokio::io::DuplexStream) {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let (read, write) = tokio::io::split(ours);
     (Channel::stream(BufReader::new(read), write), theirs)
 }
 
-/// Two channels, each the other's side of a byte stream.
 pub(crate) fn pair() -> (Channel, Channel) {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let channel = |end| {
@@ -21,7 +19,6 @@ pub(crate) fn pair() -> (Channel, Channel) {
     (channel(ours), channel(theirs))
 }
 
-/// A frame the handshake sends.
 fn welcome() -> Frame {
     Frame::Welcome {
         member: "m1".to_owned().into(),
@@ -40,7 +37,6 @@ fn refused() -> Frame {
     })
 }
 
-/// The next length-prefixed frame on `theirs`.
 async fn read_binary(theirs: &mut tokio::io::DuplexStream) -> Vec<u8> {
     let length = theirs.read_u32().await.unwrap();
     let mut bytes = vec![0; length as usize];

@@ -1,5 +1,3 @@
-//! A machine whose only party is space 0, the user, whose alerts a hub's
-//! notifications keep.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -13,8 +11,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::daemon::Messages;
 
-/// Space 0 takes what is for the user into these notifications; no space
-/// has an agent to queue for.
 pub(super) struct UserAlerts(pub(super) Arc<Notifications>);
 
 impl Messages for UserAlerts {

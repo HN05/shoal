@@ -1,5 +1,4 @@
-//! The hub's records of the settings each machine fetched from another's
-//! command, never the values.
+//! The hub records which settings each machine fetched, never the values.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,7 +13,6 @@ use shoal_store::{Key, State, Write};
 use crate::members::record::HubMemberKind;
 use crate::members::{self, record::StoredMember};
 
-/// A machine's fetch of a setting's value from the machine `machine`.
 pub struct Fetch {
     pub requester: MemberId,
     pub machine: MemberId,
@@ -23,8 +21,6 @@ pub struct Fetch {
 }
 
 shoal_store::stored_record! {
-    /// When a machine first and last fetched a setting from another's
-    /// command.
     pub(crate) FetchKind(StoredFetch) kind hub_value_fetches {
         const REFERENCES: &'static [Reference<StoredFetch>] = &[
             Reference::kind::<HubMemberKind>(
@@ -55,13 +51,11 @@ shoal_store::stored_record! {
     }];
 }
 
-/// The fetches of each requester.
 pub(crate) const BY_REQUESTER: Index<StoredFetch> = Index {
     name: "by_requester",
     key: |fetch| Some(Key::new(fetch.requester.as_str())),
 };
 
-/// The fetches from each machine's commands.
 const BY_MACHINE: Index<StoredFetch> = Index {
     name: "by_machine",
     key: |fetch| Some(Key::new(fetch.machine.as_str())),
@@ -76,13 +70,10 @@ pub(crate) struct StoredFetch {
     last_at: UnixTime,
 }
 
-/// The key of `requester`'s fetches of `setting` from `machine`.
 fn fetch_key(requester: &MemberId, machine: &MemberId, setting: &str) -> Key {
     Key::of(&[requester.as_str(), machine.as_str(), setting])
 }
 
-/// Record `fetch`, keeping when the requester first and last fetched the
-/// setting from that machine.
 pub fn record(tx: &Write<'_>, fetch: &Fetch) -> Result<()> {
     let state = tx.state();
     let key = fetch_key(&fetch.requester, &fetch.machine, &fetch.setting);
@@ -98,22 +89,16 @@ pub fn record(tx: &Write<'_>, fetch: &Fetch) -> Result<()> {
     Ok(())
 }
 
-/// The settings `requester` fetched, each from the machine that ran its
-/// command, by setting.
 pub fn of(state: &State, requester: &MemberId) -> Vec<Fetched> {
     let rows = fetches(state, &BY_REQUESTER, requester);
     fetched(named(state, rows, |(_, machine)| machine))
 }
 
-/// The settings the machines the hub has not revoked fetched from
-/// `machine`'s commands, each with the machine that asked, by setting.
 pub fn from(state: &State, machine: &MemberId) -> Vec<FetchedFrom> {
     let rows = fetches(state, &BY_MACHINE, machine);
     fetched_from(named(state, rows, |(requester, _)| requester))
 }
 
-/// Each fetch's setting, what the hub keeps of the machine `other` picks
-/// of its requester and machine, none for no member, and when it happened.
 fn named(
     state: &State,
     rows: Vec<Row>,
@@ -126,11 +111,8 @@ fn named(
     named.collect()
 }
 
-/// A fetch's setting, what the hub keeps of the other machine, and when it
-/// happened.
 type Named = (String, Option<StoredMember>, StoredFetch);
 
-/// The fetches of `rows` from the machines the hub knows, by setting.
 fn fetched(rows: Vec<Named>) -> Vec<Fetched> {
     let mut fetched: Vec<_> = (rows.into_iter())
         .filter_map(|(setting, machine, stored)| {
@@ -145,8 +127,6 @@ fn fetched(rows: Vec<Named>) -> Vec<Fetched> {
     fetched
 }
 
-/// The fetches of `rows` by the machines the hub has not revoked, by
-/// setting.
 fn fetched_from(rows: Vec<Named>) -> Vec<FetchedFrom> {
     let mut fetched: Vec<_> = (rows.into_iter())
         .filter_map(|(setting, requester, stored)| {
@@ -162,10 +142,8 @@ fn fetched_from(rows: Vec<Named>) -> Vec<FetchedFrom> {
     fetched
 }
 
-/// A fetch's setting, its requester and machine, and when it happened.
 pub(crate) type Row = (String, (MemberId, MemberId), StoredFetch);
 
-/// The fetches `index`, by requester or by machine, maps to `member`.
 pub(crate) fn fetches(state: &State, index: &Index<StoredFetch>, member: &MemberId) -> Vec<Row> {
     (state.find::<FetchKind>(index, &Key::new(member.as_str())))
         .map(|fetch| {

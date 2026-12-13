@@ -1,5 +1,3 @@
-//! The reruns of CI jobs other machines cut off, which find what a test
-//! gives.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_protocol::hub::reruns::{CutOffJob, CutOffRerun};

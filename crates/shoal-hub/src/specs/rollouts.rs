@@ -1,5 +1,4 @@
-//! Replays the traces of `specs/rollouts.qnt` against the decisions of a
-//! hub's rollout. The replay plays the machines, delivers each notice and
+//! The replay plays the machines, delivers each notice and
 //! cancellation the decisions send at once, has the hub's own stage read
 //! the target's state version, and plays the hub's restart onto the
 //! release it switches to.
@@ -23,37 +22,28 @@ mod spec;
 
 use spec::Spec;
 
-/// The hub's own machine, as the spec names it.
 const HUB: &str = "hub";
-/// The release every machine runs, as the spec numbers it.
 const RUNNING: i64 = 1;
-/// When the rollouts start; the stage runs out [`STAGE_LIMIT`] later.
 const START: UnixTime = UnixTime::from_seconds(1_000_000);
 
-/// How a machine takes releases, as the spec's `WAY` says.
 enum Way {
     Downloads,
     Homebrew,
     Manual,
 }
 
-/// The spec's machines apart from the hub: each one's state version and
-/// way.
 const MACHINES: [(&str, i64, Way); 3] = [
     ("laptop", 10, Way::Homebrew),
     ("desk", 30, Way::Downloads),
     ("server", 10, Way::Manual),
 ];
 
-/// The version of the state the hub keeps.
 const HUB_STATE: i64 = 10;
 
-/// The replay of the spec's traces.
 pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-/// Each of the spec's actions, by name.
 pub fn actions() -> [(&'static str, Action<Code>); 12] {
     [
         ("init", init),
@@ -71,29 +61,18 @@ pub fn actions() -> [(&'static str, Action<Code>); 12] {
     ]
 }
 
-/// The hub's record of its rollout, with the machines the replay plays.
 #[derive(Debug, Clone, Default)]
 pub struct Code {
     rollout: Option<HubRollout>,
-    /// Whether the stage ran out of its time.
     late: bool,
     connected: BTreeSet<MemberId>,
-    /// The release of the notice each machine holds.
     notices: BTreeMap<MemberId, String>,
-    /// The release Homebrew installed on each machine.
     upgraded: BTreeMap<MemberId, String>,
-    /// The release each machine runs, the hub's own among them, where it
-    /// is not the one every machine runs first.
     runs: BTreeMap<MemberId, String>,
-    /// The release each machine keeps staged.
     kept: BTreeMap<MemberId, String>,
-    /// The release each machine the hub told to switch has yet to install.
     switching: BTreeMap<MemberId, String>,
-    /// The machines whose absence the hub counts as a planned restart.
     away: BTreeSet<MemberId>,
-    /// The machines the hub counts as gone dark.
     dark: BTreeSet<MemberId>,
-    /// Whether the hub has run the release for its limit since the switch.
     switch_late: bool,
 }
 
@@ -101,30 +80,24 @@ fn id(name: &str) -> MemberId {
     MemberId::from(name.to_owned())
 }
 
-/// The release the spec numbers `release`.
 fn version(release: i64) -> String {
     format!("{release}.0.0")
 }
 
-/// The spec's number of `version`.
 fn release(version: &str) -> i64 {
     let major = version.split('.').next().unwrap_or_default();
     major.parse().unwrap_or_default()
 }
 
-/// The version of the state `release` writes.
 fn schema_of(release: i64) -> i64 {
     release * 10
 }
 
 impl Code {
-    /// The release `member` runs.
     fn runs(&self, member: &MemberId) -> String {
         (self.runs.get(member).cloned()).unwrap_or_else(|| version(RUNNING))
     }
 
-    /// The time a decision reads: the stage's start, the end of its time,
-    /// or the end of the record's time once the hub switched.
     fn now(&self) -> UnixTime {
         let switched = self.rollout.as_ref().and_then(|rollout| match rollout.end {
             Some(End::Switched { at }) => Some(at),
@@ -137,7 +110,6 @@ impl Code {
         }
     }
 
-    /// The moment a decision reads.
     fn decide(&mut self, decide: impl FnOnce(Option<&HubRollout>, Moment<'_>) -> Decision) {
         let hub = id(HUB);
         let connected: Vec<MemberId> = self.connected.iter().cloned().collect();
@@ -150,8 +122,6 @@ impl Code {
         self.apply(decision);
     }
 
-    /// Record `decision`'s change and deliver its notices and
-    /// cancellations at once.
     fn apply(&mut self, decision: Decision) {
         match decision.record {
             Change::Keep => {}
@@ -241,15 +211,13 @@ fn disconnect(code: &mut Code, picks: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The state version and way of the machine `member`.
 fn machine(member: &str) -> Result<&'static (&'static str, i64, Way)> {
     (MACHINES.iter())
         .find(|(name, ..)| *name == member)
         .with_context(|| format!("no machine {member}"))
 }
 
-/// What `member` finds of `version`, whose download `fails` or not, as
-/// the spec's `staged` plays it.
+/// Plays the spec's `staged`.
 fn staged(code: &Code, member: &str, version: &str, fails: bool) -> Result<Stage> {
     let (_, state, way) = machine(member)?;
     let upgraded = code.upgraded.get(&id(member)).map(String::as_str);
@@ -292,8 +260,6 @@ fn time_runs_out(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The hub installs its target and restarts onto it, telling each machine
-/// `decide::switching` names to switch, and takes its rollout up again.
 fn hub_switches(code: &mut Code, _: &Picks) -> Result<()> {
     let target = (code.rollout.as_ref())
         .map(|rollout| rollout.target.clone())
@@ -312,7 +278,6 @@ fn hub_switches(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// A machine the hub told to switch installs that release.
 fn machine_switches(code: &mut Code, picks: &Picks) -> Result<()> {
     let member = id(&picks.get::<String>("m")?);
     let version = (code.switching.remove(&member)).context("the machine has no switch")?;
@@ -321,8 +286,7 @@ fn machine_switches(code: &mut Code, picks: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The hub refuses a machine of another release, which proves its key and
-/// follows the hub's release as the spec's `followed` plays it.
+/// Plays the spec's `followed`.
 fn refused(code: &mut Code, picks: &Picks) -> Result<()> {
     let name: String = picks.get("m")?;
     let member = id(&name);
@@ -350,7 +314,6 @@ fn switch_time_runs_out(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The spec's state that `code` stands for.
 fn observe(code: &Code) -> Spec {
     let releases = |of: &BTreeMap<MemberId, String>| {
         (MACHINES.iter())

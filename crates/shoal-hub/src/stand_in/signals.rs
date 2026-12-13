@@ -1,7 +1,6 @@
-//! A machine where no agent starts or ends.
 use crate::daemon::Signals;
 
-/// No agent here starts or ends. It keeps its sender, since a closed
+/// Keeps its sender, since a closed
 /// channel ends the waits on it rather than keeping them waiting.
 pub(super) struct Quiet(tokio::sync::watch::Sender<u64>);
 
@@ -17,7 +16,6 @@ impl Signals for Quiet {
     }
 }
 
-/// Agents start or end here whenever the test's sender says so.
 pub(super) struct Watched(pub tokio::sync::watch::Receiver<u64>);
 
 impl Signals for Watched {

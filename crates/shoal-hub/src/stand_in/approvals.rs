@@ -1,4 +1,3 @@
-//! Approval requests that fail to read.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -6,7 +5,6 @@ use shoal_protocol::{approvals::ApprovalRequest, space_names::SpaceSelector};
 
 use crate::daemon::Approvals;
 
-/// Every read of the approval requests fails with this error.
 pub(super) struct Unreadable(pub String);
 
 impl Approvals for Unreadable {
@@ -22,7 +20,6 @@ impl Approvals for Unreadable {
     }
 }
 
-/// No approval request waits here.
 pub(super) struct NoApprovals;
 
 impl Approvals for NoApprovals {

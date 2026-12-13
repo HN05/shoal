@@ -25,7 +25,6 @@ fn reported(relay: &Relay, machine: &str, report: LimitsReport) {
     relay.report_while(MemberId::from(machine), machine.into(), report, || true);
 }
 
-/// The machines whose reports `news` carries, with their reports.
 fn carried(news: &LimitNews) -> Vec<(String, LimitsReport)> {
     let machines = match news {
         LimitNews::Whole(machines) => machines.clone(),

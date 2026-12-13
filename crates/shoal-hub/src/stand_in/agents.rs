@@ -1,6 +1,3 @@
-//! This machine's agents: a machine where no agent runs, and one that runs
-//! nothing and records each space a test has it resume or cancel the
-//! restores of.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -13,7 +10,6 @@ use shoal_store::tree::OwnAgents;
 use super::Recorded;
 use crate::daemon::Agents;
 
-/// No agent runs here, waits to start or keeps a space.
 pub(super) struct NoAgents;
 
 impl Agents for NoAgents {

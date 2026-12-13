@@ -1,5 +1,3 @@
-//! A link's frames as WebSocket messages: JSON frames as text, the others
-//! as binary.
 use anyhow::Result;
 use futures_util::{Sink, SinkExt as _, StreamExt as _};
 use tokio::{
@@ -14,7 +12,6 @@ use tokio_tungstenite::{
 use super::{Channel, Payload, Wire};
 
 impl Channel {
-    /// A channel over `socket`, a frame per message.
     pub fn websocket<S>(socket: WebSocketStream<S>) -> Self
     where
         S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
@@ -24,7 +21,6 @@ impl Channel {
     }
 }
 
-/// Pass each frame of `stream` to `incoming`, until it closes or fails.
 async fn read_messages(
     mut stream: impl futures_util::Stream<Item = Result<Message, Error>> + Unpin,
     incoming: mpsc::Sender<Result<Payload>>,
@@ -44,7 +40,6 @@ async fn read_messages(
     }
 }
 
-/// A WebSocket that takes a frame per message.
 struct Messages<S>(S);
 
 impl<S> Wire for Messages<S>

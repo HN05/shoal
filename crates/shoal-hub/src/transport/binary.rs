@@ -1,5 +1,3 @@
-//! A binary frame's bytes, before sealing: a byte that says how its
-//! message goes, then the message's MessagePack, compressed or as it is.
 use anyhow::{Context as _, Result, bail};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_protocol::encoding;
@@ -7,7 +5,6 @@ use shoal_protocol::encoding;
 use super::MAX_FRAME;
 use crate::compression::{self, Kind};
 
-/// How a binary frame holds its message, which its first byte says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Body {
     Plain,
@@ -31,8 +28,6 @@ impl Body {
     }
 }
 
-/// The frame of `message`, compressed when `compress` and that makes it
-/// smaller.
 pub(super) fn encode(message: &impl Serialize, compress: bool) -> Result<Vec<u8>> {
     let encoded = encoding::encode(message).context("write a hub link frame")?;
     let compressed = compress
@@ -52,7 +47,6 @@ pub(super) fn encode(message: &impl Serialize, compress: bool) -> Result<Vec<u8>
     Ok(frame)
 }
 
-/// The message the frame `bytes` holds.
 pub(super) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     let unreadable = || format!("unreadable hub link frame of {} bytes", bytes.len());
     let (&first, body) = bytes.split_first().with_context(unreadable)?;

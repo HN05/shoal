@@ -10,7 +10,6 @@ fn the_corpus_replays_against_the_decisions() {
     replay().corpus(&corpus).unwrap();
 }
 
-/// A tick that ends the stage whatever the machines reported.
 fn switch_late(code: &mut Code, _: &Picks) -> Result<()> {
     code.late = true;
     if let Some(rollout) = code

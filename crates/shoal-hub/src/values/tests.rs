@@ -7,8 +7,6 @@ use crate::{
     test_support::linked,
 };
 
-/// The hub, with the machines `laptop` and `phone` joined, as it records
-/// them.
 async fn hub() -> (tempfile::TempDir, Arc<Hub>, Member, Member) {
     let root = tempfile::tempdir().unwrap();
     let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
@@ -28,8 +26,6 @@ async fn hub() -> (tempfile::TempDir, Arc<Hub>, Member, Member) {
     (root, hub, laptop, phone)
 }
 
-/// `member`'s call for what `printf sk-hub` prints on the hub's own
-/// machine.
 async fn ask(hub: &Arc<Hub>, member: &Member) -> Reply {
     let machine = hub.own_member().await.unwrap().to_string();
     let call = Call::Value {
@@ -45,7 +41,6 @@ async fn ask(hub: &Arc<Hub>, member: &Member) -> Reply {
         .0
 }
 
-/// The settings the hub records `requester` fetched.
 async fn fetched(hub: &Hub, requester: &Member) -> Vec<String> {
     let state = hub.store.state();
     (crate::value_fetches::fetches(&state, &crate::value_fetches::BY_REQUESTER, &requester.id))
@@ -86,8 +81,6 @@ async fn revoking_a_machine_names_the_settings_it_fetched() {
     );
 }
 
-/// A link whose other side answers every call with a failure, as a machine
-/// whose command failed does, and the task that serves that side.
 fn failing_link() -> (Arc<crate::session::Calls>, tokio::task::JoinHandle<()>) {
     use crate::session::{Side, open, serve};
     let (ours, theirs) = tokio::io::duplex(1 << 16);
@@ -144,7 +137,6 @@ async fn a_link_that_ended_leaves_the_machine_unreachable() {
     assert!(matches!(unanswered(error), Unanswered::Unreachable(_)));
 }
 
-/// A machine that cannot be reached.
 struct Away;
 
 impl Remote for Away {
@@ -195,7 +187,6 @@ async fn leaving_the_hub_forgets_the_values_other_machines_printed() {
     assert!(values.resolve("key", &value).await.is_err());
 }
 
-/// A machine that prints `sk-desk`.
 struct Desk;
 
 impl Remote for Desk {
@@ -213,8 +204,6 @@ impl Remote for Desk {
 async fn the_hub_runs_a_command_on_it_only_by_its_current_name() {
     let (_root, hub, laptop, _) = hub().await;
     let own = hub.own_member().await.unwrap();
-    // Names the test picks, whatever the host's: the hub's old one now
-    // names the laptop.
     (hub.store)
         .write(move |tx| {
             members::rename(tx, &own, "renamed-hub")?;
@@ -241,7 +230,6 @@ async fn the_hub_runs_a_command_on_it_only_by_its_current_name() {
         panic!("the hub did not run the command under its new name");
     };
     assert_eq!(value, "sk-hub");
-    // The laptop that has its old name now is offline.
     match fetch("old-hub").await {
         Err(Unanswered::Unreachable(_)) => {}
         Ok(value) => panic!("the hub ran the command under its old name: {value}"),

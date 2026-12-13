@@ -1,5 +1,3 @@
-//! What the daemon's tests of the hub share: two sides of a link, and a
-//! stand-in for the hub that a machine joins.
 use std::sync::Arc;
 
 use shoal_ids::{
@@ -23,8 +21,6 @@ use crate::{
     streams::{Answering, Incoming, Outgoing},
 };
 
-/// Two sides of a link, each serving it, whose calls each answer with
-/// [`Reply::Left`].
 pub struct Linked {
     pub opener: Arc<Calls>,
     pub writer: Arc<Calls>,
@@ -35,8 +31,6 @@ pub fn linked() -> Linked {
     answering(|_| Reply::Left)
 }
 
-/// Two sides of a link, each serving it, whose writer answers each call
-/// with `answer` and whose opener answers with [`Reply::Left`].
 pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Linked {
     let (ours, theirs) = tokio::io::duplex(1 << 20);
     let side = |stream: tokio::io::DuplexStream, side: Side, peer: &str, answer: Answer| {
@@ -58,12 +52,8 @@ pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Link
     }
 }
 
-/// How one side of a link answers each call.
 type Answer = Arc<dyn Fn(Call) -> Reply + Send + Sync>;
 
-/// Have `hub` join a stand-in for the hub as the machine `member`, over a
-/// link on which the stand-in answers each call with `answer`. The link
-/// lasts as long as the returned [`Linked`].
 pub async fn join_stand_in(
     hub: &Hub,
     member: &str,
@@ -90,8 +80,6 @@ pub async fn join_stand_in(
     link
 }
 
-/// Have `hub`, which joined a hub, serve `calls` as the calls of a link
-/// the hub welcomed it on, under the name it has.
 pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {
     let joined = membership::load(&hub.store.state()).unwrap();
     let Membership {
@@ -110,15 +98,11 @@ pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {
 }
 
 impl Linked {
-    /// A new stream the opener reads and the writer writes, as the answer
-    /// to a call.
     pub fn stream(&self) -> (Incoming, Outgoing) {
         crate::streams::pair()
     }
 }
 
-/// Keep the membership of the machine `member`, named `name`, which joined
-/// the hub at `url` whose key is `hub_key`.
 pub fn save_membership(
     tx: &shoal_store::Write<'_>,
     member: &str,
@@ -140,8 +124,6 @@ pub fn save_membership(
     membership::save(tx, &joined)
 }
 
-/// Record the machine `id`, named as its ID, which proves `key`, as a
-/// member of the hub without a number.
 pub fn record_machine(tx: &shoal_store::Write<'_>, id: &str, key: &str) -> anyhow::Result<()> {
     let stored = crate::members::record::StoredMember::new(id, UnixTime::from_seconds(0));
     let member = (&MemberId::from(id.to_owned()), None);
@@ -149,8 +131,6 @@ pub fn record_machine(tx: &shoal_store::Write<'_>, id: &str, key: &str) -> anyho
     Ok(())
 }
 
-/// List `member`'s space `id` in the directory, numbered `number`, with
-/// the summary `fields` hold but its ID and number.
 pub fn record_listed_space(
     tx: &shoal_store::Write<'_>,
     member: &str,
@@ -162,7 +142,6 @@ pub fn record_listed_space(
     crate::directory::seed_listed(tx, &member, listed, fields)
 }
 
-/// The membership of the machine `member`, which the hub `revoked` or not.
 #[cfg(test)]
 pub(crate) fn joined(member: &str, revoked: bool) -> Joined {
     let hub_key = KeyPair::generate().unwrap();
@@ -180,20 +159,15 @@ pub(crate) fn joined(member: &str, revoked: bool) -> Joined {
     }
 }
 
-/// How many calls this machine's outbox keeps for the hub.
 pub fn outbox_len(state: &shoal_store::State) -> usize {
     state.all::<crate::telling::OutboxKind>().count()
 }
 
-/// A write on `db`, a connection of the hub's tests, over the records of
-/// the hub's kinds as well as core's.
 #[cfg(test)]
 pub(crate) fn write(db: &mut rusqlite::Connection) -> anyhow::Result<shoal_store::Write<'_>> {
     shoal_store::test_support::write_with(db, crate::migrations::TESTED)
 }
 
-/// A database of the hub's tests whose members are the machines `ids`,
-/// each with a key of its own.
 #[cfg(test)]
 pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
@@ -206,8 +180,6 @@ pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
     db
 }
 
-/// Each call the hub holds for an offline machine, oldest first, with the
-/// machine it holds it for.
 pub fn held_calls(state: &shoal_store::State) -> Vec<(MemberId, Call)> {
     crate::queue::held_calls(state)
 }
