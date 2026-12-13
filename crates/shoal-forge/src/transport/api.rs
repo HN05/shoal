@@ -393,6 +393,18 @@ impl ForgeRepo {
         Ok(Ok(items))
     }
 
+    pub(crate) async fn read_page(
+        &self,
+        account: &Account,
+        endpoint: &str,
+        page: usize,
+    ) -> Result<(Vec<Value>, bool)> {
+        let (request, size) = self.page_request(endpoint, page);
+        let response = self.send(account, &request).await?;
+        let (batch, more) = self.listed_page(endpoint, &response, size)?;
+        Ok((batch.to_vec(), more))
+    }
+
     fn page_request(&self, endpoint: &str, page: usize) -> (Request, usize) {
         let separator = if endpoint.contains('?') { '&' } else { '?' };
         let (size, page_size) = self.kind().page_size();

@@ -30,7 +30,7 @@ async fn changed_items_include_later_pages_and_edited_pr_comments() -> Result<()
             &agent_on(&server, "reader"),
             UnixTime::EPOCH,
             None,
-            [(ItemNumber::Pr(PullNumber::new(1)), &Snapshot::default())].into_iter(),
+            [ItemNumber::Pr(PullNumber::new(1))].into_iter(),
         )
         .await?;
     for n in [1, 51, 77] {
@@ -110,7 +110,7 @@ async fn a_deleted_comment_on_an_older_issue_appears_on_the_next_page() -> Resul
     snapshot
         .comments
         .insert("discussion:7".into(), "old".into());
-    let items = || [(issue, &snapshot)].into_iter();
+    let items = || [issue].into_iter();
     let first = repo
         .changes_since(&account, UnixTime::EPOCH, None, items())
         .await?;

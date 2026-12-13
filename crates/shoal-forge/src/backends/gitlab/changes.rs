@@ -2,6 +2,10 @@ use super::GitLab;
 use crate::activity::changes::{ChangeFeeds, Feed, Source};
 
 impl ChangeFeeds for GitLab {
+    fn issue_list(&self) -> &'static str {
+        "issues?scope=all&state=all"
+    }
+
     fn feeds(&self, since: &str, pulls: bool) -> Vec<Feed> {
         let mut feeds = vec![Feed {
             path: format!("issues?state=all&updated_after={since}"),

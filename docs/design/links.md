@@ -233,15 +233,18 @@ timestamps and listed fields in the overlap so it can catch two edits
 in one second without reading the same update twice. A failed list
 makes the poll read the repository's items in full.
 
-Forgejo can delete a comment without advancing the issue timestamp.
-For issues with comments, the poll compares comment counts on one page
-of issues per pass. It starts again at the newest issue after reaching
-the oldest followed issue with comments.
+A deleted issue drops out of the change list. The poll also scans one
+page of the repository's issues per pass, including closed issues.
+It starts over once it finds all the followed issues or reaches the
+last page. It reads any missing issues directly to report lookup
+failures. It also compares listed comment counts because Forgejo can
+delete a comment without advancing the issue timestamp.
 
 The poll also lists open PRs. A push to the base can change a PR's
 mergeability without changing its timestamp. Where the list reports
 mergeability, the poll uses the listed result at the listed commits.
-A new head or a PR that left the list calls for a full read.
+A new head, a new base branch or a PR that left the list calls for a
+full read.
 
 A change to an item or its discussion calls for a full read. Otherwise
 the poll reads only the head checks of an open or merged PR while any

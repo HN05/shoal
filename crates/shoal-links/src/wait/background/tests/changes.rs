@@ -122,6 +122,8 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
                 return (400, vec![], vec![]);
             }
             json!([{"number":2,"updated_at":"2026-12-10T20:00:00Z"}])
+        } else if line.contains("issues?type=issues") {
+            json!([{"number":1,"comments":0},{"number":2,"comments":0}])
         } else if line.contains("issues/comments?since=") && phase == 2 {
             json!([{"id":7,"issue_url":"https://forge/team/repo/issues/1","updated_at":"2026-12-10T20:01:00Z"}])
         } else if line.ends_with("/issues/1") || line.ends_with("/issues/2") {
@@ -169,7 +171,7 @@ async fn one_list_serves_two_issues_and_a_failed_list_reads_both() {
             assert_eq!(
                 requests
                     .iter()
-                    .filter(|line| line.starts_with("issues?"))
+                    .filter(|line| line.starts_with("issues?state=all&since="))
                     .count(),
                 1,
                 "{requests:?}"
@@ -220,4 +222,41 @@ async fn merged_pr_refreshes_pending_checks_without_rereading_the_discussion() {
     let updates = fixture.pending_pr_activity(&id).await.unwrap();
     assert_eq!(updates.len(), 1, "{updates:?}");
     assert_eq!(updates[0].kind, UpdateKind::CiCompleted);
+}
+
+#[tokio::test]
+async fn a_deleted_issue_without_comments_reports_the_lookup_failure() {
+    let reads = AtomicUsize::new(0);
+    let server = Server::start(move |request| {
+        let body = if request.line.ends_with("/issues/1") {
+            if reads.fetch_add(1, Ordering::SeqCst) > 0 {
+                return (404, vec![], vec![]);
+            }
+            json!({"number":1,"title":"Fix","state":"open"})
+        } else {
+            json!([])
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    let id = fixture.chat("chat", Some("repo"), "chat").await.id;
+    let url = format!("http://{host}/team/repo/issues/1");
+    let (owner, issue) = (id.clone(), url.clone());
+    fixture
+        .store
+        .write(move |tx| {
+            crate::issue::details::link(tx, &owner, &issue);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    poll(&fixture, &server).await;
+    let second = poll(&fixture, &server).await;
+    assert!(second.iter().any(|path| path == "issues/1"), "{second:?}");
+    let updates = fixture.links.pending_activity(&id, &[url]).await.unwrap();
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::LookupFailed);
 }

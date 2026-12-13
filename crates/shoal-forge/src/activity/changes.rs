@@ -1,7 +1,7 @@
-mod counts;
+mod issues;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
 };
 
@@ -31,9 +31,7 @@ use crate::{
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait ChangeFeeds {
-    fn issue_counts_path(&self, _page: usize) -> Option<String> {
-        None
-    }
+    fn issue_list(&self) -> &'static str;
 
     fn feeds(&self, since: &str, pulls: bool) -> Vec<Feed>;
 }
@@ -57,7 +55,7 @@ pub(crate) enum Source {
 pub struct Changes {
     open: HashMap<PullNumber, OpenPull>,
     runs: Vec<Run>,
-    counts: counts::Counts,
+    issues: issues::Scan,
     items: HashMap<ItemNumber, u64>,
     comments: HashMap<ItemNumber, HashMap<(Source, u64), u64>>,
 }
@@ -84,7 +82,7 @@ impl Changes {
         previous: Option<&Self>,
         snapshot: &Snapshot,
     ) -> Option<Snapshot> {
-        if self.changed(number, previous) || self.counts.differs(number, snapshot) {
+        if self.changed(number, previous) || self.issues.differs(number, snapshot) {
             return None;
         }
         let ItemNumber::Pr(number) = number else {
@@ -244,28 +242,28 @@ fn comment_item(row: &Value) -> Result<u64> {
 
 #[shoal_forge_derive::extension(pub ChangeRequests)]
 impl ForgeRepo {
-    pub async fn changes_since<'a>(
+    pub async fn changes_since(
         &self,
         account: &Account,
         since: UnixTime,
         previous: Option<&Changes>,
-        items: impl Iterator<Item = (ItemNumber, &'a Snapshot)>,
+        items: impl Iterator<Item = ItemNumber>,
     ) -> Result<Changes> {
-        let (pulls, oldest) = followed(items);
+        let (pulls, issues) = followed(items);
         let since = since.utc_rfc3339().context("invalid start of poll")?;
         let feeds = self.kind().feeds(&encode(&since, false), pulls);
         let lists = feeds.into_iter().map(|feed| async move {
             let rows = self.pages(account, &self.repo_endpoint(&feed.path)).await?;
             Ok::<_, anyhow::Error>((feed.source, rows))
         });
-        let (lists, runs, counts) = tokio::join!(
+        let (lists, runs, scan) = tokio::join!(
             try_join_all(lists),
             recent_runs(self, account, pulls),
-            counts::issue_counts(self, account, oldest, previous)
+            issues::scan(self, account, issues, previous)
         );
         let mut changes = Changes {
             runs,
-            counts: counts?,
+            issues: scan?,
             ..Changes::default()
         };
         for (source, rows) in lists? {
@@ -277,21 +275,19 @@ impl ForgeRepo {
     }
 }
 
-fn followed<'a>(
-    items: impl Iterator<Item = (ItemNumber, &'a Snapshot)>,
-) -> (bool, Option<IssueNumber>) {
+fn followed(items: impl Iterator<Item = ItemNumber>) -> (bool, HashSet<IssueNumber>) {
     let mut pulls = false;
-    let mut oldest = None;
-    for (number, snapshot) in items {
+    let mut issues = HashSet::new();
+    for number in items {
         match number {
-            ItemNumber::Issue(number) if !snapshot.comments.is_empty() => {
-                oldest = Some(oldest.map_or(number, |seen: IssueNumber| seen.min(number)));
+            ItemNumber::Issue(number) => {
+                issues.insert(number);
             }
             ItemNumber::Pr(_) => pulls = true,
-            _ => {}
+            ItemNumber::Run(_) => {}
         }
     }
-    (pulls, oldest)
+    (pulls, issues)
 }
 
 async fn recent_runs(repo: &ForgeRepo, account: &Account, pulls: bool) -> Vec<Run> {

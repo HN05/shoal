@@ -122,11 +122,8 @@ impl Items for Forgejo {
 }
 
 impl GitHubShapes for Forgejo {
-    fn issue_counts_path(&self, page: usize) -> Option<String> {
-        let limit = super::PAGE_SIZE;
-        Some(format!(
-            "issues?type=issues&state=all&sort=latest&limit={limit}&page={page}"
-        ))
+    fn all_issues(&self) -> &'static str {
+        "issues?type=issues&state=all&sort=latest"
     }
 
     fn lists_inline_comments(&self) -> bool {
