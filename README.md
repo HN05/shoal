@@ -151,6 +151,17 @@ existing worktree, copying a workspace and renaming.
 `--agent`, `shoal start` uses `agents.default`, or else asks on a terminal. See
 [agents](docs/reference/agents.md#ai-tools) to add another tool.
 
+Share [reasoning effort](docs/reference/agents.md#model-and-effort) across
+compatible agents and override it for Claude with these settings.
+
+```toml
+[agents]
+effort = "high"
+
+[agents.profiles.claude]
+effort = "xhigh"
+```
+
 Claude Code and Codex run with their own sandbox and approval settings. Shoal
 turns on network access in Codex's sandbox, so that its commands reach the
 daemon. Shoal's scope is cooperative, not a filesystem sandbox.

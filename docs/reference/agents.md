@@ -366,8 +366,29 @@ The tool receives the values through its `model_args` and `effort_args`:
   overrides the flag.
 - Codex gets `-m` and `-c model_reasoning_effort="<effort>"`.
 
-A launch with a value its tool has no template for is refused, naming the
-template to configure.
+Set `effort` once for every compatible agent and override it by profile.
+
+```toml
+[agents]
+default = "codex"
+effort = "high"
+retry = true
+
+[agents.profiles.codex]
+model = "gpt-5.5"
+
+[agents.profiles.claude]
+model = "opus"
+effort = "xhigh"
+
+[agents.profiles.claude-work]
+base = "claude"
+```
+
+Codex uses `high`. Claude and `claude-work` use `xhigh`, even if you change
+`agents.default`. Shoal skips shared model and effort values independently
+when the launcher lacks a template. A value you request or set on a profile
+or its bases requires the corresponding template.
 
 A Happy session's agent, such as `happy-claude`, takes the values through the
 tool it starts. That tool's `model` and `effort` fill in what nothing else

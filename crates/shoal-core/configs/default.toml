@@ -138,12 +138,12 @@
 
 # [agents]
 # Agent `shoal start <issue-url>` starts when --agent is omitted (no default):
-# a built-in AI tool or one defined under [agents].
+# a built-in AI tool or one defined under [agents.profiles].
 # default = "codex"
-# The model and reasoning effort the default agent runs with, over its tool's
-# (no default).
-# model = "gpt-5.5"
+# Share any profile option here. Agents without the matching argument
+# template skip a shared model or effort.
 # effort = "high"
+# retry = true
 # Directories every agent and chat may read without a permission prompt, as
 # other working directories. Entries are absolute or start with ~/.
 # dirs = ["/tmp"]
@@ -180,6 +180,8 @@
 # Each AI tool's launch settings, merged option by option with a repository's.
 # [agents.profiles.claude]
 # command = ["claude"]
+# model = "opus"
+# effort = "xhigh"
 # The [machine.proxies] entry its agents' API requests go through, "retry"
 # for Shoal's retries alone, or "none". Claude Code defaults to "retry".
 # proxy = "none"
@@ -188,10 +190,7 @@
 # command = ["codex", "{args}"]
 # false turns the tool's agents off.
 # enabled = true
-# The model and reasoning effort its agents run with (no default); --model and
-# --effort override them for one launch. Without them the tool uses its own.
 # model = "gpt-5.5"
-# effort = "medium"
 
 # [agents.profiles.happy]
 # Offer happy-claude and happy-codex, which start detached Happy sessions.

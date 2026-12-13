@@ -55,6 +55,58 @@ fn inline_edits_validate_preserve_comments_and_work_without_a_daemon() {
 }
 
 #[test]
+fn shared_and_named_agent_edits_round_trip_and_old_paths_fail() {
+    let home = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| command(home.path()).args(args).output().unwrap();
+    let config = home.path().join("xdg/shoal/config.toml");
+    let output = run(&[
+        "config",
+        "set",
+        "gate.agent",
+        "codex",
+        "agents.effort",
+        "high",
+        "agents.profiles.claude.effort",
+        "xhigh",
+    ]);
+    assert!(output.status.success(), "{}", printed(&output));
+    let check = run(&["config", "check"]);
+    assert!(check.status.success(), "{}", printed(&check));
+    let saved = fs::read_to_string(&config).unwrap();
+    let values: toml::Value = toml::from_str(&saved).unwrap();
+    assert_eq!(
+        values["agents"]["profiles"]["claude"]["effort"].as_str(),
+        Some("xhigh")
+    );
+    for args in [
+        &["config", "set", "agents.claude.effort", "low"][..],
+        &["config", "unset", "agents.claude.effort"],
+    ] {
+        let output = run(args);
+        let message = printed(&output).to_string();
+        assert!(
+            !output.status.success() && message.contains("agents.profiles.claude"),
+            "{message}"
+        );
+        assert_eq!(fs::read_to_string(&config).unwrap(), saved);
+    }
+    let output = run(&["config", "unset", "agents.profiles.claude.effort"]);
+    assert!(output.status.success(), "{}", printed(&output));
+    let saved = fs::read_to_string(&config).unwrap();
+    let values: toml::Value = toml::from_str(&saved).unwrap();
+    assert_eq!(values["gate"]["agent"].as_str(), Some("codex"));
+    assert_eq!(values["agents"]["effort"].as_str(), Some("high"));
+    assert!(!saved.contains("xhigh"), "{saved}");
+    fs::write(config, "agent.effort = 'low'").unwrap();
+    let output = run(&["config", "check"]);
+    let message = printed(&output).to_string();
+    assert!(
+        !output.status.success() && message.contains("agents.profiles"),
+        "{message}"
+    );
+}
+
+#[test]
 fn scoped_inline_edits_leave_config_untouched() {
     let home = tempfile::tempdir().unwrap();
     for args in [

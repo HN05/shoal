@@ -118,10 +118,10 @@ pub struct BodyArgs {
 
 #[derive(Debug, Default, Clone, clap::Args)]
 pub struct ModelArgs {
-    /// Model the agent runs with, overriding [agents.profiles.<name>] model and [agents] model.
+    /// Override the profile and shared model for this launch.
     #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
     pub model: Option<String>,
-    /// Reasoning effort the agent runs with, overriding [agents.profiles.<name>] effort and [agents] effort.
+    /// Override the profile and shared reasoning effort for this launch.
     #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
     pub effort: Option<String>,
 }

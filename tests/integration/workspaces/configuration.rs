@@ -8,7 +8,7 @@ use {
 #[test]
 fn config_show_reports_effective_values_and_their_layers() {
     let fixture = Fixture::with_config(Some(
-        "agents.default = 'claude'\n[commands]\nglobal = ['global']\nshared = ['global']\n\
+        "agents.default = 'claude'\nagents.effort = 'high'\nagents.profiles.codex.model = 'global'\n[commands]\nglobal = ['global']\nshared = ['global']\n\
          [cleanup.auto]\nenabled = false\n[ports]\nstart = 2000\nend = 6000\n",
     ));
 
@@ -39,14 +39,14 @@ fn config_show_reports_effective_values_and_their_layers() {
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(
         path.join(".shoal.toml"),
-        "setup.command = 'scripts/setup'\n[commands]\nworktree = ['worktree']\nshared = ['worktree']\n\
+        "setup.command = 'scripts/setup'\nagents.profiles.codex.model = 'work'\n[commands]\nworktree = ['worktree']\nshared = ['worktree']\n\
          [ports]\nstart = 3000\n[ports.web]\nenv = 'WORKTREE_PORT'\n",
     )
     .unwrap();
     let saved = fixture.root.path().join("saved-config.toml");
     fs::write(
         &saved,
-        "agents.default = 'codex'\n[commands]\nshared = ['saved']\n[ports]\nend = 4000\n",
+        "agents.default = 'codex'\nagents.profiles.codex.effort = 'low'\n[commands]\nshared = ['saved']\n[ports]\nend = 4000\n",
     )
     .unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &saved);
@@ -62,6 +62,17 @@ fn config_show_reports_effective_values_and_their_layers() {
     };
     for (key, value, layer) in [
         ("agents.default", serde_json::json!("codex"), "local_config"),
+        ("agents.effort", serde_json::json!("high"), "global_config"),
+        (
+            "agents.profiles.codex.model",
+            serde_json::json!("work"),
+            "worktree_file",
+        ),
+        (
+            "agents.profiles.codex.effort",
+            serde_json::json!("low"),
+            "local_config",
+        ),
         (
             "commands.shared",
             serde_json::json!(["saved"]),

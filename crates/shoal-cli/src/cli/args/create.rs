@@ -380,8 +380,8 @@ pub struct StartArgs {
     /// Apply a named Git profile to the new worktree, overriding repository defaults.
     #[arg(long)]
     pub git_profile: Option<String>,
-    /// Agent to start, a built-in agent or a configured command; defaults to
-    /// agents.default, otherwise a picker.
+    /// Start a built-in agent or a named profile. Defaults to agents.default,
+    /// otherwise a picker.
     #[arg(short = 'a', long, value_parser = AgentParser)]
     pub agent: Option<Agent>,
     /// Start the agent from a fork of the session of the parent space's

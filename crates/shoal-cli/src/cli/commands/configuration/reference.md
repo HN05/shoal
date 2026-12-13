@@ -545,15 +545,16 @@ its HTTP client. `shoal config reload` applies a change.
 
 ```toml
 [agents]
-default = "claude"       # The agent starts use without --agent; no default
-model = "opus"           # For the default agent, over its tool's own
-effort = "xhigh"         # For the default agent, over its tool's own
+default = "codex"        # Use Codex when the caller omits --agent
+effort = "high"          # Share across agents that accept effort
+retry = true
 dirs = ["/tmp"]          # Directories every agent may read without a prompt
 max_heavy_running = "dynamic" # Or a positive number, or "none"
 git_profile = "agent"    # A Git profile for agents' Git commands; no default
 ```
 
-- `default` names a built-in AI tool or one under `[agents]`.
+- `default` selects a built-in AI tool or a named profile. Changing it leaves
+  every profile's model and effort unchanged.
 - `dirs` entries are absolute or start with `~/`. An empty list gives none.
 - `max_heavy_running` limits one repository's heavy agents, within
   `machine.max_heavy_agents`. Set globally, it applies to each repository that
@@ -562,9 +563,13 @@ git_profile = "agent"    # A Git profile for agents' Git commands; no default
   commands, over every Git config file. See
   [agent accounts](../../../../../../docs/reference/agents.md#agent-accounts).
 
+Set any [profile option](#ai-tools) under `[agents]` to share it. Only
+`default`, `dirs`, `max_heavy_running` and `git_profile` belong exclusively
+to the collection.
+
 ### AI tools
 
-An `[agents.profiles.<name>]` table changes one of the
+A `[agents.profiles.<name>]` table changes one of the
 [AI tools Shoal includes](../../../../../../docs/reference/agents.md#ai-tools), or adds
 another. A tool is an agent when it is built in or has a `command` or `base`.
 It may share a name with a [command](#commands). A tool's name takes ASCII
@@ -574,12 +579,13 @@ starts with a lowercase one.
 ```toml
 [agents.profiles.claude]
 command = ["claude"]
+model = "opus"
+effort = "xhigh"
 proxy = "cliproxy"      # A [machine.proxies] entry its agents go through
 
 [agents.profiles.codex]
 command = ["codex", "{args}"]
 model = "gpt-5.5"
-effort = "high"
 
 [agents.profiles.droid]
 command = ["droid", "{args}"]
@@ -612,9 +618,12 @@ proxy = "retry"         # Shoal's retries without claude's gateway
 enabled = false         # Offer happy-claude and happy-codex
 ```
 
-Each option merges on its own across layers, so a repository can replace
-`command` and keep the global `resume`. Placeholders are substituted once, and
-user arguments stay literal.
+Shoal merges each option at each path across layers. For each launch option,
+an explicit request wins, then the profile, its nearest base that sets the
+option, the shared value in `[agents]`, and finally the built-in or tool
+default. For example, a shared `command` replaces built-in launchers. Choose
+a command compatible with the argument templates of each affected tool.
+Shoal substitutes placeholders once and keeps user arguments literal.
 
 - `command` is the launcher: an argument array resolved through `PATH`, with
   the placeholders of [`[commands]`](#commands). `{prompt}` takes the system
@@ -641,9 +650,9 @@ user arguments stay literal.
 - `add_dir` gives an agent another working directory, `{directory}`, for each
   `agents.dirs` entry and each directory Shoal adds. An empty list gives none.
 - `model` and `effort` choose the model and reasoning effort. `model_args` and
-  `effort_args` pass them, naming `{model}` and `{effort}`. Without them, the
-  tool uses its own defaults. The `[agents]` values apply over these to the
-  default agent, and `--model` and `--effort` over both.
+  `effort_args` pass them, naming `{model}` and `{effort}`. Shoal skips each
+  shared value whose template the launcher lacks. A missing template for a
+  value set by the profile, a base, `--model` or `--effort` prevents the launch.
 - `gate` runs the [gate](../../../../../../docs/reference/approvals.md#the-gate)
   once. Its arguments follow the launcher's words before `{args}`, or all of
   them, and name the prompt `{prompt}` and the schema of its result, as a
@@ -654,15 +663,13 @@ user arguments stay literal.
   run reported.
 - A tool without `gate_resume`, or whose runs report no session, starts a new
   session each time.
-- `base` makes a tool a launch profile of another. The profile takes its
-  base's hooks, trust entries and waking. It also takes each of these that it
-  does not set: the launcher, `skill_dir`, `instructions`, `resume`,
-  `resume_latest`, `fork`, `add_dir`, `model`, `effort`, `model_args`,
-  `effort_args`, `gate`, `gate_resume`, `retry`,
-  `prompt_cache_minutes`, `proxy` and `transport`. A base may itself be a
-  profile.
+- `base` names another agent. A profile inherits its base's integration and
+  options. Bases can have bases. Shoal rejects cycles and skips a shared
+  `base` on its own target.
 - `env` sets and `env_remove` removes variables for the tool's tracked agents
-  and chats, after `[env]`, the agent account and secrets. A
+  and chats, after `[env]`, the agent account and secrets. Shoal merges
+  `env` by variable. Each profile can remove a variable its base set or set
+  one its base removed. A
   `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set there is absolute or starts with
   `~/`, and cannot be removed.
 - `enabled = false` turns a tool's agents off, as

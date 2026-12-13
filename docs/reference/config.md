@@ -109,10 +109,23 @@ while there are repository files.
 of the installed release. An agent without network access reads the options
 there. `--json` returns the text as `reference`.
 
+## Move agent settings to the current format
+
+Move `[agent]` settings to `[agents]` and each `[agents.<name>]` table to
+`[agents.profiles.<name>]`. Change dotted keys the same way. For example,
+`agent.default` becomes `agents.default` and `agents.codex.model` becomes
+`agents.profiles.codex.model`.
+
+To keep a model or effort specific to the default agent, put it under the
+selected profile. Putting it under `[agents]` shares it with every compatible
+agent. Leave selectors such as `gate.agent` and `review.agent` unchanged.
+Run `shoal config check` after editing the file.
+
 ## Edit the global config
 
 ```sh
-shoal config set agents.default codex
+shoal config set agents.default codex agents.effort high
+shoal config set agents.profiles.claude.effort xhigh
 shoal config set commands.check '["cargo", "test"]'
 shoal config unset agents.default
 ```

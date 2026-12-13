@@ -117,6 +117,10 @@ Every start starts an agent: the one `--agent` names, else `agents.default`,
 else one picked on a terminal. Without any of these, `start` is refused. To
 make a workspace without an agent, use `shoal create`.
 
+`--model` and `--effort` override the named profile for one launch. Set
+`agents.effort` for all agents that accept it or `agents.profiles.codex.effort`
+for Codex. A profile inherits from its `base` before taking shared settings.
+
 The mode decides the kind of space. `--mode` picks the mode, else the mode
 whose `label` the issue or PR carries, else `worker`. `worker` starts in a
 workspace; `chat`, `plan` and `coordinate` start in a chat. `audit` audits the
