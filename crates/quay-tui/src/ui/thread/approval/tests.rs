@@ -27,7 +27,7 @@ fn card(request: shoal_protocol::approvals::ApprovalRequest) -> ApprovalCard {
 }
 
 fn text(card: &ApprovalCard, choice: usize) -> Vec<String> {
-    (lines(card, choice, 60).iter())
+    (lines(card, choice, crate::ui::Palette::default(), 60).iter())
         .map(|line| line.to_string())
         .collect()
 }

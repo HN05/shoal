@@ -32,7 +32,13 @@ pub fn item_lines(item: &TimelineItem, tab: Tab, look: Look, columns: usize) -> 
         Content::Prompt(text) => prompt_lines(text, look, columns),
         Content::Reply(text) => {
             let bullet = [Span::raw(BULLET)];
-            rendered::markdown_with(&markdown::parse(text), columns, &bullet, &hanging())
+            rendered::markdown_with(
+                &markdown::parse(text),
+                look.palette,
+                columns,
+                &bullet,
+                &hanging(),
+            )
         }
         Content::Thinking(text) => {
             let style = theme::dim().patch(theme::italic());
@@ -78,7 +84,13 @@ fn said_lines(said: &Said, tab: Tab, time: &str, look: Look, columns: usize) -> 
         }
         Author::Space(_) => {
             let bullet = [Span::styled(BULLET, theme::tone(Tone::Attention))];
-            rendered::markdown_with(&markdown::parse(&said.text), columns, &bullet, &hanging())
+            rendered::markdown_with(
+                &markdown::parse(&said.text),
+                look.palette,
+                columns,
+                &bullet,
+                &hanging(),
+            )
         }
         Author::Shoal => {
             let bullet = [Span::styled(BULLET, theme::dim())];

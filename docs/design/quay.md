@@ -156,9 +156,13 @@ they type into the pane. The footer names the mode and the keys that act
 in it.
 
 The client asks the terminal for its background colour and makes its fills
-from it: a block behind what the user writes, a panel behind the sidebar. It
-sets no background of its own, so it keeps the terminal's theme. A terminal
-that does not tell its colour shows no fills.
+from it: a block behind what the user writes, a panel behind the sidebar and
+a code block. It sets no background of its own, so it keeps the terminal's
+theme. A terminal that does not tell its colour shows no fills. There a code
+block is indented and coloured.
+
+A table's cells stand in columns under a ruled header. A table wider than
+the view wraps each row instead.
 
 While no thread shows, the main view names the keys that lead to one. The
 draft of a new thread is written at the bottom, where a thread is written

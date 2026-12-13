@@ -69,7 +69,7 @@ pub fn pane(view: &ThreadView, state: &ThreadState, look: Look, columns: usize) 
     pane.gap();
     let hints = match BottomPane::of(view, state) {
         BottomPane::Composer(composer) => pane.composer(view, composer, state, look, columns),
-        BottomPane::Approval(card) => pane.approval(card, state.choice, columns),
+        BottomPane::Approval(card) => pane.approval(card, state.choice, look, columns),
         BottomPane::Question(card) => pane.question(card, state, look, columns),
         BottomPane::Quiet(tab) => pane.quiet(tab.resolved),
     };
@@ -122,8 +122,14 @@ impl Pane {
         }
     }
 
-    fn approval(&mut self, card: &ApprovalCard, choice: usize, columns: usize) -> Hints {
-        (self.lines).extend(approval::lines(card, choice, columns));
+    fn approval(
+        &mut self,
+        card: &ApprovalCard,
+        choice: usize,
+        look: Look,
+        columns: usize,
+    ) -> Hints {
+        (self.lines).extend(approval::lines(card, choice, look.palette, columns));
         self.gap();
         &[
             ("enter", "confirm"),

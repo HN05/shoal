@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 use super::timeline::PROMPT;
 use crate::{
     markdown,
-    ui::{markdown as rendered, text, theme},
+    ui::{Palette, markdown as rendered, text, theme},
 };
 
 /// The most lines of a request's description above its options.
@@ -14,9 +14,14 @@ const DESCRIPTION_ROWS: usize = 12;
 const INDENT: &str = "  ";
 
 /// The lines of `card` at `columns`, with the option at `choice` marked.
-pub fn lines(card: &ApprovalCard, choice: usize, columns: usize) -> Vec<Line<'static>> {
+pub fn lines(
+    card: &ApprovalCard,
+    choice: usize,
+    palette: Palette,
+    columns: usize,
+) -> Vec<Line<'static>> {
     let mut lines = heading(card, columns);
-    let description = description(card, columns);
+    let description = description(card, palette, columns);
     if !description.is_empty() {
         lines.push(Line::default());
         lines.extend(shortened(description));
@@ -41,7 +46,7 @@ fn heading(card: &ApprovalCard, columns: usize) -> Vec<Line<'static>> {
 }
 
 /// Why `card`'s space asks, what it proposes and what the proposal lacks.
-fn description(card: &ApprovalCard, columns: usize) -> Vec<Line<'static>> {
+fn description(card: &ApprovalCard, palette: Palette, columns: usize) -> Vec<Line<'static>> {
     let mut description = Vec::new();
     if !card.reason.trim().is_empty() {
         let reason = [Span::raw(format!("Reason: {}", card.reason)).style(theme::italic())];
@@ -50,6 +55,7 @@ fn description(card: &ApprovalCard, columns: usize) -> Vec<Line<'static>> {
     if let Some(body) = &card.body {
         description.extend(rendered::markdown(
             &markdown::parse(body),
+            palette,
             columns,
             &indent(),
         ));

@@ -1,23 +1,35 @@
 use ratatui::{
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
 };
 use unicode_width::UnicodeWidthStr as _;
 
-use super::text::{truncate, width, wrap};
+use super::{
+    Palette,
+    text::{truncate, width, wrap},
+    theme,
+};
 use crate::markdown::{Block, Inline, ListItem, plain_text};
 
-const CODE: Style = Style::new().fg(ratatui::style::Color::Yellow);
+const CODE: Style = Style::new().fg(Color::Yellow);
+/// The columns between two cells of a table, which its bar is amid.
+const CELL_GAP: usize = 3;
 
 /// Draws markdown at `columns`, every line starting with `indent`.
-pub fn markdown(blocks: &[Block], columns: usize, indent: &[Span<'static>]) -> Vec<Line<'static>> {
-    markdown_with(blocks, columns, indent, indent)
+pub fn markdown(
+    blocks: &[Block],
+    palette: Palette,
+    columns: usize,
+    indent: &[Span<'static>],
+) -> Vec<Line<'static>> {
+    markdown_with(blocks, palette, columns, indent, indent)
 }
 
 /// Draws markdown at `columns`, the first line starting with `first` and
 /// the others with `rest`, such as a bullet and a hanging indent.
 pub fn markdown_with(
     blocks: &[Block],
+    palette: Palette,
     columns: usize,
     first: &[Span<'static>],
     rest: &[Span<'static>],
@@ -27,6 +39,7 @@ pub fn markdown_with(
         columns,
         first,
         rest,
+        code_fill: palette.panel,
     };
     blocks_into(&mut lines, blocks, within, true);
     lines
@@ -39,6 +52,8 @@ struct Within<'a> {
     columns: usize,
     first: &'a [Span<'static>],
     rest: &'a [Span<'static>],
+    /// What fills a code block, where the terminal gives a fill.
+    code_fill: Option<Color>,
 }
 
 impl Within<'_> {
@@ -56,9 +71,9 @@ impl Within<'_> {
         let first = [self.first, &[first]].concat();
         let rest = [self.rest, &[rest]].concat();
         draw(Within {
-            columns: self.columns,
             first: &first,
             rest: &rest,
+            ..self
         })
     }
 }
@@ -99,12 +114,13 @@ fn block_into(lines: &mut Vec<Line<'static>>, block: &Block, within: Within<'_>,
 
 fn heading(level: u8) -> Style {
     match level {
-        1 => Style::new().bold().underlined(),
-        _ => Style::new().bold(),
+        1 | 2 => theme::accent().patch(theme::bold()),
+        _ => theme::bold(),
     }
 }
 
-/// The lines of a code block, each cut to the width.
+/// The lines of a code block, each cut to the width: on the fill, or
+/// coloured and indented where the terminal gives none.
 fn code(text: &str, within: Within<'_>) -> Vec<Line<'static>> {
     let line = |(number, code): (usize, &str)| {
         let prefix = if number == 0 {
@@ -113,13 +129,25 @@ fn code(text: &str, within: Within<'_>) -> Vec<Line<'static>> {
             within.rest
         };
         let mut spans = prefix.to_vec();
-        spans.push(Span::raw("  "));
         let room = within.columns.saturating_sub(width(&spans));
-        let code = truncate(&code.replace('\t', "    "), room);
-        spans.push(Span::styled(code, CODE));
+        let code = code.replace('\t', "    ");
+        spans.push(match within.code_fill {
+            Some(fill) => filled_code(&code, room, fill),
+            None => Span::styled(
+                format!("  {}", truncate(&code, room.saturating_sub(2))),
+                CODE,
+            ),
+        });
         Line::from(spans)
     };
     text.split('\n').enumerate().map(line).collect()
+}
+
+fn filled_code(code: &str, columns: usize, fill: Color) -> Span<'static> {
+    let code = truncate(code, columns.saturating_sub(2));
+    let room = columns.saturating_sub(1 + code.width());
+    let padded = format!(" {code}{}", " ".repeat(room));
+    Span::styled(truncate(&padded, columns), Style::new().bg(fill))
 }
 
 /// Add the items of a list, each after its marker, numbered from `start`
@@ -160,19 +188,75 @@ fn marker(number: Option<u64>, checked: Option<bool>) -> String {
     }
 }
 
-/// The rows of a table, its cells apart by a bar.
+/// The rows of a table under its header: in columns where the widest
+/// cells fit side by side, else each row wrapped, its cells apart by a bar.
 fn table(
     header: &[Vec<Inline>],
     rows: &[Vec<Vec<Inline>>],
     within: Within<'_>,
 ) -> Vec<Line<'static>> {
-    let row = |cells: &[Vec<Inline>], style: Style| {
+    let cells = |row: &[Vec<Inline>], style: Style| -> Vec<Vec<Span<'static>>> {
+        (row.iter().map(|cell| on_one_line(inlines(cell, style)))).collect()
+    };
+    let header = cells(header, theme::bold());
+    let rows: Vec<_> = (rows.iter().map(|row| cells(row, Style::new()))).collect();
+    let widths = column_widths(std::iter::once(&header).chain(&rows));
+    let lead = width(within.first).max(width(within.rest));
+    let needed = widths.iter().sum::<usize>() + CELL_GAP * widths.len().saturating_sub(1);
+    if lead + needed > within.columns {
+        return flowing_table(&header, &rows, within);
+    }
+    let mut lines = vec![led(within.first, aligned(&header, &widths))];
+    lines.push(led(within.rest, vec![header_rule(&widths)]));
+    lines.extend((rows.iter()).map(|row| led(within.rest, aligned(row, &widths))));
+    lines
+}
+
+fn column_widths<'a>(rows: impl Iterator<Item = &'a Vec<Vec<Span<'static>>>>) -> Vec<usize> {
+    let mut widths: Vec<usize> = Vec::new();
+    for row in rows {
+        widths.resize(widths.len().max(row.len()), 0);
+        for (column, cell) in row.iter().enumerate() {
+            widths[column] = widths[column].max(width(cell));
+        }
+    }
+    widths
+}
+
+/// The rule under a table's header, crossed where each bar stands.
+fn header_rule(widths: &[usize]) -> Span<'static> {
+    let columns: Vec<_> = (widths.iter().map(|width| "─".repeat(*width))).collect();
+    Span::styled(columns.join("─┼─"), Style::new().dark_gray())
+}
+
+/// The cells of `row`, each as wide as its column, a bar between them.
+fn aligned(row: &[Vec<Span<'static>>], widths: &[usize]) -> Vec<Span<'static>> {
+    let mut spans = Vec::new();
+    for (column, cell) in row.iter().enumerate() {
+        if column > 0 {
+            spans.push(bar());
+        }
+        spans.extend(cell.iter().cloned());
+        let last = column + 1 == row.len();
+        if !last {
+            spans.push(Span::raw(" ".repeat(widths[column] - width(cell))));
+        }
+    }
+    spans
+}
+
+fn flowing_table(
+    header: &[Vec<Span<'static>>],
+    rows: &[Vec<Vec<Span<'static>>>],
+    within: Within<'_>,
+) -> Vec<Line<'static>> {
+    let row = |cells: &[Vec<Span<'static>>]| {
         let mut spans = Vec::new();
         for (index, cell) in cells.iter().enumerate() {
             if index > 0 {
-                spans.push(Span::styled(" │ ", Style::new().dark_gray()));
+                spans.push(bar());
             }
-            spans.extend(inlines(cell, style));
+            spans.extend(cell.iter().cloned());
         }
         spans
     };
@@ -180,11 +264,29 @@ fn table(
         first: within.rest,
         ..within
     };
-    let mut lines = within.wrap(&row(header, Style::new().bold()));
+    let mut lines = within.wrap(&row(header));
     for cells in rows {
-        lines.extend(below.wrap(&row(cells, Style::new())));
+        lines.extend(below.wrap(&row(cells)));
     }
     lines
+}
+
+fn bar() -> Span<'static> {
+    Span::styled(" │ ", Style::new().dark_gray())
+}
+
+fn led(lead: &[Span<'static>], spans: Vec<Span<'static>>) -> Line<'static> {
+    Line::from([lead.to_vec(), spans].concat())
+}
+
+/// `spans` with each line break as a space, as a table's cell holds them.
+fn on_one_line(spans: Vec<Span<'static>>) -> Vec<Span<'static>> {
+    (spans.into_iter())
+        .map(|span| match span.content.contains('\n') {
+            true => Span::styled(span.content.replace('\n', " "), span.style),
+            false => span,
+        })
+        .collect()
 }
 
 fn rule(within: Within<'_>) -> Line<'static> {
