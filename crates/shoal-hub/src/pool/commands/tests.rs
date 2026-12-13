@@ -23,7 +23,6 @@ use crate::{
     time::UnixTime,
 };
 
-/// [`super::answer`] where no pooled start links an issue.
 pub(in crate::pool) fn answer(
     tx: &Write<'_>,
     hub: &Member,
@@ -42,7 +41,6 @@ pub(in crate::pool) fn hub() -> Member {
     .unwrap()
 }
 
-/// A directory that lists the space `coordinator` on `desk`.
 fn directory() -> Directory {
     serde_json::from_value(json!({
         "machines": [],
@@ -54,7 +52,6 @@ fn directory() -> Directory {
     .unwrap()
 }
 
-/// The pooled start of a space below `coordinator`.
 fn task() -> PooledTask {
     let mut task = pooled_task("pooled", 7, "laptop", (None, 10));
     task.parent = SpaceId::from("coordinator".to_owned());
@@ -86,7 +83,6 @@ fn entry() -> PoolEntry {
     }
 }
 
-/// The pooled CI job `h1` of space 8, which runs for `coordinator`.
 fn job() -> PooledTask {
     let mut task = pooled_task("job", 8, "laptop", (None, 10));
     task.parent = SpaceId::system();
@@ -101,7 +97,6 @@ fn job() -> PooledTask {
     task
 }
 
-/// Keep `task`, a CI job, in the pool, as a report adds it.
 fn keep(tx: &shoal_store::Write<'_>, task: &PooledTask) {
     keep_job(tx, task, UnixTime::from_seconds(10)).unwrap();
     let key = JobKey {
@@ -234,8 +229,6 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
     ));
 }
 
-/// A master session's scope reaches every space, so it gives any priority,
-/// as it does to a recorded space.
 #[test]
 fn a_caller_that_controls_every_space_gives_a_pooled_space_any_priority() {
     use shoal_protocol::priority::Priority;
@@ -369,7 +362,6 @@ fn a_pooled_space_with_spaces_below_it_is_not_taken_out_alone() {
         answer: Removed::Result,
         alone,
     };
-    // A child that entered the pool after any check before this one.
     let mut child = pooled_task("child", 8, "laptop", (None, 10));
     child.parent = task().space;
     put(
@@ -425,8 +417,6 @@ fn a_read_only_scope_reads_a_pooled_space_and_changes_nothing() {
     }
 }
 
-/// A name reads as the request sent it, so a rename of a pooled space
-/// checks it as one of a space here is checked.
 #[test]
 fn a_pooled_rename_refuses_a_name_no_space_takes() {
     let space = SpaceSelector::Number(7.into());
@@ -440,14 +430,11 @@ fn a_pooled_rename_refuses_a_name_no_space_takes() {
     }
 }
 
-/// A start removed from the pool leaves the links of the hub's machine to
-/// take its assignees back off the forge.
 #[test]
 fn removing_a_waiting_start_releases_its_issues() {
     use crate::daemon::{LeftPool, LinkRecords};
     use shoal_protocol::hub::pool::CarriedLogin;
 
-    /// Links that hold each released start's issues.
     struct Released;
 
     impl LinkRecords for Released {

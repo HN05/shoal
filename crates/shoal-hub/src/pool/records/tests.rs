@@ -211,8 +211,6 @@ fn a_grant_hands_the_space_to_its_claimer_and_a_refusal_takes_it_back() {
     assert_eq!(claimer(&tx), None, "a refused start claims nothing");
 }
 
-/// A pooled start of `space`, numbered `number`, that works the issue
-/// `#12`, below `parent` where one is given, claiming the issue as `claim`.
 fn working(
     space: &str,
     number: u32,
@@ -232,8 +230,6 @@ fn working(
     task
 }
 
-/// The pool decides a race between two sole claims of one issue, as a
-/// machine's link does: the second is refused, naming the first.
 #[test]
 fn a_second_sole_claim_of_a_pooled_issue_is_refused() {
     use shoal_protocol::links::issue::Claim;
@@ -269,9 +265,6 @@ fn a_second_sole_claim_of_a_pooled_issue_is_refused() {
     assert_eq!(shared.unwrap(), Put::Kept, "a shared claim goes beside it");
 }
 
-/// The line above a pooled start runs through the spaces machines record
-/// too: pooled A, recorded B below it, and a new pooled C below B take one
-/// issue on together.
 #[test]
 fn a_sole_claim_below_a_recorded_space_of_the_worker_s_line_is_kept() {
     use shoal_protocol::links::issue::Claim;

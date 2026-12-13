@@ -37,9 +37,6 @@ fn hub() -> shoal_protocol::hub::Member {
     .unwrap()
 }
 
-/// The caller pooled a start and went offline. Another machine claimed and
-/// recorded it. The caller, back, finds no grant and no row of its own to
-/// run.
 #[test]
 fn a_former_caller_has_nothing_of_the_start_to_run_again() {
     let mut db = database();
@@ -55,17 +52,12 @@ fn a_former_caller_has_nothing_of_the_start_to_run_again() {
     assert!(granted(&tx.state(), &member("laptop")).is_empty());
 }
 
-/// A claimer crashed between the hub's grant and recording the space. On
-/// restart it reads its grant, records the start and confirms it, which
-/// drops the row; once it had recorded the space but not its launch, it
-/// records it again.
 #[test]
 fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     claim(&tx, &task().space, &member("server"), at(20)).unwrap();
-    // The crash: nothing recorded on the server.
     let grants = granted(&tx.state(), &member("server"));
     assert_eq!(
         grants.len(),
@@ -86,8 +78,6 @@ fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
     assert!(entries(&tx.state()).is_empty());
 }
 
-/// A rename while the start waits changes its only record, so the machine
-/// that claims it records the space under the new name.
 #[test]
 fn a_rename_while_the_start_waits_reaches_its_claimer() {
     let mut db = database();
@@ -102,8 +92,6 @@ fn a_rename_while_the_start_waits_reaches_its_claimer() {
     assert_eq!(launch.name.unwrap().as_str(), "renamed");
 }
 
-/// A space whose claim may replace it refuses changes: one a crash cut off
-/// before its launch was queued, which a recording run again replaces.
 #[test]
 fn a_space_is_unsettled_while_its_claim_may_remove_it() {
     let mut db = database();
@@ -123,9 +111,6 @@ fn a_space_is_unsettled_while_its_claim_may_remove_it() {
     }
 }
 
-/// A claimer reports the space it recorded before it confirms the grant.
-/// From the report the space is the claimer's, so the hub answers for it,
-/// lists it and routes past it no more, though it still holds the row.
 #[test]
 fn a_space_its_claimer_reported_is_the_claimer_s_before_it_confirms() {
     let mut db = database();

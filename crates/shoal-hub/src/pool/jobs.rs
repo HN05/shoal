@@ -1,8 +1,3 @@
-//! The CI jobs in the hub's pool: each machine reports the jobs its
-//! repositories' forges list as waiting, the hub keeps one record per job
-//! with its space and number, and a machine gives back a job it claimed
-//! and cannot start, as `docs/design/runner.md#the-hub-pools-the-jobs`
-//! says.
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -33,13 +28,6 @@ pub(crate) mod records;
 use records::{PooledJob, RunLinks};
 
 impl Hub {
-    /// Report `report`, one poll of a repository's waiting jobs, which
-    /// began once this machine had `heard` of the pool's revision, to the
-    /// hub's pool. Returns the spaces of the jobs this machine queued
-    /// itself that it drops, as another machine claims each; none on a
-    /// machine in no hub. Every other job it queued stays its claim until
-    /// its runner launches, which it gives back as any job it claimed.
-    /// Fails while the hub cannot be asked.
     pub async fn report_jobs(
         &self,
         daemon: &dyn Daemon,
@@ -66,13 +54,10 @@ impl Hub {
         Ok(Some(dropped))
     }
 
-    /// The pool's latest revision this machine heard in a reply to its job
-    /// reports, none before the first.
     pub fn pool_revision_heard(&self) -> Option<HeardRevision> {
         self.heard_revision().clone()
     }
 
-    /// Keep `revision`, of a reply this machine heard as `machine`.
     fn hear_pool_revision(&self, machine: &MemberId, revision: Revision) {
         let mut heard = self.heard_revision();
         *heard = Some(decide::heard_as(heard.take(), machine, revision));
@@ -82,8 +67,7 @@ impl Hub {
         (self.pool_revision_heard.lock()).unwrap_or_else(|poison| poison.into_inner())
     }
 
-    /// Send `report` to the hub as the member `machine`, or merge it here
-    /// on the hub, returning what the pool made of it. Its revision is of
+    /// The report's revision is of
     /// the hub `machine` belongs to, so it goes to no other: it fails once
     /// this machine left that hub, joined another or became one.
     async fn send_job_report(
@@ -109,8 +93,6 @@ impl Hub {
         }
     }
 
-    /// Record this machine's claims of the jobs of `spaces`, which it
-    /// queued itself and the pool granted it.
     async fn keep_queued_claims(&self, spaces: Vec<SpaceId>) -> Result<()> {
         (self.store)
             .write(move |tx| {
@@ -122,9 +104,6 @@ impl Hub {
             .await
     }
 
-    /// Give back to the hub's pool the CI job of `space`, which this
-    /// machine claimed and cannot start. It waits there again with its
-    /// space and number.
     pub(super) async fn unclaim_job(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
@@ -136,10 +115,6 @@ impl Hub {
         super::delivered(self.through_hub(call).await?)
     }
 
-    /// Tell the hub's pool that protection stopped a run of the CI job
-    /// `bound` names, which its rerun's estimate starts from on every
-    /// machine. Nothing on a machine in no hub. Fails while the hub cannot
-    /// be asked.
     pub async fn tell_job_stopped(&self, daemon: &dyn Daemon, bound: JobLowerBound) -> Result<()> {
         if self.is_hub(daemon) {
             return self.record_job_stopped(bound).await;
@@ -150,8 +125,6 @@ impl Hub {
         super::delivered(self.through_hub(Call::JobStopped { bound }).await?)
     }
 
-    /// As the hub: keep `bound`, which a machine set as protection stopped
-    /// a run of its job, for the job's rerun to take.
     pub(crate) async fn record_job_stopped(&self, bound: JobLowerBound) -> Result<()> {
         let now = UnixTime::now();
         (self.store)
@@ -162,8 +135,6 @@ impl Hub {
             .await
     }
 
-    /// The task of the CI job that waits in the hub's pool in the space
-    /// `space` selects; none for any other space.
     pub async fn pooled_job(
         &self,
         daemon: &dyn Daemon,
@@ -177,8 +148,6 @@ impl Hub {
             .filter(|task| task.job().is_some()))
     }
 
-    /// As the hub: merge `sender`'s `report` into the pool, keeping the
-    /// labels its runner polled for.
     pub(crate) async fn record_job_report(
         &self,
         sender: &MemberId,
@@ -194,9 +163,6 @@ impl Hub {
             .await
     }
 
-    /// As the hub: put the job of `space`, which `machine` claimed, back
-    /// in the pool, ungranted. A job granted to another machine, or gone
-    /// meanwhile, stays as it is.
     pub(crate) async fn record_unclaim(&self, machine: &MemberId, space: &SpaceId) -> Result<()> {
         let (machine, space) = (machine.clone(), space.clone());
         (self.store)
@@ -205,9 +171,6 @@ impl Hub {
     }
 }
 
-/// Merge `sender`'s `report` into the pool at `now`, in a revision of its
-/// own: remove the jobs it leaves out, note the sighting of those it lists,
-/// and add those the pool lacks.
 fn merge_report(
     tx: &Write<'_>,
     sender: &MemberId,
@@ -248,9 +211,6 @@ fn merge_report(
     })
 }
 
-/// Give each job `report` lists the lower bound the hub keeps for it, as
-/// [`decide::rerun_bounds`] finds them, where it waits ungranted. A
-/// granted job takes it from a later report, once it waits again.
 fn give_bounds(tx: &Write<'_>, origin: &str, report: &JobReport, now: UnixTime) -> Result<()> {
     let bounds = bounds::current(tx, now);
     let state = tx.state();
@@ -277,8 +237,6 @@ fn give_bounds(tx: &Write<'_>, origin: &str, report: &JobReport, now: UnixTime) 
     Ok(())
 }
 
-/// The jobs of `rows` as the merge reads them, each with what `entries`, the
-/// pool's tasks, hold of it; none whose task is not a CI job.
 fn kept_jobs(rows: &[records::JobRow], entries: &[PoolEntry]) -> Vec<decide::Kept> {
     (rows.iter())
         .filter_map(|row| {
@@ -296,9 +254,7 @@ fn kept_jobs(rows: &[records::JobRow], entries: &[PoolEntry]) -> Vec<decide::Kep
         .collect()
 }
 
-/// The jobs of `rows` whose pooled task `entries` holds, after taking out of
-/// the pool those whose task another release wrote, which reads leave out:
-/// the next report adds such a job again, in place of keeping a row that
+/// The next report adds such a job again, in place of keeping a row that
 /// would refuse it.
 fn forget_unreadable(
     tx: &Write<'_>,
@@ -313,9 +269,6 @@ fn forget_unreadable(
     readable
 }
 
-/// Record what `merge`, of the pool's revision `revision`, saw of the kept
-/// jobs of `rows`: which revision last listed each, and the spaces each
-/// machine links its run to, writing each job's record once.
 fn record_sightings(
     tx: &Write<'_>,
     rows: &[records::JobRow],
@@ -343,8 +296,7 @@ fn record_sightings(
     Ok(())
 }
 
-/// Drop the run links `member`'s reports gave the pooled jobs, as it left
-/// the hub or was revoked: its later reports come as another member, which
+/// The member's later reports come as another member, which
 /// unlink nothing of it. A job that waits ungranted takes its links from
 /// then on.
 pub(super) fn forget_links(tx: &Write<'_>, member: &MemberId) -> Result<()> {
@@ -360,9 +312,6 @@ pub(super) fn forget_links(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     Ok(())
 }
 
-/// Link the job of `space`, while it waits ungranted, to `spaces`, the
-/// spaces its run is for. A granted job waits in its claimer's queue, which
-/// reaches it there.
 fn link_run_spaces(tx: &Write<'_>, space: &SpaceId, spaces: Vec<SpaceId>) -> Result<()> {
     super::records::change(tx, space, |mut task| {
         if let PooledWork::CiJob { job } = &mut task.work {
@@ -373,10 +322,7 @@ fn link_run_spaces(tx: &Write<'_>, space: &SpaceId, spaces: Vec<SpaceId>) -> Res
     Ok(())
 }
 
-/// Add `reported`, which `sender`'s `report` lists, to the pool at `now`,
-/// in the pool's revision `revision`, in the space `sender` queued it in, if
-/// any, else in a new one. A job
-/// `sender` queued itself stays its claim, so no other machine claims it
+/// A job `sender` queued itself stays its claim, so no other machine claims it
 /// while it waits there.
 fn add(
     tx: &Write<'_>,
@@ -429,8 +375,6 @@ fn add(
     Ok(())
 }
 
-/// Put the job of `space`, granted to `machine`, back in the pool,
-/// ungranted, keeping the number the pool holds for it.
 pub(super) fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
     let Some(row) = records::of_space(&tx.state(), space) else {
         return Ok(());
@@ -448,9 +392,6 @@ pub(super) fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Re
     crate::directory::release_space_claim(tx, machine, space)
 }
 
-/// As the hub: settle `machine`'s claim of the job of `row`, granted to
-/// it: it `recorded` the job's space, which keeps the pool's record while the
-/// forge lists the job, or it refused the job, which waits again.
 pub(super) fn confirm(
     tx: &Write<'_>,
     row: records::JobRow,
@@ -473,8 +414,6 @@ pub(super) fn confirm(
     crate::directory::keep_number_for_claim(tx, machine, &row.space, entry.task.number)
 }
 
-/// The entries of `entries` that wait for a machine: a job whose claimer
-/// recorded it is that machine's from then on.
 pub(super) fn unsettled(state: &State, entries: Vec<PoolEntry>) -> Vec<PoolEntry> {
     let recorded: std::collections::HashSet<SpaceId> = (records::all(state).into_iter())
         .filter(|row| row.job.recorded_in.is_some())

@@ -72,7 +72,6 @@ fn a_machine_in_no_hub_forgets_every_bid_and_job_claim_and_keeps_its_starts() {
     }
 }
 
-/// A machine that registered the pooled tasks' repository, or none.
 fn machine(id: &str, registered: bool) -> Machine {
     let repositories = match registered {
         true => vec![Registered {
@@ -144,7 +143,6 @@ fn a_machine_without_the_repository_or_a_report_is_offered_nothing() {
     assert!(offers(vec![entry("open", false)], None, unlabelled).is_empty());
 }
 
-/// A pooled CI job of the tasks' repository that runs on `labels`.
 fn job_entry(space: &str, labels: &[&str]) -> PoolEntry {
     let job = serde_json::from_value(serde_json::json!({
         "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": labels},
@@ -159,7 +157,6 @@ fn job_entry(space: &str, labels: &[&str]) -> PoolEntry {
 
 const ORIGIN: &str = "example.com/owner/repo";
 
-/// The labels the runners of `machines` poll the tasks' repository for.
 fn polled(machines: &[(&str, &[&str])]) -> Labels {
     let mut labels = Labels::default();
     for (machine, polled) in machines {
@@ -317,8 +314,6 @@ fn a_kept_cut_off_space_tells_how_its_agent_starts() {
     assert!(notice.contains("shoal start --in s7"), "{notice}");
 }
 
-/// A cut-off claim stays while the hub still grants its start, which runs
-/// it again here.
 #[test]
 fn the_hub_holds_the_grants_it_lists() {
     use super::Grants;
@@ -331,8 +326,6 @@ fn the_hub_holds_the_grants_it_lists() {
     assert!(!grants.hold(&other), "a grant the hub dropped");
 }
 
-/// A claim that settles takes on the logins its grant carries, and none
-/// once the hub dropped the grant.
 #[test]
 fn a_grant_carries_its_assignees_to_its_settling() {
     use super::Grants;
@@ -412,11 +405,9 @@ fn a_granted_job_is_queued_only_where_it_stands_nowhere_here() {
 #[test]
 fn a_granted_job_this_machine_s_runner_does_not_run_goes_back() {
     assert_eq!(record_job(ClaimedJob::Gone, false), RecordJob::GiveBack);
-    // One it queued already stays, whatever changed since.
     assert_eq!(record_job(ClaimedJob::Waiting, false), RecordJob::Confirm);
 }
 
-/// `id` as the directory lists it.
 fn listed(id: &str) -> shoal_protocol::hub::Member {
     shoal_protocol::hub::Member {
         name: format!("{id}-name"),
@@ -466,10 +457,7 @@ fn a_job_now_goes_only_to_a_machine_whose_runner_takes_it() {
 
 #[test]
 fn a_job_started_now_has_started_whoever_started_it_first() {
-    // The command started it, or admission had started it before.
     assert!(started_now(Ok(()), (false, ClaimedJob::Waiting)).is_ok());
-    // The runner took the entry over between the command's read and its
-    // start, before or after it launched.
     for job in [ClaimedJob::Waiting, ClaimedJob::Started] {
         let refused = || Err(anyhow::anyhow!("no entry"));
         assert!(started_now(refused(), (false, job)).is_ok(), "{job:?}");

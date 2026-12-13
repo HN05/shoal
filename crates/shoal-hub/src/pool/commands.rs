@@ -1,6 +1,3 @@
-//! The hub's answers to commands on a pooled space, which no machine
-//! records yet: it answers them from the pool's record, as the machine of a
-//! space would, for a caller whose scope reaches the space.
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
 use shoal_ids::space_ids::SpaceId;
@@ -30,43 +27,23 @@ use crate::{
     tree::reaches_in,
 };
 
-/// What a command does to a pooled space.
 pub(super) enum Command {
     Status,
     Rename(shoal_protocol::space_names::SpaceName),
     Prioritize(shoal_protocol::priority::Priority),
-    /// Check what a removal would take: nothing but the pooled start.
     CheckRemoval,
-    /// Check what a stop would refuse: nothing.
     CheckStop,
-    /// Keep the start from every claim until a resume.
     Stop,
-    /// Offer a stopped start to the machines again.
     Resume,
-    /// Take the start out of the pool, answering as `answer` says; `alone`
-    /// where no removal of a space above takes the spaces below it first.
-    Remove {
-        answer: Removed,
-        alone: bool,
-    },
-    /// Grant the start to the machine `machine` names, which names the
-    /// sender's own machine by naming none, else the one the hub's
-    /// placement picks, which starts it at once.
-    StartNow {
-        machine: Option<MachineSelector>,
-    },
+    Remove { answer: Removed, alone: bool },
+    StartNow { machine: Option<MachineSelector> },
 }
 
-/// How a removal of a pooled space answers.
 pub(super) enum Removed {
-    /// Once it is gone, as `shoal rm` started it or `shoal queue cancel`
-    /// took it out.
     Started,
-    /// With the removal's result.
     Result,
 }
 
-/// What `operation` asks of the pooled space `space` names, for `caller`.
 pub(super) fn command(
     operation: &Operation,
     space: &SpaceSelector,
@@ -113,8 +90,7 @@ fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
     })
 }
 
-/// Refuse a resume of the pooled space `space` that asks for more than to
-/// offer its start to the machines again: it has no execution to pick, no
+/// A pooled space has no execution to pick, no
 /// agent whose permissions change, and `queue start` starts it now.
 fn ensure_offers_only(resume: &AgentResume, space: &SpaceSelector) -> Result<()> {
     if resume.executions.is_empty() && !resume.now && resume.change.is_none() {
@@ -126,9 +102,6 @@ fn ensure_offers_only(resume: &AgentResume, space: &SpaceSelector) -> Result<()>
     Err(Refusal::new(Reason::NotReady, message).into())
 }
 
-/// Refuse `command` to a caller that may not take it, as a space's own
-/// machine refuses it: a read-only scope reads the status alone, and a
-/// scoped caller gives at most its own priority.
 fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
     if let Vouched::Space(vouched) = caller {
         ensure!(
@@ -149,9 +122,6 @@ fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
     }
 }
 
-/// Refuse a start ahead of the queue to a caller whose `skip_queue`
-/// permission does not let it, as a space's own machine refuses it: one it
-/// holds at `direct`, or whose approval its machine vouches for.
 fn ensure_ahead_of_queue(caller: &Vouched) -> Result<()> {
     let Vouched::Space(vouched) = caller else {
         return Ok(());
@@ -165,9 +135,6 @@ fn ensure_ahead_of_queue(caller: &Vouched) -> Result<()> {
     Ok(())
 }
 
-/// Refuse a `priority` above the caller's own space's, which its machine
-/// vouches for, as a space's own machine refuses it. A caller that controls
-/// every space gives any.
 fn ensure_gives(caller: &Vouched, priority: shoal_protocol::priority::Priority) -> Result<()> {
     let Vouched::Space(vouched) = caller else {
         return Ok(());
@@ -183,9 +150,6 @@ fn ensure_gives(caller: &Vouched, priority: shoal_protocol::priority::Priority) 
     Ok(())
 }
 
-/// The answer to `command` on the pooled space `space`, which the hub's
-/// machine `hub` keeps, with what a start that left the pool leaves `links`
-/// to take back off the forge.
 pub(super) fn answer(
     tx: &Write<'_>,
     (hub, links): (&Member, &dyn LinkRecords),
@@ -250,8 +214,6 @@ pub(super) fn answer(
     Ok((body, None))
 }
 
-/// Keep the pooled start of `space` from every claim, as a stop on a
-/// machine keeps the space whose queued agent it cancels.
 fn stop(tx: &Write<'_>, space: &SpaceId) -> Result<Body> {
     waiting(Ok(records::set_stopped(tx, space, true)))?;
     Ok(Body::StoppedSpace(StoppedSpace {
@@ -260,8 +222,6 @@ fn stop(tx: &Write<'_>, space: &SpaceId) -> Result<Body> {
     }))
 }
 
-/// Offer the stopped start of `entry` to the machines again; nothing to
-/// resume where it waits for them already.
 fn resume(tx: &Write<'_>, entry: &PoolEntry) -> Result<Body> {
     if !entry.stopped {
         let space = Selector::from(entry.task.number);
@@ -272,9 +232,6 @@ fn resume(tx: &Write<'_>, entry: &PoolEntry) -> Result<Body> {
     Ok(Body::Resume(ResumeOutcome::Pooled))
 }
 
-/// Take the pooled space of `entry` out of the pool, answering as `answer`
-/// says, `alone` where no removal of a space above takes the spaces below
-/// it first, with what its start leaves `links` to take back off the forge.
 fn remove(
     tx: &Write<'_>,
     links: &dyn LinkRecords,
@@ -307,9 +264,6 @@ fn remove(
     Ok((body, left))
 }
 
-/// Refuse `command` on a pooled CI job's space numbered `number`, which is
-/// a task space: only its status, its start now and its removal from the
-/// queue act on it.
 fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumber) -> Result<()> {
     match command {
         Command::Status
@@ -324,8 +278,7 @@ fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumb
     }
 }
 
-/// Take the ungranted job of `entry` out of the pool, which remembers it
-/// for a while, so a report polled meanwhile does not add it back.
+/// The pool remembers the job for a while, so a report polled meanwhile does not add it back.
 fn take_job(tx: &Write<'_>, entry: &PoolEntry) -> Result<()> {
     if let Some(grant) = &entry.grant {
         return waiting(Ok(Found::Granted(grant.machine.clone()))).map(drop);
@@ -335,8 +288,6 @@ fn take_job(tx: &Write<'_>, entry: &PoolEntry) -> Result<()> {
     Ok(())
 }
 
-/// The task a change left waiting; refused while a machine records the
-/// space of its claim, which then takes the command.
 fn waiting(found: Result<Found>) -> Result<shoal_protocol::hub::pool::PooledTask> {
     match found? {
         Found::Waiting(task) => Ok(*task),
@@ -353,18 +304,13 @@ fn waiting(found: Result<Found>) -> Result<shoal_protocol::hub::pool::PooledTask
     }
 }
 
-/// Where a removal of a pooled space looks for the spaces below it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Checked {
-    /// On the machines, as their reports list them, and in the pool.
     Everywhere,
-    /// In the pool alone.
     Pool,
 }
 
-/// Refuse to take the pooled space `space` out of the pool while spaces
-/// are below it, as this transaction reads them where `checked` says:
-/// that removal confirms none of them, so it would leave them without the
+/// The removal confirms none of the spaces below, so it would leave them without the
 /// space above, or take their work unasked.
 pub(super) fn ensure_nothing_below(state: &State, space: &SpaceId, checked: Checked) -> Result<()> {
     let listed = match checked {
@@ -398,10 +344,6 @@ pub(super) fn ensure_nothing_below(state: &State, space: &SpaceId, checked: Chec
     Err(Refusal::new(Reason::UnsavedWork, message).into())
 }
 
-/// Refuse a caller that does not control the pooled space of `entry`: a
-/// space's process controls it only through the space above it. A caller
-/// whose `control_any_space` permission is `propose` is answered with the
-/// control it may ask approval for, as a space's own machine answers it.
 pub(super) fn ensure_reached(
     directory: &Directory,
     entry: &PoolEntry,

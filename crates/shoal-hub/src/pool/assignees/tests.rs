@@ -16,8 +16,6 @@ use crate::{
     time::UnixTime,
 };
 
-/// The links' records of one pooled start, which carry `carried` and
-/// record what the pool asked of them.
 #[derive(Default)]
 struct Recorded {
     carried: Vec<CarriedLogin>,
@@ -98,7 +96,6 @@ fn a_grant_keeps_the_logins_it_carries_in_its_record() {
     );
     let granted = carry(&tx, &links, granted.unwrap().unwrap()).unwrap();
     assert_eq!(granted.assignees, [login()]);
-    // A claimer that reads its grants again finds them too.
     let kept = entries(&tx.state());
     assert_eq!(kept[0].task.assignees, [login()]);
 }

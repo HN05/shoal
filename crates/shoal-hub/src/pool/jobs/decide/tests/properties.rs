@@ -1,4 +1,3 @@
-//! Rules a report's merge into the pool holds for every report and pool.
 use std::collections::{BTreeMap, HashSet};
 
 use proptest::{collection, option, prelude::*, sample};
@@ -36,7 +35,6 @@ fn run_links() -> impl Strategy<Value = RunLinks> {
     })
 }
 
-/// The pool's jobs of the report's repository, one per handle it keeps.
 fn pool() -> impl Strategy<Value = Vec<Kept>> {
     let job = (
         revision(),
@@ -61,8 +59,6 @@ fn pool() -> impl Strategy<Value = Vec<Kept>> {
     })
 }
 
-/// A report of `desk` that lists some handles, knows some of them, links
-/// some runs, queued some jobs itself and claims some pooled spaces.
 fn job_report() -> impl Strategy<Value = JobReport> {
     let job = (
         sample::subsequence(vec!["x", "y"], 0..=2),
@@ -95,8 +91,6 @@ fn job_report() -> impl Strategy<Value = JobReport> {
         })
 }
 
-/// The pool and the handles of the jobs it removed lately, which it keeps
-/// no more.
 fn pool_and_gone() -> impl Strategy<Value = (Vec<Kept>, HashSet<String>)> {
     (pool(), handles()).prop_map(|(pool, gone)| {
         let gone = (gone.into_iter())
@@ -107,7 +101,6 @@ fn pool_and_gone() -> impl Strategy<Value = (Vec<Kept>, HashSet<String>)> {
     })
 }
 
-/// The spaces `report` holds, as its machine's jobs or claims.
 fn held(report: &JobReport) -> HashSet<SpaceId> {
     (report.jobs.iter())
         .filter_map(|reported| reported.local.as_ref())
@@ -123,9 +116,6 @@ fn find<'a>(pool: &'a [Kept], space: &SpaceId) -> &'a Kept {
 proptest! {
     #![proptest_config(config())]
 
-    /// A report releases only a grant the pool recorded as its machine's
-    /// before it polled, of a job it lists or could not list, and never one
-    /// it holds as a job or a claim.
     #[test]
     fn a_report_releases_no_grant_it_holds_or_heard_of_too_late(
         (pool, gone) in pool_and_gone(),
@@ -144,9 +134,6 @@ proptest! {
         }
     }
 
-    /// A report removes only a job it could list but leaves out, which the
-    /// pool last saw before its machine heard from the hub, and never one
-    /// it sees.
     #[test]
     fn a_report_removes_only_jobs_sighted_before_its_poll(
         (pool, gone) in pool_and_gone(),
@@ -161,8 +148,6 @@ proptest! {
         }
     }
 
-    /// A report changes only its own machine's run links, and only when it
-    /// polled after the report that set them.
     #[test]
     fn a_report_changes_only_its_machines_newer_run_links(
         (pool, gone) in pool_and_gone(),
@@ -183,8 +168,6 @@ proptest! {
         }
     }
 
-    /// A report adds no job the pool keeps or removed lately, except one
-    /// its machine's own copy replaces.
     #[test]
     fn a_report_adds_no_kept_or_removed_job_but_a_replaced_one(
         (pool, gone) in pool_and_gone(),

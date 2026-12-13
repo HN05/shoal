@@ -1,6 +1,3 @@
-//! `shoal queue start` on a pooled start or CI job: the hub grants it to a
-//! machine as a won bid, and that machine starts it regardless of its
-//! limits.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -24,20 +21,12 @@ use crate::{
     session::Calls,
 };
 
-/// How the hub reaches the machine a start-now grants: itself, or over
-/// that machine's link.
 enum Reach {
     Own,
     Link(Arc<Calls>),
 }
 
 impl Hub {
-    /// As the hub: grant the pooled start or CI job of `entry` to the
-    /// machine `named` names, as the member that sent it reads the
-    /// selector, else to the one its placement ranks first among those that
-    /// take it, and have that machine record it now, so its agent or job
-    /// starts at once. Refused where that machine is offline, which leaves
-    /// the task in the pool.
     pub(super) async fn start_pooled_now(
         &self,
         daemon: &dyn Daemon,
@@ -73,9 +62,6 @@ impl Hub {
         })))
     }
 
-    /// The connected machine among `members` that the task of `entry` goes
-    /// to: the one `named` names, else the one placement picks among those
-    /// that take it.
     fn starting_member<'a>(
         &self,
         directory: &Directory,
@@ -93,8 +79,7 @@ impl Hub {
         member.ok_or_else(|| anyhow!("the network has no machine {machine}"))
     }
 
-    /// How the hub reaches `machine` to have it record a grant; refused
-    /// while it is offline, before the hub grants it anything.
+    /// Refuses an offline machine before the hub grants it anything.
     fn reach(&self, machine: &Member) -> Result<Reach> {
         if machine.hub {
             return Ok(Reach::Own);
@@ -109,8 +94,6 @@ impl Hub {
         Ok(Reach::Link(calls))
     }
 
-    /// Have the machine `reach` reaches record the tasks the hub granted it
-    /// now, and start the CI job of `job` at once.
     async fn have_record_grants(
         &self,
         daemon: &dyn Daemon,
@@ -130,9 +113,6 @@ impl Hub {
         }
     }
 
-    /// Start the CI job of `space`, which the hub granted this machine and
-    /// this machine queued, now, whatever the limits, as
-    /// [`decide::started_now`] judges the outcome.
     pub(super) async fn start_job_now(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
         let jobs = daemon.pooled_jobs();
         let started = match jobs.waiting_job(space).await? {
@@ -146,8 +126,6 @@ impl Hub {
     }
 }
 
-/// Refuse a start now of the stopped pooled start of space `number`, which
-/// waits for a resume rather than a machine.
 fn stopped_refusal(number: shoal_ids::space_ids::SpaceNumber) -> Refusal {
     let space = shoal_selectors::Selector::from(number);
     let message = format!(
@@ -156,8 +134,6 @@ fn stopped_refusal(number: shoal_ids::space_ids::SpaceNumber) -> Refusal {
     Refusal::new(Reason::NotReady, message)
 }
 
-/// The machine `machine` names in `directory`, where the member `from` sent
-/// it: `from` itself for an empty `--machine`.
 fn named_machine<'a>(
     directory: &'a Directory,
     machine: &MachineSelector,

@@ -9,19 +9,15 @@
     "Step": {
       "oneOf": [
         {
-          "const": "bidding",
-          "type": "string"
-        },
-        {
-          "const": "claimed",
+          "enum": [
+            "bidding",
+            "claimed",
+            "queued"
+          ],
           "type": "string"
         },
         {
           "const": "recorded",
-          "type": "string"
-        },
-        {
-          "const": "queued",
           "type": "string"
         }
       ]

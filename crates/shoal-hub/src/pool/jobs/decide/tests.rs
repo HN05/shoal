@@ -20,9 +20,6 @@ fn labels(labels: &[&str]) -> Vec<String> {
     labels.iter().map(|label| (*label).to_owned()).collect()
 }
 
-/// A report polled after its machine heard of the pool's revision `after`,
-/// with the labels `polled`, listing a job
-/// for each of `handles`, each on the label `shoal`.
 fn report(after: u64, polled: &[&str], handles: &[&str]) -> JobReport {
     let jobs = (handles.iter())
         .map(|handle| ReportedJob {
@@ -67,13 +64,10 @@ fn desk() -> MemberId {
     "desk".to_owned().into()
 }
 
-/// What `report` changes, as the machine `desk` sends it.
 fn merge(report: &JobReport, kept: &[Kept], gone: &HashSet<String>) -> Merge {
     super::merge((&desk(), report), kept, gone)
 }
 
-/// `report` with the job of `handle` queued on the reporting machine in the
-/// space `space`, `admitted` there or waiting.
 fn queued_here(mut report: JobReport, handle: &str, space: &str, admitted: bool) -> JobReport {
     let job = (report.jobs.iter_mut()).find(|reported| reported.job.job.handle == handle);
     job.unwrap().local = Some(LocalJob {
@@ -120,8 +114,6 @@ fn a_report_removes_a_job_it_leaves_out_once_polled_after_its_last_sighting() {
 
 #[test]
 fn a_report_whose_machine_heard_of_no_later_merge_removes_nothing() {
-    // However late it arrives, its poll may have begun before the merge
-    // that last saw the job.
     let pool = [kept("taken", 20)];
     let stale = merge(&report(20, &["shoal"], &[]), &pool, &HashSet::new());
     assert!(stale.removed.is_empty(), "{stale:?}");
@@ -231,15 +223,12 @@ fn a_machine_drops_its_copy_of_a_job_another_claims_or_the_pool_removed() {
     assert!(removed.added.is_empty(), "{removed:?}");
 }
 
-/// A report of the job `pr`, polled after `after`, whose run `desk` links
-/// to `spaces`.
 fn linking(after: u64, spaces: &[&str]) -> JobReport {
     let mut report = report(after, &["shoal"], &["pr"]);
     report.jobs[0].job.space_ids = spaces.iter().map(|space| (*space).into()).collect();
     report
 }
 
-/// The links of a run a report polled after `after` gave to `spaces`.
 fn links(after: u64, spaces: &[&str]) -> RunLinks {
     RunLinks {
         polled_after: Some(rev(after)),
@@ -271,8 +260,6 @@ fn a_report_replaces_its_machines_run_links_and_keeps_the_others() {
 
 #[test]
 fn an_older_report_of_a_machine_changes_none_of_its_run_links() {
-    // Desk's report polled after revision 20 unlinked the run before its
-    // report polled after revision 10 arrived.
     let mut pooled = kept("pr", 5);
     pooled.links = BTreeMap::from([(desk(), links(20, &[]))]);
     let older = merge(&linking(10, &["here"]), &[pooled], &HashSet::new());
@@ -304,8 +291,6 @@ fn a_report_releases_a_recorded_grant_it_holds_neither_as_a_job_nor_a_claim() {
 
 #[test]
 fn a_report_releases_a_lost_grant_its_poll_could_not_list() {
-    // The machine's runner labels changed since the hub granted it the job,
-    // so its poll no longer lists it, and its copy went with that poll.
     let mut granted = kept("relabelled", 5);
     granted.claimer = Some(desk());
     granted.recorded_in = Some(rev(5));
@@ -316,9 +301,6 @@ fn a_report_releases_a_lost_grant_its_poll_could_not_list() {
 
 #[test]
 fn a_report_polled_before_a_grant_was_recorded_leaves_it() {
-    // A report a timeout left in flight read its machine's claims before
-    // the machine claimed the job and confirmed it, which the hub recorded
-    // no earlier than the latest time the machine had heard from it.
     let mut granted = kept("claimed-since", 5);
     granted.claimer = Some(desk());
     granted.recorded_in = Some(rev(40));
@@ -351,8 +333,6 @@ fn a_machine_keeps_the_latest_revision_it_heard_as_one_member() {
     assert_eq!(later.revision, rev(9));
     let late_reply = heard_as(Some(later.clone()), &desk(), rev(7));
     assert_eq!(late_reply.revision, rev(9));
-    // Joined to another hub as another member, the machine counts that
-    // hub's revisions alone.
     let other_hub = heard_as(Some(later), &laptop, rev(2));
     assert_eq!(
         other_hub,
@@ -396,7 +376,6 @@ fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
 
 mod properties;
 
-/// The lower bound a stop of the job `name` of run 1 set at `bytes`.
 fn bound(name: &str, bytes: u64) -> Bound {
     Bound {
         run: "https://forge.example/team/repo/actions/runs/1"

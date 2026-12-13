@@ -1,8 +1,5 @@
-//! The hub's pool of starts that wait unplaced until a machine claims one,
-//! as `docs/design/hub.md#the-pool` describes. The pool's record is such a
-//! start's only record until its claimer records the space. Each machine
-//! calls these operations, which go through the hub; the hub's own machine
-//! answers them itself.
+//! The pool's record is a start's only record until its claimer records the
+//! space.
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result, anyhow, ensure};
@@ -44,25 +41,17 @@ pub(crate) use jobs::labels::RunnerLabels;
 pub(crate) use jobs::records::{GoneJobKind, PooledJobKind};
 pub(crate) use records::{PoolKind, ReceiptKind, forget, granted_spaces, numbers};
 
-/// Whether this machine's claim of the pooled start of `space` may remove
-/// the space: one a crash cut off before its launch was queued, which a
-/// recording run again replaces.
+/// A recording run again replaces a space a crash cut off before its launch
+/// was queued.
 pub fn claimed_space_unsettled(state: &shoal_store::State, space: &SpaceId) -> bool {
     claims::step_of(state, space) == Some(claims::Step::Claimed)
 }
 
-/// Every claim of a pooled start or CI job this machine holds, from its bid
-/// until the hub settles its grant.
 pub fn pool_claims(state: &shoal_store::State) -> Vec<claims::Claimed> {
     claims::all(state)
 }
 
 impl Hub {
-    /// Keep `task` in the hub's pool as the only record of its space, until
-    /// a machine claims it, numbering a new space from this machine's
-    /// spares, and return the number the hub keeps for the space, which no
-    /// space here takes from then on. It fails while the hub cannot be
-    /// asked.
     pub async fn pool_task(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<SpaceNumber> {
         let space = task.space.clone();
         let number = self.send_task(daemon, task).await?;
@@ -73,9 +62,7 @@ impl Hub {
         Ok(number)
     }
 
-    /// Send `task` to the pool, numbered from this machine's spares where
-    /// no machine numbered its space before, and return its number. A
-    /// resend after a lost answer adds nothing while the pool keeps its
+    /// A resend after a lost answer adds nothing while the pool keeps its
     /// receipt.
     async fn send_task(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<SpaceNumber> {
         let number = self
@@ -87,8 +74,6 @@ impl Hub {
         Ok(number)
     }
 
-    /// Tell the hub that this machine sends the task of `space` no more,
-    /// which drops the pool's receipt of its sends.
     async fn sent_task(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
@@ -100,8 +85,6 @@ impl Hub {
         delivered(self.through_hub(call).await?)
     }
 
-    /// `task` numbered from this machine's spares, unless a machine
-    /// numbered its space before.
     async fn numbered(&self, mut task: PooledTask) -> Result<PooledTask> {
         if task.number != SpaceNumber::default() {
             return Ok(task);
@@ -130,10 +113,7 @@ impl Hub {
         }
     }
 
-    /// Hold room in this machine's queue for the pooled task of `space` in
-    /// `repository`, of `work`, which its admission picked, and have the
-    /// pool's worker bid for it, saying whether this machine starts it only
-    /// by displacing running work, as it `displaces`. Its caller holds the
+    /// The caller holds the
     /// queue's gate, so the next admission counts the room.
     pub async fn hold_pooled(
         &self,
@@ -152,10 +132,6 @@ impl Hub {
         Ok(())
     }
 
-    /// This machine's bid, of `capacity`, for the pooled task of `space`,
-    /// which it starts only by displacing running work where it
-    /// `displaces`: the task where the hub granted it to this machine, at
-    /// once or once the bids' window closed.
     async fn bid(
         &self,
         daemon: &dyn Daemon,
@@ -182,8 +158,6 @@ impl Hub {
         }
     }
 
-    /// Tell the hub that this machine recorded the space of the task of
-    /// `space` it was granted, which the hub then drops.
     async fn confirm_task(
         &self,
         daemon: &dyn Daemon,
@@ -201,7 +175,6 @@ impl Hub {
         delivered(self.through_hub(call).await?)
     }
 
-    /// The tasks the hub granted this machine that it has yet to confirm.
     async fn grants(&self, daemon: &dyn Daemon) -> Result<Vec<PoolEntry>> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
@@ -213,7 +186,6 @@ impl Hub {
         }
     }
 
-    /// Every pooled task, granted or not; none on a machine in no hub.
     pub async fn pool_entries(&self, daemon: &dyn Daemon) -> Result<Vec<PoolEntry>> {
         if self.is_hub(daemon) {
             return self.local_pool_entries().await;
@@ -227,18 +199,15 @@ impl Hub {
         }
     }
 
-    /// The spaces of the pooled starts this machine claimed that it has yet
-    /// to record whole, whose recording a crash may have cut off and which
-    /// recovery records again from the hub's grant: no package or hand-over
+    /// Recovery records these spaces again from the hub's grant, so no
+    /// package or hand-over
     /// takes them, since that grant would start them here again. A claim it
     /// recorded is this machine's like any other space.
     pub(crate) async fn recording_here(&self) -> HashSet<SpaceId> {
         claims::recording(&self.store.state())
     }
 
-    /// As the hub: keep `task`, which `sender` sends, in the pool, under
-    /// the number the hub keeps for its space, which it returns, and settle
-    /// the assignees of the issues it links. A task another machine claimed
+    /// A task another machine claimed
     /// meanwhile stays as that machine was granted it.
     pub(crate) async fn record_pooled(
         &self,
@@ -265,9 +234,6 @@ impl Hub {
         Ok(number)
     }
 
-    /// As the hub: drop the task of `space` granted to `machine`, which
-    /// `recorded` its space or refused it, and hand its assignees over to
-    /// that machine, or take them back.
     pub(crate) async fn record_confirmed(
         &self,
         daemon: &dyn Daemon,
@@ -285,8 +251,6 @@ impl Hub {
         Ok(())
     }
 
-    /// As the hub: drop the receipt of what `machine` sent of the task of
-    /// `space`, which it sends no more.
     pub(crate) async fn record_sent(&self, machine: &MemberId, space: &SpaceId) -> Result<()> {
         let (machine, space) = (machine.clone(), space.clone());
         (self.store)
@@ -297,28 +261,19 @@ impl Hub {
             .await
     }
 
-    /// As the hub: the tasks granted to `machine` that it has yet to
-    /// record.
     pub(crate) async fn granted_to(&self, machine: &MemberId) -> Result<Vec<PoolEntry>> {
         let state = self.store.state();
         Ok(jobs::unsettled(&state, records::granted(&state, machine)))
     }
 
-    /// As the hub: every pooled task.
     pub(crate) async fn local_pool_entries(&self) -> Result<Vec<PoolEntry>> {
         Ok(records::entries(&self.store.state()))
     }
 
-    /// As the hub: the pooled tasks whose space no machine has reported
-    /// yet.
     async fn unrecorded_pool_entries(&self) -> Result<Vec<PoolEntry>> {
         Ok(records::unrecorded(&self.store.state()))
     }
 
-    /// As the hub: its answer to `operation`, which the member `from` sent
-    /// for the caller `caller` vouches for, for the space `space` names,
-    /// where that space waits in the pool; none for any other space.
-    /// `directory` decides whether the caller's scope reaches it.
     pub(crate) async fn answer_pooled(
         &self,
         daemon: &dyn Daemon,
@@ -353,9 +308,7 @@ impl Hub {
         Ok(Some(answer))
     }
 
-    /// As the hub: `told` addressed past the spaces that wait in the pool,
-    /// which no machine runs to take it: to the nearest space above them a
-    /// machine records, or to space 0. One that waits for a pooled space's
+    /// A message that waits for a pooled space's
     /// own agent is refused, since that agent has yet to start.
     pub(crate) async fn past_pool(&self, told: Told) -> Result<Told> {
         let entries = self.unrecorded_pool_entries().await?;
@@ -371,8 +324,6 @@ impl Hub {
         Ok(Told { above, ..told })
     }
 
-    /// As the hub: the pooled spaces as the directory lists them, under
-    /// the hub's own machine, which keeps their only record.
     pub(crate) async fn listed_pooled(&self) -> Result<Vec<Listed>> {
         let own = self.own_member().await?;
         let entries = self.unrecorded_pool_entries().await?;

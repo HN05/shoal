@@ -1,6 +1,3 @@
-//! What a machine does about the pooled starts and CI jobs it claimed, and
-//! which pooled tasks the hub offers a machine: decisions over what the hub
-//! lists and what the machine records, without I/O.
 use shoal_selectors::Selector;
 use std::{
     collections::{HashMap, HashSet},
@@ -26,43 +23,32 @@ use super::{
 };
 use crate::daemon::{ClaimedJob, PooledStart};
 
-/// What a machine does about a start it claimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Settle {
-    /// Nothing: its bid has yet to settle, or its launch waits in this
-    /// machine's queue.
     Keep,
-    /// Forget the claim, which a crash cut off before its launch was
-    /// recorded: the grant the hub still holds runs its start again.
+    /// The grant the hub still holds runs its start again.
     Forget,
-    /// Confirm its grant, then forget the claim: its agent started, or its
-    /// recorded space or launch went, so nothing of it runs again. The hub
+    /// The hub
     /// keeps the space's number for this machine only while its space is
     /// `recorded` here; a removed one released it.
-    Settled { recorded: bool },
+    Settled {
+        recorded: bool,
+    },
 }
 
-/// What this machine knows of the grants the hub holds for it: each
-/// granted space, with the user's logins its grant carries.
 #[derive(Default)]
 pub(super) struct Grants(pub(super) HashMap<SpaceId, Vec<CarriedLogin>>);
 
 impl Grants {
-    /// Whether the hub still grants this machine the task of `space`, whose
-    /// grant then runs again here.
     pub(super) fn hold(&self, space: &SpaceId) -> bool {
         self.0.contains_key(space)
     }
 
-    /// The user's logins the grant of `space` carries, none where the hub
-    /// holds no grant of it.
     pub(super) fn carried(&self, space: &SpaceId) -> &[CarriedLogin] {
         self.0.get(space).map_or(&[], Vec::as_slice)
     }
 }
 
-/// What to do about a claim at `step` whose start stands here as `start`,
-/// none without its space.
 pub(super) fn settle(step: Step, start: Option<PooledStart>) -> Settle {
     match (step, start) {
         (Step::Bidding, _) | (Step::Claimed | Step::Recorded, Some(PooledStart::Queued)) => {
@@ -79,27 +65,15 @@ pub(super) fn settle(step: Step, start: Option<PooledStart>) -> Settle {
     }
 }
 
-/// What a machine does about a CI job it claimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SettleJob {
-    /// Nothing: it waits here, or its bid or grant has yet to settle.
     Keep,
-    /// Forget the claim: admission started the job, which stays here.
     Forget,
-    /// Take the job out of the queue here and give it back to the pool,
-    /// which keeps its space and number.
     GiveBack,
-    /// Give the job back to the pool, which has it no more here: it left
-    /// the queue, as when it was passed over, or the machine goes dark
-    /// before it queued the job.
     Release,
 }
 
-/// What to do about a job this machine claimed at `step`, which stands
-/// here as `job`, while the hub holds its grant, `granted`, or not, and the
-/// machine goes `dark` or not. A job goes back at once where it cannot start
-/// here: the machine goes dark, or its permit pool filled between its grant
-/// and its runner's claim. One it won that waits for room stays, since
+/// A job it won that waits for room stays, since
 /// admission held room for it when it bid. One it queued itself goes back
 /// as it waits, since no bid held room for it.
 pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool) -> SettleJob {
@@ -116,29 +90,19 @@ pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool)
     }
 }
 
-/// Whether a machine in no hub forgets its claim at `step` of `work`, which
-/// no hub settles: a bid, which no hub grants, and a CI job's claim, which
-/// no hub takes back. A job queued here stays in the queue as a job of its
-/// own.
+/// Without a hub, nothing grants a bid or takes a CI job's claim back.
 pub(super) fn forgotten_without_hub(step: Step, work: Work) -> bool {
     step == Step::Bidding || matches!(work, Work::Job { .. })
 }
 
-/// What a machine does with a CI job the hub granted it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RecordJob {
-    /// Queue it here, in its space under its number.
     Queue,
-    /// Only confirm it: an earlier pass queued it, whose confirmation did
-    /// not reach the hub, and it waits or runs here still.
     Confirm,
-    /// Give it back to the pool: this machine's runner does not run it.
     GiveBack,
 }
 
-/// What to do with a CI job the hub granted this machine, which stands
-/// here as `job`, and which this machine's runner `runs` or not, as
-/// `shoal queue start` grants it whatever the offers said. Queueing one
+/// `shoal queue start` grants a job whatever the offers said. Queueing one
 /// again that admission started would fail on its space, which its
 /// workspace holds, and give a running job back.
 pub(super) fn record_job(job: ClaimedJob, runs: bool) -> RecordJob {
@@ -149,9 +113,7 @@ pub(super) fn record_job(job: ClaimedJob, runs: bool) -> RecordJob {
     }
 }
 
-/// Whether `shoal queue start` started the CI job the hub granted this
-/// machine, where starting its waiting entry ended as `started`, and the job
-/// then stands here as `job`, its entry `waiting` still or not. A job
+/// A job
 /// admission started first, or whose entry the runner took over meanwhile,
 /// started as asked. A start refused while the entry still waits did not,
 /// nor did a job that stands nowhere here.
@@ -168,10 +130,6 @@ pub(super) fn started_now(
     }
 }
 
-/// What the space above the pooled start of space `number` named `name`
-/// hears once a hold, a done mark or a space below kept its space, which a
-/// crash cut off before its launch was queued: nothing starts its agent but
-/// the user.
 pub(super) fn kept_notice(number: SpaceNumber, name: &SpaceName) -> String {
     format!(
         "Space {number} {name} stays on this machine without its agent's start: a hold, a done mark or a space below it came while a crash cut off its start; shoal start --in {number} starts it",
@@ -179,8 +137,7 @@ pub(super) fn kept_notice(number: SpaceNumber, name: &SpaceName) -> String {
     )
 }
 
-/// `caller`, which made a pooled start, as its claimer replays the start:
-/// vouching for at least the task's `priority`. Whoever set that priority
+/// Whoever set that priority
 /// was allowed it where they set it, so the caller's own cap refuses none
 /// it did not give itself.
 pub(super) fn replayed_by(mut caller: Vouched, priority: Option<Priority>) -> Vouched {
@@ -190,7 +147,6 @@ pub(super) fn replayed_by(mut caller: Vouched, priority: Option<Priority>) -> Vo
     caller
 }
 
-/// The entries of `entries` whose space no machine lists among `listed`.
 /// A claimer reports the space it recorded before the hub takes its row
 /// out of the pool, and the space is then the claimer's.
 pub(super) fn unrecorded(entries: Vec<PoolEntry>, listed: &HashSet<SpaceId>) -> Vec<PoolEntry> {
@@ -199,9 +155,6 @@ pub(super) fn unrecorded(entries: Vec<PoolEntry>, listed: &HashSet<SpaceId>) -> 
         .collect()
 }
 
-/// The space that takes what is told up to `above`: `above` itself unless
-/// it waits among `entries`, else the nearest space above it that waits in
-/// none of them. A cycle sends the message to space 0.
 pub(super) fn above_pool(entries: &[PoolEntry], above: &SpaceId) -> SpaceId {
     let mut above = above.clone();
     // A tree has no more levels than spaces, which bounds a cycle.
@@ -214,24 +167,15 @@ pub(super) fn above_pool(entries: &[PoolEntry], above: &SpaceId) -> SpaceId {
     SpaceId::root()
 }
 
-/// What a machine does to record the start the hub granted it, before it
-/// confirms the grant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Record {
-    /// Run the start, which records its space and queues its launch.
     Run,
-    /// Remove the space a start cut off before its launch recorded, then
-    /// run the start again.
     Again,
-    /// Nothing: an earlier run here recorded the space and its launch, as
-    /// before a crash or a lost confirmation.
     Recorded,
 }
 
-/// How to record a granted start whose claim here is at `step` and whose
-/// space stands here as `start`, none without it. A claim that recorded
-/// its launch needs nothing more: a launch missing then was cancelled
-/// here, which stands. A bid the grant settles records as a claim does.
+/// A launch missing once the claim recorded it was cancelled here, which
+/// stands.
 pub(super) fn record(step: Step, start: Option<PooledStart>) -> Record {
     match (step, start) {
         (Step::Recorded, _) => Record::Recorded,
@@ -244,16 +188,10 @@ pub(super) fn record(step: Step, start: Option<PooledStart>) -> Record {
     }
 }
 
-/// Whether a machine of `room` admits new work, rather than going dark as
-/// it pauses or goes away.
 pub(super) fn admits(room: &Capacity) -> bool {
     room.paused.is_none() && !room.away
 }
 
-/// The ungranted tasks of `entries` that no stop holds and `machine`, as
-/// it last reported, takes, each with how many of the `joined` machines
-/// take it, as [`takes`] says by the runners' `labels`. A machine that has
-/// not reported takes none.
 pub(super) fn offers(
     entries: Vec<PoolEntry>,
     machine: Option<&Machine>,
@@ -274,15 +212,12 @@ pub(super) fn offers(
         .collect()
 }
 
-/// How many of the `joined` machines take `task`, as [`takes`] says.
 pub(super) fn scarcity(task: &PooledTask, joined: &[Machine], labels: &Labels) -> u32 {
     let taking = (joined.iter()).filter(|machine| takes(task, machine, labels));
     taking.count().try_into().unwrap_or(u32::MAX)
 }
 
-/// Whether `machine` takes `task` by what it registered: a start it fits,
-/// or a CI job of a repository whose runner `labels` say it polls for the
-/// job's labels. Its room decides nothing: its admission does.
+/// The machine's room decides nothing: its admission does.
 fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
     let polled = |job: &QueuedJob| {
         (task.request.origin.as_deref())
@@ -291,11 +226,6 @@ fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
     task.request.fits_registered(machine) && task.job().is_none_or(polled)
 }
 
-/// The machine the pooled `task` starts on now: the one the directory
-/// lists as `named`, where it is among the connected `machines` and takes
-/// the task, as [`takes`] says by the runners' `labels`, else the one
-/// `balanced` ranks first among those that take it, else the first of them.
-/// Refused, saying why, where none does.
 pub(super) fn starting_machine(
     task: &PooledTask,
     machines: &[Machine],
@@ -331,7 +261,6 @@ pub(super) fn starting_machine(
     })
 }
 
-/// Why the machine named `name` does not take `task`.
 fn not_taken(task: &PooledTask, name: &str) -> String {
     match task.job() {
         None => {
@@ -343,8 +272,6 @@ fn not_taken(task: &PooledTask, name: &str) -> String {
     }
 }
 
-/// How often a machine looks at the pool again, beside the hub's word that
-/// the pool changed.
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(5);
 
 #[cfg(test)]

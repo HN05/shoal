@@ -1,5 +1,3 @@
-//! Rules the bounds a report gives the jobs it lists hold for every report
-//! and every bound the hub keeps.
 use std::collections::BTreeMap;
 
 use proptest::prelude::*;
@@ -7,13 +5,10 @@ use shoal_core::test_support::properties::config;
 
 use super::*;
 
-/// A run and a job name, each from a few.
 fn job_of() -> impl Strategy<Value = (u64, &'static str)> {
     (1..4_u64, prop_oneof![Just("rust"), Just("docs")])
 }
 
-/// A report listing a job of each of `jobs`, whose handles are their
-/// places.
 fn listing(jobs: &[(u64, &str)]) -> JobReport {
     let mut listing = report(1, &["shoal"], &[]);
     for (place, (run, name)) in jobs.iter().enumerate() {

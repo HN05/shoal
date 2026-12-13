@@ -50,8 +50,6 @@ fn a_claim_keeps_its_step_until_it_is_forgotten() {
     assert_eq!(step_of(&tx.state(), &space), None);
 }
 
-/// Only a claim at its first step may be recorded again; a recorded one is
-/// its machine's, as a local start is.
 #[test]
 fn only_a_claim_at_its_first_step_may_be_recorded_again() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
@@ -76,7 +74,6 @@ fn a_bid_holds_its_claim_until_the_hub_grants_it() {
         .map(|claimed| (&claimed.space, claimed.displaces))
         .collect();
     assert_eq!(bids, [(&space, true)]);
-    // A bid the admission makes again leaves the claim where it stands.
     claim(&tx, &space, Work::Start);
     bid(&tx, (&space, None), Work::Start, false);
     assert_eq!(step_of(&tx.state(), &space), Some(Step::Claimed));
@@ -146,9 +143,6 @@ fn a_grant_moves_a_bid_on_and_holds_room_for_the_granted_work() {
     };
     bid(&tx, (&job.space, None), bid_for, false);
     assert_eq!(grant(&tx, &job), Step::Claimed, "the bid it won");
-    // A job's claim that says it holds a start's room, as one a crash cut
-    // off before claims said what they hold does, holds a job's once its
-    // grant is recorded.
     let cut_off = pooled_task("cut-off", 9, "laptop", (None, 10)).space;
     claim(&tx, &cut_off, Work::Start);
     let cut_off_job = shoal_protocol::hub::pool::PooledTask {
