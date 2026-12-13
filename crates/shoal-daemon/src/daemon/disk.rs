@@ -2,6 +2,7 @@
 //! workspaces and daemon state, in the order `docs/design/protection.md`
 //! gives.
 mod cleanup;
+mod outputs;
 mod stops;
 
 use anyhow::Result;
@@ -19,7 +20,7 @@ use super::{
     warnings::{self, Signal, Warnings},
 };
 use crate::{config::overload::Disk, daemon::log, model::Workspace};
-use cleanup::clean_up_all;
+use cleanup::Sweep;
 use stops::stop_executions;
 
 /// Each pass inspects every workspace, so a pass that could not free enough
@@ -50,7 +51,7 @@ impl Filesystem {
 
 #[derive(Default)]
 pub struct Monitor {
-    last_cleanup: Option<Instant>,
+    sweep: Sweep,
     warnings: Warnings,
 }
 
@@ -90,14 +91,13 @@ impl Monitor {
         }
         let workspaces = manager.spaces.list_workspaces().await?;
         let (mut low, complete) = sample(&manager.paths.state, &workspaces, &available);
-        // A failed reading prevents agent recovery.
-        let recovered = complete
-            && low
+        if !complete
+            || low
                 .iter()
-                .all(|filesystem| filesystem.free >= settings.cleanup_free_bytes());
-        manager
-            .config_state
-            .publish_disk_reading(recovered.then_some(generation));
+                .any(|filesystem| filesystem.free < settings.cleanup_free_bytes())
+        {
+            manager.config_state.publish_disk_reading(None);
+        }
         if config.machine.overload.warning.enabled
             && let Some(lowest) = low
                 .iter()
@@ -111,20 +111,20 @@ impl Monitor {
                 .warn(&manager.agents, manager, now, Signal::Disk, &warning)
                 .await;
         }
-        low.retain(|filesystem| filesystem.free < settings.cleanup_free_bytes());
-        if self
-            .last_cleanup
-            .is_none_or(|last| now.duration_since(last) >= CLEANUP_INTERVAL)
-        {
-            let (readable, complete) =
-                clean_up_all(manager, settings, &workspaces, low, &available).await;
-            let exhausted = !complete
-                || readable
-                    .iter()
-                    .any(|filesystem| filesystem.free < settings.cleanup_free_bytes());
-            self.last_cleanup = exhausted.then_some(now);
-            low = readable;
-        }
+        low.retain(|filesystem| filesystem.free < settings.reset_free_bytes());
+        let count = low.len();
+        let low = self
+            .sweep
+            .run(manager, settings, &workspaces, low, now, &available)
+            .await;
+        let recovered = complete
+            && low.len() == count
+            && low
+                .iter()
+                .all(|filesystem| filesystem.free >= settings.cleanup_free_bytes());
+        manager
+            .config_state
+            .publish_disk_reading(recovered.then_some(generation));
         if let Some(critical) = low
             .iter()
             .find(|filesystem| filesystem.free < settings.stop_free_bytes())

@@ -499,7 +499,19 @@ protect them.
 
 ### Disk cleanup
 
-Below its cleanup threshold, disk protection frees space in the order
+Below `reset_free_gib` (20 GiB by default), disk protection
+[resets build outputs](repositories.md#resetting-outputs) on that filesystem.
+The default leaves room to reclaim space before the 10 GiB warning wakes
+agents. The monitor takes the largest estimated gain first and reads free
+space after deleting the displaced output. A failed reset leaves the next
+candidate eligible.
+
+The monitor keeps each estimate across passes to avoid walking the output
+trees every 30 seconds. It checks the change log for executions and resets,
+including commands that ended between passes. A different worktree or seed
+also needs a new measurement. Eligibility checks still run on every pass.
+
+Below `cleanup_free_gib`, disk protection frees space in the order
 [Disk cleanup](../reference/load.md#disk-cleanup) gives. It removes idle
 cleanup candidates without waiting out their idle delay, through the same
 removal path and repository settings as idle cleanup.
@@ -510,6 +522,7 @@ When cleanup cannot keep space above the stop threshold, disk protection stops
 every tracked execution. It stops agents as load protection does, and every
 other execution as `shoal stop` does, since any of them may be writing.
 
-Agents restore once space reaches the cleanup threshold, so restores cannot
+A stop leaves more workspaces idle for the next reset pass. Agents
+restore once space reaches the cleanup threshold, so restores cannot
 fill the disk again at once. Other commands stay stopped until the user runs
 them again.

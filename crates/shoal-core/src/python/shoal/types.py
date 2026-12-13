@@ -8100,6 +8100,7 @@ AlertKind = Literal[
     "start_failed",
     "preparation_failed",
     "outputs_reset",
+    "disk_outputs_reset",
     "seed_failed",
     "caches_emptied",
     "results_deleted",

@@ -114,6 +114,12 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
     };
     let start = Instant::now();
     let mut monitor = Monitor::default();
+    let reset = manager.config().machine.overload.disk.reset_free_bytes();
+    monitor
+        .check(&manager, start, |_: &Path| Ok(reset - 1))
+        .await
+        .unwrap();
+    assert_eq!(manager.spaces.list_workspaces().await.unwrap().len(), 3);
     monitor.check(&manager, start, &available).await.unwrap();
     let names = |workspaces: Vec<Workspace>| {
         workspaces

@@ -360,25 +360,34 @@ restores until every reading succeeds.
 
 ### Disk cleanup
 
-When space on a filesystem falls below `disk.cleanup_free_gib`, the daemon
-frees space there in this order:
+Below `disk.reset_free_gib` (20 GiB by default), the daemon runs step 3
+on that filesystem. Below `disk.cleanup_free_gib` (5 GiB by default),
+it runs the full sequence in order.
 
 1. It deletes the copies of [files](files.md) fetched from other machines that
    nobody changed since.
 2. It deletes the Xcode data that removing a workspace of a repository using
    the [`xcode` preset](setup.md#build-tool-presets) deletes, for every
    worktree in the repository's directory that no longer exists.
-3. It removes the workspaces that idle cleanup would remove, without waiting
+3. It [resets idle workspaces’ build outputs](removal.md#build-outputs) to
+   the seed, largest estimated gain first. Each reset must offer at least
+   1 GiB. The daemon waits for deletion and checks free space after each
+   reset. It stops resetting at `disk.reset_free_gib`.
+4. It removes the workspaces that idle cleanup would remove, without waiting
    for their idle delay. A repository with idle cleanup disabled keeps its
    workspaces.
-4. It empties the [shared caches](setup.md#shared-caches) that nothing uses.
-5. It deletes the [files](files.md) kept for removed workspaces and chats,
+5. It empties the [shared caches](setup.md#shared-caches) that nothing uses.
+6. It deletes the [files](files.md) kept for removed workspaces and chats,
    oldest first, until enough space is available. Each deletion records a
    `results_deleted` alert.
 
-Removals record `workspace_removed` alerts and the `disk_space` event cause. A
-pass that cannot free enough space, or fails, repeats at most every 30
-seconds.
+Steps 4 to 6 stop at `disk.cleanup_free_gib`. Each reset records the
+`disk_space` cause in the space log and alerts the agent without waking it.
+One `disk_outputs_reset` alert per pass lists the workspaces and the total
+estimated savings. Removals record `workspace_removed` alerts and the
+`disk_space` event cause. A pass that cannot free enough space retries
+after 30 seconds. A drop from the reset level into full cleanup starts
+full cleanup immediately.
 
 ### Disk stops
 
@@ -391,9 +400,11 @@ cleanup failed, the daemon stops:
   later.
 
 It sends `agent_stopped` alerts as memory protection does, or `stop_failed`
-when a stop fails. The
-agents [restore](#automatic-restore) once `disk.cleanup_free_gib` is available
-again. Otherwise, free disk space, then run `shoal resume`.
+when a stop fails. Once the agents stop, the next pass can reset their
+idle workspaces. Agents [restore](#automatic-restore) once every monitored
+filesystem has `disk.cleanup_free_gib` available again. If cleanup cannot
+free enough space, for example when no compatible seed exists, free disk
+space, then run `shoal resume`.
 
 ## Restore commands
 

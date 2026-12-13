@@ -57,6 +57,7 @@ states!(AlertKind: Variants {
     StartFailed => "start_failed",
     PreparationFailed => "preparation_failed",
     OutputsReset => "outputs_reset",
+    DiskOutputsReset => "disk_outputs_reset",
     SeedFailed => "seed_failed",
     CachesEmptied => "caches_emptied",
     ResultsDeleted => "results_deleted",

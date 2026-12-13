@@ -1,4 +1,4 @@
-use super::{Disk, Filesystem, Manager, Workspace, log};
+use super::{CLEANUP_INTERVAL, Disk, Filesystem, Manager, Workspace, log, outputs::Resets};
 use crate::{
     caches::Layout,
     daemon::{notifications::AlertKind, spaces::removal_notices::Cleanup},
@@ -6,28 +6,67 @@ use crate::{
 };
 use anyhow::Result;
 use shoal_protocol::cleanup::Emptying;
+use shoal_repositories::seed::reset::Measurements;
+use std::collections::HashMap;
 use std::{io, path::Path};
+use tokio::time::Instant;
 
-/// Clean up each low filesystem, keeping those with a current reading and
-/// whether every one still has it. A filesystem whose reading failed stops
-/// nothing, as in the sample.
-pub(super) async fn clean_up_all(
-    manager: &Manager,
-    settings: &Disk,
-    workspaces: &[Workspace],
-    low: Vec<Filesystem>,
-    available: impl Fn(&Path) -> io::Result<u64>,
-) -> (Vec<Filesystem>, bool) {
-    let mut readable = Vec::with_capacity(low.len());
-    let mut complete = true;
-    for mut filesystem in low {
-        if clean_up(manager, settings, workspaces, &mut filesystem, &available).await {
-            readable.push(filesystem);
-        } else {
-            complete = false;
+#[derive(Default)]
+pub(super) struct Sweep {
+    measurements: Measurements,
+    attempts: HashMap<u64, Attempt>,
+}
+
+struct Attempt {
+    at: Instant,
+    full: bool,
+}
+
+impl Sweep {
+    pub async fn run(
+        &mut self,
+        manager: &Manager,
+        settings: &Disk,
+        workspaces: &[Workspace],
+        low: Vec<Filesystem>,
+        now: Instant,
+        available: impl Fn(&Path) -> io::Result<u64>,
+    ) -> Vec<Filesystem> {
+        self.attempts
+            .retain(|_, attempt| now.duration_since(attempt.at) < CLEANUP_INTERVAL);
+        let mut readable = Vec::with_capacity(low.len());
+        let mut resets = Resets::new(&mut self.measurements);
+        for mut filesystem in low {
+            let full = filesystem.free < settings.cleanup_free_bytes();
+            let device = filesystem.device;
+            if self
+                .attempts
+                .get(&device)
+                .is_some_and(|last| last.full || !full)
+            {
+                readable.push(filesystem);
+                continue;
+            }
+            self.attempts.insert(device, Attempt { at: now, full });
+            if clean_up(
+                manager,
+                settings,
+                workspaces,
+                &mut filesystem,
+                &available,
+                &mut resets,
+            )
+            .await
+            {
+                if filesystem.free >= settings.reset_free_bytes() {
+                    self.attempts.remove(&device);
+                }
+                readable.push(filesystem);
+            }
         }
+        resets.announce(manager).await;
+        readable
     }
-    (readable, complete)
 }
 
 /// Free space on the filesystem, from what loses nothing to idle workspaces
@@ -40,10 +79,25 @@ async fn clean_up(
     workspaces: &[Workspace],
     filesystem: &mut Filesystem,
     available: impl Fn(&Path) -> io::Result<u64>,
+    resets: &mut Resets<'_>,
 ) -> bool {
     let cleaned = async {
-        delete_fetched(manager, filesystem, &available).await?;
-        delete_xcode_leftovers(manager, filesystem, &available).await?;
+        if filesystem.free < settings.cleanup_free_bytes() {
+            delete_fetched(manager, filesystem, &available).await?;
+            delete_xcode_leftovers(manager, filesystem, &available).await?;
+        }
+        resets
+            .run(
+                manager,
+                workspaces,
+                filesystem,
+                settings.reset_free_bytes(),
+                &available,
+            )
+            .await?;
+        if filesystem.free >= settings.cleanup_free_bytes() {
+            return Ok(());
+        }
         free_space(manager, settings, workspaces, filesystem, &available).await?;
         empty_caches(manager, settings, filesystem, &available).await?;
         delete_results(manager, settings, filesystem, &available).await
@@ -266,4 +320,3 @@ fn emptying_notice(
         }
     }
 }
-
