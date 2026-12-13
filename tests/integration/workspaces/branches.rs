@@ -367,7 +367,10 @@ fn a_merge_that_pushes_asks_first_unless_confirmed() {
     );
     assert!(output.status.success(), "{transcript}");
     assert!(!transcript.contains("[y/N]"), "{transcript}");
-    assert_eq!(pushed(), git(path, &["rev-parse", "HEAD"]));
+    assert_eq!(
+        git(&origin, &["show", "main:confirmed"]),
+        "inferred worktree\n"
+    );
     let repo = fixture.ok(&["repo", "ls"])[0]["id"].clone();
     let repo = repo.as_str().unwrap();
     fixture.ok(&["config", "set", "merge.confirm", "false", "--repo", repo]);
