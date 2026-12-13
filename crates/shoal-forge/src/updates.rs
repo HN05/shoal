@@ -13,7 +13,10 @@ use crate::transport::limits::{RateLimited, rate_limited};
 use shoal_forge_types::{
     activity::status::CheckResult,
     ci::check_state::{self, CheckState},
-    items::{item::Current, link::LinkKind},
+    items::{
+        item::{Current, ItemState},
+        link::LinkKind,
+    },
     updates::{SnapshotKind, SnapshotState, Update, UpdateKind},
 };
 
@@ -615,7 +618,10 @@ impl Snapshot {
     ) {
         self.head = pull.head_sha.clone();
         self.base = pull.base_sha.clone();
-        self.conflict = pull.conflict;
+        self.conflict = match pull.item.state {
+            ItemState::Open => pull.conflict,
+            ItemState::Merged | ItemState::Closed => Some(false),
+        };
         self.conflict_at = MergeRevision {
             head: pull.head_sha.clone(),
             base: pull.base_sha.clone(),

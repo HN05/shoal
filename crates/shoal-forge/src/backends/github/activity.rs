@@ -7,7 +7,7 @@ use crate::{
         Activity,
         status::{StatusRecords, Statuses, github_reviews},
     },
-    backends::rest::{fingerprints, read_pull},
+    backends::rest::{CheckRead, fingerprints, read_pull},
     items::{
         dependency::DependencyRequests,
         discussion::{Views, login},
@@ -27,10 +27,7 @@ use shoal_forge_types::{
         view::{Details, Review},
     },
     ci::check_state::CheckState,
-    items::{
-        item::{Current, ItemState},
-        link::ItemKind,
-    },
+    items::{item::Current, link::ItemKind},
     numbers::{IssueNumber, PullNumber},
 };
 
@@ -118,7 +115,7 @@ async fn pr_activity(repo: &ForgeRepo, account: &Account, number: PullNumber) ->
         discussion(repo, account, number.get()),
         reviews(repo, account, number),
         inline_comments(repo, account, number),
-        open_checks(repo, account, &pull),
+        CheckRead::Activity.read(pull.item.state, checks(repo, account, &pull)),
     );
     snapshot.record_comments(DISCUSSION, discussion);
     snapshot.record_comments("reviews", reviews.and_then(|r| review_entries(&r)));
@@ -137,7 +134,7 @@ async fn pr_status(
 ) -> Result<PrStatus> {
     let pull = repo.read(account, ItemKind::Pr, number.get()).await?;
     let (checks, reviews) = tokio::join!(
-        open_checks(repo, account, &pull),
+        CheckRead::Status.read(pull.item.state, checks(repo, account, &pull)),
         reviews(repo, account, number),
     );
     let mut status = PrStatus::new(pull_ref.clone(), Some(pull.item.state));
@@ -148,17 +145,6 @@ async fn pr_status(
     }
     status.record_reviews(reviews.and_then(|reviews| github_reviews(&reviews)));
     Ok(status)
-}
-
-async fn open_checks(
-    repo: &ForgeRepo,
-    account: &Account,
-    pull: &Current,
-) -> Option<Result<Vec<(String, Check)>>> {
-    if pull.item.state != ItemState::Open {
-        return None;
-    }
-    Some(checks(repo, account, pull).await)
 }
 
 async fn discussion(

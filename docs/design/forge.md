@@ -314,6 +314,10 @@ pending, success and failure, onto its own. A pending status runs on GitLab,
 since nothing waits to start it. Bitbucket requires a link, so a status
 without one links its commit's page there.
 
+[Activity reads](links.md#reads) include checks on a PR's head commit even
+after merge, since checks can finish later. Only an open PR can have merge
+conflicts. A request for PR status reads checks only for an open PR.
+
 ### A PR's diff
 
 `shoal diff` of a PR prints the diff its forge serves in Git's format. It keeps

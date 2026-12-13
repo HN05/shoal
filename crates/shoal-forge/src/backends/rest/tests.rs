@@ -49,3 +49,15 @@ async fn a_prs_discussion_reviews_and_checks_are_read_together() {
     assert!(snapshot.errors.is_empty(), "{:?}", snapshot.errors);
     assert_eq!(server.received().len(), 4);
 }
+
+#[tokio::test]
+async fn closed_prs_skip_checks_and_merged_prs_skip_them_for_status() {
+    for (read, state) in [
+        (CheckRead::Activity, ItemState::Closed),
+        (CheckRead::Status, ItemState::Closed),
+        (CheckRead::Status, ItemState::Merged),
+    ] {
+        let checks = read.read::<()>(state, async { panic!("read checks for {state:?}") });
+        assert!(checks.await.is_none());
+    }
+}

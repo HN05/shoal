@@ -182,3 +182,42 @@ fn reviews_are_keyed_by_id_and_change_with_their_state() {
     let approved = json!({"id": 2, "body": "", "state": "APPROVED"});
     assert_ne!(review_entries(&[approved]).unwrap()[0].1, entry);
 }
+
+#[tokio::test]
+async fn merged_prs_report_head_checks_and_inline_comments_without_conflicts() -> Result<()> {
+    use crate::test_support::{Server, agent_on, repo_on};
+    use shoal_forge_types::backends::ForgeKind;
+
+    let server = Server::start(|request| {
+        let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v3/repos/team/repo/pulls/7" => json!({
+                "number": 7, "title": "Fix", "state": "closed", "merged": true,
+                "head": {"ref": "topic", "sha": "abc"}, "base": {"ref": "main"},
+                "merge_commit_sha": "merged", "mergeable": false
+            }),
+            "GET /api/v3/repos/team/repo/commits/abc/check-runs" => {
+                runs(json!([{"name": "rust", "status": "completed", "conclusion": "success"}]))
+            }
+            "GET /api/v3/repos/team/repo/commits/abc/status" => statuses(json!([])),
+            "GET /api/v3/repos/team/repo/pulls/7/comments" => json!([{"id": 4, "body": "Why?"}]),
+            "GET /api/v3/repos/team/repo/issues/7/comments"
+            | "GET /api/v3/repos/team/repo/pulls/7/reviews" => json!([]),
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let repo = repo_on(&server, ForgeKind::GitHub, "team/repo");
+    let read = pr_activity(&repo, &agent_on(&server, "agent"), PullNumber::new(7)).await?;
+    assert_eq!(read.state(), Some(SnapshotState::Merged));
+    assert_eq!(read.head_conflict(), Some(false));
+    let previous = Snapshot::of(SnapshotKind::Pr, Some(SnapshotState::Merged));
+    let updates = previous.changes(&read, "pr");
+    assert_eq!(updates.len(), 2, "{updates:?}");
+    assert!(
+        updates[0].message.contains("new inline comment"),
+        "{updates:?}"
+    );
+    assert_eq!(updates[1].kind, UpdateKind::CiCompleted);
+    assert_eq!(updates[1].check.as_ref().unwrap().name, "rust");
+    Ok(())
+}

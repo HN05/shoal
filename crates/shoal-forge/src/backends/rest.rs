@@ -99,7 +99,7 @@ impl<T: RestReads> Activity for T {
         let (discussion, reviews, checks) = tokio::join!(
             self.discussion(repo, account, ItemKind::Pr, number.get()),
             self.review_activity(repo, account, number),
-            open_checks(self, repo, account, &pull),
+            CheckRead::Activity.read(pull.item.state, self.checks(repo, account, &pull)),
         );
         let mut snapshot = Snapshot::item(&pull);
         snapshot.record_comments(DISCUSSION, discussion);
@@ -122,7 +122,7 @@ impl<T: RestReads> Statuses for T {
         async {
             let pull = repo.read(account, ItemKind::Pr, number.get()).await?;
             let (checks, verdicts) = tokio::join!(
-                open_checks(self, repo, account, &pull),
+                CheckRead::Status.read(pull.item.state, self.checks(repo, account, &pull)),
                 self.verdicts(repo, account, number),
             );
             let mut status = PrStatus::new(pull_ref.clone(), Some(pull.item.state));
@@ -151,16 +151,22 @@ pub(crate) fn latest_by_key<K: Ord, O: Ord, T>(
     latest.into_values().map(|(_, item)| item).collect()
 }
 
-async fn open_checks(
-    reads: &impl RestReads,
-    repo: &ForgeRepo,
-    account: &Account,
-    pull: &Current,
-) -> Option<Result<Vec<HeadCheck>>> {
-    if pull.item.state != ItemState::Open {
-        return None;
+pub(crate) enum CheckRead {
+    Activity,
+    Status,
+}
+
+impl CheckRead {
+    pub(crate) async fn read<T>(
+        self,
+        state: ItemState,
+        checks: impl Future<Output = Result<T>>,
+    ) -> Option<Result<T>> {
+        match (self, state) {
+            (_, ItemState::Open) | (Self::Activity, ItemState::Merged) => Some(checks.await),
+            (_, ItemState::Closed) | (Self::Status, ItemState::Merged) => None,
+        }
     }
-    Some(reads.checks(repo, account, pull).await)
 }
 
 pub(crate) async fn read_pull(
