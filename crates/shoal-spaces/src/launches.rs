@@ -185,13 +185,11 @@ pub fn carried_commits(launch: &Launch) -> Option<(String, Vec<shoal_refs::Commi
     Some((origin, base.into_iter().chain(files).collect()))
 }
 
-/// Answers with the number the space of `launched` keeps across the
-/// network, so a selector copied from the answer names it. A failed read
-/// leaves the one it took here, since the start has happened.
 async fn answer_kept_number(daemon: &dyn Daemon, launched: &mut Launched) {
     let space = &mut launched.space;
     match daemon.hub().kept_number(&space.id, space.number).await {
         Ok(number) => space.number = number,
+        // The start has happened, so the answer keeps the number taken here.
         Err(error) => crate::log!("could not read the number {} keeps: {error:#}", space.name),
     }
 }

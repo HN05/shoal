@@ -146,10 +146,6 @@ impl Hub {
         }
     }
 
-    /// The number this machine's space `id`, which took `number` here,
-    /// keeps across the hub: the one it has once the hub answered a report
-    /// of it without giving it another, or once [`LISTED_WAIT`] passes.
-    /// `number` should the space be gone.
     pub async fn kept_number(
         &self,
         daemon: &dyn Daemon,
@@ -163,10 +159,6 @@ impl Hub {
         }
     }
 
-    /// The number the space `id`, which took `number` here, has once it
-    /// holds the one the hub keeps for it. A space here holding the number
-    /// an answer gave it keeps it from taking it, so the space waits for a
-    /// later answer.
     async fn settled_number(
         &self,
         daemon: &dyn Daemon,
@@ -176,6 +168,8 @@ impl Hub {
         let Some(mut number) = self.number_here(id).await? else {
             return Ok(number);
         };
+        // A space here may hold the number an answer gave this one, which
+        // then waits for a later answer.
         while self.reaches_other_machines(daemon)
             && !self.reported.settled(id, number)
             && !from_spares(&self.store.state(), number)
@@ -192,7 +186,6 @@ impl Hub {
         Ok(number)
     }
 
-    /// The number the space `id` has here, if it is here.
     async fn number_here(&self, id: &SpaceId) -> Result<Option<SpaceNumber>> {
         let (records, id) = (self.records.clone(), id.clone());
         let named = (self.store)
@@ -247,10 +240,8 @@ pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     }
 }
 
-/// Whether `number` is one of the spares the hub keeps for this machine,
-/// which the hub gives a space here that takes it. It may give a space
-/// here that holds any other number another, as before its first answer
-/// or above the spares.
+/// The hub may renumber a space holding any other number, as one taken
+/// before its first answer or above the spares.
 fn from_spares(state: &State, number: SpaceNumber) -> bool {
     let spare = Key::new(number.get().to_string());
     state.get::<SpareKind>(&spare).is_some()

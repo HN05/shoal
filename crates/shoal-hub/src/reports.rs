@@ -65,13 +65,9 @@ struct Taken {
     renumbered: Renumbered,
 }
 
-/// The number the hub's answer to a report gave each space it renumbers.
 type Renumbered = HashMap<SpaceId, SpaceNumber>;
 
 impl Taken {
-    /// Whether the space `id`, which holds `number` here, holds the number
-    /// the hub keeps for it: the report listed it, and the answer gave it
-    /// no other.
     fn settles(&self, id: &SpaceId, number: SpaceNumber) -> bool {
         let given = self.renumbered.get(id);
         self.spaces.contains(id) && given.is_none_or(|given| *given == number)
@@ -99,10 +95,6 @@ impl Reported {
         });
     }
 
-    /// Forget what the hub's answers to the reports begun so far settled,
-    /// since the hub this machine reports to from now on numbers its spaces
-    /// anew. An answer to one of those reports that comes later settles
-    /// nothing.
     pub(crate) fn forget(&self) {
         let read = self.begun.load(Ordering::SeqCst);
         self.taken.send_replace(Taken {
@@ -111,8 +103,6 @@ impl Reported {
         });
     }
 
-    /// Whether the space `id`, which holds `number` here, holds the number
-    /// the hub keeps for it, as of the last report the hub took.
     pub(crate) fn settled(&self, id: &SpaceId, number: SpaceNumber) -> bool {
         self.taken.borrow().settles(id, number)
     }
