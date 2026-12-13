@@ -1,5 +1,6 @@
 use super::*;
-use crate::daemon::scope::Caller;
+use crate::caches::Layout;
+use crate::daemon::{notifications::AlertKind, scope::Caller};
 use crate::daemon::{
     test_support::{manager, repository},
     workspace_files::Attacher,
