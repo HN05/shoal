@@ -12,7 +12,7 @@ use shoal_daemon_base::{
     attestations::Attestable,
     callers::Caller,
     events::record_command_ran,
-    run_usage::{RunKey, RunStop, RunUsage, expected_command_memory, expected_jobs, record_run},
+    run_usage::{RunKey, RunStop, RunUsage, expected_command_memory, record_run},
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -318,28 +318,14 @@ impl Agents {
             .with_context(|| format!("{} belongs to no repository", space.name))?;
         let state = self.store.state();
         let estimate = expected_command_memory(&state, &repository, &request.command);
-        let per_job = self.per_job(&state, &repository, &request.command, estimate);
+        let key = RunKey::Command(request.command.clone());
+        let per_job = self.per_job(&state, (&repository, &key), estimate);
         Ok(Admitting {
             space: space.id,
             repository,
             estimate,
             per_job,
         })
-    }
-
-    /// Without memory readings nothing could size its jobs, and without
-    /// an estimate nothing says what a job costs.
-    fn per_job(
-        &self,
-        state: &shoal_store::State,
-        repository: &RepositoryId,
-        command: &CommandKey,
-        estimate: Option<Estimate>,
-    ) -> Option<PerJob> {
-        let estimate =
-            estimate.filter(|_| self.config.current().machine.overload.memory.enabled)?;
-        let jobs = expected_jobs(state, repository, &RunKey::Command(command.clone()));
-        Some(PerJob::of(&estimate, jobs, crate::capacity::cores()))
     }
 
     /// Refuse a run admitted as the running `execution` in `space` unless

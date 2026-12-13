@@ -25,6 +25,7 @@ pub mod limits;
 pub mod openings;
 pub mod passing;
 mod pending;
+mod per_job;
 pub mod placements;
 pub mod pooled;
 pub mod ranking;
