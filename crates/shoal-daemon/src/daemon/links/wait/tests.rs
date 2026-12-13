@@ -1971,7 +1971,7 @@ async fn sensitive_files_changed_on_both_sides_are_reported_beside_a_linked_pr()
 }
 
 #[tokio::test]
-async fn a_stalled_worktree_fails_the_background_branch_check_at_once() {
+async fn a_stalled_worktree_ends_the_background_branch_check_at_once_reporting_nothing() {
     let (root, manager) = manager().await;
     let repo_path = repository(root.path(), "repo");
     let repo = manager
@@ -2013,11 +2013,10 @@ async fn a_stalled_worktree_fails_the_background_branch_check_at_once() {
         .queued_updates(&Space::from(workspace.clone()), None)
         .await
         .unwrap();
-    let stall = queued
+    let branch = queued
         .iter()
         .find(|update| Some(update.url.as_str()) == workspace.branch().map(BranchName::as_str));
-    let stall = stall.unwrap_or_else(|| panic!("no branch update in {queued:?}"));
-    assert_eq!(stall.kind, UpdateKind::LookupFailed);
+    assert!(branch.is_none(), "{queued:?}");
 }
 
 #[tokio::test]
@@ -2034,7 +2033,10 @@ async fn a_done_workspace_records_no_branch_check() {
         .await
         .unwrap();
     manager
-        .write_local_config(&repo.id, Some("[cleanup.done]\nenabled = false\n".into()))
+        .write_local_config(
+            &repo.id,
+            Some("[cleanup.done]\nenabled = false\n[conflicts]\nsensitive = ['version']\n".into()),
+        )
         .await
         .unwrap();
     register_watch(&manager, &workspace.id, PR.as_str()).await;
@@ -2050,18 +2052,8 @@ async fn a_done_workspace_records_no_branch_check() {
         .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
         .await
         .unwrap();
-    // A stalled worktree would fail the check, waking the agent.
-    tokio::time::pause();
-    let stalled = manager
-        .file_access
-        .checked(
-            &manager.notifications,
-            &workspace.path,
-            std::future::pending::<Result<()>>(),
-        )
-        .await;
-    tokio::time::resume();
-    assert!(stalled.is_err());
+    // A broken worktree would fail the check, waking the agent.
+    std::fs::write(workspace.path.join(".git"), "not a gitdir\n").unwrap();
 
     let _ = manager
         .links
