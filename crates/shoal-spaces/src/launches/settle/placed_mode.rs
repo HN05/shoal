@@ -69,6 +69,7 @@ fn open_among(modes: Vec<Mode>, fit: fit::ModeFit) -> Option<OpenChoice> {
         .map(|mode| ModeOption {
             name: mode.name.into(),
             worktree: mode.worktree,
+            branch: mode.branch,
             repository: mode.repository,
         })
         .collect();

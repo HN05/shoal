@@ -4,7 +4,7 @@ use shoal_protocol::{alerts::Alert, item_numbers::ItemNumber, space_names::Space
 use super::{Draft, Model, Selection};
 use crate::{
     effects::{DaemonEffect, Effect},
-    starts::StartChoices,
+    starts::{self, StartChoices},
     writes::{Pick, ShownRequest, Start, Write, WriteId},
 };
 
@@ -120,7 +120,7 @@ pub(crate) fn start_of(draft: &Draft, choices: Option<&StartChoices>) -> Option<
     let mode = choices.and_then(|choices| choices.mode(draft.mode.as_ref()));
     let agent = choices.and_then(|choices| choices.agent(draft.agent.as_ref()));
     let branch = draft.branch.trim();
-    let takes_branch = mode.is_none_or(|mode| mode.worktree);
+    let takes_branch = starts::takes_branch(mode);
     (!task.is_empty()).then(|| Start {
         repository: draft.repository.clone(),
         branch: (takes_branch && !branch.is_empty()).then(|| branch.to_owned()),

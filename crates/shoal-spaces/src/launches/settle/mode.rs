@@ -86,6 +86,7 @@ fn picked_mode(
         .map(|(name, mode)| ModeOption {
             name: name.as_str().into(),
             worktree: mode.worktree,
+            branch: mode.branch,
             repository: mode.repository,
         })
         .collect();

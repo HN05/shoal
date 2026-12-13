@@ -38,5 +38,11 @@ impl StartChoices {
     }
 }
 
+/// Whether a start in `mode` names a branch: its workspace opens on one.
+/// A start whose mode the daemon has yet to name may, as before.
+pub fn takes_branch(mode: Option<&ModeOption>) -> bool {
+    mode.is_none_or(|mode| mode.worktree && mode.branch)
+}
+
 #[cfg(test)]
 mod tests;

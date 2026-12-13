@@ -1,5 +1,6 @@
 use shoal_protocol::{
     item_numbers::ItemNumber,
+    launches::settling::ModeOption,
     subscriptions::{
         Update,
         records::{Record, Topic},
@@ -18,7 +19,7 @@ use crate::{
     messages::PanelTab,
     replica::Source,
     settings::{Change, Theme},
-    writes::{Accepted, ShownRequest, Write},
+    writes::{Accepted, ShownRequest, Start, Write},
 };
 
 fn daemon(effects: &[Effect]) -> Vec<DaemonEffect> {
@@ -149,6 +150,38 @@ fn a_draft_reads_what_its_repository_offers_each_time_it_opens() {
         let effects = model.update(Msg::NewThread(repository.clone()));
         assert_eq!(daemon(&effects), std::slice::from_ref(&read));
     }
+}
+
+fn started(effects: &[Effect]) -> Start {
+    match &written(effects)[..] {
+        [Write::Start(start)] => start.clone(),
+        written => panic!("expected a start: {written:?}"),
+    }
+}
+
+#[test]
+fn a_start_leaves_out_the_branch_of_a_mode_whose_workspace_opens_on_none() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    let mut choices = start_choices(&["claude"], None);
+    choices.modes.push(ModeOption {
+        name: "audit".into(),
+        worktree: true,
+        branch: false,
+        repository: true,
+    });
+    model.update(Msg::StartChoicesRead {
+        repository: REPOSITORY.into(),
+        choices,
+    });
+    model.update(Msg::EditBranch("fix-login".to_owned()));
+    model.update(Msg::EditComposer("Audit the login".to_owned()));
+    model.update(Msg::ChooseMode("audit".into()));
+
+    let start = started(&model.update(Msg::SubmitComposer));
+
+    let mode = start.mode.as_ref().map(ToString::to_string);
+    assert_eq!((mode.as_deref(), start.branch), (Some("audit"), None));
 }
 
 #[test]

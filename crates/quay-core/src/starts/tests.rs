@@ -1,6 +1,6 @@
-use shoal_protocol::{agent::Agent, config::modes::ModeName};
+use shoal_protocol::{agent::Agent, config::modes::ModeName, launches::settling::ModeOption};
 
-use super::StartChoices;
+use super::{StartChoices, takes_branch};
 use crate::fixtures::start_choices;
 
 #[test]
@@ -39,4 +39,18 @@ fn a_default_agent_the_search_path_lacks_is_still_offered() {
     let choices = start_choices(&["claude"], Some("codex"));
     let offered: Vec<_> = choices.agents().into_iter().map(Agent::name).collect();
     assert_eq!(offered, ["claude", "codex"]);
+}
+
+#[test]
+fn only_a_mode_whose_workspace_opens_on_a_branch_takes_one() {
+    let mode = |worktree, branch| ModeOption {
+        name: "audit".into(),
+        worktree,
+        branch,
+        repository: true,
+    };
+    assert!(takes_branch(None));
+    assert!(takes_branch(Some(&mode(true, true))));
+    assert!(!takes_branch(Some(&mode(true, false))));
+    assert!(!takes_branch(Some(&mode(false, false))));
 }

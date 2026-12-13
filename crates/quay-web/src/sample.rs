@@ -161,6 +161,7 @@ fn start_choices() -> StartChoices {
     let mode = |name: &str, worktree| ModeOption {
         name: name.into(),
         worktree,
+        branch: worktree,
         repository: true,
     };
     let agents = ["claude", "codex"].map(|name| name.parse().expect("an agent's name"));

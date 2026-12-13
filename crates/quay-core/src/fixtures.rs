@@ -37,6 +37,7 @@ pub fn start_choices(installed: &[&str], default: Option<&str>) -> StartChoices 
     let mode = |name: &str, worktree| ModeOption {
         name: name.into(),
         worktree,
+        branch: worktree,
         repository: true,
     };
     StartChoices {

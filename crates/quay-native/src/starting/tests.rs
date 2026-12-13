@@ -16,6 +16,7 @@ fn only_a_round_that_leaves_the_mode_open_offers_modes() {
     let plan = ModeOption {
         name: "plan".into(),
         worktree: false,
+        branch: false,
         repository: true,
     };
     let open = Settling::Open(OpenChoice::Mode {

@@ -15,6 +15,7 @@ fn the_mode_picker_names_the_space_each_mode_starts() {
     let option = |name: &str, worktree, repository| ModeOption {
         name: name.into(),
         worktree,
+        branch: worktree,
         repository,
     };
     let options = [
@@ -44,6 +45,7 @@ fn a_lone_mode_is_taken_without_a_picker() {
     let plan = ModeOption {
         name: "plan".into(),
         worktree: false,
+        branch: false,
         repository: true,
     };
     assert_eq!(

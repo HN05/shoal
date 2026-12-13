@@ -105,9 +105,9 @@ take, each time it opens, since the config can change between two drafts:
 the modes the start dialogue offers, the usual one first, the agent a start
 that names none runs, and the agents the client's search path holds. The
 draft shows the mode and the agent it starts with and offers the others. It
-takes a branch only where its mode starts a workspace. The start names the
-mode and the agent the draft shows. A draft the daemon has not answered, or
-cannot, names neither, and the daemon settles both as for `shoal start`
+takes a branch only where its mode opens a workspace on one. The start names
+the mode and the agent the draft shows. A draft the daemon has not answered,
+or cannot, names neither, and the daemon settles both as for `shoal start`
 without `--mode` and `--agent`.
 
 The timeline holds the agent's session too: what it was prompted with, what

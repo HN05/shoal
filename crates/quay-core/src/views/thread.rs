@@ -32,6 +32,7 @@ use crate::{
     effects::TerminalTarget,
     messages::PanelTab,
     model::{Draft, start_of},
+    starts,
     writes::{Write, WriteId},
 };
 
@@ -209,7 +210,7 @@ pub(crate) fn draft(model: &Model, draft: &Draft) -> DraftView {
     DraftView {
         project: project_name(model, &draft.repository),
         branch: draft.branch.clone(),
-        takes_branch: mode.is_none_or(|mode| mode.worktree),
+        takes_branch: starts::takes_branch(mode),
         mode: choices.and_then(|choices| choosers::mode(choices, draft)),
         agent: choices.and_then(|choices| choosers::agent(choices, draft)),
         composer: Composer {

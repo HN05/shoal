@@ -183,6 +183,8 @@ pub enum SpacePurpose {
 pub struct ModeOption {
     pub name: ModeName,
     pub worktree: bool,
+    /// Whether its workspace opens on a branch, which the start may name.
+    pub branch: bool,
     pub repository: bool,
 }
 
