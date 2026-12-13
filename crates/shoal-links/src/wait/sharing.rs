@@ -16,6 +16,7 @@ use shoal_protocol::{
 use tokio::time::Instant;
 
 use super::{
+    background::pass::Pass,
     poll::POLL_INTERVAL,
     reads::Lookup,
     turns::{Turn, turn},
@@ -57,30 +58,34 @@ impl Links {
         self.shared_polls.announce_follows(follows);
     }
 
-    /// What a background poll of `space` at `now` does about `lookups`: it
+    /// What a background poll of `space` does about `lookups`: it
     /// reads those whose turn is this machine's, and takes the latest read
     /// of the others: the failure a read met since the latest whole read,
     /// or else that whole read. It leaves out an item another machine reads
     /// that no read of came yet, and one whose latest read began before the
     /// space last recorded the item.
-    pub fn take_turns(&self, space: &SpaceId, lookups: Vec<Lookup>, now: UnixTime) -> Turns {
+    pub(super) fn take_turns(&self, space: &SpaceId, lookups: Vec<Lookup>, pass: &Pass) -> Turns {
         let mut turns = Turns::default();
         for lookup in lookups {
-            let item = self.shared_polls.item(&follow(&lookup.item), now);
-            let taken = match item.map(|item| turn(&item, now)) {
-                None | Some(Turn::Read) => {
+            let decision = pass.turn(&lookup.item, || {
+                let now = UnixTime::now();
+                let item = self.shared_polls.item(&follow(&lookup.item), now);
+                item.map_or(Turn::Read, |item| turn(&item, now))
+            });
+            let taken = match decision {
+                Turn::Read => {
                     turns.read.push(lookup);
                     continue;
                 }
-                Some(Turn::Wait) => continue,
-                Some(Turn::Take(latest)) => match Taken::whole(latest) {
+                Turn::Wait => continue,
+                Turn::Take(latest) => match Taken::whole(latest) {
                     Some(taken) => taken,
                     None => {
                         turns.read.push(lookup);
                         continue;
                     }
                 },
-                Some(Turn::TakeFailure(failure)) => Taken::failure(lookup.item.kind(), failure),
+                Turn::TakeFailure(failure) => Taken::failure(lookup.item.kind(), failure),
             };
             let url = lookup.item.to_string();
             let new_on = |record| self.observed.began_since(space, &url, record, taken.began);
@@ -103,7 +108,7 @@ impl Links {
             .map(Lookup::from);
         let reads = stream::iter(due)
             .map(|lookup| async move {
-                let read = self.polled_item_activity(vec![lookup]).await;
+                let read = self.polled_item_activity(&lookup).await;
                 // A rate limit withdraws this machine as the forge's poller
                 // with the next poll's announcement.
                 if let Err(error) = read.as_ref()

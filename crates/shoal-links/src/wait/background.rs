@@ -1,5 +1,6 @@
 //! The background poll of spaces' linked items, which queues what changed
 //! on each space's watch cursor.
+pub(super) mod pass;
 mod seen;
 mod sweep;
 

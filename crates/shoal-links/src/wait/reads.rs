@@ -28,7 +28,7 @@ struct Reader {
 
 /// How many of one space's items a poll reads at once, each with several
 /// requests, which bounds the requests a poll has in flight.
-const ITEMS_READ_AT_ONCE: usize = 4;
+pub(super) const ITEMS_READ_AT_ONCE: usize = 4;
 
 /// An item a poll reads, with the activity its space already recorded of
 /// it, which spares the read what that holds.
@@ -55,29 +55,6 @@ impl Links {
             linked: selection.input.is_none(),
             shared: false,
         };
-        self.read_items(items, reader).await
-    }
-
-    /// The activity of the linked `items` a background poll reads, which it
-    /// shares with the machines that follow them. A watch's reads stay its
-    /// own: a background poll of its space could otherwise take one before
-    /// the watch records it.
-    pub async fn polled_item_activity(
-        &self,
-        items: Vec<Lookup>,
-    ) -> Result<Vec<(String, Snapshot)>> {
-        let reader = Reader {
-            linked: true,
-            shared: true,
-        };
-        self.read_items(items, reader).await
-    }
-
-    async fn read_items(
-        &self,
-        items: Vec<Lookup>,
-        reader: Reader,
-    ) -> Result<Vec<(String, Snapshot)>> {
         let account = &self.forges.user_account();
         stream::iter(items)
             .map(|lookup| async move {
@@ -86,6 +63,15 @@ impl Links {
             })
             .buffered(ITEMS_READ_AT_ONCE)
             .try_collect()
+            .await
+    }
+
+    pub(super) async fn polled_item_activity(&self, lookup: &Lookup) -> Result<Snapshot> {
+        let reader = Reader {
+            linked: true,
+            shared: true,
+        };
+        self.read_item_activity(&self.forges.user_account(), lookup, reader)
             .await
     }
 

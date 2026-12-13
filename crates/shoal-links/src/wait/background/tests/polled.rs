@@ -411,3 +411,70 @@ async fn a_poll_queues_comments_reviews_and_checks_after_the_agent_takes_the_mer
     let repeated = poll().await;
     assert!(repeated.is_empty(), "{repeated:?}");
 }
+
+#[tokio::test]
+async fn one_read_delivers_a_comment_to_a_workspace_and_a_chat() {
+    use shoal_forge::test_support::Server;
+
+    let server = Server::start(|request| {
+        let body = match request.line.split('?').next().unwrap() {
+            "GET /api/v1/repos/team/repo/issues/1" => {
+                json!({"number":1,"title":"Fix","state":"open"})
+            }
+            "GET /api/v1/repos/team/repo/issues/1/comments" => json!([{"id":1,"body":"New"}]),
+            "GET /api/v1/repos/team/repo/issues/1/dependencies" => json!([]),
+            _ => return (404, vec![], vec![]),
+        };
+        (200, vec![], body.to_string().into())
+    });
+    let host = &server.host;
+    let config =
+        format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let mut fixture = Fixture::new(&config).await;
+    fixture.origin(&format!("http://{host}/team/repo"));
+    let url = format!("http://{host}/team/repo/issues/1");
+    let workspace = fixture.workspace("worker", "fix").await.id;
+    let chat = fixture.chat("chat", Some("repo"), "chat").await.id;
+    for id in [&workspace, &chat] {
+        let (owner, issue) = (id.clone(), url.clone());
+        fixture
+            .store
+            .write(move |tx| {
+                crate::issue::details::link(tx, &owner, &issue);
+                Ok(())
+            })
+            .await
+            .unwrap();
+        fixture
+            .record_background(id, vec![(url.clone(), titled("Fix"))])
+            .await;
+    }
+    fixture
+        .links
+        .poll_linked_item_activity(&fixture.daemon)
+        .await
+        .unwrap();
+    for id in [&workspace, &chat] {
+        assert!(fixture.item_activity_recorded(id).await, "{id}");
+        let updates = fixture
+            .links
+            .pending_activity(id, std::slice::from_ref(&url))
+            .await
+            .unwrap();
+        assert!(
+            updates
+                .iter()
+                .any(|update| update.kind == UpdateKind::Comment),
+            "{updates:?}"
+        );
+    }
+    let requests = server.received();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r.line.contains("/issues/1"))
+            .count(),
+        3,
+        "{requests:?}"
+    );
+}

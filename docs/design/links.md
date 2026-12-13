@@ -201,6 +201,9 @@ through one path, so an asleep space hears what wakes it. On a hub, it
 takes the reads the other machines share, as [shared polls](#shared-polls)
 says.
 
+Each pass shares one read per item across this machine's spaces. Each
+space compares the result with its own baseline and watch cursor.
+
 The poll keeps an activity snapshot of each item. It appends an
 `item_activity` event for each newly observed comment, edit, completed check,
 conflict, closure, merge, reopening or lookup failure. Watch acknowledgements
