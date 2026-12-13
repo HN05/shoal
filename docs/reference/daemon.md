@@ -165,11 +165,14 @@ but does not answer.
 
 ## Slow work
 
-`shoal daemon slow` lists the daemon's slow units of work, the newest first: a
-request, a hub call it answered, a subscription's refresh or a background pass
-that took longer than 100ms. Each shows when it ended, what it was, how long it
-took and the space it acted for. Below it come its time per kind and its
-slowest steps:
+`shoal daemon slow` lists the daemon's units of work that took longer than
+100ms, newest first. These include requests, execution events, hub calls the
+daemon answered, subscription refreshes and background passes. An entry such
+as `event started` measures how long the daemon handled the event. It excludes
+the wait for the event.
+
+Each entry shows when the work ended, what it was, how long it took and the
+space it acted for. Below it come its time per kind and its slowest steps:
 
 - `store_queue` and `store_run`: a store operation waiting for the store and
   running there, named by its source line;

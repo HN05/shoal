@@ -40,6 +40,7 @@ use crate::protocol::ScopeMemory;
 use crate::state::ExecutionState;
 use keepalive::keeping_alive;
 use registration::Registered;
+use relay::LastEvent;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::events::AgentEvent;
 use shoal_daemon_base::events::EventKind;
@@ -272,7 +273,7 @@ async fn serve(
         None => Ok(()),
     };
     let controls = Controls::new(writer);
-    let result = match responded {
+    let last = match responded {
         Ok(()) => {
             let relaying = Relaying {
                 agents,
@@ -286,6 +287,40 @@ async fn serve(
         Err(error) => Err(error),
     };
     readers.abort_all();
+    end_connection(agents, daemon, execution, controls, last, unattachable).await
+}
+
+async fn end_connection(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    execution: Connected,
+    controls: Controls,
+    last: Result<LastEvent>,
+    unattachable: Option<OwnedRwLockReadGuard<()>>,
+) -> Result<()> {
+    let (result, timing) = match last {
+        Ok(LastEvent { result, timing }) => (result, Some(timing)),
+        Err(error) => (Err(error), None),
+    };
+    let completion = complete(agents, daemon, execution, controls, result, unattachable);
+    match timing {
+        Some(mut timing) => {
+            let result = timing.run(&None, completion).await;
+            agents.slow_record.record(timing).await;
+            result
+        }
+        None => completion.await,
+    }
+}
+
+async fn complete(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    execution: Connected,
+    controls: Controls,
+    result: Result<Ended>,
+    unattachable: Option<OwnedRwLockReadGuard<()>>,
+) -> Result<()> {
     // The Git gate the registration holds keeps the default branch as the
     // execution left it until the records and the lookup of a pushed merge's
     // runs follow it.
@@ -335,7 +370,7 @@ struct Relaying<'a> {
 /// Relay as [`relay::relay`] does, with the space's status reports going
 /// out beside it once the wrapper says its terminal reads them, until the
 /// relay ends.
-async fn relay_reporting(relaying: Relaying<'_>, execution: &mut Connected) -> Result<Ended> {
+async fn relay_reporting(relaying: Relaying<'_>, execution: &mut Connected) -> Result<LastEvent> {
     let Relaying {
         agents,
         daemon,
@@ -466,3 +501,6 @@ pub mod turn_cancels;
 pub use controls::Controls;
 
 pub use shoal_daemon_base::merges::RecordChange;
+
+#[cfg(test)]
+mod tests;

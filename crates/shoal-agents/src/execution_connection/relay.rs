@@ -9,8 +9,10 @@ use std::future::Future;
 use std::pin::Pin;
 
 use anyhow::Result;
+use shoal_daemon_base::slow_record::{Timing, Unit};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::slow_units::UnitKind;
 use tokio::sync::{OwnedRwLockReadGuard, mpsc, watch};
 
 use super::keepalive::keeping_alive;
@@ -34,9 +36,14 @@ pub(super) struct Relay<'a> {
     pub(super) hold: &'a mut Option<OwnedRwLockReadGuard<()>>,
 }
 
+pub(super) struct LastEvent {
+    pub(super) result: Result<Ended>,
+    pub(super) timing: Timing,
+}
+
 /// Decide each event of `execution` and run its steps until the wrapper
 /// reports its exit or detaches for a daemon shutdown.
-pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result<Ended> {
+pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result<LastEvent> {
     let Relay {
         agents,
         daemon,
@@ -80,9 +87,13 @@ pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result
     };
     loop {
         let event = sources.next(steps.execution).await?;
-        if let Some(end) = handle(&facts, &mut steps, &mut sources, event).await? {
-            return Ok(end);
+        let unit = Unit::new(UnitKind::Event, name(&event)).acting_for(Some(space.clone()));
+        let mut timing = unit.start();
+        let handling = handle(&facts, &mut steps, &mut sources, event);
+        if let Some(result) = timing.run(&None, handling).await.transpose() {
+            return Ok(LastEvent { result, timing });
         }
+        agents.slow_record.record(timing).await;
     }
 }
 
@@ -140,7 +151,12 @@ struct Sources<'a> {
 }
 
 impl<'a> Sources<'a> {
-    fn schedule(&mut self, restore: Restore<'a>, task: Slot<Task>, wake: Slot<std::time::Duration>) {
+    fn schedule(
+        &mut self,
+        restore: Restore<'a>,
+        task: Slot<Task>,
+        wake: Slot<std::time::Duration>,
+    ) {
         match task {
             Slot::Keep => {}
             Slot::Set(next) => self.task = Some(started_task(restore, next)),
@@ -250,5 +266,38 @@ async fn read_records(agents: &Agents, id: &ExecutionId, space: &SpaceId) -> Rec
         shutting_down: agents.executions.shutting_down(),
         recovery_enabled: agents.config.current().machine.overload.recovery.enabled,
         ..recorded
+    }
+}
+
+fn name(event: &Event) -> &'static str {
+    match event {
+        Event::Started(_) => "started",
+        Event::Paused(_) => "paused",
+        Event::Finished { .. } => "finished",
+        Event::ChildExited => "child_exited",
+        Event::Register { .. } => "register",
+        Event::Wake => "wake",
+        Event::CommandStopped { .. } => "command_stopped",
+        Event::WaitEnded { .. } => "wait_ended",
+        Event::Disconnected { .. } => "disconnected",
+        Event::StopAsked => "stop_asked",
+        Event::RecoveryDisabled => "recovery_disabled",
+        Event::ReattachedWaiting => "reattached_waiting",
+        Event::Acknowledged(_) => "acknowledged",
+        Event::ChildReleased(_) => "child_released",
+        Event::Reregistered(_) => "reregistered",
+        Event::CommandKept(_) => "command_kept",
+        Event::RestoreLeft(_) => "restore_left",
+        Event::AgentSaved(_) => "agent_saved",
+        Event::Proven(_) => "proven",
+        Event::DoneChecked(_) => "done_checked",
+        Event::Queued(_) => "queued",
+        Event::Elapsed => "elapsed",
+        Event::Admitted(_) => "admitted",
+        Event::Settled(_) => "settled",
+        Event::Resumed(_) => "resumed",
+        Event::HandedOver(_) => "handed_over",
+        Event::Woken { .. } => "woken",
+        Event::WakeDue => "wake_due",
     }
 }

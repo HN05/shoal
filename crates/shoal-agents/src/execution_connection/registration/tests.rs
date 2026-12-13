@@ -1,31 +1,6 @@
-use shoal_daemon_base::callers::Caller;
-use shoal_protocol::space_names::SpaceSelector;
-
 use super::*;
-use crate::executions::ExecutionKind;
+use crate::execution_connection::tests::context;
 use crate::stand_in::Fixture;
-
-/// What a wrapper in this process asks to run `agent`, or a plain command,
-/// in the space `space`.
-fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> ExecutionContext {
-    ExecutionContext {
-        space: SpaceSelector::id(space),
-        wrapper: crate::process::identity::capture(std::process::id())
-            .unwrap()
-            .unwrap(),
-        kind: ExecutionKind::Command,
-        agent: agent.map(shoal_protocol::executions::TrackedAgent::named),
-        recover: true,
-        reattach: true,
-        job: false,
-        publish: false,
-        queue_entry: None,
-        demo: None,
-        origin: None,
-        merge: None,
-        caller: Caller::root().clone(),
-    }
-}
 
 /// The error a refused registration answers with.
 fn refusal(registered: Result<Registered, Box<Body>>) -> String {

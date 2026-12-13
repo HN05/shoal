@@ -109,9 +109,9 @@ logs must not end because the log failed.
 ## Slow record
 
 The daemon times all its work, so that a slow moment in real use leaves a
-record to read afterwards. It times a unit of work: a request, a hub link call
-it answers, a subscription's refresh or a pass of a background loop. Each unit
-tallies the time of its steps per kind:
+record to read afterwards. It times each request, execution event, hub link
+call it answers, subscription refresh and background pass as a unit of work.
+Each unit tallies the time of its steps per kind:
 
 - a store operation's wait for the store's thread, and its run there;
 - a wait for a gate, and the time the gate was held;
@@ -134,11 +134,15 @@ A unit is slow when it takes longer than 100ms, a constant in
 `shoal-protocol`'s `slow_units`. A request that keeps its connection open, such
 as a wait or a stream, counts only its steps, never its open time.
 
-An execution's connection and a hub member's link last as long as their work,
-so neither is a unit. An execution's registration is a unit, and so is each
-call a link carries. A unit acts for the space its request names by ID, or else
-for its caller's space. A forwarded request acts for the same space on each
-machine it crosses.
+An execution's registration and each [event](agent-lifecycle.md#one-decision-per-event)
+on its connection are separate units. The relay starts timing when it takes
+an event, before it reads the records. It counts the decision and its steps,
+including completion for the last event. Waiting for the next event counts
+toward no unit. Each event acts for the execution's space.
+
+On a hub link the daemon times each call. A request acts for the space it
+names by ID, or else for its caller's space. A forwarded request acts for
+the same space on each machine it crosses.
 
 The daemon keeps its last 1000 slow units in memory, never in the store, and
 logs a line for each. At most ten lines a minute go to the log; the next line
