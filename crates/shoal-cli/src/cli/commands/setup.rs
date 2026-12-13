@@ -10,7 +10,7 @@ use crate::{
         context::{CommandContext, Context},
         leaf::{Effect, LeafCommand},
         output::{Palette, Style},
-        ui::{self, Acting, Fallback},
+        ui::{self, Acting},
     },
     model::Workspace,
     protocol::operations::{OperationSpec, Preparation},
@@ -29,7 +29,7 @@ pub(in crate::cli::commands) async fn setup(
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace =
-        ui::select_workspace(ctx, workspace, Fallback::Picker(&setting_up(false))).await?;
+        ui::select_worktree(ctx, workspace, &setting_up(false), Some("Run setup")).await?;
     let inspection = crate::client::workspaces::inspect(workspace.clone())
         .send(&ctx.paths)
         .await?;
@@ -54,7 +54,7 @@ pub(in crate::cli::commands) async fn skip_setup(
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace =
-        ui::select_workspace(ctx, workspace, Fallback::Picker(&setting_up(true))).await?;
+        ui::select_worktree(ctx, workspace, &setting_up(true), Some("Skip setup")).await?;
     let workspace = crate::client::workspaces::inspect(workspace.clone())
         .send(&ctx.paths)
         .await?

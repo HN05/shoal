@@ -85,12 +85,10 @@ async fn merge_named(
 
 async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result<i32> {
     let merging = merging_work();
-    let space = ui::select_space(
-        ctx,
-        ui::maybe_space_of(ctx, args.space.clone()).await?,
-        Fallback::Picker(&merging),
-    )
-    .await?;
+    let space = match ui::maybe_space_of(ctx, args.space.clone()).await? {
+        Some(space) => ui::select_space(ctx, Some(space), Fallback::Picker(&merging)).await?,
+        None => ui::select_worktree(ctx, None, &merging, Some("Merge work")).await?,
+    };
     match crate::client::merging::merge_path(space.clone())
         .send(&ctx.paths)
         .await?

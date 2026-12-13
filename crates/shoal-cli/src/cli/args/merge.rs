@@ -17,9 +17,8 @@ pub struct MergeArgs {
     /// one. Omit to merge the space's work.
     #[arg(value_parser = ItemWords::prs(), value_name = "pr|PR|URL")]
     pub pr: Option<ItemWord>,
-    /// Space, a workspace or chat, whose work merges, or whose repository a
-    /// PR number is in; defaults to the current workspace or chat, or a
-    /// picker.
+    /// Merge this space's work or use its repository for a PR number.
+    /// With no PR or space, merge the worktree containing the current directory.
     #[arg(short = 's', long, conflicts_with = "repo")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]

@@ -44,6 +44,7 @@ pub enum BranchCommand {
 
 #[derive(Debug, Args)]
 pub struct BranchRenameArgs {
+    /// Use this workspace instead of the one containing the current directory.
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -53,6 +54,7 @@ pub struct BranchRenameArgs {
 
 #[derive(Debug, Args)]
 pub struct BranchCreateArgs {
+    /// Use this workspace instead of the one containing the current directory.
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -89,6 +91,7 @@ impl BranchCreateArgs {
 pub struct BranchBaseArgs {
     #[command(subcommand)]
     pub command: Option<BaseCommand>,
+    /// Use this workspace instead of the one containing the current directory.
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -146,6 +149,7 @@ pub struct BaseSetArgs {
     /// Workspace number or ID, or a branch, in the same repository;
     /// omit to choose one.
     pub base: Option<String>,
+    /// Use this workspace instead of the one containing the current directory.
     #[arg(short = 'w', long)]
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
@@ -154,6 +158,7 @@ pub struct BaseSetArgs {
 
 #[derive(Debug, Args)]
 pub struct BaseClearArgs {
+    /// Use this workspace instead of the one containing the current directory.
     #[arg(short = 'w', long)]
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
@@ -170,6 +175,7 @@ pub enum ChangesCommand {
     },
     /// Show changes for a workspace, PR or thread.
     ///
+    /// Default to the worktree containing the current directory.
     /// Compare the workspace with its branch's fork point. For a PR, show the diff
     /// from the forge. Use --thread to see the edits agents made for a thread.
     Diff(DiffArgs),
@@ -235,7 +241,7 @@ pub struct DiffArgs {
 pub struct ConflictsArgs {
     /// Branch or commit to merge into.
     pub target: Option<String>,
-    /// Workspace to check; defaults to the current workspace or picker.
+    /// Check this workspace. Defaults to the worktree containing the current directory.
     #[arg(short = 'w', long)]
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
@@ -244,7 +250,7 @@ pub struct ConflictsArgs {
 
 #[derive(Debug, Args)]
 pub struct UnmergeArgs {
-    /// Workspace whose merge to undo; defaults to the current workspace or a picker.
+    /// Undo this workspace's merge. Defaults to the worktree containing the current directory.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -392,7 +398,7 @@ pub enum PrCommand {
 
 #[derive(Debug, Args)]
 pub struct PrOpenArgs {
-    /// Workspace to use; defaults to the current workspace or picker.
+    /// Use this workspace instead of the one containing the current directory.
     #[arg(short = 'w', long)]
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]

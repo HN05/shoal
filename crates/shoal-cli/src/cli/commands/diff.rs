@@ -14,7 +14,7 @@ use crate::{
         args::items::NamedItem,
         commands::items,
         context::Context,
-        ui::{self, Acting, Fallback},
+        ui::{self, Acting},
     },
     execution,
     forge::items::reference::ItemInput,
@@ -35,7 +35,7 @@ pub(in crate::cli::commands) async fn diff(
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let reading = reading();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&reading));
+    let workspace = ui::select_worktree(ctx, workspace, &reading, None);
     let base = (crate::client::diffs::diff_base(workspace.await?))
         .send(&ctx.paths)
         .await?;

@@ -6,7 +6,7 @@ use crate::{
         context::CommandContext,
         leaf::{Effect, LeafCommand},
         output::Style,
-        ui::{self, Acting, Fallback},
+        ui::{self, Acting},
     },
     model::Refreshed,
 };
@@ -27,7 +27,7 @@ pub(in crate::cli::commands) async fn refresh(
         bail!("a chat has no worktree to refresh");
     }
     let refreshing = refreshing();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&refreshing));
+    let workspace = ui::select_worktree(ctx, workspace, &refreshing, Some("Refresh the worktree"));
     let workspace = workspace.await?;
     let mut refreshed = (crate::client::workspaces::refresh(workspace))
         .send(&ctx.paths)

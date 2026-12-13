@@ -5,7 +5,7 @@ use crate::cli::{
 };
 use anyhow::Result;
 
-use crate::cli::ui::{self, Acting, Fallback};
+use crate::cli::ui::{self, Acting};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for BranchRenameArgs {
@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn rename_branch(
     branch: String,
 ) -> Result<i32> {
     let renaming = renaming();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&renaming));
+    let workspace = ui::select_worktree(ctx, workspace, &renaming, Some("Rename the branch"));
     let workspace = workspace.await?;
     let renamed = (crate::client::workspaces::rename_branch(workspace.clone(), branch))
         .send(&ctx.paths)

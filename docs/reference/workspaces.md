@@ -317,21 +317,29 @@ terminal and are refused without one, listing each.
 A command that acts on one space takes it as an argument, or with
 `-w`/`--workspace`, or `-s`/`--space` where it also acts on chats. Without one,
 it acts on a scoped caller's own space, else opens a picker on a terminal, and
-without a terminal it is refused. The user's working directory never selects
-a space on its own: `.` or `s.` names the workspace whose worktree holds it,
+without a terminal it is refused. On the user's terminal,
+`.` or `s.` names the workspace whose worktree contains the current directory,
 and `..` that space's parent, as
 [Current entities](../design/cli.md#current-entities) says. A deleted current
 directory names no workspace. An invalid target or other invalid argument
 fails without a fallback, before any prompt for the omitted ones.
-Noninteractive and [JSON](output.md) calls from the user's terminal need a
-target.
+
+Worktree commands use the innermost managed worktree containing the
+current directory for users and agents alike. These commands are `run`,
+worktree `diff`, `conflicts`, `edit`, `setup`, `refresh`, `branch base`,
+`branch create`, `branch rename`, `checkpoint`, `restore --checkpoint`,
+`pr open`, `merge` and `unmerge`. On a terminal, Shoal names the inferred
+workspace and asks before running a command or changing the worktree.
+Outside managed worktrees, pick a workspace on a terminal or name one
+explicitly. [Listing commands](run.md#run-a-command) still works outside.
+Explicit PR and thread operations keep their own targets.
 
 A scoped caller reads every space its
 [`read_any_space`](../design/permissions.md#reaching-any-space) permission
 allows. It controls its own space and the spaces below it, such as
 [child workspaces](create.md) and those a chat below opened, and beyond them
-what `control_any_space` allows. Without a target, a scoped command acts on
-the caller's own space, whatever its directory, and `.` names that space too.
+what `control_any_space` allows. For a scoped caller, `.` and `s.` name the caller's
+own space even inside a child worktree.
 Agent hooks always report for the caller's own space. `--all`, the
 inbox and the lease listings of every workspace keep to the spaces it
 controls.

@@ -5,7 +5,7 @@ use crate::cli::{
 };
 use anyhow::Result;
 
-use crate::cli::ui::{self, Acting, Fallback};
+use crate::cli::ui::{self, Acting};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for ConflictsArgs {
@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn conflicts(
     target: Option<String>,
 ) -> Result<i32> {
     let checking = checking();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&checking));
+    let workspace = ui::select_worktree(ctx, workspace, &checking, None);
     let workspace = workspace.await?;
     let check = (crate::client::diffs::conflicts(workspace.clone(), target))
         .send(&ctx.paths)

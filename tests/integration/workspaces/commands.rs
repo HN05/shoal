@@ -343,3 +343,133 @@ fn a_space_s_process_changes_no_hub_membership_after_clearing_its_token() {
         printed(&output)
     );
 }
+
+#[test]
+fn users_and_parent_processes_run_and_diff_in_the_child_after_cd() {
+    let fixture = Fixture::new();
+    let parent = fixture.add("parent");
+    let id = parent["id"].as_str().unwrap();
+    let child = fixture.ok(&["create", "--parent", id, "--branch", "child"]);
+    let parent_path = Path::new(parent["path"].as_str().unwrap());
+    let child_path = Path::new(child["path"].as_str().unwrap());
+    let api = child_path.join("crates/api");
+    fs::create_dir_all(&api).unwrap();
+    for (root, name) in [(parent_path, "parent"), (child_path, "child")] {
+        fs::write(root.join("tracked"), format!("{name} change\n")).unwrap();
+        fs::write(
+            root.join(".shoal.toml"),
+            format!(
+                "[commands]\n{name}-only = ['pwd']\nwhere = ['sh', '-c', 'echo {name}; pwd']\n"
+            ),
+        )
+        .unwrap();
+    }
+    let invoke = |scoped: bool, args: &[&str]| {
+        let mut command = fixture.command();
+        if scoped {
+            command
+                .args([
+                    "run",
+                    "-w",
+                    id,
+                    "--",
+                    "sh",
+                    "-c",
+                    r#"cd "$1" && shift && exec "$@""#,
+                    "parent",
+                ])
+                .arg(&api)
+                .arg(support::shoal_binary());
+        } else {
+            command.current_dir(&api);
+        }
+        command.arg("--json").args(args).output().unwrap()
+    };
+    for scoped in [false, true] {
+        let run = |args: &[&str]| {
+            let output = invoke(scoped, args);
+            assert!(output.status.success(), "{args:?}: {}", printed(&output));
+            String::from_utf8(output.stdout).unwrap()
+        };
+        assert_eq!(run(&["run", "--", "pwd"]).trim(), api.to_str().unwrap());
+        assert_eq!(
+            run(&["run", "where"]),
+            format!("child\n{}\n", child_path.display())
+        );
+        assert_eq!(
+            run(&["run", "-w", id, "--", "pwd"]).trim(),
+            parent_path.to_str().unwrap()
+        );
+        assert_eq!(
+            run(&["run", "-w", child["id"].as_str().unwrap(), "--", "pwd"]).trim(),
+            api.to_str().unwrap()
+        );
+        let listing = run(&["run"]);
+        assert!(
+            listing.contains("child-only") && !listing.contains("parent-only"),
+            "{listing}"
+        );
+        let diff = run(&["diff"]);
+        assert!(
+            diff.contains("+child change") && !diff.contains("+parent change"),
+            "{diff}"
+        );
+        let missing = invoke(scoped, &["run", "parent-only"]);
+        assert!(!missing.status.success(), "{}", printed(&missing));
+        if scoped {
+            let status: Value = serde_json::from_str(&run(&["status"])).unwrap();
+            assert_eq!(status["workspace"]["id"], parent["id"]);
+            assert_eq!(
+                run(&["run", "-w", ".", "--", "pwd"]).trim(),
+                parent_path.to_str().unwrap()
+            );
+            run(&["branch", "rename", "renamed-child"]);
+        }
+    }
+    assert_eq!(
+        git(child_path, &["branch", "--show-current"]).trim(),
+        "renamed-child"
+    );
+    assert_eq!(
+        git(parent_path, &["branch", "--show-current"]).trim(),
+        "parent"
+    );
+}
+
+#[test]
+fn changing_an_inferred_worktree_requires_terminal_confirmation() {
+    let fixture = Fixture::new();
+    let workspace = fixture.add("confirmation");
+    let root = Path::new(workspace["path"].as_str().unwrap());
+    let expected = format!("workspace s{}", workspace["number"]);
+    for args in [
+        &["run", "--", "true"][..],
+        &["edit"],
+        &["setup"],
+        &["refresh"],
+        &["branch", "base", "clear"],
+        &["branch", "create", "new"],
+        &["branch", "rename", "renamed"],
+        &["checkpoint"],
+        &["restore", "--checkpoint", "1"],
+        &["pr", "open"],
+        &["merge"],
+        &["unmerge"],
+    ] {
+        let (output, text) =
+            fixture.interactive_command(fixture.command().current_dir(root).args(args), "n\n");
+        assert!(
+            !output.status.success() && text.contains(&expected) && text.contains("cancelled"),
+            "{args:?}: {text}"
+        );
+    }
+    for args in [&["branch", "base"][..], &["conflicts"], &["diff"]] {
+        let output = fixture
+            .command()
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {}", printed(&output));
+    }
+}

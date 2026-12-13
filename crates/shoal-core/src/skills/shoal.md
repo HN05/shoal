@@ -29,11 +29,16 @@ Only the user's own terminal is unscoped. A master session is a chat without a
 repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
 mode holds `control_any_space` at `direct`.
 
-Inside a space, a command without a target acts on that space, whatever
-directory it runs in. To act on a child, name it. On the user's terminal, a
-command without a target opens a picker, and without a terminal it is
-refused: the working directory never selects one on its own. `.` names the
-current entity: the space, which on the user's terminal is the workspace
+Space commands such as `status`, `log`, `progress`, `done`, `stop` and
+`rename` default to your own space even after you change directories.
+Worktree commands use the innermost managed worktree containing your
+directory. These include `run`, worktree `diff`, `conflicts`, `edit`,
+`setup`, `refresh`, `branch base`, `branch create`, `branch rename`,
+`checkpoint`, `restore --checkpoint`, `pr open`, `merge` and `unmerge`.
+Outside managed worktrees, name a workspace or pick one on a terminal.
+A terminal asks before an action changes the inferred worktree.
+
+`.` names the current entity. On the user's terminal this is the workspace
 whose worktree holds the directory, else the repository of the registered
 checkout there, else this machine. `s.`, `r.`, `m.` and `pr.` name the
 current one of a kind, and `..` the current space's parent. `shoal list`
@@ -1370,6 +1375,12 @@ shoal run test -- -p api        # A configured command, with arguments
 shoal run -- cargo build        # Any command
 shoal run --now test            # At once, whatever memory is free
 ```
+
+After you change into a child worktree, `shoal run` lists its commands.
+Outside all worktrees it lists global and built-in commands.
+`shoal run test` runs the selected workspace's command at its root.
+`shoal run -- cargo test` keeps your directory inside that worktree.
+Use `-w .` to run at your own workspace's root from a child.
 
 `shoal run` waits until the memory the command's earlier runs used is free,
 so the builds on the machine take turns: a configured command's runs share one

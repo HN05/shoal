@@ -30,8 +30,7 @@ pub(super) async fn open_pr(
     workspace: Option<SpaceSelector>,
     options: PullOptions,
 ) -> Result<i32> {
-    let workspace =
-        ui::select_workspace(ctx, workspace, ui::Fallback::Picker(&opening_pull())).await?;
+    let workspace = ui::select_worktree(ctx, workspace, &opening_pull(), Some("Open a PR")).await?;
     let opened = match publish(ctx, workspace, options).await? {
         OpenOutcome::Opened(opened) => *opened,
         OpenOutcome::Proposed(proposed) => return report_proposed(ctx, "PR", &proposed),

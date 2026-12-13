@@ -12,7 +12,7 @@ use crate::{
         args::changes::BaseCommand,
         context::Context,
         text::Text,
-        ui::{self, Acting, Fallback},
+        ui::{self, Acting},
     },
     model::{Located, RefWorktree, SpaceRef, Workspace, WorkspaceRef, WrittenWorktree},
     refusal::{Reason, Refusal},
@@ -72,7 +72,12 @@ async fn show<C: Prints<Bases>>(
         }
         change => change,
     };
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&acting));
+    let workspace = ui::select_worktree(
+        ctx,
+        workspace,
+        &acting,
+        change.as_ref().map(|_| "Change the branch base"),
+    );
     let workspace = workspace.await?;
     let workspace = match change {
         Some(change) => {

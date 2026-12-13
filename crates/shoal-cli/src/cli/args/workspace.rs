@@ -45,6 +45,7 @@ pub struct CdArgs {
 
 #[derive(Debug, Args)]
 pub struct EditArgs {
+    /// Use this workspace instead of the one containing the current directory.
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -67,7 +68,7 @@ pub struct AdoptArgs {
 
 #[derive(Debug, Args)]
 pub struct SetupArgs {
-    /// Workspace to use; defaults to the current workspace or picker.
+    /// Use this workspace instead of the one containing the current directory.
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -78,6 +79,7 @@ pub struct SetupArgs {
 
 #[derive(Debug, Args)]
 pub struct RefreshArgs {
+    /// Use this workspace instead of the one containing the current directory.
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -85,6 +87,7 @@ pub struct RefreshArgs {
 
 #[derive(Debug, Args)]
 pub struct CheckpointArgs {
+    /// Use this workspace instead of the one containing the current directory.
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,

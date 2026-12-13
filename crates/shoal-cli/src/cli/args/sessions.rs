@@ -178,6 +178,7 @@ pub struct RestoreArgs {
     pub machines: Vec<MachineSelector>,
     #[command(flatten)]
     pub import: ImportArgs,
+    /// Default to the worktree containing the current directory.
     /// Return the workspace to this checkpoint after keeping its current state in a new
     /// one; without a number, pick one of its checkpoints or list them.
     #[arg(

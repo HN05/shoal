@@ -213,11 +213,15 @@ and integrations onto sections.
 
 ## Targets
 
-A command never infers its target from the user's working directory. A
-command that acts on one space takes an explicit target, such as `s12` or
-`.`, then a scoped caller's own space, then a picker on a terminal, and is
-refused without one. A directory named the wrong target without a word from
-the user; a picker or a refusal asks instead.
+An explicit target wins. A space command defaults to the scoped caller's
+own space, then offers a picker on a terminal. Worktree commands instead
+send the caller's canonical directory to the daemon under the caller's
+scope. The daemon finds the innermost containing worktree across all local
+workspaces before checking read access. It returns the workspace ID for
+the operation to check under its usual permissions. A failed lookup or
+denied request ends selection. Only a missing match offers a picker.
+On a terminal the CLI names the inferred workspace and asks before
+acting on it. Reads need no confirmation.
 [Select a space](../reference/workspaces.md#select-a-space) gives the details.
 
 An issue or PR also targets a space: as a URL in the space argument, or with
