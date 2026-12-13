@@ -17,7 +17,7 @@ use shoal_links::wait::branch_report::{BranchReport, branch_conflicts};
 use shoal_protocol::links::Updates;
 
 use super::{
-    test_support::{item_url, register_watch, snapshot},
+    test_support::{comment_on_watched_pr, item_url, register_watch, snapshot},
     wake::{UNWATCHED_WAKE_DELAY, WakePhase},
 };
 use crate::forge::updates::SnapshotState;
@@ -288,36 +288,19 @@ async fn a_chats_hooks_receive_the_activity_on_its_items() {
         )
         .await
         .unwrap();
-    register_watch(&manager, &chat.id, PR.as_str()).await;
-    let manager = std::sync::Arc::new(manager);
-    // The chat's wake hook waits for the activity the poll queues.
-    let waiting = tokio::spawn({
-        let (manager, chat) = (manager.clone(), chat.id.clone());
-        async move {
-            manager
-                .links
-                .wait_space_updates(&**manager, &SpaceSelector::id(&chat))
-                .await
-        }
-    });
-    manager
+    comment_on_watched_pr(&manager, &chat.id).await;
+    let woken = manager
         .links
-        .queue_background_updates(
-            &**manager,
-            &chat.id,
-            vec![(PR.as_str().into(), snapshot("first"))],
-            manager.links.poll_start(),
-        )
+        .wait_space_updates(&*manager, &SpaceSelector::id(&chat.id))
         .await
         .unwrap();
-    let woken = waiting.await.unwrap().unwrap();
     assert_eq!(woken.updates[0].kind, UpdateKind::Comment);
     // A watch in the chat yields to its hook's delivery, which hands over
     // the same update once acknowledged.
     let watch = manager.links.waits().start(&chat.id);
     let delivered = manager
         .links
-        .agent_updates(&**manager, &SpaceSelector::id(&chat.id))
+        .agent_updates(&*manager, &SpaceSelector::id(&chat.id))
         .await
         .unwrap();
     watch.superseded.notified().await;
@@ -326,7 +309,7 @@ async fn a_chats_hooks_receive_the_activity_on_its_items() {
     manager
         .links
         .acknowledge_pr_updates(
-            &**manager,
+            &*manager,
             &SpaceSelector::id(&chat.id),
             vec![delivered.updates[0].delivery.clone()],
         )
@@ -335,7 +318,7 @@ async fn a_chats_hooks_receive_the_activity_on_its_items() {
     assert!(
         manager
             .links
-            .agent_updates(&**manager, &SpaceSelector::id(&chat.id))
+            .agent_updates(&*manager, &SpaceSelector::id(&chat.id))
             .await
             .unwrap()
             .updates
