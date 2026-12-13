@@ -942,18 +942,12 @@ fn workspace_commands_select_from_a_deleted_current_directory() {
                 Ok(())
             });
         }
-        let (mut master, slave) = pty::open();
-        command
-            .stdin(slave.try_clone().unwrap())
-            .stderr(slave.try_clone().unwrap());
-        let output = command.output().unwrap();
-        drop(command);
-        // macOS discards unread output once the last slave closes.
-        use std::io::Read;
-        let mut transcript = String::new();
-        let _ = master.read_to_string(&mut transcript);
-        drop(slave);
-        assert!(output.status.success(), "{}", printed(&output));
+        let (output, transcript) = fixture.interactive_command(&mut command, "");
+        assert!(
+            output.status.success(),
+            "{args:?} {transcript} {}",
+            printed(&output)
+        );
         assert!(output.stderr.is_empty(), "{}", printed(&output));
         let stdout = String::from_utf8(output.stdout).unwrap();
         if args[0] == "attach" {
