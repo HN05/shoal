@@ -249,7 +249,9 @@ impl Resumes<'_> {
         agents.install_python().await;
         (agents.install_resumed_skills(daemon, execution_id, workspace_id, skills)).await;
         if let Some(narrowing) = narrowing {
-            agents.give_agent_narrowing(execution_id, narrowing).await;
+            agents
+                .give_agent_narrowing(daemon, execution_id, narrowing)
+                .await;
         }
         Ok(Some(Resumed {
             ports,

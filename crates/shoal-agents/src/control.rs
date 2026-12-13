@@ -42,9 +42,11 @@ pub mod marked_turns;
 pub mod restart;
 pub mod stop_order;
 pub mod stops;
+mod tracking;
 pub use restart::Requested;
 pub use restart::RestartWaits;
 pub use stops::recorded as stop_recorded;
+use tracking::Change;
 
 /// Operations on the client type [`Protection`] that only the `shoal` command uses.
 pub trait ProtectionExt {
@@ -321,8 +323,7 @@ impl Agents {
         recover: bool,
         running: Duration,
     ) {
-        self.record_execution_agent(id, tracked).await;
-        self.follow_up(daemon, FollowUps::settle(workspace_id))
+        self.record_execution_agent(daemon, id, tracked, Change::Tracking(workspace_id.clone()))
             .await;
         let connections = self.executions.connections().await;
         let Some(stop) = connections.stop_channel(id) else {
@@ -389,6 +390,7 @@ impl Agents {
     /// a new wrapper's start records it.
     pub async fn give_agent_narrowing(
         &self,
+        daemon: &dyn Daemon,
         id: &ExecutionId,
         narrowing: crate::config::permissions::PermissionsConfig,
     ) {
@@ -399,42 +401,8 @@ impl Agents {
             })
             .await;
         if let Some(tracked) = tracked {
-            self.record_execution_agent(id, &tracked).await;
-        }
-    }
-
-    /// Keep the name, model, effort, mode and narrowing of the agent
-    /// execution `id` runs with its record, which outlives this daemon,
-    /// unlike the tracked agent; the mode and narrowing become its
-    /// space's.
-    async fn record_execution_agent(&self, id: &ExecutionId, agent: &TrackedAgent) {
-        let (execution, agent) = (id.to_owned(), agent.clone());
-        let records = self.records.clone();
-        let recorded = self
-            .store
-            .write(move |tx| {
-                crate::executions::records::update(tx, &execution, |record| {
-                    record.agent = Some(agent.name.clone());
-                    record.model = agent.model.model.clone();
-                    record.effort = agent.model.effort.clone();
-                    record.mode = Some(agent.mode.clone());
-                    record.narrowing = shoal_store::narrowings::narrowing_keys(&agent.narrowing);
-                });
-                let space = shoal_store::executions::get(&tx.state(), &execution)
-                    .map(|recorded| recorded.space_id.clone());
-                if let Some(space) = space {
-                    records.spaces().record_space_mode(
-                        tx,
-                        &space,
-                        &agent.mode,
-                        &agent.narrowing,
-                    )?;
-                }
-                Ok(())
-            })
-            .await;
-        if let Err(error) = recorded {
-            log!("agent of execution {id} not recorded: {error:#}");
+            self.record_execution_agent(daemon, id, &tracked, Change::Narrowing)
+                .await;
         }
     }
 
