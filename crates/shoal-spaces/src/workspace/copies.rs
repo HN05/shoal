@@ -122,7 +122,7 @@ impl Spaces {
             return Ok(false);
         }
         let message = format!("Shoal comparison of {} with its copy", source.name);
-        let now = git::checkpoint::snapshot(path, &message, true).await?;
+        let now = git::checkpoint::snapshot(path, &message, git::checkpoint::Files::All).await?;
         git::checkpoint::same_files(path, copied.commit.as_str(), now.commit.as_str()).await
     }
 
@@ -283,7 +283,8 @@ impl Spaces {
             // The commit it takes sits on the HEAD it reads then.
             SourceFiles::Worktree(path) => {
                 let message = format!("Shoal copy of {} for another machine", source.name);
-                let snapshot = git::checkpoint::snapshot(&path, &message, true).await?;
+                let snapshot =
+                    git::checkpoint::snapshot(&path, &message, git::checkpoint::Files::All).await?;
                 (snapshot.head, snapshot.commit)
             }
             SourceFiles::Checkpoint { commit, .. } => (source.head, commit),

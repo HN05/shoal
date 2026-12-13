@@ -182,7 +182,7 @@ async fn ensure_carriable(paths: &[String], receiver: &Path, own: &Unsaved) -> R
 }
 
 async fn unsaved(worktree: &Path) -> Result<Unsaved> {
-    let snapshot = checkpoint::snapshot(worktree, "Unsaved files", true).await?;
+    let snapshot = checkpoint::snapshot(worktree, "Unsaved files", checkpoint::Files::All).await?;
     let paths = changed_paths(worktree, snapshot.head.as_str(), snapshot.commit.as_str()).await?;
     Ok(Unsaved {
         head: snapshot.head,

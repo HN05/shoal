@@ -15,22 +15,17 @@ pub async fn unsaved_bytes(worktree: &Path) -> Result<Option<u64>> {
     let Some(unsaved) = read_status(worktree).await? else {
         return Ok(None);
     };
-    let changed = match any_exists(worktree, &unsaved.undecided).await? {
-        true => changed_by_diff(worktree).await?,
-        false => unsaved.changed,
-    };
-    let files = changed.into_iter().chain(unsaved.untracked).collect();
-    Ok(Some(total_size(worktree, files).await?))
+    Ok(Some(unsaved.bytes(worktree).await?))
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Unsaved {
+pub(super) struct Unsaved {
     changed: Vec<String>,
     undecided: Vec<String>,
     untracked: Vec<String>,
 }
 
-async fn read_status(worktree: &Path) -> Result<Option<Unsaved>> {
+pub(super) async fn read_status(worktree: &Path) -> Result<Option<Unsaved>> {
     let status = run_isolated(
         worktree,
         &[
@@ -75,6 +70,19 @@ fn parse_status(status: &str) -> Option<Unsaved> {
 }
 
 impl Unsaved {
+    pub(super) fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.undecided.is_empty() && self.untracked.is_empty()
+    }
+
+    pub(super) async fn bytes(self, worktree: &Path) -> Result<u64> {
+        let changed = match any_exists(worktree, &self.undecided).await? {
+            true => changed_by_diff(worktree).await?,
+            false => self.changed,
+        };
+        let files = changed.into_iter().chain(self.untracked).collect();
+        total_size(worktree, files).await
+    }
+
     fn add(&mut self, path: &str, listed: bool) {
         match listed {
             true => self.changed.push(path.to_owned()),

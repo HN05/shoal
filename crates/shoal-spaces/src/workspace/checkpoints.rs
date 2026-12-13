@@ -100,70 +100,6 @@ impl Spaces {
         self.save_checkpoint(daemon, next).await
     }
 
-    /// Unnumbered, with its files already kept in a commit.
-    async fn snapshot(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        cause: CheckpointCause,
-        name: Option<String>,
-    ) -> Result<Checkpoint> {
-        let retention = daemon
-            .settings()
-            .workspace_settings(workspace)
-            .await?
-            .cleanup
-            .restore
-            .retention();
-        // A copy's starting checkpoint keeps what it started with: its
-        // source had nothing a checkpoint cannot hold.
-        let files_omitted = cause != CheckpointCause::Start
-            && !self
-                .checkpoint_keeps_unsaved_files(daemon, workspace, cause)
-                .await?;
-        let message = format!("Shoal checkpoint of {}", workspace.name);
-        let snapshot = self
-            .snapshot_files(daemon, workspace, &message, !files_omitted)
-            .await?;
-        let created_at = UnixTime::now();
-        Ok(Checkpoint {
-            worktree_id: workspace.repository.worktree.id.clone(),
-            repository_id: workspace.repository_id().clone(),
-            number: CheckpointNumber::default(),
-            name,
-            cause,
-            branch: snapshot.branch,
-            head: snapshot.head,
-            commit: snapshot.commit,
-            files_omitted,
-            created_at,
-            expires_at: created_at + retention,
-        })
-    }
-
-    /// With `files`, the unsaved files are those of the worktree Git knows,
-    /// or what is left of one it disowned, laid over its branch's commit.
-    async fn snapshot_files(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        message: &str,
-        files: bool,
-    ) -> Result<git::checkpoint::Snapshot> {
-        let Some(left) = self.left_files(daemon, workspace).await? else {
-            return git::checkpoint::snapshot(&workspace.path, message, files).await;
-        };
-        let commit = match files {
-            true => left.snapshot(message).await?,
-            false => left.head().clone(),
-        };
-        Ok(git::checkpoint::Snapshot {
-            branch: workspace.branch().cloned(),
-            head: left.head().clone(),
-            commit,
-        })
-    }
-
     pub async fn unchanged_since(
         &self,
         daemon: &dyn Daemon,
@@ -667,6 +603,7 @@ fn page(checkpoints: Vec<Checkpoint>) -> Result<Vec<Checkpoint>> {
 pub(crate) mod numbers;
 mod retention;
 pub(crate) mod rows;
+mod snapshot;
 
 use retention::delete_expired;
 pub(super) use retention::find;

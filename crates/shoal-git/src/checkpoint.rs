@@ -1,13 +1,15 @@
 use std::path::Path;
 
-use anyhow::{Result, ensure};
-use shoal_refs::{BranchName, CommitId};
+use anyhow::Result;
+use shoal_refs::CommitId;
 
 use super::{
     isolated_command_without_submodules, run_isolated, run_without_submodules,
     temporary_index::TemporaryIndex,
 };
 
+mod snapshot;
+pub use snapshot::{Files, Snapshot, files_state, snapshot};
 mod unsaved;
 pub use unsaved::unsaved_bytes;
 
@@ -29,68 +31,6 @@ async fn refs(repo: &Path, prefix: &str) -> Result<Vec<(String, CommitId)>> {
         .into_iter()
         .map(|reference| (reference.name, reference.object.into()))
         .collect())
-}
-
-pub struct Snapshot {
-    pub branch: Option<BranchName>,
-    pub head: CommitId,
-    pub commit: CommitId,
-}
-
-/// A temporary index keeps the worktree's own index and files untouched. A
-/// branch switch or commit while it is taken fails it, so its HEAD always
-/// matches its files.
-pub async fn snapshot(worktree: &Path, message: &str, files: bool) -> Result<Snapshot> {
-    let (branch, head) = head_state(worktree).await?;
-    // A checkpoint's ref would name HEAD, and a ref to a missing object
-    // breaks every fetch in the repository.
-    ensure!(
-        super::predicates::has_commit(worktree, head.as_str()).await?,
-        "HEAD names commit {head}, which the repository lacks, so no checkpoint can keep it"
-    );
-    let commit = snapshot_commit(worktree, &head, message, files).await?;
-    ensure!(
-        head_state(worktree).await? == (branch.clone(), head.clone()),
-        "HEAD moved while the checkpoint was taken; take it again"
-    );
-    Ok(Snapshot {
-        branch,
-        head,
-        commit,
-    })
-}
-
-pub async fn files_state(worktree: &Path) -> Result<(CommitId, String)> {
-    let (_, head) = head_state(worktree).await?;
-    let tree = TemporaryIndex::copy_of(worktree).await?.tree().await?;
-    Ok((head, tree))
-}
-
-async fn head_state(worktree: &Path) -> Result<(Option<BranchName>, CommitId)> {
-    let head = super::queries::head(worktree).await?;
-    Ok((head.branch(), head.commit()?))
-}
-
-async fn snapshot_commit(
-    worktree: &Path,
-    head: &CommitId,
-    message: &str,
-    files: bool,
-) -> Result<CommitId> {
-    let status = run_isolated(
-        worktree,
-        &["status", "--porcelain", "--untracked-files=all"],
-    )
-    .await?;
-    if !files || status.is_empty() {
-        return Ok(head.clone());
-    }
-    let index = TemporaryIndex::copy_of(worktree).await?;
-    let tree = index.tree().await?;
-    let commit = index
-        .run(&["commit-tree", &tree, "-p", head.as_str(), "-m", message])
-        .await?;
-    Ok(commit.trim().into())
 }
 
 pub async fn matches(worktree: &Path, snapshot: &str) -> Result<bool> {

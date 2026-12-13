@@ -11,7 +11,7 @@ async fn snapshot_keeps_changes_and_untracked_files_without_touching_the_worktre
     crate::test_support::commit(&repo, ".gitignore");
     let head = git(&repo, &["rev-parse", "HEAD"]);
     assert_eq!(
-        snapshot(&repo, "clean", true).await.unwrap().commit,
+        snapshot(&repo, "clean", Files::All).await.unwrap().commit,
         head.trim()
     );
 
@@ -26,7 +26,10 @@ async fn snapshot_keeps_changes_and_untracked_files_without_touching_the_worktre
     let status = git(&repo, &["status", "--porcelain"]);
     assert_eq!(unsaved_bytes(&repo).await.unwrap(), Some(8 + 7 + 6 + 7));
 
-    let commit = snapshot(&repo, "checkpoint", true).await.unwrap().commit;
+    let commit = snapshot(&repo, "checkpoint", Files::All)
+        .await
+        .unwrap()
+        .commit;
     assert_eq!(git(&repo, &["status", "--porcelain"]), status);
     assert_eq!(git(&repo, &["rev-parse", &format!("{commit}^")]), head);
     let files = git(&repo, &["ls-tree", "-r", "--name-only", commit.as_str()]);
@@ -47,7 +50,7 @@ async fn snapshot_keeps_changes_and_untracked_files_without_touching_the_worktre
         same_files(
             &repo,
             commit.as_str(),
-            snapshot(&repo, "again", true)
+            snapshot(&repo, "again", Files::All)
                 .await
                 .unwrap()
                 .commit
@@ -73,6 +76,25 @@ async fn snapshot_keeps_changes_and_untracked_files_without_touching_the_worktre
 }
 
 #[tokio::test]
+async fn zero_byte_changes_still_need_a_snapshot() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let files = || Files::Archivable { max_bytes: Some(0) };
+    let clean = snapshot(&repo, "clean", files()).await.unwrap();
+    assert_eq!(clean.commit, clean.head);
+    assert!(!clean.files_omitted);
+
+    fs::remove_file(repo.join("tracked")).unwrap();
+    fs::write(repo.join("empty"), "").unwrap();
+    let saved = snapshot(&repo, "changes", files()).await.unwrap();
+    assert!(!saved.files_omitted);
+    assert_eq!(
+        git(&repo, &["ls-tree", "--name-only", saved.commit.as_str()]),
+        "empty\n"
+    );
+}
+
+#[tokio::test]
 async fn rewind_replaces_head_and_unsaved_files_but_keeps_ignored_ones() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");
@@ -81,7 +103,10 @@ async fn rewind_replaces_head_and_unsaved_files_but_keeps_ignored_ones() {
     let head = git(&repo, &["rev-parse", "HEAD"]);
     fs::write(repo.join("tracked"), "checkpointed\n").unwrap();
     fs::write(repo.join("kept"), "kept\n").unwrap();
-    let checkpoint = snapshot(&repo, "checkpoint", true).await.unwrap().commit;
+    let checkpoint = snapshot(&repo, "checkpoint", Files::All)
+        .await
+        .unwrap()
+        .commit;
     let status = git(&repo, &["status", "--porcelain"]);
 
     fs::write(repo.join("later"), "later\n").unwrap();
@@ -111,7 +136,10 @@ async fn rewind_keeps_files_ignored_only_after_the_checkpoint() {
     let repo = repository(root.path(), "repo");
     let head = git(&repo, &["rev-parse", "HEAD"]);
     fs::write(repo.join("generated"), "checkpointed\n").unwrap();
-    let checkpoint = snapshot(&repo, "checkpoint", true).await.unwrap().commit;
+    let checkpoint = snapshot(&repo, "checkpoint", Files::All)
+        .await
+        .unwrap()
+        .commit;
     fs::remove_file(repo.join("generated")).unwrap();
 
     // A later commit ignores files the checkpoint's rules do not.
@@ -167,6 +195,11 @@ async fn changed_submodules_cannot_be_archived() {
     assert_eq!(unsaved_bytes(&repo).await.unwrap(), Some(0));
     fs::write(repo.join("sub/tracked"), "uncommitted\n").unwrap();
     assert_eq!(unsaved_bytes(&repo).await.unwrap(), None);
+    let saved = snapshot(&repo, "submodule", Files::Archivable { max_bytes: None })
+        .await
+        .unwrap();
+    assert!(saved.files_omitted);
+    assert_eq!(saved.commit, saved.head);
     git(&repo.join("sub"), &["checkout", "-q", "--", "tracked"]);
     fs::write(repo.join("sub/untracked"), "new\n").unwrap();
     assert_eq!(unsaved_bytes(&repo).await.unwrap(), None);
@@ -182,7 +215,7 @@ async fn snapshot_refuses_a_head_the_repository_lost() {
     let object = repo.join(".git/objects").join(&head[..2]).join(&head[2..]);
     fs::remove_file(&object).unwrap();
 
-    for files in [false, true] {
+    for files in [Files::All, Files::Archivable { max_bytes: None }] {
         let error = snapshot(&repo, "checkpoint", files).await.err().unwrap();
         let error = format!("{error:#}");
         assert!(error.contains(head), "{error}");

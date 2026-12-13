@@ -177,10 +177,20 @@ the space's steps, and the worktree's steps where the space has one:
    and remove the worktree.
 7. Release the leases with the space's record.
 
-A failure keeps what a retry needs. Removal checks ownership and its policy
-again after the hooks. It decides about the branch from that last inspection,
-so a hook that commits keeps the branch when only that branch has the new
-commits.
+A failure keeps what a retry needs. Each inspection covers a different
+interval, even when the caller passes `--yes`.
+
+- The CLI asks what removal would discard. The daemon checks again after
+  reserving the space, before stopping anything. A user may have edited
+  files or switched branches since the CLI asked.
+- Stopping commands and agents can write files. The daemon checks again
+  before removing children or running hooks.
+- Children, hooks and remaining processes can change files or commit work
+  as they stop. The daemon checks ownership and policy again after they
+  finish. This inspection decides whether to keep the branch.
+- The [checkpoint](#what-a-checkpoint-holds) reads the files afresh.
+  Recording usage and preparing the checkpoint can take time, and the
+  reservation leaves users free to edit files.
 
 Manual removal asks before it deletes uncommitted or untracked files, or
 commits on a detached HEAD, since no branch keeps those. It also asks when it
@@ -230,6 +240,11 @@ commit. Moving checkpoints to another worktree therefore changes only records.
 Shoal deletes a ref that no record keeps. It writes the ref before the record,
 so a record never names an unreachable commit. Writing the pair excludes expiry,
 but never under the repository's Git gate, which removal holds.
+
+For a worktree Git still tracks, the checkpoint reads Git status between
+its two HEAD checks. The same list of changes tells Shoal whether it needs
+a new commit and whether it can keep the files. A deletion or an empty
+untracked file needs a commit even though it adds no bytes.
 
 A checkpoint keeps HEAD only when the unsaved files include an untracked nested
 repository or a changed submodule, whose files it cannot hold. A snapshot fails
