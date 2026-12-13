@@ -30,7 +30,7 @@ pub(in crate::cli::commands) async fn thread<C: Prints<Vec<EditDiff>>>(
     Ok(0)
 }
 
-fn lines(diffs: &[EditDiff], palette: Palette) -> Vec<String> {
+pub(in crate::cli::commands) fn lines(diffs: &[EditDiff], palette: Palette) -> Vec<String> {
     let mut lines = Vec::new();
     let mut file = None;
     for diff in diffs {

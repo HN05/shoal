@@ -1225,6 +1225,12 @@ class ContentBlocker:
 
 
 @dataclass(frozen=True)
+class ContentBranch:
+    section: Literal["branch"]
+    branches: List[ListedBranch]
+
+
+@dataclass(frozen=True)
 class ContentCheckpoint:
     section: Literal["checkpoint"]
     checkpoints: List[Checkpoint]
@@ -1240,9 +1246,38 @@ class ContentCleanup:
 
 
 @dataclass(frozen=True)
+class ContentCode:
+    section: Literal["code"]
+    references: List[CodeRef]
+
+
+@dataclass(frozen=True)
+class ContentCommit:
+    section: Literal["commit"]
+    commits: List[PrCommit]
+    limit: Optional[int] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentConfig:
+    section: Literal["config"]
+    global_: str = _runtime.field(json="global")
+    repository: Optional[str] = _runtime.field(absent=None)
+    worktree: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class ContentConflict:
     section: Literal["conflict"]
     check: Optional[ConflictCheck] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentDiff:
+    section: Literal["diff"]
+    files: List[FilePatch]
+    total: int
+    next: Optional[str] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -1255,6 +1290,18 @@ class ContentEdit:
 class ContentFile:
     section: Literal["file"]
     files: List[AttachedFile]
+
+
+@dataclass(frozen=True)
+class ContentJob:
+    section: Literal["job"]
+    jobs: List[RunJob]
+
+
+@dataclass(frozen=True)
+class ContentLabel:
+    section: Literal["label"]
+    labels: List[Label]
 
 
 @dataclass(frozen=True)
@@ -1274,6 +1321,19 @@ class ContentLog:
 
 
 @dataclass(frozen=True)
+class ContentMachineLease:
+    section: Literal["machine_lease"]
+    simulators: Optional[List[Simulator]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentMachineUsage:
+    section: Literal["machine_usage"]
+    online: bool
+    capacity: Optional[Capacity] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class ContentPermission:
     section: Literal["permission"]
     permissions: Optional[Permissions] = _runtime.field(absent=None)
@@ -1287,9 +1347,33 @@ class ContentProgress:
 
 
 @dataclass(frozen=True)
+class ContentQueue:
+    section: Literal["queue"]
+    entries: List[QueueEntry]
+
+
+@dataclass(frozen=True)
+class ContentRunLog:
+    section: Literal["run_log"]
+    logs: List[CheckLog]
+
+
+@dataclass(frozen=True)
+class ContentRunUsage:
+    section: Literal["run_usage"]
+    jobs: List[RunJob]
+
+
+@dataclass(frozen=True)
 class ContentSession:
     section: Literal["session"]
     sessions: SpaceSessions
+
+
+@dataclass(frozen=True)
+class ContentThreadDiff:
+    section: Literal["thread_diff"]
+    diffs: List[EditDiff]
 
 
 @dataclass(frozen=True)
@@ -1633,6 +1717,13 @@ class Device:
 class DeviceType:
     identifier: str
     name: str
+
+
+@dataclass(frozen=True)
+class DiffPage:
+    files: List[FilePatch]
+    total: int
+    next: Optional[str] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -2121,6 +2212,12 @@ class FileEvent:
     space_id: SpaceId
     repository_id: Optional[RepositoryId]
     file: AttachedFile
+
+
+@dataclass(frozen=True)
+class FilePatch:
+    path: str
+    patch: str
 
 
 @dataclass(frozen=True)
@@ -3839,6 +3936,12 @@ class ListedBranch:
 
 
 @dataclass(frozen=True)
+class ListedCommits:
+    commits: List[PrCommit]
+    limit: Optional[int] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class ListedSpaceAt:
     controls: bool
     id: SpaceId
@@ -4840,6 +4943,11 @@ class MachineEntry:
 
 
 @dataclass(frozen=True)
+class MachineLeases:
+    simulators: Optional[List[Simulator]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class MachineLine:
     name: str
     online: bool
@@ -4854,6 +4962,12 @@ class MachineStage:
     name: str
     hub: bool
     stage: Stage2
+
+
+@dataclass(frozen=True)
+class MachineUsage:
+    online: bool
+    capacity: Optional[Capacity] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -6515,6 +6629,8 @@ class RunJob:
     state: JobState
     result: Optional[CheckState] = _runtime.field(absent=None)
     url: Optional[str] = _runtime.field(absent=None)
+    started_at: Optional[str] = _runtime.field(absent=None)
+    finished_at: Optional[str] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -8429,6 +8545,19 @@ Content = Union[
     ContentUsage,
     ContentPermission,
     ContentCleanup,
+    ContentDiff,
+    ContentThreadDiff,
+    ContentCode,
+    ContentConfig,
+    ContentMachineUsage,
+    ContentQueue,
+    ContentMachineLease,
+    ContentLabel,
+    ContentBranch,
+    ContentCommit,
+    ContentJob,
+    ContentRunLog,
+    ContentRunUsage,
 ]
 ContentKind = Literal["skills"]
 Converted = Union[ConvertedBranch, ConvertedAt]

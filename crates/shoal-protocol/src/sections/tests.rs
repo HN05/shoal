@@ -121,3 +121,36 @@ fn a_chat_s_usage_holds_the_executions_its_status_lacks() {
     });
     assert_eq!(usage.map(|usage| usage.executions.len()), Some(1));
 }
+
+#[test]
+fn jobs_note_those_that_failed() {
+    let job =
+        |state: &str| serde_json::from_value(json!({"id": 1, "name": "test", "state": state}));
+    let jobs = vec![job("failed").unwrap(), job("finished").unwrap()];
+    let Some(Summary::Count { count, noted }) = (Content::Job { jobs }).summary() else {
+        panic!("jobs count");
+    };
+    assert_eq!((count, noted), (2, 1));
+}
+
+#[test]
+fn a_config_counts_its_files_and_a_run_s_usage_its_running_jobs() {
+    let config = Content::Config {
+        global: "/home/user/.config/shoal/config.toml".into(),
+        repository: Some("/src/shoal/.shoal/config.toml".into()),
+        worktree: None,
+    };
+    let Some(Summary::Count { count, .. }) = config.summary() else {
+        panic!("a config counts its files");
+    };
+    assert_eq!(count, 2);
+    let job = |finished: Option<&str>| {
+        let job = json!({"id": 1, "name": "test", "state": "running",
+            "started_at": "2026-12-12T10:00:00Z", "finished_at": finished});
+        serde_json::from_value(job).unwrap()
+    };
+    let usage = Content::RunUsage {
+        jobs: vec![job(None), job(Some("2026-12-12T10:01:00Z"))],
+    };
+    assert_eq!(text(usage.summary()).as_deref(), Some("2 jobs, 1 running"));
+}

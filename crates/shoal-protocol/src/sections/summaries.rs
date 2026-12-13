@@ -1,4 +1,5 @@
 use crate::edits::EditAuthor;
+use crate::forge::ci::JobState;
 
 use super::{Content, Summary};
 
@@ -59,6 +60,46 @@ impl Content {
             Self::Cleanup(cleanup) => Some(Summary::Text {
                 text: cleanup.reason.to_string(),
             }),
+            Self::Diff(page) => count(page.total, 0),
+            Self::ThreadDiff { diffs } => count(diffs.len(), 0),
+            Self::Code { references } => count(references.len(), 0),
+            Self::Queue { entries } => count(entries.len(), 0),
+            Self::MachineLease(leases) => count(leases.simulators.len(), 0),
+            Self::Label { labels } => count(labels.len(), 0),
+            Self::Branch { branches } => count(branches.len(), 0),
+            Self::Commit(listed) => match listed.limit {
+                Some(limit) => Some(Summary::Text {
+                    text: format!("{limit} commits, the most the forge lists"),
+                }),
+                None => count(listed.commits.len(), 0),
+            },
+            Self::Job { jobs } => {
+                let failed = jobs.iter().filter(|job| job.state == JobState::Failed);
+                count(jobs.len(), failed.count())
+            }
+            Self::RunLog { logs } => count(logs.len(), 0),
+            Self::Config {
+                repository,
+                worktree,
+                ..
+            } => count(
+                1 + usize::from(repository.is_some()) + usize::from(worktree.is_some()),
+                0,
+            ),
+            Self::MachineUsage(usage) => (usage.capacity.as_ref()).map(|capacity| Summary::Text {
+                text: format!(
+                    "{} heavy agents may start, {} waiting",
+                    capacity.heavy_free, capacity.heavy_waiting
+                ),
+            }),
+            Self::RunUsage { jobs } => {
+                let running = (jobs.iter())
+                    .filter(|job| job.started_at.is_some() && job.finished_at.is_none());
+                let running = running.count();
+                (!jobs.is_empty()).then(|| Summary::Text {
+                    text: format!("{} jobs, {running} running", jobs.len()),
+                })
+            }
         }
     }
 }

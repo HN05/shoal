@@ -16,6 +16,9 @@ use crate::status_lines::StatusLine;
 use crate::time::UnixTime;
 use crate::transcripts::SpaceSessions;
 
+pub use diffs::{DiffPage, FilePatch};
+
+mod diffs;
 mod space_status;
 mod summaries;
 
@@ -62,6 +65,65 @@ pub enum Content {
         error: Option<String>,
     },
     Cleanup(Box<Cleanup>),
+    /// A space's changes against its base, or a PR's, a page of files at a
+    /// time.
+    Diff(Box<DiffPage>),
+    /// The edits made for a thread, with their lines.
+    ThreadDiff {
+        diffs: Vec<crate::edits::EditDiff>,
+    },
+    /// The code a thread's posts point at.
+    Code {
+        references: Vec<crate::code::CodeRef>,
+    },
+    /// Where the config files of a space, a repository or the machine
+    /// lie, which `shoal config` reads the values of; a section shows no
+    /// value, since a written one is a secret.
+    Config {
+        global: std::path::PathBuf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<std::path::PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<std::path::PathBuf>,
+    },
+    MachineUsage(Box<MachineUsage>),
+    Queue {
+        entries: Vec<crate::model::QueueEntry>,
+    },
+    MachineLease(Box<MachineLeases>),
+    Label {
+        labels: Vec<crate::forge::conventions::labels::Label>,
+    },
+    Branch {
+        branches: Vec<crate::branches::ListedBranch>,
+    },
+    Commit(crate::forge::activity::view::ListedCommits),
+    Job {
+        jobs: Vec<crate::forge::ci::run_view::RunJob>,
+    },
+    /// The log tails of a CI run's failed jobs.
+    RunLog {
+        logs: Vec<crate::forge::ci::checks::CheckLog>,
+    },
+    /// How long a CI run's jobs took, where the forge says.
+    RunUsage {
+        jobs: Vec<crate::forge::ci::run_view::RunJob>,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct MachineUsage {
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capacity: Option<crate::placement::snapshot::Capacity>,
+}
+
+/// What the machine lends out: its simulators, each with the space that
+/// leases it.
+#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct MachineLeases {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub simulators: Vec<Simulator>,
 }
 
 /// A blocker of the space, or with its step's name, of one step.
@@ -182,6 +244,17 @@ impl Content {
             Self::Usage(_) => Section::Usage,
             Self::Permission { .. } => Section::Permission,
             Self::Cleanup(_) => Section::Cleanup,
+            Self::Diff(_) | Self::ThreadDiff { .. } => Section::Diff,
+            Self::Code { .. } => Section::Code,
+            Self::Config { .. } => Section::Config,
+            Self::MachineUsage(_) | Self::RunUsage { .. } => Section::Usage,
+            Self::Queue { .. } => Section::Queue,
+            Self::MachineLease(_) => Section::Lease,
+            Self::Label { .. } => Section::Label,
+            Self::Branch { .. } => Section::Branch,
+            Self::Commit(_) => Section::Commit,
+            Self::Job { .. } => Section::Job,
+            Self::RunLog { .. } => Section::Log,
         }
     }
 }

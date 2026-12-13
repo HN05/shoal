@@ -1,4 +1,9 @@
-use shoal_protocol::sections::{Cleanup, Content, Leases, SpaceUsage, StepBlocker};
+use shoal_protocol::forge::activity::view::ListedCommits;
+use shoal_protocol::forge::ci::run_view::RunJob;
+use shoal_protocol::sections::{
+    Cleanup, Content, DiffPage, Leases, MachineUsage, SpaceUsage, StepBlocker,
+};
+use shoal_protocol::time::UnixTime;
 
 use crate::cli::output::{Palette, Style};
 
@@ -41,6 +46,82 @@ pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
             (None, None) => Vec::new(),
         },
         Content::Cleanup(cleanup) => cleanup_lines(cleanup, palette),
+        Content::Diff(page) => diff_lines(page),
+        Content::ThreadDiff { diffs } => super::super::edits::diff_lines(diffs, palette),
+        Content::Code { references } => (references.iter())
+            .flat_map(|reference| {
+                let place = [reference.latest.to_string()];
+                place
+                    .into_iter()
+                    .chain(reference.snippet.iter().flat_map(|snippet| {
+                        snippet
+                            .lines()
+                            .map(|line| format!("  {line}"))
+                            .collect::<Vec<_>>()
+                    }))
+            })
+            .collect(),
+        Content::Config {
+            global,
+            repository,
+            worktree,
+        } => {
+            let global = std::iter::once(format!("global      {}", global.display()));
+            let repository =
+                (repository.iter()).map(|path| format!("repository  {}", path.display()));
+            let worktree = (worktree.iter()).map(|path| format!("worktree    {}", path.display()));
+            global.chain(repository).chain(worktree).collect()
+        }
+        Content::MachineUsage(usage) => machine_usage_lines(usage, palette),
+        Content::Queue { entries } => (entries.iter())
+            .map(|entry| {
+                format!(
+                    "{}  {}  {}  {}",
+                    entry.id, entry.name, entry.agent, entry.kind
+                )
+            })
+            .collect(),
+        Content::MachineLease(leases) => (leases.simulators.iter())
+            .map(|sim| format!("simulator {} {}", sim.device, sim.runtime))
+            .collect(),
+        Content::Label { labels } => (labels.iter())
+            .map(|label| {
+                format!("{}  {}", label.name, label.description)
+                    .trim_end()
+                    .to_owned()
+            })
+            .collect(),
+        Content::Branch { branches } => (branches.iter())
+            .map(|listed| {
+                let protected = if listed.branch.protected {
+                    "  protected"
+                } else {
+                    ""
+                };
+                format!(
+                    "{}  {}{protected}",
+                    listed.branch.name,
+                    short(listed.branch.head.as_str())
+                )
+            })
+            .collect(),
+        Content::Commit(listed) => commit_lines(listed),
+        Content::Job { jobs } => (jobs.iter())
+            .map(|job| {
+                let result = job
+                    .result
+                    .map(|result| format!(" ({result})"))
+                    .unwrap_or_default();
+                format!("{}  {}{result}", job.name, job.state)
+            })
+            .collect(),
+        Content::RunLog { logs } => (logs.iter())
+            .flat_map(|log| {
+                let log = crate::item_text::check_log(log);
+                log.lines().map(str::to_owned).collect::<Vec<_>>()
+            })
+            .collect(),
+        Content::RunUsage { jobs } => jobs.iter().map(job_time).collect(),
     };
     match lines.is_empty() {
         true => vec![format!("No {}.", content.section())],
@@ -55,6 +136,70 @@ fn progress_lines(
     (progress.into_iter())
         .flat_map(|progress| super::super::progress::lines(progress, palette))
         .collect()
+}
+
+fn diff_lines(page: &DiffPage) -> Vec<String> {
+    let mut lines: Vec<String> = (page.files.iter())
+        .flat_map(|file| file.patch.lines().map(str::to_owned))
+        .collect();
+    if let Some(next) = &page.next {
+        lines.push(format!(
+            "{} of {} files shown; more with --after {}",
+            page.files.len(),
+            page.total,
+            crate::shell::quote(&[next])
+        ));
+    }
+    lines
+}
+
+fn commit_lines(listed: &ListedCommits) -> Vec<String> {
+    let commits = (listed.commits.iter())
+        .map(|commit| format!("{}  {}", short(commit.id.as_str()), commit.subject));
+    let limit = (listed.limit.iter())
+        .map(|limit| format!("The forge lists at most {limit} commits; the PR may have more."));
+    commits.chain(limit).collect()
+}
+
+fn machine_usage_lines(usage: &MachineUsage, palette: Palette) -> Vec<String> {
+    let mut lines = vec![match usage.online {
+        true => "online".to_owned(),
+        false => palette.paint(Style::Muted, "offline"),
+    }];
+    let Some(capacity) = &usage.capacity else {
+        return lines;
+    };
+    if let Some(bytes) = capacity.memory_free {
+        lines.push(format!(
+            "{} of memory free for new work",
+            crate::cli::ui::size_label(bytes)
+        ));
+    }
+    lines.push(format!(
+        "{} heavy agents may start now",
+        capacity.heavy_free
+    ));
+    if capacity.paused.is_some() {
+        lines.push(palette.paint(Style::Warning, "paused"));
+    }
+    lines
+}
+
+/// How long a job ran, from the times its forge gave.
+fn job_time(job: &RunJob) -> String {
+    let parse = |time: &Option<String>| time.as_deref().and_then(UnixTime::from_rfc3339);
+    match (parse(&job.started_at), parse(&job.finished_at)) {
+        (Some(started), Some(finished)) => {
+            let took = finished.duration_since(started);
+            format!("{}  {}s", job.name, took.as_secs())
+        }
+        (Some(started), None) => format!("{}  running since {}", job.name, started.local_minutes()),
+        _ => format!("{}  {}", job.name, job.state),
+    }
+}
+
+fn short(sha: &str) -> &str {
+    sha.get(..10).unwrap_or(sha)
 }
 
 fn blocker_line(blocker: &StepBlocker) -> String {

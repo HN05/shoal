@@ -127,6 +127,7 @@ fn count_text(section: Section, count: usize, noted: usize) -> String {
         Section::Lease => ("lease", "leases", ""),
         Section::Session => ("session", "sessions", ""),
         Section::Usage => ("execution", "executions", "leftover processes"),
+        Section::Config => ("config file", "config files", ""),
         _ => ("item", "items", "noted"),
     };
     let counted = counted(count, one, many);
