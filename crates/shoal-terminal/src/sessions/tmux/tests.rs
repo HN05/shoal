@@ -245,13 +245,22 @@ async fn names_holding_formats_and_paths_ending_in_a_semicolon_reach_tmux_as_the
     let cwd = server.cwd().join("dir;");
     std::fs::create_dir(&cwd).unwrap();
     let session = tmux
-        .session("repo;", &cwd, &Default::default())
+        .session("repo;", server.cwd(), &Default::default())
         .await
         .unwrap()
         .session;
     let mut shell = server.shell(&session, None);
     shell.label = "#S topic;";
     shell.cwd = &cwd;
+    let report = server.cwd().join("pane-cwd");
+    let command = [
+        "/bin/sh".into(),
+        "-c".into(),
+        r#"pwd -P > "$1"; exec sleep 600"#.into(),
+        "sh".into(),
+        report.to_str().unwrap().to_owned(),
+    ];
+    shell.command = &command;
     let opened = tmux.open(&shell).await.unwrap();
     let pane = tmux
         .pane(&opened.pane, Some(&opened.instance))
@@ -264,17 +273,10 @@ async fn names_holding_formats_and_paths_ending_in_a_semicolon_reach_tmux_as_the
         .await
         .unwrap();
     assert_eq!(listed.trim(), "repo;");
-    let path = tmux
-        .run(&[
-            "display-message",
-            "-p",
-            "-t",
-            &opened.pane,
-            "#{pane_current_path}",
-        ])
-        .await
-        .unwrap();
-    assert!(path.trim_end().ends_with("dir;"), "{path}");
+    wait_for_file(&report, "\n").await;
+    let path = std::fs::read_to_string(report).unwrap();
+    let actual = Path::new(path.strip_suffix('\n').unwrap());
+    assert_eq!(actual, cwd.canonicalize().unwrap());
 }
 
 #[tokio::test]
