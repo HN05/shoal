@@ -17,8 +17,9 @@ pub enum OverviewMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
     },
-    /// The section `section` of the entity `selector` names, at most
-    /// `limit` entries of a log. Answers with [`super::Body::Section`].
+    /// The section `section` of the entity `selector` names: at most
+    /// `limit` entries of a log, or files of a diff, those of a diff after
+    /// the path `after`. Answers with [`super::Body::Section`].
     ViewSection {
         selector: Selector,
         section: Section,
@@ -26,6 +27,8 @@ pub enum OverviewMethod {
         space: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
     },
 }
 

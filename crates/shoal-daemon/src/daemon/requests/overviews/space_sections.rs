@@ -4,14 +4,20 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::log::LogFilter;
 use shoal_protocol::model::Checkpoint;
 use shoal_protocol::protocol::EditFilter;
-use shoal_protocol::sections::Content;
+use shoal_protocol::protocol::{ConfigMethod, ConfigTarget, SpaceMethod};
+use shoal_protocol::sections::{Content, DiffPage};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Kind, Section};
 
 use super::super::super::{Manager, scope::Caller};
+use super::{SectionPage, config_files, confined};
+use crate::protocol::Operation;
 
 /// How many log entries a section shows unless asked for more.
 const LOG_ENTRIES: u32 = 20;
+
+/// How many files of a diff a page shows unless asked for more.
+pub(super) const DIFF_FILES: usize = 20;
 
 /// The reads of one space's sections. Its status holds several of them,
 /// so a read of more than one section reads it once.
@@ -32,8 +38,8 @@ impl<'a> SpaceReads<'a> {
         }
     }
 
-    pub(super) async fn section(&self, section: Section, limit: Option<u32>) -> Result<Content> {
-        self.ensure_here().await?;
+    pub(super) async fn section(&self, section: Section, page: &SectionPage) -> Result<Content> {
+        self.readable().await?;
         match section {
             Section::Progress
             | Section::Blocker
@@ -46,7 +52,7 @@ impl<'a> SpaceReads<'a> {
                 held.next()
                     .ok_or_else(|| anyhow::anyhow!("no {section} in the status"))
             }
-            Section::Log => self.log(limit.unwrap_or(LOG_ENTRIES)).await,
+            Section::Log => self.log(page.limit.unwrap_or(LOG_ENTRIES)).await,
             Section::Conflict => self.conflict().await,
             Section::Edit => self.edits().await,
             Section::Checkpoint => self.checkpoints().await,
@@ -58,8 +64,20 @@ impl<'a> SpaceReads<'a> {
                     .space_sessions(self.manager, &self.space)
                     .await?,
             }),
-            Section::Diff | Section::Config => {
-                bail!("Shoal does not read a space's {section} yet")
+            Section::Diff => self.diff(page).await,
+            Section::Config => {
+                let target = ConfigTarget::Space(self.space.clone());
+                let method = ConfigMethod::ConfigFiles { target };
+                let Operation::Config(ConfigMethod::ConfigFiles { target }) =
+                    confined(self.manager, self.caller, method).await?
+                else {
+                    bail!("the config files' read changed its kind");
+                };
+                let files = self
+                    .manager
+                    .repositories
+                    .config_files_for(self.manager, target);
+                Ok(config_files(self.manager, files.await?))
             }
             Section::Queue
             | Section::Label
@@ -72,7 +90,7 @@ impl<'a> SpaceReads<'a> {
 
     /// Every section of the space, its status read once.
     pub(super) async fn every_section(&self) -> Vec<(Section, Result<Content>)> {
-        if let Err(error) = self.ensure_here().await {
+        if let Err(error) = self.readable().await {
             let unread = |section: &Section| (*section, Err(anyhow::anyhow!("{error:#}")));
             return Section::of(Kind::Space).iter().map(unread).collect();
         }
@@ -88,7 +106,8 @@ impl<'a> SpaceReads<'a> {
             if sections.iter().any(|(read, _)| read == section) {
                 continue;
             }
-            sections.push((*section, self.section(*section, None).await));
+            let page = SectionPage::default();
+            sections.push((*section, self.section(*section, &page).await));
         }
         let order = |section: &Section| {
             Section::of(Kind::Space)
@@ -97,6 +116,17 @@ impl<'a> SpaceReads<'a> {
         };
         sections.sort_by_key(|(section, _)| order(section));
         sections
+    }
+
+    /// Refuses a space whose sections the caller may not read as its
+    /// status, or that another machine runs.
+    async fn readable(&self) -> Result<()> {
+        self.ensure_here().await?;
+        let status = SpaceMethod::SpaceStatus {
+            space: self.space.clone(),
+        };
+        confined(self.manager, self.caller, status).await?;
+        Ok(())
     }
 
     /// Refuses a space another machine runs, whose records this machine
@@ -121,6 +151,12 @@ impl<'a> SpaceReads<'a> {
     }
 
     async fn log(&self, limit: u32) -> Result<Content> {
+        let method = SpaceMethod::SpaceLog {
+            space: Some(self.space.clone()),
+            filter: LogFilter::Entries,
+            limit,
+        };
+        confined(self.manager, self.caller, method).await?;
         let entries = self
             .manager
             .log(Some(&self.space), LogFilter::Entries, limit);
@@ -139,6 +175,18 @@ impl<'a> SpaceReads<'a> {
         Ok(Content::Conflict {
             check: Some(check.await?),
         })
+    }
+
+    /// A chat has no worktree to change.
+    async fn diff(&self, page: &SectionPage) -> Result<Content> {
+        let space = self.manager.spaces.find_space(&self.id).await?;
+        if space.is_none_or(|space| space.is_chat()) {
+            return Ok(Content::Diff(Box::new(DiffPage::of("", None, 0))));
+        }
+        let patch = (self.manager.spaces).worktree_patch(self.manager, &self.space);
+        let limit = page.limit.map_or(DIFF_FILES, |limit| limit as usize);
+        let page = DiffPage::of(&patch.await?, page.after.as_deref(), limit);
+        Ok(Content::Diff(Box::new(page)))
     }
 
     async fn edits(&self) -> Result<Content> {

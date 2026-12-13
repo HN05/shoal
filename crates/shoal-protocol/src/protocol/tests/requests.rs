@@ -110,7 +110,7 @@ const REQUESTS: &[&str] = &[
     r#"{"hold_release":{"space":"fix","name":"review"}}"#,
     r#"{"hold_list":{"space":"fix"}}"#,
     r#"{"view_overview":{"selector":"s12","space":"3"}}"#,
-    r#"{"view_section":{"selector":"s12","section":"log","space":"3","limit":50}}"#,
+    r#"{"view_section":{"selector":"s12","section":"diff","space":"3","limit":50,"after":"src/a.rs"}}"#,
     r#"{"watch_space_events":{"since":4,"follow":true}}"#,
     r#"{"space_log":{"space":"fix","filter":"entries","limit":50}}"#,
     r#""stop_targets""#,

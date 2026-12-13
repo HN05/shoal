@@ -38,8 +38,16 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
             args.check.is_none() && args.job.is_none() && !args.web && !args.no_comments,
             "{shown} takes none of --check, --job, --web and --no-comments"
         );
-        return super::overview::show(ctx, shown, args.items.space).await;
+        let page = super::overview::Page {
+            limit: args.limit,
+            after: args.after,
+        };
+        return super::overview::show(ctx, shown, args.items.space, page).await;
     }
+    ensure!(
+        args.limit.is_none() && args.after.is_none(),
+        "--limit and --after page a section, as in view s12/diff --after src/a.rs"
+    );
     let job = args.job.map(JobRef::Name);
     let one_run = matches!(&args.items.item, Some(ItemWord::Item(_)));
     if args.items.selects_ci() && (one_run || job.is_some()) {

@@ -18,20 +18,23 @@ pub async fn overview(
     Ok(*overview)
 }
 
-/// The section `section` of the entity `selector` names, with at most
-/// `limit` entries of a log.
+/// The section `section` of the entity `selector` names: at most `limit`
+/// entries of a log or files of a diff, those of a diff after the path
+/// `after`.
 pub async fn section(
     daemon: &impl Daemon,
     selector: Selector,
     section: Section,
     space: Option<SpaceSelector>,
     limit: Option<u32>,
+    after: Option<String>,
 ) -> Result<Content> {
     let method = OverviewMethod::ViewSection {
         selector,
         section,
         space,
         limit,
+        after,
     };
     let content: Box<Content> = request(daemon, method).await?;
     Ok(*content)

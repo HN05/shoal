@@ -114,6 +114,12 @@ pub struct ViewArgs {
     /// Open the items in the browser instead.
     #[arg(long, conflicts_with_all = ["no_comments", "check", "job"])]
     pub web: bool,
+    /// Show at most this many log entries or diff files of a section.
+    #[arg(long)]
+    pub limit: Option<u32>,
+    /// Show a section's diff from the file after this path on.
+    #[arg(long, value_name = "PATH")]
+    pub after: Option<String>,
 }
 
 #[derive(Debug, Args)]

@@ -1112,6 +1112,8 @@ def view(
     check: Optional[Text] = None,
     job: Optional[Text] = None,
     web: bool = False,
+    limit: Optional[int] = None,
+    after: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Viewed:
     return _runtime.call(
@@ -1123,6 +1125,8 @@ def view(
             _runtime.value("--check", check),
             _runtime.value("--job", job),
             _runtime.switch("--web", web),
+            _runtime.value("--limit", limit),
+            _runtime.value("--after", after),
         ],
         [item],
         stdin=stdin,

@@ -14,10 +14,17 @@ mod sections;
 
 /// The overview of the entity `shown` names, or one of its sections, where
 /// an item without its owner takes the one of the space `space`.
+/// Which part of a long section to show.
+pub(super) struct Page {
+    pub limit: Option<u32>,
+    pub after: Option<String>,
+}
+
 pub(super) async fn show(
     ctx: &CommandContext<ViewArgs>,
     shown: Shown,
     space: Option<SpaceArg>,
+    page: Page,
 ) -> Result<i32> {
     let selector = match shown.entity {
         Viewed::One(selector) => selector,
@@ -41,8 +48,9 @@ pub(super) async fn show(
             })?;
         }
         Some(section) => {
-            let content =
-                crate::client::overviews::section(&ctx.paths, selector, section, context, None);
+            let content = crate::client::overviews::section(
+                &ctx.paths, selector, section, context, page.limit, page.after,
+            );
             ctx.show(content.await?, |content| {
                 for line in sections::lines(content, palette) {
                     outln!("{line}");

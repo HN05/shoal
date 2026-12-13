@@ -7,7 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::sections::{Content, Overview, SectionSummary, Summary};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Query, Section, Selector};
+use shoal_selectors::{Kind, Query, Section, Selector};
 
 use super::super::{
     Manager,
@@ -15,11 +15,17 @@ use super::super::{
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };
-use crate::protocol::{Body, OverviewMethod};
+use crate::protocol::{Body, Operation, OverviewMethod};
 
+mod forge_sections;
+mod machine_sections;
 mod space_sections;
+mod thread_sections;
 
+use forge_sections::ForgeReads;
+use machine_sections::MachineReads;
 use space_sections::SpaceReads;
+use thread_sections::ThreadReads;
 
 pub(super) async fn handle(
     manager: &Arc<Manager>,
@@ -38,13 +44,23 @@ pub(super) async fn handle(
             section,
             space,
             limit,
+            after,
         } => {
             let context = super::spaces::resolution_context(manager, caller, space.as_ref());
             let context = context.await?;
             let reads = Reads::of(manager, caller, context.as_ref(), selector).await?;
-            Body::Section(Box::new(reads.section(section, limit).await?))
+            let page = SectionPage { limit, after };
+            Body::Section(Box::new(reads.section(section, &page).await?))
         }
     }))
+}
+
+/// Which part of a long section a read shows: at most `limit` entries or
+/// files, those of a diff after the path `after`.
+#[derive(Default)]
+pub(super) struct SectionPage {
+    pub limit: Option<u32>,
+    pub after: Option<String>,
 }
 
 async fn overview(
@@ -68,7 +84,7 @@ async fn overview(
     Ok(Overview {
         line,
         relations,
-        sections: reads.summaries().await,
+        sections: reads.summaries(selector.kind()).await,
         partial: lines.partial,
     })
 }
@@ -77,12 +93,15 @@ async fn overview(
 /// entity resolves for it.
 enum Reads<'a> {
     Space(SpaceReads<'a>),
+    Machine(MachineReads<'a>),
+    Forge(ForgeReads<'a>),
+    Thread(ThreadReads<'a>),
     Alert {
         manager: &'a Manager,
         caller: &'a Caller,
         number: u64,
     },
-    Other(Selector),
+    Approval,
 }
 
 impl<'a> Reads<'a> {
@@ -95,41 +114,54 @@ impl<'a> Reads<'a> {
         let resolved = shoal_resolver::resolve(&**manager, caller, context, selector).await?;
         Ok(match resolved.entity {
             Entity::Space { id, .. } => Self::Space(SpaceReads::new(manager, caller, &id)),
+            Entity::Machine { id, .. } => Self::Machine(MachineReads::new(manager, caller, id)),
+            Entity::Repository { id, .. } => {
+                Self::Forge(ForgeReads::repository(manager, caller, id))
+            }
+            Entity::Item { url } => Self::Forge(ForgeReads::item(manager, caller, url).await?),
+            Entity::Thread { number } => Self::Thread(ThreadReads::new(manager, caller, number)),
             Entity::Alert { number } => Self::Alert {
                 manager,
                 caller,
                 number,
             },
-            Entity::Machine { .. }
-            | Entity::Repository { .. }
-            | Entity::Item { .. }
-            | Entity::Thread { .. }
-            | Entity::Approval { .. } => Self::Other(resolved.selector),
+            Entity::Approval { .. } => Self::Approval,
         })
     }
 
-    async fn section(&self, section: Section, limit: Option<u32>) -> Result<Content> {
+    async fn section(&self, section: Section, page: &SectionPage) -> Result<Content> {
         match self {
-            Self::Space(reads) => reads.section(section, limit).await,
+            Self::Space(reads) => reads.section(section, page).await,
+            Self::Machine(reads) => reads.section(section, page).await,
+            Self::Forge(reads) => reads.section(section, page).await,
+            Self::Thread(reads) => reads.section(section).await,
             Self::Alert {
                 manager,
                 caller,
                 number,
             } if section == Section::File => alert_files(manager, caller, *number).await,
             Self::Alert { number, .. } => bail!("{} holds no {section}", Selector::Alert(*number)),
-            Self::Other(selector) => {
-                bail!("Shoal does not read the {section} of {selector} yet")
-            }
+            Self::Approval => bail!("an approval request holds no sections"),
         }
     }
 
-    /// Each section with content, in the order its kind lists them; one
-    /// that cannot be read says why.
-    async fn summaries(&self) -> Vec<SectionSummary> {
+    /// Each section of an entity of `kind` with content, in the order its
+    /// kind lists them; one that cannot be read says why.
+    async fn summaries(&self, kind: Kind) -> Vec<SectionSummary> {
         let contents = match self {
             Self::Space(reads) => reads.every_section().await,
-            Self::Alert { .. } => vec![(Section::File, self.section(Section::File, None).await)],
-            Self::Other(_) => Vec::new(),
+            Self::Machine(_)
+            | Self::Forge(_)
+            | Self::Thread(_)
+            | Self::Alert { .. }
+            | Self::Approval => {
+                let mut contents = Vec::new();
+                for section in Section::of(kind) {
+                    let page = SectionPage::default();
+                    contents.push((*section, self.section(*section, &page).await));
+                }
+                contents
+            }
         };
         (contents.into_iter())
             .filter_map(|(section, content)| {
@@ -142,6 +174,33 @@ impl<'a> Reads<'a> {
                 Some(SectionSummary { section, summary })
             })
             .collect()
+    }
+}
+
+/// The request `method` once the caller's scope confines it, as it does
+/// the same request read alone, so a section shows no more than that
+/// request would.
+pub(super) async fn confined(
+    manager: &Manager,
+    caller: &Caller,
+    method: impl Into<Operation>,
+) -> Result<Operation> {
+    let mut operation = method.into();
+    super::super::scope::confine(manager, caller.clone(), &mut operation).await?;
+    Ok(operation)
+}
+
+/// The machine's global config file and the files in the directories
+/// `layers` names.
+pub(super) fn config_files(
+    manager: &Manager,
+    layers: shoal_protocol::config::check::ConfigFiles,
+) -> Content {
+    use shoal_core::config::repo::{local_config_path, worktree_config_path};
+    Content::Config {
+        global: shoal_core::config::Config::path(&manager.paths),
+        repository: layers.repository.as_deref().map(local_config_path),
+        worktree: layers.worktree.as_deref().map(worktree_config_path),
     }
 }
 

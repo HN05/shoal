@@ -36,3 +36,61 @@ async fn a_space_without_checkpoints_lists_none() {
     let read = |_| async { Ok(None) };
     assert!(every_checkpoint(read).await.unwrap().is_empty());
 }
+
+async fn read_only_workspace() -> (
+    tempfile::TempDir,
+    std::sync::Arc<Manager>,
+    shoal_protocol::model::Workspace,
+    crate::daemon::scope::Caller,
+) {
+    use crate::daemon::scope::{Access, Caller};
+    use crate::daemon::test_support::{manager, repository};
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    let registered = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None);
+    let registered = registered.await.unwrap();
+    let workspace = manager.create_workspace(&registered.id, "sections".into(), None, None, None);
+    let workspace = workspace.await.unwrap();
+    let caller = Caller {
+        space_id: workspace.id.clone(),
+        execution: None,
+        granted: None,
+        access: Access::ReadOnly,
+        vouched: None,
+        device: None,
+    };
+    (root, manager, workspace, caller)
+}
+
+#[tokio::test]
+async fn a_read_only_caller_reads_its_space_s_sections() {
+    let (_root, manager, workspace, caller) = read_only_workspace().await;
+    let reads = SpaceReads::new(&manager, &caller, &workspace.id);
+    let progress = reads
+        .section(Section::Progress, &SectionPage::default())
+        .await;
+    assert!(progress.is_ok(), "{progress:?}");
+}
+
+#[tokio::test]
+async fn a_space_s_config_section_names_the_worktree_file_that_exists() {
+    let (_root, manager, workspace, caller) = read_only_workspace().await;
+    let reads = SpaceReads::new(&manager, &caller, &workspace.id);
+    let worktree = async || {
+        let config = reads
+            .section(Section::Config, &SectionPage::default())
+            .await;
+        let config = config.unwrap();
+        let Content::Config { worktree, .. } = &config else {
+            panic!("{config:?}");
+        };
+        worktree.clone()
+    };
+    assert_eq!(worktree().await, Some(workspace.path.join(".shoal.toml")));
+    let nested = workspace.path.join(".shoal/config.toml");
+    std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
+    std::fs::write(&nested, "").unwrap();
+    assert_eq!(worktree().await, Some(nested));
+}
