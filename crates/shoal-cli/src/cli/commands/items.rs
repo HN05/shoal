@@ -5,26 +5,21 @@ use crate::{
     cli::{
         args::changes::{
             IssueCloseArgs, IssueCommand, IssueCommentArgs, IssueEditArgs, IssueLsArgs,
-            IssueOpenArgs, IssueReactArgs, IssueReopenArgs, ItemSelector, PrCloseArgs, PrCommand,
-            PrCommentArgs, PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs,
-            PrReplyArgs, PrResolveArgs, PrRevertArgs, PrReviewArgs, PrReviewersArgs,
-            PrUnresolveArgs, PrUpdateArgs,
+            IssueOpenArgs, IssueReactArgs, IssueReopenArgs, PrCloseArgs, PrCommand, PrCommentArgs,
+            PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs, PrReplyArgs,
+            PrResolveArgs, PrRevertArgs, PrReviewArgs, PrReviewersArgs, PrUnresolveArgs,
+            PrUpdateArgs,
         },
-        context::{CommandContext, Context},
-        leaf::{Effect, LeafCommand, Prints},
+        context::Context,
+        leaf::{Effect, LeafCommand},
         ui,
     },
     forge::items::{
-        action::{Action, Edit},
-        create::NewIssue,
-        dependency::BlockerChanges,
-        item::Item,
-        link::ItemKind,
-        reference::ItemInput,
+        action::Action, create::NewIssue, dependency::BlockerChanges, item::Item, link::ItemKind,
     },
-    protocol::RepoTarget,
 };
 
+mod actions;
 pub(super) mod content;
 mod context;
 mod list;
@@ -36,12 +31,14 @@ mod reviewers;
 mod thread;
 
 use self::{
+    actions::{act, edit_issue, item_target},
     content::{comment, edit_fields, pr_edit, read_content},
     list::list,
     open::{open_issue, open_pr, pull_options},
     react::react,
     thread::{reply, resolve, thread},
 };
+pub(super) use actions::{act_in, report};
 pub(crate) use content::read_body;
 pub(super) use context::{
     current_context, in_context, named_repository, select_item_target, select_repo_context,
@@ -311,89 +308,4 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
             .await
         }
     }
-}
-
-async fn act<C: Prints<Item>>(
-    ctx: &CommandContext<C>,
-    selector: ItemSelector,
-    kind: ItemKind,
-    action: Action,
-    outcome: &str,
-) -> Result<i32> {
-    action.validate(kind)?;
-    let acting = {
-        let (item, action) = (selector.item.clone(), action.clone());
-        in_context(move |target| {
-            crate::client::items::act(target, kind, item.clone(), action.clone())
-        })
-    };
-    let target = item_target(ctx, &selector, &acting).await?;
-    act_in(ctx, target, selector.item, kind, action, outcome).await
-}
-
-/// Apply `edit` to the issue `selector` names, unless it changes nothing
-/// while `changes` changes its blockers, then change those, and report
-/// both.
-async fn edit_issue(
-    ctx: &CommandContext<IssueEditArgs>,
-    selector: ItemSelector,
-    edit: Edit,
-    changes: BlockerChanges,
-) -> Result<i32> {
-    let kind = ItemKind::Issue;
-    let action = (edit != Edit::default() || changes.is_empty()).then(|| Action::edit(edit));
-    if let Some(action) = &action {
-        action.validate(kind)?;
-    }
-    let acting = {
-        let (item, changes) = (selector.item.clone(), changes.clone());
-        in_context(move |target| {
-            crate::client::items::edit_issue_blockers(target, item.clone(), changes.clone())
-        })
-    };
-    let target = item_target(ctx, &selector, &acting).await?;
-    let mut edited = IssueEdited::default();
-    if let Some(action) = action {
-        let acted = crate::client::items::act(target.clone(), kind, selector.item.clone(), action);
-        edited.item = Some(acted.send(&ctx.paths).await?);
-    }
-    if !changes.is_empty() {
-        let changed = crate::client::items::edit_issue_blockers(target, selector.item, changes);
-        edited.blockers = Some(changed.send(&ctx.paths).await?);
-    }
-    ctx.emit(&edited.to_string(), edited)?;
-    Ok(0)
-}
-
-async fn item_target(
-    ctx: &Context,
-    selector: &ItemSelector,
-    acting: &crate::cli::ui::Acting,
-) -> Result<RepoTarget> {
-    let space = ui::maybe_space_of(ctx, selector.space.clone()).await?;
-    let repo = selector.repo.name.clone();
-    select_item_target(ctx, space, repo, selector.item.as_ref(), acting).await
-}
-
-pub(super) async fn act_in<C: Prints<Item>>(
-    ctx: &CommandContext<C>,
-    target: RepoTarget,
-    item: Option<ItemInput>,
-    kind: ItemKind,
-    action: Action,
-    outcome: &str,
-) -> Result<i32> {
-    let item = (crate::client::items::act(target, kind, item, action))
-        .send(&ctx.paths)
-        .await?;
-    report(ctx, item, outcome)
-}
-
-pub(super) fn report<C: Prints<Item>>(
-    ctx: &CommandContext<C>,
-    item: Item,
-    outcome: &str,
-) -> Result<i32> {
-    ctx.emit(&format!("{outcome}: {}", item.url), item)?;
-    Ok(0)
 }
