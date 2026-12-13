@@ -16,7 +16,7 @@ use shoal_forge_types::{
     numbers::{IssueNumber, PullNumber},
     updates::SnapshotState,
 };
-use shoal_refs::CommitId;
+use shoal_refs::{BranchName, CommitId};
 use shoal_time::UnixTime;
 
 use crate::{
@@ -65,6 +65,7 @@ pub struct Changes {
 struct OpenPull {
     head: Option<CommitId>,
     base: Option<CommitId>,
+    base_branch: Option<BranchName>,
     conflict: Option<bool>,
     comments: Option<u64>,
 }
@@ -95,6 +96,7 @@ impl Changes {
         };
         if snapshot.state() != Some(SnapshotState::Open)
             || pull.head != snapshot.head
+            || pull.base_branch.as_ref() != snapshot.base_branch()
             || before.is_some_and(|before| before.comments != pull.comments)
         {
             return None;
@@ -110,6 +112,7 @@ impl Changes {
             OpenPull {
                 head: pull.head_sha,
                 base: pull.base_sha,
+                base_branch: pull.item.pr.map(|pr| pr.base),
                 conflict: pull.conflict,
                 comments: pull.comments,
             },

@@ -65,6 +65,10 @@ fn a_base_push_changes_mergeability_and_a_head_push_requires_a_full_read() -> Re
     let mut changes = Changes::default();
     let pull = ItemNumber::Pr(PullNumber::new(5));
     let mut seen = Snapshot::default().with_state(Some(SnapshotState::Open));
+    seen.details = Some(crate::updates::ItemDetails {
+        base: Some("main".into()),
+        ..Default::default()
+    });
     seen.head = Some("topic1".into());
     seen.base = Some("base1".into());
     seen.conflict = Some(false);
@@ -129,5 +133,26 @@ fn two_label_edits_in_one_second_both_trigger_a_read() -> Result<()> {
     second.record(&repo, Source::Both, &row("ready"))?;
     assert!(second.changed(issue, Some(&first)));
     assert!(!second.changed(issue, Some(&second)));
+    Ok(())
+}
+
+#[test]
+fn a_retarget_at_the_same_commits_and_timestamp_requires_a_full_read() -> Result<()> {
+    let repo = ForgeRepo::parse("https://forge.example/team/repo")?;
+    let pull = ItemNumber::Pr(PullNumber::new(5));
+    let mut row = json!({"number":5,"title":"Fix","state":"open","updated_at":UPDATED,
+        "head":{"ref":"topic","sha":"abc"},"base":{"ref":"main","sha":"base"}});
+    let mut seen = Snapshot::item(&repo.kind().current(&repo, ItemKind::Pr, 5, &row)?);
+    seen.head = Some("abc".into());
+    seen.base = Some("base".into());
+    let mut before = Changes::default();
+    before.record(&repo, Source::Both, &row)?;
+    before.record(&repo, Source::OpenPulls, &row)?;
+    assert!(before.unchanged(pull, Some(&before), &seen).is_some());
+    let mut after = Changes::default();
+    row["base"]["ref"] = json!("release");
+    after.record(&repo, Source::Both, &row)?;
+    after.record(&repo, Source::OpenPulls, &row)?;
+    assert!(after.unchanged(pull, Some(&before), &seen).is_none());
     Ok(())
 }
