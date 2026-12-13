@@ -17,6 +17,7 @@ use shoal_store as store;
 
 use crate::{
     Repositories,
+    contents::repository_executions,
     daemon::Daemon,
     root::{ConfiguredRoot, Recorded, plan_root, reserve_directory},
     spotlight::{self, Layout},
@@ -52,9 +53,10 @@ impl Repositories {
             .movable_repositories(daemon, &target, Running::StoppedFirst, &registry)
             .await?;
         let directory = plan.destination()?;
+        let state = self.store.state();
         let mut executions = Vec::new();
         for repo in &repositories {
-            executions.extend(self.repository_executions(&repo.id).await?);
+            executions.extend(repository_executions(&state, &repo.id)?);
         }
         let chats = daemon.outside_chats().outside_chats_moving(
             &target.path,
@@ -224,9 +226,10 @@ impl Repositories {
         if running == Running::Refused {
             return Ok(Vec::new());
         }
-        let executions = self.repository_executions(id).await?;
+        let state = self.store.state();
+        let executions = repository_executions(&state, id)?;
+        let agents = store::agent_wrappers(&state);
         let workspaces = self.repository_workspaces(id).await?;
-        let agents = store::agent_wrappers(&self.store.state());
         execution_processes(&self.inventories, &executions, &workspaces, &agents).await
     }
 
@@ -339,13 +342,6 @@ impl Repositories {
             .map(|workspace| workspace.repository.worktree.path)
             .collect();
         reserve_directory(root, name, &self.list(), &workspaces)
-    }
-
-    async fn repository_executions(&self, repository_id: &RepositoryId) -> Result<Vec<Execution>> {
-        let id = repository_id.to_owned();
-        self.store
-            .read(move |db| crate::contents::repository_executions(db, &id))
-            .await
     }
 }
 

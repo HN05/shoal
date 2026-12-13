@@ -309,8 +309,8 @@ impl RepositoryRecords for DaemonRecords {
 }
 
 impl SpaceRecords for DaemonRecords {
-    fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
-        Ok(super::spaces::space_name(db.state(), id))
+    fn space_name(&self, state: &State, id: &SpaceId) -> Option<SpaceName> {
+        super::spaces::space_name(state, id)
     }
 
     fn space_repository(&self, state: &State, id: &SpaceId) -> Option<RepositoryId> {

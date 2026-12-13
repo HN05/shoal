@@ -222,7 +222,7 @@ pub trait RepositoryRecords: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     /// The name of the space `id`, while it exists.
-    fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>>;
+    fn space_name(&self, state: &State, id: &SpaceId) -> Option<SpaceName>;
 
     /// The repository of the space `id`, while it exists and has one.
     fn space_repository(&self, state: &State, id: &SpaceId) -> Option<RepositoryId>;

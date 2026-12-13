@@ -79,12 +79,12 @@ pub(super) fn resolve(
 /// Check in the transaction that records removal, excluding its own workspaces
 /// whose leases will be released by the shared workspace removal path.
 pub fn ensure_no_external_leases(
-    db: &Read<'_>,
+    state: &State,
     records: &dyn Records,
     repository_id: &RepositoryId,
 ) -> Result<()> {
     ensure!(
-        !borrowed(db.state(), records, repository_id),
+        !borrowed(state, records, repository_id),
         "repository is borrowed by another workspace; release its repo resource leases first"
     );
     Ok(())

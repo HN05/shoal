@@ -1,7 +1,7 @@
 //! No lease of a repository's checkout or pools.
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 
 use crate::daemon::LeaseRecords;
 
@@ -9,7 +9,7 @@ use crate::daemon::LeaseRecords;
 pub(super) struct NoLeases;
 
 impl LeaseRecords for NoLeases {
-    fn ensure_no_external_leases(&self, _: &Read<'_>, _: &RepositoryId) -> Result<()> {
+    fn ensure_no_external_leases(&self, _: &State, _: &RepositoryId) -> Result<()> {
         Ok(())
     }
 

@@ -337,9 +337,10 @@ impl Repositories {
         if off_runtime::run(move || Ok(std::fs::symlink_metadata(git).is_ok())).await? {
             return Ok(Some(local));
         }
-        self.store
-            .read(move |db| crate::contents::checkout_within(db, &local))
-            .await
+        Ok(crate::contents::checkout_within(
+            &self.store.state(),
+            &local,
+        ))
     }
 
     /// The directory whose local config is a layer of `repository`'s

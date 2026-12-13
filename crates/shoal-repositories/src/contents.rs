@@ -6,18 +6,18 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::Execution;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store as store;
-use shoal_store::{Read, State};
+use shoal_store::State;
 
-pub fn repository_has_spaces(db: &Read<'_>, repository_id: &RepositoryId) -> Result<bool> {
-    Ok(!store::spaces::facts_of_repository(db.state(), repository_id).is_empty())
+pub fn repository_has_spaces(state: &State, repository_id: &RepositoryId) -> bool {
+    !store::spaces::facts_of_repository(state, repository_id).is_empty()
 }
 
 /// The IDs of the repository's spaces, workspaces and chats, by name.
-pub fn repository_spaces(db: &Read<'_>, repository_id: &RepositoryId) -> Result<Vec<SpaceId>> {
-    let spaces = (store::spaces::facts_of_repository(db.state(), repository_id).into_iter())
+pub fn repository_spaces(state: &State, repository_id: &RepositoryId) -> Vec<SpaceId> {
+    let spaces = (store::spaces::facts_of_repository(state, repository_id).into_iter())
         .map(|space| (SpaceName::from(space.name), space.id))
         .collect();
-    Ok(by_name(spaces))
+    by_name(spaces)
 }
 
 /// The IDs of `spaces`, each with its name, by name and then by ID.
@@ -34,12 +34,12 @@ pub fn repository_has_executions(state: &State, repository_id: &RepositoryId) ->
 
 /// The executions running in the workspaces of repository `repository_id`.
 pub fn repository_executions(
-    db: &Read<'_>,
+    state: &State,
     repository_id: &RepositoryId,
 ) -> Result<Vec<Execution>> {
     let mut executions = Vec::new();
-    for id in repository_workspaces(db.state(), repository_id) {
-        executions.extend(store::executions(db.state(), &id)?);
+    for id in repository_workspaces(state, repository_id) {
+        executions.extend(store::executions(state, &id)?);
     }
     Ok(executions)
 }
@@ -53,12 +53,12 @@ fn repository_workspaces(state: &State, repository_id: &RepositoryId) -> Vec<Spa
 }
 
 /// A recorded checkout or workspace that lies in `directory`.
-pub fn checkout_within(db: &Read<'_>, directory: &Path) -> Result<Option<PathBuf>> {
-    let workspaces = store::spaces::worktree_paths(db.state());
-    let checkouts = store::repositories(db.state())
-        .into_iter()
-        .map(|repo| repo.path);
-    Ok((checkouts.chain(workspaces)).find(|path| path.starts_with(directory)))
+pub fn checkout_within(state: &State, directory: &Path) -> Option<PathBuf> {
+    let workspaces = store::spaces::worktree_paths(state);
+    let checkouts = store::repositories(state).into_iter().map(|repo| repo.path);
+    checkouts
+        .chain(workspaces)
+        .find(|path| path.starts_with(directory))
 }
 
 #[cfg(test)]

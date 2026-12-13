@@ -223,7 +223,7 @@ impl Repositories {
         repo: Repository,
         run: RemovalRun<'_>,
     ) -> Result<RepositoryRemoval> {
-        self.ensure_no_move_or_borrower(&repo.id).await?;
+        self.ensure_no_move_or_borrower(&repo.id)?;
         let workspaces = self.repository_workspaces(&repo.id).await?;
         self.check_repository_boundaries(&repo, &workspaces).await?;
         // A gate run works in the checkout and writes into `.gate`.
@@ -235,7 +235,7 @@ impl Repositories {
         verify_directory(&repo.path, identity, progress.deleting_files)?;
         if progress.deleting_files {
             ensure!(
-                self.spaces_deepest_first(&repo.id).await?.is_empty(),
+                !crate::contents::repository_has_spaces(&self.store.state(), &repo.id),
                 "repository has spaces after file deletion began"
             );
         } else {
@@ -272,14 +272,10 @@ impl Repositories {
 
     /// Refuse a repository an unfinished move may leave in either place, or
     /// whose checkout another repository's workspace borrows as a resource.
-    async fn ensure_no_move_or_borrower(&self, id: &RepositoryId) -> Result<()> {
-        let (id, records) = (id.to_owned(), self.records.clone());
-        self.store
-            .read(move |db| {
-                store::ensure_repository_not_moving(db.state(), &id)?;
-                records.leases().ensure_no_external_leases(db, &id)
-            })
-            .await
+    fn ensure_no_move_or_borrower(&self, id: &RepositoryId) -> Result<()> {
+        let state = self.store.state();
+        store::ensure_repository_not_moving(&state, id)?;
+        self.records.leases().ensure_no_external_leases(&state, id)
     }
 
     /// The progress an interrupted removal of `repo` recorded, or that of
@@ -331,7 +327,7 @@ impl Repositories {
                 .await?;
         }
         (self.record_removal(&repo.id, identity, workspace_paths, run)).await?;
-        for id in self.spaces_deepest_first(&repo.id).await? {
+        for id in self.spaces_deepest_first(&repo.id) {
             // Another removal took it meanwhile, or that of one before it.
             let Some(space) = daemon.spaces().find_space(&id).await? else {
                 continue;
@@ -357,18 +353,13 @@ impl Repositories {
     /// each before the spaces whose removals take it first, so that each
     /// goes through its own removal, which takes a workspace while it is
     /// being prepared, rather than through theirs.
-    async fn spaces_deepest_first(&self, id: &RepositoryId) -> Result<Vec<SpaceId>> {
-        let (id, records) = (id.to_owned(), self.records.clone());
-        (self.store)
-            .read(move |tx| {
-                let mut ordered = crate::contents::repository_spaces(tx, &id)?
-                    .into_iter()
-                    .map(|space| Ok((records.spaces().removal_depth(tx.state(), &space), space)))
-                    .collect::<Result<Vec<_>>>()?;
-                ordered.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
-                Ok(ordered.into_iter().map(|(_, space)| space).collect())
-            })
-            .await
+    fn spaces_deepest_first(&self, id: &RepositoryId) -> Vec<SpaceId> {
+        let state = self.store.state();
+        let mut spaces = crate::contents::repository_spaces(&state, id);
+        spaces.sort_by_cached_key(|space| {
+            std::cmp::Reverse(self.records.spaces().removal_depth(&state, space))
+        });
+        spaces
     }
 
     async fn check_repository_boundaries(
@@ -425,7 +416,7 @@ impl Repositories {
         self.store
             .write(move |tx| {
                 ensure!(
-                    !crate::contents::repository_has_spaces(&tx.read(), &id)?,
+                    !crate::contents::repository_has_spaces(&tx.state(), &id),
                     "repository still has spaces"
                 );
                 records.leases().forget_repository_pools(tx, &id)?;
@@ -484,7 +475,7 @@ impl Repositories {
             .write(move |tx| {
                 records
                     .leases()
-                    .ensure_no_external_leases(&tx.read(), &id)?;
+                    .ensure_no_external_leases(&tx.state(), &id)?;
                 let checked = Event::Checked {
                     directory_id: identity.as_deref(),
                     workspace_paths: &workspace_paths,

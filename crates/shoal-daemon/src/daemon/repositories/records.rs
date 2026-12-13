@@ -127,8 +127,8 @@ impl SpaceRecords for RepositoryRecords {
 }
 
 impl LeaseRecords for RepositoryRecords {
-    fn ensure_no_external_leases(&self, db: &Read<'_>, id: &RepositoryId) -> Result<()> {
-        resources::ensure_no_external_leases(db, &DaemonRecords, id)
+    fn ensure_no_external_leases(&self, state: &State, id: &RepositoryId) -> Result<()> {
+        resources::ensure_no_external_leases(state, &DaemonRecords, id)
     }
 
     fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {

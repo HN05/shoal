@@ -2,7 +2,7 @@
 //! held under the same name, and freeing capacity asleep agents hold.
 use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -153,22 +153,18 @@ impl Leases {
 
 /// `; held by a, b` naming the workspaces with leases in the pool, for the
 /// busy message and the notification the user sees.
-pub(super) fn holders(
-    db: &shoal_store::Read<'_>,
-    records: &dyn Records,
-    active: &[ResourceLease],
-) -> Result<String> {
+pub(super) fn holders(state: &State, records: &dyn Records, active: &[ResourceLease]) -> String {
     let ids: BTreeSet<&SpaceId> = active.iter().map(|l| &l.workspace_id).collect();
     let mut names = Vec::with_capacity(ids.len());
     for id in ids {
-        let name = records.spaces().space_name(db, id)?;
+        let name = records.spaces().space_name(state, id);
         names.push(name.map_or_else(|| id.to_string(), |name| name.to_string()));
     }
-    Ok(if names.is_empty() {
+    if names.is_empty() {
         String::new()
     } else {
         format!("; held by {}", names.join(", "))
-    })
+    }
 }
 
 /// Each set of `leases` as the leases agents acquire.
@@ -296,16 +292,16 @@ pub(super) fn acquire_lease(
             definition.capacity,
         )?,
     };
-    let busy = || -> Result<Allocation<ResourceLease>> {
-        Ok(Allocation::Busy(format!(
+    let busy = || {
+        Allocation::Busy(format!(
             "no compatible capacity for {} in pool {}{}",
             request.resource.as_deref().unwrap_or("any resource"),
             request.pool,
-            holders(&tx.read(), records, &active)?
-        )))
+            holders(&state, records, &active)
+        ))
     };
     let Some((resource, settings, mode)) = selected else {
-        return busy().map(Claim::from);
+        return Ok(busy().into());
     };
     let repository = settings
         .repo
@@ -337,7 +333,7 @@ pub(super) fn acquire_lease(
     }
     if !settings.can_acquire(mode, usage.member(resource), pool_available) {
         return Ok(Claim {
-            allocation: busy()?,
+            allocation: busy(),
             freeing: freeing::freeing(&definition, &request, &active),
             guard: None,
         });

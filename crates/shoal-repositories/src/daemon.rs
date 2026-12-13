@@ -337,7 +337,7 @@ pub trait SpaceRecords: Send + Sync {
 pub trait LeaseRecords: Send + Sync {
     /// Refuse while another repository's workspace borrows the checkout of
     /// the repository `id` as a resource.
-    fn ensure_no_external_leases(&self, db: &Read<'_>, id: &RepositoryId) -> Result<()>;
+    fn ensure_no_external_leases(&self, state: &State, id: &RepositoryId) -> Result<()>;
 
     /// Whether another repository's workspace borrows the checkout of the
     /// repository `id` as a resource.
