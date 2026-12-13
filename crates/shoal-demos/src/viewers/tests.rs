@@ -9,8 +9,6 @@ use crate::{
     test_support::{ECHO_DEVICE, ECHO_VIEWER, Helper, await_file, helper, launch},
 };
 
-/// A workspace running the simulator demo `app` on device `UDID-1` with
-/// `viewer`, its port reserved, and the demo as listings show it.
 async fn running(fixture: &Fixture, viewer: Option<&[&str]>) -> (SpaceId, Running) {
     let workspace = fixture.workspace("tried").await;
     let demo = fixture.demo(&workspace.id, launch(viewer)).await;
@@ -18,7 +16,6 @@ async fn running(fixture: &Fixture, viewer: Option<&[&str]>) -> (SpaceId, Runnin
     (workspace.id, demo)
 }
 
-/// Open `demo`'s viewer as the user.
 async fn open(fixture: &Fixture, demo: &Running) -> Result<u16> {
     fixture
         .demos
@@ -26,7 +23,6 @@ async fn open(fixture: &Fixture, demo: &Running) -> Result<u16> {
         .await
 }
 
-/// The port reserved for `demo`'s viewer.
 async fn reserve(fixture: &Fixture, demo: &Running) -> u16 {
     (reserve_viewer_port(&*fixture.daemon, demo, Caller::root()))
         .await
@@ -53,7 +49,6 @@ fn held_port() -> (u16, Vec<tokio::net::TcpSocket>) {
     (port, std::iter::once(v4).chain(v6).collect())
 }
 
-/// What the viewer on `port` writes to a connection.
 async fn read(port: u16) -> String {
     let mut connection = connect(port).await.expect("the viewer takes connections");
     let mut received = String::new();
@@ -61,11 +56,8 @@ async fn read(port: u16) -> String {
     received
 }
 
-/// Record for `demo` a serving viewer an earlier daemon started whose
-/// leader exited, leaving a helper of its group without the demo's marker,
-/// as one whose environment cannot be read is: nothing proves the helper
-/// the demo's. Returns the leader and the helper, which runs until the test
-/// ends.
+/// The viewer's leader exited, leaving a helper of its group without the
+/// demo's marker, as one whose environment cannot be read is.
 async fn unprovable_viewer(fixture: &Fixture, demo: &Running) -> (Identity, Helper) {
     let port = reserve(fixture, demo).await;
     let root = fixture.root.path();
@@ -92,14 +84,11 @@ async fn unprovable_viewer(fixture: &Fixture, demo: &Running) -> (Identity, Help
     (process, helper)
 }
 
-/// The process of the viewer recorded for `demo`.
 async fn viewer_process(fixture: &Fixture, demo: &Running) -> Identity {
     let viewer = fixture.demos.running_viewer(&demo.execution_id).await;
     viewer.unwrap().expect("the viewer runs").process
 }
 
-/// Run `future` with the clock paused through `span` of paused time, and
-/// with real time from then on.
 async fn paused_through<T>(future: impl Future<Output = T>, span: Duration) -> T {
     tokio::time::pause();
     let mut future = std::pin::pin!(future);
@@ -278,7 +267,6 @@ async fn a_viewer_an_earlier_daemon_left_starting_that_never_serves_is_replaced(
     let fixture = Fixture::new().await;
     let (_, demo) = running(&fixture, Some(ECHO_VIEWER)).await;
     let port = reserve(&fixture, &demo).await;
-    // A process that runs but never takes a connection on the port.
     let stuck = ProcessGroup::spawn(std::process::Command::new("sleep").arg("300"));
     let process = process::capture(stuck.id()).unwrap().unwrap();
     let starting = Viewer {
@@ -297,7 +285,6 @@ async fn a_viewer_an_earlier_daemon_left_starting_that_never_serves_is_replaced(
     let refusal = format!("{refused:#}");
     assert!(refusal.contains("took no connection"), "{refusal}");
     assert!(!runs(&process), "the stuck viewer still runs");
-    // The next open starts a viewer of its own.
     assert_eq!(open(&fixture, &demo).await.unwrap(), port);
     assert_ne!(viewer_process(&fixture, &demo).await, process);
     stuck.kill();
@@ -458,8 +445,6 @@ fn a_missing_serve_sim_names_its_install_command() {
     assert!(!other.contains(SERVE_SIM.1), "{other}");
 }
 
-/// Viewers as their rows keep them, whose processes take every part of
-/// their shape.
 pub(super) fn viewers() -> Vec<StoredViewer> {
     let viewers = serde_json::json!([
         {"execution_id": "run-0", "serving": true, "port": 4000,

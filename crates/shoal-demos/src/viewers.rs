@@ -1,6 +1,5 @@
-//! Viewers of simulator demos. A viewer carries the demo's execution's
-//! marker, so stopping, removal and recovery stop it with the demo's other
-//! processes.
+//! A viewer carries the demo's execution's marker, so stopping, removal and
+//! recovery stop it with the demo's other processes.
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
@@ -39,7 +38,6 @@ use crate::{
 };
 
 shoal_store::stored_record! {
-    /// A simulator demo's viewer, which goes with its demo.
     pub(crate) ViewerKind(StoredViewer) kind demo_viewers {
         const REFERENCES: &'static [Reference<StoredViewer>] = &[Reference::kind::<DemoKind>(
             "demo",
@@ -56,8 +54,6 @@ shoal_store::stored_record! {
     samples = tests::viewers();
 }
 
-/// A viewer's record: the demo's execution, whether it serves, its port
-/// and its process.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredViewer {
     execution_id: ExecutionId,
@@ -67,39 +63,27 @@ pub(crate) struct StoredViewer {
     process: Identity,
 }
 
-/// How often a starting viewer is checked for its port.
 pub(crate) const START_POLL: Duration = Duration::from_millis(100);
-/// A hang guard for a viewer that never takes a connection.
 const START_LIMIT: Duration = Duration::from_secs(60);
-/// A hang guard for one check of a viewer's port. macOS drops a connection
-/// to a port bound without listening, which would hold the check for over a
-/// minute.
+/// macOS drops a connection to a port bound without listening, which would
+/// hold the check for over a minute.
 const PROBE_LIMIT: Duration = Duration::from_secs(1);
-/// How many checks, [`START_POLL`] apart, a stopped viewer's group gets to
-/// end in.
 const GROUP_SETTLE_POLLS: u32 = 50;
-/// How many of a viewer's last lines of errors its failure shows, and how
-/// many bytes those may take at most.
 const ERROR_LINES: usize = 10;
 const ERROR_BYTES: u64 = 4096;
-/// The default viewer's program, and what installs it.
 const SERVE_SIM: (&str, &str) = ("serve-sim", "npm install -g serve-sim");
 
-/// The locks of demos' viewers, by the execution that runs each demo.
 #[derive(Default)]
 pub(crate) struct Viewers {
-    /// Held while a viewer starts, so two opens of one demo start one.
+    /// Two opens of one demo start one viewer.
     starts: Locks,
     /// Held from a viewer's spawn until its record commits, and while the
-    /// demo's survivors are stopped, so they never include an unrecorded
-    /// viewer.
+    /// demo's survivors stop, so they never include an unrecorded viewer.
     spawns: Locks,
 }
 
 type Locks = Mutex<HashMap<ExecutionId, Arc<AsyncMutex<()>>>>;
 
-/// A viewer the daemon started: the port it serves on, its process, which
-/// leads a process group of its own, and whether it serves yet.
 pub struct Viewer {
     pub port: u16,
     pub process: Identity,
@@ -107,13 +91,10 @@ pub struct Viewer {
 }
 
 impl Viewers {
-    /// The lock a demo `execution` runs holds while its survivors stop or
-    /// its viewer spawns.
     pub(crate) fn spawn_lock(&self, execution: &ExecutionId) -> Arc<AsyncMutex<()>> {
         lock(&self.spawns, execution)
     }
 
-    /// Forget the demo `execution` ran, whose viewer record went with it.
     pub(crate) fn end(&self, execution: &ExecutionId) {
         for locks in [&self.starts, &self.spawns] {
             let mut locks = locks.lock().unwrap_or_else(|error| error.into_inner());
@@ -128,9 +109,6 @@ fn lock(locks: &Locks, execution: &ExecutionId) -> Arc<AsyncMutex<()>> {
 }
 
 impl Demos {
-    /// The port the viewer of the simulator demo `demo` serves on, started
-    /// on the demo's first open, as `caller` reserves it; refused for a
-    /// demo whose viewer is off.
     pub async fn open_viewer(
         &self,
         daemon: &dyn Daemon,
@@ -148,7 +126,7 @@ impl Demos {
         if let Some(port) = self.reuse_recorded_viewer(demo).await? {
             return Ok(port);
         }
-        // Reserved first, so the environment exports it.
+        // Reserve first, so the environment exports the port.
         let port = reserve_viewer_port(daemon, demo, caller).await?;
         refuse_occupied(port, &demo.launch.name).await?;
         let place = self.viewer_place(daemon, demo).await?;
@@ -170,8 +148,6 @@ impl Demos {
         Ok(port)
     }
 
-    /// Spawn `demo`'s viewer on `port` at `place` and record it as starting,
-    /// while no stop of the demo's survivors can take it for one.
     async fn spawn_recorded_viewer(
         &self,
         daemon: &dyn Daemon,
@@ -199,21 +175,17 @@ impl Demos {
         Ok(starting)
     }
 
-    /// Wait until the viewer `process` an earlier daemon started for `demo`
-    /// serves, then record that it does.
     async fn await_recorded_viewer(&self, demo: &Running, viewer: Viewer) -> Result<()> {
         let tool = demo.launch.viewer(None).map(|viewer| viewer.tool);
         let program = tool.as_deref().unwrap_or("the viewer");
         let exited = || Ok((!runs(&viewer.process)).then(|| "exited".to_owned()));
         if let Err(error) = await_port(viewer.port, program, exited).await {
-            // Stopped and forgotten, so the next open starts another.
             self.retire_viewer(demo, &viewer).await?;
             return Err(error);
         }
         self.record_serving(&demo.execution_id, viewer).await
     }
 
-    /// Record that `viewer` serves.
     async fn record_serving(&self, execution: &ExecutionId, viewer: Viewer) -> Result<()> {
         let serving = Viewer {
             serving: true,
@@ -222,7 +194,6 @@ impl Demos {
         self.record_viewer(execution, &serving).await
     }
 
-    /// The viewer of the demo `execution` runs, while its process runs.
     pub async fn running_viewer(&self, execution: &ExecutionId) -> Result<Option<Viewer>> {
         let viewer = self.recorded_viewer(execution).await?;
         Ok(viewer.filter(|viewer| runs(&viewer.process)))
@@ -232,9 +203,6 @@ impl Demos {
         Ok(recorded(&self.store.state(), execution))
     }
 
-    /// The port of the viewer recorded for `demo` while it runs, once it
-    /// serves. One whose leader exited has what survives of its group
-    /// stopped and its record forgotten, so the open starts another.
     async fn reuse_recorded_viewer(&self, demo: &Running) -> Result<Option<u16>> {
         let Some(viewer) = self.recorded_viewer(&demo.execution_id).await? else {
             return Ok(None);
@@ -250,9 +218,8 @@ impl Demos {
         Ok(Some(port))
     }
 
-    /// Stop the viewer recorded for the demo `execution` runs, before the
-    /// execution's records go; fails, so they stay, while its process group
-    /// is not proven stopped.
+    /// Call this before the execution's records go. It fails, keeping them,
+    /// while the viewer's process group is not proven stopped.
     pub async fn retire_execution_viewer(&self, execution: &ExecutionId) -> Result<()> {
         let Some(viewer) = self.recorded_viewer(execution).await? else {
             return Ok(());
@@ -261,10 +228,8 @@ impl Demos {
             .context("its demo's viewer")
     }
 
-    /// The exit code the execution `execution` ends with, its wrapper having
-    /// reported `exit_code`: none while its demo's viewer is not proven
-    /// stopped, which keeps the execution's records, its end unproven, until
-    /// recovery forgets it once the viewer is.
+    /// None while the viewer is not proven stopped, which keeps the
+    /// execution's records until recovery forgets them once it is.
     pub async fn reported_end(
         &self,
         execution: &ExecutionId,
@@ -279,9 +244,6 @@ impl Demos {
         }
     }
 
-    /// Stop `demo`'s recorded `viewer` and forget it once nothing of its
-    /// process group runs; while something does, the record stays, so the
-    /// next open tries again.
     async fn retire_viewer(&self, demo: &Running, viewer: &Viewer) -> Result<()> {
         let stopped = stop_recorded(&self.inventories, &demo.execution_id, &viewer.process);
         if let Err(error) = stopped.await {
@@ -292,8 +254,6 @@ impl Demos {
         Ok(())
     }
 
-    /// Where `demo`'s viewer runs: the demo's verified worktree, with the
-    /// environment the demo's execution gives its commands, scope included.
     async fn viewer_place(&self, daemon: &dyn Daemon, demo: &Running) -> Result<Place> {
         let Joining {
             space,
@@ -331,7 +291,6 @@ impl Demos {
             .await
     }
 
-    /// Forget the viewer of the demo `execution` runs, which did not start.
     async fn forget_viewer(&self, execution: &ExecutionId) {
         let execution = Key::new(execution.as_str());
         let forgotten = (self.store).write(move |tx| {
@@ -343,20 +302,15 @@ impl Demos {
         }
     }
 
-    /// The lock the demo `execution` runs holds while its survivors stop or
-    /// its viewer spawns.
     pub fn viewer_spawn_lock(&self, execution: &ExecutionId) -> Arc<AsyncMutex<()>> {
         self.viewers.spawn_lock(execution)
     }
 
-    /// Forget the viewer locks of the demo `execution` ran, which ended.
     pub fn end_viewer(&self, execution: &ExecutionId) {
         self.viewers.end(execution);
     }
 }
 
-/// The port reserved for `demo`'s viewer, under the demo's name, as
-/// `caller` reserves it; refused while it waits for approval.
 async fn reserve_viewer_port(daemon: &dyn Daemon, demo: &Running, caller: &Caller) -> Result<u16> {
     let name = &demo.launch.name;
     let request = PortRequest {
@@ -384,7 +338,6 @@ async fn reserve_viewer_port(daemon: &dyn Daemon, demo: &Running, caller: &Calle
     }
 }
 
-/// The viewer recorded for the demo `execution` runs.
 fn recorded(state: &State, execution: &ExecutionId) -> Option<Viewer> {
     let viewer = state.get::<ViewerKind>(&Key::new(execution.as_str()))?;
     Some(Viewer {
@@ -394,12 +347,7 @@ fn recorded(state: &State, execution: &ExecutionId) -> Option<Viewer> {
     })
 }
 
-/// Kill the viewer `process` of the demo `execution` runs and its process
-/// group: the whole group while the leader verifies, and otherwise each
-/// member that carries the execution's marker, verified one by one. A
-/// viewer serves only its demo, so nothing in its group has work to save.
-/// Fails while a live process remains in the group, such as one whose
-/// environment cannot be read, which unknown ownership leaves running.
+/// A viewer serves only its demo, so nothing in its group has work to save.
 async fn stop_recorded(
     inventories: &process::Inventories,
     execution: &ExecutionId,
@@ -419,8 +367,6 @@ async fn stop_recorded(
     group_ended(process.pid).await
 }
 
-/// Wait a few seconds at most until no live process remains in process
-/// group `group`.
 async fn group_ended(group: u32) -> Result<()> {
     for _ in 0..GROUP_SETTLE_POLLS {
         if !process::group_alive(group).await.unwrap_or(true) {
@@ -433,8 +379,6 @@ async fn group_ended(group: u32) -> Result<()> {
     )
 }
 
-/// The live processes of process group `group` that carry the marker of
-/// `execution`.
 async fn group_members(
     inventories: &process::Inventories,
     execution: &ExecutionId,
@@ -452,7 +396,6 @@ async fn group_members(
     }
 }
 
-/// A connection to `port` on loopback: IPv4's, else IPv6's.
 pub async fn connect(port: u16) -> Result<TcpStream> {
     match TcpStream::connect(("127.0.0.1", port)).await {
         Ok(connection) => Ok(connection),
@@ -462,7 +405,6 @@ pub async fn connect(port: u16) -> Result<TcpStream> {
     }
 }
 
-/// Whether `port` on loopback takes a connection within [`PROBE_LIMIT`].
 async fn takes_connection(port: u16) -> bool {
     matches!(
         tokio::time::timeout(PROBE_LIMIT, connect(port)).await,
@@ -470,8 +412,7 @@ async fn takes_connection(port: u16) -> bool {
     )
 }
 
-/// Refuse a viewer `port` another process already listens on, which a
-/// new viewer's readiness would take for its own.
+/// A new viewer's readiness check would take another listener for its own.
 async fn refuse_occupied(port: u16, demo: &str) -> Result<()> {
     if !takes_connection(port).await {
         return Ok(());
@@ -482,37 +423,28 @@ async fn refuse_occupied(port: u16, demo: &str) -> Result<()> {
     Err(Refusal::new(Reason::NotReady, message).into())
 }
 
-/// Whether `process` runs: alive under its recorded identity and not
-/// exited awaiting its parent.
 pub(crate) fn runs(process: &Identity) -> bool {
     process::alive(process).unwrap_or(false) && !process::unreaped(process).unwrap_or(true)
 }
 
-/// Where a viewer runs: the demo's space, its configured environment, and
-/// what its execution exports to its commands, scope included.
 struct Place {
     space: ExecutionSpace,
     paths: Paths,
-    /// The environment the daemon inherited.
     inherited: shoal_core::env::Environment,
     configured: BTreeMap<String, OsString>,
     execution: BTreeMap<String, OsString>,
 }
 
-/// A viewer this daemon started that does not serve yet.
 struct Starting {
     child: Child,
     process: Identity,
     program: String,
-    /// The file it writes its errors to.
     log: PathBuf,
 }
 
 impl Starting {
-    /// Start `demo`'s viewer on `port` at `place`, leading a process group
-    /// of its own and marked as the demo's execution, its errors written to
-    /// a file that needs no reader, so it may write them after the daemon
-    /// goes.
+    /// The viewer writes its errors to a file, which needs no reader, so it
+    /// may write them after the daemon goes.
     fn spawn(demo: &Running, port: u16, place: &Place) -> Result<Self> {
         let command = (demo.launch)
             .filled_viewer_command(port)
@@ -538,7 +470,6 @@ impl Starting {
         let pid = child.id().context("the viewer exited at once")?;
         let process = match process::capture(pid) {
             Ok(Some(process)) => process,
-            // Exited already, as one that exits while it starts.
             _ => {
                 abandon(child);
                 let message = format!("viewer {program} exited{}", printed(&log));
@@ -553,10 +484,6 @@ impl Starting {
         })
     }
 
-    /// Wait until `port` takes a connection, then leave the viewer running,
-    /// its exit reaped here; a daemon that goes leaves it running. A viewer
-    /// that exits first or takes no connection within [`START_LIMIT`] is
-    /// stopped.
     async fn serve(mut self, port: u16) -> Result<()> {
         match self.await_port(port).await {
             Ok(()) => {
@@ -594,8 +521,6 @@ impl Starting {
     }
 }
 
-/// Wait until `port` takes a connection, failing once the viewer `program`
-/// has `exited`, which says how, or [`START_LIMIT`] passes.
 async fn await_port(
     port: u16,
     program: &str,
@@ -624,13 +549,10 @@ async fn await_port(
     }
 }
 
-/// Kill the process group of `child` and reap it meanwhile.
 fn abandon(mut child: Child) {
     tokio::spawn(async move { stop_unreaped(&mut child).await });
 }
 
-/// Kill the process group `child` leads, then reap it. Until this daemon
-/// reaps it, exited or not, its PID still names that group.
 async fn stop_unreaped(child: &mut Child) {
     if let Some(pid) = child.id() {
         kill_group(pid);
@@ -638,14 +560,12 @@ async fn stop_unreaped(child: &mut Child) {
     let _ = child.wait().await;
 }
 
-/// SIGKILL to the process group `leader` leads, if it still runs.
 fn kill_group(leader: u32) {
     if let Some(leader) = i32::try_from(leader).ok().and_then(Pid::from_raw) {
         let _ = kill_process_group(leader, Signal::KILL);
     }
 }
 
-/// The file at `log`, emptied, for a viewer to write its errors to.
 fn create_log(log: &Path) -> Result<std::fs::File> {
     if let Some(directory) = log.parent() {
         std::fs::create_dir_all(directory)?;
@@ -653,8 +573,6 @@ fn create_log(log: &Path) -> Result<std::fs::File> {
     std::fs::File::create(log).with_context(|| format!("create {}", log.display()))
 }
 
-/// The last [`ERROR_LINES`] lines of the viewer's errors at `log`, after a
-/// colon, from at most its last [`ERROR_BYTES`].
 fn printed(log: &Path) -> String {
     let errors = tail(log).unwrap_or_default();
     let lines: Vec<_> = errors.lines().collect();
@@ -665,7 +583,6 @@ fn printed(log: &Path) -> String {
     format!(": {}", last.join("\n"))
 }
 
-/// The last [`ERROR_BYTES`] of `log`.
 fn tail(log: &Path) -> Result<String> {
     use std::io::{Read as _, Seek as _, SeekFrom};
     let mut file = std::fs::File::open(log)?;
@@ -676,8 +593,6 @@ fn tail(log: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Why the viewer `program` did not start, naming how to install a missing
-/// serve-sim.
 fn not_started(program: &str, error: std::io::Error) -> anyhow::Error {
     let message = match error.kind() {
         std::io::ErrorKind::NotFound if program == SERVE_SIM.0 => format!(
