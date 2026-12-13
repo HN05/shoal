@@ -24,8 +24,6 @@ use crate::{
     time::UnixTime,
 };
 
-/// A server that answers each request with `hi`, sending the head of each
-/// it got.
 async fn server() -> (SocketAddr, tokio::sync::mpsc::UnboundedReceiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -47,7 +45,6 @@ async fn server() -> (SocketAddr, tokio::sync::mpsc::UnboundedReceiver<String>) 
     (address, received)
 }
 
-/// The hub forwarding `/quay/` to `server`, with a joined machine.
 async fn hub(server: SocketAddr) -> (tempfile::TempDir, Arc<Hub>, MemberId, Identity) {
     let root = tempfile::tempdir().unwrap();
     let hub = forwarding(&root, server).await;
@@ -60,7 +57,6 @@ async fn hub(server: SocketAddr) -> (tempfile::TempDir, Arc<Hub>, MemberId, Iden
     (root, hub, member, machine)
 }
 
-/// The hub over the store in `root`, forwarding `/quay/` to `server`.
 async fn forwarding(root: &tempfile::TempDir, server: SocketAddr) -> Arc<Hub> {
     let config = format!(
         "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n[machine.hub.forward]\n\"/quay/\" = \"{server}\"\n"
@@ -68,7 +64,6 @@ async fn forwarding(root: &tempfile::TempDir, server: SocketAddr) -> Arc<Hub> {
     stand_in::hub(root, Config::from_toml(&config).unwrap()).await
 }
 
-/// The response the hub's listener gives `request`, its head and body.
 async fn respond(hub: &Arc<Hub>, request: String) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -86,8 +81,6 @@ async fn respond(hub: &Arc<Hub>, request: String) -> String {
     response
 }
 
-/// The headers that say `member` signed a request for `target` with
-/// `key` now, with `nonce`.
 fn signature(
     member: &MemberId,
     key: &Identity,
@@ -105,8 +98,6 @@ fn signature(
     ]
 }
 
-/// A request for `target` that `member` signed with `key` now, with
-/// `nonce`.
 fn signed(member: &MemberId, key: &Identity, target: &str, nonce: &str) -> String {
     let headers = signature(member, key, target, nonce)
         .map(|(name, value)| format!("{name}: {value}\r\n"))
@@ -127,8 +118,6 @@ async fn a_joined_machine_s_signed_request_reaches_the_server_once() {
     assert!(head.starts_with("get /quay/board?view=all "), "{head}");
     assert!(head.contains(&format!("shoal-member: {member}")), "{head}");
     assert!(!head.contains(app_servers::SIGNATURE), "{head}");
-    // The same request again, as whatever saw it might send it, and
-    // again once the hub restarted over the same store.
     let replayed = respond(&hub, request.clone()).await;
     assert!(replayed.starts_with("HTTP/1.1 401"), "{replayed}");
     let restarted = forwarding(&root, address).await;
@@ -150,10 +139,8 @@ async fn a_request_no_paired_member_signed_never_reaches_the_server() {
         &nonce().to_string(),
     );
     let forged = signed(&member, &stranger, "/quay/", &nonce().to_string());
-    // Signed for another target than it asks for.
     let moved =
         signed(&member, &device, "/quay/a", &nonce().to_string()).replace("/quay/a", "/quay/b");
-    // Another device's ID beside the signed one.
     let doubled = signed(&member, &device, "/quay/", &nonce().to_string()).replace(
         "\r\n\r\n",
         &format!(
@@ -183,7 +170,6 @@ async fn a_request_no_paired_member_signed_never_reaches_the_server() {
     assert!(heads.try_recv().is_err());
 }
 
-/// A server that upgrades each connection and then echoes what comes.
 async fn echo_server() -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -199,7 +185,6 @@ async fn echo_server() -> SocketAddr {
     address
 }
 
-/// Read up to the end of an HTTP head from `stream`.
 async fn read_head(stream: &mut TcpStream) -> String {
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
@@ -234,7 +219,6 @@ async fn an_upgrade_carries_bytes_both_ways_and_holds_its_connection_s_permit() 
     let read = client.read_exact(&mut echoed);
     tokio::time::timeout(HANG, read).await.unwrap().unwrap();
     assert_eq!(&echoed, b"ping");
-    // The connection goes on, so it still counts against the listener's.
     assert_eq!(connections.available_permits(), 0);
     drop(client);
     let released = connections.acquire();
@@ -318,7 +302,6 @@ fn an_http_2_request_s_cookies_reach_the_server_in_one_field() {
     assert_eq!(cookies.iter().collect::<Vec<_>>(), ["session=a; csrf=b"]);
 }
 
-/// A body of `data` whose length nobody tells in advance.
 fn streamed(
     data: &'static str,
 ) -> impl hyper::body::Body<Data = Bytes, Error = Infallible> + Send + Unpin + 'static {
@@ -377,7 +360,6 @@ fn an_http_2_body_of_known_length_that_names_trailers_goes_chunked() {
     assert_eq!(request.headers()[header::TRANSFER_ENCODING], "chunked");
 }
 
-/// The records the pin samples.
 pub(super) fn nonces() -> Vec<TakenNonce> {
     vec![TakenNonce {
         nonce: "AAECAwQFBgcICQoLDA0ODw".to_owned(),

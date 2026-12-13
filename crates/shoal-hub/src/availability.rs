@@ -1,5 +1,3 @@
-//! Each machine's availability, which the hub works out and tells the
-//! machine.
 use shoal_store::State;
 use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
@@ -19,23 +17,14 @@ use super::{
 };
 use crate::{Hub, battery, daemon::Daemon, log, time::UnixTime};
 
-/// How long the hub goes by a machine's battery before its history.
 const NEW_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The share of the last week, in percent, a machine that is always on was
-/// there at least.
 const ALWAYS_ON_PERCENT: u64 = 95;
 
-/// How often the hub marks the machines that are there, and tells those
-/// whose availability changed.
 const MARK_EVERY: Duration = Duration::from_secs(60);
 
-/// How long a machine waits to describe itself again after it failed to.
 const RETRY: Duration = Duration::from_secs(30);
 
-/// The availability at `now` of a machine that has a `battery`, none while
-/// it never said, and is set to `setting`, whose presence the hub recorded
-/// as `history`.
 pub(super) fn classify(
     battery: Option<bool>,
     setting: AvailabilitySetting,
@@ -56,8 +45,6 @@ pub(super) fn classify(
     }
 }
 
-/// The availability of a machine the hub has seen for less than
-/// [`NEW_FOR`], which has a `battery`, none while it never said.
 fn new_machine(battery: Option<bool>) -> Classified {
     let availability = match battery {
         Some(false) => Availability::AlwaysOn,
@@ -69,8 +56,6 @@ fn new_machine(battery: Option<bool>) -> Classified {
     }
 }
 
-/// The availability of a machine that was there through `spans` over
-/// `window` to `now`.
 fn by_history(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Classified {
     let there = there_for(spans, window, now).as_secs();
     let length = now.duration_since(window).as_secs().max(1);
@@ -85,9 +70,6 @@ fn by_history(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Clas
     }
 }
 
-/// How long of `window` to `now` the machine was there through `spans`,
-/// oldest first. An absence since the last span counts as there while it
-/// is shorter than [`SHORT_GAP`].
 fn there_for(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Duration {
     let last = spans.len().checked_sub(1);
     (spans.iter().enumerate())
@@ -102,7 +84,6 @@ fn there_for(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Durat
         .sum()
 }
 
-/// The availability of the machine `member` at `now`.
 pub(crate) fn of_member(state: &State, member: &MemberId, now: UnixTime) -> Result<Classified> {
     let (battery, setting) = (members::description(state, member))
         .with_context(|| format!("the hub has no member {member}"))?;
@@ -110,7 +91,6 @@ pub(crate) fn of_member(state: &State, member: &MemberId, now: UnixTime) -> Resu
     Ok(classify(battery, setting, &history, now))
 }
 
-/// The availability of each of `machines` at `now`.
 pub(super) fn of_machines(
     state: &State,
     machines: impl IntoIterator<Item = MemberId>,
@@ -122,10 +102,6 @@ pub(super) fn of_machines(
 }
 
 impl Hub {
-    /// Mark the hub's own machine there, with the machines whose links are
-    /// open, every [`MARK_EVERY`] while this daemon is the hub, and tell
-    /// each connected machine whose availability changed. A reload marks
-    /// at once, so a changed `[machine] availability` applies.
     pub(super) async fn keep_marking_presence(&self, daemon: &dyn Daemon) {
         let mut every = tokio::time::interval(MARK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -152,9 +128,6 @@ impl Hub {
         }
     }
 
-    /// Mark the hub's own machine, as it describes itself now, and the
-    /// machines whose links are open, there now, forgetting spans past
-    /// what the hub keeps.
     async fn mark_presence(&self) -> Result<()> {
         let own = self.own_member().await?;
         let description = self.own_description().await?;
@@ -171,8 +144,6 @@ impl Hub {
             .await
     }
 
-    /// Record what the machine `member` says of itself, and the
-    /// availability it then has, which its link remembers as told.
     pub(super) async fn describe_member(
         &self,
         member: &MemberId,
@@ -190,8 +161,6 @@ impl Hub {
         Ok(classified)
     }
 
-    /// Tell each connected machine that described itself, whose
-    /// availability is no longer what its link was told, what it is now.
     async fn tell_changed_availability(&self) {
         let described = self.links.described();
         if described.is_empty() {
@@ -217,13 +186,11 @@ impl Hub {
         }
     }
 
-    /// The hub's own machine's availability.
     pub(super) async fn own_availability(&self) -> Result<Classified> {
         let own = self.own_member().await?;
         of_member(&self.store.state(), &own, UnixTime::now())
     }
 
-    /// Give each machine among `members` its availability.
     pub(super) async fn with_availability(
         &self,
         members: &mut [shoal_protocol::hub::Member],
@@ -238,9 +205,6 @@ impl Hub {
 }
 
 impl Hub {
-    /// Describe this machine to the hub over its link, and keep the
-    /// availability the hub answers. Describes it again whenever its config
-    /// changes what it says, while the link stays open.
     pub(super) async fn keep_describing(&self, calls: &Calls) -> Infallible {
         let mut reloaded = self.config.watch();
         loop {
@@ -265,8 +229,6 @@ impl Hub {
         }
     }
 
-    /// What this machine says of itself: whether it has a battery, its
-    /// `[machine] availability` and its `takeover_after_minutes`.
     pub(super) async fn own_description(&self) -> Result<Description> {
         let machine = &self.config.current().machine;
         Ok(Description {
@@ -276,8 +238,6 @@ impl Hub {
         })
     }
 
-    /// Describe this machine to the hub as `description` says, keeping the
-    /// availability it answers.
     async fn describe(&self, calls: &Calls, description: Description) -> Result<()> {
         match calls.call(Call::Describe { description }).await? {
             Reply::Availability(availability) => {
@@ -289,7 +249,6 @@ impl Hub {
     }
 }
 
-/// Tell the machine at the other end of `calls` its availability.
 async fn tell(calls: &Arc<Calls>, availability: Classified) -> Result<()> {
     match calls.call(Call::Availability { availability }).await? {
         Reply::Delivered => Ok(()),

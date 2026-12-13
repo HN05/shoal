@@ -1,4 +1,3 @@
-//! The alerts a hub's machines keep, numbered from one sequence across them.
 use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
@@ -16,8 +15,6 @@ pub(crate) mod numbering;
 mod reporting;
 pub(crate) mod sequence;
 
-/// As the hub: drop the alerts of `member`, which it revoked, in the
-/// transaction that revokes it, and free the numbers it kept for them.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     copies::forget(tx, member);
     sequence::forget(tx, member, UnixTime::now());
@@ -25,8 +22,6 @@ pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 }
 
 impl Hub {
-    /// As the hub: take `member`'s report of its alerts, and answer with
-    /// the alert numbers it keeps for it.
     pub(crate) async fn record_alert_report(
         &self,
         member: &MemberId,
@@ -51,17 +46,11 @@ impl Hub {
         Ok(numbering)
     }
 
-    /// As the hub: tell every machine following the alerts that `member`'s
-    /// went, once the hub revoked it.
     pub(crate) fn alerts_dropped(&self, member: &MemberId) {
         let machine = member.clone();
         self.alert_changes.send(AlertCopies::Dropped { machine });
     }
 
-    /// Number this machine's alerts as `numbering`, the hub's answer to
-    /// `reported`, says. Tells the agent of the space that sent each unread
-    /// alert it renumbers. Reads or deletes the alerts to the user that other
-    /// machines read or cleared.
     async fn take_alert_numbering(
         &self,
         daemon: &dyn Daemon,
@@ -80,8 +69,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Tell the agent of the space that sent `alert`, which is unread, its
-    /// new number, by which it withdraws it.
     async fn announce_alert_renumbering(&self, daemon: &dyn Daemon, alert: numbering::Renumbered) {
         let numbering::Renumbered {
             from,

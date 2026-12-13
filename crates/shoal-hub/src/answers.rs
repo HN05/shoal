@@ -1,5 +1,3 @@
-//! What the hub answers, to its members' calls and to its own machine's
-//! callers alike.
 use anyhow::{Result, anyhow};
 use shoal_protocol::hub::{
     Member, Overview, Revoked,
@@ -28,8 +26,7 @@ use crate::{
     time::UnixTime,
 };
 
-/// What an answer holds until its reply is written. It holds the daemon
-/// operation, so an update never exits between a change and the reply that
+/// The daemon operation is held so an update never exits between a change and the reply that
 /// reports it. When the call revoked the caller's own credential, it also
 /// holds the end of its link until the member has read that reply.
 pub(super) struct Held {
@@ -46,9 +43,6 @@ impl Drop for Held {
 }
 
 impl Hub {
-    /// The hub's reply to `member`'s `call` on the link whose calls are
-    /// `calls`, with what it holds until the reply is written. A stream
-    /// that answers the call goes on `answering`.
     pub(super) async fn answer_member(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -78,9 +72,6 @@ impl Hub {
         (reply, held)
     }
 
-    /// The hub's reply to `member`'s `call`, refused once the hub revoked
-    /// the member, whose link may still be closing. A stream it asks for
-    /// goes on `answering`.
     async fn answer_call(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -89,7 +80,6 @@ impl Hub {
         (calls, answering): (&Calls, Answering),
     ) -> Result<Reply> {
         self.ensure_hub(&**daemon)?;
-        // As the hub records it now, under a name a rename may have changed.
         let member = &self.admitted_member(&member.id).await?;
         Ok(match call {
             Call::Pair => Reply::Pairing(self.issue_pairing(&**daemon).await?),
@@ -123,7 +113,6 @@ impl Hub {
             } => {
                 let report = report.on_hub_clock(arrived(sent_at));
                 let out_of_risk = capacity.as_ref().is_some_and(|capacity| !capacity.at_risk);
-                // A report from a link another replaced describes nothing.
                 if let Some(link) = self.links.serving(&member.id, calls) {
                     self.capacities
                         .keep((&member.id, Some(link)), &report, capacity, medians);
@@ -161,7 +150,6 @@ impl Hub {
                 Reply::Streaming
             }
             Call::ReportPolls { report } => {
-                // Only the link that serves the member now speaks for it.
                 let linked = || self.links.serving(&member.id, calls).is_some();
                 (self.poll_relay).report_while(member.id.clone(), report, linked);
                 Reply::Delivered
@@ -176,7 +164,6 @@ impl Hub {
                 Reply::Streaming
             }
             Call::ReportLimits { report } => {
-                // Only the link that serves the member now speaks for it.
                 let linked = || self.links.serving(&member.id, calls).is_some();
                 let (id, name) = (member.id.clone(), member.name.clone());
                 self.limit_relay.report_while(id, name, report, linked);
@@ -392,7 +379,6 @@ impl Hub {
                 };
                 self.route_value(from, asked).await?
             }
-            // The link answers a ping itself.
             Call::Ping => Reply::Pong,
             Call::Serve { .. }
             | Call::RunValue { .. }
@@ -417,8 +403,6 @@ impl Hub {
         })
     }
 
-    /// Refuse a member's call once this daemon no longer takes the hub
-    /// role, whose links are then closing.
     fn ensure_hub(&self, daemon: &dyn Daemon) -> Result<()> {
         anyhow::ensure!(
             self.is_hub(daemon,),
@@ -427,7 +411,6 @@ impl Hub {
         Ok(())
     }
 
-    /// The member `id`, refused once the hub revoked it.
     async fn admitted_member(&self, id: &MemberId) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
         match members::find(&self.store.state(), id, &own) {
@@ -436,7 +419,6 @@ impl Hub {
         }
     }
 
-    /// The listener and members of this daemon as the hub.
     pub(super) async fn local_hub_overview(&self, daemon: &dyn Daemon) -> Result<Overview> {
         self.own_member().await?;
         let own = self.hub_identity().await?.public.clone();
@@ -464,9 +446,6 @@ impl Hub {
         })
     }
 
-    /// Revoke the credential of the member `selector` names, and end its link.
-    /// The `caller`'s own link ends only once it has read the reply. The reply
-    /// names the settings the member fetched from other machines.
     pub(super) async fn revoke_member(
         &self,
         selector: &str,
@@ -507,8 +486,6 @@ impl Hub {
         Ok(revoked)
     }
 
-    /// Revoke the credential of `member`, which leaves: its link stays
-    /// open for the reply, and the member then closes it.
     async fn release_member(&self, id: &MemberId) -> Result<()> {
         let member = id.clone();
         let follow_ups = self
@@ -531,7 +508,6 @@ impl Hub {
         Ok(())
     }
 
-    /// A pairing code, from the hub itself or through this machine's link.
     pub async fn hub_pairing(&self, daemon: &dyn Daemon) -> Result<Pairing> {
         if self.is_hub(daemon) {
             return self.issue_pairing(daemon).await;
@@ -542,8 +518,6 @@ impl Hub {
         }
     }
 
-    /// Revoke the member `selector` names, on the hub itself or through
-    /// this machine's link.
     pub async fn revoke_hub_member(
         &self,
         daemon: &dyn Daemon,
@@ -559,8 +533,6 @@ impl Hub {
     }
 }
 
-/// The clocks of a call a machine sent at `sent_at` by its own clock,
-/// which arrives now by the hub's.
 fn arrived(sent_at: UnixTime) -> Clocks {
     Clocks {
         sent: sent_at,
@@ -568,7 +540,6 @@ fn arrived(sent_at: UnixTime) -> Clocks {
     }
 }
 
-/// The overview a [`Call::Members`] reply carries.
 pub(crate) fn overview(reply: Reply) -> Result<Overview> {
     match reply {
         Reply::Members(overview) => Ok(overview),

@@ -1,5 +1,3 @@
-//! The hub's side of a member's link: the handshake, and which member it
-//! takes.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result, bail};
@@ -25,10 +23,8 @@ use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 pub(crate) use versions::RefusalAlerts;
 use versions::{ReleaseRefused, same_release};
 
-/// How long a member has to send its proof.
 const PROOF_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// What a link reached the hub over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Over {
     /// The daemon's socket, which only the user's own processes reach, here
@@ -38,7 +34,6 @@ pub(super) enum Over {
     Listener,
 }
 
-/// A member the hub took, with its open link.
 struct Admitted<'a> {
     member: Member,
     version: String,
@@ -46,9 +41,7 @@ struct Admitted<'a> {
 }
 
 impl Hub {
-    /// Serve the link a member opened over `over` with `opening` in a request
-    /// of `protocol`, until it ends, once the member and the hub proved
-    /// their keys. From the member's proof until its welcome or refusal is
+    /// From the member's proof until its welcome or refusal is
     /// written, admission holds a daemon operation, so an update never exits
     /// partway; the handshake before it, which waits on the member, holds
     /// none, and nor does the link it then serves.
@@ -87,8 +80,6 @@ impl Hub {
         }
     }
 
-    /// Send `refusal` and close `channel`, holding `operation`, if any,
-    /// until it went.
     async fn refuse(
         &self,
         channel: Channel,
@@ -100,8 +91,6 @@ impl Hub {
         drop(operation);
     }
 
-    /// The hello on `channel`, with the member's proof of its key, once the
-    /// hub proved its own, or why the hub refuses it first.
     async fn handshake(
         &self,
         daemon: &dyn Daemon,
@@ -138,8 +127,7 @@ impl Hub {
         }))
     }
 
-    /// The member that `proven` proved, with its link registered once it
-    /// was welcomed, or why the hub refuses it. The link is sealed once the
+    /// The link is sealed once the
     /// hub knows whose key the proof checks with, so every later refusal
     /// and the welcome go sealed.
     async fn admit(
@@ -190,7 +178,6 @@ impl Hub {
         }))
     }
 
-    /// Write the welcome of `member` on `channel`.
     async fn welcome(&self, channel: &mut Channel, member: &Member) -> Result<()> {
         let welcome = Frame::Welcome {
             member: member.id.clone(),
@@ -201,9 +188,8 @@ impl Hub {
         channel.send_written(&welcome).await
     }
 
-    /// Register the link of `member` from `instance`, or why the hub
-    /// refuses it. The link is registered before this reads the role and
-    /// the member's record again. A revocation records itself, and the end
+    /// The link is registered before this reads the role and the member's
+    /// record again. A revocation records itself, and the end
     /// of the hub role changes the config, before either ends the links, so
     /// either shows here or ends this link.
     async fn register_link(
@@ -230,9 +216,6 @@ impl Hub {
         }
     }
 
-    /// Prove the hub's key, with its half of the key exchange, `exchange`,
-    /// to the member that sent `hello`, and read its proof of its own with
-    /// the transcript both signed; none when it sends no proof in time.
     async fn challenge(
         &self,
         channel: &mut Channel,
@@ -272,8 +255,6 @@ impl Hub {
         }
     }
 
-    /// Who `intent` claims the member is, once `proof` proves it holds the
-    /// key that claim names, or why the hub refuses it.
     async fn claimant<'i>(
         &self,
         intent: &'i Intent,
@@ -303,9 +284,6 @@ impl Hub {
         Ok(Ok(claimant))
     }
 
-    /// The member `claimant` becomes: a new one recorded once a pairing
-    /// code admits it, or a link over the daemon's socket; a paired one
-    /// unless the hub revoked it. Otherwise why the hub refuses it.
     async fn take(
         &self,
         claimant: Claimant<'_>,
@@ -336,11 +314,9 @@ impl Hub {
         self.join_member(joining).await.map(Ok)
     }
 
-    /// Record the new member `joining` asks for.
     async fn join_member(&self, joining: &Joining) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
         let Joining { name, key } = joining.clone();
-        // The joiner chose it, and logs and listings show it.
         let name = shown(&name);
         self.store
             .write(move |tx| {
@@ -351,7 +327,6 @@ impl Hub {
             .await
     }
 
-    /// Serve an admitted member's link until it ends.
     async fn serve_member(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -395,7 +370,6 @@ impl Hub {
         drop(registration);
         self.record_link_end(&member.id, link).await;
         self.member_seen(&member.id, &version).await;
-        // A link that another of the same installation replaced did not drop.
         let unlinked = || !self.links.connected().contains(&member.id);
         if unlinked() {
             self.poll_relay.leave_while(&member.id, unlinked);
@@ -411,7 +385,6 @@ impl Hub {
         }
     }
 
-    /// The record of the link `registration` holds.
     fn registered_link(&self, registration: &Registration<'_>) -> OpenLink {
         OpenLink {
             token: registration.token(),
@@ -419,7 +392,6 @@ impl Hub {
         }
     }
 
-    /// Record that `member`'s `link` ended.
     async fn record_link_end(&self, member: &MemberId, link: OpenLink) {
         let id = member.clone();
         let ended = (self.store).write(move |tx| members::links::closed(tx, &id, &link));
@@ -428,8 +400,6 @@ impl Hub {
         }
     }
 
-    /// Record that `member` was seen, and was there, now, running
-    /// `version`.
     async fn member_seen(&self, member: &MemberId, version: &str) {
         let (member, version) = (member.clone(), version.to_owned());
         let seen = self.store.write(move |tx| {
@@ -442,14 +412,12 @@ impl Hub {
     }
 }
 
-/// Who a member claims to be.
 enum Claimant<'i> {
     New(&'i Joining),
     Paired(Box<members::Recorded>),
 }
 
 impl Claimant<'_> {
-    /// The key the member must prove.
     fn key(&self) -> &PublicKey {
         match self {
             Self::New(joining) => &joining.key,
@@ -458,16 +426,11 @@ impl Claimant<'_> {
     }
 }
 
-/// Why a handshake ended without the member's proof of its key.
 enum Unproven {
-    /// The hub refuses the link.
     Refused(Refusal),
-    /// The member runs another release, which the hub refuses, and may
-    /// prove its key in answer.
     OtherRelease(ReleaseRefused),
 }
 
-/// A hello whose member proved its key, with what sealing the link takes.
 struct Proven {
     hello: Hello,
     exchange: Exchange,
@@ -475,11 +438,9 @@ struct Proven {
     transcript: Transcript,
 }
 
-/// A member's signature and what it must sign.
 struct Proof {
     signed: Vec<u8>,
     signature: Signature,
-    /// A joiner's proof of its pairing code.
     code: Option<Mac>,
 }
 
@@ -493,7 +454,6 @@ impl Proof {
     }
 }
 
-/// Why the hub refuses `member`, whose credential it revoked.
 fn revoked(member: &Member) -> Refusal {
     refusal(
         RefusalReason::Revoked,
@@ -504,7 +464,6 @@ fn revoked(member: &Member) -> Refusal {
     )
 }
 
-/// The refusal of a link to a daemon that does not take the hub role.
 fn not_hub() -> Refusal {
     refusal(
         RefusalReason::NotHub,
@@ -512,9 +471,6 @@ fn not_hub() -> Refusal {
     )
 }
 
-/// Log that a link failed to open, with `error` as the hub shows what
-/// another side sent.
-/// The refusal of a link while the hub's daemon exits.
 fn restarting() -> Refusal {
     refusal(
         RefusalReason::Restarting,

@@ -1,5 +1,3 @@
-//! What a machine does to another machine's alerts to the user: reading
-//! and clearing them.
 use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
@@ -11,8 +9,6 @@ use super::copies;
 use crate::{Hub, daemon::Daemon, log};
 
 impl Hub {
-    /// Read or clear, as `marks` says, alerts to the user that the machine
-    /// `machine` keeps.
     pub async fn mark_alerts(
         &self,
         daemon: &dyn Daemon,
@@ -28,9 +24,6 @@ impl Hub {
             .map(drop)
     }
 
-    /// As the hub: take `marks` of the alerts to the user that `machine`
-    /// keeps into its copies, and pass them on to that machine while it is
-    /// connected; the answer to its next report carries them otherwise.
     pub(crate) async fn take_alert_marks(
         &self,
         machine: &MemberId,

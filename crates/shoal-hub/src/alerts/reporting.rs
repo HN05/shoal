@@ -1,4 +1,3 @@
-//! A machine's reports of its alerts to the hub.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, anyhow};
@@ -21,8 +20,6 @@ use crate::{
     session::Calls,
 };
 
-/// What a machine reports of its alerts: what it reports of their numbers,
-/// and the user's alerts it keeps, by number, as other machines read them.
 #[derive(Default, PartialEq)]
 struct Reported {
     numbers: AlertsReport,
@@ -30,7 +27,6 @@ struct Reported {
 }
 
 impl Hub {
-    /// Report this machine's alerts to `sink` until a report fails.
     pub(crate) async fn report_alerts(&self, daemon: &dyn Daemon, sink: &Sink<'_>) -> Result<()> {
         // Watch before reading, so a change in between still reports.
         let mut stored = self.store.watch_changes();
@@ -61,9 +57,6 @@ impl Hub {
         }
     }
 
-    /// Report this machine's alerts over its link to the hub for as long
-    /// as the link stays open; after a report fails, it reports them all
-    /// again once [`RETRY`] passes.
     pub(crate) async fn keep_reporting_alerts(
         &self,
         daemon: &dyn Daemon,
@@ -77,8 +70,6 @@ impl Hub {
         }
     }
 
-    /// What this machine reports of its alerts now, its files named as
-    /// kept on this machine.
     async fn reported_alerts(&self, daemon: &dyn Daemon) -> Result<Reported> {
         let machine = self.machine_name(daemon).await;
         let (numbers, kept) = (self.store)
@@ -93,9 +84,6 @@ impl Hub {
         Ok(Reported { numbers, users })
     }
 
-    /// Send `sink` `current`, with `users` for the user's alerts, and take the
-    /// numbers it answers with. Returns what the machine reports once it took
-    /// them, with the user's alerts as the hub has them.
     async fn report_alerts_once(
         &self,
         daemon: &dyn Daemon,

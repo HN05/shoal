@@ -16,12 +16,10 @@ fn alert(id: i64, message: &str) -> Alert {
     .unwrap()
 }
 
-/// The records `db` holds.
 fn state(db: &mut Connection) -> State {
     crate::test_support::write(db).unwrap().state()
 }
 
-/// What `member`'s report of `users` changed of the hub's copies.
 fn report(db: &mut Connection, member: &str, users: UsersAlerts) -> Option<AlertCopies> {
     let tx = crate::test_support::write(db).unwrap();
     let changed = record(&tx, &MemberId::from(member.to_owned()), users).unwrap();
@@ -34,8 +32,6 @@ fn a_report_changes_only_the_copies_that_differ_and_names_their_machine() {
     let mut db = database();
     let whole = UsersAlerts::Whole(vec![alert(1, "one"), alert(2, "two")]);
     report(&mut db, "desk", whole);
-    // A whole report replaces what the hub had: the alert it leaves out
-    // goes, and one as it was changes nothing.
     let again = UsersAlerts::Whole(vec![alert(2, "two"), alert(3, "three")]);
     let Some(AlertCopies::Changed {
         changed, removed, ..
@@ -87,7 +83,6 @@ fn what_another_machine_did_stays_until_the_alert_s_machine_reports_doing_it() {
     let tx = crate::test_support::write(&mut db).unwrap();
     mark(&tx, &desk, &marks).unwrap();
     tx.commit().unwrap();
-    // A report the desk sent before it heard undoes neither.
     assert_eq!(report(&mut db, "desk", UsersAlerts::Whole(unread())), None);
     assert_eq!(pending(&state(&mut db), &desk), marks);
     let laptop = MemberId::from("laptop".to_owned());
@@ -105,7 +100,6 @@ fn what_another_machine_did_stays_until_the_alert_s_machine_reports_doing_it() {
 fn a_mark_of_an_alert_whose_number_another_took_since_changes_nothing() {
     let mut db = database();
     let desk = MemberId::from("desk".to_owned());
-    // The desk's alert 1 is a newer one than the copy a machine marked.
     let mut newer = alert(1, "newer");
     newer.seq = 9;
     report(&mut db, "desk", UsersAlerts::Whole(vec![newer]));
@@ -135,7 +129,6 @@ fn a_whole_report_is_gone_of_the_kept_alerts_it_lacks_and_changes_of_those_they_
     assert_eq!((ids, gone), (vec![4], vec![5]));
 }
 
-/// Copies of alerts as the hub keeps them, plain and marked.
 pub(super) fn copies() -> Vec<StoredCopy> {
     let copy = |id, release, read_marked, deleted| StoredCopy {
         member_id: "laptop".to_owned().into(),

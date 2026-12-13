@@ -6,7 +6,6 @@ use crate::{
 use shoal_core::config::Config;
 use shoal_protocol::hub::link::RefusalReason;
 
-/// The hub, with the machine `laptop` joined, and the laptop's key.
 pub(super) async fn hub_with_laptop(
     root: &tempfile::TempDir,
 ) -> (

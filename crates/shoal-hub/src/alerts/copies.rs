@@ -1,5 +1,4 @@
-//! The hub's copy of every machine's alerts to the user. What another
-//! machine did to an alert stays on the copy until the alert's own machine
+//! What another machine did to an alert stays on the copy until the alert's own machine
 //! reports doing the same, so a report sent meanwhile undoes nothing.
 use anyhow::{Result, anyhow};
 use std::collections::HashSet;
@@ -24,8 +23,6 @@ use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// The hub's copy of a machine's alert to the user, kept as the machine
-    /// sent it, with what other machines did to it.
     pub(crate) AlertCopyKind(StoredCopy) kind hub_user_alerts {
         const INDEXES: &'static [Index<StoredCopy>] = &[BY_MEMBER];
 
@@ -38,7 +35,6 @@ shoal_store::stored_record! {
     samples = tests::copies();
 }
 
-/// The copies of each machine's alerts.
 const BY_MEMBER: Index<StoredCopy> = Index {
     name: "by_member",
     key: |copy| Some(Key::new(copy.member_id.as_str())),
@@ -48,33 +44,24 @@ const BY_MEMBER: Index<StoredCopy> = Index {
 pub(crate) struct StoredCopy {
     member_id: MemberId,
     id: i64,
-    /// The revision of the alert that the copy holds.
     seq: i64,
     alert: Kept,
-    /// Whether another machine read it, which the alert's machine has not
-    /// reported doing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     read_marked: bool,
-    /// Whether another machine cleared it, as the read mark.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     deleted: bool,
 }
 
-/// The key of the hub's copy of `member`'s alert `id`.
 fn copy_key(member: &MemberId, id: i64) -> Key {
     Key::of(&[member.as_str(), &id.to_string()])
 }
 
-/// The hub's copy of `member`'s alert `id`.
 fn copy_of<'s>(state: &'s State, member: &MemberId, id: i64) -> Option<&'s StoredCopy> {
     state.get::<AlertCopyKind>(&copy_key(member, id))
 }
 
-/// How many changes a follower may fall behind before it reads every copy
-/// again.
 const BACKLOG: usize = 256;
 
-/// The changes to the hub's copies, as they come.
 pub(crate) struct Changes(broadcast::Sender<AlertCopies>);
 
 impl Default for Changes {
@@ -85,20 +72,14 @@ impl Default for Changes {
 
 impl Changes {
     pub(crate) fn send(&self, change: AlertCopies) {
-        // None follows while no member does.
         let _ = self.0.send(change);
     }
 
-    /// Hear of the changes from now on.
     pub(crate) fn follow(&self) -> broadcast::Receiver<AlertCopies> {
         self.0.subscribe()
     }
 }
 
-/// Keep `member`'s report of its alerts to the user as the hub's copies,
-/// returning what changed of them, none when nothing did. A copy another
-/// machine read stays read, and one it cleared stays out, until `member`
-/// reports doing the same.
 pub(crate) fn record(
     tx: &Write<'_>,
     member: &MemberId,
@@ -138,8 +119,6 @@ pub(crate) fn record(
     Ok(changes(member, changed, removed))
 }
 
-/// The alerts a report `users` brings and the numbers of those gone from
-/// it: those it removed, or for a whole report, those of `kept` it lacks.
 fn reconciled(users: UsersAlerts, kept: Vec<i64>) -> (Vec<Alert>, Vec<i64>) {
     match users {
         UsersAlerts::Whole(alerts) => {
@@ -153,8 +132,6 @@ fn reconciled(users: UsersAlerts, kept: Vec<i64>) -> (Vec<Alert>, Vec<i64>) {
     }
 }
 
-/// Keep `alert` as the hub's copy of `member`'s alert, read by another
-/// machine when `read_marked`, returning whether the copy changed.
 fn write_copy(tx: &Write<'_>, member: &MemberId, alert: &Alert, read_marked: bool) -> Result<bool> {
     let kept = kept_messages::keep(alert)?;
     let state = tx.state();
@@ -176,8 +153,6 @@ fn write_copy(tx: &Write<'_>, member: &MemberId, alert: &Alert, read_marked: boo
     Ok(true)
 }
 
-/// Take what another machine did to `member`'s alerts to the user into
-/// the hub's copies, returning what changed of them, none when nothing did.
 pub(crate) fn mark(
     tx: &Write<'_>,
     member: &MemberId,
@@ -204,7 +179,6 @@ pub(crate) fn mark(
     Ok(changes(member, changed, removed))
 }
 
-/// Record that another machine read the hub's copy of `member`'s `alert`.
 fn mark_read(tx: &Write<'_>, member: &MemberId, alert: &Alert) -> Result<()> {
     let state = tx.state();
     let Some(copy) = copy_of(&state, member, alert.id) else {
@@ -219,8 +193,6 @@ fn mark_read(tx: &Write<'_>, member: &MemberId, alert: &Alert) -> Result<()> {
     Ok(())
 }
 
-/// Record that another machine deleted the hub's copy of `member`'s alert
-/// `id`, returning whether it was not deleted already.
 fn mark_deleted(tx: &Write<'_>, member: &MemberId, id: i64) -> bool {
     let state = tx.state();
     let Some(copy) = copy_of(&state, member, id).filter(|copy| !copy.deleted) else {
@@ -234,7 +206,6 @@ fn mark_deleted(tx: &Write<'_>, member: &MemberId, id: i64) -> bool {
     true
 }
 
-/// The hub's copies of `member`'s alerts, by number.
 fn copies_of<'s>(state: &'s State, member: &MemberId) -> Vec<&'s StoredCopy> {
     let mut copies: Vec<_> =
         (state.find::<AlertCopyKind>(&BY_MEMBER, &Key::new(member.as_str()))).collect();
@@ -242,8 +213,6 @@ fn copies_of<'s>(state: &'s State, member: &MemberId) -> Vec<&'s StoredCopy> {
     copies
 }
 
-/// What other machines did to `member`'s alerts to the user that it has
-/// not reported doing yet.
 pub(crate) fn pending(state: &State, member: &MemberId) -> AlertMarks {
     let mut marks = AlertMarks::default();
     for copy in copies_of(state, member) {
@@ -260,8 +229,6 @@ pub(crate) fn pending(state: &State, member: &MemberId) -> AlertMarks {
     marks
 }
 
-/// Every machine's alerts to the user but `except`'s, without those
-/// another machine cleared.
 pub(crate) fn others(state: &State, except: &MemberId) -> Vec<Alert> {
     let mut copies: Vec<_> = (state.all::<AlertCopyKind>())
         .filter(|copy| &copy.member_id != except && !copy.deleted)
@@ -273,14 +240,12 @@ pub(crate) fn others(state: &State, except: &MemberId) -> Vec<Alert> {
         .collect()
 }
 
-/// Drop `member`'s alerts, as once the hub revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) {
     for id in kept_numbers(&tx.state(), member) {
         tx.remove(&AlertCopyWriter::new(), &copy_key(member, id));
     }
 }
 
-/// Whether `change` is about `member`'s own alerts, which it keeps itself.
 pub(crate) fn about(change: &AlertCopies, member: &MemberId) -> bool {
     match change {
         AlertCopies::Changed { machine, .. } | AlertCopies::Dropped { machine } => {
@@ -290,8 +255,6 @@ pub(crate) fn about(change: &AlertCopies, member: &MemberId) -> bool {
     }
 }
 
-/// The change to `member`'s copies that `changed` and `removed` make, none
-/// when they are empty.
 fn changes(member: &MemberId, changed: Vec<Alert>, mut removed: Vec<i64>) -> Option<AlertCopies> {
     removed.sort_unstable();
     (!changed.is_empty() || !removed.is_empty()).then(|| AlertCopies::Changed {
@@ -301,8 +264,6 @@ fn changes(member: &MemberId, changed: Vec<Alert>, mut removed: Vec<i64>) -> Opt
     })
 }
 
-/// What another machine did to `member`'s alert `marked` that it has not
-/// reported doing, none without a copy of it.
 fn marks_of(state: &State, member: &MemberId, marked: MarkedAlert) -> Option<Marks> {
     let copy = copy_of(state, member, marked.id).filter(|copy| copy.seq == marked.seq)?;
     Some(Marks {
@@ -311,36 +272,27 @@ fn marks_of(state: &State, member: &MemberId, marked: MarkedAlert) -> Option<Mar
     })
 }
 
-/// Whether the hub's copy of `member`'s alert holds the revision `marked`
-/// names.
 fn current(state: &State, member: &MemberId, marked: MarkedAlert) -> bool {
     copy_of(state, member, marked.id).is_some_and(|copy| copy.seq == marked.seq)
 }
 
-/// Whether another machine cleared the hub's copy of `member`'s alert
-/// `id`.
 fn cleared(state: &State, member: &MemberId, id: i64) -> bool {
     copy_of(state, member, id).is_some_and(|copy| copy.deleted)
 }
 
-/// The hub's copy of `member`'s alert `marked`, unless another machine
-/// cleared it.
 fn shown(state: &State, member: &MemberId, marked: MarkedAlert) -> Option<Alert> {
     let copy =
         copy_of(state, member, marked.id).filter(|copy| copy.seq == marked.seq && !copy.deleted)?;
     readable(&copy.alert)
 }
 
-/// The alert `kept` holds, none when this release no longer reads it,
-/// which the machine's next copies replace.
+/// The machine's next copies replace one this release no longer reads.
 fn readable(kept: &Kept) -> Option<Alert> {
     kept_messages::take(kept)
         .inspect_err(|error| log!("hub: left out a copy of an alert: {error:#}"))
         .ok()
 }
 
-/// What other machines did to an alert that its machine has not reported
-/// doing.
 #[derive(Default)]
 struct Marks {
     read: bool,

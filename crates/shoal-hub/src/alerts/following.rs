@@ -1,4 +1,3 @@
-//! How each machine follows the other machines' alerts to the user.
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -18,9 +17,6 @@ use crate::{
 };
 
 impl Hub {
-    /// Follow the other machines' alerts over this machine's link for as
-    /// long as it stays open, again once [`RETRY`] passes after the stream
-    /// ends.
     pub(crate) async fn keep_following_alerts(&self, calls: &Calls) -> std::convert::Infallible {
         loop {
             if let Err(error) = self.follow_alerts(calls).await {
@@ -30,8 +26,6 @@ impl Hub {
         }
     }
 
-    /// Follow the other machines' alerts on a stream from the hub until it
-    /// ends.
     async fn follow_alerts(&self, calls: &Calls) -> Result<()> {
         let incoming = calls.stream(Call::FollowAlerts).await?;
         let mut messages = Messages::new(incoming);
@@ -42,10 +36,6 @@ impl Hub {
         bail!("the hub ended the stream of the other machines' alerts")
     }
 
-    /// As the hub: write the other machines' alerts on `out`, the stream
-    /// `member` follows them on. Writes every alert at once, then each change,
-    /// until the member stops reading or falls too far behind. The member then
-    /// opens the stream again.
     pub(crate) fn serve_alert_copies(self: &Arc<Self>, member: MemberId, mut out: Outgoing) {
         let hub = self.clone();
         tokio::spawn(async move {
@@ -69,9 +59,6 @@ impl Hub {
         });
     }
 
-    /// As the hub: keep the other machines' alerts in its own machine's
-    /// notifications while this daemon takes the hub role, forgetting them
-    /// once it ends.
     pub(crate) async fn keep_own_alert_copies(&self, daemon: &dyn Daemon) {
         let mut reloaded = self.config.watch();
         loop {
@@ -93,8 +80,6 @@ impl Hub {
         }
     }
 
-    /// Take the other machines' copies into this machine's notifications,
-    /// then each change, until it falls too far behind.
     async fn follow_own_copies(&self) -> Result<()> {
         let own = self.own_member().await?;
         let mut changes = self.alert_changes.follow();

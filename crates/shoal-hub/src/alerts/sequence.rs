@@ -1,5 +1,3 @@
-//! The hub's one sequence of alert numbers across its machines, which gives
-//! a number again only once its quiet period after it was freed ends.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -13,8 +11,6 @@ use shoal_store::{Key, State, Write};
 use crate::{held_back, time::UnixTime};
 
 shoal_store::stored_record! {
-    /// An alert number the hub keeps for a machine: as a spare, or for one
-    /// of its alerts.
     pub(crate) KeptNumberKind(KeptAlertNumber) kind hub_alert_numbers {
         const INDEXES: &'static [Index<KeptAlertNumber>] = &[BY_MEMBER];
 
@@ -28,8 +24,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// An alert number freed at a time, which no machine takes until its
-    /// quiet period ends.
     pub(crate) FreedNumberKind(FreedAlertNumber) kind hub_freed_alert_numbers {
         fn key(freed: &FreedAlertNumber) -> Key {
             Key::new(freed.number.to_string())
@@ -40,7 +34,6 @@ shoal_store::stored_record! {
     samples = tests::freed_numbers();
 }
 
-/// The numbers the hub keeps for each machine.
 const BY_MEMBER: Index<KeptAlertNumber> = Index {
     name: "by_member",
     key: |kept| Some(Key::new(kept.member_id.as_str())),
@@ -64,13 +57,8 @@ fn number_key(number: i64) -> Key {
     Key::new(number.to_string())
 }
 
-/// How many spare alert numbers the hub keeps for each machine.
 const SPARES: usize = 20;
 
-/// Take `member`'s `report` of its alert numbers as of `now`. Takes or
-/// renumbers each number it took on its own and each its unread alerts
-/// hold, and frees the spares it used or never heard of. Returns the numbers
-/// kept for the machine, with its spares topped up.
 pub(crate) fn number(
     tx: &Write<'_>,
     member: &MemberId,
@@ -93,9 +81,6 @@ pub(crate) fn number(
     })
 }
 
-/// What a report's numbers settle into: those the machine keeps, those
-/// confirmed among them, and those another machine or a quiet period
-/// holds, which take new numbers.
 #[derive(Default)]
 struct Settled {
     kept: HashSet<i64>,
@@ -104,8 +89,6 @@ struct Settled {
 }
 
 impl Settled {
-    /// Confirm each of the `unconfirmed` numbers `member`'s alerts took that
-    /// the hub keeps for it or that is free; the others are taken.
     fn confirm(&mut self, tx: &Write<'_>, member: &MemberId, unconfirmed: &[i64]) -> Result<()> {
         for number in sorted(unconfirmed) {
             let state = tx.state();
@@ -120,9 +103,6 @@ impl Settled {
         Ok(())
     }
 
-    /// Keep for `member` each number its unread alerts hold that no other
-    /// machine holds, as one a quiet period took from it by mistake; the
-    /// others are taken.
     fn hold(&mut self, tx: &Write<'_>, member: &MemberId, held: &[i64]) -> Result<()> {
         for number in sorted(held) {
             if held_by_another(&tx.state(), member, number) {
@@ -135,8 +115,6 @@ impl Settled {
         Ok(())
     }
 
-    /// Give each taken number's alert the smallest number free, which the
-    /// hub keeps for `member`.
     fn renumber(&mut self, tx: &Write<'_>, member: &MemberId) -> Result<Vec<AlertRenumbering>> {
         let mut renumbered = Vec::new();
         for from in std::mem::take(&mut self.taken) {
@@ -149,8 +127,6 @@ impl Settled {
     }
 }
 
-/// The spares the hub keeps for `member`, topped up to [`SPARES`] with the
-/// smallest numbers free.
 fn topped_up_spares(tx: &Write<'_>, member: &MemberId) -> Result<Vec<i64>> {
     let mut spares = spares(&tx.state(), member);
     while spares.len() < SPARES {
@@ -161,8 +137,6 @@ fn topped_up_spares(tx: &Write<'_>, member: &MemberId) -> Result<Vec<i64>> {
     Ok(spares)
 }
 
-/// Free every number the hub keeps for `member` as of `now`, as once it
-/// revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId, now: UnixTime) {
     for (number, _) in held_by(&tx.state(), member) {
         free(tx, number, now);
@@ -176,7 +150,6 @@ fn sorted(numbers: &[i64]) -> Vec<i64> {
     numbers
 }
 
-/// Forget the numbers whose quiet period ended by `now`, which are free.
 fn forget_quiet_periods(tx: &Write<'_>, now: UnixTime) {
     let quiet_since = held_back::quiet_since(now);
     let state = tx.state();
@@ -186,13 +159,11 @@ fn forget_quiet_periods(tx: &Write<'_>, now: UnixTime) {
     }
 }
 
-/// Whether no machine holds `number` and no quiet period holds it back.
 fn is_free(state: &State, number: i64) -> bool {
     let key = number_key(number);
     state.get::<KeptNumberKind>(&key).is_none() && state.get::<FreedNumberKind>(&key).is_none()
 }
 
-/// The smallest number no machine holds and no quiet period holds back.
 fn smallest_free(state: &State) -> Result<i64> {
     let kept = state.all::<KeptNumberKind>().map(|kept| kept.number);
     let freed = state.all::<FreedNumberKind>().map(|freed| freed.number);
@@ -200,21 +171,16 @@ fn smallest_free(state: &State) -> Result<i64> {
     Ok(i64::try_from(shoal_ids::numbers::smallest_free(held))?)
 }
 
-/// Whether the hub keeps `number` for `member`, as a spare or for an
-/// alert of its own.
 fn keeps(state: &State, member: &MemberId, number: i64) -> bool {
     let kept = state.get::<KeptNumberKind>(&number_key(number));
     kept.is_some_and(|kept| &kept.member_id == member)
 }
 
-/// Whether the hub keeps `number` for a machine other than `member`.
 fn held_by_another(state: &State, member: &MemberId, number: i64) -> bool {
     let kept = state.get::<KeptNumberKind>(&number_key(number));
     kept.is_some_and(|kept| &kept.member_id != member)
 }
 
-/// Keep `number` for `member`: as a spare, or for one of its alerts. A
-/// number it keeps no longer waits out a quiet period.
 fn keep(tx: &Write<'_>, member: &MemberId, number: i64, spare: bool) {
     let state = tx.state();
     let member_id = match state.get::<KeptNumberKind>(&number_key(number)) {
@@ -230,9 +196,6 @@ fn keep(tx: &Write<'_>, member: &MemberId, number: i64, spare: bool) {
     tx.remove(&FreedNumberWriter::new(), &number_key(number));
 }
 
-/// Free, as of `now`, what the hub keeps for `member` and no longer needs:
-/// the spares the machine does not report as `left`, and the numbers of
-/// its alerts that it no longer reports. Numbers it `kept` now stay.
 fn free_unneeded(
     tx: &Write<'_>,
     member: &MemberId,
@@ -251,14 +214,12 @@ fn free_unneeded(
     }
 }
 
-/// Each number the hub keeps for `member`, with whether it is a spare.
 fn held_by(state: &State, member: &MemberId) -> Vec<(i64, bool)> {
     (state.find::<KeptNumberKind>(&BY_MEMBER, &Key::new(member.as_str())))
         .map(|kept| (kept.number, kept.spare))
         .collect()
 }
 
-/// Free `number` at `now`, which starts its quiet period.
 fn free(tx: &Write<'_>, number: i64, now: UnixTime) {
     tx.remove(&KeptNumberWriter::new(), &number_key(number));
     let freed = FreedAlertNumber {
@@ -268,7 +229,6 @@ fn free(tx: &Write<'_>, number: i64, now: UnixTime) {
     tx.put(&FreedNumberWriter::new(), freed);
 }
 
-/// The spares the hub keeps for `member`, smallest first.
 fn spares(state: &State, member: &MemberId) -> Vec<i64> {
     let mut spares: Vec<i64> = (held_by(state, member).into_iter())
         .filter_map(|(number, spare)| spare.then_some(number))

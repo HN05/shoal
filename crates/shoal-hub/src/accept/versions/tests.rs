@@ -46,7 +46,6 @@ async fn a_member_that_follows_the_hub_alerts_only_once_it_did_not_for_a_while()
     assert!(!alerts.due(member.clone(), FOLLOW_GRACE, None));
     tokio::time::advance(FOLLOW_GRACE).await;
     assert!(alerts.due(member.clone(), FOLLOW_GRACE, None));
-    // Taken, it is refused afresh after the next update.
     alerts.taken(member.as_ref().unwrap());
     assert!(!alerts.due(member, FOLLOW_GRACE, None));
 }
@@ -141,7 +140,6 @@ async fn the_hub_signs_its_version_over_the_refused_members_nonce() {
     );
 }
 
-/// The hello of `member`, which runs Shoal 0.0.1.
 fn hello_of(member: &MemberId) -> Hello {
     Hello {
         version: "0.0.1".into(),
@@ -155,8 +153,6 @@ fn hello_of(member: &MemberId) -> Hello {
     }
 }
 
-/// The hub with the machine `laptop` joined, gone dark and announced a
-/// restart, and the laptop's hello and key.
 async fn dark_laptop(root: &tempfile::TempDir) -> (Arc<Hub>, Member, Hello, Identity) {
     let (hub, laptop, identity) = hub_with_laptop(root).await;
     hub.hear_restarting(&laptop.id).await.unwrap();
@@ -166,8 +162,6 @@ async fn dark_laptop(root: &tempfile::TempDir) -> (Arc<Hub>, Member, Hello, Iden
     (hub, laptop, hello, identity)
 }
 
-/// The hub refuses `hello` for its version; `answer` answers the refusal's
-/// challenge, or closes the link without one.
 async fn refuse(
     hub: &Arc<Hub>,
     hello: &Hello,
@@ -198,9 +192,6 @@ async fn refuse(
         .unwrap();
 }
 
-/// Whether the hub records `member` as dark, whether it records its planned
-/// restart, whether its proven refusals keep it at risk, none without them,
-/// and the version it records it runs.
 fn recorded(hub: &Hub, member: &MemberId) -> (bool, bool, Option<bool>, Option<String>) {
     let state = hub.store.state();
     let stored = record::stored(&state, member).unwrap();

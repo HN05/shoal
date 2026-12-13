@@ -6,7 +6,6 @@ use super::*;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// What a machine reports of its alert numbers.
 #[derive(Default)]
 struct Report<'a> {
     left: &'a [i64],
@@ -14,8 +13,6 @@ struct Report<'a> {
     held: &'a [i64],
 }
 
-/// `member`'s `report` as of `now`, and the numbering the hub answers it
-/// with.
 fn report(db: &mut Connection, member: &str, report: Report<'_>, now: UnixTime) -> AlertNumbering {
     let tx = crate::test_support::write(db).unwrap();
     let report = AlertsReport {
@@ -29,8 +26,6 @@ fn report(db: &mut Connection, member: &str, report: Report<'_>, now: UnixTime) 
     numbering
 }
 
-/// Hold `number` back for a quiet period from `now`, as once a machine
-/// freed it.
 fn held_back(db: &mut Connection, number: i64, now: UnixTime) {
     let tx = crate::test_support::write(db).unwrap();
     free(&tx, number, now);
@@ -61,8 +56,6 @@ fn the_first_machine_keeps_its_numbers_and_the_next_takes_the_smallest_free() {
     );
     assert_eq!(desk.confirmed, [1, 2, 5]);
     assert_eq!(desk.spares, [numbers([3, 4]), numbers(6..24)].concat());
-    // A machine joining with alerts of its own renumbers each that
-    // another machine holds.
     let unconfirmed = &[3, 40];
     let laptop = report(
         &mut db,
@@ -84,7 +77,6 @@ fn a_read_alert_s_number_is_given_again_only_after_its_quiet_period() {
     let now = UnixTime::now();
     let desk = report(&mut db, "desk", Report::default(), now);
     assert_eq!(desk.spares, numbers(1..21));
-    // An unread alert holds the spare it took, and a read one frees it.
     let left = &desk.spares[1..];
     let held = report(
         &mut db,
@@ -136,8 +128,6 @@ fn an_unread_alert_keeps_its_number_unless_another_machine_holds_it() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     let desk = report(&mut db, "desk", Report::default(), now);
-    // The laptop's alert holds 3, a number the hub lost track of and
-    // holds back, and 5, a spare of the desk's.
     held_back(&mut db, 30, now);
     let held = &[30, desk.spares[4]];
     let laptop = report(

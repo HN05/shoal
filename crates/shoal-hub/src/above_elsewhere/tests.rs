@@ -3,7 +3,6 @@ use shoal_protocol::hub::directory::Listed;
 
 use super::*;
 
-/// A space `id` below `parent` on `machine`.
 fn on(machine: &str, id: &str, parent: Option<&str>) -> Listed {
     serde_json::from_value(json!({
         "machine": machine,

@@ -1,36 +1,24 @@
-//! Whether this machine has a battery, and how it is powered now. On Linux
-//! only a `power_supply` entry that powers the system counts, not a device
-//! such as a mouse.
 use std::sync::OnceLock;
 
-/// How a machine is powered now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Power {
-    /// Whether it runs on its battery, not on external power.
     pub on_battery: bool,
-    /// How full its battery is, in whole percent.
     pub percent: u8,
 }
 
 impl Power {
-    /// The battery level below which an `intermittent` machine on battery
-    /// is at risk of going dark.
     const LOW: u8 = 20;
 
-    /// Whether the machine may soon run out: on battery below
-    /// [`Self::LOW`].
     pub(crate) fn low(&self) -> bool {
         self.on_battery && self.percent < Self::LOW
     }
 }
 
-/// Whether this machine has a battery, read once.
 pub(crate) fn present() -> bool {
     static PRESENT: OnceLock<bool> = OnceLock::new();
     *PRESENT.get_or_init(read)
 }
 
-/// How this machine is powered now, none without a battery.
 pub(crate) fn power() -> Option<Power> {
     present().then(read_power).flatten()
 }
@@ -65,9 +53,7 @@ fn read_power() -> Option<Power> {
     None
 }
 
-/// The batteries under `class`, a `power_supply` class directory, that
-/// power the system: of type `Battery`, with no `scope` or one other than
-/// `Device`.
+/// A `scope` of `Device` marks a peripheral's battery, such as a mouse's.
 #[cfg(any(target_os = "linux", test))]
 fn system_batteries(class: &std::path::Path) -> Vec<std::path::PathBuf> {
     let Ok(supplies) = std::fs::read_dir(class) else {
@@ -88,14 +74,11 @@ fn attribute(supply: &std::path::Path, name: &str) -> Option<String> {
     Some(text.trim().to_owned())
 }
 
-/// Whether a supply under `class` is a battery that powers the system.
 #[cfg(any(target_os = "linux", test))]
 fn powers_system_from_battery(class: &std::path::Path) -> bool {
     !system_batteries(class).is_empty()
 }
 
-/// How the system batteries under `class` power it: on battery while one
-/// discharges, at their mean level; none without one that says its level.
 #[cfg(any(target_os = "linux", test))]
 fn system_battery_power(class: &std::path::Path) -> Option<Power> {
     let batteries = system_batteries(class);
@@ -114,7 +97,6 @@ fn system_battery_power(class: &std::path::Path) -> Option<Power> {
     })
 }
 
-/// IOKit's power-source query.
 #[cfg(target_os = "macos")]
 mod iokit {
     use std::ffi::CStr;
@@ -126,14 +108,10 @@ mod iokit {
         kIOPSInternalBatteryType, kIOPSMaxCapacityKey, kIOPSTypeKey,
     };
 
-    /// Whether a power source is an internal battery.
     pub(super) fn internal_battery() -> bool {
         with_internal_battery(|_, _| Some(())).is_some()
     }
 
-    /// How the internal battery powers the machine: on battery while
-    /// battery power provides it, at its current capacity of its maximum;
-    /// none when the battery does not say.
     pub(super) fn power() -> Option<super::Power> {
         with_internal_battery(|blob, description| {
             let number = |key| {
@@ -157,9 +135,6 @@ mod iokit {
         })
     }
 
-    /// What `read` makes of the power sources' snapshot and the description
-    /// of the first internal battery among them, none without one or when
-    /// `read` makes nothing of it.
     fn with_internal_battery<T>(read: impl Fn(&CFType, &CFDictionary) -> Option<T>) -> Option<T> {
         let blob = IOPSCopyPowerSourcesInfo()?;
         // SAFETY: the blob is the power sources' snapshot.
@@ -178,7 +153,6 @@ mod iokit {
         })
     }
 
-    /// `description`'s value for `key`, none when it has none.
     fn value(description: &CFDictionary, key: &CStr) -> Option<CFRetained<CFType>> {
         // SAFETY: a power source's description maps strings to Core
         // Foundation objects.
@@ -186,7 +160,6 @@ mod iokit {
         description.get(&string(key))
     }
 
-    /// A Core Foundation string of IOKit's `key`.
     fn string(key: &CStr) -> CFRetained<CFString> {
         CFString::from_str(&key.to_string_lossy())
     }

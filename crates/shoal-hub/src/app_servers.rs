@@ -1,5 +1,3 @@
-//! The hub's forwarding of signed HTTP requests to the local servers
-//! `[machine.hub] forward` names.
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow, ensure};
@@ -21,8 +19,6 @@ use super::{identity::verify, members};
 use crate::{Hub, log, time::UnixTime};
 
 shoal_store::stored_record! {
-    /// The nonce of a forwarded request the hub took, which no later
-    /// request may take again.
     pub(crate) NonceKind(TakenNonce) kind hub_forward_nonces {
         fn key(taken: &TakenNonce) -> Key {
             Key::new(taken.nonce.as_str())
@@ -33,20 +29,15 @@ shoal_store::stored_record! {
     samples = tests::nonces();
 }
 
-/// A nonce a request took, until no request signed with it is taken.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct TakenNonce {
     nonce: String,
     expires_at: UnixTime,
 }
 
-/// The body of a response the listener sends.
 pub(super) type Body = BoxBody<Bytes, hyper::Error>;
 
 impl Hub {
-    /// The response to `request` from the server at `address`, once its
-    /// member proves it signed it; the listener's `permit` for its
-    /// connection stays held while an upgrade of it goes on.
     pub(super) async fn forward_to_server(
         &self,
         mut request: Request<Incoming>,
@@ -83,8 +74,6 @@ impl Hub {
         }
     }
 
-    /// Check that a paired member the hub has not revoked signed
-    /// `request` lately, and with a nonce no request took before.
     async fn prove_member(&self, request: &Request<Incoming>) -> Result<()> {
         let claim = Claim::of(request.headers())?;
         let now = crate::time::UnixTime::now().seconds();
@@ -121,8 +110,6 @@ impl Hub {
     }
 }
 
-/// Take `nonce`, unless a request took it before, keeping it until
-/// `expires_at`, when no request signed with it is taken any longer.
 fn take_nonce(tx: &Write<'_>, nonce: &Nonce, expires_at: u64) -> Result<bool> {
     let now = UnixTime::now();
     let writer = NonceWriter::new();
@@ -139,7 +126,6 @@ fn take_nonce(tx: &Write<'_>, nonce: &Nonce, expires_at: u64) -> Result<bool> {
     Ok(true)
 }
 
-/// What a request's headers claim of who signed it.
 struct Claim {
     member: MemberId,
     time: u64,
@@ -170,12 +156,8 @@ impl Claim {
     }
 }
 
-/// How long the server at an address has to accept a connection.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The server at `address`'s response to `request`, on a connection of
-/// its own, joining the two connections, holding `permit`, once both sides
-/// upgrade it.
 async fn forward(
     mut request: Request<Incoming>,
     address: SocketAddr,
@@ -202,8 +184,7 @@ async fn forward(
     Ok(response.map(|body| body.boxed()))
 }
 
-/// Give `request`, which may have come over HTTP/2, the shape of an
-/// HTTP/1.1 request: HTTP/2 carries its host in the target, which an
+/// HTTP/2 carries its host in the target, which an
 /// HTTP/1.1 server reads in the `Host` header, and frames its body itself.
 fn as_http1<B: hyper::body::Body>(request: &mut Request<B>) -> Result<()> {
     if request.version() != Version::HTTP_2 {
@@ -223,8 +204,7 @@ fn as_http1<B: hyper::body::Body>(request: &mut Request<B>) -> Result<()> {
     Ok(())
 }
 
-/// Join the `Cookie` fields of `headers` into one, as HTTP/2 may split them
-/// and an HTTP/1.1 server reads one (RFC 9113, section 8.2.3).
+/// HTTP/2 may split the `Cookie` field, and an HTTP/1.1 server reads one (RFC 9113, section 8.2.3).
 fn join_cookies(headers: &mut HeaderMap) -> Result<()> {
     let header::Entry::Occupied(cookies) = headers.entry(header::COOKIE) else {
         return Ok(());
@@ -238,10 +218,8 @@ fn join_cookies(headers: &mut HeaderMap) -> Result<()> {
     Ok(())
 }
 
-/// Send `request`'s body chunked when it may hold data and only chunks
-/// carry it whole: hyper's HTTP/1.1 client sends a GET's body of unknown
-/// length as empty, and the trailers that `Trailer` names only after the
-/// last chunk.
+/// Hyper's HTTP/1.1 client sends a GET's body of unknown length as empty,
+/// and sends the trailers that `Trailer` names only after the last chunk.
 fn frame_body<B: hyper::body::Body>(request: &mut Request<B>) {
     let body = request.body();
     let known = body.size_hint().exact().is_some();
@@ -255,9 +233,6 @@ fn frame_body<B: hyper::body::Body>(request: &mut Request<B>) {
         .insert(header::TRANSFER_ENCODING, chunked);
 }
 
-/// Carry bytes both ways between the client's and the server's upgraded
-/// connections until either ends, holding the client connection's
-/// `permit` until then.
 async fn join_upgrade(
     client: hyper::upgrade::OnUpgrade,
     server: hyper::upgrade::OnUpgrade,
@@ -275,7 +250,6 @@ async fn join_upgrade(
     drop(permit);
 }
 
-/// A response with `status` and `message` as its text.
 pub(super) fn text(status: StatusCode, message: &str) -> Response<Body> {
     let body = Full::new(Bytes::from(format!("{message}\n")));
     let mut response = Response::new(body.map_err(|never| match never {}).boxed());

@@ -1,6 +1,3 @@
-//! The hub's refusal of a member that runs another release: its alert to
-//! the user, and the member's proof of its key in answer, which tells the
-//! hub that the member is back.
 use std::{collections::HashMap, time::Duration};
 
 use serde_json::Value;
@@ -26,14 +23,9 @@ use crate::{
     transport::Channel,
 };
 
-/// The only Shoal version the hub takes.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 impl Hub {
-    /// The refusal of a member that runs another version or speaks
-    /// `protocol`, with the hub's version signed over its nonce, once the hub
-    /// alerted the user to it. A member the hub recorded and has not revoked
-    /// is challenged to prove its key in answer.
     pub(super) async fn refuse_version(
         &self,
         daemon: &dyn Daemon,
@@ -62,9 +54,7 @@ impl Hub {
         }
     }
 
-    /// Send `refused` on `channel`, then hear the proof of the member's key
-    /// it answers with, when the hub challenged it, until it closes or
-    /// [`PROOF_TIMEOUT`] passes. The refusal goes under a daemon operation,
+    /// The refusal goes under a daemon operation,
     /// if the daemon is not exiting; the wait for the member holds none.
     pub(super) async fn refuse_release(&self, mut channel: Channel, refused: ReleaseRefused) {
         let ReleaseRefused {
@@ -84,10 +74,7 @@ impl Hub {
         channel.close().await;
     }
 
-    /// Hear back from the member `challenged` names, which proved its key in
-    /// answer to the hub's refusal: as when its link opens, it is no longer
-    /// dark nor away for a planned restart, and it runs the version it
-    /// claimed. Until a link of it opens, its refusals' silence may take it
+    /// Until a link of the member opens, its refusals' silence may take it
     /// dark again. A revocation since the refusal leaves its records, and so
     /// does a daemon that is exiting, whose update never waits for a write
     /// outside an operation.
@@ -113,13 +100,6 @@ impl Hub {
         }
     }
 
-    /// Alert the user to the refusal of `member`, none for a joiner, which
-    /// runs another version or speaks `protocol`, naming the update it needs,
-    /// and return what the alert says. For a member that follows the hub,
-    /// the alert waits until it has not followed for [`FOLLOW_GRACE`]. A
-    /// member within the window of a planned restart counts as connected, so
-    /// its refusal counts from the window's end.
-    ///
     /// What a peer sends here is not yet authenticated. So the alert names
     /// only a member the hub recorded, keeps the claimed version short and
     /// printable, and comes at most once an hour for each member, or for all
@@ -160,8 +140,6 @@ impl Hub {
         message
     }
 
-    /// The hub's version signed over `nonce`, that of the refused member's
-    /// hello.
     async fn signed_version(&self, nonce: &Nonce) -> Option<HubVersion> {
         let identity = self.hub_identity().await.ok()?;
         let schema = self.store.state_version();
@@ -173,8 +151,6 @@ impl Hub {
         })
     }
 
-    /// The member the hub recorded that the refused `opening` connects as,
-    /// revoked or not; none for a joiner.
     async fn refused_member(&self, opening: &Value) -> Option<members::Recorded> {
         let id = opening["intent"]["connect"]["member"].as_str()?;
         let id = MemberId::from(id.to_owned());
@@ -183,27 +159,20 @@ impl Hub {
     }
 }
 
-/// The hub's refusal of a member of another release, and the challenge it
-/// sets the member, if any.
 pub(super) struct ReleaseRefused {
     refusal: Refusal,
     challenged: Option<Challenged>,
 }
 
-/// A refused member the hub recorded, which it challenged to prove its key.
 struct Challenged {
     member: MemberId,
     key: PublicKey,
     challenge: Nonce,
-    /// What the member's proof signs.
     signed: Vec<u8>,
-    /// The version it claims, held short and printable.
     version: String,
 }
 
 impl Challenged {
-    /// The challenge of `recorded`, which sent `opening` with its `nonce`,
-    /// to sign `challenge`; none for a member the hub revoked.
     fn of(
         recorded: members::Recorded,
         opening: &Value,
@@ -225,14 +194,11 @@ impl Challenged {
         })
     }
 
-    /// Whether `proof` proves the member's key.
     fn proves(&self, proof: &RefusalProof) -> bool {
         identity::verify(&self.key, &self.signed, &proof.signature)
     }
 }
 
-/// The refused member's proof of its key on `channel`; none once it closes,
-/// sends anything else, or sends nothing within [`PROOF_TIMEOUT`].
 async fn answer(channel: &mut Channel) -> Option<RefusalProof> {
     match tokio::time::timeout(PROOF_TIMEOUT, channel.receive::<RefusalProof>()).await {
         Ok(Ok(proof)) => proof,
@@ -240,17 +206,12 @@ async fn answer(channel: &mut Channel) -> Option<RefusalProof> {
     }
 }
 
-/// How often the hub alerts the user to refusing the same member, or any
-/// joiner, for another version.
 const ALERT_EVERY: Duration = Duration::from_secs(60 * 60);
 
-/// How long the hub refuses a member that follows its version before it
-/// alerts the user: it installs that version meanwhile, and its daemon
-/// restarts on it once idle.
+/// A member that follows the hub's version installs it meanwhile, and its
+/// daemon restarts on it once idle.
 const FOLLOW_GRACE: Duration = Duration::from_secs(30 * 60);
 
-/// The update the hub's alert names for a member that `updates` as it
-/// does, `newer` than the hub or not, and how long it waits first.
 #[derive(Debug, PartialEq, Eq)]
 struct Advice {
     update: String,
@@ -278,9 +239,8 @@ fn advice(updates: Updates, newer: bool) -> Advice {
     }
 }
 
-/// Each member the hub refuses for another version, or any joiner: since
-/// when, and when it last alerted the user to it; a recorded member or
-/// none, so it stays as small as the members are many.
+/// Every joiner shares the key `None`, so the map stays as small as the
+/// members are many.
 #[derive(Default)]
 pub(crate) struct RefusalAlerts(std::sync::Mutex<HashMap<Option<MemberId>, Refused>>);
 
@@ -290,10 +250,6 @@ struct Refused {
 }
 
 impl RefusalAlerts {
-    /// Whether an alert about `member`, none for a joiner, is due once the
-    /// hub has refused it for `grace`, which it then is not for
-    /// [`ALERT_EVERY`]. Until `connected_until`, the member counts as
-    /// connected, so its refusal counts from then.
     fn due(
         &self,
         member: Option<MemberId>,
@@ -316,26 +272,19 @@ impl RefusalAlerts {
         due
     }
 
-    /// Forget the refusals of `member`, which the hub took.
     pub(super) fn taken(&self, member: &MemberId) {
         self.0.lock().unwrap().remove(&Some(member.clone()));
     }
 }
 
-/// The instant of this process's clock at `at`, the present for a time
-/// past.
 fn instant_at(at: UnixTime) -> Instant {
     Instant::now() + at.duration_since(UnixTime::now())
 }
 
-/// Whether the member that sent `opening` in a request of `protocol` runs
-/// the hub's own release.
 pub(super) fn same_release(protocol: u32, opening: &Value) -> bool {
     protocol == protocol::VERSION && claimed_version(opening) == OWN_VERSION
 }
 
-/// The Shoal version `opening` claims, held to a short run of the
-/// characters a version takes.
 fn claimed_version(opening: &Value) -> String {
     let claimed = opening["version"].as_str().unwrap_or_default();
     let version: String = (claimed.chars())
