@@ -7,6 +7,7 @@ use crate::daemon::Daemon;
 use crate::daemon::Records;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::space_records::SpaceRow;
 use shoal_store::{Read, State, Write};
 use std::collections::HashMap;
@@ -101,11 +102,11 @@ impl Spaces {
             self.parent_link(daemon, parent).await?,
             [self.space_removals.clone(), self.completed_owners.clone()],
         );
-        let records = self.records.clone();
+        let (records, worktree) = (self.records.clone(), workplace.worktree.clone());
         let space = self
             .store
             .write(move |tx| {
-                let space = insert(tx, &*records, space, below)?;
+                let space = insert(tx, &*records, space, below, worktree.as_ref())?;
                 if let Some(priority) = priority {
                     super::spaces::priority::set(tx, &space.id, priority);
                 }
@@ -136,6 +137,7 @@ impl Spaces {
                 repository: Some(daemon.repositories().repository(repository).await?),
                 root_dir: None,
                 _registry: None,
+                worktree: None,
             },
             None => {
                 let registry = self.claims.registry().await?;
@@ -147,6 +149,7 @@ impl Spaces {
                     repository: None,
                     root_dir: Some(root_dir),
                     _registry: Some(registry),
+                    worktree: None,
                 }
             }
         })
@@ -277,9 +280,20 @@ pub(crate) struct Workplace {
     repository: Option<Repository>,
     root_dir: Option<PathBuf>,
     _registry: Option<shoal_daemon_base::claims::Claim>,
+    /// A worktree of the repository that stayed, where the space works
+    /// again with write access and a hold.
+    worktree: Option<WorktreeId>,
 }
 
 impl Workplace {
+    /// The same place, but working in `worktree`.
+    pub(crate) fn in_worktree(self, worktree: WorktreeId) -> Self {
+        Self {
+            worktree: Some(worktree),
+            ..self
+        }
+    }
+
     /// Its repository's checkout, else its `root_dir`.
     pub(crate) fn workdir(&self) -> Result<Workdir> {
         Ok(match (&self.repository, &self.root_dir) {
@@ -301,8 +315,12 @@ fn insert(
     records: &dyn Records,
     mut chat: Space,
     (parent, held): (super::tree::Parent, [super::removing::Removing; 2]),
+    worktree: Option<&WorktreeId>,
 ) -> Result<Space> {
     ensure_repository_free(&tx.state(), chat.repository_id())?;
+    if let Some(worktree) = worktree {
+        ensure_worktree_unworked(&tx.state(), &chat.name, worktree)?;
+    }
     super::tree::place_opened(tx, chat.repository_id(), &chat.id, &parent, &held)?;
     chat.number = spaces::records::record(
         tx,
@@ -316,14 +334,31 @@ fn insert(
             narrowing: &chat.narrowing,
             created_at: chat.started_at,
             root_dir: chat.workdir.root_dir(),
-            worktree: None,
+            worktree,
             disposable: chat.disposable,
             hidden: false,
         },
     )?;
+    if let Some(worktree) = worktree {
+        crate::accesses::records::grant(tx, &chat.id, worktree, crate::model::Access::Write, true);
+    }
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
     chat.parent = super::tree::parent(&tx.read(), &chat.id)?;
     Ok(chat)
+}
+
+/// Refuses to let `name` work again in `worktree` once it went, as with
+/// the removal of its last holder, or while another space works there.
+fn ensure_worktree_unworked(state: &State, name: &SpaceName, worktree: &WorktreeId) -> Result<()> {
+    ensure!(
+        store::spaces::worktree_row(state, worktree).is_some(),
+        "the worktree {name} worked in is gone; restore the space whose removal took it first"
+    );
+    ensure!(
+        store::spaces::working_in(state, worktree).next().is_none(),
+        "another space works in the worktree {name} worked in"
+    );
+    Ok(())
 }
 
 /// Refuses a repository being removed or moved.

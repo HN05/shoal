@@ -11,7 +11,8 @@ use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
     /// Below `parent`. A space that had a worktree gets it back through the
-    /// worktree step, which records the space with it.
+    /// worktree step, which records the space with it. One whose worktree
+    /// stayed for the spaces that hold it works there again.
     pub(super) async fn reopen_record(
         &self,
         daemon: &dyn Daemon,
@@ -35,6 +36,10 @@ impl Spaces {
         let repository = (removed.repository_id.clone()).map(crate::repository::Selector::from);
         let root_dir = kept_root_dir(removed)?;
         let workplace = (self.reserve_workplace(daemon, repository, root_dir)).await?;
+        let workplace = match removed.worked_in.clone() {
+            Some(worktree) => workplace.in_worktree(worktree),
+            None => workplace,
+        };
         let space = restored_record(removed, workplace.workdir()?);
         (self.record_in_workplace(daemon, space, workplace, parent, None, None)).await?;
         Ok(())

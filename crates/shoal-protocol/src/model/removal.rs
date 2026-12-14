@@ -207,7 +207,13 @@ impl RemovedSpace {
         let ran = !self.agents.is_empty() || !self.last_sessions.is_empty();
         let moved = self.agents.iter().any(|agent| agent.record.moved)
             || self.last_sessions.iter().any(|last| last.moved);
-        !self.has_session() && !moved && (ran || self.worktree.is_none())
+        !self.has_session() && !moved && (ran || !self.had_worktree())
+    }
+
+    /// Whether its agent worked in a worktree: one its record keeps, or one
+    /// that stayed for the spaces that hold it.
+    pub fn had_worktree(&self) -> bool {
+        self.worktree.is_some() || self.worked_in.is_some()
     }
 
     /// Whether it had no worktree and saved nothing of its agent, which such
@@ -215,7 +221,7 @@ impl RemovedSpace {
     /// without a session continues as its resume command or latest session
     /// does.
     pub fn saved_no_agent(&self) -> bool {
-        self.worktree.is_none() && self.agents.is_empty() && self.last_sessions.is_empty()
+        !self.had_worktree() && self.agents.is_empty() && self.last_sessions.is_empty()
     }
 
     pub fn is_copy(&self) -> bool {

@@ -1933,6 +1933,40 @@ async fn removing_the_worker_of_a_worktree_another_space_holds_keeps_it_for_that
 }
 
 #[tokio::test]
+async fn a_restored_worker_works_again_in_the_worktree_that_stayed() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let unsaved = UnsavedWork::default();
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager.spaces)
+        .remove(&*manager, &selector, manual(&unsaved, false))
+        .await
+        .unwrap();
+
+    (manager.spaces)
+        .restore_space(&*manager, &selector, None, crate::scope::Caller::root())
+        .await
+        .unwrap();
+
+    let worktree = &workspace.repository.worktree.id;
+    let state = manager.store.state();
+    assert_eq!(
+        shoal_store::spaces::worktree_of(&state, &workspace.id).as_ref(),
+        Some(worktree)
+    );
+    let accesses = crate::accesses::records::accessors(&state, worktree);
+    let restored = accesses.iter().find(|access| access.space == workspace.id);
+    assert!(
+        restored.is_some_and(|access| access.hold && access.access == crate::model::Access::Write),
+        "{accesses:?}"
+    );
+}
+
+#[tokio::test]
 async fn moving_away_the_worker_of_a_worktree_another_space_holds_is_refused() {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager
