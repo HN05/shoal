@@ -65,6 +65,13 @@ pub struct DependentItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrCommit {
+    pub id: CommitId,
+    pub subject: String,
+    pub author: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrDetails {
     pub head: BranchName,
     pub base: BranchName,

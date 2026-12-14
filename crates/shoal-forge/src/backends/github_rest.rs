@@ -8,6 +8,7 @@ use crate::{
     conventions::{Lookup, Templates, draft::DraftMarker},
     items::{
         ItemShapes,
+        commits::pr_commit,
         create::Head,
         discussion::{labels, login, required, text_field},
         item::{ItemRequests, ItemSteps, text, user_names},
@@ -21,7 +22,7 @@ use crate::{
         backend::{LoginHint, RepositoryEndpoints},
     },
 };
-use shoal_forge_types::activity::view::{Comment, Details, PrDetails};
+use shoal_forge_types::activity::view::{Comment, Details, PrCommit, PrDetails};
 use shoal_forge_types::{
     ForgeRepo,
     branches::OpenPull,
@@ -76,8 +77,10 @@ impl<T: GitHubShapes> ItemShapes for T {
         "number"
     }
 
-    fn commit_field(&self) -> &'static str {
-        "sha"
+    fn pull_commit(&self, entry: &Value) -> Result<PrCommit> {
+        let commit = &entry["commit"];
+        let author = commit["author"]["name"].as_str().unwrap_or_default();
+        pr_commit(&entry["sha"], &commit["message"], author)
     }
 
     fn current(

@@ -6,11 +6,12 @@ use crate::{
     items::{
         ItemShapes,
         attach::{AttachRequests, AttachSteps},
+        commits::CommitRequests,
         create::{CreateSteps, Created, pending_edit},
-        item::{ItemRequests, ItemSteps},
-        merging::{Merging, commit_shas},
+        item::ItemRequests,
+        merging::Merging,
     },
-    transport::{account::Account, api::TransportRequests},
+    transport::account::Account,
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -147,13 +148,11 @@ impl ForgeRepo {
                 number.selector()
             )
         })?;
-        let endpoint = format!("{}/commits", self.item_endpoint(ItemKind::Pr, number.get()));
-        let commits = self.pages(account, &endpoint).await?;
         Ok(MergedPull {
             item: current.item,
             merge_commit,
             head,
-            commits: commit_shas(&commits, self.kind().commit_field())?,
+            commits: self.pull_commit_ids(account, number).await?,
             head_ref: self.kind().pull_head_ref(number),
         })
     }

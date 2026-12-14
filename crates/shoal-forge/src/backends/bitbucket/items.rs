@@ -9,6 +9,7 @@ use crate::{
     items::{
         ItemShapes, Items,
         comment::Found,
+        commits::pr_commit,
         create::Head,
         item::{ItemSteps, text},
         reaction::Subject,
@@ -21,6 +22,7 @@ use crate::{
 };
 use shoal_forge_types::{
     ForgeRepo,
+    activity::view::PrCommit,
     capability::Capability,
     items::{
         action::{Edit, MilestoneChange, changed_set},
@@ -173,8 +175,10 @@ impl ItemShapes for Bitbucket {
         "id"
     }
 
-    fn commit_field(&self) -> &'static str {
-        "hash"
+    fn pull_commit(&self, entry: &Value) -> Result<PrCommit> {
+        let raw = entry["author"]["raw"].as_str().unwrap_or_default();
+        let name = raw.split_once('<').map_or(raw, |(name, _)| name).trim_end();
+        pr_commit(&entry["hash"], &entry["message"], name)
     }
 
     fn listed_item(

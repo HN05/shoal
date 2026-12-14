@@ -2,6 +2,7 @@ pub mod action;
 pub mod assignment;
 pub mod attach;
 pub mod comment;
+pub(crate) mod commits;
 pub mod create;
 pub mod dependency;
 pub(crate) mod discussion;
@@ -31,6 +32,7 @@ use crate::{
 use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{
     ForgeRepo,
+    activity::view::PrCommit,
     backends::ForgeKind,
     items::{
         action::Edit,
@@ -48,7 +50,7 @@ pub(crate) trait ItemShapes {
 
     fn number_field(&self) -> &'static str;
 
-    fn commit_field(&self) -> &'static str;
+    fn pull_commit(&self, entry: &Value) -> Result<PrCommit>;
 
     fn current(
         &self,
@@ -90,6 +92,10 @@ pub(crate) trait ItemShapes {
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Items: ItemShapes + Backend {
+    fn pull_commits_path(&self) -> &'static str {
+        "commits"
+    }
+
     /// The forge returns at least the first `search.limit` matches; the caller
     /// drops those beyond it and those in a state the search leaves out.
     async fn list_items(

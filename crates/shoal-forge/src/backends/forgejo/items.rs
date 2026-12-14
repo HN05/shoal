@@ -30,6 +30,10 @@ use shoal_forge_types::{
 };
 
 impl Items for Forgejo {
+    fn pull_commits_path(&self) -> &'static str {
+        "commits?files=false&verification=false"
+    }
+
     /// Forgejo searches PRs only through its issue list, which leaves out their
     /// branches, so each listed PR is read in full.
     async fn list_items(

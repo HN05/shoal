@@ -318,6 +318,13 @@ without one links its commit's page there.
 after merge, since checks can finish later. Only an open PR can have merge
 conflicts. A request for PR status reads checks only for an open PR.
 
+### A PR's commits
+
+The forge lists a PR's commits even when no workspace has its branch. Shoal
+reads the Git author from each commit because the author may have no forge
+account. Cleanup and reverts use the IDs from the same read. An entry without
+a full commit ID fails the read so a prefix cannot authorize cleanup.
+
 ### A PR's diff
 
 `shoal diff` of a PR prints the diff its forge serves in Git's format. It keeps

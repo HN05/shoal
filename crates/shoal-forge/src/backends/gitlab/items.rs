@@ -8,6 +8,7 @@ use crate::{
     conventions::draft::DraftMarker,
     items::{
         ItemShapes, Items,
+        commits::pr_commit,
         create::Head,
         item::{ItemSteps, text},
         reaction::Subject,
@@ -22,6 +23,7 @@ use crate::{
 use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{
     ForgeRepo,
+    activity::view::PrCommit,
     items::{
         action::{Edit, MilestoneChange, changed_set},
         create::{NewIssue, NewPull},
@@ -221,8 +223,9 @@ impl ItemShapes for GitLab {
         "iid"
     }
 
-    fn commit_field(&self) -> &'static str {
-        "id"
+    fn pull_commit(&self, entry: &Value) -> Result<PrCommit> {
+        let author = entry["author_name"].as_str().unwrap_or_default();
+        pr_commit(&entry["id"], &entry["title"], author)
     }
 
     fn listed_item(

@@ -585,7 +585,7 @@ fn pr_watch_checks_forgejo_merge_and_commits_through_the_api() {
     );
     script_api(
         home,
-        "repos/team/repo/pulls/56/commits?limit=50&page=1",
+        "repos/team/repo/pulls/56/commits?files=false&verification=false&limit=50&page=1",
         &serde_json::json!([{"sha": head}]),
     );
     fixture.ok(&[
@@ -1598,7 +1598,9 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
         let commits = if github {
             format!("repos/team/project/pulls/{number}/commits?per_page=100&page=1")
         } else {
-            format!("repos/team/project/pulls/{number}/commits?limit=50&page=1")
+            format!(
+                "repos/team/project/pulls/{number}/commits?files=false&verification=false&limit=50&page=1"
+            )
         };
         script_api(&root, &commits, &serde_json::json!([{"sha": head}]));
     }

@@ -1,19 +1,10 @@
 use anyhow::{Context, Result};
-use serde_json::Value;
 use shoal_refs::{BranchName, CommitId};
 
 use crate::{
     MERGED_HINT, capability,
-    items::{
-        ItemShapes,
-        item::{ItemRequests, ItemSteps},
-        revert::NewRevert,
-    },
-    transport::{
-        account::Account,
-        api::{Request, TransportRequests},
-        backend::LoginHint,
-    },
+    items::{commits::CommitRequests, item::ItemRequests, revert::NewRevert},
+    transport::{account::Account, api::Request, backend::LoginHint},
 };
 use shoal_forge_types::{
     ForgeRepo,
@@ -113,25 +104,5 @@ async fn merged_pull_commits(
     if pull.item.state != ItemState::Merged {
         return Ok(None);
     }
-    let endpoint = format!("{}/commits", repo.item_endpoint(ItemKind::Pr, number.get()));
-    let commits = (repo.pages(account, &endpoint).await).hint_login(&repo.kind())?;
-    commit_shas(&commits, repo.kind().commit_field()).map(Some)
+    repo.pull_commit_ids(account, number).await.map(Some)
 }
-
-/// Anything but a full commit ID is refused, so cleanup never matches a
-/// prefix.
-pub(crate) fn commit_shas(commits: &[Value], field: &str) -> Result<Vec<CommitId>> {
-    commits
-        .iter()
-        .map(|commit| {
-            commit[field]
-                .as_str()
-                .filter(|sha| sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                .map(CommitId::from)
-                .context("PR commit has no full commit ID")
-        })
-        .collect()
-}
-
-#[cfg(test)]
-mod tests;
