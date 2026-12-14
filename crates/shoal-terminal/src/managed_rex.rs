@@ -33,9 +33,8 @@ pub enum Action {
 
 pub async fn prepare(state: &Path, client: &Client, server: Server) -> Result<Action> {
     let release = release::pinned()?;
-    let cache = state.join("rex/releases");
     select(
-        &cache,
+        state,
         server,
         &release,
         release::download(client, &release.url),
@@ -44,7 +43,7 @@ pub async fn prepare(state: &Path, client: &Client, server: Server) -> Result<Ac
 }
 
 async fn select(
-    cache: &Path,
+    state: &Path,
     server: Server,
     release: &Release,
     download: impl Future<Output = Result<Vec<u8>>>,
@@ -55,7 +54,8 @@ async fn select(
             "incompatible running Rex API revision {api_revision}, Shoal requires {API_REVISION}"
         );
     }
-    let staged = stage(cache, release, download).await.with_context(|| {
+    let cache = state.join("rex/releases");
+    let staged = stage(&cache, release, download).await.with_context(|| {
         format!(
             "could not install Rex from {}. Check connectivity and retry the terminal launch",
             release.url
@@ -65,7 +65,7 @@ async fn select(
         Server::Running { .. } => Ok(Action::Reuse {
             staging_error: staged.err(),
         }),
-        Server::Stopped => choose_binary(cache, &release.compatible, staged).await,
+        Server::Stopped => choose_binary(&cache, &release.compatible, staged).await,
     }
 }
 
