@@ -103,18 +103,15 @@ impl Runtime {
                 // The writer runs as long as the runtime does.
                 let _ = self.writes.send((id, write));
             }
-            DaemonEffect::ReadStartChoices { repository } => {
+            DaemonEffect::ReadStartChoices { of } => {
                 let search_path = self.search_path.clone();
                 tokio::spawn(async move {
-                    let read = starting::choices(&connector, &repository, &search_path).await;
+                    let read = starting::choices(&connector, &of, &search_path).await;
                     // A draft starts without the choices, so a failed read
                     // only takes back the ones read before.
                     let _ = messages.send(match read {
-                        Ok(choices) => Msg::StartChoicesRead {
-                            repository,
-                            choices,
-                        },
-                        Err(_) => Msg::StartChoicesLost { repository },
+                        Ok(choices) => Msg::StartChoicesRead { of, choices },
+                        Err(_) => Msg::StartChoicesLost { of },
                     });
                 });
             }

@@ -138,15 +138,12 @@ impl Model {
                 Vec::new()
             }
             Msg::NewThread(repository) => self.draft_thread(repository),
-            Msg::StartChoicesRead {
-                repository,
-                choices,
-            } => {
-                self.ui.loads.starts.finish(repository, Some(choices));
+            Msg::StartChoicesRead { of, choices } => {
+                self.ui.loads.starts.finish(of, Some(choices));
                 Vec::new()
             }
-            Msg::StartChoicesLost { repository } => {
-                self.ui.loads.starts.finish(repository, None);
+            Msg::StartChoicesLost { of } => {
+                self.ui.loads.starts.finish(of, None);
                 Vec::new()
             }
             Msg::ChooseMode(mode) => {

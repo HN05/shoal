@@ -78,8 +78,8 @@ impl Sample {
                 id,
                 reason: "The sample has no Shoal to send this to".to_owned(),
             }],
-            DaemonEffect::ReadStartChoices { repository } => vec![Msg::StartChoicesRead {
-                repository,
+            DaemonEffect::ReadStartChoices { of } => vec![Msg::StartChoicesRead {
+                of,
                 choices: start_choices(),
             }],
             DaemonEffect::CheckRemoval { space } => vec![Msg::RemovalChecked {

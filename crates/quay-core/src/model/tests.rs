@@ -20,6 +20,7 @@ use crate::{
     messages::PanelTab,
     replica::Source,
     settings::{Change, Theme},
+    starts::StartOf,
     views::Kept,
     writes::{Accepted, ShownRequest, Start, Write},
 };
@@ -297,13 +298,13 @@ fn a_draft_reads_what_its_repository_offers_each_time_it_opens() {
     let mut model = model_with(Vec::new());
     let repository: shoal_ids::repository_ids::RepositoryId = REPOSITORY.into();
     let read = DaemonEffect::ReadStartChoices {
-        repository: repository.clone(),
+        of: StartOf::repository(repository.clone()),
     };
     for _ in 0..2 {
         let effects = model.update(Msg::NewThread(repository.clone()));
         assert_eq!(daemon(&effects), std::slice::from_ref(&read));
         model.update(Msg::StartChoicesLost {
-            repository: repository.clone(),
+            of: StartOf::repository(repository.clone()),
         });
     }
 }
@@ -337,7 +338,7 @@ fn a_start_leaves_out_the_branch_of_a_mode_whose_workspace_opens_on_none() {
         repository: true,
     });
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: StartOf::repository(REPOSITORY.into()),
         choices,
     });
     model.update(Msg::EditBranch("fix-login".to_owned()));
@@ -355,13 +356,13 @@ fn a_start_names_neither_once_the_daemon_cannot_read_the_choices_again() {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: StartOf::repository(REPOSITORY.into()),
         choices: start_choices(&["claude", "codex"], Some("codex")),
     });
     model.update(Msg::EditComposer("Fix the login".to_owned()));
     model.update(Msg::NewThread(REPOSITORY.into()));
     model.update(Msg::StartChoicesLost {
-        repository: REPOSITORY.into(),
+        of: StartOf::repository(REPOSITORY.into()),
     });
 
     let start = started(&model.update(Msg::SubmitComposer));
@@ -374,7 +375,7 @@ fn a_start_names_the_mode_and_agent_its_draft_settled_on() {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: StartOf::repository(REPOSITORY.into()),
         choices: start_choices(&["claude", "codex"], None),
     });
     model.update(Msg::EditBranch("fix-login".to_owned()));
@@ -450,7 +451,7 @@ fn a_refused_start_returns_the_branch_its_mode_left_out() {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: StartOf::repository(REPOSITORY.into()),
         choices: start_choices(&["claude"], None),
     });
     model.update(Msg::EditBranch("fix-login".to_owned()));

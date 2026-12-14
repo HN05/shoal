@@ -559,7 +559,7 @@ fn tab_reaches_a_draft_s_mode_and_agent_which_h_and_l_choose() {
     press(&mut shell, &mut model, &typed("gg"));
     press(&mut shell, &mut model, &typed("nFix it"));
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: quay_core::starts::StartOf::repository(REPOSITORY.into()),
         choices: quay_core::fixtures::start_choices(&["claude", "codex"], None),
     });
     let draft = |model: &Model| match model.screen().main {

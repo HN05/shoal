@@ -275,7 +275,7 @@ fn a_draft_offers_the_modes_and_agents_read_for_its_repository() {
     assert!(unread.mode.is_none() && unread.agent.is_none() && unread.takes_branch);
 
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: crate::starts::StartOf::repository(REPOSITORY.into()),
         choices: start_choices(&["claude", "codex"], Some("codex")),
     });
 

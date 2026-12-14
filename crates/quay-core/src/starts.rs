@@ -1,6 +1,31 @@
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{agent::Agent, config::modes::ModeName, launches::settling::ModeOption};
 
-/// What the daemon offers a new thread of a repository to start with.
+/// The open issue or PR a new thread starts on, by its number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StartItem {
+    Issue(u64),
+    Pr(u64),
+}
+
+/// What a new thread starts on: a repository, or one of its items, whose
+/// labels may settle the thread's mode.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StartOf {
+    pub repository: RepositoryId,
+    pub item: Option<StartItem>,
+}
+
+impl StartOf {
+    pub fn repository(repository: RepositoryId) -> Self {
+        Self {
+            repository,
+            item: None,
+        }
+    }
+}
+
+/// What the daemon offers a new thread to start with.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StartChoices {
     /// The modes that fit a new thread, the usual one first.

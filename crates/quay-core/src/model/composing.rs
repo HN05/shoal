@@ -50,18 +50,16 @@ impl Model {
     /// to start with now, since the config may have changed since the last
     /// draft. A read on its way answers for this draft too.
     pub(super) fn draft_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {
-        self.ui.draft_thread(repository.clone());
-        if !self.ui.loads.starts.begin(repository.clone()) {
+        let of = self.ui.draft_thread(repository).of();
+        if !self.ui.loads.starts.begin(of.clone()) {
             return Vec::new();
         }
-        vec![Effect::Daemon(DaemonEffect::ReadStartChoices {
-            repository,
-        })]
+        vec![Effect::Daemon(DaemonEffect::ReadStartChoices { of })]
     }
 
     fn start_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {
-        let choices = self.ui.loads.starts.get(&repository);
         let draft = self.ui.drafts.get(&repository);
+        let choices = draft.and_then(|draft| self.ui.loads.starts.get(&draft.of()));
         let Some(start) = draft.and_then(|draft| start_of(draft, choices)) else {
             return Vec::new();
         };

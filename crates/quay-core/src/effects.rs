@@ -9,6 +9,7 @@ use shoal_protocol::{subscriptions::records::Topic, transcripts::events::FileIde
 use crate::{
     replica::ReplicaBatch,
     settings::Settings,
+    starts::StartOf,
     writes::{Write, WriteId},
 };
 
@@ -24,7 +25,7 @@ pub enum DaemonEffect {
     FollowOpenItems { repository: RepositoryId },
     StopOpenItems { repository: RepositoryId },
     Write { id: WriteId, write: Write },
-    ReadStartChoices { repository: RepositoryId },
+    ReadStartChoices { of: StartOf },
     CheckRemoval { space: SpaceId },
     LoadDiff { space: SpaceId, load: LoadId },
     LoadFiles { space: SpaceId, load: LoadId },

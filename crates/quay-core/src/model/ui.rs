@@ -10,7 +10,7 @@ use crate::{
     effects::{LoadId, TerminalTarget},
     messages::{PanelTab, ProjectKey},
     removals::Removal,
-    starts::StartChoices,
+    starts::{StartChoices, StartOf},
     views::Kept,
     writes::WriteId,
 };
@@ -72,6 +72,11 @@ pub(crate) struct Draft {
 }
 
 impl Draft {
+    /// What the thread starts on, which the daemon's choices are read for.
+    pub(crate) fn of(&self) -> StartOf {
+        StartOf::repository(self.repository.clone())
+    }
+
     fn new(repository: RepositoryId) -> Self {
         Self {
             repository,
@@ -99,30 +104,30 @@ impl Loads {
     }
 }
 
-/// What each repository's new threads may start with, read by one read at
-/// a time, so no answer arrives after a later read's.
+/// What new threads may start with, for each thing one starts on, read by
+/// one read at a time, so no answer arrives after a later read's.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct StartsRead {
-    choices: BTreeMap<RepositoryId, StartChoices>,
-    reading: BTreeSet<RepositoryId>,
+    choices: BTreeMap<StartOf, StartChoices>,
+    reading: BTreeSet<StartOf>,
 }
 
 impl StartsRead {
-    /// Whether a read of `repository` is to start: none is on its way.
-    pub(crate) fn begin(&mut self, repository: RepositoryId) -> bool {
-        self.reading.insert(repository)
+    /// Whether a read for `of` is to start: none is on its way.
+    pub(crate) fn begin(&mut self, of: StartOf) -> bool {
+        self.reading.insert(of)
     }
 
-    pub(crate) fn finish(&mut self, repository: RepositoryId, read: Option<StartChoices>) {
-        self.reading.remove(&repository);
+    pub(crate) fn finish(&mut self, of: StartOf, read: Option<StartChoices>) {
+        self.reading.remove(&of);
         match read {
-            Some(choices) => self.choices.insert(repository, choices),
-            None => self.choices.remove(&repository),
+            Some(choices) => self.choices.insert(of, choices),
+            None => self.choices.remove(&of),
         };
     }
 
-    pub(crate) fn get(&self, repository: &RepositoryId) -> Option<&StartChoices> {
-        self.choices.get(repository)
+    pub(crate) fn get(&self, of: &StartOf) -> Option<&StartChoices> {
+        self.choices.get(of)
     }
 }
 
@@ -204,11 +209,11 @@ impl Ui {
         self.sidebar_filter = filter;
     }
 
-    pub(crate) fn draft_thread(&mut self, repository: RepositoryId) {
-        self.drafts
-            .entry(repository.clone())
-            .or_insert_with(|| Draft::new(repository.clone()));
-        self.selection = Selection::Draft(repository);
+    /// Show the draft of a thread in `repository`, a new one unless one
+    /// waits there.
+    pub(crate) fn draft_thread(&mut self, repository: RepositoryId) -> &Draft {
+        self.selection = Selection::Draft(repository.clone());
+        (self.drafts.entry(repository.clone())).or_insert_with(|| Draft::new(repository))
     }
 
     pub(crate) fn selected_draft(&mut self) -> Option<&mut Draft> {

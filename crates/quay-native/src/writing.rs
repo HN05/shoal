@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use quay_core::{
     Msg,
+    starts::StartOf,
     writes::{Accepted, Start, Write, WriteId},
 };
 use shoal_client::{alerts, approvals, connection::Connector, launches, spaces, threads};
@@ -135,7 +136,7 @@ fn launch(start: Start) -> Launch {
         task: vec![start.task],
         mode: start.mode,
         agent: start.agent,
-        ..starting::launch_in(&start.repository)
+        ..starting::launch_on(&StartOf::repository(start.repository))
     }
 }
 

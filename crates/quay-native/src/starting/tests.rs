@@ -1,12 +1,32 @@
 use std::ops::ControlFlow;
 
+use quay_core::starts::{StartItem, StartOf};
 use shoal_protocol::{
+    forge::items::reference::ItemInput,
     hub::placement::Decision,
-    launches::settling::{Dialogue, ModeOption, OpenChoice, Settled, Settling},
+    launches::{
+        ItemChoice,
+        settling::{Dialogue, ModeOption, OpenChoice, Settled, Settling},
+    },
     placement::{Policy, Reason, snapshot::Lifetime},
 };
 
-use super::{answered, offered_modes};
+use super::{answered, launch_on, offered_modes};
+
+#[test]
+fn a_start_on_an_item_names_it_as_its_kind() {
+    let on = |item| {
+        let launch = launch_on(&StartOf {
+            repository: "r1".into(),
+            item,
+        });
+        (launch.issue, launch.pr)
+    };
+    let named = |number| Some(ItemChoice::Named(ItemInput::Number(number)));
+    assert_eq!(on(Some(StartItem::Issue(42))), (named(42), None));
+    assert_eq!(on(Some(StartItem::Pr(7))), (None, named(7)));
+    assert_eq!(on(None), (None, None));
+}
 
 fn settled(agent: Option<&str>) -> Settling {
     Settling::Settled(Box::new(Settled {

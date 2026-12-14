@@ -93,7 +93,7 @@ fn the_mode_and_agent_show_under_the_branch_once_the_daemon_offers_them() {
         ["Fix it", "", "branch empty starts a chat"]
     );
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: quay_core::starts::StartOf::repository(REPOSITORY.into()),
         choices: start_choices(&["claude", "codex"], Some("codex")),
     });
 
@@ -110,7 +110,7 @@ fn the_mode_and_agent_show_under_the_branch_once_the_daemon_offers_them() {
 fn a_mode_without_a_workspace_shows_no_branch() {
     let mut model = drafting("Plan it");
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: quay_core::starts::StartOf::repository(REPOSITORY.into()),
         choices: start_choices(&["claude"], None),
     });
     model.update(Msg::ChooseMode("plan".into()));

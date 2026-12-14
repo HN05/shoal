@@ -21,7 +21,7 @@ use crate::{
     removals::Removal,
     replica::Source,
     settings::{Change, Settings},
-    starts::StartChoices,
+    starts::{StartChoices, StartOf},
     writes::{Accepted, Pick, ShownRequest, WriteId},
 };
 
@@ -84,13 +84,12 @@ pub enum Msg {
     },
     SettingsLoaded(Settings),
     StartChoicesRead {
-        repository: RepositoryId,
+        of: StartOf,
         choices: StartChoices,
     },
-    /// The daemon could not say what a new thread of `repository` may
-    /// start with.
+    /// The daemon could not say what a new thread on `of` may start with.
     StartChoicesLost {
-        repository: RepositoryId,
+        of: StartOf,
     },
     RemovalChecked {
         space: SpaceId,

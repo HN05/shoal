@@ -229,7 +229,7 @@ fn composer(model: &Model, space: &SpaceId) -> Composer {
 }
 
 pub(crate) fn draft(model: &Model, draft: &Draft) -> DraftView {
-    let choices = model.ui.loads.starts.get(&draft.repository);
+    let choices = model.ui.loads.starts.get(&draft.of());
     let send = start_of(draft, choices)
         .map(|_| Action::with_role("Start", Msg::SubmitComposer, Role::Primary));
     let mode = choices.and_then(|choices| choices.mode(draft.mode.as_ref()));

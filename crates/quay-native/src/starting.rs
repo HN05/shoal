@@ -1,38 +1,38 @@
 use std::{ffi::OsStr, ops::ControlFlow};
 
 use anyhow::Result;
-use quay_core::starts::StartChoices;
+use quay_core::starts::{StartChoices, StartItem, StartOf};
 use shoal_client::{config, connection::Connector, launches};
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     agent::Agent,
+    forge::items::reference::ItemInput,
     launches::{
-        Launch, StartTarget,
+        ItemChoice, Launch, StartTarget,
         settling::{Answers, Dialogue, ModeOption, OpenChoice, Settling},
     },
     protocol::ConfigTarget,
 };
 
-/// What the daemon offers a new thread of `repository`: the modes its
-/// dialogue leaves open, the agent a start in the usual one runs where it
-/// names none, and the agents `search_path` holds.
+/// What the daemon offers a new thread on `of`: the modes its dialogue
+/// leaves open, the agent a start in the usual one runs where it names
+/// none, and the agents `search_path` holds.
 pub(crate) async fn choices(
     connector: &Connector,
-    repository: &RepositoryId,
+    of: &StartOf,
     search_path: &OsStr,
 ) -> Result<StartChoices> {
     let picking = Dialogue {
         answers: Answers::Picks,
         ..Dialogue::default()
     };
-    let modes = launches::settle(connector, launch_in(repository), picking).await?;
+    let modes = launches::settle(connector, launch_on(of), picking).await?;
     let modes = offered_modes(modes);
     let usual = Launch {
         mode: modes.first().map(|mode| mode.name.clone()),
-        ..launch_in(repository)
+        ..launch_on(of)
     };
     let default_agent = default_agent(connector, usual).await?;
-    let target = ConfigTarget::Repository(repository.clone().into());
+    let target = ConfigTarget::Repository(of.repository.clone().into());
     let installed = config::installed_agents(connector, target, search_path).await?;
     Ok(StartChoices {
         modes,
@@ -53,9 +53,18 @@ async fn default_agent(connector: &Connector, launch: Launch) -> Result<Option<A
     }
 }
 
-pub(crate) fn launch_in(repository: &RepositoryId) -> Launch {
+/// The start of a thread on `of` that names nothing else.
+pub(crate) fn launch_on(of: &StartOf) -> Launch {
+    let named = |number: u64| Some(ItemChoice::Named(ItemInput::Number(number)));
+    let (issue, pr) = match of.item {
+        Some(StartItem::Issue(number)) => (named(number), None),
+        Some(StartItem::Pr(number)) => (None, named(number)),
+        None => (None, None),
+    };
     Launch {
-        target: Some(StartTarget::Repository(repository.to_string())),
+        target: Some(StartTarget::Repository(of.repository.to_string())),
+        issue,
+        pr,
         ..Launch::default()
     }
 }

@@ -11,7 +11,7 @@ fn offered(installed: &[&str]) -> Model {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));
     model.update(Msg::StartChoicesRead {
-        repository: REPOSITORY.into(),
+        of: quay_core::starts::StartOf::repository(REPOSITORY.into()),
         choices: start_choices(installed, None),
     });
     model
