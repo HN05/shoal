@@ -13,20 +13,22 @@ these jobs:
 - `scripts` runs the Python scripts' tests, the Python package's tests and
   the checks below that read only the manifests and sources, whatever the
   change affects.
-- `crates` checks that each package builds alone for the host's musl target,
-  with cargo-zigbuild, which also checks the shipped code against musl's libc
-  types. It checks that each crate whose manifest sets `wasm32 = true` under
+- `crates` uses cargo-zigbuild to check each package alone for the host's musl
+  target. It runs `cargo check` and `cargo check --tests` separately so a
+  package's dev-dependencies cannot mask missing production features and
+  other packages cannot supply features its tests need. It checks that each
+  crate whose manifest sets `wasm32 = true` under
   `[package.metadata.shoal]` builds for `wasm32-unknown-unknown`, as a browser
   runs it. It runs the ownership module's tests and each binary's allocator
   tests on musl.
 
 `crates` runs only what a change needs, which `scripts/crates_checks.py`
-decides. A PR checks alone only the packages whose own build it changes: those
-whose files outside their tests it changes. It leaves out the dependents'
-musl builds alone, which a dependency's change can break through the features
-they enable. A dependency's change can also break a wasm build, such as with
-code only Unix builds, which no musl check sees, so a PR checks for wasm every
-marked package whose build it changes or that depends on one. A change to the dependencies checks every package. A change to
+decides. A PR checks the tests of each package it changes. For packages where
+the PR changes files outside the tests, it also checks the production build
+and any marked wasm builds that depend on that code. A push to `main` checks
+every package to catch failures specific to a dependent's feature set.
+
+A change to the workspace dependencies checks every package. A change to
 `Cargo.lock` counts only when its external packages change, since an edit that
 only records a member's path dependencies comes with that member's manifest.
 A musl test runs when a change touches the code it tests, and on `main` also
@@ -100,8 +102,7 @@ files the PR changes.
 
 `shoal run test-affected` runs the same selection of tests locally.
 
-On `main`, `crates` checks every package, since it guards the shipped binary,
-and `rust` runs everything. `crates` compares a push with the previous `main`
+On `main`, `rust` runs everything. `crates` compares a push with the previous `main`
 head only to choose its musl tests. A dispatch, a new or force-pushed branch,
 and a base a job cannot fetch run everything.
 

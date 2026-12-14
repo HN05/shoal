@@ -3,7 +3,8 @@ per line:
 
 - `check <package>`: `cargo check` of the package alone for the host's musl
   target.
-- `wasm <package>`: the same for wasm32-unknown-unknown, for a package whose
+- `check-tests <package>`: `cargo check --tests` of the package alone for musl.
+- `wasm <package>`: `cargo check` for wasm32-unknown-unknown, for a package whose
   manifest sets `wasm32 = true` under `[package.metadata.shoal]`.
 - `ownership` and `allocator <package>`: the musl tests of the ownership
   module and of the allocator of the package's binary."""
@@ -59,17 +60,19 @@ def build_paths(workspace, paths):
             if (owner := workspace.owner(path)) is not None and not test_only(workspace, owner, path)]
 
 
-def built(workspace, paths):
-    return sorted({workspace.owner(path) for path in build_paths(workspace, paths)})
+def owners(workspace, paths):
+    return sorted({owner for path in paths if (owner := workspace.owner(path)) is not None})
 
 
 def reached(workspace, paths):
-    affected = workspace.affected(build_paths(workspace, paths))
+    affected = workspace.affected(paths)
     return sorted(workspace.directories) if affected == ALL else affected
 
 
-def checks(musl, wasm):
-    return [f"check {package}" for package in musl] + [f"wasm {package}" for package in wasm]
+def checks(production_packages, test_packages, wasm):
+    return ([f"check {package}" for package in production_packages]
+            + [f"check-tests {package}" for package in test_packages]
+            + [f"wasm {package}" for package in wasm])
 
 
 def steps(workspace, wasm, paths, pull_request):
@@ -77,17 +80,15 @@ def steps(workspace, wasm, paths, pull_request):
     None."""
     every_package = sorted(workspace.directories)
     if paths is None or touches(paths, JOB):
-        return checks(every_package, wasm) + list(MUSL_TESTS)
+        return checks(every_package, every_package, wasm) + list(MUSL_TESTS)
     dependencies = touches(paths, DEPENDENCIES)
     tests = [test for test, code in MUSL_TESTS.items()
              if touches(paths, code) or (dependencies and not pull_request)]
     if dependencies or not pull_request:
-        return checks(every_package, wasm) + tests
-    # A dependency's change can break a wasm build, such as with code only
-    # Unix builds, that no musl check sees: a PR checks every wasm package
-    # it reaches.
-    return checks(built(workspace, paths),
-                  [package for package in reached(workspace, paths) if package in wasm]) + tests
+        return checks(every_package, every_package, wasm) + tests
+    production = build_paths(workspace, paths)
+    return checks(owners(workspace, production), owners(workspace, paths),
+                  [package for package in reached(workspace, production) if package in wasm]) + tests
 
 
 def external_packages(lockfile):

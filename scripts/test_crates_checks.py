@@ -13,6 +13,7 @@ def marked(name, value=True):
 
 PACKAGES = [
     package("ids", "crates/ids"),
+    package("quay", "crates/quay"),
     package("shoal-daemon-base", "crates/shoal-daemon-base", ("ids", None)),
     marked("web"),
     marked("odd", "yes"),
@@ -23,7 +24,11 @@ METADATA = {"workspace_root": "/work", "workspace_members": [package["id"] for p
 WORKSPACE = Workspace.from_metadata(METADATA)
 WASM = wasm_packages(METADATA)
 MUSL_TESTS = ["ownership", "allocator shoal", "allocator quay"]
-EVERY_CHECK = ["check ids", "check odd", "check shoal", "check shoal-daemon-base", "check web", "wasm web"]
+EVERY_CHECK = [
+    "check ids", "check odd", "check quay", "check shoal", "check shoal-daemon-base", "check web",
+    "check-tests ids", "check-tests odd", "check-tests quay", "check-tests shoal",
+    "check-tests shoal-daemon-base", "check-tests web", "wasm web",
+]
 
 
 def pull_request(*paths):
@@ -52,14 +57,16 @@ class StepsTests(unittest.TestCase):
 
     def test_a_pull_request_checks_only_the_packages_it_changes(self):
         self.assertEqual(pull_request("crates/ids/src/lib.rs", "crates/web/Cargo.toml", "docs/ci.md"),
-                         ["check ids", "check web", "wasm web"])
+                         ["check ids", "check web", "check-tests ids", "check-tests web", "wasm web"])
 
     def test_a_pull_request_checks_the_wasm_packages_it_reaches(self):
-        self.assertEqual(pull_request("crates/ids/src/lib.rs"), ["check ids", "wasm web"])
+        self.assertEqual(pull_request("crates/ids/src/lib.rs"),
+                         ["check ids", "check-tests ids", "wasm web"])
 
-    def test_a_pull_request_leaves_test_files_out(self):
+    def test_test_only_changes_check_test_targets_once_per_package(self):
         self.assertEqual(pull_request("crates/ids/src/a/tests.rs", "crates/ids/src/a/tests/b.rs",
-                                      "crates/web/tests/web.rs", "tests/integration/hub.rs"), [])
+                                      "crates/web/tests/web.rs", "tests/integration/hub.rs"),
+                         ["check-tests ids", "check-tests shoal", "check-tests web"])
 
     def test_a_pull_request_that_changes_no_package_runs_nothing(self):
         self.assertEqual(pull_request("docs/ci.md", "scripts/check_libc.py"), [])
@@ -74,9 +81,11 @@ class StepsTests(unittest.TestCase):
                 self.assertEqual(push(path), EVERY_CHECK + MUSL_TESTS)
 
     def test_the_tested_code_runs_its_musl_test(self):
-        self.assertEqual(pull_request("crates/shoal-daemon-base/src/ownership/tests.rs"), ["ownership"])
-        self.assertEqual(pull_request("src/main.rs"), ["check shoal", "allocator shoal"])
-        self.assertEqual(pull_request("crates/quay/src/main.rs"), ["allocator quay"])
+        self.assertEqual(pull_request("crates/shoal-daemon-base/src/ownership/tests.rs"),
+                         ["check-tests shoal-daemon-base", "ownership"])
+        self.assertEqual(pull_request("src/main.rs"), ["check shoal", "check-tests shoal", "allocator shoal"])
+        self.assertEqual(pull_request("crates/quay/src/main.rs"),
+                         ["check quay", "check-tests quay", "allocator quay"])
         self.assertEqual(push("crates/shoal-daemon-base/src/ownership.rs"), EVERY_CHECK + ["ownership"])
 
 
