@@ -109,6 +109,7 @@ struct Imported {
     directory: tempfile::TempDir,
     importing: std::sync::Arc<crate::daemon::Manager>,
     fix: SpaceId,
+    base: SpaceId,
 }
 
 /// The prompt of the launch the queue holds back on each machine, as a
@@ -150,6 +151,7 @@ async fn imported_with_launch() -> Imported {
         directory: tempfile::tempdir().unwrap(),
         importing,
         fix: fix.id,
+        base: base.id,
     }
 }
 
@@ -190,7 +192,9 @@ async fn a_handover_preserves_space_and_assignment_blockers_on_resume() {
         "{queued:?}"
     );
     assert!(
-        queued.blockers.iter().any(|blocker| blocker == "base"),
+        queued
+            .blockers
+            .contains(&format!("base ({})", imported.base)),
         "{queued:?}"
     );
 }

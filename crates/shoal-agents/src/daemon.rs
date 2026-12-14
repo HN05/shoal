@@ -193,11 +193,6 @@ pub trait Completions: Send + Sync {
     fn reopen_for_resume<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
 
     fn space_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
-    fn space_progress<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Option<Progress>>>;
 }
 
 /// The processes of spaces that Shoal does not track as executions.
@@ -969,7 +964,7 @@ pub trait PoolRecords: Send + Sync {
 pub trait SpaceRecords: Send + Sync {
     fn opened_chat(&self, tx: &Write<'_>, entry: &str, chat: &SpaceId);
 
-    fn progress(&self, state: &State, id: &SpaceId) -> Option<shoal_protocol::progress::Progress>;
+    fn progress(&self, state: &State, id: &SpaceId) -> Option<Progress>;
 
     /// The ID of the space `selector` names, while it exists.
     fn selected_space(&self, state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>>;

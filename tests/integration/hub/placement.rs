@@ -270,7 +270,10 @@ fn a_start_that_reopens_a_workspace_here_stays_and_waits_for_its_blocker_elsewhe
         .find(|entry| entry["space_id"] == topic.as_str())
         .unwrap_or_else(|| panic!("{queue}"));
     let blockers = entry["blockers"].as_array().unwrap();
-    assert!(blockers.iter().any(|blocker| blocker == "child"), "{entry}");
+    assert!(
+        blockers.contains(&serde_json::json!(format!("child ({child})"))),
+        "{entry}"
+    );
 }
 
 #[test]

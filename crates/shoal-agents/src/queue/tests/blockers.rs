@@ -41,16 +41,13 @@ async fn a_launch_blocker_follows_the_workspace_it_opens_until_removal() {
         .await;
     let first = first.unwrap().entry.unwrap();
     let second = add_blocked(&fixture, "second", vec![space(&fixture, "first").await]).await;
-    assert_eq!(second.blockers, [format!("first ({})", opened.id)]);
+    assert_eq!(second.blockers, ["first"]);
 
     (fixture.agents)
         .queue_attach(daemon, &first.id, &SpaceSelector::id(&opened.id))
         .await
         .unwrap();
-    assert_eq!(
-        entry(&fixture, &second.id).await.blockers,
-        [format!("first ({})", opened.id)]
-    );
+    assert_eq!(entry(&fixture, &second.id).await.blockers, ["first"]);
     // A removed blocker leaves nothing to wait for, so the launch starts
     // in the slot the removal freed.
     fixture.remove(&opened.id).await;

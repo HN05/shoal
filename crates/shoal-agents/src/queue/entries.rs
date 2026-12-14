@@ -216,29 +216,26 @@ impl Agents {
         })
     }
 
-    async fn blocked_restore(
-        &self,
-        daemon: &dyn Daemon,
-        entry: &QueueEntry,
-    ) -> Result<Option<Vec<String>>> {
-        let Some(workspace) = &entry.space_id else {
-            return Ok(None);
-        };
+    fn listed_space_blockers(&self, state: &State, entry: &QueueEntry) -> Option<Vec<String>> {
+        let space = entry.space_id.as_ref()?;
         if entry.kind != QueueKind::Restore && entry.state != QueueState::Failed {
-            return Ok(None);
+            return None;
         }
-        let progress = daemon
-            .completions()
-            .space_progress(&SpaceSelector::id(workspace))
-            .await?;
-        Ok(progress
+        let progress = self.records.spaces().progress(state, space);
+        let mut targets: Vec<_> = progress
+            .iter()
             .filter(|progress| progress.blocked())
-            .map(|progress| {
-                progress
-                    .all_blockers()
-                    .map(|(_, blocker)| blocker.target.clone())
-                    .collect()
-            }))
+            .flat_map(|progress| progress.all_blockers())
+            .map(|(_, blocker)| blocker.target.clone())
+            .collect();
+        if entry.state == QueueState::Failed {
+            for (_, target) in blockers::editing::launch_waits(state, space).targets {
+                if !targets.contains(&target) {
+                    targets.push(target);
+                }
+            }
+        }
+        (!targets.is_empty()).then_some(targets)
     }
 
     /// The spaces the launches of new chats go below, by entry, until they
@@ -264,7 +261,7 @@ impl Agents {
                 Some(blockers::Readiness::Waiting(blocked_by)) => Some(blocked_by),
                 _ => None,
             };
-            let space = self.blocked_restore(daemon, entry).await?;
+            let space = self.listed_space_blockers(&self.store.state(), entry);
             let blockers = Blockers::of(own.as_deref().unwrap_or_default(), space.as_deref());
             if let Some(own) = own {
                 entry.blockers = own;
