@@ -32,7 +32,9 @@ pub mod push_gate;
 pub mod push_gates;
 mod push_target;
 pub(crate) use push_target::add_push_refspecs;
-pub use push_target::{PushTarget, push_remote, push_target, settle_push_refspecs};
+pub use push_target::{
+    PushTarget, mapped_push_branches, push_remote, push_target, settle_push_refspecs,
+};
 pub(crate) mod queries;
 pub use queries::{HeadState, head_state};
 pub use queries::{

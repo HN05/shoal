@@ -70,8 +70,21 @@ async fn push_target_reads(create: Create) {
     assert_eq!(read("topic").await, target("origin", "review-topic"));
     git(
         &repo,
+        &["config", "--add", "remote.origin.push", "HEAD:mirror"],
+    );
+    assert_eq!(read("topic").await, target("origin", "review-topic"));
+    let mapped = mapped_push_branches(&repo, "origin", &"topic".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        mapped,
+        [BranchName::from("review-topic"), BranchName::from("mirror")]
+    );
+    git(
+        &repo,
         &[
             "config",
+            "--replace-all",
             "remote.origin.push",
             "refs/heads/*:refs/heads/mine/*",
         ],

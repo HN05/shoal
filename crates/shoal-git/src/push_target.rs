@@ -25,6 +25,18 @@ pub struct PushTarget {
 
 pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget> {
     let remote = push_remote(repo, branch).await?;
+    let mapped = mapped_push_branches(repo, &remote, branch).await?;
+    Ok(PushTarget {
+        remote,
+        branch: mapped.into_iter().next().unwrap_or_else(|| branch.clone()),
+    })
+}
+
+pub async fn mapped_push_branches(
+    repo: &Path,
+    remote: &str,
+    branch: &BranchName,
+) -> Result<Vec<BranchName>> {
     let source = super::local_ref(branch);
     let head = super::checked_out_branch(repo).await?;
     let refspecs = super::config_values(repo, &format!("remote.{remote}.push")).await?;
@@ -37,11 +49,9 @@ pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget>
             _ => refspec,
         })
         .filter_map(|refspec| mapped(&refspec, &source))
-        .find_map(|destination| super::strip_local(&destination).map(BranchName::from));
-    Ok(PushTarget {
-        remote,
-        branch: mapped.unwrap_or_else(|| branch.clone()),
-    })
+        .filter_map(|destination| super::strip_local(&destination).map(BranchName::from))
+        .collect();
+    Ok(mapped)
 }
 
 fn qualified_push_refspec(refspec: &str) -> String {

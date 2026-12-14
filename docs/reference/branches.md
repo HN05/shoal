@@ -481,7 +481,7 @@ repository. A chat without a repository can select any registered one.
 branch has, as [branch ls](#list-branches) checks. It skips branches with
 unknown merge status, the default branch, protected branches and the head
 or base of any open PR, including a PR from a fork. Until you remove a
-workspace, Shoal keeps its branch, its upstream and the branch it pushes
+workspace, Shoal keeps its branch, its upstream and all branches it pushes
 to in this repository, even after you mark it done. Give no branch names
 or `--force` with `--merged`.
 

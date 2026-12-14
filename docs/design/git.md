@@ -204,9 +204,11 @@ all follow that branch. A local branch named apart from the branch it
 updates, such as a fork PR's head, thus pushes and opens a PR as Git pushes
 it.
 
-Shoal follows every remote's push refspecs, not only those of the fork
-remotes it adds for PRs. Its own pushes thus agree with an agent's plain
-`git push`, which the push gate passes as Git sends it.
+Shoal reads every remote's push refspecs. When several refspecs map a
+branch to different branches, Shoal uses the first mapping for a push or
+PR. The push gate passes an agent's plain `git push` as Git sends it.
+[`branch delete --merged`](../reference/branches.md#delete-branches) keeps
+every mapped destination.
 
 Shoal reads no upstream to decide where a push goes. An upstream set by hand
 to another branch, such as the default branch, would otherwise send a
