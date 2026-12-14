@@ -150,7 +150,7 @@ impl Supplied {
     /// run nothing, and spaces that link nothing, lease nothing, run no
     /// demo, and have no review, seed, sync, wake or alert waiting.
     pub(crate) fn alone(&mut self) {
-        self.links = Box::new(links::NothingLinked);
+        self.links = Box::new(links::NothingLinked::default());
         self.assignees = Box::new(assignees::Unassigned);
         self.merges = Box::new(merges::Unmerged);
         self.agents = Box::new(agents::Unsaved);

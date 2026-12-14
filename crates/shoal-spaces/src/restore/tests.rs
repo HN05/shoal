@@ -1154,6 +1154,62 @@ async fn a_top_level_chat_restores_only_with_permissions_the_caller_holds() {
     );
 }
 
+#[tokio::test]
+async fn a_poll_during_relinking_cannot_clear_carried_issue_waits() {
+    use crate::progress::assignments;
+    use shoal_protocol::progress::{IssueWaits, KeptProgress};
+    use shoal_protocol::state::BlockerKind;
+    use shoal_protocol::time::UnixTime;
+
+    let relinking = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+    let barrier = relinking.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.links = Box::new(crate::stand_in::links::NothingLinked {
+            relinking: Some(barrier.clone()),
+        });
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let chat = manager.chat("implement", "worker", Some(&repo), None).await;
+    remove(&manager, &chat.id).await;
+    let issue = "https://forge.example/team/repo/issues/2";
+    let target = "https://forge.example/team/repo/issues/1";
+    let waits = IssueWaits::from([(issue.into(), vec![(BlockerKind::Issue, target.into())])]);
+    let mut removed = record(&manager, chat.id.as_str()).await.unwrap();
+    removed.links.issues.push(crate::model::LinkedItem {
+        url: issue.parse().unwrap(),
+        title: None,
+    });
+    removed.progress = Some(Box::new(KeptProgress {
+        status: None,
+        steps: Vec::new(),
+        blockers: Vec::new(),
+        issue_waits: waits.clone(),
+        updated_at: UnixTime::EPOCH,
+    }));
+    manager
+        .store
+        .write(move |tx| {
+            records::record(tx, &removed);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let poll = async {
+        relinking.wait().await;
+        let held = assignments::held_spaces(&manager.store.state());
+        assert!(!held.contains(&chat.id), "{held:?}");
+        relinking.wait().await;
+    };
+    tokio::join!(restore_chat(&manager, &chat.id), poll);
+    assert_eq!(
+        assignments::current(&manager.store.state(), &chat.id),
+        waits
+    );
+}
+
 async fn restore_chat(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredSpace {
     let restored = (manager.spaces)
         .restore_space(&**manager, &SpaceSelector::id(id), None, Caller::root())

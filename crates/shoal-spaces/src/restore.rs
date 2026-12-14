@@ -68,8 +68,6 @@ impl Spaces {
         (self.reopen_record(daemon, &removed, parent, &mut warnings)).await?;
         let id = &removed.space_id;
         self.give_priority(id, removed.priority).await?;
-        self.restore_progress(id, removed.progress.as_deref())
-            .await?;
         if let Err(error) = daemon
             .coordination()
             .reopen_threads(daemon.coordination_daemon(), id, CloseCause::Removal)
@@ -86,6 +84,8 @@ impl Spaces {
                 .relink_space(id, &removed.links, caller)
                 .await,
         );
+        self.restore_progress(id, removed.progress.as_deref())
+            .await?;
         let session_files = self
             .restore_agents(daemon, &removed, id, &mut warnings)
             .await;

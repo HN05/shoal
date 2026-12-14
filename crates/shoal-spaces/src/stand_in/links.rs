@@ -13,7 +13,10 @@ use crate::daemon::Links;
 use crate::scope::Caller;
 
 /// Spaces that link no issue, PR or CI run.
-pub(crate) struct NothingLinked;
+#[derive(Default)]
+pub(crate) struct NothingLinked {
+    pub(crate) relinking: Option<std::sync::Arc<tokio::sync::Barrier>>,
+}
 
 impl Links for NothingLinked {
     fn issue_registrations<'a>(
@@ -45,7 +48,13 @@ impl Links for NothingLinked {
         _: &'a SpaceLinks,
         _: &'a Caller,
     ) -> BoxFuture<'a, Vec<String>> {
-        Box::pin(async { Default::default() })
+        Box::pin(async {
+            if let Some(relinking) = &self.relinking {
+                relinking.wait().await;
+                relinking.wait().await;
+            }
+            Vec::new()
+        })
     }
 
     fn relate_subject<'a>(

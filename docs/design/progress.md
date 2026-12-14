@@ -153,7 +153,10 @@ checks the blocking items alongside the local blockers. A failed lookup
 keeps a known wait. A cleared assignment lets work continue on that issue.
 
 The progress record keeps these waits by assigned issue, separate from the
-blockers the agent controls. The waits survive restarts and [machine handovers](hub.md#hand-over).
+blockers the agent controls. The waits survive restarts and
+[machine handovers](hub.md#hand-over). The destination restores the links
+before the waits so a poll cannot mistake a partial list of assignments
+for the work the agent has left.
 A local blocker can name the same item independently. Either source can
 keep the space blocked. A change tells the agent which issues are waiting
 or that issue dependencies no longer hold it. The usual
