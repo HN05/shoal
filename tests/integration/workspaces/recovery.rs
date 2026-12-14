@@ -446,7 +446,7 @@ fn the_owner_marker_keeps_a_workspace_verified_across_restarts() {
     let marker = Path::new(workspace["checkout"]["git_dir"].as_str().unwrap()).join(OWNER_MARKER);
     assert_eq!(
         fs::read_to_string(&marker).unwrap().trim_end(),
-        workspace["id"].as_str().unwrap()
+        workspace["worktree_id"].as_str().unwrap()
     );
     fs::write(path.join("dirty"), "preserve me").unwrap();
     let lease = fixture.ok(&[
@@ -510,7 +510,11 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
     let refused = fixture.run(&["adopt", path_arg]);
     assert!(!refused.status.success());
     git(path, &["switch", "-q", "reclaimed"]);
-    fs::write(&marker, format!("{}\n", other["id"].as_str().unwrap())).unwrap();
+    fs::write(
+        &marker,
+        format!("{}\n", other["worktree_id"].as_str().unwrap()),
+    )
+    .unwrap();
     let refused = fixture.run(&["adopt", path_arg]);
     assert!(!refused.status.success());
     fs::remove_file(&marker).unwrap();
@@ -576,7 +580,11 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
     let refused = recovery_report(&fixture, &["reclaimed", "--repair", "--reclaim"]);
     assert_eq!(refused[0]["workspace"]["state"], "failed");
     git(path, &["switch", "-q", "reclaimed"]);
-    fs::write(&marker, format!("{}\n", other["id"].as_str().unwrap())).unwrap();
+    fs::write(
+        &marker,
+        format!("{}\n", other["worktree_id"].as_str().unwrap()),
+    )
+    .unwrap();
     let refused = recovery_report(&fixture, &["reclaimed", "--repair", "--reclaim"]);
     assert_eq!(refused[0]["workspace"]["state"], "failed");
     fs::remove_file(&marker).unwrap();
@@ -584,7 +592,7 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
     assert_eq!(reclaimed[0]["workspace"]["state"], "ready");
     assert_eq!(
         fs::read_to_string(&marker).unwrap().trim_end(),
-        workspace["id"].as_str().unwrap()
+        workspace["worktree_id"].as_str().unwrap()
     );
     assert!(
         fixture

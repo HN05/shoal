@@ -884,7 +884,11 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
         .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
         .await
         .unwrap();
-    assert_eq!(fs::read_to_string(&marker).unwrap(), format!("{}\n", w.id));
+    let worktree = &w.repository.worktree.id;
+    assert_eq!(
+        fs::read_to_string(&marker).unwrap(),
+        format!("{worktree}\n")
+    );
     // It reports the number it took.
     assert_eq!(
         w.number,
@@ -897,13 +901,16 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
     );
     assert_ne!(w.number, 0);
     // One naming a recorded workspace refuses adoption and stays in place.
-    let (path, marker) = marked("adopt/owned", w.id.as_str());
+    let (path, marker) = marked("adopt/owned", worktree.as_str());
     f.manager
         .spaces
         .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
         .await
         .unwrap_err();
-    assert_eq!(fs::read_to_string(&marker).unwrap(), format!("{}\n", w.id));
+    assert_eq!(
+        fs::read_to_string(&marker).unwrap(),
+        format!("{worktree}\n")
+    );
 }
 
 #[tokio::test]

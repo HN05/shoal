@@ -75,7 +75,12 @@ fn a_marker_or_a_recorded_path_claims_an_admin_directory() -> Result<()> {
     };
     assert!(claims_git_dir(&other, &git_dir, None));
     assert!(!claims_git_dir(&other, &different, None));
-    assert!(claims_git_dir(&other, &different, Some(other.id.as_str())));
+    assert!(claims_git_dir(
+        &other,
+        &different,
+        Some(other.repository.worktree.id.as_str())
+    ));
+    assert!(!claims_git_dir(&other, &different, Some(other.id.as_str())));
     assert!(!claims_git_dir(&other, &different, Some("another")));
     Ok(())
 }
@@ -136,7 +141,7 @@ async fn a_marker_read_that_waits_in_open_leaves_the_runtime_thread_free() -> Re
             Err(error) => return Err(error.into()),
         }
     };
-    writeln!(writer, "{}", workspace.id)?;
+    writeln!(writer, "{}", workspace.repository.worktree.id)?;
     drop(writer);
 
     verified.await??;
