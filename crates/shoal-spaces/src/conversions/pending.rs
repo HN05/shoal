@@ -367,9 +367,11 @@ pub fn hold(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     change(tx, id, &Event::Held).map(drop)
 }
 
-/// The agent was handed over to the new place: `restart` says how it
-/// restarts there, and none that it stays as the stop that handed it over
-/// left it. A conversion into a chat restarts as its record says.
+pub fn record_chat_restart(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId) -> Result<()> {
+    let restore_queued = shoal_store::agent_queue::of_execution(&tx.state(), execution).is_some();
+    change(tx, id, &Event::WorkspaceReplaced { restore_queued }).map(drop)
+}
+
 pub fn handed_over(tx: &Write<'_>, id: &SpaceId, restart: Option<&Restart>) -> Result<()> {
     change(tx, id, &Event::HandedOver(restart)).map(drop)
 }

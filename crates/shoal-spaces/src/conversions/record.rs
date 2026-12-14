@@ -151,13 +151,11 @@ pub fn replace_workspace(
     tokens::issue_agent(tx, id)?;
     drop_worktree_requests(tx, id)?;
     let released = release_decided_by(tx, id)?;
-    // Its executions, and the queue entries that restore or opened them, go
-    // too: the record a conversion keeps does not take them with it.
+    super::pending::record_chat_restart(tx, id, &chat.execution)?;
     records.executions().forget_executions(tx, id)?;
     forget_completion(tx, id)?;
     let reads_ended = forget_worktree(tx, records, id)?;
     spaces::convert(tx, id, None, &chat.mode, &chat.narrowing)?;
-    handed_over(tx, id, None)?;
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 

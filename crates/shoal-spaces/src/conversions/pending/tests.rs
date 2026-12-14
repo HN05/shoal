@@ -429,10 +429,12 @@ async fn a_hand_off_into_a_chat_keeps_the_leaving_agent_for_its_restart() {
         origin: None,
     };
     let recorded = leaving.clone();
-    let read = stored(Pending::Chat(to_chat()), move |tx, id| {
+    let to = to_chat();
+    let execution = to.chat.execution.clone();
+    let read = stored(Pending::Chat(to), move |tx, id| {
         change(tx, id, &Event::Proceed)?;
         record_leaving(tx, id, Some(&recorded))?;
-        handed_over(tx, id, None)
+        record_chat_restart(tx, id, &execution)
     })
     .await;
     assert_eq!(

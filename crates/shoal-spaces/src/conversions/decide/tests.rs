@@ -291,16 +291,24 @@ fn a_held_hand_over_whose_hook_failed_goes_on_to_tell_the_user() {
 }
 
 #[test]
-fn a_chat_restarts_after_its_hand_off_even_when_a_stop_held_it() {
-    let held = Pending::Chat(ToChat {
-        held: true,
-        ..to_chat()
-    });
-    for pending in [Pending::Chat(to_chat()), held] {
+fn a_queued_restore_releases_the_chat_agent_from_a_stop() {
+    for (held, restore_queued, expected) in [
+        (true, false, Follows::KeepStopped),
+        (true, true, Follows::Restart),
+        (false, false, Follows::Restart),
+        (false, true, Follows::Restart),
+    ] {
+        let pending = Pending::Chat(ToChat { held, ..to_chat() });
         let decision = decide(
             &Step::ToChat(HandingOff),
             &pending,
-            &Event::HandedOver(None),
+            &Event::WorkspaceReplaced { restore_queued },
+        );
+        let recorded = decision.record.as_ref().unwrap_or(&pending);
+        assert_eq!(
+            follows(recorded, false),
+            expected,
+            "held={held} restore_queued={restore_queued}"
         );
         assert_eq!(
             decision.next,

@@ -340,10 +340,11 @@ async fn the_relocation_restarts_no_agent_a_stop_handed_over() {
     assert!(resumed(&manager.paths).is_empty());
 }
 
-#[tokio::test]
-async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() {
-    let (root, manager) = manager().await;
-    let path = repository(root.path(), "repo");
+async fn converting_workspace_with_last_session(
+    root: &std::path::Path,
+    manager: &Manager,
+) -> Workspace {
+    let path = repository(root, "repo");
     let repo = manager
         .repositories
         .register(path.to_str().unwrap().into(), None, None)
@@ -354,8 +355,6 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
         .await
         .unwrap();
     let execution = shoal_ids::execution_ids::ExecutionId::generate();
-    // The agent exited on its own after the conversion was asked for,
-    // keeping its session as a last session.
     let exited = LastSession {
         turn: None,
         execution: execution.clone(),
@@ -373,7 +372,7 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
     };
     (manager
         .agents
-        .save_last_session(&*manager, &workspace.id, exited))
+        .save_last_session(manager, &workspace.id, exited))
     .await
     .unwrap();
     let chat = crate::daemon::conversions::pending::ConvertedChat {
@@ -383,7 +382,59 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
     };
-    record_chat_conversion(&manager, &workspace, chat).await;
+    record_chat_conversion(manager, &workspace, chat).await;
+
+    workspace
+}
+
+#[tokio::test]
+async fn a_resume_after_a_stop_restarts_the_agent_in_the_chat() {
+    let (root, manager) = manager().await;
+    let workspace = converting_workspace_with_last_session(root.path(), &manager).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let keep = crate::protocol::QueuedLaunches::Keep;
+    manager
+        .agents
+        .stop_space_manually(&*manager, &selector, false, keep)
+        .await
+        .unwrap();
+    let resumed = manager
+        .agents
+        .resume_space(&*manager, Caller::root(), &selector, Default::default())
+        .await
+        .unwrap();
+    let crate::model::ResumeOutcome::Queued { entries, .. } = resumed else {
+        panic!("expected a queued restore, got {resumed:?}");
+    };
+    let [restore] = entries.as_slice() else {
+        panic!("expected one restore, got {entries:?}");
+    };
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let chat = manager
+        .spaces
+        .find_space(&workspace.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(chat.worktree().is_none());
+    let queued = manager.agents.queue_entries(&*manager).await.unwrap();
+    let [restarted] = queued.as_slice() else {
+        panic!("expected one restore in the chat, got {queued:?}");
+    };
+    assert_ne!(restarted.id, restore.id);
+    assert_eq!(restarted.execution, restore.execution);
+}
+
+#[tokio::test]
+async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() {
+    let (root, manager) = manager().await;
+    let workspace = converting_workspace_with_last_session(root.path(), &manager).await;
 
     manager
         .spaces

@@ -1149,10 +1149,14 @@ that waits for a turn to end changes nothing until its hand-off, so a cancel
 before then only forgets it.
 
 A stop that keeps the agent down until `shoal resume` holds the conversion, so
-its hand-over leaves the agent stopped in the new place. The stop hands the
-agent of a chat that became a workspace over at once, in whatever step it
-finds. A move's step on the space keeps it from doing so, and the hand-over
-that comes once the move lets go then finds the conversion held.
+its hand-over leaves the agent stopped in the new place. If the user queues
+a restore of that agent before a chat replaces its workspace, the conversion
+releases the hold in the transaction that removes the queue entry. The agent
+then restarts in the chat.
+
+When a chat becomes a workspace, the stop hands the agent over at once,
+in whatever step it finds. A move's step on the space keeps it from doing
+so. Once the move lets go, the hand-over finds the conversion held.
 
 One task watches agent states. It stops the agent and starts it again in the
 new place from a fork of its session, as `start --fork` and a copy's restore

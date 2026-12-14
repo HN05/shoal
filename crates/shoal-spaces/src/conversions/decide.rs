@@ -33,9 +33,9 @@ pub enum Event<'a> {
     PreparationRetried,
     /// The hand-off into a chat read the agent whose work carries on there.
     Leaving(Option<&'a Leaving>),
-    /// The agent was handed over to the new place, and restarts there as
-    /// `0` says, or else stays as the stop that handed it over left it. A
-    /// conversion into a chat restarts as its record says.
+    WorkspaceReplaced {
+        restore_queued: bool,
+    },
     HandedOver(Option<&'a Restart>),
 }
 
@@ -229,9 +229,15 @@ fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
                 ..to.clone()
             }))
         }
-        (HandoffState::HandingOff, Event::HandedOver(_)) => {
-            Decision::to(moved(HandoffState::Restarting), Some(Effect::Restart))
-        }
+        (HandoffState::HandingOff, Event::WorkspaceReplaced { restore_queued }) => Decision {
+            record: (to.held && *restore_queued).then(|| {
+                Pending::Chat(ToChat {
+                    held: false,
+                    ..to.clone()
+                })
+            }),
+            ..Decision::to(moved(HandoffState::Restarting), Some(Effect::Restart))
+        },
         _ => {
             let held = || {
                 Pending::Chat(ToChat {
