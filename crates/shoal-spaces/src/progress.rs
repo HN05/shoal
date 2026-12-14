@@ -47,8 +47,8 @@ pub struct Plan {
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<PlanStep>,
-    #[serde(default, skip_serializing_if = "assignments::Waits::is_empty")]
-    pub issue_waits: assignments::Waits,
+    #[serde(default, skip_serializing_if = "progress::IssueWaits::is_empty")]
+    pub issue_waits: progress::IssueWaits,
     /// The progress record keeps them, each beside its step.
     #[serde(skip)]
     pub blockers: Vec<PlanBlocker>,

@@ -3563,6 +3563,7 @@ class KeptProgress:
     status: Optional[str]
     steps: List[PlanStep]
     blockers: List[PlanBlocker]
+    issue_waits: Optional[Dict[str, List[Tuple[BlockerKind, str]]]] = _runtime.field(absent=None)
     updated_at: UnixTime
 
 

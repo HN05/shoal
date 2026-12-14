@@ -496,6 +496,33 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
 }
 
 #[tokio::test]
+async fn a_handover_keeps_issue_waits_without_local_blockers() {
+    use shoal_protocol::state::BlockerKind;
+    let manager = Fixture::new().await;
+    let [source, destination] =
+        workspaces(&manager, &manager.root, ["source", "destination"]).await;
+    let waits =
+        progress::IssueWaits::from([("i9".into(), vec![(BlockerKind::Issue, "i7".into())])]);
+    let id = source.id.clone();
+    let expected = waits.clone();
+    let follow = manager
+        .store
+        .write(move |tx| assignments::record(tx, &id, waits, UnixTime::EPOCH))
+        .await
+        .unwrap();
+    manager.spaces.follow_up(&*manager, follow).await.unwrap();
+    let package = carried::blocked_plan(&manager.store.state(), &source.id).unwrap();
+    manager
+        .spaces
+        .restore_progress(&destination.id, Some(&package))
+        .await
+        .unwrap();
+    let (plan, _) = stored(&manager.store.state(), &destination.id).unwrap();
+    assert_eq!(plan.issue_waits, expected);
+    assert!(plan.blockers.is_empty(), "{plan:?}");
+}
+
+#[tokio::test]
 async fn issue_waits_alone_count_for_triggers_and_subscriptions() {
     use shoal_protocol::state::BlockerKind;
     let manager = Fixture::new().await;
@@ -506,7 +533,7 @@ async fn issue_waits_alone_count_for_triggers_and_subscriptions() {
         (BlockerKind::Issue, issue.into()),
         (BlockerKind::Pr, pr.into()),
     ];
-    let waits = assignments::Waits::from([("i9".into(), targets)]);
+    let waits = progress::IssueWaits::from([("i9".into(), targets)]);
     let id = blocked.id.clone();
     let follow = manager
         .store

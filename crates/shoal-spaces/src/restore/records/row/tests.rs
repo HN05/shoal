@@ -169,6 +169,10 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         }),
         json!({
             "links": links(), "cause": "merged", "removed_at": 42,
+            "progress": {"status":null, "steps":[], "blockers":[], "updated_at":24,
+                "issue_waits": {"https://forge.example/team/repo/issues/4": [
+                    ["issue", "https://forge.example/team/repo/issues/3"]
+                ]}},
             "worktree": {
                 "checkpoint": checkpoint(3, "agent_stopped", 202),
                 "at": {"commit": "d".repeat(40), "made_for": {"ref": "v1.0"}},

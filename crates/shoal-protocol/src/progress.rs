@@ -32,8 +32,12 @@ pub struct KeptProgress {
     pub status: Option<String>,
     pub steps: Vec<PlanStep>,
     pub blockers: Vec<PlanBlocker>,
+    #[serde(default, skip_serializing_if = "IssueWaits::is_empty")]
+    pub issue_waits: IssueWaits,
     pub updated_at: UnixTime,
 }
+
+pub type IssueWaits = std::collections::BTreeMap<String, Vec<(BlockerKind, String)>>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PlanBlocker {

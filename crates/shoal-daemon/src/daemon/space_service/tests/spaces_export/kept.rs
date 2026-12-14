@@ -114,6 +114,7 @@ struct Imported {
 /// The prompt of the launch the queue holds back on each machine, as a
 /// hand-over holds it, so neither starts the agent.
 const PROMPT: &str = "Fix the login";
+const DEPENDENCY: &str = "https://forge.example/team/repo/pulls/7";
 
 async fn imported_with_launch() -> Imported {
     let (_source, exporting, repo, origin) = exporter().await;
@@ -134,14 +135,12 @@ async fn imported_with_launch() -> Imported {
         ..crate::protocol::operations::QueuedLaunch::new("fake".into())
     };
     let space = space(&exporting, &fix.id).await;
-    let blockers = vec![Blocker::Space(base.id.to_string())];
+    let blockers = shoal_daemon_base::blockers::WorkerBlockers {
+        named: vec![Blocker::Space(base.id.to_string())],
+        assignments: vec![vec![Blocker::Pr(DEPENDENCY.parse().unwrap())]],
+    };
     (exporting.agents)
-        .queue_start_agent(
-            &*exporting,
-            (&space, false),
-            launch,
-            (None, blockers.into()),
-        )
+        .queue_start_agent(&*exporting, (&space, false), launch, (None, blockers))
         .await
         .unwrap();
     hand_over(&exporting, &importing, &space).await;
@@ -161,7 +160,7 @@ fn kept_prompt(record: &crate::model::RemovedSpace) -> Option<&str> {
 }
 
 #[tokio::test]
-async fn a_handed_over_workspace_resumes_its_launch_behind_the_same_blocker() {
+async fn a_handover_preserves_space_and_assignment_blockers_on_resume() {
     let imported = imported_with_launch().await;
     let (importing, fix) = (&imported.importing, &imported.fix);
     let kept = importing.agents.failed_launch_of(fix).await.unwrap();
@@ -182,6 +181,14 @@ async fn a_handed_over_workspace_resumes_its_launch_behind_the_same_blocker() {
         )
         .await
         .unwrap();
+    let resumed = shoal_agents::queue::kept_launches::read(&importing.store.state(), fix)
+        .unwrap()
+        .unwrap();
+    assert_eq!(resumed.assignment_blockers, [vec![DEPENDENCY]]);
+    assert!(
+        queued.blockers.iter().any(|blocker| blocker == DEPENDENCY),
+        "{queued:?}"
+    );
     assert!(
         queued.blockers.iter().any(|blocker| blocker == "base"),
         "{queued:?}"

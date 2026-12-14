@@ -396,6 +396,20 @@
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "user"
     },
+    "progress": {
+      "blockers": [],
+      "issue_waits": {
+        "https://forge.example/team/repo/issues/4": [
+          [
+            "issue",
+            "https://forge.example/team/repo/issues/3"
+          ]
+        ]
+      },
+      "status": null,
+      "steps": [],
+      "updated_at": 24
+    },
     "removed_at": 42,
     "worktree": {
       "at": {

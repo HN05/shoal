@@ -2611,6 +2611,25 @@
           },
           "type": "array"
         },
+        "issue_waits": {
+          "additionalProperties": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/BlockerKind"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
         "status": {
           "type": [
             "string",

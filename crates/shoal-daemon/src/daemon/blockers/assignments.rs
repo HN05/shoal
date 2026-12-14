@@ -6,13 +6,10 @@ use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::wait::followed::seen_item;
-use shoal_protocol::{state::BlockerKind, time::UnixTime};
+use shoal_protocol::{progress::IssueWaits as Waits, state::BlockerKind, time::UnixTime};
 use shoal_spaces::{
     follow_ups::FollowUps,
-    progress::{
-        assignments::{self, Waits},
-        blocker_sections::listed_items,
-    },
+    progress::{assignments, blocker_sections::listed_items},
 };
 use shoal_store::State;
 

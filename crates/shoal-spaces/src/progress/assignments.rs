@@ -1,15 +1,17 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use anyhow::Result;
-use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
+use shoal_daemon_base::blockers::{Lookup, Lookups};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{alerts::AlertKind, progress::RecordedBlocker, time::UnixTime};
+use shoal_protocol::{
+    alerts::AlertKind,
+    progress::{IssueWaits as Waits, RecordedBlocker},
+    time::UnixTime,
+};
 use shoal_store::{State, Write};
 
 use super::{Plan, rows, stored, write};
 use crate::follow_ups::{FollowUp, FollowUps};
-
-pub type Waits = BTreeMap<String, Vec<Target>>;
 
 pub fn held_spaces(state: &State) -> HashSet<SpaceId> {
     rows::every(state)

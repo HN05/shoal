@@ -9,13 +9,14 @@ use crate::Spaces;
 
 pub(crate) fn blocked_plan(state: &State, id: &SpaceId) -> Option<Box<KeptProgress>> {
     let (plan, updated_at) = rows::stored(state, id)?;
-    if plan.blockers.is_empty() {
+    if plan.blockers.is_empty() && plan.issue_waits.is_empty() {
         return None;
     }
     Some(Box::new(KeptProgress {
         status: plan.status,
         steps: plan.steps,
         blockers: plan.blockers,
+        issue_waits: plan.issue_waits,
         updated_at,
     }))
 }
@@ -39,7 +40,7 @@ fn restore(tx: &Write<'_>, id: &SpaceId, progress: KeptProgress) -> Result<()> {
         status: progress.status,
         steps: progress.steps,
         blockers: progress.blockers,
-        issue_waits: Default::default(),
+        issue_waits: progress.issue_waits,
     };
     rows::write(tx, id, &plan, progress.updated_at);
     for blocker in &plan.blockers {
