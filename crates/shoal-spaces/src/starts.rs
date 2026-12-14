@@ -186,7 +186,7 @@ impl Spaces {
         match preparing.blockers.is_empty() {
             true => Ok(()),
             false => {
-                let blockers = preparing.blockers.clone();
+                let blockers = preparing.blockers.clone().all();
                 daemon.queue().check_blockers(repository, blockers).await
             }
         }

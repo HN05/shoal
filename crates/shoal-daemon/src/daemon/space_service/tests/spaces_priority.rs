@@ -14,7 +14,7 @@ fn bare() -> crate::daemon::starts::Preparing<crate::protocol::operations::Launc
         agent: None,
         waiting: None,
         queue_entry: None,
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: false,
         env: None,
     }

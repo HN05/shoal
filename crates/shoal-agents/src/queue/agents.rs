@@ -1,7 +1,7 @@
 //! Queuing the agent of an existing workspace, or of a new space with its
 //! record, in one request.
 use anyhow::{Context as _, Result};
-use shoal_protocol::progress::Blocker;
+use shoal_daemon_base::blockers::WorkerBlockers;
 
 use super::store::Awaits;
 use crate::Agents;
@@ -32,7 +32,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &SpaceSelector,
         launch: LaunchRequest,
-        blockers: shoal_daemon_base::blockers::WorkerBlockers,
+        blockers: WorkerBlockers,
         pr: Option<ItemInput>,
     ) -> Result<QueueEntry> {
         let workspace = daemon.spaces().workspace(workspace).await?;
@@ -71,7 +71,7 @@ impl Agents {
         daemon: &dyn Daemon,
         (space, awaits_preparation): (&Space, bool),
         mut launch: QueuedLaunch,
-        (pr, blockers): (Option<ItemInput>, Vec<Blocker>),
+        (pr, blockers): (Option<ItemInput>, WorkerBlockers),
     ) -> Result<QueueAdmission> {
         let awaits = match awaits_preparation {
             true => Awaits::Preparation {
@@ -80,8 +80,9 @@ impl Agents {
             false => Awaits::FailedSetup,
         };
         let mut request = queued_agent_request(space, launch, pr, self.config.inherited());
-        request.blockers = blockers;
-        self.queue_add_awaiting(daemon, request, awaits, Vec::new())
+        let groups = blockers.assignment_targets();
+        request.blockers = blockers.all();
+        self.queue_add_awaiting(daemon, request, awaits, groups)
             .await
     }
 }

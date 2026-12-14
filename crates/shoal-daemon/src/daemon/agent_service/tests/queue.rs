@@ -1063,7 +1063,7 @@ async fn a_start_gives_its_queue_entry_the_workspace_it_reopens() {
         agent: None,
         waiting: None,
         queue_entry: Some(starting.id.clone()),
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: false,
         env: None,
     };

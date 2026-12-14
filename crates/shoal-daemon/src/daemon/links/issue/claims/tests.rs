@@ -158,7 +158,7 @@ async fn a_refused_start_records_no_space() {
         agent: None,
         waiting: None,
         queue_entry: None,
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: false,
         env: None,
     };

@@ -258,7 +258,10 @@ impl shoal_spaces::daemon::Queue for Manager {
         &'a self,
         place: (&'a Space, bool),
         launch: QueuedLaunch,
-        follows: (Option<ItemInput>, Vec<Blocker>),
+        follows: (
+            Option<ItemInput>,
+            shoal_daemon_base::blockers::WorkerBlockers,
+        ),
     ) -> BoxFuture<'a, Result<QueueAdmission>> {
         Box::pin(self.agents.queue_start_agent(self, place, launch, follows))
     }

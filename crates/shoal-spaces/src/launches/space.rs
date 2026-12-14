@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
 use crate::scope::Requester;
-use shoal_protocol::progress::Blocker;
+use shoal_daemon_base::blockers::WorkerBlockers;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -68,7 +68,7 @@ async fn place_parent(
 /// follows its preparation, which may then wait for disk space.
 pub(super) struct Follows {
     pub agent: Option<LaunchRequest>,
-    pub blockers: Vec<Blocker>,
+    pub blockers: WorkerBlockers,
     pub unfollowed: bool,
 }
 
@@ -118,9 +118,7 @@ impl Spaces {
         let work = AgentWork::on(placement.repository.as_ref(), placement.issue.as_ref());
         Ok(Follows {
             agent: Some(agent_request(launch, &shape.mode, source)),
-            blockers: (self.launch_blockers(daemon, launch, work, caller))
-                .await?
-                .all(),
+            blockers: self.launch_blockers(daemon, launch, work, caller).await?,
             unfollowed: true,
         })
     }

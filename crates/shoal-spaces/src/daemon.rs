@@ -599,7 +599,10 @@ pub trait Queue: Send + Sync {
         &'a self,
         place: (&'a Space, bool),
         launch: QueuedLaunch,
-        follows: (Option<ItemInput>, Vec<Blocker>),
+        follows: (
+            Option<ItemInput>,
+            shoal_daemon_base::blockers::WorkerBlockers,
+        ),
     ) -> BoxFuture<'a, Result<QueueAdmission>>;
 
     fn queue_attach<'a>(

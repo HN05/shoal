@@ -270,7 +270,7 @@ async fn a_start_s_agent_that_replaces_discards_the_stopped_agent() {
             &*fixture.daemon,
             (&space, false),
             launch,
-            (None, Vec::new()),
+            (None, Default::default()),
         )
         .await
         .unwrap();

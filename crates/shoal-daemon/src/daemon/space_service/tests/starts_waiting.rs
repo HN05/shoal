@@ -90,7 +90,7 @@ fn opening_and_preparing<'a>(
         )))),
         waiting: None,
         queue_entry: None,
-        blockers,
+        blockers: blockers.into(),
         unfollowed: true,
         env: None,
     };
@@ -446,7 +446,7 @@ async fn a_stopped_start_without_an_agent_stays_stopped_once_disk_allows() {
         agent: None,
         waiting: None,
         queue_entry: None,
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: true,
         env: None,
     };
@@ -522,7 +522,7 @@ async fn start_copy(
         )))),
         waiting: None,
         queue_entry: None,
-        blockers: vec![Blocker::Space(api.id.to_string())],
+        blockers: vec![Blocker::Space(api.id.to_string())].into(),
         unfollowed: false,
         env: None,
     };
@@ -594,7 +594,7 @@ async fn a_start_waiting_for_no_such_space_records_nothing() {
         )))),
         waiting: None,
         queue_entry: None,
-        blockers: vec![blocker],
+        blockers: vec![blocker].into(),
         unfollowed: true,
         env: None,
     };

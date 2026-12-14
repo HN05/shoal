@@ -55,7 +55,10 @@ impl Queue for Empty {
         &'a self,
         place: (&'a Space, bool),
         launch: QueuedLaunch,
-        follows: (Option<ItemInput>, Vec<Blocker>),
+        follows: (
+            Option<ItemInput>,
+            shoal_daemon_base::blockers::WorkerBlockers,
+        ),
     ) -> BoxFuture<'a, Result<QueueAdmission>> {
         Queue::queue_start_agent(&Absent, place, launch, follows)
     }

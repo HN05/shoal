@@ -8,7 +8,12 @@ async fn claimed(fixture: &Fixture, workspace: &Workspace) -> QueueEntry {
     let launch = QueuedLaunch::new("claude".parse().unwrap());
     let space = fixture.space(&workspace.id);
     (fixture.agents)
-        .queue_start_agent(&*fixture.daemon, (&space, true), launch, (None, Vec::new()))
+        .queue_start_agent(
+            &*fixture.daemon,
+            (&space, true),
+            launch,
+            (None, Default::default()),
+        )
         .await
         .unwrap()
         .entry

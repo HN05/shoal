@@ -3,8 +3,8 @@
 //! hold.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_daemon_base::blockers::WorkerBlockers;
 use shoal_protocol::links::issue::Claim;
-use shoal_protocol::progress::Blocker;
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -37,7 +37,7 @@ pub struct Preparing<L = QueuedLaunch> {
     pub queue_entry: Option<QueueEntryId>,
     /// What `agent` waits for besides the preparation. The preparation waits
     /// for it too before it creates a new worktree.
-    pub blockers: Vec<Blocker>,
+    pub blockers: WorkerBlockers,
     /// Nothing follows the preparation, which then also waits before it
     /// creates a new worktree while disk protection holds back new starts.
     pub unfollowed: bool,

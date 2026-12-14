@@ -48,7 +48,12 @@ async fn awaiting_preparation(fixture: &Fixture, workspace: &Workspace, now: boo
     };
     let space = fixture.space(&workspace.id);
     (fixture.agents)
-        .queue_start_agent(&*fixture.daemon, (&space, true), launch, (None, Vec::new()))
+        .queue_start_agent(
+            &*fixture.daemon,
+            (&space, true),
+            launch,
+            (None, Default::default()),
+        )
         .await
         .unwrap()
         .entry

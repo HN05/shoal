@@ -136,7 +136,12 @@ async fn imported_with_launch() -> Imported {
     let space = space(&exporting, &fix.id).await;
     let blockers = vec![Blocker::Space(base.id.to_string())];
     (exporting.agents)
-        .queue_start_agent(&*exporting, (&space, false), launch, (None, blockers))
+        .queue_start_agent(
+            &*exporting,
+            (&space, false),
+            launch,
+            (None, blockers.into()),
+        )
         .await
         .unwrap();
     hand_over(&exporting, &importing, &space).await;

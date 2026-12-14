@@ -63,7 +63,7 @@ impl Spaces {
         }
         let follows = Follows {
             agent: None,
-            blockers: Vec::new(),
+            blockers: Default::default(),
             unfollowed: false,
         };
         let started = self.start_placed(daemon, launch, placement, follows, caller);

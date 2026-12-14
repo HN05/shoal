@@ -7,13 +7,26 @@ use shoal_protocol::state::BlockerKind;
 /// A blocker by its kind and target: a space's ID or an item's URL.
 pub type Target = (BlockerKind, String);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct WorkerBlockers {
     pub named: Vec<shoal_protocol::progress::Blocker>,
     pub assignments: Vec<Vec<shoal_protocol::progress::Blocker>>,
 }
 
+impl From<Vec<shoal_protocol::progress::Blocker>> for WorkerBlockers {
+    fn from(named: Vec<shoal_protocol::progress::Blocker>) -> Self {
+        Self {
+            named,
+            assignments: Vec::new(),
+        }
+    }
+}
+
 impl WorkerBlockers {
+    pub fn is_empty(&self) -> bool {
+        self.named.is_empty() && self.assignments.is_empty()
+    }
+
     pub fn assignment_targets(&self) -> Vec<Vec<String>> {
         self.assignments
             .iter()

@@ -20,7 +20,7 @@ async fn prepared_here(fixture: &Fixture, now: bool) -> QueueEntry {
     let daemon = &*fixture.daemon;
     let space = fixture.space(&workspace.id);
     let entry = (fixture.agents)
-        .queue_start_agent(daemon, (&space, true), launch, (None, Vec::new()))
+        .queue_start_agent(daemon, (&space, true), launch, (None, Default::default()))
         .await
         .unwrap()
         .entry

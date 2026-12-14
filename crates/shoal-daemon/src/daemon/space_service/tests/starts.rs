@@ -81,7 +81,7 @@ fn without_agent() -> Preparing<LaunchRequest> {
         agent: None,
         waiting: None,
         queue_entry: None,
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: false,
         env: None,
     }
@@ -440,7 +440,7 @@ async fn a_scoped_start_reopening_a_workspace_keeps_what_its_agent_was_given() {
         agent: Some(Box::new(agent)),
         waiting: None,
         queue_entry: None,
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: false,
         env: None,
     };

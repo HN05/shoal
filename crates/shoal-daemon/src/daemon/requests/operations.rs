@@ -140,7 +140,7 @@ pub(super) async fn handle(
                 agent,
                 waiting,
                 queue_entry,
-                blockers,
+                blockers: blockers.into(),
                 unfollowed: false,
                 env,
             };
@@ -181,7 +181,7 @@ pub(super) async fn handle(
                 agent,
                 waiting: None,
                 queue_entry: None,
-                blockers: Vec::new(),
+                blockers: Default::default(),
                 unfollowed: false,
                 env,
             };

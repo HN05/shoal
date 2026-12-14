@@ -11,7 +11,7 @@ fn preparing(blockers: Vec<Blocker>) -> Preparing {
         agent: Some(Box::new(QueuedLaunch::new("claude".into()))),
         waiting: None,
         queue_entry: None,
-        blockers,
+        blockers: blockers.into(),
         unfollowed: false,
         env: None,
     }

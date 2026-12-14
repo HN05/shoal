@@ -144,7 +144,7 @@ impl Spaces {
             agent: None,
             waiting: None,
             queue_entry: None,
-            blockers: Vec::new(),
+            blockers: Default::default(),
             unfollowed: false,
             env,
         };

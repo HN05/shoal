@@ -60,7 +60,7 @@ fn without_agent() -> Preparing<LaunchRequest> {
         agent: None,
         waiting: None,
         queue_entry: None,
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: false,
         env: None,
     }
@@ -311,7 +311,7 @@ async fn a_scoped_start_gives_its_agent_only_permissions_the_caller_holds() {
         agent: Some(Box::new(agent)),
         waiting: None,
         queue_entry: None,
-        blockers: Vec::new(),
+        blockers: Default::default(),
         unfollowed: false,
         env: None,
     };
