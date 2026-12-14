@@ -412,7 +412,11 @@ pub struct StartArgs {
     pub creation: CreationArgs,
     #[command(flatten)]
     pub model: ModelArgs,
-    /// Arguments forwarded to the agent, such as its prompt.
+    /// Give the agent a task after any named issue, PR or CI run and before
+    /// the mode's instructions. Use - to read the task from standard input.
+    #[arg(long, value_name = "TEXT")]
+    pub prompt: Option<String>,
+    /// Pass arguments to the agent. With --prompt, Shoal forwards them unchanged.
     #[arg(last = true)]
     pub args: Vec<OsString>,
 }

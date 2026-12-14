@@ -970,6 +970,7 @@ def start(
     disposable: bool = False,
     model: Optional[Text] = None,
     effort: Optional[Text] = None,
+    prompt: Optional[Text] = None,
     args: Optional[List[Text]] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Start:
@@ -1007,6 +1008,7 @@ def start(
             _runtime.switch("--disposable", disposable),
             _runtime.value("--model", model),
             _runtime.value("--effort", effort),
+            _runtime.value("--prompt", prompt),
         ],
         [repository],
         trailing=args,

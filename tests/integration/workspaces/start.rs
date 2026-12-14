@@ -55,7 +55,7 @@ fn start_runs_the_childs_agent_from_a_fork_of_the_parents_session() {
             "if [ \"$1\" = --resume ]; then printf '%s\\0' \"$@\" > \"$HOME/forked.tmp\"; mv \"$HOME/forked.tmp\" \"$HOME/forked\"; exit 0; fi\n\
              printf '{{\"session_id\":\"parent-session\"}}' | '{shoal}' internal agent-state idle >/dev/null || exit 3\n\
              '{shoal}' --json start \"$(cat \"$HOME/repo-path\")\" --branch refused --fork --agent pi 2> \"$HOME/refused.err\"\n\
-             '{shoal}' --json start \"$(cat \"$HOME/repo-path\")\" --branch child --fork -- 'Take the child part' > \"$HOME/split.json\" 2> \"$HOME/split.err\"\n",
+             '{shoal}' --json start \"$(cat \"$HOME/repo-path\")\" --branch child --fork --prompt 'Take the child part' > \"$HOME/split.json\" 2> \"$HOME/split.err\"\n",
             shoal = support::shoal_binary(),
         ),
     )
@@ -108,7 +108,7 @@ fn start_runs_the_childs_agent_from_a_fork_of_the_parent_chats_session() {
         format!(
             "if [ \"$1\" = --resume ]; then printf '%s\\0' \"$@\" > \"$HOME/forked.tmp\"; mv \"$HOME/forked.tmp\" \"$HOME/forked\"; exit 0; fi\n\
              printf '{{\"session_id\":\"parent-session\"}}' | '{shoal}' internal agent-state idle >/dev/null || exit 3\n\
-             '{shoal}' --json start \"$(cat \"$HOME/repo-path\")\" --branch child --fork -- 'Build the plan' > \"$HOME/split.json\" 2> \"$HOME/split.err\"\n",
+             '{shoal}' --json start \"$(cat \"$HOME/repo-path\")\" --branch child --fork --prompt 'Build the plan' > \"$HOME/split.json\" 2> \"$HOME/split.err\"\n",
             shoal = support::shoal_binary(),
         ),
     )
@@ -154,7 +154,12 @@ fn assert_forked(fixture: &Fixture, task: &str) {
         ["--resume", "parent-session", "--fork-session"],
         "{args:?}"
     );
-    assert_eq!(args.last(), Some(&task), "{args:?}");
+    let message = args.last().unwrap();
+    assert!(
+        message.starts_with(&format!("{task}\n\nImplement this")),
+        "{args:?}"
+    );
+    assert_eq!(message.matches(task).count(), 1, "{args:?}");
 }
 
 #[test]
@@ -169,7 +174,7 @@ fn start_runs_a_copys_agent_from_a_fork_of_the_copied_workspaces_session() {
             "if [ \"$1\" = --resume ]; then printf '%s\\0' \"$@\" > \"$HOME/forked.tmp\"; mv \"$HOME/forked.tmp\" \"$HOME/forked\"; exit 0; fi\n\
              printf '{{\"session_id\":\"parent-session\"}}' | '{shoal}' internal agent-state idle >/dev/null || exit 3\n\
              echo 'half done' > untracked\n\
-             '{shoal}' --json start --copy --fork -- 'Try another approach' > \"$HOME/copy.json\" 2> \"$HOME/copy.err\"\n",
+             '{shoal}' --json start --copy --fork --prompt 'Try another approach' > \"$HOME/copy.json\" 2> \"$HOME/copy.err\"\n",
             shoal = support::shoal_binary(),
         ),
     )
@@ -203,12 +208,7 @@ fn start_runs_a_copys_agent_from_a_fork_of_the_copied_workspaces_session() {
         fs::read_to_string(path.join("untracked")).unwrap(),
         "half done\n"
     );
-    let forked = home.join("forked");
-    wait_until("the forked agent start", || forked.exists());
-    let args = fs::read_to_string(&forked).unwrap();
-    let args: Vec<_> = args.trim_end_matches('\0').split('\0').collect();
-    assert_eq!(args[..2], ["--resume", "parent-session"], "{args:?}");
-    assert_eq!(args.last(), Some(&"Try another approach"), "{args:?}");
+    assert_forked(&fixture, "Try another approach");
 }
 
 #[test]
@@ -809,6 +809,15 @@ fn start_in_starts_the_worker_on_its_workspaces_closed_issue() {
     assert!(output.status.success(), "{}", printed(&output));
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(stdout.contains("Sort the queue"), "{stdout}");
+
+    let output = start(&["start", "--in", &id, "--prompt", "Check the migration"]);
+    assert!(output.status.success(), "{}", printed(&output));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains("i37: Sort the queue"), "{stdout}");
+    assert!(
+        stdout.contains("Check the migration\n\nImplement this"),
+        "{stdout}"
+    );
 }
 
 #[test]
@@ -2478,7 +2487,14 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
         let status = fixture.ok(&["status", workspace["id"].as_str().unwrap()]);
         (workspace, remove_guidance(&args), status)
     };
-    let (workspace, args, status) = start(&["--mode", "triage", "--base", "HEAD"]);
+    let (workspace, args, status) = start(&[
+        "--mode",
+        "triage",
+        "--base",
+        "HEAD",
+        "--prompt",
+        "Check {issue.title}.\nKeep order.",
+    ]);
     let branch = workspace["branch"].as_str().unwrap();
     let heading = format!(
         "--prompt=Triage {branch}\n\ni37: Sort the queue\n\
@@ -2489,7 +2505,7 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
     assert!(!args.contains("lookup failed"), "{args}");
     assert!(
         args.ends_with(
-            "Shoal reports each later comment, edit, review and CI result.\n\nLabel #37.\0"
+            "Shoal reports each later comment, edit, review and CI result.\n\nCheck {issue.title}.\nKeep order.\n\nLabel #37.\0"
         ),
         "{args}"
     );
@@ -3010,7 +3026,7 @@ fn a_start_off_a_terminal_takes_the_mode_an_issues_labels_name() {
 
 fn labelled_pull() -> Fixture {
     let fixture = Fixture::with_config(Some(
-        "[modes.fixer]\nworktree = true\nlabel = 'fix-review'\n\
+        "[modes.fixer]\nworktree = true\nlabel = 'fix-review'\ninstructions = 'Report findings.'\n\
          [modes.plan]\nlabel = 'needs-plan'\n",
     ));
     let author = forge_origin(&fixture);
@@ -3033,13 +3049,29 @@ fn labelled_pull() -> Fixture {
 fn a_start_on_a_pr_number_takes_its_branch_and_the_mode_its_labels_name() {
     let fixture = labelled_pull();
     let args = [
-        "--json", "start", "--wait", "--pr", "7", "--agent", "pi", "--here",
+        "--json",
+        "start",
+        "--wait",
+        "--pr",
+        "7",
+        "--agent",
+        "pi",
+        "--here",
+        "--prompt",
+        "Check retries.",
     ];
     let output = fixture.output(fixture.command().args(args).current_dir(&fixture.repo));
     assert!(output.status.success(), "{}", printed(&output));
     let workspace: Value =
         serde_json::from_slice(output.stdout.split(|b| *b == b'\n').next().unwrap()).unwrap();
     assert_eq!(workspace["branch"], "fix", "{workspace}");
+    let args = chat_args(&fixture);
+    let message = &args[0];
+    assert!(message.contains("pr7: "), "{message}");
+    assert!(
+        message.ends_with("\n\nCheck retries.\n\nReport findings."),
+        "{message}"
+    );
     let status = fixture.ok(&["status", workspace["id"].as_str().unwrap()]);
     assert_eq!(status["workspace"]["mode"], "fixer", "{status}");
 }

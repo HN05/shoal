@@ -1,7 +1,7 @@
 use crate::cli::ui::Acting;
 use std::ffi::OsString;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use shoal_protocol::launches::{ItemChoice, Launch};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -15,6 +15,7 @@ pub(super) async fn launch(ctx: &Context, args: &StartArgs) -> Result<Launch> {
         None => None,
     };
     let mut launch = args.launch(pr);
+    launch.prompt = args.prompt.as_deref().map(read_prompt).transpose()?;
     launch.task = launch_args(args.args.clone())?;
     launch.path = (launch.path.take())
         .map(|path| repositories::absolute(ctx, path))
@@ -35,6 +36,14 @@ fn made_here(ctx: &Context, launch: &mut Launch) -> Result<()> {
     }
     launch.directory = ui::current_directory()?;
     Ok(())
+}
+
+fn read_prompt(text: &str) -> Result<String> {
+    match text {
+        "-" => std::io::read_to_string(std::io::stdin().lock())
+            .context("read --prompt from standard input"),
+        _ => Ok(text.to_owned()),
+    }
 }
 
 fn launch_args(args: Vec<OsString>) -> Result<Vec<String>> {

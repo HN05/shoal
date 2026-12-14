@@ -329,10 +329,14 @@ fn forked_on_laptop(start: impl FnOnce(&Machines) -> String) -> (Machines, Strin
 
 #[test]
 fn a_start_on_another_machine_forks_a_session_only_this_machine_keeps() {
-    forked_on_laptop(|machines| {
+    let (_, forked) = forked_on_laptop(|machines| {
         let repo = machines.hub.repo.to_str().unwrap();
-        format!("'{repo}' --branch child --fork -- 'Take the child part'")
+        format!("'{repo}' --branch child --fork --prompt 'Take the child part'")
     });
+    assert!(
+        forked.contains("Take the child part\n\nImplement this"),
+        "{forked}"
+    );
 }
 
 #[test]
@@ -349,7 +353,7 @@ fn a_copy_on_another_machine_forks_the_copied_workspace_s_agent() {
         // learns that the child is ready after the hub's own state does.
         let kid = machines.hub.id("kid");
         ready_at(&machines.laptop, &kid, &hub_machine(&machines.hub));
-        format!("--copy --fork --parent {kid} -- 'Take a copy'")
+        format!("--copy --fork --parent {kid} --prompt 'Take a copy'")
     });
     let listed = machines.laptop.ok(&["list"]);
     let copied = (listed.as_array().unwrap().iter())

@@ -440,6 +440,8 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
                 "--here",
                 "--agent",
                 "happy-codex",
+                "--prompt",
+                "Check the API docs",
                 "--",
                 "--yolo",
             ])
@@ -517,6 +519,11 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
         let message = server.message(&session_id, variant, &session_key);
         let text = message["content"]["text"].as_str().unwrap();
         assert!(text.starts_with(GUIDANCE_START), "{text}");
+        assert_eq!(text.matches("Check the API docs").count(), 1, "{text}");
+        assert!(
+            text.contains("Check the API docs\n\nImplement this"),
+            "{text}"
+        );
         assert_eq!(
             message,
             serde_json::json!({

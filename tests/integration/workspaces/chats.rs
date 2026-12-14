@@ -2203,6 +2203,45 @@ fn chat_agents_without_an_instructions_template_get_them_as_their_first_message(
 }
 
 #[test]
+fn a_chat_reads_a_multiline_prompt_from_stdin_and_forwards_agent_options_separately() {
+    let fixture = Fixture::with_config(Some("[modes.chat]\ninstructions = 'Summarize.'\n"));
+    install_recording_agent(&fixture, "pi");
+    let task = fixture.root.path().join("task.md");
+    let prompt = "Read {repo}.\n\n  Explain the API.  \n";
+    fs::write(&task, prompt).unwrap();
+    let output = fixture
+        .command()
+        .current_dir(&fixture.repo)
+        .args([
+            "start",
+            "--mode",
+            "chat",
+            "--agent",
+            "pi",
+            "--here",
+            "--prompt",
+            "-",
+            "--",
+            "--prompt",
+            "agent value",
+        ])
+        .stdin(fs::File::open(task).unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", printed(&output));
+    let args = chat_args(&fixture);
+    assert_eq!(&args[1..], ["--prompt", "agent value"], "{args:?}");
+    let message = &args[0];
+    assert!(
+        message.ends_with(&format!("\n\n{prompt}\n\nSummarize.")),
+        "{message}"
+    );
+    for part in [prompt, "Summarize."] {
+        assert_eq!(message.matches(part).count(), 1, "{message}");
+    }
+}
+
+#[test]
 fn a_chat_on_an_issue_is_assigned_the_issue() {
     let fixture = Fixture::new();
     forge_origin(&fixture);
