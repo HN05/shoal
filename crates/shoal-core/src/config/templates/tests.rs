@@ -13,6 +13,7 @@ fn settings(repository: &str) -> Effective {
 fn issue() -> Subject {
     Subject {
         text: "i7: Decide {path}\nhttps://forge.example/r/issues/7\n".into(),
+        prompt: None,
         issue: Some(IssueFields {
             number: 7,
             title: "Decide {path}".into(),
@@ -83,6 +84,27 @@ fn rules_follow_the_guidance_and_instructions_follow_the_subject() {
     );
     let error = brief(&plain, &"triage".into(), place, None).unwrap_err();
     assert!(error.to_string().contains("no mode triage"), "{error}");
+}
+
+#[test]
+fn a_prompt_stays_literal_between_the_issue_and_rendered_instructions() {
+    let settings = settings("[modes.triage]\ninstructions = 'Label #{issue.number}.'");
+    let prompt = "Check {issue.title}.\n  Keep this line.  \n";
+    let subject = Subject::for_start(Some(issue()), Some(prompt.into()));
+    let brief = brief(
+        &settings,
+        &"triage".into(),
+        worker(Delivery::Watched),
+        subject.as_ref(),
+    )
+    .unwrap();
+    assert_eq!(
+        brief.first_message,
+        Some(format!(
+            "{}\n\n{prompt}\n\nLabel #7.",
+            issue().text.trim_end()
+        ))
+    );
 }
 
 fn assert_layers(system: &str, place_text: &str, rules: &str) {

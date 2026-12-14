@@ -17,6 +17,10 @@ an agent waits on the review, and config cannot change it, since a request
 relies on its shape. Its `review` rule gives the review's style, which a
 repository extends with `.shoal/rules/review.md`.
 
+When `shoal start --mode review` includes `--prompt`, the daemon puts the
+review request ahead of that text in the reviewer's prompt. The worker
+then appends the review mode's instructions as for any other start.
+
 ### The reviewer reads the reviewed commit
 
 The reviewer runs in a workspace of its own at the reviewed commit, without a

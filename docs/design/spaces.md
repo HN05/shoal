@@ -585,13 +585,13 @@ and so does a launch's new space. The sequence:
    PR head or record it names;
 4. assigns the issue, removing a new space it cannot assign;
 5. queues the agent the request asks for through the queue's one request, with
-   its mode, model, arguments, fork, issue and the caller's place;
+   its mode, model, arguments, prompt, fork, issue and the caller's place;
 6. starts a workspace's preparation.
 
 The request names an agent, mode or model only where the caller chose one. The
 daemon resolves the rest under the space's settings, `agents.default` for the
-agent. The agent works on the start's issue unless the request gives it an
-issue or a task.
+agent. A named issue stays in the [first message](modes.md#system-text-and-first-message)
+when the caller adds a prompt.
 
 Only the worktree step depends on what the space has. A space without a
 worktree runs in its repository's checkout, else in `root_dir`. The daemon
@@ -604,10 +604,10 @@ So a launch refuses for a space without a worktree only what opens or shapes
 one, such as `--branch` or `--copy`. One operation works out what holds every
 launch's agent, in a new space or an existing workspace: what `--add-blocker`
 names, and the open issues the forge records as blocking the issue the agent
-works on. A start with `--now` waits for neither. One that
-brings a task of its own does not work on its issue, so only what it names
-holds it. A space without a repository has none to read a bare issue number
-in, so it takes an issue blocker by URL only.
+works on. Arguments after `--` skip the issue's dependencies. Adding a
+prompt leaves blockers unchanged, even in an existing workspace. A start
+with `--now` waits for neither. A space without a repository takes an issue
+blocker by URL only.
 
 The daemon records every new space before its agent runs anywhere, below where
 it goes and linked to what it starts on. The caller's terminal, a background
@@ -634,6 +634,9 @@ launch's new workspace, with nothing to queue.
 worktree. A mode without one starts a new space instead, which reads the
 workspace with `--read`, as [Readers](#readers) says. A workspace has one
 editing agent, its own.
+
+The queue uses the workspace's assigned issue as the subject only when
+the launch supplies no item, prompt or agent arguments.
 
 The daemon keeps that agent one. It refuses to queue a launch in an existing
 workspace while that workspace's agent runs, waits in the queue or is stopped
@@ -664,10 +667,12 @@ The new agent holds its own space's scope, never the caller's.
 
 ### What the CLI keeps
 
-The CLI parses the start and picks on a terminal what the daemon leaves open as
-it [settles the start](#settling-a-start). It
-adds what only its process knows, such as its directory, its environment and
-what its terminal reports, by which the daemon places the agent. A creation
+The CLI reads `--prompt -` from standard input once before the first
+[settling round](#settling-a-start). Each round and any remote launch carry
+the text in `Launch.prompt`, separate from arguments after `--`.
+On a terminal the CLI asks the user for choices the daemon leaves open.
+It sends the daemon its directory, environment and terminal capabilities
+so the daemon can place the agent. A creation
 without an agent asks the daemon, the same way, how its terminal enters the
 workspace it made.
 

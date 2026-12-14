@@ -163,9 +163,8 @@ pub fn brief(
         place,
         subject.and_then(|subject| subject.issue.as_ref()),
     );
-    // The subject's text is the forge's or the user's, never a template.
     let first_message =
-        subject.map(|subject| join([subject.text.clone(), fields.render(&resolved.instructions)]));
+        subject.map(|subject| subject.first_message(&fields.render(&resolved.instructions)));
     Ok(Brief {
         system: system_text(settings, mode, place, &fields)?,
         first_message,

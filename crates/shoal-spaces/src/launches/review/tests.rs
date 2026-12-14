@@ -16,17 +16,35 @@ fn controlled() -> Launch {
     .unwrap()
 }
 
-#[test]
-fn a_reviewer_start_keeps_what_its_caller_gives_the_agent() {
-    let start = ReviewerToStart {
+fn reviewer() -> ReviewerToStart {
+    ReviewerToStart {
         review: ReviewId(3),
         space: "reviewer".into(),
         agent: "claude".into(),
         model: Default::default(),
         task: "Review 3".into(),
+    }
+}
+
+#[test]
+fn a_review_brief_precedes_the_prompt_and_leaves_agent_options_alone() {
+    let given = Launch {
+        prompt: Some("Check the cancel paths".into()),
+        task: vec!["--fast".into()],
+        ..controlled()
     };
+    let launch = reviewer_start(given, reviewer());
+    assert_eq!(
+        launch.prompt.as_deref(),
+        Some("Review 3\n\nCheck the cancel paths")
+    );
+    assert_eq!(launch.task, ["--fast"]);
+}
+
+#[test]
+fn a_reviewer_start_keeps_what_its_caller_gives_the_agent() {
     let given = controlled();
-    let launch = reviewer_start(given.clone(), start);
+    let launch = reviewer_start(given.clone(), reviewer());
     let expected = (
         given.permissions,
         given.blockers,

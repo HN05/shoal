@@ -69,9 +69,10 @@ async fn launch_in(
     starting: &impl Starting,
     space: HomeRecords,
     entry: &QueueEntryId,
-    start: QueuedStart,
+    mut start: QueuedStart,
 ) -> Result<i32> {
-    let subject = subject(starting, &space, &start).await?;
+    let item = start_item(starting, &space, &start).await?;
+    let subject = Subject::for_start(item, start.launch.prompt.take());
     self::launch(starting, space, (start.launch, entry), subject).await
 }
 
@@ -110,10 +111,7 @@ fn place_label(space: &HomeRecords, place_name: Option<PlaceName>) -> String {
     }
 }
 
-/// What the agent of `start` in `space` starts on: the issue it names, as
-/// [`issue_subject`] reads it, else the CI run it names as it stands now,
-/// else the PR it links, read as the issue is, else its prompt.
-async fn subject(
+async fn start_item(
     starting: &impl Starting,
     space: &HomeRecords,
     start: &QueuedStart,
@@ -133,7 +131,7 @@ async fn subject(
         let subject = item_subject(paths, space, LinkKind::Pr, pr.clone());
         return subject.await.map(Some);
     }
-    Ok(launch.prompt.clone().map(Subject::told))
+    Ok(None)
 }
 
 /// The issue `issue` as the subject of an agent of `space`, read as `shoal

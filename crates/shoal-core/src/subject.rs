@@ -20,12 +20,38 @@ mod fit;
 #[derive(Debug, Clone, Default)]
 pub struct Subject {
     pub text: String,
+    pub prompt: Option<String>,
     pub(crate) issue: Option<IssueFields>,
 }
 
 impl Subject {
+    pub fn for_start(item: Option<Self>, prompt: Option<String>) -> Option<Self> {
+        match prompt {
+            Some(prompt) => Some(Self {
+                prompt: Some(prompt),
+                ..item.unwrap_or_default()
+            }),
+            None => item,
+        }
+    }
+
+    pub(crate) fn first_message(&self, instructions: &str) -> String {
+        [
+            self.text.trim_end(),
+            self.prompt.as_deref().unwrap_or_default(),
+            instructions.trim_end(),
+        ]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+    }
+
     pub fn told(text: String) -> Self {
-        Self { text, issue: None }
+        Self {
+            text,
+            ..Self::default()
+        }
     }
 
     pub fn item(view: &ItemView) -> Result<Self> {
@@ -40,7 +66,11 @@ impl Subject {
             title: details.title.clone(),
             url: view.url.to_string(),
         });
-        Ok(Self { text, issue })
+        Ok(Self {
+            text,
+            issue,
+            prompt: None,
+        })
     }
 
     pub fn run(run: &ItemRef, view: &RunView) -> Result<Self> {

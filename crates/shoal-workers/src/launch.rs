@@ -90,6 +90,7 @@ impl Opening {
             subject: Some(subject),
             ..
         } = self
+            && subject.prompt.is_none()
             && let Some(task) = integration.take_positional_prompt(args)
         {
             subject.text.push_str("\n\n");

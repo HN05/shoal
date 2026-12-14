@@ -66,6 +66,24 @@ fn codex_keeps_a_standalone_task_as_an_argument() {
     assert_eq!(args, ["Check the queue"]);
 }
 
+#[test]
+fn an_explicit_prompt_leaves_codex_positional_arguments_unchanged() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let mut opening = Opening::New {
+        mode: modes::ModeName::DEFAULT,
+        subject: Subject::for_start(
+            Some(Subject::told("Issue 42".into())),
+            Some("Check the queue".into()),
+        ),
+        note: None,
+    };
+    let mut args = vec!["resume".into(), "--last".into()];
+    opening.include_task(agent_integration(&settings, &"codex".into()), &mut args);
+    assert_eq!(args, ["resume", "--last"]);
+}
+
 /// A chat's agent that takes its rules only in its first message gets
 /// them there ahead of what it is told, such as what its converted space
 /// is now, while one that takes them apart gets what it is told alone.

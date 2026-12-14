@@ -105,9 +105,15 @@ impl Spaces {
 /// `launch`, the start it carries out, gives that agent: its task,
 /// permissions, blockers, priority and terminal.
 fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
-    // The request's message first, then the task the start gives.
-    let task = std::iter::once(start.task).chain(launch.task).collect();
+    let (prompt, args) = match launch.prompt {
+        Some(prompt) => (Some(format!("{}\n\n{prompt}", start.task)), launch.task),
+        None => (
+            None,
+            std::iter::once(start.task).chain(launch.task).collect(),
+        ),
+    };
     Launch {
+        prompt,
         permissions: launch.permissions,
         blockers: launch.blockers,
         priority: launch.priority,
@@ -115,7 +121,7 @@ fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
         here: launch.here,
         directory: launch.directory,
         env: launch.env,
-        ..Launch::of_reviewer(&start.space, start.agent, start.model, task)
+        ..Launch::of_reviewer(&start.space, start.agent, start.model, args)
     }
 }
 

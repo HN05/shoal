@@ -49,10 +49,6 @@ impl<'a> AgentWork<'a> {
 }
 
 impl Spaces {
-    /// Nothing for an agent the launch starts now. Otherwise what it names,
-    /// and, unless it brings a task of its own and so does not work on its
-    /// issue, the open issues the forge records as blocking that issue and
-    /// those its "Blocked by" section lists.
     pub(super) async fn launch_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -73,9 +69,6 @@ impl Spaces {
         Ok([named, forge].concat())
     }
 
-    /// Unless the launch brings a task of its own, and so does not work on
-    /// its issue, the open issues the forge records as blocking that issue
-    /// and those its "Blocked by" section lists.
     async fn issue_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -83,11 +76,10 @@ impl Spaces {
         work: AgentWork<'_>,
         caller: &Caller,
     ) -> Result<Vec<Blocker>> {
-        let on_issue = launch.task.is_empty() && launch.prompt.is_none();
         let (Some(repository), Some(issue)) = (work.repository, work.issue) else {
             return Ok(Vec::new());
         };
-        if !on_issue {
+        if !launch.task.is_empty() {
             return Ok(Vec::new());
         }
         let input = ItemInput::Url(issue.clone());

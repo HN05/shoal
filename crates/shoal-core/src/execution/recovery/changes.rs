@@ -51,6 +51,7 @@ impl Change {
         }
         Subject {
             text,
+            prompt: None,
             issue: IssueFields::linked(&space.links),
         }
     }

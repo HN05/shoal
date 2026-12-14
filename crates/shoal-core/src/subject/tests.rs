@@ -142,7 +142,10 @@ fn a_runs_subject_states_where_it_ran_how_it_ended_and_what_failed() {
         logs: Vec::new(),
         errors: Vec::new(),
     };
-    let text = Subject::run(&url, &view).unwrap().text;
+    let run = Subject::run(&url, &view).unwrap();
+    let text = Subject::for_start(Some(run), Some("Explain the failure".into()))
+        .unwrap()
+        .first_message("Check the logs.");
     assert!(
         text.starts_with(&format!("CI run: release.yml ci2765 on v1.4.0\n{url}\n")),
         "{text}"
@@ -151,6 +154,10 @@ fn a_runs_subject_states_where_it_ran_how_it_ended_and_what_failed() {
     assert!(text.contains("State: failed (failure)"), "{text}");
     assert!(text.contains("Failed jobs: publish, notify\n"), "{text}");
     assert!(text.contains(&format!("`shoal view {url}`")), "{text}");
+    assert!(
+        text.ends_with("\n\nExplain the failure\n\nCheck the logs."),
+        "{text}"
+    );
     view.run.state = JobState::Running;
     view.jobs.clear();
     let running = Subject::run(&url, &view).unwrap().text;

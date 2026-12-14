@@ -134,11 +134,34 @@ async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_i
         launch.claim = shoal_protocol::links::issue::Claim::Shared;
     };
 
-    let planned = forge.start(on_issue).await.unwrap();
-
-    assert_eq!(forge.entry(&planned).await.blockers, [forge.issue(41)]);
-    // A task of its own does not work on the issue, and --now waits for
-    // nothing.
+    let planned = forge
+        .start(|launch| {
+            on_issue(launch);
+            launch.blockers = vec!["pr7".into()];
+        })
+        .await
+        .unwrap();
+    let mut expected = forge.entry(&planned).await.blockers;
+    expected.sort();
+    assert_eq!(
+        expected,
+        [forge.issue(41), format!("{}/pulls/7", forge.url)]
+    );
+    let prompted = forge
+        .start(|launch| {
+            on_issue(launch);
+            launch.name = Some("prompted".into());
+            launch.prompt = Some("Sketch the API".into());
+            launch.blockers = vec!["pr7".into()];
+        })
+        .await
+        .unwrap();
+    let mut entry = forge.entry(&prompted).await;
+    entry.blockers.sort();
+    assert_eq!(entry.blockers, expected);
+    let start = crate::daemon::test_support::planned_start(&forge.manager, &entry.id).await;
+    assert_eq!(start.launch.issue.unwrap().url.to_string(), forge.issue(42));
+    assert_eq!(start.launch.prompt.as_deref(), Some("Sketch the API"));
     let tasked = forge.start(|launch| {
         on_issue(launch);
         launch.name = Some("tasked".into());
@@ -154,6 +177,7 @@ async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_i
     let now = forge.start(|launch| {
         on_issue(launch);
         launch.name = Some("now".into());
+        launch.prompt = Some("Sketch the API".into());
         launch.now = true;
     });
     assert!(forge.entry(&now.await.unwrap()).await.blockers.is_empty());

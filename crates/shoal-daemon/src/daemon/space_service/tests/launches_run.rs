@@ -311,10 +311,15 @@ async fn ci_names_the_run_as_a_positional_link_does() {
             panic!("not a run: {run:?}");
         };
         launch.ci = Some(ItemChoice::Named(run.into()));
+        launch.prompt = Some("Explain the failure".into());
     };
 
     let launched = forge.start(1, flagged, Caller::root()).await.unwrap();
 
+    let id = &launched.entry.as_ref().unwrap().id;
+    let start = crate::daemon::test_support::planned_start(&forge.manager, id).await;
+    assert_eq!(start.launch.run.unwrap().to_string(), forge.run(1));
+    assert_eq!(start.launch.prompt.as_deref(), Some("Explain the failure"));
     assert!(launched.space.worktree().is_none());
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
 }

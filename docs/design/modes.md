@@ -133,8 +133,11 @@ starts without the arguments that carried them.
 Instructions follow the subject once, in the first message. A restore thus
 never repeats a task the session already has.
 
-The subject, an issue, a CI run, a PR or the prompt given, reads the same in
-every mode. Modes thus differ only in what they add.
+The worker builds the subject once for every mode. It reads the issue, CI
+run or PR the launch names, then appends the caller's literal prompt. With
+no item, the prompt alone is the subject. Only the mode's text expands
+template fields, so the prompt keeps its line breaks and any placeholders
+it contains. Issue fields remain available to the mode.
 
 ### When an agent learns what
 
