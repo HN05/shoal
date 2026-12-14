@@ -11,9 +11,15 @@ use crate::schema::Schema;
 use crate::snapshots;
 use crate::state::load::{self, Unknown};
 
+mod floor;
+
+#[cfg(test)]
+mod tests;
+
 /// Migrate `db` to `schemas`, which start with core, and load its live
 /// state.
 pub(super) fn open(db: &mut Connection, schemas: &[&'static Schema]) -> Result<Live> {
+    floor::check(db, schemas)?;
     crate::schema::migrate::migrate(db, schemas).context("migrate Shoal state database")?;
     // No records: they are decoded only once `load_live` migrated them.
     let unloaded = std::sync::Arc::new(Live::unloaded(&[&crate::CORE]));

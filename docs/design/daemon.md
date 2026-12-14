@@ -924,6 +924,12 @@ at least 1 MiB, at a clean shutdown, and at an upgrade.
 
 ### Upgrades
 
+SQL migrations commit before the store saves the upgraded snapshot. Before
+advancing SQL, the store checks that the latest snapshot's kind versions
+meet their schema floors. If the versions fall below the floor or the log
+holds state entries without a snapshot, the store refuses the upgrade
+unchanged. The release that began an interrupted upgrade can then finish it.
+
 When the latest snapshot lacks a kind, or holds one at an older version of
 its schema, the store opens as an upgrade:
 
