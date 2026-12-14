@@ -107,7 +107,11 @@ impl Located {
         SessionFiles::new((self.store, self.found, self.main), source, self.recorded)
     }
 
-    pub fn source(&self, copied: &Copied) -> Source {
+    pub fn source(
+        &self,
+        copied: &Copied,
+        account: Option<shoal_protocol::usage::Account>,
+    ) -> Source {
         Source {
             machine: copied.machine.clone(),
             execution: self.execution.clone(),
@@ -115,7 +119,7 @@ impl Located {
             tool: self.tool.clone(),
             mode: copied.mode.clone(),
             origin: copied.origin.clone(),
-            account: None,
+            account,
         }
     }
 }

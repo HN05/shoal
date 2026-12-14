@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "Account": {
+      "properties": {
+        "hash": {
+          "$ref": "#/$defs/AccountHash"
+        },
+        "login": {
+          "$ref": "#/$defs/Login"
+        }
+      },
+      "required": [
+        "hash",
+        "login"
+      ],
+      "type": "object"
+    },
+    "AccountHash": {
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "Login": {
+      "enum": [
+        "subscription",
+        "api_key",
+        "gateway"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "account": {
+      "$ref": "#/$defs/Account"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space",
+    "execution",
+    "account"
+  ],
+  "title": "ExecutionAccount",
+  "type": "object"
+}

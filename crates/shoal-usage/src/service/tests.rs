@@ -584,3 +584,42 @@ async fn each_response_keeps_the_claude_version_that_wrote_it() {
         .collect();
     assert_eq!(versions, [Some("2.3.1"), Some("2.3.2")]);
 }
+
+#[tokio::test]
+async fn startup_records_each_ended_executions_account_after_the_space_forgets_it() {
+    use shoal_protocol::usage::{Account, Login};
+    use std::collections::BTreeMap;
+
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    let mut expected = BTreeMap::new();
+    for (execution, session, login) in [("e1", "c1", Login::ApiKey), ("e2", "c2", Login::Gateway)] {
+        fixture.runs(&space, execution, session).await;
+        let account = Account::new(login, execution).unwrap();
+        let id = ExecutionId::from(execution);
+        expected.insert(id.clone(), Some(account.clone()));
+        let launched = space.clone();
+        fixture
+            .store
+            .write(move |tx| {
+                crate::record_account(tx, &launched, &id, account);
+                Ok(())
+            })
+            .await
+            .unwrap();
+        append(&fixture.transcript(session), &block(session, 1));
+        fixture.end(&space, execution, session, true).await;
+    }
+
+    let restarted = fixture.restarted();
+    restarted.ask(space, Cause::Started);
+    restarted
+        .read_asked(&fixture.daemon, &mut Readings::default())
+        .await;
+    let accounts: BTreeMap<_, _> = recorded(&fixture)
+        .await
+        .into_iter()
+        .map(|(_, usage)| (usage.execution, usage.account))
+        .collect();
+    assert_eq!(accounts, expected);
+}

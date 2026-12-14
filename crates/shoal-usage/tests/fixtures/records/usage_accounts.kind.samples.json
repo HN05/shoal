@@ -1,0 +1,26 @@
+[
+  {
+    "account": {
+      "hash": "eb2b6c0d061bbd5caa545b6d1184a188",
+      "login": "subscription"
+    },
+    "execution": "e1",
+    "space": "space-0"
+  },
+  {
+    "account": {
+      "hash": "2c70e12b7a0646f92279f427c7b38e73",
+      "login": "api_key"
+    },
+    "execution": "e2",
+    "space": "space-0"
+  },
+  {
+    "account": {
+      "hash": "946bcbef196665b410dd95685673c8bd",
+      "login": "gateway"
+    },
+    "execution": "e3",
+    "space": "space-0"
+  }
+]

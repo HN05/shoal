@@ -136,7 +136,15 @@ Claude Code's, Codex's and those it serves over ACP, whose files it keeps
 for their space. A session whose files cannot be looked for is left out,
 and the space's other sessions are read.
 An agent's session started outside Shoal has no execution and makes no
-record. A record leaves the account empty for now.
+record.
+
+## Accounts
+
+The usage subsystem keeps each account a wrapper reports under the
+execution ID until the space goes away. A reading can then find the account
+after the execution ends or the daemon restarts. A new execution that
+resumes a session supplies its own account. A launch that reports no account
+leaves the field empty.
 
 ## Format drift
 

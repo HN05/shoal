@@ -317,7 +317,8 @@ impl Meter {
             return Ok(());
         };
         let agent = located.reported.agent.clone();
-        let source = located.source(copied);
+        let account = crate::accounts::of(&self.store.state(), &located.execution);
+        let source = located.source(copied, account);
         let reading = match readings.sessions.remove(&key) {
             Some(mut reading) => {
                 reading.renew(located.found, source);
