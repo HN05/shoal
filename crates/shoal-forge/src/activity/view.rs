@@ -3,16 +3,20 @@ use anyhow::Result;
 use crate::{
     activity::status::StatusRequests,
     items::{
-        dependency::DependencyRequests, discussion::Views, merging::Merging,
-        reaction::ReactionRequests,
+        Items, commits::CommitRequests, dependency::DependencyRequests, discussion::Views,
+        merging::Merging, reaction::ReactionRequests,
     },
     transport::account::Account,
 };
 use shoal_forge_types::{
     ForgeRepo,
-    activity::view::{Details, ItemView},
+    activity::{
+        status::PrStatus,
+        view::{Details, ItemView, PrCommit, PrDetails},
+    },
+    backends::ForgeKind,
     capability::Capability,
-    items::link::ItemKind,
+    items::{link::ItemKind, reference::ItemRef},
     numbers::{IssueNumber, PullNumber},
 };
 
@@ -22,7 +26,7 @@ impl ForgeRepo {
         &self,
         account: &Account,
         kind: ItemKind,
-        item: &shoal_forge_types::items::reference::ItemRef,
+        item: &ItemRef,
         comments: bool,
     ) -> ItemView {
         let mut errors = Vec::new();
@@ -49,7 +53,7 @@ impl ForgeRepo {
         &self,
         account: &Account,
         kind: ItemKind,
-        item: &shoal_forge_types::items::reference::ItemRef,
+        item: &ItemRef,
         comments: bool,
         errors: &mut Vec<String>,
     ) -> Result<Details> {
@@ -57,12 +61,9 @@ impl ForgeRepo {
         let number = item.number().get();
         let forge = self.kind();
         let content = forge.view_details(self, account, kind, number, comments);
-        let status = async {
+        let pr_read = async {
             match kind {
-                ItemKind::Pr => Some(tokio::join!(
-                    self.pr_status(account, item),
-                    forge.behind(self, account, PullNumber::new(number))
-                )),
+                ItemKind::Pr => Some(PrRead::fetch(self, account, item).await),
                 ItemKind::Issue => None,
             }
         };
@@ -75,19 +76,15 @@ impl ForgeRepo {
                 ItemKind::Pr => None,
             }
         };
-        let (content, status, dependencies) = tokio::join!(content, status, dependencies);
+        let (content, pr_read, dependencies) = tokio::join!(content, pr_read, dependencies);
         let mut details = content?;
         match dependencies {
             Some(Ok(dependencies)) => details.dependencies = dependencies,
             Some(Err(error)) => errors.push(format!("dependencies lookup failed: {error:#}")),
             None => {}
         }
-        if let (Some(pr), Some((status, behind))) = (&mut details.pr, status) {
-            pr.record(status, errors);
-            match behind {
-                Ok(behind) => pr.behind = behind,
-                Err(error) => errors.push(format!("behind lookup failed: {error:#}")),
-            }
+        if let (Some(pr), Some(read)) = (&mut details.pr, pr_read) {
+            read.record(forge, pr, errors);
         }
         if comments {
             let discussion = self
@@ -106,6 +103,49 @@ impl ForgeRepo {
             }
         }
         Ok(details)
+    }
+}
+
+struct PrRead {
+    status: PrStatus,
+    behind: Result<Option<u64>>,
+    commits: Result<Vec<PrCommit>>,
+}
+
+impl PrRead {
+    async fn fetch(repo: &ForgeRepo, account: &Account, item: &ItemRef) -> PrRead {
+        let number = PullNumber::new(item.number().get());
+        let forge = repo.kind();
+        let (status, behind, commits) = tokio::join!(
+            repo.pr_status(account, item),
+            forge.behind(repo, account, number),
+            repo.pull_commits(account, number),
+        );
+        PrRead {
+            status,
+            behind,
+            commits,
+        }
+    }
+
+    fn record(self, forge: ForgeKind, pr: &mut PrDetails, errors: &mut Vec<String>) {
+        pr.record(self.status, errors);
+        match self.behind {
+            Ok(behind) => pr.behind = behind,
+            Err(error) => errors.push(format!("behind lookup failed: {error:#}")),
+        }
+        match self.commits {
+            Ok(mut commits) => {
+                if forge.pull_commits_newest_first() {
+                    commits.reverse();
+                }
+                pr.commit_limit = forge
+                    .pull_commit_limit()
+                    .filter(|&limit| commits.len() == limit);
+                pr.commits = Some(commits);
+            }
+            Err(error) => errors.push(format!("commits lookup failed: {error:#}")),
+        }
     }
 }
 

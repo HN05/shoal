@@ -190,6 +190,59 @@ fn a_pr_states_its_branches_review_and_each_checks_result() {
     assert!(text.contains("  test: failure\n"), "{text}");
 }
 
+fn commit(id: &str, subject: &str) -> PrCommit {
+    PrCommit {
+        id: id.into(),
+        subject: subject.into(),
+        author: "Jane Doe".into(),
+    }
+}
+
+#[test]
+fn commits_follow_checks_in_order_with_short_ids_and_git_authors() {
+    let mut pull = pull();
+    pull.pr.as_mut().unwrap().commits = Some(vec![
+        commit("4083579493ce993013b9bfcee66789b25d020efb", "Fix login"),
+        commit("109c3ee77d5d2461c18b827f6ed9c7353c341f62", "Test login"),
+    ]);
+    let text = plain(&view(PR, ItemKind::Pr, pull));
+    let section = concat!(
+        "  test: failure\n",
+        "Commits:  2\n",
+        "  4083579 Fix login · Jane Doe\n",
+        "  109c3ee Test login · Jane Doe\n",
+    );
+    assert!(text.contains(section), "{text}");
+}
+
+#[test]
+fn a_commit_limit_names_the_forge_and_its_maximum() {
+    let mut pull = pull();
+    let pr = pull.pr.as_mut().unwrap();
+    let entry = commit("4083579493ce993013b9bfcee66789b25d020efb", "Fix login");
+    pr.commits = Some(vec![entry; 250]);
+    pr.commit_limit = Some(250);
+    let text = plain(&view(
+        "https://github.com/team/app/pull/35",
+        ItemKind::Pr,
+        pull,
+    ));
+    assert!(
+        text.contains("Commits:  250 (GitHub lists at most 250)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_empty_commit_list_differs_from_a_failed_lookup() {
+    let mut pull = pull();
+    let missing = plain(&view(PR, ItemKind::Pr, pull.clone()));
+    assert!(!missing.contains("Commits:"), "{missing}");
+    pull.pr.as_mut().unwrap().commits = Some(Vec::new());
+    let empty = plain(&view(PR, ItemKind::Pr, pull));
+    assert!(empty.contains("Commits:  0"), "{empty}");
+}
+
 #[test]
 fn a_review_shows_its_inline_comments_at_file_and_line() {
     let mut pull = pull();

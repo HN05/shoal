@@ -5788,6 +5788,25 @@
         }
       ]
     },
+    "PrCommit": {
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "subject",
+        "author"
+      ],
+      "type": "object"
+    },
     "PrDetails": {
       "properties": {
         "auto_merge": {
@@ -5817,6 +5836,23 @@
             "$ref": "#/$defs/CheckResult"
           },
           "type": "array"
+        },
+        "commit_limit": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "commits": {
+          "items": {
+            "$ref": "#/$defs/PrCommit"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "draft": {
           "type": "boolean"

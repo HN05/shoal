@@ -97,6 +97,14 @@
             "result": "success"
           }
         ],
+        "commit_limit": 250,
+        "commits": [
+          {
+            "author": "Jane Doe",
+            "id": "4083579493ce993013b9bfcee66789b25d020efb",
+            "subject": "Fix login"
+          }
+        ],
         "draft": true,
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "merge_conflicts": true,

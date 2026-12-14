@@ -3,8 +3,9 @@ use std::fmt::Write as _;
 use crate::forge::{
     activity::{
         status::ReviewState,
-        view::{AutoMerge, DependentItem, Details, ItemView, PrDetails, Review},
+        view::{AutoMerge, DependentItem, Details, ItemView, PrCommit, PrDetails, Review},
     },
+    backends::Routes,
     capability::Capability,
     ci::{check_state::CheckState, checks::CheckLog},
     items::{reaction::Reaction, reference::ItemRef},
@@ -213,6 +214,14 @@ impl<P: Paint> Text<'_, P> {
         if !pr.reviewers.is_empty() {
             self.line(&format!("Reviewers: {}", pr.reviewers.join(", ")));
         }
+        self.checks(url, pr);
+        if let Some(commits) = &pr.commits {
+            self.commits(url, commits, pr.commit_limit);
+        }
+    }
+
+    fn checks(&mut self, url: &ItemRef, pr: &PrDetails) {
+        let paint = self.paint;
         self.line(&format!("Checks:   {}", pr.checks.len()));
         for check in &pr.checks {
             let result = paint.paint(Mark::Check(check.result), &check.result.to_string());
@@ -221,6 +230,21 @@ impl<P: Paint> Text<'_, P> {
         if !pr.waiting_runs.is_empty() {
             let line = waiting_runs_line(url, pr.waiting_runs.len());
             self.line(&paint.paint(Mark::Warning, &line));
+        }
+    }
+
+    fn commits(&mut self, url: &ItemRef, commits: &[PrCommit], limit: Option<usize>) {
+        let note = match limit {
+            Some(limit) => {
+                let forge = url.repository().kind().name();
+                format!(" ({forge} lists at most {limit})")
+            }
+            None => String::new(),
+        };
+        self.line(&format!("Commits:  {}{note}", commits.len()));
+        for commit in commits {
+            let id = commit.id.abbreviated(7);
+            self.line(&format!("  {id} {} · {}", commit.subject, commit.author));
         }
     }
 

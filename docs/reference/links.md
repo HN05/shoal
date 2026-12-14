@@ -271,6 +271,10 @@ A PR adds:
   `method` where the forge reports it, which Forgejo and Gitea do not;
 - the merge conflicts, CI checks, runs waiting for approval and review state
   that `status` reports;
+- its commits, oldest first, with the first seven characters of each ID, the
+  subject and the Git author's name. JSON gives the full `id`, `subject` and
+  `author` in `pr.commits`. When GitHub lists 250 commits, the heading and
+  `pr.commit_limit` report that limit.
 - the log tails of failed CI jobs, as below.
 
 An issue adds the other spaces that work it, on any machine of the network, with

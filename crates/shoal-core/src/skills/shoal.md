@@ -712,7 +712,8 @@ all of them have merged and contain HEAD, or the default branch has their
 changes. A PR closed without merging keeps it waiting until it is unlinked.
 
 `shoal view` shows every linked item with its relation, description,
-comments and reviews, inline comments included. For failed CI jobs, it shows
+comments and reviews, inline comments included. A PR also lists its commits
+oldest first, even with `--no-comments`. For failed CI jobs, it shows
 their URLs and, where the forge reads job logs, their log tails. `--check`
 selects one check's log.
 

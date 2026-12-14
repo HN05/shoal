@@ -322,7 +322,10 @@ conflicts. A request for PR status reads checks only for an open PR.
 
 The forge lists a PR's commits even when no workspace has its branch. Shoal
 reads the Git author from each commit because the author may have no forge
-account. Cleanup and reverts use the IDs from the same read. An entry without
+account. GitHub lists parents first. Forgejo, GitLab and Bitbucket list
+children first, so the view reverses their lists after reading every page.
+
+Cleanup and reverts use the IDs from the same read. An entry without
 a full commit ID fails the read so a prefix cannot authorize cleanup.
 
 ### A PR's diff

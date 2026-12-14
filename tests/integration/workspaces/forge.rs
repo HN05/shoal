@@ -1332,6 +1332,10 @@ fn view_shows_linked_items_with_status_and_discussion() {
             "user":{"login":"bob"},"created_at":"t1","body":"Same here"}]},
         "GET repos/team/project/issues/9": {"body": {"number":3}},
         format!("GET repos/team/project/issues/9/comments{pages}"): {"body": []},
+        format!("GET repos/team/project/pulls/7/commits{pages}"): {"body": [{
+            "sha": "4083579493ce993013b9bfcee66789b25d020efb",
+            "commit": {"message": "Fix crash\n\nDetails", "author": {"name": "Jane Doe"}}
+        }]},
         format!("GET repos/team/project/pulls/7/reviews{pages}"): {"body": [review]},
         format!("GET repos/team/project/pulls/7/comments{pages}"): {"body": [inline]},
         "POST graphql": {"body": {"data":{"repository":{"pullRequest":{"reviewThreads":{
@@ -1403,6 +1407,13 @@ fn view_shows_linked_items_with_status_and_discussion() {
     ]);
     assert_eq!(brief.as_array().unwrap().len(), 1);
     assert!(brief[0].get("reviews").is_none());
+    assert_eq!(
+        brief[0]["pr"]["commits"],
+        serde_json::json!([{
+            "id": "4083579493ce993013b9bfcee66789b25d020efb",
+            "subject": "Fix crash", "author": "Jane Doe"
+        }])
+    );
 
     let text = fixture.run(&["view", "pr7", "--space", &fixture.id("view")]);
     assert!(text.status.success());

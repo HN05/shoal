@@ -80,6 +80,10 @@ pub struct PrDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub behind: Option<u64>,
     pub checks: Vec<CheckResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commits: Option<Vec<PrCommit>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_limit: Option<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_runs: Vec<WaitingRun>,
     pub review: Option<ReviewState>,
@@ -154,6 +158,8 @@ impl PrDetails {
             merge_conflicts: None,
             behind: None,
             checks: Vec::new(),
+            commits: None,
+            commit_limit: None,
             waiting_runs: Vec::new(),
             review: None,
             reviewers: Vec::new(),

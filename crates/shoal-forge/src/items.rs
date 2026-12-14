@@ -92,6 +92,14 @@ pub(crate) trait ItemShapes {
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Items: ItemShapes + Backend {
+    fn pull_commits_newest_first(&self) -> bool {
+        true
+    }
+
+    fn pull_commit_limit(&self) -> Option<usize> {
+        None
+    }
+
     fn pull_commits_path(&self) -> &'static str {
         "commits"
     }

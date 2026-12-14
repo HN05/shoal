@@ -5446,6 +5446,13 @@ class PostedPosted:
 
 
 @dataclass(frozen=True)
+class PrCommit:
+    id: CommitId
+    subject: str
+    author: str
+
+
+@dataclass(frozen=True)
 class PrDetails:
     head: BranchName
     base: BranchName
@@ -5453,6 +5460,8 @@ class PrDetails:
     merge_conflicts: Optional[bool]
     behind: Optional[int] = _runtime.field(absent=None)
     checks: List[CheckResult]
+    commits: Optional[List[PrCommit]] = _runtime.field(absent=None)
+    commit_limit: Optional[int] = _runtime.field(absent=None)
     waiting_runs: Optional[List[WaitingRun]] = _runtime.field(absent=None)
     review: Optional[ReviewState2]
     reviewers: Optional[List[str]] = _runtime.field(absent=None)

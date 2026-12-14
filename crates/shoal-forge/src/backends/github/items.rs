@@ -29,6 +29,14 @@ use shoal_forge_types::{
 };
 
 impl Items for GitHub {
+    fn pull_commits_newest_first(&self) -> bool {
+        false
+    }
+
+    fn pull_commit_limit(&self) -> Option<usize> {
+        Some(250)
+    }
+
     /// GitHub filters by text only through its search, which leaves out a PR's
     /// branches, so each listed PR is read in full.
     async fn list_items(
