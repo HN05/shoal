@@ -109,7 +109,12 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
     let set = async |caller: &Caller, selector: &SpaceSelector, priority| {
         manager
             .spaces
-            .set_priority(&*manager, caller, selector, priority)
+            .set_space(
+                &*manager,
+                caller,
+                selector,
+                shoal_protocol::protocol::SpaceChange::priority(priority),
+            )
             .await
     };
 
@@ -123,10 +128,10 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
         .await
         .unwrap();
     // The user and a master session give any value.
-    let urgent = set(Caller::root(), &selector, Priority::URGENT)
+    set(Caller::root(), &selector, Priority::URGENT)
         .await
         .unwrap();
-    assert_eq!(urgent.priority, Priority::URGENT);
+    assert_eq!(manager.spaces.space_priority(&child.id), Priority::URGENT);
     set(Caller::root(), &SpaceSelector::id(&top.id), Priority::LOW)
         .await
         .unwrap();
@@ -146,11 +151,11 @@ async fn a_scoped_caller_that_names_no_priority_gives_its_own_when_lower() {
     let given = |caller| manager.spaces.given_priority(&*manager, caller, None);
     assert_eq!(given(&caller).await.unwrap(), None);
     let top_selector = SpaceSelector::id(&top.id);
-    let lowered = manager.spaces.set_priority(
+    let lowered = manager.spaces.set_space(
         &*manager,
         crate::scope::Caller::root(),
         &top_selector,
-        Priority::LOW,
+        shoal_protocol::protocol::SpaceChange::priority(Priority::LOW),
     );
     lowered.await.unwrap();
     assert_eq!(given(&caller).await.unwrap(), Some(Priority::LOW));

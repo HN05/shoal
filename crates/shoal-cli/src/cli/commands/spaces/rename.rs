@@ -13,7 +13,7 @@ use crate::{
         context::Context,
         ui::{self, Acting, Fallback},
     },
-    model::{self, RenamedSpace, SpacePlaces},
+    model::{self, SpacePlaces, UpdatedSpace},
     protocol::ConfigTarget,
     sessions::Origin,
 };
@@ -96,7 +96,9 @@ pub(in crate::cli::commands) async fn rename_picked(
 /// which spaces the rename reaches.
 pub(in crate::cli::commands) fn renaming() -> Acting {
     let name = SpaceName::from(String::from("name"));
-    Acting::request(move |space| crate::client::spaces::rename_space(space, name.clone()))
+    Acting::request(move |space| {
+        crate::client::spaces::set_space(space, crate::protocol::SpaceChange::name(name.clone()))
+    })
 }
 
 pub(in crate::cli::commands) fn asking() -> Acting {
@@ -111,13 +113,14 @@ async fn rename_space(
     space: SpaceSelector,
     name: SpaceName,
 ) -> Result<i32> {
-    let renamed = match (crate::client::spaces::rename_space(space, name))
-        .send(&ctx.paths)
-        .await?
-    {
-        model::Renamed::Space(renamed) => *renamed,
-        model::Renamed::Pooled(pooled) => return renamed_pooled(ctx, *pooled),
-    };
+    let renamed =
+        match (crate::client::spaces::set_space(space, crate::protocol::SpaceChange::name(name)))
+            .send(&ctx.paths)
+            .await?
+        {
+            model::Updated::Space(renamed) => *renamed,
+            model::Updated::Pooled(pooled) => return renamed_pooled(ctx, *pooled),
+        };
     // The name is recorded; a place left with its old label only warns.
     if let Err(error) = relabel(ctx, &renamed).await {
         eprintln!(
@@ -129,7 +132,7 @@ async fn rename_space(
         outln!(
             "Renamed space {} {} to {}",
             Selector::from(space.number),
-            renamed.previous_name,
+            renamed.previous_name.unwrap_or_else(|| space.name.clone()),
             &space.name
         )
     })?;
@@ -157,11 +160,14 @@ fn renamed_pooled(ctx: &CommandContext<RenameArgs>, pooled: PoolAnswer) -> Resul
     Ok(0)
 }
 
-async fn relabel(ctx: &Context, renamed: &RenamedSpace) -> Result<()> {
-    let RenamedSpace {
+async fn relabel(ctx: &Context, renamed: &UpdatedSpace) -> Result<()> {
+    let UpdatedSpace {
         space,
         previous_name,
     } = renamed;
+    let Some(previous_name) = previous_name else {
+        return Ok(());
+    };
     let places = crate::client::places::places(&ctx.paths, SpaceSelector::id(&space.id)).await?;
     let shown = shown_places(places);
     let settings = shoal_workers::settings::of(&ctx.paths, ConfigTarget::space(space)).await?;

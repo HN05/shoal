@@ -81,17 +81,24 @@ fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
 }
 
 #[test]
-fn a_rename_while_the_start_waits_reaches_its_claimer() {
+fn a_claim_carries_the_edited_name_and_priority() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
-    let rename = Command::Rename("renamed".parse().unwrap());
-    answer(&tx, &hub(), &task().space, rename).unwrap();
+    let priority = Some(shoal_protocol::priority::Priority::URGENT);
+    let change = shoal_protocol::protocol::SpaceChange {
+        name: Some("renamed".into()),
+        priority,
+    };
+    answer(&tx, &hub(), &task().space, Command::Set(change)).unwrap();
     let claimed = claim(&tx, &task().space, &member("server"), at(20)).unwrap();
-    let PooledWork::Start { launch, .. } = claimed.unwrap().work else {
+    let claimed = claimed.unwrap();
+    assert_eq!(claimed.priority, priority);
+    let PooledWork::Start { launch, .. } = claimed.work else {
         panic!("the pooled task is a start");
     };
     assert_eq!(launch.name.unwrap().as_str(), "renamed");
+    assert_eq!(launch.priority, priority);
 }
 
 #[test]

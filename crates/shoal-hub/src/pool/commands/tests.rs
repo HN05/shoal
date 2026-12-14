@@ -8,7 +8,9 @@ use shoal_protocol::{
         routing::{Vouched, VouchedSpace},
     },
     model::ResumeOutcome,
-    protocol::{AgentMethod, Body, Operation, QueueMethod, RemovalMethod, SpaceMethod},
+    protocol::{
+        AgentMethod, Body, Operation, QueueMethod, RemovalMethod, SpaceChange, SpaceMethod,
+    },
     space_names::SpaceSelector,
     test_support::pooled_task,
 };
@@ -129,7 +131,7 @@ fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
         &tx,
         &hub(),
         space,
-        Command::Rename("renamed".parse().unwrap()),
+        Command::Set(SpaceChange::name("renamed".parse().unwrap())),
     );
     let message = format!("{:#}", renamed.err().unwrap());
     assert!(message.contains("task space"), "{message}");
@@ -137,7 +139,9 @@ fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
         &tx,
         &hub(),
         space,
-        Command::Prioritize(shoal_protocol::priority::Priority::URGENT),
+        Command::Set(SpaceChange::priority(
+            shoal_protocol::priority::Priority::URGENT,
+        )),
     );
     assert!(prioritized.is_err(), "a CI job takes no priority");
     assert!(matches!(
@@ -207,9 +211,12 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
     use shoal_protocol::priority::Priority;
     let space = SpaceSelector::Number(7.into());
     let set = |priority| {
-        Operation::Queue(QueueMethod::SetPriority {
+        Operation::Space(SpaceMethod::SetSpace {
             space: space.clone(),
-            priority,
+            change: SpaceChange {
+                name: Some("edited".into()),
+                priority: Some(priority),
+            },
         })
     };
     let caller = vouched("coordinator");
@@ -219,13 +226,20 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
     let message = format!("{refused:#}");
     assert!(message.contains("at most their own space's"), "{message}");
     let within = command(&set(Priority::NORMAL), &space, &caller);
-    assert!(matches!(within, Ok(Command::Prioritize(Priority::NORMAL))));
+    assert!(matches!(
+        within,
+        Ok(Command::Set(SpaceChange {
+            priority: Some(Priority::NORMAL),
+            ..
+        }))
+    ));
     let user = command(&set(Priority::URGENT), &space, &Vouched::User);
     assert!(matches!(
         user,
-        Ok(Command::Prioritize(
-            shoal_protocol::priority::Priority::URGENT
-        ))
+        Ok(Command::Set(SpaceChange {
+            priority: Some(Priority::URGENT),
+            ..
+        }))
     ));
 }
 
@@ -233,9 +247,9 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
 fn a_caller_that_controls_every_space_gives_a_pooled_space_any_priority() {
     use shoal_protocol::priority::Priority;
     let space = SpaceSelector::Number(7.into());
-    let set = Operation::Queue(QueueMethod::SetPriority {
+    let set = Operation::Space(SpaceMethod::SetSpace {
         space: space.clone(),
-        priority: Priority::URGENT,
+        change: SpaceChange::priority(Priority::URGENT),
     });
     let Vouched::Space(mut master) = vouched("master") else {
         unreachable!()
@@ -244,9 +258,10 @@ fn a_caller_that_controls_every_space_gives_a_pooled_space_any_priority() {
     let given = command(&set, &space, &Vouched::Space(master));
     assert!(matches!(
         given,
-        Ok(Command::Prioritize(
-            shoal_protocol::priority::Priority::URGENT
-        ))
+        Ok(Command::Set(SpaceChange {
+            priority: Some(Priority::URGENT),
+            ..
+        }))
     ));
 }
 
@@ -277,7 +292,7 @@ fn a_rename_changes_the_pooled_record_and_gives_the_name_before() {
         UnixTime::from_seconds(10),
     )
     .unwrap();
-    let renamed = Command::Rename("renamed".parse().unwrap());
+    let renamed = Command::Set(SpaceChange::name("renamed".parse().unwrap()));
     let Body::PooledSpace(answer) = answer(&tx, &hub(), &task().space, renamed).unwrap() else {
         panic!("a rename answers with the pooled space");
     };
@@ -402,9 +417,9 @@ fn a_read_only_scope_reads_a_pooled_space_and_changes_nothing() {
         Ok(Command::Status)
     ));
     let changes = [
-        Operation::Space(SpaceMethod::RenameSpace {
+        Operation::Space(SpaceMethod::SetSpace {
             space: space.clone(),
-            name: "renamed".parse().unwrap(),
+            change: SpaceChange::name("renamed".parse().unwrap()),
         }),
         Operation::Queue(QueueMethod::CancelPooled {
             space: space.clone(),
@@ -422,9 +437,9 @@ fn a_pooled_rename_refuses_a_name_no_space_takes() {
     let space = SpaceSelector::Number(7.into());
     let caller = vouched("coordinator");
     for name in ["", "two\nlines", "\u{1b}[31mred"] {
-        let rename = Operation::Space(SpaceMethod::RenameSpace {
+        let rename = Operation::Space(SpaceMethod::SetSpace {
             space: space.clone(),
-            name: serde_json::from_value(json!(name)).unwrap(),
+            change: SpaceChange::name(serde_json::from_value(json!(name)).unwrap()),
         });
         assert!(command(&rename, &space, &caller).is_err(), "{name:?}");
     }

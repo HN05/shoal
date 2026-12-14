@@ -40,7 +40,12 @@ async fn an_unsettled_pooled_space_keeps_its_priority() {
     refused(
         manager
             .spaces
-            .change_priority(&chat.id, Priority::URGENT)
+            .set_space(
+                &*manager,
+                crate::scope::Caller::root(),
+                &SpaceSelector::id(&chat.id),
+                shoal_protocol::protocol::SpaceChange::priority(Priority::URGENT),
+            )
             .await,
     );
     assert_eq!(manager.spaces.priority_set_on(&chat.id), None);

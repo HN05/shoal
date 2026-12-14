@@ -101,7 +101,7 @@ fn a_request_with_files_attached_here_is_one_that_attaches_files() {
     let attached = method(serde_json::json!([{"path": "/tmp/report.md"}]));
     assert!(attaches_files(&attached));
     assert!(!attaches_files(&method(serde_json::json!([]))));
-    let rename = serde_json::json!({"rename_space": {"space": "7", "name": "x"}});
+    let rename = serde_json::json!({"set_space": {"space": "7", "change": {"name": "x"}}});
     assert!(!attaches_files(&rename));
     let issue = serde_json::json!({"open_issue": {"space": "7", "issue": {"title": "t",
         "attachments": [{"path": "/tmp/chart.png"}]}, "link": false}});

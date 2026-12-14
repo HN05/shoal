@@ -29,7 +29,7 @@ async fn a_name_is_cleaned_up_kept_on_the_record_and_returned_with_the_previous_
         panic!("renamed a chat");
     };
     assert_eq!(renamed_workspace.name, "Plan: summary with shoal done");
-    assert_eq!(renamed.previous_name, "topic");
+    assert_eq!(renamed.previous_name.unwrap(), "topic");
     // Nothing built from the name moves.
     assert_eq!(renamed_workspace.path, workspace.path);
     assert_eq!(

@@ -10,12 +10,13 @@ use crate::{
     cli::ui::{self, Acting, Fallback},
     client::{
         output::priority::{PrioritizedSpaces, Priority as Output},
-        priority,
+        spaces,
     },
 };
 use shoal_protocol::{
-    model::Located,
+    model::{Located, Updated},
     priority::{Prioritized, Priority},
+    protocol::SpaceChange,
     space_names::SpaceSelector,
 };
 
@@ -36,13 +37,13 @@ pub(super) async fn run(
     if recursive {
         return set_below(ctx, space, value).await;
     }
-    let set = priority::set(space, value).send(&ctx.paths).await?;
+    let set = set_priority(ctx, space, value).await?;
     ctx.show(set, |set| outln!("{}", set_message(set)))?;
     Ok(0)
 }
 
 pub(super) fn setting(value: Priority) -> Acting {
-    Acting::request(move |space| priority::set(space, value))
+    Acting::request(move |space| spaces::set_space(space, SpaceChange::priority(value)))
 }
 
 /// The daemon selects the space and those below it that the caller's scope
@@ -56,7 +57,7 @@ async fn set_below(
     let located = crate::client::spaces::select(&ctx.paths, vec![space], Vec::new(), true).await?;
     let sets = located
         .iter()
-        .map(|space| priority::set(SpaceSelector::id(space.id()), value).send(&ctx.paths));
+        .map(|space| set_priority(ctx, SpaceSelector::id(space.id()), value));
     let results = join_all(sets).await;
     let mut report = ui::Report::new("set the priority of");
     for (space, result) in located.iter().zip(results) {
@@ -66,6 +67,21 @@ async fn set_below(
         }
     }
     report.finish(ctx, "", |set, failed| PrioritizedSpaces { set, failed })
+}
+
+async fn set_priority(
+    ctx: &CommandContext<PriorityArgs>,
+    space: SpaceSelector,
+    priority: Priority,
+) -> Result<Prioritized> {
+    let updated = spaces::set_space(space, SpaceChange::priority(priority))
+        .send(&ctx.paths)
+        .await?;
+    let space = match updated {
+        Updated::Space(updated) => updated.space.name,
+        Updated::Pooled(pooled) => pooled.space.space.name,
+    };
+    Ok(Prioritized { space, priority })
 }
 
 fn set_message(set: &Prioritized) -> String {

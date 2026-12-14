@@ -107,12 +107,6 @@ pub enum QueueMethod {
         #[serde(default)]
         admit_as: crate::runs::AdmitAs,
     },
-    /// Set `priority` on the space, which ranks its queued work; a scoped
-    /// caller gives at most its own space's.
-    SetPriority {
-        space: SpaceSelector,
-        priority: crate::priority::Priority,
-    },
     /// Take the start of `space` out of the hub's pool while it still
     /// waits there; refused once a machine claimed it.
     CancelPooled {
@@ -179,7 +173,6 @@ impl QueueMethod {
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
-            | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
             | Self::BlockerDone { .. } => Lifetime::Reply,
@@ -205,7 +198,6 @@ impl QueueMethod {
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
-            | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
             | Self::AdmitCommand { .. } => false,
@@ -228,7 +220,6 @@ impl QueueMethod {
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
-            | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
             | Self::AdmitCommand { .. } => false,
@@ -254,7 +245,6 @@ impl QueueMethod {
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::AdmitCommand { .. }
-            | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
             | Self::BlockerDone { .. } => None,
@@ -270,15 +260,13 @@ impl QueueMethod {
 }
 
 impl QueueMethod {
-    /// A space's priority goes to its machine. Another machine lists its
-    /// queue, and starts or cancels its entry, for the caller that names
+    /// Another machine lists its queue and starts or cancels its entry for the caller that names
     /// that machine; its entry's other requests stay with the caller, whose
     /// process holds them. The listing of every machine asks each one
     /// itself.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::SetPriority { .. }
-            | Self::CancelPooled { .. }
+            Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
             | Self::BlockerDone { .. }
             | Self::ListQueue
@@ -301,8 +289,7 @@ impl QueueMethod {
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
             Self::QueueAgent { workspace, .. } => Some(Target::Space(workspace)),
-            Self::SetPriority { space, .. }
-            | Self::CancelPooled { space }
+            Self::CancelPooled { space }
             | Self::GrantPooled { space, .. }
             | Self::BlockerDone { space }
             | Self::AdmitCommand { space, .. } => Some(Target::Space(space)),

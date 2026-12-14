@@ -966,11 +966,11 @@ async fn an_agent_the_user_is_away_from_sleeps_to_make_room_for_queued_work() {
     };
     manager
         .spaces
-        .set_priority(
+        .set_space(
             &*manager,
             Caller::root(),
             &SpaceSelector::id(&urgent.id),
-            Priority::URGENT,
+            shoal_protocol::protocol::SpaceChange::priority(Priority::URGENT),
         )
         .await
         .unwrap();

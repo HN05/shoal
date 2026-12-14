@@ -12,10 +12,7 @@ use shoal_store::{Key, State, Write};
 use super::super::scope::Caller;
 use crate::model::QueueRequest;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{
-    priority::{Prioritized, Priority},
-    space_names::SpaceSelector,
-};
+use shoal_protocol::priority::Priority;
 
 shoal_store::stored_record! {
     /// The priority set on a space, which goes with it.
@@ -65,23 +62,6 @@ pub fn set(db: &Write<'_>, id: &SpaceId, priority: Priority) {
 }
 
 impl Spaces {
-    /// The caller's scope reaches the space.
-    pub async fn set_priority(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        selector: &SpaceSelector,
-        priority: Priority,
-    ) -> Result<Prioritized> {
-        let space = self.space(selector).await?;
-        self.given_priority(daemon, caller, Some(priority)).await?;
-        self.change_priority(&space.id, priority).await?;
-        Ok(Prioritized {
-            space: space.name.to_owned(),
-            priority,
-        })
-    }
-
     pub fn space_priority(&self, id: &SpaceId) -> Priority {
         current(&self.store.state(), id)
     }
@@ -102,28 +82,8 @@ impl Spaces {
         caller: &Caller,
         priority: Option<Priority>,
     ) -> Result<Option<Priority>> {
-        let Some(root) = daemon
-            .coordination()
-            .reach_root(daemon.coordination_daemon(), caller, Question::Control)
-            .await?
-        else {
-            return Ok(priority);
-        };
-        // Another machine vouches for its own space's, the root.
-        let own = match &caller.vouched {
-            Some(vouched) => vouched.priority,
-            None => self.space_priority(&root),
-        };
-        match priority {
-            Some(priority) => {
-                ensure!(
-                    priority <= own,
-                    "scoped processes give a priority of at most their own space's, {own}"
-                );
-                Ok(Some(priority))
-            }
-            None => Ok((own < Priority::default()).then_some(own)),
-        }
+        let ceiling = Ceiling::of(daemon, caller).await?;
+        ceiling.given(&self.store.state(), priority)
     }
 
     /// Until the workspace's issue is read: the highest priority the labels
@@ -156,19 +116,47 @@ impl Spaces {
             })
             .await
     }
+}
 
-    /// Change the priority set on the space `id`, unless the claim of its
-    /// pooled start may remove it, which the record it sends no longer
-    /// reads.
-    pub(crate) async fn change_priority(&self, id: &SpaceId, priority: Priority) -> Result<()> {
-        let (id, records) = (id.clone(), self.records.clone());
-        (self.store)
-            .write(move |db| {
-                super::pooled::ensure_staying(&db.state(), &*records, &id)?;
-                set(db, &id, priority);
-                Ok(())
-            })
-            .await
+pub(super) enum Ceiling {
+    Unrestricted,
+    Local(SpaceId),
+    Remote(Priority),
+}
+
+impl Ceiling {
+    pub(super) async fn of(daemon: &dyn Daemon, caller: &Caller) -> Result<Self> {
+        let root = daemon
+            .coordination()
+            .reach_root(daemon.coordination_daemon(), caller, Question::Control)
+            .await?;
+        Ok(match (root, &caller.vouched) {
+            (None, _) => Self::Unrestricted,
+            (Some(_), Some(vouched)) => Self::Remote(vouched.priority),
+            (Some(id), None) => Self::Local(id),
+        })
+    }
+
+    pub(super) fn given(
+        &self,
+        state: &State,
+        priority: Option<Priority>,
+    ) -> Result<Option<Priority>> {
+        let own = match self {
+            Self::Unrestricted => return Ok(priority),
+            Self::Local(id) => current(state, id),
+            Self::Remote(priority) => *priority,
+        };
+        match priority {
+            Some(priority) => {
+                ensure!(
+                    priority <= own,
+                    "scoped processes give a priority of at most their own space's, {own}"
+                );
+                Ok(Some(priority))
+            }
+            None => Ok((own < Priority::default()).then_some(own)),
+        }
     }
 }
 

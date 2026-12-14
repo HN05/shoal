@@ -44,7 +44,6 @@ pub mod permissions;
 pub mod places;
 pub mod platform;
 pub mod preparation;
-pub mod priority;
 pub mod progress;
 pub mod queue;
 pub mod recovery;

@@ -16,6 +16,12 @@ The user reads a workspace and a chat by their names and selects both by
 number or ID. What applies to both is therefore named for the space, and the
 flag that selects one is `--space`.
 
+The space's machine checks the name and priority before committing both
+in one transaction. It reads a local caller's priority in that transaction.
+For a remote caller, the caller's machine vouches for the priority. An
+omitted priority keeps its current setting, including inheritance. The
+[hub](hub.md#recording-a-grant) edits a pooled start until a machine claims it.
+
 ### Numbers
 
 Each space has a number: the smallest that no other space holds when it is

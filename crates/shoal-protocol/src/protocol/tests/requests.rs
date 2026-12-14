@@ -56,7 +56,7 @@ const REQUESTS: &[&str] = &[
     r#"{"resolve_set":{"selectors":["m1/s:-done","r12/pr42/s"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
     r#"{"status_lines":{"selectors":["s3","m1/s:working"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
     r#"{"select_spaces":{"spaces":["3"],"machines":[{"named":"laptop"}],"below":true}}"#,
-    r#"{"rename_space":{"space":"3","name":"Login retries"}}"#,
+    r#"{"set_space":{"space":"3","change":{"name":"Login retries","priority":75}}}"#,
     r#"{"reparent_space":{"space":"7","parent":"0"}}"#,
     r#"{"read_worktrees":{"space":"3","reads":["7","9"]}}"#,
     r#"{"unread_worktrees":{"space":"3","reads":["9"]}}"#,
@@ -203,7 +203,6 @@ const REQUESTS: &[&str] = &[
     r#"{"queue_attach":{"entry":"q1","space":"fix"}}"#,
     r#"{"queue_fail":{"entry":"q1","error":"no agent"}}"#,
     r#"{"queue_retry":{"entry":"q1","start":"here"}}"#,
-    r#"{"set_priority":{"space":"fix","priority":75}}"#,
     r#"{"cancel_pooled":{"space":"fix"}}"#,
     r#"{"blocker_done":{"space":"fix"}}"#,
     r#"{"grant_pooled":{"space":"fix","machine":{"named":"desk"}}}"#,
@@ -509,4 +508,13 @@ impl<'de> Deserializer<'de> for VariantProbe<'_> {
         byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct map
         struct identifier ignored_any
     }
+}
+
+#[test]
+fn a_space_change_requires_at_least_one_field() {
+    let empty = SpaceChange {
+        name: None,
+        priority: None,
+    };
+    assert!(empty.checked().is_err(), "{empty:?}");
 }

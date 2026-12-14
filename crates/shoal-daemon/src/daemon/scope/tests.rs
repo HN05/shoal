@@ -73,9 +73,9 @@ async fn a_scope_reads_a_space_outside_its_subtree_as_read_any_space_allows() {
     };
     let rename = || {
         let name = "renamed".parse().unwrap();
-        SpaceMethod::RenameSpace {
+        SpaceMethod::SetSpace {
             space: target(),
-            name,
+            change: shoal_protocol::protocol::SpaceChange::name(name),
         }
         .into()
     };

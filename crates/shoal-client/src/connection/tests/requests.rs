@@ -642,7 +642,7 @@ async fn a_scoped_start_takes_no_queue_entry_of_another_launch() {
 }
 
 #[tokio::test]
-async fn a_workspaces_agent_renames_the_spaces_its_scope_reaches() {
+async fn an_agent_edits_its_own_space_and_its_child_atomically() {
     let daemon = TestDaemon::start().await;
     let app = daemon.connector();
     let parent = daemon.workspace("parent").await;
@@ -656,27 +656,50 @@ async fn a_workspaces_agent_renames_the_spaces_its_scope_reaches() {
     let child = connection::request::<Workspace>(&app, split).await.unwrap();
     let agent = daemon.scoped(&parent).await;
     let agent = &agent;
-    let rename = |space: &Workspace, name: &str| {
-        let renamed = crate::spaces::rename_space(SpaceSelector::id(&space.id), name.into());
+    use shoal_protocol::{model::Updated, priority::Priority, protocol::SpaceChange};
+    let set = |space: &Workspace, name: &str, priority| {
+        let change = SpaceChange {
+            name: Some(name.to_owned().into()),
+            priority,
+        };
+        let request = crate::spaces::set_space(SpaceSelector::id(&space.id), change);
         async move {
-            match renamed.send(agent).await? {
-                shoal_protocol::model::Renamed::Space(renamed) => Ok(*renamed),
-                pooled => anyhow::bail!("renamed a pooled space: {pooled:?}"),
+            match request.send(agent).await? {
+                Updated::Space(updated) => Ok(*updated),
+                pooled => anyhow::bail!("edited a pooled space: {pooled:?}"),
             }
         }
     };
 
-    let renamed = rename(&parent, "Login retries").await.unwrap();
-    assert_eq!(&renamed.space.id, &parent.id);
-    assert_eq!(&renamed.space.name, "Login retries");
-    assert_eq!(renamed.previous_name, "parent");
-    let renamed = rename(&child, "Retry backoff").await.unwrap();
-    assert_eq!(&renamed.space.id, &child.id);
-    assert_eq!(renamed.previous_name, "child");
+    let own = set(&parent, "Login retries", None).await.unwrap();
+    assert_eq!(own.space.name, "Login retries");
+    assert_eq!(own.previous_name.unwrap(), "parent");
+    let priority = || daemon.manager.spaces.priority_set_on(&child.id);
+    let edited = set(&child, "Retry backoff", Some(Priority::LOW))
+        .await
+        .unwrap();
+    assert_eq!(edited.space.id, child.id);
+    assert_eq!(edited.previous_name.unwrap(), "child");
+    assert_eq!(priority(), Some(Priority::LOW));
+    for (name, value) in [
+        ("Too high", Priority::URGENT),
+        ("two\nlines", Priority::NORMAL),
+    ] {
+        let refused = set(&child, name, Some(value)).await;
+        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(
+            inspect(&app, child.id.as_str()).await.unwrap().name,
+            "Retry backoff"
+        );
+        assert_eq!(priority(), Some(Priority::LOW));
+    }
+    set(&child, "Backoff", None).await.unwrap();
+    assert_eq!(priority(), Some(Priority::LOW));
     assert_eq!(
-        code(rename(&outside, "Other").await),
+        code(set(&outside, "Other", Some(Priority::LOW)).await),
         ErrorCode::ScopeDenied
     );
+    assert_eq!(daemon.manager.spaces.priority_set_on(&outside.id), None);
     assert_eq!(
         inspect(&app, outside.id.as_str()).await.unwrap().name,
         "outside"

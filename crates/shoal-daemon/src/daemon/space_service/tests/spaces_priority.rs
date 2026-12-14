@@ -122,11 +122,11 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
         .create_workspace(&repo.id, "parent".into(), Some("HEAD".into()), None, None)
         .await
         .unwrap();
-    (manager.spaces.set_priority(
+    (manager.spaces.set_space(
         &*manager,
         Caller::root(),
         &SpaceSelector::id(&parent.id),
-        Priority::LOW,
+        shoal_protocol::protocol::SpaceChange::priority(Priority::LOW),
     ))
     .await
     .unwrap();

@@ -687,11 +687,13 @@ async fn overload_stops_the_lowest_rank_first_and_idle_agents_first_within_it() 
     // The agent idle longest ranks higher, so it goes after the working one.
     manager
         .spaces
-        .set_priority(
+        .set_space(
             &*manager,
             Caller::root(),
             &SpaceSelector::id(&agents[1].0.id),
-            shoal_protocol::priority::Priority::URGENT,
+            shoal_protocol::protocol::SpaceChange::priority(
+                shoal_protocol::priority::Priority::URGENT,
+            ),
         )
         .await
         .unwrap();

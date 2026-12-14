@@ -7,12 +7,13 @@ use shoal_protocol::{
     hub::{
         MachineSelector, Member,
         directory::Directory,
-        pool::{PoolAnswer, PoolEntry},
+        pool::{PoolAnswer, PoolEntry, PooledTask},
         routing::Vouched,
     },
     model::{AgentResume, ResumeOutcome, StoppedSpace},
-    priority::Prioritized,
-    protocol::{AgentMethod, Body, Operation, QueueMethod, RemovalMethod, SpaceMethod},
+    protocol::{
+        AgentMethod, Body, Operation, QueueMethod, RemovalMethod, SpaceChange, SpaceMethod,
+    },
     removal::{BranchOutcome, RemovalResult},
     space_names::SpaceSelector,
     status::ReportedStatus,
@@ -29,8 +30,7 @@ use crate::{
 
 pub(super) enum Command {
     Status,
-    Rename(shoal_protocol::space_names::SpaceName),
-    Prioritize(shoal_protocol::priority::Priority),
+    Set(SpaceChange),
     CheckRemoval,
     CheckStop,
     Stop,
@@ -57,11 +57,7 @@ pub(super) fn command(
 fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
     Ok(match operation {
         Operation::Space(SpaceMethod::SpaceStatus { .. }) => Command::Status,
-        // A request's name reads as sent, so the rule applies here.
-        Operation::Space(SpaceMethod::RenameSpace { name, .. }) => Command::Rename(name.checked()?),
-        Operation::Queue(QueueMethod::SetPriority { priority, .. }) => {
-            Command::Prioritize(*priority)
-        }
+        Operation::Space(SpaceMethod::SetSpace { change, .. }) => Command::Set(change.checked()?),
         Operation::Removal(RemovalMethod::CheckRemoval { .. }) => Command::CheckRemoval,
         Operation::Removal(RemovalMethod::CheckStop { .. }) => Command::CheckStop,
         Operation::Removal(RemovalMethod::StopSpace { .. }) => Command::Stop,
@@ -110,10 +106,11 @@ fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
         );
     }
     match command {
-        Command::Prioritize(priority) => ensure_gives(caller, *priority),
+        Command::Set(change) => change
+            .priority
+            .map_or(Ok(()), |priority| ensure_gives(caller, priority)),
         Command::StartNow { .. } => ensure_ahead_of_queue(caller),
         Command::Status
-        | Command::Rename(_)
         | Command::CheckRemoval
         | Command::CheckStop
         | Command::Stop
@@ -187,23 +184,16 @@ pub(super) fn answer(
         Command::CheckStop => Body::Ok,
         Command::Stop => stop(tx, space)?,
         Command::Resume => resume(tx, &entry)?,
-        Command::Rename(name) => {
-            let previous_name = entry.task.name.clone();
-            let renamed = waiting(records::change(tx, space, |task| Some(task.named(name))))?;
+        Command::Set(change) => {
+            let previous_name = change.name.as_ref().map(|_| entry.task.name.clone());
+            let updated = waiting(records::change(tx, space, |task| {
+                Some(apply_change(task, change))
+            }))?;
             Body::PooledSpace(Box::new(PoolAnswer {
-                space: listed(&renamed),
-                previous_name: Some(previous_name),
+                space: listed(&updated),
+                previous_name,
                 granted_to: None,
             }))
-        }
-        Command::Prioritize(priority) => {
-            let task = waiting(records::change(tx, space, |task| {
-                Some(task.at_priority(priority))
-            }))?;
-            Body::Prioritized(Prioritized {
-                space: task.name,
-                priority,
-            })
         }
         // The hub grants the start to a machine outside this transaction.
         Command::StartNow { .. } => {
@@ -212,6 +202,16 @@ pub(super) fn answer(
         Command::Remove { answer, alone } => return remove(tx, links, &entry, (answer, alone)),
     };
     Ok((body, None))
+}
+
+fn apply_change(mut task: PooledTask, change: SpaceChange) -> PooledTask {
+    if let Some(name) = change.name {
+        task = task.named(name);
+    }
+    if let Some(priority) = change.priority {
+        task = task.at_priority(priority);
+    }
+    task
 }
 
 fn stop(tx: &Write<'_>, space: &SpaceId) -> Result<Body> {
@@ -270,11 +270,9 @@ fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumb
         | Command::CheckRemoval
         | Command::Remove { .. }
         | Command::StartNow { .. } => Ok(()),
-        Command::Rename(_)
-        | Command::Prioritize(_)
-        | Command::CheckStop
-        | Command::Stop
-        | Command::Resume => Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number)),
+        Command::Set(_) | Command::CheckStop | Command::Stop | Command::Resume => {
+            Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number))
+        }
     }
 }
 

@@ -203,9 +203,9 @@ impl ModeSpace {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct RenamedSpace {
+pub struct UpdatedSpace {
     pub space: Space,
-    pub previous_name: SpaceName,
+    pub previous_name: Option<SpaceName>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -217,19 +217,19 @@ pub struct Reparented {
 }
 
 #[derive(Debug)]
-pub enum Renamed {
-    Space(Box<RenamedSpace>),
+pub enum Updated {
+    Space(Box<UpdatedSpace>),
     Pooled(Box<crate::hub::pool::PoolAnswer>),
 }
 
-impl TryFrom<crate::protocol::Body> for Renamed {
+impl TryFrom<crate::protocol::Body> for Updated {
     type Error = anyhow::Error;
 
     fn try_from(body: crate::protocol::Body) -> anyhow::Result<Self> {
         match body {
-            crate::protocol::Body::RenamedSpace(renamed) => Ok(Self::Space(Box::new(renamed))),
+            crate::protocol::Body::UpdatedSpace(updated) => Ok(Self::Space(Box::new(updated))),
             crate::protocol::Body::PooledSpace(pooled) => Ok(Self::Pooled(pooled)),
-            body => Err(body.unexpected("RenamedSpace")),
+            body => Err(body.unexpected("UpdatedSpace")),
         }
     }
 }

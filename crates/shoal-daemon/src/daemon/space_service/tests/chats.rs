@@ -303,7 +303,7 @@ async fn a_renamed_chat_keeps_its_files() {
         .await?;
         let chat = renamed.space;
         assert!(chat.worktree().is_none(), "renamed a workspace");
-        anyhow::Ok((chat, renamed.previous_name))
+        anyhow::Ok((chat, renamed.previous_name.unwrap()))
     };
     assert!(rename("gone", "topic").await.is_err());
     assert_eq!(
@@ -691,9 +691,9 @@ async fn a_reader_reads_the_space_it_reads_but_does_not_change_it() {
     });
     let refused = authorize(&manager, Some(&"chat".into()), &mut change).await;
     assert!(refused.is_err());
-    let mut rename = Operation::from(SpaceMethod::RenameSpace {
+    let mut rename = Operation::from(SpaceMethod::SetSpace {
         space: SpaceSelector::id(&other.id),
-        name: "renamed".parse().unwrap(),
+        change: shoal_protocol::protocol::SpaceChange::name("renamed".parse().unwrap()),
     });
     let refused = authorize(&manager, Some(&"chat".into()), &mut rename).await;
     assert!(refused.is_err());

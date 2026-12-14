@@ -152,12 +152,6 @@ pub(super) async fn handle(
             }
             Body::QueueEntry(entry)
         }
-        QueueMethod::SetPriority { space, priority } => Body::Prioritized(
-            manager
-                .spaces
-                .set_priority(&**manager, caller, &space, priority)
-                .await?,
-        ),
         // The hub answers it while the space waits in its pool; a machine
         // that records the space has claimed it, so it waits no more.
         QueueMethod::CancelPooled { space } => {
@@ -230,10 +224,9 @@ async fn on_entry_machine(
 impl Checked for QueueMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::SetPriority { .. }
-            | Self::CancelPooled { .. }
-            | Self::GrantPooled { .. }
-            | Self::BlockerDone { .. } => Some(TargetCheck::Space),
+            Self::CancelPooled { .. } | Self::GrantPooled { .. } | Self::BlockerDone { .. } => {
+                Some(TargetCheck::Space)
+            }
             Self::QueueAgent { .. } | Self::AdmitCommand { .. } => Some(TargetCheck::Workspace),
             Self::ListQueue
             | Self::ListQueueEverywhere
@@ -266,9 +259,7 @@ impl Scoped for QueueMethod {
             QueueMethod::ListQueue
             | QueueMethod::ListQueueEverywhere
             | QueueMethod::QueueRemove { .. } => None,
-            QueueMethod::SetPriority { space, .. }
-            | QueueMethod::CancelPooled { space }
-            | QueueMethod::BlockerDone { space } => Some(space),
+            QueueMethod::CancelPooled { space } | QueueMethod::BlockerDone { space } => Some(space),
             QueueMethod::GrantPooled { space, .. } => {
                 let start = format!("start pooled space {space} now");
                 (manager

@@ -138,9 +138,12 @@ pub(super) async fn handle(
                 .find_spaces(&**manager, caller, &target)
                 .await?,
         ),
-        SpaceMethod::RenameSpace { space, name } => {
-            Body::RenamedSpace(manager.spaces.rename_space(&space, &name).await?)
-        }
+        SpaceMethod::SetSpace { space, change } => Body::UpdatedSpace(
+            manager
+                .spaces
+                .set_space(&**manager, caller, &space, change)
+                .await?,
+        ),
         SpaceMethod::ReparentSpace { space, parent } => Body::Reparented(Box::new(
             manager
                 .spaces
@@ -315,7 +318,7 @@ async fn start_following(
 impl Checked for SpaceMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::RenameSpace { .. }
+            Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
@@ -387,7 +390,7 @@ impl Scoped for SpaceMethod {
             // Ending a reading grants nothing, so it needs only the reader,
             // whatever the caller reaches of what it reads.
             SpaceMethod::UnreadWorktrees { space, .. } => Some(space),
-            SpaceMethod::RenameSpace { space, .. }
+            SpaceMethod::SetSpace { space, .. }
             | SpaceMethod::SpaceStatus { space }
             | SpaceMethod::EnterSpace { space }
             | SpaceMethod::SpaceSessions { space }
@@ -430,7 +433,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. }
             | SpaceMethod::SpaceLog { .. }
-            | SpaceMethod::RenameSpace { .. }
+            | SpaceMethod::SetSpace { .. }
             | SpaceMethod::ReparentSpace { .. }
             | SpaceMethod::ReadWorktrees { .. }
             | SpaceMethod::UnreadWorktrees { .. }

@@ -7,12 +7,12 @@ use shoal_protocol::reach::Question;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{
-        Everywhere, FoundSpaces, HiddenSpaces, Located, Reads, Renamed, Space, SpaceOffer,
-        SpaceTarget, Spaces,
+        Everywhere, FoundSpaces, HiddenSpaces, Located, Reads, Space, SpaceOffer, SpaceTarget,
+        Spaces, Updated,
     },
-    protocol::{Operation, SpaceMethod},
+    protocol::{Operation, SpaceChange, SpaceMethod},
     scope_tokens::ScopeToken,
-    space_names::{SpaceName, SpaceSelector},
+    space_names::SpaceSelector,
     status::StatusAnswer,
 };
 use std::collections::BTreeMap;
@@ -125,8 +125,8 @@ pub fn unread(space: SpaceSelector, reads: Vec<SpaceSelector>) -> Prepared<Reads
     Prepared::new(SpaceMethod::UnreadWorktrees { space, reads })
 }
 
-pub fn rename_space(space: SpaceSelector, name: SpaceName) -> Prepared<Renamed> {
-    Prepared::new(SpaceMethod::RenameSpace { space, name })
+pub fn set_space(space: SpaceSelector, change: SpaceChange) -> Prepared<Updated> {
+    Prepared::new(SpaceMethod::SetSpace { space, change })
 }
 
 /// Move `space`, with the spaces below it, below `parent`, or to the top

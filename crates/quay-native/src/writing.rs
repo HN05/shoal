@@ -103,9 +103,12 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
                 .await?;
         }
         Write::Rename { space, name } => {
-            spaces::rename_space(SpaceSelector::from(space), name)
-                .send(connector)
-                .await?;
+            spaces::set_space(
+                SpaceSelector::from(space),
+                shoal_protocol::protocol::SpaceChange::name(name),
+            )
+            .send(connector)
+            .await?;
         }
         Write::Start(start) => {
             let created = match launches::launch(connector, launch(start)).await? {

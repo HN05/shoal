@@ -101,7 +101,7 @@ pub use response::{Body, ErrorCode, RemoteError, Response};
 pub use reviews::{ReviewMethod, ReviewPiece};
 pub use secrets::SecretMethod;
 pub use simulators::SimulatorMethod;
-pub use spaces::SpaceMethod;
+pub use spaces::{SpaceChange, SpaceMethod};
 pub use status::{
     AccessStall, DaemonStatus, MemoryLimitSource, PRIVACY_PROMPT, SliceMemoryCap, WorkMemoryLimit,
 };

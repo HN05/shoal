@@ -2,7 +2,45 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
-use crate::space_names::SpaceSelector;
+use crate::{
+    priority::Priority,
+    space_names::{SpaceName, SpaceSelector},
+};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<SpaceName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+}
+
+impl SpaceChange {
+    pub fn name(name: SpaceName) -> Self {
+        Self {
+            name: Some(name),
+            priority: None,
+        }
+    }
+
+    pub fn priority(priority: Priority) -> Self {
+        Self {
+            name: None,
+            priority: Some(priority),
+        }
+    }
+
+    pub fn checked(&self) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            self.name.is_some() || self.priority.is_some(),
+            "no space change requested"
+        );
+        Ok(Self {
+            name: self.name.as_ref().map(SpaceName::checked).transpose()?,
+            priority: self.priority,
+        })
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -97,10 +135,9 @@ pub enum SpaceMethod {
         space: SpaceSelector,
         reads: Vec<SpaceSelector>,
     },
-    /// Rename `space`; the reply also gives its name before.
-    RenameSpace {
+    SetSpace {
         space: SpaceSelector,
-        name: crate::space_names::SpaceName,
+        change: SpaceChange,
     },
     /// Move `space`, with the spaces below it, below `parent`, or to the
     /// top level for space 0, answered with [`super::Body::Reparented`].
@@ -244,7 +281,7 @@ impl SpaceMethod {
             | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. } => true,
-            Self::RenameSpace { .. }
+            Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
@@ -285,7 +322,7 @@ impl SpaceMethod {
             Self::ReparentSpace { .. } => true,
             // A repeat refuses the worktrees the first one stopped reading.
             Self::UnreadWorktrees { .. }
-            | Self::RenameSpace { .. }
+            | Self::SetSpace { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::AttachSession { .. } => false,
@@ -312,7 +349,7 @@ impl SpaceMethod {
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectSpaces { .. }
-            | Self::RenameSpace { .. }
+            | Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
@@ -332,7 +369,7 @@ impl SpaceMethod {
     /// what the caller's execution or terminal reads, stay with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::RenameSpace { .. }
+            Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
@@ -369,7 +406,7 @@ impl SpaceMethod {
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::RenameSpace { space, .. }
+            Self::SetSpace { space, .. }
             | Self::ReparentSpace { space, .. }
             | Self::ReadWorktrees { space, .. }
             | Self::UnreadWorktrees { space, .. }
