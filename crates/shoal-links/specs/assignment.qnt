@@ -13,7 +13,7 @@ module assignment {
   }
 
   // Origin::record, including a repeated link.
-  action assign(existing, started) = all {
+  action assignItem(existing, started) = all {
     not(reading),
     linked' = true,
     pending' = pending or (not(linked) and existing and started),
@@ -39,7 +39,7 @@ module assignment {
   action unlink = all { not(reading), init }
 
   action step = any {
-    assign(true, true), assign(false, true), assign(true, false),
+    assignItem(true, true), assignItem(false, true), assignItem(true, false),
     read, restart, queue, unlink,
   }
 
@@ -50,7 +50,7 @@ module assignment {
   }
 
   run aRestartDuringTheReadKeepsOneDeliveryTest =
-    init.then(assign(true, true)).then(read).then(restart)
-      .then(assign(true, true)).then(read).then(queue).then(restart)
+    init.then(assignItem(true, true)).then(read).then(restart)
+      .then(assignItem(true, true)).then(read).then(queue).then(restart)
       .then(all { assert(queued == 1 and not(pending)), restart })
 }
