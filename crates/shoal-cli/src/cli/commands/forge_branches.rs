@@ -64,7 +64,11 @@ pub(super) async fn delete(
         crate::client::branches::list(target, None)
     });
     let target = select_item_target(ctx, space, repo.name, None, &listing).await?;
-    let deletion = crate::client::branches::delete(&ctx.paths, target, branches, force);
+    let deletion = shoal_protocol::branches::BranchDeletion::Named {
+        branches: branches.into_iter().map(Into::into).collect(),
+        force,
+    };
+    let deletion = crate::client::branches::delete(&ctx.paths, target, deletion);
     let deleted = ctx.progress("Deleting branches", deletion).await?;
     ctx.show(deleted, |deleted| {
         for branch in deleted {

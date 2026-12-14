@@ -2,7 +2,8 @@ use anyhow::Result;
 
 use crate::connection::{Daemon, PreparedPages, pages};
 use shoal_protocol::{
-    branches::{DeletedBranch, ListedBranch},
+    branches::{BranchDeletion, DeletedBranch, ListedBranch},
+    model::BranchTarget,
     protocol::{BranchMethod, RepoTarget},
 };
 
@@ -10,19 +11,21 @@ pub fn list(target: RepoTarget, merged: Option<bool>) -> PreparedPages<ListedBra
     PreparedPages::new(BranchMethod::ListForgeBranches { target, merged })
 }
 
-/// Delete `branches` on the forge of the `target` repository, those whose
-/// changes the default branch lacks only with `force`, or none when one is
-/// refused.
+pub async fn plan_merged_deletion(
+    daemon: &impl Daemon,
+    target: RepoTarget,
+) -> Result<Vec<BranchTarget>> {
+    pages(daemon, BranchMethod::PlanMergedBranchDeletion { target }).await
+}
+
 pub async fn delete(
     daemon: &impl Daemon,
     target: RepoTarget,
-    branches: Vec<String>,
-    force: bool,
+    deletion: BranchDeletion,
 ) -> Result<Vec<DeletedBranch>> {
-    let method = BranchMethod::DeleteForgeBranches {
-        target,
-        branches: branches.into_iter().map(Into::into).collect(),
-        force,
-    };
-    pages(daemon, method).await
+    pages(
+        daemon,
+        BranchMethod::DeleteForgeBranches { target, deletion },
+    )
+    .await
 }

@@ -41,3 +41,14 @@ pub struct DeletedBranch {
     pub name: BranchName,
     pub head: CommitId,
 }
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BranchDeletion {
+    Named {
+        branches: Vec<BranchName>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        force: bool,
+    },
+    Merged(Vec<crate::model::BranchTarget>),
+}

@@ -27,14 +27,16 @@ pub(super) async fn handle(
                 .await;
             Ok(Answer::pages(listed, Body::ForgeBranches))
         }
-        BranchMethod::DeleteForgeBranches {
-            target,
-            branches,
-            force,
-        } => {
+        BranchMethod::PlanMergedBranchDeletion { target } => {
+            let planned = manager
+                .links
+                .plan_merged_branch_deletion(&**manager, &target, caller);
+            Ok(Answer::pages(planned.await, Body::PlannedBranches))
+        }
+        BranchMethod::DeleteForgeBranches { target, deletion } => {
             let deleted = manager
                 .links
-                .delete_branches(&**manager, &target, &branches, force, caller);
+                .delete_branches(&**manager, &target, &deletion, caller);
             Ok(Answer::pages(deleted.await, Body::DeletedBranches))
         }
     }
@@ -43,9 +45,9 @@ pub(super) async fn handle(
 impl Checked for BranchMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ListForgeBranches { .. } | Self::DeleteForgeBranches { .. } => {
-                Some(TargetCheck::Space)
-            }
+            Self::ListForgeBranches { .. }
+            | Self::PlanMergedBranchDeletion { .. }
+            | Self::DeleteForgeBranches { .. } => Some(TargetCheck::Space),
         }
     }
 }
@@ -65,7 +67,8 @@ impl Scoped for BranchMethod {
             // it, and a chat without a repository makes it in a registered
             // checkout as its own space; its `push` permission decides it
             // once it knows the commits it deletes.
-            BranchMethod::DeleteForgeBranches { target, .. } => {
+            BranchMethod::PlanMergedBranchDeletion { target }
+            | BranchMethod::DeleteForgeBranches { target, .. } => {
                 let context = own_context(caller, target);
                 Ok(Some(change_context_space(manager, caller, context).await?))
             }

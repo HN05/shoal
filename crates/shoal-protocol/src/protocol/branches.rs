@@ -1,7 +1,6 @@
 use super::{Forwarding, Target};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_refs::BranchName;
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -16,30 +15,28 @@ pub enum BranchMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         merged: Option<bool>,
     },
-    /// Delete `branches` on the forge, each at the commit it points to, or
-    /// none when one is refused, answered in one or more `deleted_branches`
-    /// frames and then `ok`; `force` deletes those whose changes the
-    /// default branch lacks.
+    PlanMergedBranchDeletion {
+        #[serde(flatten)]
+        target: super::RepoTarget,
+    },
     DeleteForgeBranches {
         #[serde(flatten)]
         target: super::RepoTarget,
-        branches: Vec<BranchName>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        force: bool,
+        deletion: crate::branches::BranchDeletion,
     },
 }
 
 impl BranchMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListForgeBranches { .. } => true,
+            Self::ListForgeBranches { .. } | Self::PlanMergedBranchDeletion { .. } => true,
             Self::DeleteForgeBranches { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListForgeBranches { .. } => true,
+            Self::ListForgeBranches { .. } | Self::PlanMergedBranchDeletion { .. } => true,
             Self::DeleteForgeBranches { .. } => false,
         }
     }
@@ -48,15 +45,17 @@ impl BranchMethod {
 impl BranchMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ListForgeBranches { .. } | Self::DeleteForgeBranches { .. } => Forwarding::Online,
+            Self::ListForgeBranches { .. }
+            | Self::PlanMergedBranchDeletion { .. }
+            | Self::DeleteForgeBranches { .. } => Forwarding::Online,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::ListForgeBranches { target, .. } | Self::DeleteForgeBranches { target, .. } => {
-                target.named_space().map(Target::Space)
-            }
+            Self::ListForgeBranches { target, .. }
+            | Self::PlanMergedBranchDeletion { target }
+            | Self::DeleteForgeBranches { target, .. } => target.named_space().map(Target::Space),
         }
     }
 }

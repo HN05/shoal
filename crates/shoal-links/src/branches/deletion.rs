@@ -1,12 +1,16 @@
 //! Deleting branches on the forge, each only at the commit it was read at.
 //! `docs/design/forge.md` says which branches go.
+mod merged;
+
 use anyhow::{Context, Result, bail};
 use shoal_daemon_base::{callers::Caller, permitted_actions::Action};
 use shoal_forge::branches::BranchRequests;
+use shoal_forge_types::branches::OpenPull;
 use shoal_git as git;
 use shoal_protocol::{
-    branches::{DeletedBranch, ListedBranch, SpaceWork},
+    branches::{BranchDeletion, DeletedBranch, ListedBranch, SpaceWork},
     config::permissions::PermissionKey,
+    model::BranchTarget,
     protocol::RepoTarget,
 };
 use shoal_refs::BranchName;
@@ -16,27 +20,57 @@ use super::ReadBranches;
 use crate::{Links, daemon::Daemon, place::Access};
 
 impl Links {
-    /// Delete the branches `names` names on the forge of the `target`
-    /// repository, those whose changes the default branch lacks only with
-    /// `force`, or none when one is refused.
+    pub async fn plan_merged_branch_deletion(
+        &self,
+        daemon: &dyn Daemon,
+        target: &RepoTarget,
+        caller: &Caller,
+    ) -> Result<Vec<BranchTarget>> {
+        let read = self
+            .read_branches(daemon, target, Access::Change, caller)
+            .await?;
+        let Some(checkout) = &read.checkout else {
+            return Ok(Vec::new());
+        };
+        Ok(merged::plan(&checkout.id, &read.listed, &read.pulls))
+    }
+
     pub async fn delete_branches(
         &self,
         daemon: &dyn Daemon,
         target: &RepoTarget,
-        names: &[BranchName],
-        force: bool,
+        deletion: &BranchDeletion,
         caller: &Caller,
     ) -> Result<Vec<DeletedBranch>> {
         let read = (self.read_branches(daemon, target, Access::Change, caller)).await?;
-        let doomed = deletable(daemon, &read, names, force, caller).await?;
+        let doomed = deletable(daemon, &read, deletion, caller).await?;
         ensure_unmoved(&read, &doomed).await?;
         authorize_deletions(daemon, &read, &doomed, caller).await?;
         delete_checked(&read, &doomed, self.config.inherited()).await
     }
 }
 
-/// The branches of `read` that `names` names, once none is refused.
 async fn deletable<'a>(
+    daemon: &dyn Daemon,
+    read: &'a ReadBranches,
+    deletion: &BranchDeletion,
+    caller: &Caller,
+) -> Result<Vec<&'a ListedBranch>> {
+    match deletion {
+        BranchDeletion::Named { branches, force } => {
+            named(daemon, read, branches, *force, caller).await
+        }
+        BranchDeletion::Merged(plan) => {
+            let checkout = read
+                .checkout
+                .as_ref()
+                .context("the repository is no longer registered")?;
+            merged::checked(&checkout.id, &read.listed, &read.pulls, plan)
+        }
+    }
+}
+
+async fn named<'a>(
     daemon: &dyn Daemon,
     read: &'a ReadBranches,
     names: &[BranchName],
@@ -71,7 +105,23 @@ async fn deletable<'a>(
     Ok(doomed)
 }
 
-/// Why `branch` cannot go, if it cannot.
+fn protection(branch: &ListedBranch, pulls: &[OpenPull]) -> Option<String> {
+    let name = &branch.branch.name;
+    if branch.default {
+        return Some("it is the default branch".into());
+    }
+    if branch.branch.protected {
+        return Some("the forge protects it".into());
+    }
+    if let Some(pull) = pulls.iter().find(|pull| pull.joins(name)) {
+        let pull = pull.number.selector();
+        return Some(format!(
+            "it is the head or base of {pull}, which is open; merge or close it first"
+        ));
+    }
+    None
+}
+
 async fn refusal(
     daemon: &dyn Daemon,
     read: &ReadBranches,
@@ -79,18 +129,8 @@ async fn refusal(
     force: bool,
     caller: &Caller,
 ) -> Result<Option<String>> {
-    let name = &branch.branch.name;
-    if branch.default {
-        return Ok(Some("it is the default branch".into()));
-    }
-    if branch.branch.protected {
-        return Ok(Some("the forge protects it".into()));
-    }
-    if let Some(pull) = read.pulls.iter().find(|pull| pull.joins(name)) {
-        let pull = pull.number.selector();
-        return Ok(Some(format!(
-            "it is the head or base of {pull}, which is open; merge or close it first"
-        )));
+    if let Some(reason) = protection(branch, &read.pulls) {
+        return Ok(Some(reason));
     }
     if let Some(space) = &branch.space
         && space.state == SpaceWork::Active

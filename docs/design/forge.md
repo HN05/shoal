@@ -499,8 +499,16 @@ never in a file, the environment or argv.
 The daemon checks every named branch before it deletes any.
 [Delete branches](../reference/branches.md#delete-branches) lists what it
 refuses. A space's branch is active while the space exists without a recorded
-completion and the default branch lacks its changes. A finished space's branch
-goes as any other. The space keeps its local branch.
+completion and the default branch lacks its changes. Named deletion can
+remove a finished space's forge branch. The space keeps its local branch.
+
+For `--merged`, the daemon selects branches from the same rows as
+`branch ls` and checks both ends of open PRs. It skips every workspace's
+branch until removal because deleting its upstream would make its commits
+count as unpushed. The CLI confirms a plan of repository IDs, branch names
+and heads. The daemon checks the plan against a fresh listing before the
+usual commit checks, approvals and pushes. A newly eligible branch stays
+out of the confirmed plan.
 
 ## Other repositories
 
