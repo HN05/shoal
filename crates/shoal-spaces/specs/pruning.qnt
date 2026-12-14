@@ -34,13 +34,13 @@ module pruning {
 
   // A snapshot, fetch or ref update can reuse an old object before
   // publishing it. finish_prune must wait for each writer's gate.
-  action beginWrite(id: int) = all {
+  action beginWrite(id: int): bool = all {
     s.location != Removed, not(s.exclusive), s.present.contains(id),
     not(s.writing.contains(id)),
     s' = { ...s, writing: s.writing.union(Set(id)) },
   }
 
-  action publish(id: int) = all {
+  action publish(id: int): bool = all {
     s.writing.contains(id),
     s' = { ...s, writing: s.writing.exclude(Set(id)),
            reachable: s.reachable.union(Set(id)) },
@@ -72,7 +72,7 @@ module pruning {
   }
 
   // Repository moves and lock_for_removal take the path gate first.
-  action relocate(destination: Location) = all {
+  action relocate(destination: Location): bool = all {
     not(s.pinned), s.writing == Set(), s.location != Removed,
     s' = { ...s, location: destination },
   }
