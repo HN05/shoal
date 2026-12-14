@@ -232,12 +232,12 @@ fn the_header_offers_a_diff_only_for_a_workspace() {
     };
     assert_eq!(
         labels(&selected(vec![space(chat)])),
-        ["Open terminal", "Pull request"]
+        ["Open terminal", "Pull request", "Remove"]
     );
     let workspace = selected(vec![space(workspace("w1", 1, "fix", 0))]);
     assert_eq!(
         labels(&workspace),
-        ["Open terminal", "Diff", "Pull request"]
+        ["Open terminal", "Diff", "Pull request", "Remove"]
     );
     assert_eq!(
         thread_view(&workspace).toolbar.branch.as_deref(),

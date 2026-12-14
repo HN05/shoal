@@ -1,10 +1,13 @@
 //! Sample records that stand in for Shoal until the web client reaches it
 //! through the gateway, as `docs/design/quay.md` says.
-use quay_core::{Msg, effects::DaemonEffect, replica::Source, starts::StartChoices};
+use quay_core::{
+    Msg, effects::DaemonEffect, removals::Removal, replica::Source, starts::StartChoices,
+};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     demos::Running,
     launches::settling::ModeOption,
+    removal::UnsavedWork,
     subscriptions::{Update, records::Record},
     time::UnixTime,
     transcripts::{FollowedSession, events::SessionEvents},
@@ -78,6 +81,10 @@ impl Sample {
             DaemonEffect::ReadStartChoices { repository } => vec![Msg::StartChoicesRead {
                 repository,
                 choices: start_choices(),
+            }],
+            DaemonEffect::CheckRemoval { space } => vec![Msg::RemovalChecked {
+                result: Ok(Box::new(removal_of(&space))),
+                space,
             }],
             DaemonEffect::LoadDiff { space, load } => vec![Msg::DiffLoaded {
                 space,
@@ -153,6 +160,21 @@ impl Sample {
                 events: self.events.clone(),
             },
         ]
+    }
+}
+
+/// What removing a workspace with unsaved files takes.
+fn removal_of(space: &SpaceId) -> Removal {
+    Removal {
+        space: space.clone(),
+        losses: vec![
+            "Deletes uncommitted changes or untracked files.".to_owned(),
+            "`shoal restore` brings them back until the checkpoint expires.".to_owned(),
+            "Stops its agent. `shoal restore` brings the thread back.".to_owned(),
+        ],
+        changed_files: vec![" M src/cache.rs".to_owned(), "?? notes.md".to_owned()],
+        unsaved: UnsavedWork::All,
+        pooled: false,
     }
 }
 

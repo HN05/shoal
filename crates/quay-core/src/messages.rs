@@ -18,6 +18,7 @@ use shoal_protocol::{
 
 use crate::{
     effects::{LoadId, TerminalTarget},
+    removals::Removal,
     replica::Source,
     settings::{Change, Settings},
     starts::StartChoices,
@@ -91,6 +92,10 @@ pub enum Msg {
     StartChoicesLost {
         repository: RepositoryId,
     },
+    RemovalChecked {
+        space: SpaceId,
+        result: Result<Box<Removal>, String>,
+    },
 
     SelectSpace(SpaceId),
     ReadEarlierSession(SpaceId),
@@ -116,6 +121,10 @@ pub enum Msg {
     ReadAlerts(Vec<Alert>),
     Interrupt(SpaceId),
     Resume(SpaceId),
+    /// Ask the daemon what removing the space takes, to confirm it.
+    RemoveSpace(SpaceId),
+    ConfirmRemoval,
+    CancelRemoval,
     Rename {
         space: SpaceId,
         name: String,

@@ -19,12 +19,12 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::Space,
     space_state::{AgentStage, StartKind},
-    state::AgentState,
+    state::{AgentState, WorkspaceState},
     subscriptions::records::{RecordKey, RecordKind, SpaceRecord},
 };
 
 use super::{
-    Action, Role,
+    Action, Role, removal,
     sidebar::{branch, title},
     stale_text,
     status::{Status, status},
@@ -163,6 +163,7 @@ fn header(model: &Model, record: &SpaceRecord) -> Header {
     }
     actions.push(Action::new("Pull request", Msg::OpenPanel(PanelTab::Pr)));
     actions.extend(agent_control(model, space));
+    actions.extend(removal::offered(model, space));
     Header {
         title: title(model, record),
         number: format!("#{}", space.number.get()),
@@ -200,7 +201,7 @@ fn agent_control(model: &Model, space: &Space) -> Option<Action> {
 fn toolbar(record: &SpaceRecord) -> Toolbar {
     let worktree = record.space.worktree();
     let state = worktree
-        .filter(|tree| tree.state != shoal_protocol::state::WorkspaceState::Ready)
+        .filter(|tree| tree.state != WorkspaceState::Ready)
         .map(|tree| match &tree.error {
             Some(error) => format!("{}: {error}", tree.state.as_str()),
             None => tree.state.as_str().to_owned(),

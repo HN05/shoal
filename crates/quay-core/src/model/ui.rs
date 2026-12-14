@@ -9,6 +9,7 @@ use shoal_protocol::{
 use crate::{
     effects::{LoadId, TerminalTarget},
     messages::{PanelTab, ProjectKey},
+    removals::Removal,
     starts::StartChoices,
     views::Kept,
     writes::WriteId,
@@ -27,6 +28,7 @@ pub(crate) struct Ui {
     pub(crate) drawer: Drawer,
     pub(crate) palette: Option<PaletteState>,
     pub(crate) settings_open: bool,
+    pub(crate) removal: Option<Removing>,
     pub(crate) notices: Vec<Notice>,
     next_notice: u64,
     pub(crate) followed_items: Option<RepositoryId>,
@@ -41,6 +43,23 @@ pub(crate) enum Selection {
     Draft(RepositoryId),
     Starting(WriteId),
     Items(RepositoryId),
+}
+
+/// The removal the user is asked to confirm.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Removing {
+    /// The daemon has yet to say what removing the space takes.
+    Checking(SpaceId),
+    Confirming(Removal),
+}
+
+impl Removing {
+    pub(crate) fn space(&self) -> &SpaceId {
+        match self {
+            Self::Checking(space) => space,
+            Self::Confirming(removal) => &removal.space,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

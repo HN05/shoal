@@ -147,6 +147,7 @@ impl Model {
                 "Message not sent"
             }
             Write::ReadAlerts(_) => "Alerts not marked read",
+            Write::Remove { .. } => "Thread not removed",
             Write::Rename { .. } => "Rename refused",
             Write::Resume { .. } => "Agent not resumed",
             Write::Start(start) => {

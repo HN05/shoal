@@ -118,7 +118,7 @@ impl Model {
         }
     }
 
-    fn issue(&mut self, write: Write) -> (WriteId, Vec<Effect>) {
+    pub(super) fn issue(&mut self, write: Write) -> (WriteId, Vec<Effect>) {
         let id = self.writes.issue(write.clone(), &self.replica, self.now);
         (id, vec![Effect::Daemon(DaemonEffect::Write { id, write })])
     }

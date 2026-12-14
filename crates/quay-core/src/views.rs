@@ -3,6 +3,7 @@ pub mod drawer;
 pub mod items;
 pub mod palette;
 pub mod panel;
+pub mod removal;
 pub mod settings;
 pub mod sidebar;
 pub mod status;
@@ -48,6 +49,7 @@ pub struct Screen {
     pub drawer: Option<drawer::Drawer>,
     pub palette: Option<palette::Palette>,
     pub settings: Option<settings::SettingsView>,
+    pub removal: Option<removal::RemovalView>,
     pub notices: Vec<NoticeView>,
     pub alerts: Vec<alerts::AlertView>,
     pub read_alerts: Option<Action>,
@@ -96,6 +98,7 @@ impl Model {
             drawer: drawer::drawer(self),
             palette: palette::palette(self),
             settings: settings::settings(self),
+            removal: removal::removal(self),
             notices: notices(self),
             alerts: alerts::alerts(self),
             read_alerts: alerts::read_all(self),

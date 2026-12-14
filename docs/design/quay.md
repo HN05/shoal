@@ -102,6 +102,16 @@ stopped. The daemon names them only in its answer, so a notice keeps each as
 the `shoal run` command that runs it again, quoted for a shell as `shoal
 resume` prints it, for the user to copy whole.
 
+A thread, its row in the terminal's sidebar and the palette offer to remove
+its space, as `shoal rm` does. The client first asks the daemon what the
+removal takes, and shows that for the user to confirm: the spaces below it,
+its unsaved work with the files Git lists, its holds, and whether `shoal
+restore` brings each back. The removal names the unsaved work of that check,
+so the daemon refuses to delete work that appeared since. A workspace that
+another lifecycle operation holds is not offered for removal until that
+operation ends. The removal goes on in the background once the daemon
+accepts it, and a step that fails then reaches the user as an alert.
+
 A thread that waits for the user takes an answer in text. Where its latest
 post from the other side carries a [surface](coordination.md#surfaces) the
 user has not answered, the question also offers the surface's actions that
@@ -320,6 +330,8 @@ hide from every subscription:
   start before any update shows it;
 - a decision whose approved work the daemon started, such as a push, whose
   request stays pending while the work runs and again if it fails.
+- a removal, which goes on after the daemon accepts it and can fail without
+  the space ever leaving;
 
 A later rename of a space replaces a pending one.
 

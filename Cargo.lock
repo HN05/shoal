@@ -3807,6 +3807,7 @@ dependencies = [
  "anyhow",
  "backon",
  "quay-core",
+ "serde_json",
  "shoal-client",
  "shoal-ids",
  "shoal-protocol",

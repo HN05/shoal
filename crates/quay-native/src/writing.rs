@@ -16,7 +16,7 @@ use shoal_protocol::{
 
 use tokio::sync::mpsc;
 
-use crate::{agents, reason, starting};
+use crate::{agents, reason, removing, starting};
 
 pub(crate) async fn send_in_order(
     connector: Connector,
@@ -102,6 +102,11 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
                 .send(connector)
                 .await?;
         }
+        Write::Remove {
+            space,
+            unsaved,
+            pooled,
+        } => removing::remove(connector, space, unsaved, pooled).await?,
         Write::Rename { space, name } => {
             spaces::set_space(
                 SpaceSelector::from(space),

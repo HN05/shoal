@@ -7,7 +7,7 @@ use shoal_protocol::{
 };
 
 use super::{
-    Action, Role, stale_text,
+    Action, Role, removal, stale_text,
     status::{Status, last_activity, status},
 };
 use crate::{
@@ -49,6 +49,7 @@ pub struct ThreadRow {
     pub pending: bool,
     pub stale: Option<String>,
     pub open: Option<Action>,
+    pub remove: Option<Action>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,6 +223,7 @@ fn thread_row(model: &Model, record: &SpaceRecord, depth: usize) -> ThreadRow {
         pending: model.writes.name_of(&space.id).is_some(),
         stale: (model.replica.stale(&key)).map(|stale| stale_text(stale, model.now)),
         open: Some(Action::new("Open", Msg::SelectSpace(space.id.clone()))),
+        remove: removal::offered(model, space),
     }
 }
 
@@ -239,6 +241,7 @@ fn starting_row(model: &Model, pending: &Pending, start: &Start) -> ThreadRow {
         pending: true,
         stale: None,
         open: None,
+        remove: None,
     }
 }
 

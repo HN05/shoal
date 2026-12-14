@@ -2,6 +2,7 @@ mod composing;
 mod forwards;
 mod items;
 mod panels;
+mod removing;
 mod sessions;
 mod syncing;
 mod ui;
@@ -18,7 +19,7 @@ use crate::{
 pub(crate) use composing::start_of;
 pub(crate) use forwards::{Forward, Forwards};
 pub(crate) use sessions::Sessions;
-pub(crate) use ui::{Draft, Load, Selection, Ui};
+pub(crate) use ui::{Draft, Load, Removing, Selection, Ui};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Config {
@@ -188,6 +189,16 @@ impl Model {
                     space: space.clone(),
                 };
                 self.control_agent(&space, resume)
+            }
+            Msg::RemoveSpace(space) => self.check_removal(space),
+            Msg::RemovalChecked { space, result } => {
+                self.removal_checked(&space, result);
+                Vec::new()
+            }
+            Msg::ConfirmRemoval => self.confirm_removal(),
+            Msg::CancelRemoval => {
+                self.ui.removal = None;
+                Vec::new()
             }
             Msg::Rename { space, name } => self.rename(space, name),
             Msg::OpenPanel(tab) => self.open_panel(tab),

@@ -5,6 +5,7 @@ mod agents;
 mod app;
 mod forwarding;
 mod reading;
+mod removing;
 mod sessions;
 mod starting;
 mod subscribing;
@@ -114,6 +115,15 @@ impl Runtime {
                             choices,
                         },
                         Err(_) => Msg::StartChoicesLost { repository },
+                    });
+                });
+            }
+            DaemonEffect::CheckRemoval { space } => {
+                tokio::spawn(async move {
+                    let checked = removing::check(&connector, &space).await;
+                    let _ = messages.send(Msg::RemovalChecked {
+                        space,
+                        result: checked.map(Box::new).map_err(|error| reason(&error)),
                     });
                 });
             }

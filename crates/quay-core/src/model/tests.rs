@@ -1,6 +1,7 @@
 use shoal_protocol::{
     item_numbers::ItemNumber,
     launches::settling::ModeOption,
+    removal::UnsavedWork,
     subscriptions::{
         Update,
         records::{Record, Topic},
@@ -13,8 +14,8 @@ use crate::{
     effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
     fixtures::{
         NOW, REPOSITORY, SESSION_FILE, approval, at, changed, chat, followed_session, message,
-        model_with, post, replied, session_end, session_events, session_page, space, start_choices,
-        thread, workspace,
+        model_with, post, removal, replied, session_end, session_events, session_page, space,
+        start_choices, thread, workspace,
     },
     messages::PanelTab,
     replica::Source,
@@ -213,6 +214,82 @@ fn a_resume_names_the_commands_it_left_stopped() {
     let reruns = "shoal run --workspace s1 -- cargo test\n\
                   shoal run --workspace s1 -- rm -rf 'build cache' '$HOME;x'";
     assert_eq!(notice.kept, Some(Kept::Commands(reruns.to_owned())));
+}
+
+#[test]
+fn a_space_is_removed_only_once_the_user_confirms_what_its_check_showed() {
+    let target = workspace("w1", 1, "fix", 0);
+    let space_id = target.space.id.clone();
+    let mut model = model_with(vec![space(target)]);
+    model.update(Msg::SelectSpace(space_id.clone()));
+
+    let effects = model.update(Msg::RemoveSpace(space_id.clone()));
+
+    let check = DaemonEffect::CheckRemoval {
+        space: space_id.clone(),
+    };
+    assert_eq!(daemon(&effects), [check]);
+    let asked = model.screen().removal.expect("a removal to confirm");
+    assert_eq!(asked.title, "Remove #1 fix?");
+    assert!(asked.confirm.is_none(), "the check has yet to answer");
+    assert!(model.update(Msg::ConfirmRemoval).is_empty());
+
+    model.update(Msg::RemovalChecked {
+        space: space_id.clone(),
+        result: Ok(Box::new(removal("w1"))),
+    });
+    let checked = model.screen().removal.expect("a removal to confirm");
+    assert_eq!(checked.changed_files, ["?? notes.md"]);
+    let effects = model.update(checked.confirm.expect("a checked removal").msg);
+
+    let remove = Write::Remove {
+        space: space_id.clone(),
+        unsaved: UnsavedWork::All,
+        pooled: false,
+    };
+    assert_eq!(written(&effects), [remove]);
+    assert!(model.screen().removal.is_none());
+    let crate::views::Main::Thread(view) = model.screen().main else {
+        panic!("expected a thread");
+    };
+    let offered =
+        (view.header.actions.iter()).any(|action| matches!(action.msg, Msg::RemoveSpace(_)));
+    assert!(!offered, "a removal is on its way");
+    assert!(model.update(Msg::RemoveSpace(space_id)).is_empty());
+
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "its files changed since the check".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    let refused = (
+        "Thread not removed".to_owned(),
+        "its files changed since the check".to_owned(),
+    );
+    assert_eq!(notices(&model), [refused]);
+}
+
+#[test]
+fn a_removal_the_user_left_takes_no_answer() {
+    let target = workspace("w1", 1, "fix", 0);
+    let space_id = target.space.id.clone();
+    let mut model = model_with(vec![space(target)]);
+    model.update(Msg::RemoveSpace(space_id.clone()));
+    model.update(Msg::CancelRemoval);
+
+    model.update(Msg::RemovalChecked {
+        space: space_id.clone(),
+        result: Ok(Box::new(removal("w1"))),
+    });
+
+    assert!(model.screen().removal.is_none());
+
+    model.update(Msg::RemoveSpace(space_id.clone()));
+    model.update(Msg::RemovalChecked {
+        space: space_id,
+        result: Err("workspace is preparing; wait for that operation to finish".to_owned()),
+    });
+
+    assert!(model.screen().removal.is_none());
+    assert_eq!(notices(&model)[0].0, "Thread not removed");
 }
 
 #[test]

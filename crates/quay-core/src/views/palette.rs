@@ -123,6 +123,10 @@ fn candidates(model: &Model) -> Vec<PaletteItem> {
                 Msg::OpenPanel(tab),
             ));
         }
+        items.push(command(
+            "Remove thread".to_owned(),
+            Msg::RemoveSpace(space.clone()),
+        ));
     }
     items.push(command("Settings".to_owned(), Msg::OpenSettings));
     let mut spaces: Vec<_> = model.replica.spaces().collect();

@@ -5,6 +5,7 @@ use shoal_protocol::{
     approvals::{ApprovalRequest, DecisionStatus},
     config::modes::ModeName,
     item_numbers::ItemNumber,
+    removal::UnsavedWork,
     space_names::SpaceName,
     threads::Answer,
     time::UnixTime,
@@ -35,6 +36,12 @@ pub enum Write {
         text: String,
     },
     ReadAlerts(Vec<Alert>),
+    /// Remove the space, deleting only the `unsaved` work the user saw.
+    Remove {
+        space: SpaceId,
+        unsaved: UnsavedWork,
+        pooled: bool,
+    },
     Rename {
         space: SpaceId,
         name: SpaceName,
@@ -166,6 +173,9 @@ impl Pending {
             Write::Message { .. } => true,
             Write::ReadAlerts(marked) => !(replica.alerts())
                 .any(|alert| !alert.read && marked.iter().any(|marked| same(marked, alert))),
+            // The removal goes on after the daemon accepts it, and a step
+            // that fails then reaches the user as an alert.
+            Write::Remove { .. } => true,
             // Another client can rename the space again before any update
             // shows this name, which the daemon applied once it accepted it.
             Write::Rename { .. } => true,
@@ -207,6 +217,7 @@ fn baseline(write: &Write, replica: &Replica) -> i64 {
         | Write::Interrupt { .. }
         | Write::Message { .. }
         | Write::ReadAlerts(_)
+        | Write::Remove { .. }
         | Write::Rename { .. }
         | Write::Resume { .. }
         | Write::Start(_) => 0,
@@ -283,6 +294,14 @@ impl Writes {
             Write::Interrupt { space: controlled } | Write::Resume { space: controlled } => {
                 controlled == space
             }
+            _ => false,
+        })
+    }
+
+    /// Whether a removal of `space` is on its way.
+    pub fn removes(&self, space: &SpaceId) -> bool {
+        self.pending().any(|pending| match &pending.write {
+            Write::Remove { space: removed, .. } => removed == space,
             _ => false,
         })
     }
