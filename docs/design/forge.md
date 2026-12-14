@@ -506,9 +506,11 @@ For `--merged`, the daemon selects branches from the same rows as
 `branch ls` and checks both ends of open PRs. It skips every workspace's
 branch until removal because deleting its upstream would make its commits
 count as unpushed. The CLI confirms a plan of repository IDs, branch names
-and heads. The daemon checks the plan against a fresh listing before the
-usual commit checks, approvals and pushes. A newly eligible branch stays
-out of the confirmed plan.
+and heads in branch name order. A plan can span several response frames,
+but the confirmation request must fit in one. The CLI sends the plan's
+SHA-256 digest. The daemon rebuilds the plan from a fresh listing and
+requires the same digest before the usual commit checks, approvals and
+pushes.
 
 ## Other repositories
 

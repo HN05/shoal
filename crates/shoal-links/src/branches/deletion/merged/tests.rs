@@ -50,7 +50,7 @@ fn open_pulls_keep_both_local_branches_and_only_the_base_for_forks() {
         pull("other", "fork-base", true),
     ];
     assert_eq!(
-        plan(&repo, &rows, &pulls),
+        plan(&repo, &rows, &pulls).targets,
         [BranchTarget {
             repository_id: repo,
             branch: "other".into(),
@@ -72,21 +72,30 @@ fn every_workspace_keeps_its_branch_until_removal() {
 fn confirmation_covers_only_the_planned_repository_names_and_heads() {
     let repo = RepositoryId::from("repo");
     let rows = [merged("one"), merged("two")];
-    let targets = plan(&repo, &rows, &[]);
+    let digest = BranchPlanDigest::of(&plan(&repo, &rows, &[]).targets).unwrap();
+    let mut reordered = rows.clone();
+    reordered.reverse();
     assert_eq!(
-        checked(&repo, &rows, &[], &targets[..1]).unwrap(),
-        [&rows[0]]
+        plan(&repo, &reordered, &[]).confirmed(&digest).unwrap(),
+        [&rows[0], &rows[1]]
     );
-    assert!(checked(&"other".into(), &rows, &[], &targets).is_err());
-    assert!(checked(&repo, &rows[..1], &[], &targets).is_err());
-    assert!(checked(&repo, &rows, &[], &[targets[0].clone(), targets[0].clone()]).is_err());
-    assert!(checked(&repo, &rows, &[pull("two", "main", false)], &targets).is_err());
+    assert!(
+        plan(&"other".into(), &rows, &[])
+            .confirmed(&digest)
+            .is_err()
+    );
+    assert!(plan(&repo, &rows[..1], &[]).confirmed(&digest).is_err());
+    assert!(
+        plan(&repo, &rows, &[pull("two", "main", false)])
+            .confirmed(&digest)
+            .is_err()
+    );
     let mut current = rows.clone();
     current[1].branch.head = "new".into();
-    assert!(checked(&repo, &current, &[], &targets).is_err());
+    assert!(plan(&repo, &current, &[]).confirmed(&digest).is_err());
     let mut claimed = rows;
     claimed[0].space = Some(owner(SpaceWork::Done));
-    assert!(checked(&repo, &claimed, &[], &targets).is_err());
+    assert!(plan(&repo, &claimed, &[]).confirmed(&digest).is_err());
 }
 
 #[test]
@@ -122,8 +131,8 @@ proptest! {
             }
             rows.push(row);
         }
-        let targets = plan(&repo, &rows, &[]);
-        let selected = checked(&repo, &rows, &[], &targets).unwrap();
+        expected.sort_by(|a, b| a.branch.name.cmp(&b.branch.name));
+        let selected = plan(&repo, &rows, &[]).branches;
         prop_assert_eq!(selected, expected.iter().collect::<Vec<_>>());
     }
 }

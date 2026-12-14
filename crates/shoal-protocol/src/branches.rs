@@ -50,5 +50,16 @@ pub enum BranchDeletion {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         force: bool,
     },
-    Merged(Vec<crate::model::BranchTarget>),
+    Merged(BranchPlanDigest),
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BranchPlanDigest(String);
+
+impl BranchPlanDigest {
+    pub fn of(plan: &[crate::model::BranchTarget]) -> anyhow::Result<Self> {
+        use sha2::Digest as _;
+        let bytes = crate::encoding::encode(plan)?;
+        Ok(Self(hex::encode(sha2::Sha256::digest(bytes))))
+    }
 }

@@ -1,9 +1,25 @@
-use std::collections::HashMap;
-
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_forge_types::branches::OpenPull;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{branches::ListedBranch, model::BranchTarget};
+use shoal_protocol::{
+    branches::{BranchPlanDigest, ListedBranch},
+    model::BranchTarget,
+};
+
+pub(super) struct Plan<'a> {
+    pub(super) targets: Vec<BranchTarget>,
+    branches: Vec<&'a ListedBranch>,
+}
+
+impl<'a> Plan<'a> {
+    pub(super) fn confirmed(self, digest: &BranchPlanDigest) -> Result<Vec<&'a ListedBranch>> {
+        ensure!(
+            &BranchPlanDigest::of(&self.targets)? == digest,
+            "deleted no branches because the selection or a branch head changed. Run shoal branch delete --merged again"
+        );
+        Ok(self.branches)
+    }
+}
 
 fn eligible(branch: &ListedBranch, pulls: &[OpenPull]) -> bool {
     branch.merged == Some(true)
@@ -11,44 +27,25 @@ fn eligible(branch: &ListedBranch, pulls: &[OpenPull]) -> bool {
         && super::protection(branch, pulls).is_none()
 }
 
-pub(super) fn plan(
-    repository: &RepositoryId,
-    listed: &[ListedBranch],
-    pulls: &[OpenPull],
-) -> Vec<BranchTarget> {
-    listed
-        .iter()
-        .filter(|branch| eligible(branch, pulls))
-        .map(|branch| BranchTarget {
-            repository_id: repository.clone(),
-            branch: branch.branch.name.clone(),
-            head: branch.branch.head.clone(),
-        })
-        .collect()
-}
-
-pub(super) fn checked<'a>(
+pub(super) fn plan<'a>(
     repository: &RepositoryId,
     listed: &'a [ListedBranch],
     pulls: &[OpenPull],
-    plan: &[BranchTarget],
-) -> Result<Vec<&'a ListedBranch>> {
-    let mut current: HashMap<_, _> = listed.iter().map(|row| (&row.branch.name, row)).collect();
-    let mut checked = Vec::new();
-    for target in plan {
-        let name = &target.branch;
-        let branch = current
-            .remove(name)
-            .with_context(|| format!("deleted no branch because {name} is missing or repeated"))?;
-        ensure!(
-            &target.repository_id == repository
-                && branch.branch.head == target.head
-                && eligible(branch, pulls),
-            "deleted no branch because the plan for {name} changed. Run shoal branch delete --merged again"
-        );
-        checked.push(branch);
-    }
-    Ok(checked)
+) -> Plan<'a> {
+    let mut branches: Vec<_> = listed
+        .iter()
+        .filter(|branch| eligible(branch, pulls))
+        .collect();
+    branches.sort_unstable_by_key(|row| &row.branch.name);
+    let targets = branches
+        .iter()
+        .map(|row| BranchTarget {
+            repository_id: repository.clone(),
+            branch: row.branch.name.clone(),
+            head: row.branch.head.clone(),
+        })
+        .collect();
+    Plan { targets, branches }
 }
 
 #[cfg(test)]

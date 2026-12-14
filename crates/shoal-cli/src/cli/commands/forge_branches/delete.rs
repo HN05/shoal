@@ -1,6 +1,6 @@
 use anyhow::{Result, ensure};
 use shoal_protocol::{
-    branches::{BranchDeletion, DeletedBranch},
+    branches::{BranchDeletion, BranchPlanDigest, DeletedBranch},
     model::BranchTarget,
     protocol::RepoTarget,
 };
@@ -37,7 +37,7 @@ pub(in crate::cli::commands) async fn run(
             ctx.emit("No merged branches to delete", Vec::<DeletedBranch>::new())?;
             return Ok(0);
         }
-        BranchDeletion::Merged(plan)
+        BranchDeletion::Merged(BranchPlanDigest::of(&plan)?)
     } else {
         BranchDeletion::Named {
             branches: args.branches,

@@ -32,7 +32,7 @@ impl Links {
         let Some(checkout) = &read.checkout else {
             return Ok(Vec::new());
         };
-        Ok(merged::plan(&checkout.id, &read.listed, &read.pulls))
+        Ok(merged::plan(&checkout.id, &read.listed, &read.pulls).targets)
     }
 
     pub async fn delete_branches(
@@ -60,12 +60,12 @@ async fn deletable<'a>(
         BranchDeletion::Named { branches, force } => {
             named(daemon, read, branches, *force, caller).await
         }
-        BranchDeletion::Merged(plan) => {
+        BranchDeletion::Merged(digest) => {
             let checkout = read
                 .checkout
                 .as_ref()
                 .context("the repository is no longer registered")?;
-            merged::checked(&checkout.id, &read.listed, &read.pulls, plan)
+            merged::plan(&checkout.id, &read.listed, &read.pulls).confirmed(digest)
         }
     }
 }

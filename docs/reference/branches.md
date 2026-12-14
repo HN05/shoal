@@ -487,7 +487,9 @@ or `--force` with `--merged`.
 Shoal lists the selected branches and asks for confirmation. Pass `--yes`
 to skip the question. Agents, scripts without a terminal and `--json` need
 `--yes`. If nothing qualifies, Shoal reports that, skips confirmation and
-exits successfully. JSON output then contains an empty list.
+exits successfully. JSON output then contains an empty list. If the
+selection or a selected branch's head changes during confirmation,
+Shoal deletes nothing. Run the command again to review the new list.
 
 When you name branches, Shoal checks all of them first and deletes none
 if it refuses one. It refuses
