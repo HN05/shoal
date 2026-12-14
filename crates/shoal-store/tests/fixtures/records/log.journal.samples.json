@@ -1832,6 +1832,26 @@
   },
   {
     "cause": "manual",
+    "error": null,
+    "item_activity": {
+      "kind": "issue",
+      "update": {
+        "kind": "assigned",
+        "message": "it changed"
+      },
+      "url": "https://forge.example/team/repo/issues/3"
+    },
+    "kind": "item_activity",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
     "command": {
       "command": {
         "named": "lint"

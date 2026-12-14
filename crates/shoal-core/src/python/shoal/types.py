@@ -9047,6 +9047,7 @@ UpdateKind = Literal[
     "edited",
     "lookup_failed",
     "base_merged",
+    "assigned",
 ]
 Value = Union[str, ValueEnv, ValueCmd]
 Verdict = Literal["approve", "comment", "request_changes"]

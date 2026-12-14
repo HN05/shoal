@@ -6661,8 +6661,31 @@
         "type": "shoal"
       },
       {
+        "cause": null,
         "created_at": 1795900276,
+        "error": null,
         "id": 276,
+        "item_activity": {
+          "kind": "pr",
+          "update": {
+            "kind": "assigned",
+            "message": "Fix login"
+          },
+          "url": "https://git.example.com/owner/repo/pulls/14"
+        },
+        "kind": "item_activity",
+        "name": "Fix login",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "type": "event",
+        "worktree": {
+          "branch": "fix-login",
+          "path": "/src/shoal/fix-login"
+        }
+      },
+      {
+        "created_at": 1795900277,
+        "id": 277,
         "name": "Fix login",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "turn": {
@@ -6685,8 +6708,8 @@
         "type": "turn"
       },
       {
-        "created_at": 1795900277,
-        "id": 277,
+        "created_at": 1795900278,
+        "id": 278,
         "name": "Fix login",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "turn": {
@@ -6710,9 +6733,9 @@
       {
         "bytes": 1073741824,
         "cause": "requested",
-        "created_at": 1795900278,
+        "created_at": 1795900279,
         "error": null,
-        "id": 278,
+        "id": 279,
         "kind": "outputs_reset",
         "name": "Fix login",
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -6725,9 +6748,9 @@
       },
       {
         "cause": null,
-        "created_at": 1795900279,
+        "created_at": 1795900280,
         "error": "cannot submit prompt",
-        "id": 279,
+        "id": 280,
         "kind": "wake_failed",
         "name": "Fix login",
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",

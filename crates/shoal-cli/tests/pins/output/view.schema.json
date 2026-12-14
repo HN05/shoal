@@ -8445,7 +8445,8 @@
         "reopened",
         "edited",
         "lookup_failed",
-        "base_merged"
+        "base_merged",
+        "assigned"
       ],
       "type": "string"
     },

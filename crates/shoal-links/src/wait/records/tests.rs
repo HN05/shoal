@@ -81,6 +81,7 @@ fn update_values() -> Vec<Value> {
         "edited",
         "lookup_failed",
         "base_merged",
+        "assigned",
     ];
     let full = json!({
         "url": url, "kind": "ci_completed", "message": "CI failed", "delivery": "delivery-1",

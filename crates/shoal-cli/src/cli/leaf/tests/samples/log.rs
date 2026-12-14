@@ -41,6 +41,11 @@ fn journal() -> Log {
         json!({"kind":"outputs_reset","bytes":1073741824}),
     );
     log.event(json!({"kind":"wake_failed","error":"cannot submit prompt"}));
+    log.event(json!({"kind": "item_activity", "item_activity": {
+        "kind": "pr",
+        "url": PR,
+        "update": {"kind": "assigned", "message": "Fix login"},
+    }}));
     log
 }
 

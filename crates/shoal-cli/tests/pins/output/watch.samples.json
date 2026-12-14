@@ -859,6 +859,11 @@
         "kind": "comment",
         "message": "message 9",
         "url": "https://git.example.com/owner/repo/pulls/23"
+      },
+      {
+        "kind": "assigned",
+        "message": "Fix login",
+        "url": "https://git.example.com/owner/repo/pulls/14"
       }
     ]
   },
