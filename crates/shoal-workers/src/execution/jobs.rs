@@ -74,3 +74,29 @@ impl Jobs {
         tokens
     }
 }
+
+/// What a run's reads record as its concurrency: the jobs its jobserver
+/// runs, or those its tools took as it started where more. Its tests run
+/// their threads while its build's jobserver runs one job.
+#[derive(Clone, Default)]
+pub(super) struct Concurrent {
+    jobserver: Option<Jobs>,
+    at_start: Option<u32>,
+}
+
+impl Concurrent {
+    pub(super) fn new(jobserver: Option<Jobs>, at_start: Option<u32>) -> Self {
+        Self {
+            jobserver,
+            at_start,
+        }
+    }
+
+    pub(super) fn jobs(&self) -> Option<u32> {
+        let following = self.jobserver.as_ref().map(Jobs::follow_jobs);
+        following.max(self.at_start)
+    }
+}
+
+#[cfg(test)]
+mod tests;

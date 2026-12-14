@@ -19,7 +19,7 @@ use backon::ExponentialBuilder;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
     byte_counts::ByteCount,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport, Tokens},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Concurrency, Configured, RunReport, Tokens},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -40,7 +40,7 @@ use crate::client::{
 };
 use crate::protocol::timing;
 
-use super::jobs::Jobs;
+use super::jobs::{Concurrent, Jobs};
 
 /// How often the wrapper tells the daemon what its command holds.
 const USING_INTERVAL: Duration = Duration::from_secs(5);
@@ -104,6 +104,7 @@ struct Shared {
     /// The daemon verified that no process of the run survives it.
     left_nothing: AtomicBool,
     jobs: Option<Jobs>,
+    concurrency: Option<Concurrency>,
 }
 
 /// What a command protection stopped does next.
@@ -148,7 +149,7 @@ impl Admission {
         // before a listener subscribes is lost, since an earlier run of the
         // command took over the signals' default action.
         let mut interrupts = Interrupts::listen();
-        let (link, jobserver) = tokio::select! {
+        let (link, admitted) = tokio::select! {
             admitted = request.admitted() => admitted?,
             signal = interrupts.received() => bail!("{signal} while {} waited for memory", run.key),
         };
@@ -173,7 +174,8 @@ impl Admission {
             holder: Mutex::new(None),
             execution: watch::channel(None).0,
             left_nothing: AtomicBool::new(false),
-            jobs: jobserver.then(Jobs::create).transpose()?,
+            jobs: admitted.jobserver.then(Jobs::create).transpose()?,
+            concurrency: admitted.concurrency,
         });
         let holding = Holding {
             paths: paths.clone(),
@@ -203,6 +205,17 @@ impl Admission {
 
     pub(super) fn jobs(&self) -> Option<&Jobs> {
         self.0.jobs.as_ref()
+    }
+
+    /// The jobs its build tools run, which the daemon granted as it started.
+    pub(super) fn concurrency(&self) -> Option<&Concurrency> {
+        self.0.concurrency.as_ref()
+    }
+
+    /// What its reads record as its concurrency.
+    pub(super) fn concurrent(&self) -> Concurrent {
+        let at_start = self.concurrency().map(|concurrency| concurrency.jobs);
+        Concurrent::new(self.jobs().cloned(), at_start)
     }
 
     /// Where the run's memory reads report what it holds now.
@@ -505,12 +518,12 @@ struct Request<'a> {
 }
 
 impl Request<'_> {
-    /// The link on which the daemon admitted the command, and whether it
-    /// runs under a jobserver of its own. A daemon that
+    /// The link on which the daemon admitted the command, and how it runs
+    /// the command's jobs. A daemon that
     /// hangs up first, as a restart does, is asked again, and the command
     /// waits behind the work queued since. Only a daemon that keeps hanging
     /// up before it says what holds the command back is asked ever later.
-    async fn admitted(&self) -> Result<(CommandAdmission, bool)> {
+    async fn admitted(&self) -> Result<(CommandAdmission, AdmittedJobs)> {
         let mut delays = Delays::new(retries());
         loop {
             let mut link = self.send().await?;
@@ -525,10 +538,7 @@ impl Request<'_> {
                     );
                     tokio::time::sleep(delays.take()).await;
                 }
-                waited => {
-                    let jobserver = waited.admission()?;
-                    return Ok((link, jobserver));
-                }
+                waited => return Ok((link, waited.admission()?)),
             }
         }
     }
@@ -541,11 +551,17 @@ impl Request<'_> {
     }
 }
 
+/// How the daemon admitted a command to run its jobs: under a jobserver of
+/// its own, with the jobs its build tools take at its start, both or
+/// neither.
+struct AdmittedJobs {
+    jobserver: bool,
+    concurrency: Option<Concurrency>,
+}
+
 /// How a wait for admission ended.
 enum Waited {
-    Admitted {
-        jobserver: bool,
-    },
+    Admitted(AdmittedJobs),
     /// Protection stopped the waiting command, for this reason.
     Stopped(String),
     /// The daemon closed the link, as a restart does, after it told the
@@ -556,11 +572,11 @@ enum Waited {
 }
 
 impl Waited {
-    /// Whether the admission it gave runs the command under a jobserver,
-    /// or why there was none.
-    fn admission(self) -> Result<bool> {
+    /// How the admission it gave runs the command's jobs, or why there was
+    /// none.
+    fn admission(self) -> Result<AdmittedJobs> {
         match self {
-            Self::Admitted { jobserver } => Ok(jobserver),
+            Self::Admitted(jobs) => Ok(jobs),
             Self::Stopped(reason) => bail!("{reason}"),
             Self::HungUp { .. } => bail!("the daemon hung up before it admitted the command"),
         }
@@ -578,8 +594,15 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
             Err(error) => return Err(error),
         };
         match frame {
-            AdmissionFrame::Admitted { jobserver, .. } => {
-                return Ok(Waited::Admitted { jobserver });
+            AdmissionFrame::Admitted {
+                jobserver,
+                concurrency,
+            } => {
+                let jobs = AdmittedJobs {
+                    jobserver,
+                    concurrency,
+                };
+                return Ok(Waited::Admitted(jobs));
             }
             AdmissionFrame::Waiting {
                 held: Some(held),

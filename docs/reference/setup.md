@@ -172,13 +172,13 @@ workspaces stop repeating the same work:
 
 | Preset | Sets up |
 |---|---|
-| `cargo` | Two rustc wrappers, a [seed](#seed-builds) that keeps `target`, and `CARGO_INCREMENTAL=1` for [runner](ci.md#runner) jobs |
+| `cargo` | Two rustc wrappers, a [seed](#seed-builds) that keeps `target`, `CARGO_INCREMENTAL=1` for [runner](ci.md#runner) jobs, and nextest's test threads |
 | `npm` | A seed running `npm ci`, keeping `node_modules` |
 | `pnpm` | A seed running `pnpm install --frozen-lockfile`, keeping `node_modules` |
 | `yarn` | A seed running `yarn install --frozen-lockfile`, keeping `node_modules` |
 | `bun` | A seed running `bun install --frozen-lockfile`, keeping `node_modules` |
 | `go` | `GOFLAGS=-trimpath`, and a seed running `go build ./...` |
-| `xcode` | One compilation cache for every workspace's `xcodebuild`, shared Swift package checkouts, and Xcode's MCP server, `xcrun mcpbridge`, for agents |
+| `xcode` | One compilation cache for every workspace's `xcodebuild`, shared Swift package checkouts, `xcodebuild`'s concurrency, and Xcode's MCP server, `xcrun mcpbridge`, for agents |
 | `zig` | The shared cache `preset.zig` as `ZIG_LOCAL_CACHE_DIR`, and a seed running `zig build` |
 | `ccache` | ccache as the compiler launcher of CMake builds, with the workspace as its base directory |
 
@@ -249,6 +249,12 @@ Cargo keeps separate builds of the workspace's crates for each wrapper. So a
 Cargo command run without the preset's environment builds them from scratch,
 such as one in a shell that `shoal internal env` did not set up.
 
+A `shoal run` command that runs nextest gets `NEXTEST_TEST_THREADS`, set to
+the jobs memory fits as it starts, as
+[Concurrency at start](../design/queue.md#concurrency-at-start) says. Its own
+`--test-threads`, or the variable set in its environment, wins. This holds
+for `cargo nextest` in any repository, with or without the preset.
+
 `CARGO_INCREMENTAL=1` turns incremental compilation on in every profile of a
 runner job, `--release` included. `CARGO_INCREMENTAL` in the workflow's `env`
 or in `[env]` replaces it, so `"0"` there turns it off.
@@ -279,6 +285,15 @@ copies cached results into it.
 The wrapper passes `-clonedSourcePackagesDirPath`, keyed by the content of the
 `Package.resolved` of the project it builds, unless the command passes its
 own. Workspaces with the same pins share one package checkout.
+
+A `shoal run` command passes `xcodebuild` the jobs memory fits as it
+starts, as [Concurrency at start](../design/queue.md#concurrency-at-start)
+says: `-jobs N`, `-parallel-testing-worker-count N` and
+`-maximum-concurrent-test-simulator-destinations 1`. The wrapper adds them
+for every command of the repository, including one that runs `xcodebuild`
+from a script, and a command that runs `xcodebuild` directly gets them in
+any repository. A flag the command passes itself wins. The run's memory
+includes the simulators it boots, which run outside its processes.
 
 These do not use the preset:
 

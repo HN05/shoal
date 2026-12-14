@@ -5,7 +5,7 @@ use std::time::Duration;
 use shoal_curves::{CpuCounter, Curve, Programs, READ_STEP, Reading, Recording};
 use shoal_protocol::protocol::ScopeMemory;
 
-use super::jobs::Jobs;
+use super::jobs::Concurrent;
 
 /// What the reads of a command's run recorded.
 #[derive(Debug, Default)]
@@ -21,21 +21,21 @@ pub(super) struct Measured {
 pub(super) struct CurveReads {
     recording: Recording,
     cpu: CpuCounter,
-    jobs: Option<Jobs>,
+    concurrent: Concurrent,
 }
 
 impl Default for CurveReads {
     fn default() -> Self {
-        Self::following(None)
+        Self::following(Concurrent::default())
     }
 }
 
 impl CurveReads {
-    pub(super) fn following(jobs: Option<Jobs>) -> Self {
+    pub(super) fn following(concurrent: Concurrent) -> Self {
         Self {
             recording: Recording::new(READ_STEP),
             cpu: CpuCounter::default(),
-            jobs,
+            concurrent,
         }
     }
 
@@ -54,7 +54,7 @@ impl CurveReads {
             at,
             memory,
             cpu,
-            concurrency: self.jobs.as_ref().map(|jobs| jobs.follow_jobs()),
+            concurrency: self.concurrent.jobs(),
             programs,
         };
         self.recording.record(reading);

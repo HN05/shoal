@@ -12,7 +12,8 @@ use tokio::{
 };
 
 use super::{
-    Mode, acp, admission,
+    Mode, acp,
+    admission::{self, Admission},
     curve_reads::Measured,
     job_tokens::{self, JobTokens},
     link::{Link, Received, Refused},
@@ -167,6 +168,8 @@ pub(super) async fn supervise(
     let launcher = launcher(plan.tier, caller.env).await;
     // Before the launch, so a kill before its scope is found still shows.
     let baseline = (!launcher.is_empty()).then(scope_memory::Baseline::read);
+    // Before the launch too, so what the command boots counts as its own.
+    let outside = memory_outside(mode);
     let account = auth.and_then(|launch| launch.usage_account(command, plan));
     let launching = (command, launcher);
     let (mut child, group, terminal, _scope) = spawn_registered_child(
@@ -177,7 +180,7 @@ pub(super) async fn supervise(
         auth,
         link.status(),
     )?;
-    let watch = MemoryWatch::start(baseline, mode, group.pid(), terminal.is_some());
+    let watch = MemoryWatch::start(baseline, mode, group.pid(), terminal.is_some(), outside);
     register_child(link, plan, mode, &group, saving.restored_from, account).await?;
     let client = serve_acp_agent(caller, plan, mode, &mut child)?;
     let mut running = Running {
@@ -212,25 +215,27 @@ enum MemoryWatch {
 impl MemoryWatch {
     /// Read the memory of the command `pid` of `mode`, in the scope
     /// `baseline` was read for when it has one, telling its admission what
-    /// it holds. A command in a terminal's `foreground` stops rather than
-    /// pause: frozen, it takes no interrupt the terminal sends.
+    /// it holds. A tree's reads add what its build tools cause `outside`
+    /// it. A command in a terminal's `foreground` stops rather than pause:
+    /// frozen, it takes no interrupt the terminal sends.
     fn start(
         baseline: Option<scope_memory::Baseline>,
         mode: &Mode,
         pid: u32,
         foreground: bool,
+        outside: tree_memory::Outside,
     ) -> Option<Self> {
         let admission = mode.admission();
         let using = admission.map(|admission| admission.usage());
         let pausing = admission.map(|admission| admission.pausing().stopping_only(foreground));
         let swapped = admission.map(|admission| admission.swap_usage());
-        let jobs = admission.and_then(|admission| admission.jobs().cloned());
+        let concurrent = admission.map(Admission::concurrent).unwrap_or_default();
         match (baseline, using, pausing, swapped) {
             (Some(baseline), using, pausing, _) => {
-                Some(Self::Scope(baseline.watch(pid, using, pausing, jobs)))
+                Some(Self::Scope(baseline.watch(pid, using, pausing, concurrent)))
             }
             (None, Some(using), Some(pausing), Some(swapped)) => Some(Self::Tree(
-                tree_memory::Watch::start(pid, (using, swapped), jobs),
+                tree_memory::Watch::start(pid, (using, swapped), (concurrent, outside)),
                 tokio::spawn(stop_for_pauses(pausing)),
             )),
             (None, ..) => None,
@@ -247,6 +252,13 @@ impl MemoryWatch {
             }
         }
     }
+}
+
+/// What the build tools of an admitted command in `mode` cause outside its
+/// tree. Only macOS's simulators do, where no command runs in a scope.
+fn memory_outside(mode: &Mode) -> tree_memory::Outside {
+    let concurrency = mode.admission().and_then(Admission::concurrency);
+    concurrency.map_or_else(Vec::new, shoal_core::build_tools::memory_outside)
 }
 
 /// Stop the command `pausing` follows whenever higher-ranked work would

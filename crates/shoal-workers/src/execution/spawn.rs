@@ -21,6 +21,7 @@ use crate::{
     model::ExecutionPlan,
     paths::Paths,
 };
+use shoal_core::build_tools;
 use shoal_core::execution::Terminal;
 use shoal_core::python::SEARCH_PATH;
 use shoal_protocol::transcripts::AgentEnvironment;
@@ -388,9 +389,11 @@ pub(super) fn spawn(
         None => command.to_vec(),
     };
     let (program, args) = command.split_first().context("no command to run")?;
+    let concurrency = concurrency_of(mode, &command);
     let mut process = Command::new(program);
     process
         .args(args)
+        .args(&concurrency.arguments)
         .current_dir(mode.directory(&plan.space.path));
     configure_environment(&mut process, (paths, env), plan);
     if let Some(auth) = auth {
@@ -410,9 +413,15 @@ pub(super) fn spawn(
     if mode.counts_inner_runs() {
         process.env(env::ADMITTED_RUN, "1");
     }
+    let inherited = |name: &str| env::configured_var(&plan.environment, name, env);
     if let Some(jobs) = mode.admission().and_then(|admission| admission.jobs()) {
-        let inherited = |name: &str| env::configured_var(&plan.environment, name, env);
         process.envs(jobs.environment(inherited));
+    }
+    // A variable the command already has is the agent's own choice.
+    for (name, value) in concurrency.environment {
+        if inherited(name).is_none() {
+            process.env(name, value);
+        }
     }
     // A demo is the user's, so the agent's output setting stays behind, and
     // its own port or device wins over a reservation exported as `PORT`.
@@ -464,6 +473,15 @@ pub(super) fn spawn(
         .kill_on_drop(true)
         .spawn()
         .context("launch workspace command")
+}
+
+/// What makes the build tools of an admitted `command` in `mode` run the
+/// jobs the daemon granted it as it started.
+fn concurrency_of(mode: &Mode, command: &[OsString]) -> build_tools::Applied {
+    let concurrency = mode
+        .admission()
+        .and_then(|admission| admission.concurrency());
+    (concurrency.map(|concurrency| build_tools::apply(concurrency, command))).unwrap_or_default()
 }
 
 /// Let the command stop when it uses the terminal from the background, as a

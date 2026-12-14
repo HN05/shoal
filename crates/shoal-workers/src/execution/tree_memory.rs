@@ -10,12 +10,15 @@ use std::{
     time::Duration,
 };
 
-use shoal_core::process::{control_group, oom, usage::tree_usage};
+use shoal_core::{
+    build_tools::MemoryOutside,
+    process::{control_group, oom, usage::tree_usage},
+};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::{sync::watch, time::Instant};
 
 use super::curve_reads::{CurveReads, Measured};
-use super::jobs::Jobs;
+use super::jobs::Concurrent;
 
 /// Where a tree's reads report what it holds, and what of that they cannot
 /// show in RAM.
@@ -49,13 +52,17 @@ impl Drop for Watch {
 }
 
 impl Watch {
-    /// Read the tree of the command `pid`, telling `using` what it holds
-    /// after each read, and `unproven` that none of it is shown in RAM: a
-    /// tree's sum counts a shared page once per process, and on macOS
-    /// pages out of RAM too.
-    pub(super) fn start(pid: u32, using: Usage, jobs: Option<Jobs>) -> Self {
+    /// Read the tree of the command `pid`, with what its build tools cause
+    /// `outside` it, telling `using` what it holds after each read, and
+    /// `unproven` that none of it is shown in RAM: a tree's sum counts a
+    /// shared page once per process, and on macOS pages out of RAM too.
+    pub(super) fn start(
+        pid: u32,
+        using: Usage,
+        (concurrent, outside): (Concurrent, Outside),
+    ) -> Self {
         let group = oom::group_of(pid).ok().flatten();
-        Self::start_in(pid, group, using, jobs)
+        Self::start_in(pid, group, using, (concurrent, outside))
     }
 
     /// [`Self::start`] for the command `pid` in the control group `group`.
@@ -63,7 +70,7 @@ impl Watch {
         pid: u32,
         group: Option<PathBuf>,
         (using, unproven): Usage,
-        jobs: Option<Jobs>,
+        (concurrent, outside): (Concurrent, Outside),
     ) -> Self {
         let kills = group.and_then(|group| {
             let before = oom_kills(&group)?;
@@ -71,24 +78,32 @@ impl Watch {
         });
         let read = Arc::new(Mutex::new(Read {
             peak: 0,
-            curve: CurveReads::following(jobs),
+            curve: CurveReads::following(concurrent),
         }));
         let reading = read.clone();
+        let outside = Arc::new(Mutex::new(outside));
         let task = tokio::spawn(async move {
             let started = Instant::now();
             let mut interval = tokio::time::interval(INTERVAL);
             loop {
                 interval.tick().await;
-                let usage = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
-                let Ok(Ok(usage)) = usage else {
+                let outside = outside.clone();
+                let usage = tokio::task::spawn_blocking(move || {
+                    let usage = tree_usage(pid)?;
+                    let outside =
+                        read_outside(&mut outside.lock().expect("outside reads do not panic"));
+                    anyhow::Ok((usage, outside))
+                });
+                let Ok(Ok((usage, outside))) = usage.await else {
                     continue;
                 };
+                let memory = usage.memory.saturating_add(outside);
                 let mut read = reading.lock().expect("tree reads do not panic");
-                read.peak = read.peak.max(usage.memory);
+                read.peak = read.peak.max(memory);
                 let at = started.elapsed();
-                (read.curve).read(at, usage.memory, Some(usage.cpu), usage.programs);
-                unproven.send_replace(usage.memory);
-                using.send_replace(usage.memory);
+                (read.curve).read(at, memory, Some(usage.cpu), usage.programs);
+                unproven.send_replace(memory);
+                using.send_replace(memory);
             }
         });
         Self { read, kills, task }
@@ -111,6 +126,17 @@ impl Watch {
             curve: read.curve.curve(),
         }
     }
+}
+
+/// What a run's build tools cause outside its tree, which counts as the
+/// run's own.
+pub(super) type Outside = Vec<Box<dyn MemoryOutside>>;
+
+/// A reader that fails counts nothing at that read.
+fn read_outside(outside: &mut Outside) -> u64 {
+    (outside.iter_mut())
+        .filter_map(|outside| outside.read().ok())
+        .sum()
 }
 
 /// How many processes of `group` any OOM killer killed, where it reads.
