@@ -93,8 +93,8 @@ Register a repository once, by its local path or a Git clone URL:
 
 ```sh
 shoal repo add /path/to/project --name my-project
-shoal start -m configure -- "Configure my-project"   # Have an agent write its config
-shoal start -m configure -- "Configure this machine"  # And the global config
+shoal start -m configure --prompt "Configure my-project"   # Have an agent write its config
+shoal start -m configure --prompt "Configure this machine"  # And the global config
 ```
 
 A repository's workspaces, and its clone for a URL, live under
@@ -130,6 +130,8 @@ the space they last acted on, as in `shoal attach -`.
 shoal start my-project                     # Pick a branch, an issue or a PR
 shoal start my-project --branch fix-api --base feature/api  # Stacked on feature/api
 shoal start https://github.com/owner/repo/issues/34  # An issue, PR, CI run or branch link
+shoal start --issue 42 --prompt "Focus on the migration"
+shoal start --mode chat --prompt - < task.md
 shoal start --in 3 -a codex                # Workspace 3's own agent, on its issue
 shoal start my-project --mode chat         # Discuss the repository in its checkout
 shoal start -m chat --read 3               # A chat that reads workspace 3's worktree
@@ -138,6 +140,10 @@ shoal start --mode orchestrate             # A master session that steers every 
 shoal contribute https://github.com/owner/repo/issues/68  # Fork when you cannot push
 shoal create my-project --branch scratch   # A workspace to work in yourself, without an agent
 ```
+
+Use [`--prompt`](docs/reference/agents.md#start-an-agent) to give the agent
+a task in its first message. Use `--` for agent options, as in
+`shoal start --agent codex --prompt "Check the API docs" -- --search`.
 
 New workspaces branch from the repository's default branch, unless `--base`
 names another. See [workspaces](docs/reference/workspaces.md) for adopting an

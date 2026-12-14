@@ -7,8 +7,8 @@ describes the files, their layers and every option.
 ## Set up config
 
 ```sh
-shoal start -m configure -- "Configure this machine's global config"
-shoal start -m configure -- "Configure my-project"
+shoal start -m configure --prompt "Configure this machine's global config"
+shoal start -m configure --prompt "Configure my-project"
 ```
 
 An agent in the [`configure` mode](modes.md#the-configure-mode) writes config

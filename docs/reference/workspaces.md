@@ -6,7 +6,7 @@ commands select a space, and what `list`, `inbox`, `status`, `rename`,
 
 ```sh
 shoal start my-project --branch fix-login
-shoal start my-project --branch fix-api -a codex -- "Fix the API timeout"
+shoal start my-project --branch fix-api -a codex --prompt "Fix the API timeout"
 shoal start https://forge.example/team/repo/issues/34 -- --model fast
 shoal start --ci 2765                    # Start where a CI run ran
 shoal list                               # Spaces, children below their parent
@@ -49,9 +49,8 @@ branch is `<number>-<words>`: up to three title words, without filler such as
 "a" and "the", within 32 characters. A title without ASCII words gives
 `issue-<number>`. A failed lookup or ownership check creates nothing.
 
-The agent's first message names the issue's number, title and URL, gives its
-description when it has one, and points to `shoal view` for comments and later
-edits.
+The agent's [first message](modes.md#what-an-agent-is-told) includes the
+issue before any task you give with `--prompt`.
 
 ### Pull requests
 
@@ -250,7 +249,7 @@ chat and asks for its name.
 shoal read 7 9          # This space reads the worktrees of spaces 7 and 9
 shoal unread 9          # It no longer reads space 9's
 shoal read 7 -s 12      # Space 12 reads space 7's worktree
-shoal start -m chat --read 7 -- "Why does the build fail?"
+shoal start -m chat --read 7 --prompt "Why does the build fail?"
 ```
 
 `shoal read SPACE... [-s READER]` makes a space a reader of the worktrees of

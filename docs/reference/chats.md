@@ -30,16 +30,17 @@ trust](agents.md#launchers-and-trust) says how.
 
 ### Instructions
 
-The agent's instructions are its mode's rules, rendered with `{repo}` and
-`{path}`. How they reach the agent depends on its tool:
+Use `--prompt` to [give the chat a task](agents.md#start-an-agent).
+The agent's system text includes its mode's rules, rendered with `{repo}` and
+`{path}`. How the text reaches the agent depends on its tool.
 
 - A tool with an
   [`instructions` template](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools),
-  built in for Claude Code and Codex CLI, takes them apart from the first
-  message. The agent waits for you.
-- Another tool receives them as its first message, through `{prompt}` or as
-  its first argument. The message ends by asking the agent to reply only that
-  it is ready and to wait for you.
+  built in for Claude Code and Codex CLI, takes the text apart from the first
+  message. Without a task or item, the agent waits for you.
+- Another tool receives the system text at the start of its first message.
+  Without a task or item, the message asks the agent to reply only that it is
+  ready and to wait for you.
 
 ### Start on an issue
 

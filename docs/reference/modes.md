@@ -46,7 +46,7 @@ Shoal also ships these rules:
 
 ## The configure mode
 
-`shoal start -m configure -- "<what to configure>"` starts an agent that
+`shoal start -m configure --prompt "<what to configure>"` starts an agent that
 writes Shoal's config with you, as [Set up config](config.md#set-up-config)
 describes. Its task names this machine's global config or a repository; without
 one, the agent asks. `--machine` starts it on the machine it configures.
@@ -76,7 +76,7 @@ picker never offers the review mode, since a reviewer needs what it reviews.
 
 ## The audit mode
 
-`shoal start --mode audit -- "focus: testing"` audits a repository's code
+`shoal start --mode audit --prompt "focus: testing"` audits a repository's code
 with the focus its task names. Its agent is light, and its space is a
 workspace at the default branch's head, or at `--base`, without a branch or
 setup, as [`branch = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
@@ -176,10 +176,10 @@ text starts with it, in any mode, and no layer replaces or suppresses it.
 
 The mode's rules follow the guidance in the system text.
 
-A launch's first message is its subject: an issue, else a CI run, else the PR
-of a `--pr` start, else the prompt it was given. The subject reads the same in
-every mode, and the mode's instructions follow it. A launch without a subject
-has no first message.
+Shoal puts the issue, CI run or PR you name first, then the literal text of
+[`--prompt`](agents.md#start-an-agent). For a review request, the review
+brief comes before your prompt. The mode's instructions follow the subject
+once. Without an item or prompt, Shoal omits the mode's instructions.
 
 An issue or PR subject is the whole item as the launch reads it, as
 [`shoal view`](links.md#what-a-view-shows) shows it, without reactions or the
@@ -187,8 +187,7 @@ other spaces that work it. It ends by saying that the agent needs no
 `shoal view` for it, since Shoal reports every later change. An item too long
 for one message leaves out its oldest comments, or else stops early, and says
 to read the rest with `shoal view`, as
-[the design](../design/modes.md#when-an-agent-learns-what) says. Text after
-`--` follows it as the task.
+[the design](../design/modes.md#when-an-agent-learns-what) says.
 
 ### Restores
 
@@ -216,14 +215,16 @@ PR activity:
   path. Without a subject it receives it as the first message.
 - Desktop handoffs receive neither the system text nor the first message.
 
-When Shoal supplies a subject, give Codex CLI the task before any Codex
-options. Shoal joins the words after `--` up to the first argument that starts
-with `-`. Codex receives one prompt with the subject, task and mode
-instructions in that order. Shoal forwards the remaining arguments unchanged.
+Codex CLI accepts one positional prompt. Use `--prompt` for the task and
+put Codex options after `--`.
 
 ```sh
-shoal start --agent codex --issue 42 -- "Check the migration first." --no-alt-screen
+shoal start --agent codex --issue 42 --prompt "Check the migration first." -- --no-alt-screen
 ```
+
+Without `--prompt` on an issue, PR or CI run, Shoal joins the leading words
+after `--` as the task for Codex CLI. The first argument starting with `-`
+and all subsequent arguments go to Codex unchanged.
 
 ### Text in files
 

@@ -97,7 +97,9 @@ shoal start my-project --branch fix-login --agent codex
 shoal start my-project --branch fix-ui --base fix-login --agent claude
 shoal start my-project --mode plan --issue 42 --agent claude
 shoal start --issue 43 --agent claude
-shoal start my-project --branch api-part --agent codex -- "Move the API client into its own crate"
+shoal start my-project --branch api-part --agent codex --prompt "Move the API client into its own crate"
+shoal start --issue 42 --prompt "Focus on the migration"
+shoal start --mode chat --prompt - < task.md
 shoal start --in 3 --agent claude
 shoal contribute https://github.com/other/repo/issues/12 --agent claude
 ```
@@ -105,14 +107,21 @@ shoal contribute https://github.com/other/repo/issues/12 --agent claude
 `shoal start` takes a registered repository and a branch, or the URL of an
 issue, PR, CI run or branch. A repository is selected by its number, which
 `shoal repo ls` shows, or its name, as in `--repo r3`. `--pr` takes a PR's number or URL, and `--ci` a
-run's. The agent's first message is the issue, else the run, else the PR,
-followed by its mode's instructions. An issue or PR comes whole, with its
-comments, reviews and checks as `shoal view` shows them, and Shoal reports
-every later change, so the agent needs no `shoal view` of it. Text after `--`
-is the task. For Codex CLI, put the task before any Codex options. Shoal
-includes it in the same prompt as the issue, run or PR. A run starts in the
-workspace of its PR or branch. A run on the default branch or a tag starts in
-a chat named after it. The space links the run as related.
+run's.
+
+Give the agent a task with `--prompt TEXT` or read it from standard input
+with `--prompt -`. The first message starts with any issue, CI run or PR
+you name, then your task, then the mode's instructions. A reviewer gets the
+review request before your task. With `--prompt`, Shoal forwards arguments
+after `--` unchanged, as in `shoal start -a codex --prompt "Check the docs" -- --search`.
+Without `--prompt` on an issue, PR or CI run, Codex CLI takes the words
+before the first forwarded option as the task.
+
+An issue or PR comes whole, with its comments, reviews and checks as
+`shoal view` shows them. Shoal reports every later change, so the agent needs
+no `shoal view` of it. A run starts in the workspace of its PR or branch.
+A run on the default branch or a tag starts in a chat named after it.
+The space links the run as related.
 
 Every start starts an agent: the one `--agent` names, else `agents.default`,
 else one picked on a terminal. Without any of these, `start` is refused. To
@@ -125,9 +134,10 @@ for Codex. A profile inherits from its `base` before taking shared settings.
 The mode decides the kind of space. `--mode` picks the mode, else the mode
 whose `label` the issue or PR carries, else `worker`. `worker` starts in a
 workspace; `chat`, `plan` and `coordinate` start in a chat. `audit` audits the
-code with the focus its task names, such as `-- "focus: testing"`, and opens
+code with the focus its task names, such as `--prompt "focus: testing"`, and opens
 issues for what it finds. `configure` writes Shoal's config with the user, for
-the machine's global config or the repository its task names. A start that
+the machine's global config or the repository its task names, as in
+`shoal start -m configure --prompt "Configure my-project"`. A start that
 names no branch, issue, PR or copy begins as a chat in its mode. `shoal convert workspace`
 makes it a workspace once the work is known. A mode with `branch = false`
 instead starts a workspace at `--base`, else the default branch's head,
@@ -141,7 +151,8 @@ holds reads it once it leaves the queue, and waits while the space has no
 branch yet.
 
 `--in <workspace>` starts that workspace's own agent instead of a new space.
-Its task is the text after `--`, else its issue. A mode without a worktree,
+Give it a task with `--prompt`. Without a prompt or forwarded arguments,
+it starts on the workspace's issue. A mode without a worktree,
 such as `-m chat`, is refused: start a new space with `--read <workspace>`
 instead. A workspace has one agent
 of its own, so starting another is refused while one runs, waits in the queue
@@ -168,7 +179,7 @@ place. `--here` runs the agent in the calling terminal, once its workspace is
 prepared, until the agent exits.
 
 `--fork` starts the child's agent from a fork of your session, so give it only
-its task after `--`. With the same model, the child reads your prompt cache
+its task with `--prompt`. With the same model, the child reads your prompt cache
 instead of writing the conversation again.
 
 `--machine <number, name or ID>` starts the space on another machine of the
@@ -202,9 +213,9 @@ selector, such as `s12` or `i42`, a PR or CI run by its selector or URL, and
 a queued agent by its entry's ID. A chat without a repository takes an
 issue's URL. An issue's agent also waits for the issues its forge records as
 blocking it, and the open issues and PRs its "Blocked by" section lists,
-unless it has a task of its own. A new workspace
-waits without a worktree, listed as `preparation blocked`. A blocker only
-holds the agent: the new branch starts from the default branch, or from
+unless you pass arguments after `--`. Adding `--prompt` leaves blockers
+unchanged. A new workspace waits without a worktree, listed as
+`preparation blocked`. A blocker only holds the agent: the new branch starts from the default branch, or from
 `--base`. `blockers` lists what still blocks the agent.
 
 ## Child workspaces
@@ -231,7 +242,7 @@ gives it a branch.
 `--copy` gives the child your committed, uncommitted, untracked and ignored
 files. `--checkpoint <number>` gives it one of your checkpoints' files
 instead. Cleanup removes a copy nobody changed. `shoal start --copy [--fork]
--- "<task>"` starts an agent in such a copy. `shoal start --copy <workspace>`
+--prompt "<task>"` starts an agent in such a copy. `shoal start --copy <workspace>`
 copies another workspace, live or removed.
 
 `shoal rm <child>` removes a child, including one that a create left

@@ -12,8 +12,8 @@ shoal create --branch fix-typo --parent 3
 shoal create my-project --branch fix-typo    # Outside a space, a top-level workspace
 shoal create https://github.com/owner/repo/issues/34
 shoal start --issue 43 --agent claude                  # Inside a workspace: a child with an agent of its own
-shoal start my-project --branch api-part --agent codex -- "Move the API client into its own crate"
-shoal start my-project --branch api-part --fork -- "Implement the API part of the plan"  # Forks the parent agent's session
+shoal start my-project --branch api-part --agent codex --prompt "Move the API client into its own crate"
+shoal start my-project --branch api-part --fork --prompt "Implement the API part of the plan"  # Forks the parent agent's session
 shoal create --no-branch                # A child at the default branch, with no branch of its own
 shoal create --no-branch --base v1.4.0  # At a tag or commit
 ```
@@ -67,8 +67,8 @@ Run inside a workspace or a chat, `shoal start` also creates a child of that
 space, or of a space below it that `--parent` names, in its repository. A chat
 it starts opens in a [background place](chats.md#place).
 
-`--agent` gives the child an agent of its own. The agent starts on the issue or
-on the arguments after `--`. It holds the child's own scope, never the
+`--agent` gives the child an agent of its own. Give it a [task](agents.md#start-an-agent)
+with `--prompt`. It holds the child's own scope, never the
 caller's. It starts through the [agent queue](queue.md), as any launch does,
 once the child is ready. A detached Codex runs as its CLI.
 
@@ -80,7 +80,7 @@ the child was removed meanwhile.
 
 `shoal start --fork` starts the parent's agent in the new space, a workspace or a
 chat, from a fork of its session. The child's agent begins with the parent's conversation, then
-the prompt after `--`. The parent's session stays unchanged.
+the task you give it with `--prompt`. The parent's session stays unchanged.
 
 The parent is the space, a workspace or a chat, that `--parent` names, else the
 current one. Run from an agent, `--fork` forks that agent's session. Otherwise
@@ -319,7 +319,7 @@ subagent which workspace it works in:
 
 ```sh
 shoal start --copy                       # A copy of this agent's workspace, with an agent of its own
-shoal start --copy 7 --fork -- "Try a queue instead of polling"
+shoal start --copy 7 --fork --prompt "Try a queue instead of polling"
 shoal create --copy 7                    # A child copy without an agent
 shoal create --no-branch --copy 7        # A copy at 7's HEAD, without a branch
 shoal start --copy 7 --checkpoint 3      # From 7's checkpoint 3, live or removed

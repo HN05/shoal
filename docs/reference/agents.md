@@ -12,9 +12,23 @@ else `agents.default`. Without either, a terminal offers a picker of agents, and
 a start without a terminal is refused before anything is created.
 `shoal create` makes a workspace without an agent.
 
+Give a workspace or chat agent a task with `--prompt TEXT`. Use `--prompt -`
+to read the task once from standard input, including line breaks.
+
+```sh
+shoal start --issue 42 --prompt "Focus on the migration"
+shoal start --mode chat --prompt - < task.md
+shoal start --fork --prompt "Check the API docs"
+shoal start --agent codex --prompt "Find the release notes" -- --search
+```
+
+The [first message](modes.md#what-an-agent-is-told) includes your task
+after any issue, PR or CI run you name and before the mode's instructions.
+With `--prompt`, Shoal forwards every argument after `--` unchanged to the
+agent. Without a prompt, [Codex CLI](modes.md#how-each-tool-receives-it)
+can take task text from those arguments.
+
 The agent starts once worktree creation, setup and the post-setup hook succeed.
-Arguments after `--` go to the agent. For a Codex CLI start on an issue,
-PR or CI run, [put task text before Codex options](modes.md#how-each-tool-receives-it).
 `--model` and `--effort` apply to
 whichever agent starts, as [model and effort](#model-and-effort) says.
 
@@ -47,9 +61,10 @@ Nothing is created. The workspace keeps its place in the tree, its name and its
 links, and its links' activity reaches the new agent. The start reports the
 workspace's record and the agent's queue entry, as for a new workspace.
 
-Arguments after `--` go to the agent. Without them, the agent starts on the
-workspace's issue, followed by the mode's instructions. Without an issue, it
-waits for you. The agent sees the branch's commits and continues from them.
+With `--in`, `--prompt` replaces the workspace's issue in the first message.
+The [blockers](queue.md#blockers) stay the same. Without a prompt or
+forwarded arguments, the agent starts on the workspace's issue if it has one.
+The agent sees the branch's commits and continues from them.
 
 The flags that start, queue and place an agent work as for any start. A flag
 that names what a new space starts as or on is refused, such as `--parent`,
@@ -807,8 +822,9 @@ appear in the app until `happy daemon start` runs, and launches anyway.
 
 ### The first prompt
 
-An `--issue` prompt reaches Claude as an argument. `happy codex` takes no
-prompt argument, so Shoal delivers the prompt as the Happy app does:
+Claude receives the first message as an argument. `happy codex` takes no
+prompt argument. Use `--prompt` to include your task in the message Shoal
+delivers through Happy's server.
 
 1. With the login in `~/.happy/access.key`, Shoal creates the session on
    Happy's server, encrypted as happy-cli would encrypt it. The server is
@@ -853,8 +869,10 @@ chat's directory, with:
 - the mode's instructions as its system prompt, where the agent advertises
   one.
 
-The first prompt is the one a terminal launch would get: the task, issue or
-run. The mode's instructions lead it when the agent took no system prompt.
+The wrapper sends the same [first message](modes.md#what-an-agent-is-told)
+as a terminal launch, including `--prompt`. System text leads the message
+when the agent takes no system prompt. Arguments after `--` go to the agent's
+command.
 
 ### Updates
 
