@@ -370,7 +370,7 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
     configure(
         &manager,
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
+         [agents.profiles.claude]\ncommand = ['sh']\n",
     )
     .await;
     let repo = register(&manager, &root, "repo").await;
