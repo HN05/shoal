@@ -512,6 +512,8 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
         0o600
     );
     assert!(job_variable(&command, "CARGO_INCREMENTAL").is_none());
+    // Without an estimate, nothing sizes its jobs.
+    assert!(!config.contains("MAKEFLAGS"), "{config}");
 
     // A running job keeps its workspace.
     finish_ended_jobs(manager).await;
@@ -535,6 +537,59 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
     assert!(manager.spaces.workspace_by_id(&workspace.id).await.is_err());
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
     assert!(!directory.exists());
+}
+
+/// Record whole runs of the job each waiting entry holds, so its estimate
+/// is known.
+async fn record_waiting_job_runs(manager: &Manager, repository: &RepositoryId) {
+    refresh_waiting_jobs(manager).await;
+    for entry in job_entries(manager).await {
+        let key = shoal_daemon_base::run_usage::RunKey::ci_job(entry.job.as_deref().unwrap());
+        for ended in 0..3 {
+            let run = shoal_daemon_base::run_usage::RunUsage {
+                ended_at: crate::time::UnixTime::from_seconds(1_000 + ended),
+                peak_memory: 1 << 30,
+                duration: std::time::Duration::from_secs(60),
+                whole: true,
+                oom_killed: false,
+                estimate: None,
+                pauses: Vec::new(),
+                stop: None,
+                curve: Default::default(),
+            };
+            let (repository, key) = (repository.clone(), key.clone());
+            (manager.store)
+                .write(move |tx| {
+                    shoal_daemon_base::run_usage::record_run(tx, &repository, &key, &run);
+                    Ok(())
+                })
+                .await
+                .unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_job_whose_jobs_shoal_sizes_names_its_fifo_in_cargo_makeflags_alone() {
+    let fixture = fixture(vec![job("h1", 4, 1)], "").await;
+    let manager = &fixture.manager;
+    record_waiting_job_runs(manager, &fixture.repository).await;
+
+    admit_and_claim(manager).await;
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    let directory = manager.runner.job_directory(&claimed[0].id);
+    let config = std::fs::read_to_string(directory.join("config.yaml")).unwrap();
+    let environment = (manager.workspace_environment(&claimed[0].workspace_id))
+        .await
+        .unwrap();
+    let fifo = std::path::Path::new(&environment["TMPDIR"]).join("shoal-jobserver");
+    let flags = format!(
+        "\"CARGO_MAKEFLAGS\": \"-j --jobserver-auth=fifo:{}\"",
+        fifo.display()
+    );
+    assert!(config.contains(&flags), "{config}");
+    // Make before 4.4 fails on a fifo's path, so make keeps its own count.
+    assert!(!config.contains("\"MAKEFLAGS\""), "{config}");
 }
 
 /// The value `command` gives its runner for `name`.

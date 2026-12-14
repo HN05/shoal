@@ -54,10 +54,10 @@ impl shoal_runner::daemon::Executions for Manager {
     fn launch_job_command<'a>(
         &'a self,
         workspace: &'a Workspace,
-        log: std::path::PathBuf,
+        files: (std::path::PathBuf, Option<std::path::PathBuf>),
         command: shoal_forge::ci::runner::JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>> {
-        Box::pin(Manager::launch_job_command(self, workspace, log, command))
+        Box::pin(Manager::launch_job_command(self, workspace, files, command))
     }
 }
 
@@ -151,13 +151,14 @@ impl Manager {
 
 impl Manager {
     /// Run `command` in `workspace` as a tracked execution that outlives the
-    /// daemon, and the service it runs as, with its output in `log`,
-    /// returning the execution's ID.
+    /// daemon, and the service it runs as, with its output in `log`, under
+    /// a jobserver at `jobserver` where one is named, returning the
+    /// execution's ID.
     #[cfg(not(test))]
     pub(super) async fn launch_job_command(
         &self,
         workspace: &Workspace,
-        log: PathBuf,
+        (log, jobserver): (PathBuf, Option<PathBuf>),
         command: JobCommand,
     ) -> Result<ExecutionId> {
         let env: Vec<(&str, String)> = (command.env.iter())
@@ -166,6 +167,7 @@ impl Manager {
         let wrapper = crate::execution::Wrapper {
             env: &env,
             job: true,
+            jobserver: jobserver.as_deref(),
             ..Default::default()
         };
         let execution = crate::execution::launch_detached(
@@ -185,7 +187,7 @@ impl Manager {
     pub(super) async fn launch_job_command(
         &self,
         workspace: &Workspace,
-        _log: PathBuf,
+        _files: (PathBuf, Option<PathBuf>),
         command: JobCommand,
     ) -> Result<ExecutionId> {
         super::tests::launch(self, workspace, command).await

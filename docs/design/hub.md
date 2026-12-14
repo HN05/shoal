@@ -1787,6 +1787,13 @@ where one joined machine takes it, or once every machine that takes it has
 bid. Otherwise it grants the best bidder once the window closes. Under the
 `local` placement policy, the first bid for a job wins at once.
 
+A job that runs under a [jobserver](queue.md#concurrency) bids at one job,
+as its machine's admission counts it, and its claim holds one job's room.
+Each machine's admission grows it locally once it runs. Bidding at its
+whole estimate would keep it in the pool while a machine could start it
+now, and the later stages of `balanced` already send it where the most
+memory is spare, which is where it grows most.
+
 A grant writes the record's grant as before, and every other bid of the window
 loses. A bid for a task the hub already granted the bidder wins again, so a
 bidder that lost the answer, or restarted with its claim at the bid, asks

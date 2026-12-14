@@ -207,9 +207,9 @@ impl Runner {
             return Ok(Claim::Suspended);
         }
         self.take_over_entry(&claim.entry.id).await?;
-        let (command, backend) = self.job_command(daemon, &claim, job).await?;
+        let (command, backend, jobserver) = self.job_command(daemon, &claim, job).await?;
         let runner = command.runner;
-        let launched = self.launch_claimed(daemon, &claim, command, backend).await;
+        let launched = (self.launch_claimed(daemon, &claim, command, (backend, jobserver))).await;
         if launched.is_err()
             && let Some(runner) = runner
             && let Err(error) = claim
@@ -223,14 +223,14 @@ impl Runner {
     }
 
     /// Put in place what `command` needs and run it for `claim`'s job on
-    /// `backend`, keeping the runner it registered for the job alone with
-    /// the claim.
+    /// `backend`, under a jobserver at `jobserver` where one is named,
+    /// keeping the runner it registered for the job alone with the claim.
     async fn launch_claimed(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         command: JobCommand,
-        backend: Backend,
+        (backend, jobserver): (Backend, Option<PathBuf>),
     ) -> Result<()> {
         if let Some(runner) = command.runner {
             self.record_job_runner(&claim.entry.id, runner).await?;
@@ -246,7 +246,7 @@ impl Runner {
         let log = self.job_directory(&claim.entry.id).join("job.log");
         let execution = daemon
             .executions()
-            .launch_job_command(claim.workspace, log, command)
+            .launch_job_command(claim.workspace, (log, jobserver), command)
             .await?;
         self.record_job_execution(&claim.entry.id, execution).await
     }
@@ -288,38 +288,66 @@ impl Runner {
     }
 
     /// The command that runs `claim`'s job on its backend, with its files in
-    /// the job's directory, and that backend.
+    /// the job's directory, that backend, and the fifo of the jobserver it
+    /// runs under, if any.
     async fn job_command(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         job: &QueuedJob,
-    ) -> Result<(JobCommand, Backend)> {
+    ) -> Result<(JobCommand, Backend, Option<PathBuf>)> {
         let runtime = self.job_runtime(daemon, claim.forge).await;
         let labels = host_labels(&claim.runner.labels, runtime.as_ref()).names;
         let backend = job_backend(&job.job.labels, std::env::consts::OS, runtime)?;
+        let jobserver = self.job_fifo(daemon, claim, job).await?;
+        let reached = jobserver.as_deref();
         let command = match &backend {
-            Backend::Host => self.host_job_command(daemon, claim, job, &labels).await,
+            Backend::Host => {
+                self.host_job_command(daemon, claim, job, (&labels, reached))
+                    .await
+            }
             Backend::Container { docker_host, reach } => {
-                let containers =
-                    (self.job_containers(daemon, claim, docker_host.clone(), *reach)).await?;
+                let reaches = (*reach, reached);
+                let containers = self.job_containers(daemon, claim, docker_host.clone(), reaches);
+                let containers = containers.await?;
                 let backend = JobBackend::Container(&containers);
                 self.forge_job_command(claim, job, &labels, backend).await
             }
         }?;
-        Ok((command, backend))
+        Ok((command, backend, jobserver))
+    }
+
+    /// The fifo of the jobserver `claim`'s job runs under, in its
+    /// workspace's `TMPDIR`, which a workspace's containers mount; none for
+    /// a job that runs under none.
+    async fn job_fifo(
+        &self,
+        daemon: &dyn Daemon,
+        claim: &Claimed<'_>,
+        job: &QueuedJob,
+    ) -> Result<Option<PathBuf>> {
+        let cost = self.job_cost(claim.entry.job_repository()?, job).await?;
+        if cost.jobs.is_none() {
+            return Ok(None);
+        }
+        let environment = daemon
+            .workspaces()
+            .workspace_environment(&claim.workspace.id)
+            .await?;
+        Ok((environment.get(env::TMPDIR)).and_then(|dir| super::jobserver::fifo(Path::new(dir))))
     }
 
     /// The command that runs `claim`'s job on the host, with the variables
-    /// of its workspace and those its workspace's presets give jobs.
+    /// of its workspace and those its workspace's presets give jobs, and
+    /// `jobserver` named to its steps.
     async fn host_job_command(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         job: &QueuedJob,
-        labels: &[String],
+        (labels, jobserver): (&[String], Option<&Path>),
     ) -> Result<JobCommand> {
-        let env = job_env(claim.workspace);
+        let env = job_env(claim.workspace, jobserver);
         let backend = JobBackend::Host { env: &env };
         let mut command = self.forge_job_command(claim, job, labels, backend).await?;
         let environment = preset_job_environment(daemon, claim.workspace).await?;
@@ -329,18 +357,18 @@ impl Runner {
 
     /// The containers of `claim`'s job on the runtime at `docker_host`,
     /// labelled with the job's space as this daemon's, with what `reach`
-    /// gives them of the job's workspace.
+    /// gives them of the job's workspace and of `jobserver`.
     async fn job_containers(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         docker_host: String,
-        reach: Reach,
+        (reach, jobserver): (Reach, Option<&Path>),
     ) -> Result<JobContainers> {
         let owner = ContainerOwner::of_state(&self.paths.state);
         let (mounts, env) = match reach {
             Reach::Nothing => (Vec::new(), Vec::new()),
-            Reach::Workspace => workspace_reach(daemon, claim.workspace).await?,
+            Reach::Workspace => workspace_reach(daemon, claim.workspace, jobserver).await?,
         };
         Ok(JobContainers {
             image: claim.runner.default_image.clone(),
@@ -454,11 +482,12 @@ async fn discard_job_workspace(daemon: &dyn Daemon, id: &SpaceId) {
 
 /// What a job's containers get of its `workspace`: the directories of the
 /// host it uses, and the variables a host job's steps get, which reach no
-/// container through the runner's own environment. The `PATH` prefix goes,
-/// since it prefixes the host's `PATH`.
+/// container through the runner's own environment, `jobserver` among them.
+/// The `PATH` prefix goes, since it prefixes the host's `PATH`.
 async fn workspace_reach(
     daemon: &dyn Daemon,
     workspace: &Workspace,
+    jobserver: Option<&Path>,
 ) -> Result<(Vec<PathBuf>, Vec<(String, String)>)> {
     let mounts = daemon
         .workspaces()
@@ -469,7 +498,7 @@ async fn workspace_reach(
         .workspace_environment(&workspace.id)
         .await?;
     env.remove(env::PATH_PREFIX);
-    env.extend(job_env(workspace));
+    env.extend(job_env(workspace, jobserver));
     env.extend(preset_job_environment(daemon, workspace).await?);
     Ok((mounts, env.into_iter().collect()))
 }
@@ -542,13 +571,16 @@ async fn copy_installation(installation: &Installation) -> Result<()> {
 
 /// The variables the workflow's `env` context and every step of a job get
 /// besides the runner's own environment. With them, a job's steps find
-/// their workspace and tell that they run on Shoal.
-fn job_env(workspace: &Workspace) -> Vec<(String, String)> {
-    vec![
+/// their workspace, tell that they run on Shoal and reach the fifo of the
+/// `jobserver` they run under.
+fn job_env(workspace: &Workspace, jobserver: Option<&Path>) -> Vec<(String, String)> {
+    let mut env = vec![
         (
             env::WORKSPACE_PATH.into(),
             workspace.path.to_string_lossy().into_owned(),
         ),
         (env::SPACE.into(), workspace.id.to_string()),
-    ]
+    ];
+    env.extend(jobserver.and_then(super::jobserver::variable));
+    env
 }

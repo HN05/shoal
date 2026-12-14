@@ -436,6 +436,28 @@ The spaces that link a run's PR, and the workspace that owns its branch, list
 the job in their status. None of them is its parent, lends it a build or
 reaches it with its scope.
 
+### A job's steps reach its jobserver
+
+A job whose steps reach Shoal, on the host or in a workspace's containers,
+runs its builds under a jobserver whose tokens the daemon grants, as
+[Concurrency](queue.md#concurrency) says. Its estimate must be known and
+memory protection must read memory, since nothing else sizes its jobs. A
+container job gets nothing of Shoal, so it gets no jobserver either.
+
+forgejo-runner passes its steps no descriptor it inherits, and only the
+variables of its configuration's `runner.envs`. A step thus reaches a
+jobserver only by its fifo's path, as `--jobserver-auth=fifo:PATH`. The
+runner picks the path in the job's `TMPDIR` before the launch, which a
+workspace's containers mount, and names it in `CARGO_MAKEFLAGS` through
+`runner.envs`. The job's wrapper makes the fifo there and holds it for the
+job's life, so a daemon restart keeps it.
+
+Only `CARGO_MAKEFLAGS` names the fifo, never `MAKEFLAGS`. Cargo, rustc, make
+4.4 and ninja 1.13 read a fifo's path, but GNU make 4.3 fails on it, and
+make 4.3 is current on Ubuntu 22.04 and Debian 12. Make and ninja in a job
+thus run as many jobs as they choose. A path that holds whitespace gets no
+jobserver, since clients split the flags at whitespace.
+
 ## How a job ends
 
 ### Only the forge ends a job

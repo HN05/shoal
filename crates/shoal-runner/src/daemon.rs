@@ -266,12 +266,13 @@ pub trait Executions: Send + Sync {
     fn workspace_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Run `command` in `workspace` as a tracked execution that outlives
-    /// the daemon, and the service it runs as, with its output in `log`,
-    /// returning the execution's ID.
+    /// the daemon, and the service it runs as, returning the execution's
+    /// ID. `files` names the log its output goes to, and the fifo of the
+    /// jobserver its wrapper holds, where it runs under one.
     fn launch_job_command<'a>(
         &'a self,
         workspace: &'a Workspace,
-        log: PathBuf,
+        files: (PathBuf, Option<PathBuf>),
         command: JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>>;
 }

@@ -461,6 +461,19 @@ its workspace holds now. On Linux that is the working set of the scopes its
 work runs in, as its peaks count it. Elsewhere, and where it runs in no scope,
 it is the latest usage sample. Before either reading it reserves all of it.
 
+### Jobs at once
+
+While memory protection reads memory, a `shoal` job whose estimate is known,
+or a `[shoal, docker]` one, runs its builds under a make jobserver of its own.
+`CARGO_MAKEFLAGS` names its fifo, in the job's `TMPDIR`, so cargo and rustc
+follow it over their own `-j`. `MAKEFLAGS` stays unset, since make before 4.4
+fails on a fifo's path: make and ninja run as many jobs as they choose. The
+job starts with one job, so it waits only until one job fits, and Shoal adds
+and takes back jobs as memory allows, as for a
+[command](run.md#jobs-at-once). The curve of its recorded run keeps the jobs
+it ran. The [design](../design/runner.md#a-jobs-steps-reach-its-jobserver)
+gives the reasons.
+
 Shoal reserves no CPU for a job. Instead, under `dynamic`, a job beside running ones waits
 while the machine's CPU has been busy at or above `[machine.overload.warning]
 cpu_used_percent`, on average over its `cpu_sustained_seconds`, niced time
