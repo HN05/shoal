@@ -440,8 +440,11 @@ reads what it prints. The package never speaks the daemon's protocol, so
 selectors, scope, the hub and approvals keep one code path, the CLI's. Each
 object is a frozen dataclass, an optional field reads as `None`, a closed set
 of values is a `Literal`, and each variant of a tagged enum is a class of its
-own. Reading is strict: the package and the binary come from one release, so
-a field the package does not know raises at once, naming both releases. The
+own. The generator maps fixed-length arrays to tuples. When the schema
+specifies a type for each position, the tuple keeps those types.
+
+The package and the binary come from one release. A field the package
+does not know raises at once, naming both releases. The
 JSON error raises `ShoalError`, an approval the command waits for or that was
 denied raises `ApprovalPending` or `ApprovalDenied`, and a request the hub
 holds raises `Held`. A mode that prints what the command runs or fetches

@@ -193,14 +193,26 @@ impl<'a> Types<'a> {
     }
 
     fn array(&mut self, entries: &'a Map<String, Value>, schema: usize, hint: &str) -> Result<Py> {
+        let length = |key: &str| entries.get(key).and_then(Value::as_u64);
+        let fixed = match (length("minItems"), length("maxItems")) {
+            (Some(min), Some(max)) if min == max => Some(usize::try_from(min)?),
+            _ => None,
+        };
+        if let Some(prefix) = entries.get("prefixItems").and_then(Value::as_array) {
+            if fixed != Some(prefix.len()) {
+                bail!("cannot represent a variable-length array with prefixItems");
+            }
+            let items = prefix
+                .iter()
+                .map(|item| self.expression(item, schema, &format!("{hint}Item")))
+                .collect::<Result<Vec<_>>>()?;
+            return Ok(Py::Tuple(items));
+        }
         let items = entries.get("items").context("an array without items")?;
         let item = self.expression(items, schema, &format!("{hint}Item"))?;
-        let length = |key: &str| entries.get(key).and_then(Value::as_u64);
-        Ok(match (length("minItems"), length("maxItems")) {
-            (Some(min), Some(max)) if min == max => {
-                Py::Tuple(std::iter::repeat_n(item, usize::try_from(min)?).collect())
-            }
-            _ => Py::List(Box::new(item)),
+        Ok(match fixed {
+            Some(len) => Py::Tuple(std::iter::repeat_n(item, len).collect()),
+            None => Py::List(Box::new(item)),
         })
     }
 
