@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_protocol::usage::Tokens;
+use shoal_protocol::usage::{Account, Tokens};
 use shoal_store::{
     Key, State, Write,
     log::{self, Entry, EntryClass, Query, Sequence},
@@ -13,7 +13,7 @@ use shoal_time::UnixTime;
 
 use crate::{
     entries::Made,
-    record::{Account, Tool, Usage},
+    record::{Tool, Usage},
 };
 
 shoal_store::stored_record! {

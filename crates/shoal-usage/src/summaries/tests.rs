@@ -1,11 +1,10 @@
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
+use shoal_protocol::usage::{AccountHash, Login};
+
 use super::*;
-use crate::{
-    entries::append,
-    record::{AccountHash, Login, tests::samples},
-};
+use crate::{entries::append, record::tests::samples};
 
 mod properties;
 

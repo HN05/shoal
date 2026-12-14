@@ -1,7 +1,8 @@
 use agent_sessions::TokenUsage;
 
 use super::*;
-use crate::record::{AccountHash, Agent, Login};
+use crate::record::Agent;
+use shoal_protocol::usage::{AccountHash, Login};
 
 fn source() -> Source {
     Source {

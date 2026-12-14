@@ -1,12 +1,12 @@
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, member_ids::MemberId,
 };
-use shoal_protocol::usage::Tokens;
+use shoal_protocol::usage::{Account, Tokens};
 use shoal_time::UnixTime;
 
 use crate::entries::Made;
 use crate::reading::Response;
-use crate::record::{Account, Tool, Usage};
+use crate::record::{Tool, Usage};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
