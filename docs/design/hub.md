@@ -1183,17 +1183,22 @@ agent that moves from one stage to the next meanwhile shows in one of them.
 Once the stop ended, it adds the spaces whose agent the stop saved mid-turn,
 as a shutdown's notice does.
 
-A space whose agent has yet to start goes too, while its launch waits in the
-queue for no more than admission and the space's preparation. Its package
-carries the launch. The machine where the space continues keeps it as the
-space's failed launch, in the restore that opens the space, and the resume
-of the space's agents queues it once the space is prepared there, so the
-agent starts where the space goes. As any new agent does, it takes the place
-of the older sessions the space kept. A launch the daemon does not start itself, such as one a
-caller's terminal runs, or one forked from a session of this machine's,
-or one another blocker holds, leaves its space here. So does a workspace
-still preparing its worktree, since its package carries the worktree's
-files.
+A space whose agent has yet to start goes too when the destination can
+queue its launch. The package carries the launch with the IDs of the
+spaces and the URLs of the forge items it waits for. The restore keeps
+the launch as the space's failed launch until preparation finishes. The
+resume then queues the launch in place of any older sessions. The receiving
+queue applies the same [blocker checks](queue.md#blockers) as for a local
+start.
+
+A launch that needs its caller's terminal, a local session to fork or a
+queue entry without a space ID keeps its space here. A workspace still
+preparing its worktree stays too, since its package needs the files.
+
+A package also carries the [progress](progress.md#what-a-blocker-is) of a
+space with blockers, including the steps and their keys. The destination
+restores the plan before it restores the agents, so the same blockers hold
+the same work.
 
 The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected

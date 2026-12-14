@@ -403,18 +403,18 @@ fn waiting_launches(state: &State) -> impl Iterator<Item = (Entry<'_>, &SpaceId)
     })
 }
 
-/// The start each waiting launch another machine could queue plans, by the
-/// space it starts its agent in: one that waits for no more than admission
-/// and its space's preparation, and that [`carries_elsewhere`].
-pub fn carried_launches(state: &State) -> Result<HashMap<SpaceId, QueuedStart>> {
-    let mut launches = HashMap::new();
+pub(crate) fn handover_launches(state: &State) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
+    let mut carried = HashSet::new();
+    let mut held = HashSet::new();
     for (entry, space) in waiting_launches(state) {
-        let start = queued_start(entry.queued)?;
-        if !super::blockers::records::held(state, entry.id()) && carries_elsewhere(&start) {
-            launches.insert(space.clone(), start);
+        let waiting = waiting_entry(state, entry)?;
+        if waiting.kept().failed.is_some() {
+            held.insert(space.clone());
+        } else {
+            carried.insert(space.clone());
         }
     }
-    Ok(launches)
+    Ok((carried, held))
 }
 
 /// The launch waiting in the queue to start the agent of `space`, with its
@@ -425,14 +425,15 @@ pub fn waiting_launch(
 ) -> Result<Option<super::kept_launches::Waiting>> {
     let found = (record::of_space(state, space).into_iter())
         .find(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued);
-    let Some(entry) = found else {
-        return Ok(None);
-    };
-    Ok(Some(super::kept_launches::Waiting {
+    found.map(|entry| waiting_entry(state, entry)).transpose()
+}
+
+fn waiting_entry(state: &State, entry: Entry<'_>) -> Result<super::kept_launches::Waiting> {
+    Ok(super::kept_launches::Waiting {
         start: queued_start(entry.queued)?,
         blockers: waited_for(state, entry.id()),
         priority: entry.queued.priority(),
-    }))
+    })
 }
 
 /// The blockers of the waiting launch `entry` besides its space's
@@ -447,29 +448,12 @@ pub(super) fn waited_for(state: &State, entry: &QueueEntryId) -> Vec<super::kept
         .collect()
 }
 
-/// The spaces whose launch waits in the queue though another machine
-/// could not queue it as it is, which [`carried_launches`] leaves out.
-pub fn uncarried_launches(state: &State) -> Result<HashSet<SpaceId>> {
-    let carried = carried_launches(state)?;
-    Ok((waiting_launches(state))
-        .map(|(_, space)| space)
-        .filter(|space| !carried.contains_key(*space))
-        .cloned()
-        .collect())
-}
-
 /// The spaces whose agent's launch the queue starts now.
 pub fn starting_launches(state: &State) -> HashSet<SpaceId> {
     (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Launch && entry.state == EntryState::Starting)
         .filter_map(|entry| entry.space_id.clone())
         .collect()
-}
-
-/// Whether another machine can queue `start` as it is: the daemon starts
-/// it, not a caller's terminal here, and from no session of this machine's.
-pub fn carries_elsewhere(start: &QueuedStart) -> bool {
-    !start.launch.here && start.launch.fork.is_none()
 }
 
 /// The first start of the agent of each space `among` covers that waits in

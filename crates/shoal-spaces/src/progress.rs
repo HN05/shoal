@@ -25,6 +25,7 @@ use shoal_protocol::{
 
 pub mod blocker_sections;
 pub mod blockers;
+pub(crate) mod carried;
 mod clearing;
 pub mod issue_blockers;
 mod issue_forge;

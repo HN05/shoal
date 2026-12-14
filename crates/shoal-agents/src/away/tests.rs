@@ -93,14 +93,6 @@ fn seed_launch(
     seeds::queue_entry_with(db, &launch, record)
 }
 
-/// Hold the queued launch `id` back until the space `blocker` is done.
-fn block(db: &shoal_store::Write<'_>, id: &str, blocker: &SpaceId) -> anyhow::Result<()> {
-    let entry = id.to_owned().into();
-    let kind = crate::state::BlockerKind::Space;
-    crate::queue::blockers::records::add(db, &entry, kind, blocker.as_str());
-    Ok(())
-}
-
 #[tokio::test]
 async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_or_to_start() {
     let (fixture, working, idle) = handing_over().await;
@@ -137,23 +129,23 @@ async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_
 
 #[tokio::test]
 async fn a_launch_another_machine_cannot_queue_as_it_is_leaves_its_space_here() {
-    let (fixture, working, idle) = handing_over().await;
+    let (fixture, working, _) = handing_over().await;
     let (blocked, forked, here) = (
         fixture.workspace("blocked").await,
         fixture.workspace("forked").await,
         fixture.workspace("here").await,
     );
-    let ids = (
-        blocked.id.clone(),
-        forked.id.clone(),
-        here.id.clone(),
-        idle.id.clone(),
-    );
+    let ids = (blocked.id.clone(), forked.id.clone(), here.id.clone());
     (fixture.agents.store)
         .write(move |db| {
-            let (blocked, forked, here, idle) = &ids;
+            let (blocked, forked, here) = &ids;
             seed_launch(db, "blocked", blocked, serde_json::json!({"launch": {}}))?;
-            block(db, "blocked", idle)?;
+            crate::queue::blockers::records::add(
+                db,
+                &"blocked".into(),
+                crate::state::BlockerKind::Launch,
+                "local-entry",
+            );
             seed_launch(
                 db,
                 "forked",

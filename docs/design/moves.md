@@ -167,12 +167,11 @@ had yet to start, as a [removal record](../reference/removal.md#removal-records)
 keeps it, and the destination's restore keeps it as the record says. A copy
 carries none, since the original still starts it.
 
-The launch goes with its priority and the issues, PRs and CI runs it waits
-for, which every machine's queue can follow. A wait for a space or a queued
-agent cannot go: a machine's queue waits only for its own spaces, and an
-import opens its spaces one by one, so a space waited for may arrive after
-the agent that waits for it. The record therefore keeps such a launch failed
-for `shoal resume`.
+The launch keeps its priority, forge blockers and blocking space IDs.
+A move can leave the network, so a launch waiting on a space stays failed
+for `shoal resume`. A [hand-over](hub.md#hand-over) stays on the same network
+and resumes that wait automatically. Only the original queue can follow a
+queue entry that has no space ID.
 
 A launch that stays here and waits for a space a move takes, or for the
 agent queued there, would see its wait clear as if the space were removed.

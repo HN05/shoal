@@ -9,26 +9,75 @@ use crate::{
     transfer::{PackageImport, PackageSource},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::progress::{Blocker, PlanStep, ProgressChange, StepNumber, StepState};
 use shoal_protocol::space_names::SpaceSelector;
 
 #[tokio::test]
-async fn another_machine_continues_a_kept_package_under_its_id() {
+async fn a_handed_over_chat_keeps_its_id_and_its_space_and_step_blockers() {
     let (_source, exporting, source_repo, origin) = exporter().await;
     let (_target, importing, _) = importer(&origin).await;
     let plan = test_support::chat(&exporting, "plan", "chat", Some(&source_repo), None).await;
+    let base = test_support::chat(&exporting, "base", "chat", Some(&source_repo), None).await;
+    let selector = SpaceSelector::id(&plan.id);
+    let step = PlanStep {
+        key: Some("1".into()),
+        name: "Test".into(),
+        state: StepState::Active,
+    };
+    let add = |step| ProgressChange::AddBlocker {
+        blocker: Blocker::Space(base.id.to_string()),
+        step,
+        reason: "Waiting for the API".into(),
+    };
+    for change in [
+        ProgressChange::Steps(vec![step]),
+        add(None),
+        add(Some(StepNumber::at(0))),
+    ] {
+        exporting
+            .spaces
+            .set_progress(&*exporting, &selector, change)
+            .await
+            .unwrap();
+    }
     let space = space(&exporting, &plan.id).await;
+    let imported = hand_over(&exporting, &importing, &space).await;
+    assert_eq!(imported.id, plan.id);
+    let restored = imported.progress.unwrap();
+    assert!(restored.blocked(), "{restored:?}");
+    assert_eq!(Some(restored), space.progress);
+    let rename = ProgressChange::StepChanged {
+        key: "1".into(),
+        name: Some("Verify".into()),
+        state: None,
+        removed: false,
+    };
+    let plan = importing
+        .spaces
+        .set_progress(&*importing, &selector, rename)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(plan.steps[0].name, "Verify");
+    assert_eq!(plan.steps[0].blockers[0].target, base.id.as_str());
+}
+
+async fn hand_over(
+    exporting: &crate::daemon::Manager,
+    importing: &crate::daemon::Manager,
+    space: &Space,
+) -> Space {
     let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("plan.shoal");
+    let file = directory.path().join("space.shoal");
     exporting
         .spaces
-        .write_kept_package(&*exporting, &space, file.clone())
+        .write_kept_package(exporting, space, file.clone())
         .await
         .unwrap();
-    // It keeps running here meanwhile.
     assert!(
         exporting
             .spaces
-            .find_space(&plan.id)
+            .find_space(&space.id)
             .await
             .unwrap()
             .is_some()
@@ -42,10 +91,13 @@ async fn another_machine_continues_a_kept_package_under_its_id() {
     let input = PackageInput::File(file);
     let imported = importing
         .spaces
-        .import_package(&*importing, &import, input, Caller::root())
+        .import_package(importing, &import, input, Caller::root())
         .await
         .unwrap();
-    assert_eq!(imported.restored.space.id, plan.id);
+    if let Some(launch) = imported.restored.removed.launch {
+        assert_eq!(launch.failed, None);
+    }
+    imported.restored.space
 }
 
 /// A workspace whose launch waited in the queue, imported on another
@@ -68,6 +120,8 @@ async fn imported_with_launch() -> Imported {
     let agent = "[agents.profiles.fake]\ncommand = ['true']\n";
     test_support::configure(&exporting, agent).await;
     test_support::configure(&importing, agent).await;
+    let base = test_support::chat(&exporting, "base", "chat", Some(&repo), None).await;
+    hand_over(&exporting, &importing, &base).await;
     exporting.agents.suspend_queue(true).await;
     importing.agents.suspend_queue(true).await;
     let fix = exporting
@@ -79,35 +133,16 @@ async fn imported_with_launch() -> Imported {
         ..crate::protocol::operations::QueuedLaunch::new("fake".into())
     };
     let space = space(&exporting, &fix.id).await;
+    let blockers = vec![Blocker::Space(base.id.to_string())];
     (exporting.agents)
-        .queue_start_agent(&*exporting, (&space, false), launch, (None, Vec::new()))
+        .queue_start_agent(&*exporting, (&space, false), launch, (None, blockers))
         .await
         .unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("fix.shoal");
-    (exporting
-        .spaces
-        .write_kept_package(&*exporting, &space, file.clone()))
-    .await
-    .unwrap();
-    let import = PackageImport {
-        package: PackageSource::File(file.clone()),
-        repository: None,
-        sessions: None,
-        claim: crate::transfer::Claim::Plain,
-    };
-    (importing.spaces.import_package(
-        &*importing,
-        &import,
-        PackageInput::File(file),
-        Caller::root(),
-    ))
-    .await
-    .unwrap();
+    hand_over(&exporting, &importing, &space).await;
     Imported {
         _source,
         _target,
-        directory,
+        directory: tempfile::tempdir().unwrap(),
         importing,
         fix: fix.id,
     }
@@ -119,11 +154,8 @@ fn kept_prompt(record: &crate::model::RemovedSpace) -> Option<&str> {
     kept.start.launch.prompt.as_deref()
 }
 
-/// A workspace's launch that waits in the queue goes with its package, and
-/// waits where the package is imported as the workspace's failed launch,
-/// which the resume of its agents queues once it is prepared.
 #[tokio::test]
-async fn a_kept_package_carries_the_launch_waiting_to_start_a_workspace_s_agent() {
+async fn a_handed_over_workspace_resumes_its_launch_behind_the_same_blocker() {
     let imported = imported_with_launch().await;
     let (importing, fix) = (&imported.importing, &imported.fix);
     let kept = importing.agents.failed_launch_of(fix).await.unwrap();
@@ -135,6 +167,19 @@ async fn a_kept_package_carries_the_launch_waiting_to_start_a_workspace_s_agent(
         .filter(|entry| entry.space_id.as_ref() == Some(fix))
         .filter(|entry| entry.state != shoal_protocol::state::QueueState::Failed);
     assert_eq!(waiting.count(), 0, "{entries:?}");
+    let queued = importing
+        .agents
+        .retry_failed_launch(
+            &**importing,
+            &kept.id,
+            shoal_protocol::protocol::RetryStart::Queued,
+        )
+        .await
+        .unwrap();
+    assert!(
+        queued.blockers.iter().any(|blocker| blocker == "base"),
+        "{queued:?}"
+    );
 }
 
 /// A move of a space whose carried launch waits for its resume carries it

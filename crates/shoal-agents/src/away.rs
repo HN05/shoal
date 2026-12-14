@@ -19,7 +19,7 @@ use crate::{
     daemon::Daemon,
     execution::recovery::{RecordExt as _, SavedValue},
     model::Space,
-    queue::store::{carried_launches, restoring, starting_launches, uncarried_launches},
+    queue::store::{handover_launches, restoring, starting_launches},
     saved_agents,
     shutdown_stop::{HandoverWindow, Shutdown},
     state::AgentState,
@@ -299,8 +299,7 @@ fn launches_here(
     state: &State,
     starting: &HashSet<SpaceId>,
 ) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
-    let launching: HashSet<SpaceId> = carried_launches(state)?.into_keys().collect();
-    let mut held = uncarried_launches(state)?;
+    let (launching, mut held) = handover_launches(state)?;
     let admitted = starting_launches(state).into_iter();
     held.extend(admitted.filter(|space| !starting.contains(space)));
     Ok((launching, held))

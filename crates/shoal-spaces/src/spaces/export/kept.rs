@@ -25,7 +25,8 @@ impl Spaces {
         space: &Space,
         file: PathBuf,
     ) -> Result<ExportedSpace> {
-        let record = self.record_now(daemon, space, None).await?;
+        let mut record = self.record_now(daemon, space, None).await?;
+        record.progress = crate::progress::carried::blocked_plan(&self.store.state(), &space.id);
         let settings = self.agent_settings_of(daemon, std::iter::once(space)).await;
         let prepared = Prepared::of(daemon, record, Vec::new(), settings).await?;
         self.write_prepared(daemon, prepared, file).await

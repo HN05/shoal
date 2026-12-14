@@ -1037,6 +1037,9 @@ package of each chat it hands over, and of each such workspace whose worktree
 is ready except one a CI job runs in, all at once. A package carries the
 launch that waits in the queue to start the space's agent, which the machine
 that continues the space queues again once the space is prepared there.
+The launch still waits for its blocking spaces, issues, PRs and CI runs.
+A launch waiting for a queue entry without a space ID stays on its machine.
+The space keeps the blockers on its progress and on individual plan steps.
 
 For each package that arrives whole, the hub chooses a machine among the other
 connected machines, by its

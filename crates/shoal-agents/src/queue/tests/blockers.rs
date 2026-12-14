@@ -269,3 +269,57 @@ async fn a_space_neither_here_nor_in_the_directory_blocks_nothing() {
     .await
     .unwrap_err();
 }
+
+#[tokio::test]
+async fn a_handed_over_launch_waits_for_its_blocker_on_another_machine() -> Result<()> {
+    use crate::queue::Readiness;
+    use shoal_protocol::protocol::RetryStart;
+
+    let source = Fixture::new().await;
+    let working = crate::queue::blockers::elsewhere::tests::listed("base", false, false);
+    let blocker = working.space.id.clone();
+    source
+        .workspace_with_id(&source.repository().await, blocker.as_str(), "base")
+        .await;
+    let launch = add_blocked(
+        &source,
+        "waiting",
+        vec![Blocker::Space(blocker.to_string())],
+    )
+    .await;
+    let id = launch.space().unwrap();
+    let handing = source.agents.spaces_to_hand_over(&*source.daemon).await?;
+    assert_eq!(handing, [id.clone()].into());
+    let kept = source.agents.unstarted_launch(id).await?.unwrap();
+    assert_eq!(kept.failed, None);
+
+    let destination = Fixture::new().await;
+    limit_globally(&destination, 1);
+    let daemon = &*destination.daemon;
+    let agents = &destination.agents;
+    destination.workspace("waiting").await;
+    list_elsewhere(&destination, vec![working]);
+    agents.keep_carried_launch(id, kept).await?;
+    let carried = agents.failed_launch_of(id).await?.unwrap();
+    let queued = agents
+        .retry_failed_launch(daemon, &carried.id, RetryStart::Queued)
+        .await?;
+    assert_eq!(queued.blockers, ["base"]);
+    dispatch(&destination).await;
+    assert_eq!(
+        entry(&destination, &queued.id).await.state,
+        QueueState::Queued
+    );
+    assert_eq!(
+        agents.opening_readiness(daemon, id).await?,
+        Some(Readiness::Waiting(vec!["base".into()]))
+    );
+
+    list_elsewhere(&destination, Vec::new());
+    dispatch(&destination).await;
+    assert_eq!(
+        entry(&destination, &queued.id).await.state,
+        QueueState::Starting
+    );
+    Ok(())
+}
