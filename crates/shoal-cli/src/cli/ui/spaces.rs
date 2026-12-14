@@ -49,11 +49,7 @@ pub async fn select_spaces(
             Resolution::Named(selector) => vec![selector],
             Resolution::Current(id) => vec![SpaceSelector::Id(id)],
             Resolution::Picker(workspaces, acting) => {
-                let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
-                let (chats, offered) = match stopped_chats {
-                    true => (spaces.into_chats(), Offered::Spaces),
-                    false => (spaces.into_running_chats(), Offered::RunningChats),
-                };
+                let (chats, offered) = offered_chats(ctx, stopped_chats).await?;
                 require_argument(ctx, "spaces", SPACE)?;
                 let entries = space_entries(ctx, workspaces, &chats, offered, acting).await;
                 ensure!(!entries.is_empty(), "{NO_SPACE}");
@@ -193,13 +189,23 @@ fn resumable_status_cell(text: String, unfinished: bool) -> Cell {
     }
 }
 
-pub async fn pick_any_space(ctx: &Context, acting: &Acting) -> Result<SpaceSelector> {
+async fn offered_chats(ctx: &Context, stopped_chats: bool) -> Result<(Vec<Space>, Offered)> {
     let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
-    let workspaces = spaces.workspaces();
-    let chats = spaces.into_running_chats();
-    let offered = Offered::RunningChats;
-    let space = pick_space(ctx, workspaces, &chats, offered, SPACE, acting).await?;
-    Ok(SpaceSelector::Id(space))
+    Ok(match stopped_chats {
+        true => (spaces.into_chats(), Offered::Spaces),
+        false => (spaces.into_running_chats(), Offered::RunningChats),
+    })
+}
+
+pub async fn select_any_space(
+    ctx: &Context,
+    explicit: Option<SpaceSelector>,
+    acting: &Acting,
+) -> Result<SpaceSelector> {
+    if let Some(chat) = current_chat(ctx, &explicit) {
+        return Ok(SpaceSelector::Id(chat));
+    }
+    select_with_chats(ctx, explicit, Fallback::Picker(acting), true).await
 }
 
 /// The space, a workspace or chat, a command acts on: the one `explicit`
@@ -248,14 +254,20 @@ pub async fn select_other_space(
     explicit: Option<SpaceSelector>,
     fallback: Fallback<'_>,
 ) -> Result<SpaceSelector> {
+    select_with_chats(ctx, explicit, fallback, false).await
+}
+
+async fn select_with_chats(
+    ctx: &Context,
+    explicit: Option<SpaceSelector>,
+    fallback: Fallback<'_>,
+    stopped_chats: bool,
+) -> Result<SpaceSelector> {
     let space = match resolve_workspace(ctx, explicit, fallback).await? {
         Resolution::Named(selector) => selector,
         Resolution::Current(id) => SpaceSelector::Id(id),
         Resolution::Picker(workspaces, acting) => {
-            let chats = crate::client::spaces::list(&ctx.paths, Question::Read)
-                .await?
-                .into_running_chats();
-            let offered = Offered::RunningChats;
+            let (chats, offered) = offered_chats(ctx, stopped_chats).await?;
             SpaceSelector::Id(pick_space(ctx, workspaces, &chats, offered, SPACE, acting).await?)
         }
     };

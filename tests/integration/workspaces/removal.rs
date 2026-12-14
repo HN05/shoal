@@ -73,7 +73,7 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
     let workspace = fixture.add("scratch");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     fs::write(path.join("notes"), "draft\n").unwrap();
-    fixture.ok(&["rename", &fixture.id("scratch"), "Scratch notes"]);
+    fixture.ok(&["set", &fixture.id("scratch"), "--name", "Scratch notes"]);
     fixture.ok(&["rm", "--wait", &fixture.id("Scratch notes"), "--yes"]);
     assert!(!path.exists());
     let removed = fixture.ok(&["restore"])["removed"].clone();
@@ -1312,7 +1312,7 @@ fn removing_a_parent_does_not_skip_another_target_its_child_shares_a_name_with()
     let other = fixture.add("other");
     let (child, other) = (child["id"].as_str().unwrap(), other["id"].as_str().unwrap());
     for id in [child, other] {
-        fixture.ok(&["rename", id, "Same"]);
+        fixture.ok(&["set", id, "--name", "Same"]);
     }
     let parent = fixture.id("parent");
 

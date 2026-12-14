@@ -1,0 +1,99 @@
+use anyhow::Result;
+use shoal_protocol::{
+    protocol::SpaceChange,
+    space_names::{SpaceName, SpaceSelector},
+};
+use shoal_selectors::Selector;
+
+use crate::{
+    cli::{
+        args::space::SetArgs,
+        context::{CommandContext, Context},
+        leaf::{Effect, LeafCommand},
+        ui::{self, Acting, Fallback},
+    },
+    client::{
+        output::spaces::{Set, SpaceEdit},
+        spaces,
+    },
+};
+
+mod labels;
+mod recursive;
+mod request;
+
+impl LeafCommand for SetArgs {
+    const PATH: &'static [&'static str] = &["set"];
+    const EFFECT: Effect = Effect::Action;
+    type Output = Set;
+}
+
+pub(in crate::cli::commands) fn setting(args: &SetArgs) -> Acting {
+    if args.request_name {
+        return request::asking();
+    }
+    let change = match args.priority {
+        Some(priority) => SpaceChange::priority(priority),
+        None => SpaceChange::name("name".to_owned().into()),
+    };
+    Acting::request(move |space| spaces::set_space(space, change.clone()))
+}
+
+pub(in crate::cli::commands) async fn set(
+    ctx: &CommandContext<SetArgs>,
+    args: SetArgs,
+) -> Result<i32> {
+    let acting = setting(&args);
+    let target = ui::given_space(ctx, args.space, args.by_item).await?;
+    if args.request_name {
+        super::super::start::ensure_scope_token(ctx)?;
+        let space = ui::select_space(ctx, target, Fallback::Picker(&acting)).await?;
+        return request::request_name(ctx, space).await;
+    }
+    let space = ui::select_any_space(ctx, target, &acting).await?;
+    if let Some(priority) = args.priority
+        && args.recursive
+    {
+        return recursive::set_below(ctx, space, args.name, priority).await;
+    }
+    let change = match (args.name, args.priority) {
+        (None, None) => SpaceChange::name(ask_name(ctx).await?),
+        (name, priority) => SpaceChange { name, priority },
+    };
+    let edit = apply(ctx, space, change).await?;
+    ctx.emit(&message(&edit), edit)?;
+    Ok(0)
+}
+
+async fn ask_name(ctx: &Context) -> Result<SpaceName> {
+    ui::input_until(
+        ctx,
+        "Name",
+        None,
+        |name| async move { SpaceName::parse(&name) },
+    )
+    .await
+}
+
+async fn apply(ctx: &Context, target: SpaceSelector, change: SpaceChange) -> Result<SpaceEdit> {
+    let priority = change.priority;
+    let updated = spaces::set_space(target, change).send(&ctx.paths).await?;
+    labels::refresh(ctx, &updated).await;
+    Ok(SpaceEdit::new(updated, priority))
+}
+
+fn message(edit: &SpaceEdit) -> String {
+    let number = Selector::from(edit.number);
+    let name = &edit.name;
+    match (&edit.previous_name, edit.priority) {
+        (Some(previous), Some(priority)) => {
+            format!("Renamed space {number} {previous} to {name} and set priority to {priority}.")
+        }
+        (Some(previous), None) => format!("Renamed space {number} {previous} to {name}."),
+        (None, Some(priority)) => format!("Set priority for {number} {name} to {priority}."),
+        (None, None) => format!("{number} {name}"),
+    }
+}
+
+#[cfg(test)]
+mod tests;

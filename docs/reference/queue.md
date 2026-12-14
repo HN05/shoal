@@ -1,7 +1,7 @@
 # Agent queue
 
 This file says how the agent queue admits and orders agents, and what `shoal
-queue` and `shoal priority` do. [Agent queue](../design/queue.md) gives the
+queue` and `shoal set --priority` do. [Agent queue](../design/queue.md) gives the
 reasons.
 
 ```sh
@@ -20,9 +20,9 @@ shoal queue start --attach <entry>            # Starts it and attaches this term
 shoal queue start <pooled> --machine <name>   # Starts a pooled start or CI job now on that machine; without --machine, where the hub places it
 shoal queue cancel <entry>                    # Removes a waiting entry, a failed launch or a pooled start; a restore's agent stays stopped
 shoal start <issue-url> --priority urgent      # Its queued launch and new space rank ahead of the rest
-shoal priority urgent [space]                 # Ranks the space's queued work ahead of the rest
-shoal priority 30 [space]                     # Any number from 0 to 100; low is 25, normal 50
-shoal priority urgent [space] --recursive     # The space and every space below it
+shoal set s3 --priority urgent                # Ranks the space's queued work ahead of the rest
+shoal set s3 --priority 30                    # Any number from 0 to 100
+shoal set s3 --priority urgent --recursive    # The space and every space below it
 ```
 
 ## Heavy slots
@@ -818,10 +818,10 @@ asks first, as it does for a start that waits in the hub's pool.
 
 ## Priority
 
-`shoal priority` sets a space's priority: `low`, `normal` or `urgent`, or a
-number from 0 to 100. The priority ranks the space's queued work and the work
-it waits on, as [Queue order](#queue-order) says. It lasts until changed,
-through `shoal done` and conversion.
+`shoal set [SPACE] --priority VALUE` accepts `low` (25), `normal` (50),
+`urgent` (75) or a number from 0 to 100. The priority ranks the space's queued
+work and the work it waits on, as [Queue order](#queue-order) says. It lasts
+until changed, through `shoal done` and conversion.
 
 `--recursive` also sets every space below it that your scope reaches, on
 every machine. The output names each space it set and each it failed on, such

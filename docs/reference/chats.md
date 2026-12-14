@@ -53,12 +53,12 @@ on [an issue another space works](links.md#an-issue-another-space-works) asks fi
 ### Name
 
 The chat's name is `--name`, else `<repo> <mode>`, such as `shoal chat`.
-Shoal never asks for one. The agent renames the chat with `shoal rename` once
+Shoal never asks for one. The agent renames the chat with `shoal set --name` once
 it knows the work.
 
 A chat's name is a label, as a workspace's is. Chats and workspaces may share
 a name, and commands select a chat by its number or ID.
-[`shoal rename`](workspaces.md#rename-a-space) renames a chat as it renames a
+[`shoal set --name`](workspaces.md#edit-a-space) renames a chat as it renames a
 workspace. The chat's zmx session keeps the name it started with.
 
 ### Place
@@ -117,7 +117,7 @@ Its other permissions decide merging, CI approval, your alerts and
 administration. PR verdicts stay with you.
 
 A workspace process that cleared its scope token cannot run `shoal start` or
-`shoal rename --request`.
+`shoal set --request-name`.
 
 ### Where a chat goes
 

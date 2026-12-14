@@ -634,7 +634,7 @@ fn a_workspace_title_relabels_the_tab_shoal_opened_leaving_the_users() {
     }}));
     assert!(recorded.get("error").is_none(), "{recorded}");
 
-    fixture.ok(&["rename", &fixture.id("placed"), "Login retries"]);
+    fixture.ok(&["set", &fixture.id("placed"), "--name", "Login retries"]);
     assert_eq!(zellij.tabs(), [users_tab, "Login retries".to_owned()]);
 }
 
@@ -659,8 +659,8 @@ fn chat_rename_relabels_a_zellij_tab_that_still_shows_the_old_name() {
     start("talk", &zellij.new_tab("talk"));
     start("notes", USERS);
 
-    fixture.ok(&["rename", &fixture.id("talk"), "topic"]);
-    fixture.ok(&["rename", &fixture.id("notes"), "other"]);
+    fixture.ok(&["set", &fixture.id("talk"), "--name", "topic"]);
+    fixture.ok(&["set", &fixture.id("notes"), "--name", "other"]);
     let tabs = zellij.tabs();
     assert!(tabs.contains(&"topic".to_owned()), "{tabs:?}");
     assert!(tabs.contains(&users_tab), "{tabs:?}");

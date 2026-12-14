@@ -139,7 +139,6 @@ fn new_space_flag(creation: &Creation, issue: bool, parent: bool) -> Option<&'st
         ("--git-profile", creation.git_profile.is_some()),
         ("--skip-setup", creation.options.skip_setup),
         ("--disposable", creation.options.disposable),
-        // `shoal priority` sets an existing workspace's.
         ("--priority", creation.options.priority.is_some()),
     ];
     (new_space.into_iter())

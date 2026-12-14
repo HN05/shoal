@@ -342,7 +342,7 @@ fn a_chats_commands_act_on_the_chat_whatever_directory_they_run_in() {
             .command()
             .current_dir(directory.as_str().unwrap())
             .env("SHOAL_SPACE", &chat)
-            .args(["--json", "rename", name])
+            .args(["--json", "set", "--name", name])
             .output()
             .unwrap();
         assert!(output.status.success(), "{}", printed(&output));
@@ -1279,7 +1279,7 @@ below=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' 
 run stop stop --interrupt "$below"
 run env internal env "$below"
 run ownenv internal env
-run rename rename renamed
+run set set --name renamed
 run alerts alert clear
 run repo repo add "$HOME"
 run outside send --space {} hello
@@ -1311,7 +1311,7 @@ run remove rm "$below" --yes --wait
         let error = fs::read_to_string(home.join(format!("{name}.err"))).unwrap();
         (code.trim().to_owned(), error)
     };
-    for allowed in ["start", "stop", "env", "ownenv", "rename", "remove"] {
+    for allowed in ["start", "stop", "env", "ownenv", "set", "remove"] {
         let (code, error) = status(allowed);
         assert_eq!(code, "0", "{allowed}: {error}");
     }
@@ -2394,7 +2394,7 @@ fn chat_rename_renames_the_named_own_or_picked_chat() {
             .collect()
     };
 
-    let renamed = fixture.ok(&["rename", &fixture.id("talk"), "topic"]);
+    let renamed = fixture.ok(&["set", &fixture.id("talk"), "--name", "topic"]);
     assert_eq!(renamed["id"], talk.as_str());
     assert_eq!(renamed["name"], "topic");
     let (output, transcript) = fixture.interactive(&["attach", &fixture.id("topic")], "");
@@ -2407,35 +2407,49 @@ fn chat_rename_renames_the_named_own_or_picked_chat() {
     let output = fixture
         .command()
         .env("SHOAL_SPACE", &plan)
-        .args(["rename", "repo-plan-8"])
+        .args(["set", "--name", "repo-plan-8"])
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 
-    // A checkout's directory names no chat: a bare rename there is refused
+    // A checkout's directory names no chat: a name change there is refused
     // without a terminal, and the chat is named instead.
     let bare = |args: &[&str]| fixture.command().current_dir(&other).args(args).output();
-    assert!(!bare(&["rename", "calm"]).unwrap().status.success());
-    let output = bare(&["rename", &ids[2], "calm"]).unwrap();
+    assert!(!bare(&["set", "--name", "calm"]).unwrap().status.success());
+    let output = bare(&["set", &ids[2], "--name", "calm"]).unwrap();
     assert!(output.status.success(), "{}", printed(&output));
     let output = fixture
         .command()
         .current_dir(&fixture.repo)
-        .args(["rename", &fixture.id("calm"), "bad\nname"])
+        .args(["set", &fixture.id("calm"), "--name", "bad\nname"])
         .output()
         .unwrap();
     assert!(!output.status.success());
-    let (output, rows) = fixture.pick_in(&fixture.repo, &["rename", "picked"], &talk, "");
+    let (output, rows) = fixture.pick_in(&fixture.repo, &["set", "--name", "picked"], &talk, "");
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(rows.lines().count(), 3, "{rows}");
     assert_eq!(names(), ["picked", "repo-plan-8", "calm"]);
 }
 
 #[test]
+fn set_offers_a_stopped_chat_in_the_picker() {
+    let fixture = Fixture::new();
+    let (mut agent, chat) = start_test_chat(&fixture, "notes");
+    fixture.end_chat_agent(&chat);
+    agent.wait().unwrap();
+
+    let (output, rows) = fixture.pick(&["set", "--name", "Review notes"], &chat, "");
+    assert!(output.status.success(), "{}", printed(&output));
+    assert!(rows.contains("notes"), "{rows}");
+    let status = fixture.ok(&["status", &chat]);
+    assert_eq!(status["chat"]["name"], "Review notes", "{status}");
+}
+
+#[test]
 fn a_name_request_reaches_the_chats_agent() {
     let fixture = Fixture::new();
     let (_agent, chat) = fixture.run_chat("talk", &[]);
-    let output = fixture.run(&["rename", "--request", &chat]);
+    let output = fixture.run(&["set", "--request-name", &chat]);
     assert!(output.status.success(), "{}", printed(&output));
     let output = fixture
         .command()
@@ -2447,7 +2461,7 @@ fn a_name_request_reaches_the_chats_agent() {
     let messages: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(messages.as_array().map(Vec::len), Some(1), "{messages}");
     fixture.add("worker");
-    let output = scoped_command(&fixture, "worker", &["rename", "--request", "talk"]);
+    let output = scoped_command(&fixture, "worker", &["set", "--request-name", "talk"]);
     assert!(!output.status.success(), "{}", printed(&output));
 }
 

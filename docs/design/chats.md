@@ -143,7 +143,7 @@ the alerts that its unread alerts stand for.
 ## Name and place
 
 A chat starts under its default name without asking the user for one. Its agent
-learns what the work is and renames the chat with `shoal rename`.
+learns what the work is and renames the chat with `shoal set --name`.
 
 A chat's name is a label, as a workspace's is, and may repeat. Its files are
 kept under its ID.

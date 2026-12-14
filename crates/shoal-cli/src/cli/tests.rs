@@ -465,10 +465,6 @@ fn each_short_flag_stands_for_one_long_flag_everywhere() {
 /// The groups that declare their own conflict with `--pr` and `--issue`.
 const GROUPS_REFUSING_ITEMS: [&str; 1] = ["PostArgs"];
 
-/// The arguments that refuse the space argument only because they read the
-/// lone argument as the space, which the flags replace: `rename --request`.
-const SPACE_FROM_ARGUMENT: [(&str, &str); 1] = [("rename", "request")];
-
 #[test]
 fn the_item_flags_refuse_another_target_of_the_command() {
     let parse = |args: &[&str]| Cli::try_parse_from(["shoal"].iter().chain(args));
@@ -487,7 +483,7 @@ fn the_item_flags_refuse_another_target_of_the_command() {
         &["send", "--pr", "21", "text"][..],
         &["approvals", "--pr", "21"],
         &["branch", "delete", "--pr", "21", "main"],
-        &["rename", "--request", "--pr", "21"],
+        &["set", "--request-name", "--pr", "21"],
     ] {
         assert!(parse(taken).is_ok(), "{taken:?} was refused");
     }
@@ -527,9 +523,7 @@ fn the_item_flags_conflict_with_what_their_space_argument_conflicts_with() {
             .flat_map(|group| group.get_args().cloned())
             .collect();
         for arg in command.get_arguments() {
-            let reads_space =
-                SPACE_FROM_ARGUMENT.contains(&(&*path.join(" "), arg.get_id().as_str()));
-            if grouped.contains(arg.get_id()) || reads_space {
+            if grouped.contains(arg.get_id()) {
                 continue;
             }
             let flags_or_space = [pr, issue]

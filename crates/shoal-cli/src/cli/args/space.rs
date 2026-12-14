@@ -37,16 +37,12 @@ pub enum SpaceCommand {
     /// shows events from all spaces and the daemon. Use a removed space's ID to read
     /// its log while available. Events appear oldest first in local time.
     Log(LogArgs),
-    /// Rename a space in lists and tabs.
+    /// Set a workspace or chat's name, priority or both.
     ///
-    /// Without a space, renames the space this runs in, else offers a
-    /// picker. Without arguments, picks the space and asks for its name.
-    /// With --request, asks the space's running agent to choose a name that
-    /// fits the work and set it. The worktree directory, branch and zmx
-    /// session keep their names; `shoal branch rename` renames a
-    /// workspace's Git branch instead.
-    #[command(allow_missing_positional = true)]
-    Rename(RenameArgs),
+    /// Use the current space or pick one on a terminal. Without an edit,
+    /// prompt for a name. A name changes lists and tabs. The branch,
+    /// worktree directory and terminal session keep their names.
+    Set(SetArgs),
     /// Change a space's parent or use 0 to move it to the top level.
     ///
     /// Only its parent changes. Removing a space removes
@@ -145,17 +141,24 @@ pub struct StatusArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct RenameArgs {
+pub struct SetArgs {
     /// The space's number, ID or issue or PR URL.
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
-    /// Free text on one line, at most 40 columns wide; names may repeat.
-    pub name: Option<String>,
-    /// Ask the space's agent to choose the name; a single argument then
-    /// names the space.
-    #[arg(long, conflicts_with = "space")]
-    pub request: bool,
+    /// Set the display name to one line up to 40 columns wide.
+    #[arg(long)]
+    pub name: Option<shoal_protocol::space_names::SpaceName>,
+    /// Ask the running agent to choose and set a name.
+    #[arg(long, conflicts_with_all = ["name", "priority"])]
+    pub request_name: bool,
+    /// Set queue priority to low (25), normal (50), urgent (75) or 0 to 100.
+    /// A scoped agent can give at most its own priority.
+    #[arg(long)]
+    pub priority: Option<shoal_protocol::priority::Priority>,
+    /// Apply only the priority to spaces below this one on every machine.
+    #[arg(long, requires = "priority")]
+    pub recursive: bool,
 }
 
 #[derive(Debug, Args)]

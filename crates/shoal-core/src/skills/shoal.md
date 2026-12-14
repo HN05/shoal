@@ -30,7 +30,7 @@ repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
 mode holds `control_any_space` at `direct`.
 
 Space commands such as `status`, `log`, `progress`, `done`, `stop` and
-`rename` default to your own space even after you change directories.
+`set` default to your own space even after you change directories.
 Worktree commands use the innermost managed worktree containing your
 directory. These include `run`, worktree `diff`, `conflicts`, `edit`,
 `setup`, `refresh`, `branch base`, `branch create`, `branch rename`,
@@ -203,9 +203,9 @@ higher priority first. `shoal queue` lists the entries with their `position`
 and the `rank` that explains it, and `--now` starts one regardless. It
 groups them by state: next, held with what holds it, waiting for an update,
 or blocked. `shoal status` shows the state of its space's queued agent.
-`shoal priority <low|normal|urgent|0-100> [space]` and `start --priority` set a
-space's priority, at most your own space's. `priority --recursive` sets the
-spaces below it too.
+`shoal set [space] --priority <low|normal|urgent|0-100>` and `start --priority`
+set a space's priority, at most your own space's. `--recursive` sets the
+priority of the spaces below it too.
 
 `--add-blocker <space|queued agent|issue>`, repeatable, holds the agent, in a
 workspace or a chat, until that work is done: a space or issue by its
@@ -412,11 +412,15 @@ coordinators it leaves and gains get an alert. A removal or move of either paren
 space removes the spaces below it, so move a child away first to keep it. You
 move only the spaces below your own, into a parent your scope reaches.
 
-## Space name
+## Edit a space
 
-`shoal rename "<name>"` names the space's work, in free text at most 40
+`shoal set --name "<name>"` names the space's work, in free text at most 40
 columns wide. Lists, and the tabs and windows Shoal opens for the space, show
 the name. The branch and the worktree directory keep their own names.
+
+`shoal set s119 --name "Fix admission" --priority urgent` changes both
+together. Only priority reaches children with `--recursive`.
+`shoal set s119 --request-name` asks the running agent to choose a name.
 
 ## Progress
 

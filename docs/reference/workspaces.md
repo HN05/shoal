@@ -1,7 +1,7 @@
 # Workspaces
 
 This file says how `shoal start` opens workspaces from links and branches, how
-commands select a space, and what `list`, `inbox`, `status`, `rename`,
+commands select a space, and what `list`, `inbox`, `status`, `set`,
 `branch rename`, `branch create`, `adopt` and `branch base` do.
 
 ```sh
@@ -15,8 +15,8 @@ shoal status s3                          # One space: state, changes, links, ses
 shoal status pr12                        # pr12's status line
 shoal status i42/s                       # The status lines of the spaces working i42
 shoal status resource devices            # The workspaces that hold a devices lease
-shoal rename 3 "Login retries"           # Name the space in lists and tabs
-shoal rename --request 3                 # Ask its agent to choose the name
+shoal set s3 --name "Login retries"      # Name the space in lists and tabs
+shoal set s3 --request-name              # Ask its agent to choose the name
 shoal branch rename 3 fix/login          # Rename its branch; its name stays
 shoal branch create 7 fix/pr-12          # Give a workspace at a commit a branch
 shoal branch create --head 7             # Push to its fork PR's head instead
@@ -223,25 +223,34 @@ A new space takes the first of these names:
 - For a chat, `<repo> <mode>`; for a master session, its mode, such as
   `orchestrate`.
 
-Only `shoal rename` changes it later. A branch rename leaves it as it is, and
+Only `shoal set --name` changes it later. A branch rename leaves it as it is, and
 `shoal restore` gives a workspace back the name it had.
 
-### Rename a space
+### Edit a space
 
-`shoal rename [SPACE] NAME` gives a workspace or chat a new name. Its agent
-sets one to say what the work is. Without a space, it renames the chat or
-workspace it runs in, else one a terminal picks. Scoped callers rename their own space and the
-spaces below it.
+`shoal set [SPACE]` changes the display name, [queue priority](queue.md#priority)
+or both for a workspace or chat you control. The space can have an agent in
+any state or no agent at all. Without a target, Shoal uses the current space
+or opens a picker on a terminal. Without an edit, Shoal prompts for a name.
+
+```sh
+shoal set --name "Fix admission"
+shoal set s119 --name "Fix admission" --priority urgent
+shoal set s119 --priority 70 --recursive
+```
+
+Shoal checks both fields before changing either. Omit a field to leave it
+alone. With `--recursive`, only the priority reaches the spaces below the
+target.
 
 The tabs, windows and blocks Shoal opened for the space, and those its agents
 run in, take the new name wherever the command runs, while they still show the
 label Shoal gave them. One the user named keeps its label. The worktree
 directory, branch and zmx session keep their names.
 
-`shoal rename --request [SPACE]` sends the space's agent an
+`shoal set [SPACE] --request-name` sends the space's agent an
 [alert](alerts.md) asking it to choose a name and set it. It is refused while no
-agent runs there. `shoal rename` without arguments picks a workspace or running
-chat and asks for its name.
+agent runs there. Use this action on its own.
 
 ## Read another space's worktree
 

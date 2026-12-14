@@ -4,7 +4,7 @@ This file covers the agent queue: admission under the machine's limits,
 restores, blockers, the order `shoal-schedule` gives its entries and the spec
 that models its launches. [Agent
 queue](../reference/queue.md) says what the queue does and what `shoal queue`
-and `shoal priority` show; this file gives the reasons.
+shows. This file gives the reasons.
 
 ## The daemon admits
 
@@ -1051,8 +1051,9 @@ A space's agent sets at most its own space's priority, as it gives permissions.
 A label's priority comes from the repository config, so the labels an agent
 edits on its issues are not capped.
 
-`shoal priority --recursive` sets each space with the request that sets one,
-after the daemon selects the spaces below as it does for a stop. Each space's
+For `shoal set --priority VALUE --recursive`, the daemon selects the target
+and its descendants in parent-first order. The CLI sends the full change to
+the target and a priority-only request to each descendant. Each space's
 machine then checks the caller and records the priority itself, so a space on
 another machine needs no second path.
 

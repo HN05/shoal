@@ -2,11 +2,11 @@ use crate::cli::{
     args::{
         coordination::{
             AlertCommand, CoordinationCommand, DoneArgs, EditCommand, EditsArgs, FilesAddArgs,
-            FilesArgs, FilesCommand, PriorityArgs, ProgressArgs, SendArgs,
+            FilesArgs, FilesCommand, ProgressArgs, SendArgs,
         },
         threads::{ThreadCommand, ThreadOpenArgs},
     },
-    commands::{files, priority, progress, send, sleep, spaces, threads},
+    commands::{files, progress, send, sleep, spaces, threads},
     ui::Acting,
 };
 
@@ -43,9 +43,6 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
             progress::reporting(status.is_some() || *steps || blocks)
         }
         CoordinationCommand::Sleep(_) => sleep::sleeping(),
-        CoordinationCommand::Priority(PriorityArgs { priority, .. }) => {
-            priority::setting(*priority)
-        }
         CoordinationCommand::Done(DoneArgs { undo: true, .. }) => spaces::undoing(),
         CoordinationCommand::Done(_) => spaces::marking(),
         // Edits and alerts are the caller's own or picked by number.

@@ -2710,7 +2710,7 @@ fn the_current_pr_selects_the_linked_pull_for_comments_and_space_lookup() {
         writes(&fixture),
         [json!(["POST repos/team/project/issues/8/comments", {"body": "Looks good"}])]
     );
-    let renamed = fixture.ok_in_topic(&["rename", "--pr", "pr.", "reviewed"]);
+    let renamed = fixture.ok_in_topic(&["set", "--pr", "pr.", "--name", "reviewed"]);
     assert_eq!(renamed["id"], topic, "{renamed}");
 }
 

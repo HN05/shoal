@@ -113,7 +113,6 @@ fn ensure_worker_fits(launch: &Launch) -> Result<()> {
         ("--pr", launch.pr.is_some()),
         ("--parent", launch.parent.is_some()),
         ("--name", launch.name.is_some()),
-        // `shoal priority` sets an existing workspace's.
         ("--priority", launch.priority.is_some()),
     ];
     if let Some((flag, _)) = new_space.iter().find(|(_, set)| *set) {

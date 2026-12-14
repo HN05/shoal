@@ -458,7 +458,7 @@ fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
 fn a_title_request_reaches_only_a_running_agent() {
     let fixture = Fixture::new();
     fixture.add("titled");
-    let output = fixture.run(&["rename", "--request", &fixture.id("titled")]);
+    let output = fixture.run(&["set", "--request-name", &fixture.id("titled")]);
     assert!(!output.status.success());
     assert_eq!(
         fixture.ok(&[
@@ -500,7 +500,7 @@ fn a_title_request_reaches_only_a_running_agent() {
     // The daemon tracks the agent before its wrapper starts it.
     wait_until("the agent to start", || started.exists());
     for _ in 0..2 {
-        fixture.ok(&["rename", "--request", &fixture.id("titled")]);
+        fixture.ok(&["set", "--request-name", &fixture.id("titled")]);
     }
     let messages = fixture.ok(&[
         "alert",
@@ -510,6 +510,13 @@ fn a_title_request_reaches_only_a_running_agent() {
         &fixture.id("titled"),
     ]);
     assert_eq!(messages.as_array().unwrap().len(), 1, "{messages}");
+    assert!(
+        messages[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("shoal set --name"),
+        "{messages}"
+    );
     fs::write(&release, "").unwrap();
     assert!(agent.wait().unwrap().success());
 }

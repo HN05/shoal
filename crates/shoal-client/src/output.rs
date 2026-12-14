@@ -22,7 +22,6 @@ pub mod items;
 pub mod leases;
 pub mod menu;
 pub mod overviews;
-pub mod priority;
 pub mod python;
 pub mod queue;
 pub mod removal;

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "work",
+    "name": "Fix admission",
+    "number": 7,
+    "previous_name": "queue",
+    "priority": 75
+  },
+  {
+    "id": "chat",
+    "name": "Plan",
+    "number": 8,
+    "previous_name": "chat"
+  },
+  {
+    "id": "work",
+    "name": "Fix admission",
+    "number": 7,
+    "priority": 30
+  },
+  {
+    "failed": [
+      {
+        "error": "machine laptop: offline",
+        "workspace": "docs on laptop"
+      }
+    ],
+    "set": [
+      {
+        "id": "work",
+        "name": "Fix admission",
+        "number": 7,
+        "priority": 75
+      },
+      {
+        "id": "child",
+        "name": "Tests",
+        "number": 9,
+        "priority": 75
+      }
+    ]
+  },
+  null
+]

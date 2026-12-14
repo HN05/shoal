@@ -879,11 +879,11 @@ fn log_shows_the_space_dot_names_else_shoal_s() {
 }
 
 #[test]
-fn rename_without_arguments_picks_a_space_and_asks_for_its_name() {
+fn set_without_arguments_picks_a_space_and_asks_for_its_name() {
     let fixture = Fixture::new();
     fixture.add("other");
     let id = fixture.add("topic")["id"].as_str().unwrap().to_owned();
-    let (output, rows) = fixture.pick(&["rename"], &id, "Login retries\n");
+    let (output, rows) = fixture.pick(&["set"], &id, "Login retries\n");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.contains("other"), "{rows}");
     assert_eq!(
@@ -919,7 +919,7 @@ fn workspace_commands_select_from_a_deleted_current_directory() {
         vec!["run"],
         vec!["run", "-w", workspace["id"].as_str().unwrap(), "--", "pwd"],
         vec!["run", "--", "pwd"],
-        vec!["rename", "Renamed"],
+        vec!["set", "--name", "Renamed"],
         vec!["attach"],
         vec!["rm", "--wait", "--yes"],
     ] {
@@ -966,7 +966,7 @@ fn workspace_commands_select_from_a_deleted_current_directory() {
                 assert!(!picked.exists(), "{args:?}");
                 continue;
             }
-        } else if args[0] == "rename" {
+        } else if args[0] == "set" {
             assert!(stdout.contains("1 available to Renamed"), "{stdout}");
         } else if args[0] == "attach" {
             assert!(stdout.is_empty(), "{stdout}");
@@ -992,7 +992,7 @@ fn noninteractive_missing_targets_do_not_open_pickers() {
         &["run", "--", "true"],
         &["rm", "--wait"],
         &["checkpoint"],
-        &["rename"],
+        &["set"],
         &["stop"],
         &["diff"],
         &["view", "pr12"],

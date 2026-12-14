@@ -334,8 +334,8 @@ gave it. Shoal treats any other label as the user's. If the workspace's
 template, issue or branch has changed, Shoal may leave a stale label in
 place to avoid overwriting the user's label.
 
-`shoal rename --request` asks the agent to choose a name with a fixed alert, as
-[Rename a space](../reference/workspaces.md#rename-a-space) says. It is refused
+`shoal set --request-name` asks the agent to choose a name with a fixed alert, as
+[Edit a space](../reference/workspaces.md#edit-a-space) says. It is refused
 without a running agent, since the alert would stay unread until removal.
 
 ## Ownership

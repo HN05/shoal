@@ -33,18 +33,17 @@ from .types import (
     Merged,
     Move,
     Paused,
-    Priority2,
     Progress,
     QueueEntry,
     Reads,
     Refreshed,
     Removal,
-    Renamed2,
     Reparented,
     Restart,
     Restored,
     Resumed,
     ReviewMark,
+    Set,
     Slept,
     Space,
     Start,
@@ -564,27 +563,6 @@ def pause(
     return _runtime.call("pause", [_runtime.optional_value("--machine", machine)], stdin=stdin)
 
 
-def priority(
-    priority: Text,
-    space: Optional[Text] = None,
-    *,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    recursive: bool = False,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Priority2:
-    return _runtime.call(
-        "priority",
-        [
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-            _runtime.switch("--recursive", recursive),
-        ],
-        [priority, space],
-        stdin=stdin,
-    )
-
-
 def progress(
     status: Optional[Text] = None,
     *,
@@ -652,29 +630,6 @@ def refresh(
         "refresh",
         [_runtime.value("--pr", pr), _runtime.value("--issue", issue)],
         [workspace],
-        stdin=stdin,
-    )
-
-
-def rename(
-    space: Optional[Text] = None,
-    name: Optional[Text] = None,
-    *,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    request: bool = False,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Renamed2:
-    return _runtime.call(
-        "rename",
-        [
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-            _runtime.switch("--request", request),
-        ],
-        [space, name],
-        separated=False,
-        missing=True,
         stdin=stdin,
     )
 
@@ -885,6 +840,32 @@ def send(
             _runtime.switch("--wait", wait),
         ],
         [*args],
+        stdin=stdin,
+    )
+
+
+def set(
+    space: Optional[Text] = None,
+    *,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    name: Optional[Text] = None,
+    request_name: bool = False,
+    priority: Optional[Text] = None,
+    recursive: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Set:
+    return _runtime.call(
+        "set",
+        [
+            _runtime.value("--pr", pr),
+            _runtime.value("--issue", issue),
+            _runtime.value("--name", name),
+            _runtime.switch("--request-name", request_name),
+            _runtime.value("--priority", priority),
+            _runtime.switch("--recursive", recursive),
+        ],
+        [space],
         stdin=stdin,
     )
 

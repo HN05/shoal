@@ -133,9 +133,31 @@ fn laptop_space() -> (Base, Base, String) {
 }
 
 #[test]
+fn recursive_set_changes_only_the_priority_of_a_remote_child() {
+    let tree = tree_across_machines();
+    let edited = tree.hub.ok(&[
+        "set",
+        &tree.coordinator,
+        "--name",
+        "Fix admission",
+        "--priority",
+        "70",
+        "--recursive",
+    ]);
+    assert_eq!(edited["failed"], json!([]), "{edited}");
+    let changes = &edited["set"];
+    assert_eq!(changes[0]["name"], "Fix admission", "{changes}");
+    assert_eq!(changes[0]["priority"], 70, "{changes}");
+    assert_eq!(changes[1]["id"], tree.child, "{changes}");
+    assert_eq!(changes[1]["priority"], 70, "{changes}");
+    let child = tree.laptop.ok(&["status", &tree.child]);
+    assert_eq!(child["workspace"]["name"], "child", "{child}");
+}
+
+#[test]
 fn the_user_s_terminal_renames_and_removes_a_space_on_another_machine() {
     let (hub, laptop, there) = laptop_space();
-    hub.ok(&["rename", &there, "Renamed there"]);
+    hub.ok(&["set", &there, "--name", "Renamed there"]);
     let status = hub.ok(&["status", &there]);
     assert_eq!(status["workspace"]["name"], "Renamed there", "{status}");
     assert_eq!(status["machine"]["name"], "laptop", "{status}");
@@ -149,7 +171,7 @@ fn the_user_s_terminal_renames_and_removes_a_space_on_another_machine() {
 #[test]
 fn asking_another_machine_s_space_to_rename_itself_finds_it_there() {
     let (hub, _laptop, there) = laptop_space();
-    let output = hub.run(&["rename", "--request", &there]);
+    let output = hub.run(&["set", "--request-name", &there]);
     assert!(!output.status.success(), "{}", printed(&output));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("on-laptop has no running agent"), "{error}");
@@ -811,7 +833,7 @@ fn the_hub_holds_a_message_for_an_offline_machine_and_refuses_what_cannot_wait()
     assert!(queued["expires_at"].is_number(), "{queued}");
     let stop = hub.ok(&["stop", &there]);
     assert_eq!(stop["name"], "laptop", "{stop}");
-    let refused = hub.run(&["rename", &there, "Renamed away"]);
+    let refused = hub.run(&["set", &there, "--name", "Renamed away"]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     let error = String::from_utf8_lossy(&refused.stderr);
     assert!(error.contains("machine laptop is offline"), "{error}");

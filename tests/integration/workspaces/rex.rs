@@ -347,10 +347,10 @@ fn chat_rename_relabels_a_block_that_still_shows_the_old_name() {
     );
 
     label("talk");
-    fixture.ok(&["rename", &fixture.id("talk"), "topic"]);
+    fixture.ok(&["set", &fixture.id("talk"), "--name", "topic"]);
     assert_eq!(rex.windows(&session), ["topic"]);
     label("notes");
-    fixture.ok(&["rename", &fixture.id("topic"), "other"]);
+    fixture.ok(&["set", &fixture.id("topic"), "--name", "other"]);
     assert_eq!(rex.windows(&session), ["notes"]);
 }
 
@@ -379,10 +379,10 @@ fn a_rename_relabels_a_block_that_still_shows_its_label() {
     assert!(recorded.get("error").is_none(), "{recorded}");
 
     label("titled");
-    fixture.ok(&["rename", &titled, "Login retries"]);
+    fixture.ok(&["set", &titled, "--name", "Login retries"]);
     assert_eq!(rex.windows(&session), ["Login retries"]);
     label("notes");
-    fixture.ok(&["rename", &titled, "Login backoff"]);
+    fixture.ok(&["set", &titled, "--name", "Login backoff"]);
     assert_eq!(rex.windows(&session), ["notes"]);
 }
 

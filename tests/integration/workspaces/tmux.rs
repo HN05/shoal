@@ -286,7 +286,7 @@ fn a_workspace_title_from_outside_tmux_relabels_the_window_on_its_recorded_serve
         assert!(recorded.get("error").is_none(), "{recorded}");
     }
 
-    fixture.ok(&["rename", &fixture.id("titled"), "Login retries"]);
+    fixture.ok(&["set", &fixture.id("titled"), "--name", "Login retries"]);
     assert_eq!(tmux.windows(), ["mine", "Login retries"]);
 }
 
@@ -303,8 +303,8 @@ fn chat_rename_relabels_a_tmux_window_that_still_shows_the_old_name() {
     start("talk", &tmux.new_window("talk"));
     start("notes", &tmux.users);
 
-    fixture.ok(&["rename", &fixture.id("talk"), "topic"]);
-    fixture.ok(&["rename", &fixture.id("notes"), "other"]);
+    fixture.ok(&["set", &fixture.id("talk"), "--name", "topic"]);
+    fixture.ok(&["set", &fixture.id("notes"), "--name", "other"]);
     assert_eq!(tmux.windows(), ["mine", "topic"]);
 }
 

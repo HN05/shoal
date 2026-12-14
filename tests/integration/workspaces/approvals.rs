@@ -1532,7 +1532,7 @@ const GATE_AGENT: &str = r#"#!/bin/sh
 dir='{dir}'
 '{shoal}' status '{space}' --json > "$dir/status.json" 2> "$dir/status.err"
 echo $? > "$dir/status.code"
-'{shoal}' rename '{space}' 'Renamed by the gate' > /dev/null 2> "$dir/rename.err"
+'{shoal}' set '{space}' --name 'Renamed by the gate' > /dev/null 2> "$dir/rename.err"
 echo $? > "$dir/rename.code"
 echo '{"verdict":"deny","reason":"looked","rule":""}'
 "#;

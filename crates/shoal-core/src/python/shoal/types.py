@@ -5644,18 +5644,6 @@ class PressureReadingInUse:
 
 
 @dataclass(frozen=True)
-class Prioritized:
-    space: SpaceName
-    priority: Priority
-
-
-@dataclass(frozen=True)
-class PrioritizedSpaces:
-    set: List[Prioritized]
-    failed: List[Failure]
-
-
-@dataclass(frozen=True)
 class Profile:
     requires_approval: bool
     approval_lifetime: Lifetime
@@ -7201,6 +7189,21 @@ class SpaceBranch:
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
+
+
+@dataclass(frozen=True)
+class SpaceEdit:
+    id: SpaceId
+    number: SpaceNumber
+    name: SpaceName
+    previous_name: Optional[SpaceName] = _runtime.field(absent=None)
+    priority: Optional[Priority] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class SpaceEdits:
+    set: List[SpaceEdit]
+    failed: List[Failure]
 
 
 @dataclass(frozen=True)
@@ -8898,7 +8901,6 @@ PressureReading = Union[
     PressureReadingCriticalLevel,
 ]
 Priority = int
-Priority2 = Union[Prioritized, PrioritizedSpaces]
 Pushes = Literal["deny", "propose", "gate", "direct"]
 Queue = Union[Queues, QueueEntry, PooledEntry, Granted]
 QueueEntryId = str
@@ -8972,6 +8974,7 @@ Selector = str
 Sender = Literal["user", "space", "shoal"]
 SentFile = Union[SentFilePath, SentFileMachine]
 ServiceLimit = Literal["rate_limited", "exhausted"]
+Set = Optional[Union[SpaceEdit, SpaceEdits]]
 Settling = Union[SettlingFalsePositive, SettlingWontFix, SettlingDeferred, SettlingWithdrawn]
 Severity = Literal["blocker", "should-fix", "nit"]
 ShoalEventKind = Literal[
@@ -9008,7 +9011,6 @@ Sleep = Literal["turn", "permanent"]
 SourceKind = Literal["timer", "webhook", "unowned_issue", "pull_request"]
 Space = Union[SpaceBranch, SpaceAt]
 Space2 = Union[Space2Branch, Space2At, Space2Variant3]
-Renamed2 = Optional[Union[Space2, PooledEntry]]
 SpaceId = str
 SpaceName = str
 SpaceNumber = int

@@ -623,7 +623,7 @@ fn a_reopened_workspaces_tab_takes_its_closed_issue() {
 fn rename_in_herdr(fixture: &Fixture, workspace: &str, name: &str) -> Output {
     fixture
         .command()
-        .args(["--json", "rename", workspace, name])
+        .args(["--json", "set", workspace, "--name", name])
         .env("HERDR_ENV", "1")
         .env("HERDR_WORKSPACE_ID", "w1")
         .env("HERDR_TAB_ID", "w1:t9")
@@ -697,7 +697,7 @@ fn a_rename_renames_the_herdr_tab_shoal_opened_for_it() {
     let refused = rename_in_herdr(&fixture, &topic, "two\nlines");
     assert!(!refused.status.success());
     let (refused, transcript) =
-        fixture.interactive_command(fixture.command().args(["rename", "   "]), "");
+        fixture.interactive_command(fixture.command().args(["set", "--name", "   "]), "");
     assert!(!refused.status.success());
     assert!(
         transcript.contains("a space's name cannot be empty"),
@@ -1216,8 +1216,8 @@ fn chat_rename_relabels_a_herdr_tab_that_still_shows_the_old_name() {
     )
     .unwrap();
 
-    fixture.ok(&["rename", &fixture.id("talk"), &fixture.id("topic")]);
-    fixture.ok(&["rename", &fixture.id("mine"), &fixture.id("other")]);
+    fixture.ok(&["set", &fixture.id("talk"), "--name", &fixture.id("topic")]);
+    fixture.ok(&["set", &fixture.id("mine"), "--name", &fixture.id("other")]);
     let renames: Vec<_> = herdr_calls(&fixture)
         .into_iter()
         .filter(|call| call.starts_with(&["tab".to_owned(), "rename".to_owned()]))

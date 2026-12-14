@@ -4,8 +4,6 @@ use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::space_names::SpaceName;
-
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -95,12 +93,6 @@ impl rusqlite::types::FromSql for Priority {
         let value = u8::column_result(value)?;
         Self::try_from(value).map_err(|error| rusqlite::types::FromSqlError::Other(error.into()))
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Prioritized {
-    pub space: SpaceName,
-    pub priority: Priority,
 }
 
 #[cfg(test)]

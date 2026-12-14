@@ -45,11 +45,6 @@ pub enum CoordinationCommand {
     /// an idle agent once the user is away from it, saving it to come back
     /// on its own. Updates, messages, the user and its timer still wake it.
     Sleep(SleepArgs),
-    /// Set the scheduling priority for a space's queued work.
-    ///
-    /// Work that the space waits on takes it too. A space's agent gives
-    /// at most its own space's priority.
-    Priority(PriorityArgs),
     /// Mark the assignment finished; by default stop tracked commands and clean up safely.
     ///
     /// A chat records that its work is finished and keeps running.
@@ -191,21 +186,6 @@ pub struct SleepArgs {
     /// whether CI finished"; without it, only that the timer fired.
     #[arg(last = true, value_name = "MESSAGE", requires = "timer")]
     pub message: Vec<String>,
-}
-
-#[derive(Debug, Args)]
-pub struct PriorityArgs {
-    /// low (25), normal (50, the default), urgent (75), or a number
-    /// from 0 to 100; higher goes first.
-    pub priority: shoal_protocol::priority::Priority,
-    /// Space, a workspace or chat; defaults to the current workspace or
-    /// chat, or a picker.
-    pub space: Option<SpaceArg>,
-    #[command(flatten)]
-    pub by_item: crate::cli::args::space_arg::ItemSpace,
-    /// Set every space below it too, on every machine, within your scope.
-    #[arg(long)]
-    pub recursive: bool,
 }
 
 #[derive(Debug, Args)]

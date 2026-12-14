@@ -1677,7 +1677,7 @@ until the claimer confirms the grant: the directory lists it as the
 claimer's alone, and the hub routes its commands and events there.
 
 A command on a pooled space goes to the hub, as one on another machine's
-space goes through it. The hub answers `status`, `rename`, `priority`,
+space goes through it. The hub answers `status`, `set`,
 `stop`, `resume`, `rm` and `queue cancel` from the record, once the scope the
 caller's machine vouches for reaches the space through the space above it. It
 refuses other commands until a machine records the space. While the hub
@@ -1813,7 +1813,7 @@ A claimer that restarts reads its unconfirmed grants from the hub and
 records each, keyed by the space's ID: it confirms one an earlier run
 recorded with its launch, records again one it recorded without its launch,
 and runs one it never recorded. Until it queued the launch, `shoal done`,
-`shoal rename`, `shoal priority` and `shoal move` refuse the space, which a
+`shoal set` and `shoal move` refuse the space, which a
 recording run again replaces, and the claim stays while the hub holds its
 grant. A space a hold, a done mark or a space below keeps stays without
 its launch instead. The hub withdraws a grant only when its machine leaves

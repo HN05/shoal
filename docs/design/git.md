@@ -127,7 +127,7 @@ own changes.
 A space's name is a free-text label that may repeat. It says what the work is
 and identifies nothing. A new space takes the most telling name known at its
 creation, in the order [Space names](../reference/workspaces.md#space-names)
-gives. Only `shoal rename` changes it, so a name never shifts under the user.
+gives. Only `shoal set --name` changes it, so a name never shifts under the user.
 
 A workspace's directory name derives from its branch. It takes a suffix while
 another workspace of any repository has that name, so a collision after

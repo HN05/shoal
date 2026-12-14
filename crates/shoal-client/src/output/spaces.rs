@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use shoal_protocol::{
     hub::directory::Listed,
-    model::{Completion, Space},
+    model::{Completion, Space, Updated},
+    priority::Priority,
 };
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -87,12 +88,49 @@ pub struct StartedBeside {
 }
 
 crate::output::one_of! {
-    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
-    pub enum Renamed {
-        Space(Space),
+    pub enum Set {
+        Space(SpaceEdit),
+        Spaces(SpaceEdits),
         Asked(()),
-        Pooled(shoal_protocol::model::PooledEntry),
     }
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceEdit {
+    pub id: SpaceId,
+    pub number: shoal_ids::space_ids::SpaceNumber,
+    pub name: SpaceName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_name: Option<SpaceName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+}
+
+impl SpaceEdit {
+    pub fn new(updated: Updated, priority: Option<Priority>) -> Self {
+        match updated {
+            Updated::Space(updated) => Self {
+                id: updated.space.id,
+                number: updated.space.number,
+                name: updated.space.name,
+                previous_name: updated.previous_name,
+                priority,
+            },
+            Updated::Pooled(pooled) => Self {
+                id: pooled.space.space.id,
+                number: pooled.space.space.number,
+                name: pooled.space.space.name,
+                previous_name: pooled.previous_name,
+                priority,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceEdits {
+    pub set: Vec<SpaceEdit>,
+    pub failed: Vec<super::batch::Failure>,
 }
 
 crate::output::one_of! {

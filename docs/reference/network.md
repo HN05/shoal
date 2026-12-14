@@ -856,7 +856,7 @@ reports that it waits, with the space's number, and returns, as a queued
 background start does. `--json` gives the space and its `placement`.
 
 `shoal list` lists a pooled space with `pool` as its machine. `shoal status`,
-`rename`, `priority`, `stop`, `resume` and `rm` act on it through the hub,
+`set`, `stop`, `resume` and `rm` act on it through the hub,
 which answers from its record. While the hub cannot be reached, they fail for
 it, as for an offline machine's spaces. Other commands refuse it until a
 machine claims it. `shoal stop` keeps the start in the pool, where no machine
