@@ -111,9 +111,9 @@ fn tell_opener(
 /// Reopen the threads closed for `cause` by the space `space_id`, without
 /// Shoal's posts that told their openers, and tell those openers; their
 /// numbers and what follows. A thread a removal closed reopens once
-/// every space it involves is back: the space it is numbered in, its
-/// holder and the space whose removal closed it, whichever of them
-/// `space_id` restores last.
+/// every space it involves is back: the space it was opened in, its
+/// opener, its holder and the space whose removal closed it, whichever of
+/// them `space_id` restores last.
 pub fn reopen(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -180,8 +180,8 @@ impl Coordination {
 
 /// Whether the closed `thread` reopens as the space `space_id` comes back
 /// from what closed it for `cause`: the space closed it, or a removal
-/// closed it while the space was its own or held it. It waits while the
-/// space that closed it or its holder is still `gone`.
+/// closed it and the space is one it involves. It waits while a space it
+/// awaits for `cause` is still `gone`.
 fn reopens(
     thread: &Thread,
     space_id: &SpaceId,
@@ -191,33 +191,44 @@ fn reopens(
     let Some(resolution) = &thread.resolution else {
         return false;
     };
-    let resolver = resolution.by_space.as_ref();
-    let holder = thread.holder.space().map(|holder| &holder.id);
-    let involved = resolver == Some(space_id)
-        || (cause == CloseCause::Removal
-            && (thread.opener_id() == Some(space_id) || holder == Some(space_id)));
-    let waits = [resolver, holder]
-        .into_iter()
-        .flatten()
-        .any(|party| gone.contains(party));
+    let awaited = awaited_spaces(thread, cause);
+    let involved = resolution.by_space.as_ref() == Some(space_id)
+        || (cause == CloseCause::Removal && awaited.contains(&space_id));
+    let waits = awaited.iter().any(|party| gone.contains(*party));
     resolution.outcome == (Outcome::Closed { cause }) && involved && !waits
 }
 
-/// The spaces among the resolvers and holders of `threads` that were
-/// removed and not restored: each has a removal record and no live record.
-/// A space on another machine has neither here.
+/// The spaces a reopen of `thread` for `cause` waits for. A restore
+/// retries only a removal's closure, so an undone completion that waited
+/// for a removed opener would stay closed: it waits only for the space
+/// that closed the thread and its holder.
+fn awaited_spaces(thread: &Thread, cause: CloseCause) -> Vec<&SpaceId> {
+    match cause {
+        CloseCause::Removal => involved_spaces(thread).collect(),
+        CloseCause::Completion => {
+            let resolver = (thread.resolution.as_ref()).and_then(|r| r.by_space.as_ref());
+            let holder = thread.holder.space().map(|holder| &holder.id);
+            [resolver, holder].into_iter().flatten().collect()
+        }
+    }
+}
+
+/// The spaces a closed `thread` involves: the space that closed it, its
+/// holder, its opener and the space it was opened in.
+fn involved_spaces(thread: &Thread) -> impl Iterator<Item = &SpaceId> {
+    let resolver = (thread.resolution.as_ref()).and_then(|resolution| resolution.by_space.as_ref());
+    let holder = thread.holder.space().map(|holder| &holder.id);
+    [resolver, holder, thread.opener_id(), Some(&thread.space_id)]
+        .into_iter()
+        .flatten()
+}
+
+/// The spaces `threads` involve that were removed and not restored: each
+/// has a removal record and no live record. A space on another machine
+/// has neither here.
 fn gone_parties(state: &State, threads: &[Thread]) -> HashSet<SpaceId> {
-    let parties = (threads.iter()).flat_map(|thread| {
-        let resolver = thread
-            .resolution
-            .as_ref()
-            .and_then(|resolution| resolution.by_space.as_ref());
-        resolver
-            .into_iter()
-            .chain(thread.holder.space().map(|holder| &holder.id))
-    });
     let mut gone = HashSet::new();
-    for party in parties {
+    for party in threads.iter().flat_map(involved_spaces) {
         if !gone.contains(party) && removed(state, party) {
             gone.insert(party.clone());
         }

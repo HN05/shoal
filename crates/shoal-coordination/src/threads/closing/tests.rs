@@ -85,6 +85,54 @@ fn a_removal_reopens_a_thread_once_every_space_it_involves_is_back() {
     ));
 }
 
+#[test]
+fn a_removal_reopens_a_thread_as_whichever_space_it_involves_comes_back_last() {
+    let mut removed = closed("lead", "worker", "worker", CloseCause::Removal);
+    removed.opener_space = Some(ThreadSpace {
+        id: SpaceId::from("asker"),
+        name: None,
+        number: None,
+    });
+    let asker_gone = HashSet::from([SpaceId::from("asker")]);
+    assert!(!reopens(
+        &removed,
+        &"worker".into(),
+        CloseCause::Removal,
+        &asker_gone
+    ));
+    let worker_gone = HashSet::from([SpaceId::from("worker")]);
+    assert!(!reopens(
+        &removed,
+        &"asker".into(),
+        CloseCause::Removal,
+        &worker_gone
+    ));
+    let none = HashSet::new();
+    for restored_last in ["asker", "worker", "lead"] {
+        assert!(
+            reopens(&removed, &restored_last.into(), CloseCause::Removal, &none),
+            "{restored_last}"
+        );
+    }
+}
+
+#[test]
+fn an_undone_completion_reopens_a_thread_whose_opener_is_removed() {
+    let mut finished = closed("lead", "worker", "worker", CloseCause::Completion);
+    finished.opener_space = Some(ThreadSpace {
+        id: SpaceId::from("asker"),
+        name: None,
+        number: None,
+    });
+    let gone = HashSet::from([SpaceId::from("asker"), SpaceId::from("lead")]);
+    assert!(reopens(
+        &finished,
+        &"worker".into(),
+        CloseCause::Completion,
+        &gone
+    ));
+}
+
 #[tokio::test]
 async fn closing_and_reopening_a_space_s_threads_tell_their_openers() {
     let tree = tree().await;

@@ -449,7 +449,9 @@ since finished work waits on no answer. It tells an opener other
 than the space that the holder finished. Removing a space does the same.
 
 `done --undo` and a restore reopen the threads closed for that cause, without
-Shoal's closing posts. A thread something resolved since stays resolved.
+Shoal's closing posts. A thread something resolved since stays resolved. A
+thread a removal closed reopens once every space it involves is back: the
+space it was opened in, its opener, its holder and the removed space.
 
 ## Code references
 
