@@ -1,2 +1,2 @@
--- At runner migration 9, which created the table:
-INSERT INTO trigger_consumptions(scope,name,url,record) VALUES ('global','review','https://forge.example/team/repo/pulls/7','{"taken_at":1700000000}');
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','trigger_consumptions','["global","review","https://forge.example/team/repo/pulls/7"]',0,X'84A46E616D65A6726576696577A573636F7065A6676C6F62616CA874616B656E5F6174CE6553F100A375726CD92768747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F70756C6C732F37');

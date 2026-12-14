@@ -1,8 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',NULL,NULL,'auto','{"name":"laptop","joined_at":1}');
-COMMIT;
--- At hub migration 24, which makes the table anew:
-INSERT INTO hub_pool(space_id,number,granted_to,granted_at,record,task) VALUES ('space-0',1,'laptop',1700000060,'{"pooled_at":1700000000}','{"release":"0.22.1","message":{"name":"repo"}}');
-INSERT INTO hub_pool(space_id,number,record,task) VALUES ('space-1',2,'{"pooled_at":1700000000}','{"message":{"name":"repo"}}');
-INSERT INTO hub_pool(space_id,number,record,task) VALUES ('space-2',3,'{"pooled_at":1700000000,"stopped":true}','{"message":{"name":"repo"}}');
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_pool','space-0','space-0',0,X'85A56772616E7482A26174CE6553F13CA76D616368696E65A66C6170746F70A66E756D62657201A9706F6F6C65645F6174CE6553F100A873706163655F6964A773706163652D30A47461736B82A76D65737361676581A46E616D65A47265706FA772656C65617365A6302E32322E31');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_pool','space-1','space-1',0,X'84A66E756D62657202A9706F6F6C65645F6174CE6553F100A873706163655F6964A773706163652D31A47461736B81A76D65737361676581A46E616D65A47265706F');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_pool','space-2','space-2',0,X'85A66E756D62657203A9706F6F6C65645F6174CE6553F100A873706163655F6964A773706163652D32A773746F70706564C3A47461736B81A76D65737361676581A46E616D65A47265706F');

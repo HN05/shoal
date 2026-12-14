@@ -8,10 +8,7 @@ use rusqlite::Connection;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::events::{
-    AgentStateEvent, DemoEvent, EventKind, HandoffEvent, ReviewEvent, SimulatorEvent, SpaceEvent,
-};
-use shoal_protocol::transcripts::HandedOverSession;
+use shoal_protocol::events::{AgentStateEvent, DemoEvent, EventKind, SimulatorEvent, SpaceEvent};
 
 use crate::workspace_records::StoredWorkspace;
 
@@ -43,7 +40,6 @@ pub(super) fn event(
         EventKind::Renamed => built::<Empty>,
         EventKind::Ready => built::<Ready>,
         EventKind::SetupFailed => built::<Failed>,
-        EventKind::ReviewReady | EventKind::ReviewCleared => built::<Review>,
         EventKind::AgentState => built::<State>,
         // The demo triggers that core's migrations make until 442 drops
         // them; the demos' records journal these events themselves.
@@ -52,9 +48,6 @@ pub(super) fn event(
         // drops them; the simulators' records journal these events
         // themselves.
         EventKind::SimulatorAcquired | EventKind::SimulatorReleased => built::<Simulator>,
-        // The handoff trigger that core's migrations make until 461 drops
-        // it; the handoffs' records journal the event themselves.
-        EventKind::Converted => built::<Conversion>,
         other => bail!("no trigger records {other}"),
     };
     build(db, kind, id, source)
@@ -152,24 +145,6 @@ impl Source for Failed {
     }
 }
 
-/// A ready mark as its row holds it, by the same names its event gives.
-#[derive(Deserialize)]
-#[serde(transparent)]
-struct Review(ReviewEvent);
-
-impl Source for Review {
-    fn event(self, _: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let mut review = self.0;
-        // An empty URL marks the space itself.
-        review.url = review.url.filter(|url| !url.is_empty());
-        recorded(match kind {
-            EventKind::ReviewReady => SpaceEvent::ReviewReady { review },
-            EventKind::ReviewCleared => SpaceEvent::ReviewCleared { review },
-            other => return unexpected(other),
-        })
-    }
-}
-
 /// The agent's turn state now, by the name its event gives it; none once
 /// its execution ended.
 #[derive(Deserialize)]
@@ -242,42 +217,6 @@ impl Source for Simulator {
             EventKind::SimulatorAcquired => SpaceEvent::SimulatorAcquired { simulator },
             EventKind::SimulatorReleased => SpaceEvent::SimulatorReleased { simulator },
             other => return unexpected(other),
-        })
-    }
-}
-
-/// A conversion of the space's kind, without columns, or a handoff to
-/// another agent tool as its row holds it once the new session started.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Conversion {
-    #[serde(default)]
-    record: Option<HandoffRecord>,
-    #[serde(default)]
-    session: Option<shoal_ids::agent_session_ids::AgentSessionId>,
-}
-
-#[derive(Deserialize)]
-struct HandoffRecord {
-    from: HandedOverSession,
-    to: HandedOverSession,
-}
-
-impl Source for Conversion {
-    fn event(self, _: &Connection, _: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let handoff = self.handoff().map(Box::new);
-        recorded(SpaceEvent::Converted { handoff })
-    }
-}
-
-impl Conversion {
-    fn handoff(self) -> Option<HandoffEvent> {
-        let record = self.record?;
-        let mut to = record.to;
-        to.session = self.session;
-        Some(HandoffEvent {
-            from: record.from,
-            to,
         })
     }
 }

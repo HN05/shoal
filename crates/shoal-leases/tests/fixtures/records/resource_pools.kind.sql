@@ -1,5 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO resource_pools(scope,name,definition) VALUES ('global','devices','{"capacity":2,"reason":"Builds share the devices","resources":{"phone":{"approval_lifetime":"workspace","capacity":1,"kind":"rwlock","reason":"A phone","repo":"app","requires_approval":true},"tablet":{"approval_lifetime":"lease","capacity":1,"kind":"semaphore","reason":null,"requires_approval":false}}}');
-INSERT INTO resource_pools(scope,name,definition) VALUES ('repo/repo','checkouts','{"capacity":1,"reason":null,"resources":{"app":{"approval_lifetime":"lease","capacity":1,"kind":"repo","reason":null,"repo":"app","requires_approval":false}}}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,dictionary,compressed,body) VALUES (1,'state','resource_pools','["global","devices"]',1,1,X'28B52FFD6008001D0200D342083582BC66615F970FC67801BD6F8939FFC62C4DE3A8BDE667A59C08A2F02A192E010BFC08FFB8E8D3A8553B73E3C55B8891E0B2E2D15DB8D2D6AE8B8D738ED395');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','resource_pools','["repo/repo","checkouts"]',0,X'84A8636170616369747901A46E616D65A9636865636B6F757473A97265736F757263657381A361707086B1617070726F76616C5F6C69666574696D65A56C65617365A8636170616369747901A46B696E64A47265706FA6726561736F6EC0A47265706FA3617070B172657175697265735F617070726F76616CC2A573636F7065A97265706F2F7265706F');

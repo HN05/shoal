@@ -1,8 +1,4 @@
--- The table came with hub migration 29, beside the pool row it keys.
--- At hub migration 29, which makes the table:
-INSERT INTO hub_pool(space_id,number,record,task) VALUES ('space-0',1,'{"pooled_at":1700000000}','{"message":{}}');
-INSERT INTO hub_pool(space_id,number,record,task) VALUES ('space-1',2,'{"pooled_at":1700000000}','{"message":{}}');
-INSERT INTO hub_pool(space_id,number,record,task) VALUES ('space-2',3,'{"pooled_at":1700000000}','{"message":{}}');
-INSERT INTO hub_pool_jobs(space_id,origin,handle,record) VALUES ('space-0','forge.example/team/repo','h0','{"seen_in":1,"links":{"laptop":{}}}');
-INSERT INTO hub_pool_jobs(space_id,origin,handle,record) VALUES ('space-1','forge.example/team/repo','h1','{"seen_in":2,"recorded_in":3,"links":{"desk":{"polled_after":2,"spaces":["work"]}}}');
-INSERT INTO hub_pool_jobs(space_id,origin,handle,record) VALUES ('space-2','forge.example/team/repo','h2','{"seen_in":1}');
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_pool_jobs','space-0','space-0',0,X'85A668616E646C65A26830A56C696E6B7381A66C6170746F7080A66F726967696EB7666F7267652E6578616D706C652F7465616D2F7265706FA77365656E5F696E01A873706163655F6964A773706163652D30');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_pool_jobs','space-1','space-1',0,X'86A668616E646C65A26831A56C696E6B7381A46465736B82AC706F6C6C65645F616674657202A673706163657391A4776F726BA66F726967696EB7666F7267652E6578616D706C652F7465616D2F7265706FAB7265636F726465645F696E03A77365656E5F696E02A873706163655F6964A773706163652D31');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_pool_jobs','space-2','space-2',0,X'84A668616E646C65A26832A66F726967696EB7666F7267652E6578616D706C652F7465616D2F7265706FA77365656E5F696E01A873706163655F6964A773706163652D32');

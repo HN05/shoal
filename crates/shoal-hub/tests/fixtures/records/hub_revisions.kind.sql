@@ -1,3 +1,2 @@
--- Rows as v0.26.1, the floor, wrote them.
--- At hub migration 27
-INSERT INTO hub_revisions(revision) VALUES (4);
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_revisions','latest',0,X'81A87265766973696F6E04');

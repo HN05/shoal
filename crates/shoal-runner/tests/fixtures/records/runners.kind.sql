@@ -1,7 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo','repo',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('other','/other','other',0,'{"source":"/other","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO runners(repository_id,record) VALUES ('repo','{"forge_repository":"https://forge.example/team/repo","runner":{"id":5,"uuid":"runner-uuid","token":"runner-token"}}');
-INSERT INTO runners(repository_id,record) VALUES ('other','{"forge_repository":"https://github.example/team/repo","runner":null}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','runners','repo',0,X'83B0666F7267655F7265706F7369746F7279BF68747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706FAD7265706F7369746F72795F6964A47265706FA672756E6E657283A2696405A5746F6B656EAC72756E6E65722D746F6B656EA475756964AB72756E6E65722D75756964');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','runners','other',0,X'83B0666F7267655F7265706F7369746F7279D92068747470733A2F2F6769746875622E6578616D706C652F7465616D2F7265706FAD7265706F7369746F72795F6964A56F74686572A672756E6E6572C0');

@@ -16,7 +16,7 @@ pub use records::{Derive, RecordEdit, Sources};
 
 /// The release whose state the migrations of every schema start from: the
 /// version it recorded of each is that schema's [`Schema::floor`].
-pub const FLOOR_RELEASE: &str = "v0.26.1";
+pub const FLOOR_RELEASE: &str = "v0.27.4";
 
 /// The floor of a schema that [`FLOOR_RELEASE`] lacked: a database without
 /// it holds version 0, nothing, and takes all of its migrations.

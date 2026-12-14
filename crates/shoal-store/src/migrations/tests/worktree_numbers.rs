@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn each_worktree_takes_the_numbers_from_one_in_the_order_it_was_recorded() -> Result<()> {
     let mut db = at_floor()?;
-    migrate_to(&mut db, 459)?;
+    crate::journal::register_quiet(&db)?;
     db.execute_batch(
         "INSERT INTO repositories(id,number,path,name,contribution,record)
             VALUES ('repo',1,'/repo',NULL,0,'{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":null,\"shared_url\":null}');

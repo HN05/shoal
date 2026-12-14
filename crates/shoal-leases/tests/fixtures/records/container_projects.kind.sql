@@ -1,22 +1,6 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','work','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',1,NULL,NULL,NULL,0,'{"name":"work","created_at":0}',NULL);
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('other','/other','other','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('other','repo',2,NULL,NULL,NULL,0,'{"name":"other","created_at":0}',NULL);
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('demo','/demo','demo','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('demo','repo',3,NULL,NULL,NULL,0,'{"name":"demo","created_at":0}',NULL);
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('stopping','/stopping','stopping','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('stopping','repo',4,NULL,NULL,NULL,0,'{"name":"stopping","created_at":0}',NULL);
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('stopped','/stopped','stopped','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('stopped','repo',5,NULL,NULL,NULL,0,'{"name":"stopped","created_at":0}',NULL);
-INSERT INTO container_projects(workspace_id,project,runtime,state,acquirer,for_agent,record) VALUES ('work','shoal-work','docker','failed','user',0,'{"compose":"compose.yaml","acquirer_id":"00000000-0000-0000-0000-000000000000","reason":"Run the API","error":"port taken"}');
-INSERT INTO container_projects(workspace_id,project,runtime,state,acquirer,for_agent,record) VALUES ('other','shoal-other','podman','running','agent',1,'{"compose":"compose.yaml","acquirer_id":"other","reason":null,"error":null}');
-INSERT INTO container_projects(workspace_id,project,runtime,state,acquirer,for_agent,record) VALUES ('demo','shoal-demo','docker','starting','demo',0,'{"compose":"compose.yaml","acquirer_id":"run","reason":null,"error":null}');
-INSERT INTO container_projects(workspace_id,project,runtime,state,acquirer,for_agent,record) VALUES ('stopped','shoal-stopped','podman','stopped','user',0,'{"compose":"compose.yaml","acquirer_id":"00000000-0000-0000-0000-000000000000","reason":null,"error":null}');
-COMMIT;
--- At leases migration 3, which lets a project be stopping:
-BEGIN;
-INSERT INTO container_projects(workspace_id,project,runtime,state,acquirer,for_agent,record) VALUES ('stopping','shoal-stopping','docker','stopping','user',0,'{"compose":"compose.yaml","acquirer_id":"00000000-0000-0000-0000-000000000000","reason":null,"error":null}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','container_projects','work','work',0,X'88A8616371756972657281A46B696E64A475736572A7636F6D706F7365AC636F6D706F73652E79616D6CA56572726F72AA706F72742074616B656EA770726F6A656374AA73686F616C2D776F726BA6726561736F6EAB52756E2074686520415049A772756E74696D65A6646F636B6572A57374617465A66661696C6564AC776F726B73706163655F6964A4776F726B');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','container_projects','other','other',0,X'87A8616371756972657282A46B696E64A56167656E74A873706163655F6964A56F74686572A7636F6D706F7365AC636F6D706F73652E79616D6CA9666F725F6167656E74C3A770726F6A656374AB73686F616C2D6F74686572A772756E74696D65A6706F646D616EA57374617465A772756E6E696E67AC776F726B73706163655F6964A56F74686572');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','container_projects','demo','demo',0,X'86A8616371756972657282AC657865637574696F6E5F6964A372756EA46B696E64A464656D6FA7636F6D706F7365AC636F6D706F73652E79616D6CA770726F6A656374AA73686F616C2D64656D6FA772756E74696D65A6646F636B6572A57374617465A87374617274696E67AC776F726B73706163655F6964A464656D6F');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','container_projects','stopped','stopped',0,X'86A8616371756972657281A46B696E64A475736572A7636F6D706F7365AC636F6D706F73652E79616D6CA770726F6A656374AD73686F616C2D73746F70706564A772756E74696D65A6706F646D616EA57374617465A773746F70706564AC776F726B73706163655F6964A773746F70706564');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','container_projects','stopping','stopping',0,X'86A8616371756972657281A46B696E64A475736572A7636F6D706F7365AC636F6D706F73652E79616D6CA770726F6A656374AE73686F616C2D73746F7070696E67A772756E74696D65A6646F636B6572A57374617465A873746F7070696E67AC776F726B73706163655F6964A873746F7070696E67');

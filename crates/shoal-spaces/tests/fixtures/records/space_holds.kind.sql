@@ -1,7 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
-INSERT INTO space_holds(space_id,name,placed_by,record) VALUES ('space-0','a','user','{"created_at":1}');
-INSERT INTO space_holds(space_id,name,placed_by,record) VALUES ('space-0','b','agent','{"reason":"Keep the logs","created_at":2}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_holds','["space-0","a"]','space-0',0,X'84AA637265617465645F617401A46E616D65A161A9706C616365645F6279A475736572A873706163655F6964A773706163652D30');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_holds','["space-0","b"]','space-0',0,X'85AA637265617465645F617402A46E616D65A162A9706C616365645F6279A56167656E74A6726561736F6EAD4B65657020746865206C6F6773A873706163655F6964A773706163652D30');

@@ -1,9 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','worker','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
-INSERT INTO space_scopes(token,space_id,record) VALUES ('issued','work','{"agent":false}');
-INSERT INTO space_scopes(token,space_id,record) VALUES ('carried','work','{"agent":true}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_scopes','c91a3cc769f870fddc83082ba1274ed09441626dfe257c2c434684373a72e4ad','work',0,X'82A873706163655F6964A4776F726BA5746F6B656EA6697373756564');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_scopes','309074dc4898c3d17a5e7bc8294d0b0d9e69d7e4b7f6ef05674d3ce596b0a629','work',0,X'83A56167656E74C3A873706163655F6964A4776F726BA5746F6B656EA763617272696564');

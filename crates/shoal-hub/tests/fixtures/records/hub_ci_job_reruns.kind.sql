@@ -1,5 +1,2 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',1,NULL,'auto','{"name":"laptop","joined_at":1}');
-INSERT INTO hub_ci_job_reruns(run_url,job_id,member_id,record) VALUES ('https://forge.example/team/repo/actions/runs/7',12,'laptop','{"name":"rust","cut_off_by":"the machine going to sleep","stopped_at":1700000000}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_ci_job_reruns','["https://forge.example/team/repo/actions/runs/7","12"]',0,X'86AA6375745F6F66665F6279BA746865206D616368696E6520676F696E6720746F20736C656570A36A6F620CA96D656D6265725F6964A66C6170746F70A46E616D65A472757374A372756ED92E68747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F616374696F6E732F72756E732F37AA73746F707065645F6174CE6553F100');

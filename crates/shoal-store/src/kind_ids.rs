@@ -46,8 +46,7 @@ pub fn last<K: Kind>(state: &State) -> i64 {
 
 /// Append the last ID of `kind` in a migration that moves a table into the
 /// kind, so that it goes on from `last`, the last ID the table's
-/// `AUTOINCREMENT` gave. The record takes the shape the IDs had at core
-/// migration 453, as a migration's records do.
+/// `AUTOINCREMENT` gave.
 pub fn moved(db: &rusqlite::Connection, kind: &str, last: i64) -> anyhow::Result<()> {
     let record = serde_json::json!({ "kind": kind, "id": last });
     crate::kinds::put_moved(db, LastIdKind::NAME, &Key::new(kind), None, &record)

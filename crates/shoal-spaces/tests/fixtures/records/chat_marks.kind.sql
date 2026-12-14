@@ -1,26 +1,11 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('chat',NULL,1,NULL,NULL,NULL,0,'{"name":"chat","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES ('chat','00000000-0000-0000-0000-000000000000');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-0','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-1','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-2','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-3','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-4','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-5','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-6','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-7','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-8','chat','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-9','chat','running','{}');
-INSERT INTO threads(id,space_number,number) VALUES (1,1,1);
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-0',NULL,'{"attachments":[{"path":"/work/report.md","title":"Report"},{"path":"/work/b"}],"recipients":{"kind":"user"},"to":"up"}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-1',NULL,'{"recipients":{"kind":"coordinator","space":{"id":"parent","name":"parent","number":2}},"to":"up"}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-2',NULL,'{"recipients":{"kind":"above"},"to":"up"}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-3',NULL,'{"recipients":{"kind":"space","machine":"laptop","space":{"id":"child","name":"child","number":3}},"to":{"space":{"space":"child"}}}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-4',NULL,'{"recipients":{"kind":"space","space":{"id":"child","name":"child","number":3}},"to":{"space":{"space":"child"}}}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-5',NULL,'{"recipients":{"kind":"all","repository":"repo"},"to":{"all":{"repository":{"id":"repo"}}}}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-6',NULL,'{"recipients":{"kind":"all"},"to":{"all":{"repository":"shoal"}}}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-7',NULL,'{"recipients":{"kind":"all"},"to":{"all":{"repository":{"path":"/work/shoal","value":"../shoal"}}}}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-8',NULL,'{"recipients":{"kind":"all"},"to":{"all":{}}}');
-INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES ('run-9',1,NULL);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-0',0,X'82A5616C65727483AB6174746163686D656E74739282A470617468AF2F776F726B2F7265706F72742E6D64A57469746C65A65265706F727481A470617468A72F776F726B2F62AA726563697069656E747381A46B696E64A475736572A2746FA27570AC657865637574696F6E5F6964A572756E2D30');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-1',0,X'82A5616C65727482AA726563697069656E747382A46B696E64AB636F6F7264696E61746F72A5737061636583A26964A6706172656E74A46E616D65A6706172656E74A66E756D62657202A2746FA27570AC657865637574696F6E5F6964A572756E2D31');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-2',0,X'82A5616C65727482AA726563697069656E747381A46B696E64A561626F7665A2746FA27570AC657865637574696F6E5F6964A572756E2D32');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-3',0,X'82A5616C65727482AA726563697069656E747383A46B696E64A57370616365A76D616368696E65A66C6170746F70A5737061636583A26964A56368696C64A46E616D65A56368696C64A66E756D62657203A2746F81A5737061636581A57370616365A56368696C64AC657865637574696F6E5F6964A572756E2D33');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-4',0,X'82A5616C65727482AA726563697069656E747382A46B696E64A57370616365A5737061636583A26964A56368696C64A46E616D65A56368696C64A66E756D62657203A2746F81A5737061636581A57370616365A56368696C64AC657865637574696F6E5F6964A572756E2D34');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-5',0,X'82A5616C65727482AA726563697069656E747382A46B696E64A3616C6CAA7265706F7369746F7279A47265706FA2746F81A3616C6C81AA7265706F7369746F727981A26964A47265706FAC657865637574696F6E5F6964A572756E2D35');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-6',0,X'82A5616C65727482AA726563697069656E747381A46B696E64A3616C6CA2746F81A3616C6C81AA7265706F7369746F7279A573686F616CAC657865637574696F6E5F6964A572756E2D36');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-7',0,X'82A5616C65727482AA726563697069656E747381A46B696E64A3616C6CA2746F81A3616C6C81AA7265706F7369746F727982A470617468AB2F776F726B2F73686F616CA576616C7565A82E2E2F73686F616CAC657865637574696F6E5F6964A572756E2D37');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-8',0,X'82A5616C65727482AA726563697069656E747381A46B696E64A3616C6CA2746F81A3616C6C80AC657865637574696F6E5F6964A572756E2D38');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','chat_marks','run-9',0,X'82AC657865637574696F6E5F6964A572756E2D39A4706F737401');

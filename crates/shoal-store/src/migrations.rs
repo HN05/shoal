@@ -13,14 +13,9 @@ use crate::repositories::RepositoryKind;
 use crate::schema::{EACH, FieldChange, FieldEdit, LOG, Migration, RecordEdit, Schema, Step};
 use crate::turn_retries::TurnRetryKind;
 
-mod journal_in_log;
 mod journal_retention;
 mod records;
-mod removal_parents;
-mod removed_worktrees;
-mod repository_records;
 mod run_ends;
-mod step_numbers;
 mod top_level_parents;
 mod worktree_records;
 
@@ -29,9 +24,9 @@ pub static CORE: Schema = Schema {
     name: "core",
     package: "crates/shoal-store",
     version: SCHEMA_VERSION,
-    floor: 435,
+    floor: 461,
     migrations: MIGRATIONS,
-    rebuilds: &[445, 446, 449, 460, 464, 476],
+    rebuilds: &[464, 476],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[
         AgentQueueKind::INFO,
@@ -62,112 +57,6 @@ pub const SCHEMA_VERSION: i64 = 489;
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
 pub(super) const MIGRATIONS: &[Migration] = &[
-    (436, include_str!("migrations/0436_system_space.sql"), None),
-    (437, include_str!("migrations/0437_log_by_class.sql"), None),
-    (438, include_str!("migrations/0438_log_blocks.sql"), None),
-    (
-        439,
-        include_str!("migrations/0439_no_placement_blocker_events.sql"),
-        None,
-    ),
-    (
-        440,
-        include_str!("migrations/0440_parent_records.sql"),
-        None,
-    ),
-    (
-        441,
-        include_str!("migrations/0441_log_entry_kinds.sql"),
-        None,
-    ),
-    (
-        442,
-        include_str!("migrations/0442_removal_parents.sql"),
-        Some(Step::Before(removal_parents::name_parents)),
-    ),
-    (
-        443,
-        include_str!("migrations/0443_journal_in_log.sql"),
-        Some(Step::Before(journal_in_log::move_events)),
-    ),
-    (
-        444,
-        include_str!("migrations/0444_journal_bounds.sql"),
-        None,
-    ),
-    (
-        445,
-        include_str!("migrations/0445_space_reads.sql"),
-        Some(Step::Fields(SPACE_READS_FIELDS)),
-    ),
-    (
-        446,
-        include_str!("migrations/0446_repository_numbers.sql"),
-        None,
-    ),
-    (447, include_str!("migrations/0447_snapshots.sql"), None),
-    (448, include_str!("migrations/0448_demo_records.sql"), None),
-    (449, include_str!("migrations/0449_ci_job_tasks.sql"), None),
-    (
-        450,
-        include_str!("migrations/0450_no_carried_reviews.sql"),
-        Some(Step::Fields(&[FieldEdit::drop(
-            "removed_spaces",
-            "record",
-            &["pending_review"],
-        )])),
-    ),
-    (
-        451,
-        include_str!("migrations/0451_no_free_space_number.sql"),
-        None,
-    ),
-    (
-        452,
-        include_str!("migrations/0452_step_numbers.sql"),
-        Some(Step::Before(step_numbers::number_steps)),
-    ),
-    (453, include_str!("migrations/0453_last_ids.sql"), None),
-    (
-        454,
-        include_str!("migrations/0454_skip_queue_permission.sql"),
-        Some(Step::Fields(SKIP_QUEUE_FIELDS)),
-    ),
-    (
-        455,
-        include_str!("migrations/0455_moved_sequences.sql"),
-        None,
-    ),
-    (
-        456,
-        include_str!("migrations/0456_space_number_holds.sql"),
-        None,
-    ),
-    (
-        457,
-        include_str!("migrations/0457_simulator_records.sql"),
-        None,
-    ),
-    (
-        458,
-        include_str!("migrations/0458_removed_worktrees.sql"),
-        Some(Step::Before(removed_worktrees::nest_worktrees)),
-    ),
-    (
-        459,
-        include_str!("migrations/0459_ready_mark_triggers.sql"),
-        None,
-    ),
-    (
-        460,
-        include_str!("migrations/0460_repository_records.sql"),
-        Some(Step::Before(repository_records::move_into_records)),
-    ),
-    (
-        461,
-        include_str!("migrations/0461_own_tables_in_records.sql"),
-        Some(Step::Before(records::move_into_records)),
-    ),
     (
         462,
         include_str!("migrations/0462_worktree_numbers.sql"),
@@ -407,68 +296,6 @@ const HAS_REPOSITORY: &str = "repository_id IS NOT NULL";
 const REMOVED_AGENT: &[&str] = &["agents", EACH, "record", "mode"];
 const REMOVED_SESSION: &[&str] = &["last_sessions", EACH, "mode"];
 const REMOVED_LAUNCH: &[&str] = &["launch", "launch", "mode"];
-
-/// The `limits` permission, named `skip_queue`, in each core record that
-/// holds permissions.
-const SKIP_QUEUE_FIELDS: &[FieldEdit] = &[
-    FieldEdit::rename("spaces", "narrowing", &["limits"], "skip_queue"),
-    FieldEdit::rename(
-        "executions",
-        "record",
-        &["narrowing", "limits"],
-        "skip_queue",
-    ),
-    FieldEdit::rename(
-        "removed_spaces",
-        "record",
-        &["agents", EACH, "record", "narrowing", "limits"],
-        "skip_queue",
-    ),
-    FieldEdit::rename(
-        "removed_spaces",
-        "record",
-        &["chat", "narrowing", "limits"],
-        "skip_queue",
-    ),
-    FieldEdit::rename(
-        "removed_spaces",
-        "record",
-        &["last_sessions", EACH, "narrowing", "limits"],
-        "skip_queue",
-    ),
-    FieldEdit::rename(
-        "removed_spaces",
-        "record",
-        &["launch", "launch", "narrowing", "limits"],
-        "skip_queue",
-    ),
-    FieldEdit::rename(
-        "space_operations",
-        "record",
-        &["carrying", "taking", "narrowing", "limits"],
-        "skip_queue",
-    ),
-    FieldEdit::rename(
-        "space_operations",
-        "record",
-        &["chat", "narrowing", "limits"],
-        "skip_queue",
-    ),
-    FieldEdit::rename(
-        "space_operations",
-        "record",
-        &["taking", "narrowing", "limits"],
-        "skip_queue",
-    ),
-];
-
-/// The workspace a chat ran in, which the records of a removed chat and of
-/// a converting one no longer keep, since a space only reads another's
-/// worktree.
-const SPACE_READS_FIELDS: &[FieldEdit] = &[
-    FieldEdit::drop("removed_spaces", "record", &["chat", "workspace"]),
-    FieldEdit::drop("space_operations", "record", &["chat", "within_id"]),
-];
 
 /// Where the forge showed a space's blocker, which the journal's blocker
 /// and progress events no longer keep.

@@ -1,5 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_user_alerts(member_id,id,alert,read_marked,deleted,record) VALUES ('laptop',1,'{"release":"0.26.1","message":{"name":"repo"}}',0,0,'{"seq":1}');
-INSERT INTO hub_user_alerts(member_id,id,alert,read_marked,deleted,record) VALUES ('laptop',5,'{"message":{"name":"repo"}}',1,1,'{"seq":5}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_user_alerts','["laptop","1"]',0,X'84A5616C65727482A76D65737361676581A46E616D65A47265706FA772656C65617365A6302E32362E31A2696401A96D656D6265725F6964A66C6170746F70A373657101');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_user_alerts','["laptop","5"]',0,X'86A5616C65727481A76D65737361676581A46E616D65A47265706FA764656C65746564C3A2696405A96D656D6265725F6964A66C6170746F70AB726561645F6D61726B6564C3A373657105');

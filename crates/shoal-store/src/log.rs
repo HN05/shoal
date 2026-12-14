@@ -12,6 +12,7 @@ use shoal_protocol::time::UnixTime;
 pub(crate) use forget::mark_forgotten;
 pub use forget::{forget_state, forgotten};
 pub use pack::pack;
+#[cfg(test)]
 pub(crate) use pack::pack_all;
 pub use read::{entries, entries_at, entry, first_sequence, headers, last_sequence};
 pub use remove::{remove, remove_stream};
@@ -117,58 +118,6 @@ pub(crate) fn append_on<T: Serialize>(
     tx: &Connection,
     entry: &NewEntry<'_, T>,
 ) -> Result<Sequence> {
-    insert_entry(tx, None, entry)
-}
-
-/// Append `entry` as entry `sequence`, for a migration that moves history
-/// into the log under the numbers its readers resume after.
-pub(crate) fn append_at<T: Serialize>(
-    tx: &Connection,
-    sequence: Sequence,
-    entry: &NewEntry<'_, T>,
-) -> Result<Sequence> {
-    insert_entry(tx, Some(sequence), entry)
-}
-
-/// The tables that keep the log. Every schema's migration may write them,
-/// to move the history its own tables kept into the log.
-pub const TABLES: [&str; 4] = ["log", "log_blocks", "log_block_kinds", "dictionaries"];
-
-/// What a migration of another schema calls to move the history its
-/// tables kept into the log, in its own transaction.
-pub mod migrating {
-    use anyhow::Result;
-    use rusqlite::Connection;
-    use serde::Serialize;
-    use shoal_protocol::time::UnixTime;
-
-    use super::{NewEntry, Sequence};
-
-    /// Store the shipped dictionaries, which the store inserts only once
-    /// it has migrated, before the first [`append`]. Those of usage wait
-    /// for the core migration that lets the log keep it.
-    pub fn prepare(db: &Connection) -> Result<()> {
-        super::dictionaries::insert_shipped_of(db, super::dictionaries::BEFORE_USAGE)
-    }
-
-    /// Append `entry` under the next sequence number.
-    pub fn append<T: Serialize>(db: &Connection, entry: &NewEntry<'_, T>) -> Result<Sequence> {
-        super::insert_entry(db, None, entry)
-    }
-
-    /// Pack every day of history that has wholly left the resume window
-    /// at `now`, as the sweep would.
-    pub fn pack(db: &Connection, now: UnixTime) -> Result<()> {
-        super::pack_all(db, now)
-    }
-}
-
-/// Store `entry` under `sequence`, or under the next number without one.
-fn insert_entry<T: Serialize>(
-    tx: &Connection,
-    sequence: Option<Sequence>,
-    entry: &NewEntry<'_, T>,
-) -> Result<Sequence> {
     let class = entry.change.class();
     let (kind, key) = entry.change.record();
     let body = (entry.change.value())
@@ -182,8 +131,12 @@ fn insert_entry<T: Serialize>(
         space: entry.space,
         thread: entry.thread,
     };
-    insert(tx, sequence, &header, body.as_ref())
+    insert(tx, &header, body.as_ref())
 }
+
+/// The tables that keep the log. Every schema's migration may write them,
+/// to move the history its own tables kept into the log.
+pub const TABLES: [&str; 4] = ["log", "log_blocks", "log_block_kinds", "dictionaries"];
 
 /// A state entry's change, its record already encoded as MessagePack.
 pub(crate) enum Packed {
@@ -220,7 +173,7 @@ pub(crate) fn append_state(
         space,
         thread: None,
     };
-    let sequence = insert(db, None, &header, body.as_ref())?;
+    let sequence = insert(db, &header, body.as_ref())?;
     let bytes = body.map_or(0, |body| body.bytes.len() as u64);
     Ok(Appended { sequence, bytes })
 }
@@ -235,20 +188,16 @@ struct Appending<'a> {
     thread: Option<i64>,
 }
 
-/// Insert the entry `header` heads, with `body`, under `sequence` or else
-/// the next number, and return its sequence number.
 fn insert(
     db: &Connection,
-    sequence: Option<Sequence>,
     header: &Appending<'_>,
     body: Option<&bodies::Stored>,
 ) -> Result<Sequence> {
     (db.prepare_cached(
-        "INSERT INTO log(sequence,at,class,kind,key,space,thread,dictionary,compressed,body)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        "INSERT INTO log(at,class,kind,key,space,thread,dictionary,compressed,body)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
     )?)
     .execute(params![
-        sequence,
         header.at,
         header.class,
         header.kind,

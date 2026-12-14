@@ -1,5 +1,2 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo','repo',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO ci_passed_jobs(repository_id,handle) VALUES ('repo','https://forge.example/team/repo/actions/runs/7/jobs/12');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','ci_passed_jobs','["repo","https://forge.example/team/repo/actions/runs/7/jobs/12"]',0,X'82A668616E646C65D93668747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F616374696F6E732F72756E732F372F6A6F62732F3132AD7265706F7369746F72795F6964A47265706F');

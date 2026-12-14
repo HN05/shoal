@@ -83,9 +83,10 @@ an update. The daemon that restarts on the new release
 [updates the installed skills](#skill-updates). Open terminals need the
 [shell integration](#shell-integration) loaded again.
 
-A daemon refuses a state database that a release before v0.26.1 wrote, and
-changes nothing in it. To upgrade from such a release, start v0.26.1 once
-first.
+The daemon leaves databases from releases before v0.27.4 unchanged and
+refuses to open them. To upgrade, start v0.27.4 once before starting the
+current release. If your database predates v0.26.1, start v0.26.1 once
+before v0.27.4.
 
 ## Shell integration
 

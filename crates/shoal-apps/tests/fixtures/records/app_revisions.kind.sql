@@ -1,4 +1,2 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-UPDATE app_revisions SET record='{"revision":41}' WHERE id=1;
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','app_revisions','latest',0,X'81A87265766973696F6E29');

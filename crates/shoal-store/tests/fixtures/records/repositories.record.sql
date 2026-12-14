@@ -1,5 +1,8 @@
--- Rows as v0.26.1, the floor, wrote them.
+-- Rows as v0.27.4, the floor, wrote them.
 BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('app','/root/app/checkout',NULL,0,'{"source":"https://forge.example/team/app","last_used":3,"workspaces_dir":"/root/app","shared_url":"https://forge.example/team/app"}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('tool','/checkouts/tool',NULL,0,'{"source":"/checkouts/tool","last_used":1,"workspaces_dir":"/root/tool","shared_url":null}');
+PRAGMA defer_foreign_keys=ON;
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','app',0,X'88A26964A3617070A66E756D62657201A470617468B22F726F6F742F6170702F636865636B6F7574A6736F75726365BE68747470733A2F2F666F7267652E6578616D706C652F7465616D2F617070A96C6173745F7573656403AE776F726B7370616365735F646972A92F726F6F742F617070AA7368617265645F75726CBE68747470733A2F2F666F7267652E6578616D706C652F7465616D2F617070A57374617465AA72656769737465726564');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','tool',0,X'87A26964A4746F6F6CA66E756D62657202A470617468AF2F636865636B6F7574732F746F6F6CA6736F75726365AF2F636865636B6F7574732F746F6F6CA96C6173745F7573656401AE776F726B7370616365735F646972AA2F726F6F742F746F6F6CA57374617465AA72656769737465726564');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('app',1,'/root/app/checkout',0,'{"source":"https://forge.example/team/app","last_used":3,"workspaces_dir":"/root/app","shared_url":"https://forge.example/team/app"}');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('tool',2,'/checkouts/tool',0,'{"source":"/checkouts/tool","last_used":1,"workspaces_dir":"/root/tool","shared_url":null}');
 COMMIT;

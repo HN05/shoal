@@ -15,20 +15,14 @@ use crate::threads::{
     HolderKind, LinkKind, PartyNumberKind, PostFileKind, PostKind, ThreadStateKind,
 };
 
-mod edit_index_in_records;
-mod edits_in_log;
-mod moved;
 mod party_numbers;
-mod requests_in_records;
-mod scopes_in_records;
-mod threads_in_records;
 
 /// The coordination schema.
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
     version: 16,
-    floor: 8,
+    floor: 15,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
@@ -60,51 +54,14 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::S
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
-const MIGRATIONS: &[Migration] = &[
-    (
-        9,
-        include_str!("migrations/0009_edits_in_log.sql"),
-        Some(Step::After(edits_in_log::move_edits)),
-    ),
-    (
-        10,
-        include_str!("migrations/0010_drop_space_changes.sql"),
-        None,
-    ),
-    (
-        11,
-        include_str!("migrations/0011_stranded_findings.sql"),
-        None,
-    ),
-    (
-        12,
-        include_str!("migrations/0012_scopes_in_records.sql"),
-        Some(Step::Before(scopes_in_records::move_into_records)),
-    ),
-    (
-        13,
-        include_str!("migrations/0013_edit_index_in_records.sql"),
-        Some(Step::Before(edit_index_in_records::move_into_records)),
-    ),
-    (
-        14,
-        include_str!("migrations/0014_threads_in_records.sql"),
-        Some(Step::Before(threads_in_records::move_into_records)),
-    ),
-    (
-        15,
-        include_str!("migrations/0015_requests_in_records.sql"),
-        Some(Step::Before(requests_in_records::move_into_records)),
-    ),
-    (
-        16,
-        include_str!("migrations/0016_party_numbers.sql"),
-        Some(Step::Records(&[RecordEdit::Derive {
-            kind: "thread_numbers",
-            derive: party_numbers::derive,
-        }])),
-    ),
-];
+const MIGRATIONS: &[Migration] = &[(
+    16,
+    include_str!("migrations/0016_party_numbers.sql"),
+    Some(Step::Records(&[RecordEdit::Derive {
+        kind: "thread_numbers",
+        derive: party_numbers::derive,
+    }])),
+)];
 
 #[cfg(test)]
 mod tests;

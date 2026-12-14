@@ -1,4 +1,2 @@
--- At daemon-base migration 4, which makes the table:
-BEGIN;
-INSERT INTO started_spaces(space_id) VALUES ('0b6f7a52-2c41-4f0e-9a43-7d1c5e2b8f10');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','started_spaces','0b6f7a52-2c41-4f0e-9a43-7d1c5e2b8f10','0b6f7a52-2c41-4f0e-9a43-7d1c5e2b8f10',0,X'81A873706163655F6964D92430623666376135322D326334312D346630652D396134332D376431633565326238663130');

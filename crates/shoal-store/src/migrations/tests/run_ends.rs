@@ -7,7 +7,6 @@ use super::*;
 fn a_command_s_run_records_how_it_ended() -> Result<()> {
     let mut db = at_floor()?;
     migrate_to(&mut db, 470)?;
-    crate::log::migrating::prepare(&db)?;
     let bodies = [
         (
             "command_ran",
@@ -26,7 +25,7 @@ fn a_command_s_run_records_how_it_ended() -> Result<()> {
             thread: None,
             change: crate::log::Change::Journal { kind, value },
         };
-        crate::log::migrating::append(&db, &entry)?;
+        crate::log::append_on(&db, &entry)?;
     }
 
     migrate_to(&mut db, 471)?;

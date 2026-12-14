@@ -1,10 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO claims(id) VALUES (7);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('fix',NULL,NULL,NULL,NULL,NULL,0,'{"name":"fix","created_at":0}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('plan',NULL,NULL,NULL,NULL,NULL,0,'{"name":"plan","created_at":0}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('talk',NULL,NULL,NULL,NULL,NULL,0,'{"name":"talk","created_at":0}',NULL);
-INSERT INTO hub_member_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'fix','package','changed',NULL,'{"sent":"state-1","tried_at":1700000000,"unsent_since":1700000060}',1796480509);
-INSERT INTO hub_member_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'plan','package','current',NULL,'{}',1796480509);
-INSERT INTO hub_member_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'talk','handover','unconfirmed',7,'{"began_at":1700000000}',1796480509);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_member_operations','00000000000000000001',0,X'86AA637265617465645F6174CE6B141DFDA2696401A46B696E64A77061636B616765A67265636F726483A473656E74A773746174652D31A874726965645F6174CE6553F100AC756E73656E745F73696E6365CE6553F13CA57374617465A76368616E676564A77375626A656374A3666978');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_member_operations','00000000000000000002',0,X'86AA637265617465645F6174CE6B141DFDA2696402A46B696E64A77061636B616765A67265636F726480A57374617465A763757272656E74A77375626A656374A4706C616E');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_member_operations','00000000000000000003',0,X'87A5636C61696D07AA637265617465645F6174CE6B141DFDA2696403A46B696E64A868616E646F766572A67265636F726481A8626567616E5F6174CE6553F100A57374617465AB756E636F6E6669726D6564A77375626A656374A474616C6B');

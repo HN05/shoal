@@ -1,19 +1,20 @@
--- Rows as v0.26.1, the floor, wrote them: the migration numbers each
--- thread for the spaces that take part in it, past the numbers each holds.
+-- Rows as v0.27.4, the floor, wrote them.
 BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES
-    ('lead',NULL,2,NULL,NULL,'/lead',0,'{"name":"lead","created_at":0}',NULL),
-    ('work',NULL,3,NULL,NULL,'/work',0,'{"name":"work","created_at":0}',NULL),
-    ('side',NULL,4,NULL,NULL,'/side',0,'{"name":"side","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES
-    ('lead','00000000-0000-0000-0000-000000000000'),
-    ('work','lead'),
-    ('side','lead');
-INSERT INTO threads(id,space_number,number) VALUES (1,2,1),(2,2,2),(3,3,1);
-INSERT INTO thread_states(id,space_id,opener,opener_id,holder_id,held,severity,review_id,outcome,resolved_by,resolved_at,outcome_details,record) VALUES
-    (1,'lead','space','lead','work',0,NULL,NULL,NULL,NULL,NULL,NULL,'{"kind":"question","name":"Which database?","created_at":1795721037}'),
-    (2,'lead','space','lead','side',0,NULL,NULL,NULL,NULL,NULL,NULL,'{"kind":"request","name":"Port it","created_at":1795721037}'),
-    (3,'work','space','work','lead',0,NULL,NULL,NULL,NULL,NULL,NULL,'{"kind":"question","name":"Which port?","created_at":1795721037}');
-INSERT INTO thread_holders(thread_id,space_id) VALUES (1,'work'),(2,'side'),(3,'lead');
-INSERT INTO thread_links(space_id,thread_id) VALUES ('work',2);
+PRAGMA defer_foreign_keys=ON;
+INSERT INTO space_parents(space_id,parent_id,record) VALUES ('lead','00000000-0000-0000-0000-000000000000','{}');
+INSERT INTO space_parents(space_id,parent_id,record) VALUES ('work','lead','{}');
+INSERT INTO space_parents(space_id,parent_id,record) VALUES ('side','lead','{}');
+INSERT INTO threads(id,space_number,number) VALUES (1,2,1);
+INSERT INTO threads(id,space_number,number) VALUES (2,2,2);
+INSERT INTO threads(id,space_number,number) VALUES (3,3,1);
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','thread_states','00000000000000000001','lead',0,X'88AA637265617465645F6174CE6B08874DA9686F6C6465725F6964A4776F726BA2696401A46B696E64A87175657374696F6EA46E616D65AF57686963682064617461626173653FA66F70656E6572A57370616365A96F70656E65725F6964A46C656164A873706163655F6964A46C656164');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','thread_states','00000000000000000002','lead',0,X'88AA637265617465645F6174CE6B08874DA9686F6C6465725F6964A473696465A2696402A46B696E64A772657175657374A46E616D65A7506F7274206974A66F70656E6572A57370616365A96F70656E65725F6964A46C656164A873706163655F6964A46C656164');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','thread_states','00000000000000000003','work',0,X'88AA637265617465645F6174CE6B08874DA9686F6C6465725F6964A46C656164A2696403A46B696E64A87175657374696F6EA46E616D65AB576869636820706F72743FA66F70656E6572A57370616365A96F70656E65725F6964A4776F726BA873706163655F6964A4776F726B');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','thread_holders','["1","work"]',0,X'82A873706163655F6964A4776F726BA97468726561645F696401');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','thread_holders','["2","side"]',0,X'82A873706163655F6964A473696465A97468726561645F696402');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','thread_holders','["3","lead"]',0,X'82A873706163655F6964A46C656164A97468726561645F696403');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','thread_links','["work","2"]','work',0,X'82A873706163655F6964A4776F726BA97468726561645F696402');
+INSERT INTO spaces(id,number,root_dir,disposable,record) VALUES ('lead',2,'/lead',0,'{"name":"lead","created_at":0}');
+INSERT INTO spaces(id,number,root_dir,disposable,record) VALUES ('work',3,'/work',0,'{"name":"work","created_at":0}');
+INSERT INTO spaces(id,number,root_dir,disposable,record) VALUES ('side',4,'/side',0,'{"name":"side","created_at":0}');
 COMMIT;

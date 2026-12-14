@@ -1,8 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('app','/checkouts/app','app',0,'{"source":"https://forge.example/team/app","last_used":3,"workspaces_dir":"/root/app","shared_url":"https://forge.example/team/app"}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('tool','/checkouts/tool',NULL,1,'{"source":"/checkouts/tool","last_used":1,"workspaces_dir":"/root/tool","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('gone','/checkouts/gone',NULL,0,'{"source":"/checkouts/gone","last_used":0,"workspaces_dir":"/checkouts","shared_url":null}');
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'tool','move','moving',NULL,'{"source":"/checkouts/tool","destination":"/moved/tool","source_id":"1:2","destination_id":"1:3","states":{}}',1796480476);
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'gone','removal','removing_spaces',NULL,'{"workspace_paths":[]}',1796480476);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','app',0,X'89A26964A3617070A66E756D62657201A470617468AE2F636865636B6F7574732F617070A6736F75726365BE68747470733A2F2F666F7267652E6578616D706C652F7465616D2F617070A96C6173745F7573656403A46E616D65A3617070AE776F726B7370616365735F646972A92F726F6F742F617070AA7368617265645F75726CBE68747470733A2F2F666F7267652E6578616D706C652F7465616D2F617070A57374617465AA72656769737465726564');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','tool',0,X'88A26964A4746F6F6CA66E756D62657202A470617468AF2F636865636B6F7574732F746F6F6CA6736F75726365AF2F636865636B6F7574732F746F6F6CA96C6173745F7573656401AE776F726B7370616365735F646972AA2F726F6F742F746F6F6CAC636F6E747269627574696F6EC3A57374617465A66D6F76696E67');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','gone',0,X'87A26964A4676F6E65A66E756D62657203A470617468AF2F636865636B6F7574732F676F6E65A6736F75726365AF2F636865636B6F7574732F676F6E65A96C6173745F7573656400AE776F726B7370616365735F646972AA2F636865636B6F757473A57374617465A872656D6F76696E67');

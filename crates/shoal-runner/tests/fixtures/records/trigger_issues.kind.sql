@@ -1,5 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO trigger_issues(scope,name,url,record) VALUES ('global','unowned','https://forge.example/team/repo/issues/12','{"unowned_since":1700000000,"held_until":1700003600}');
-INSERT INTO trigger_issues(scope,name,url,record) VALUES ('global','unowned','https://forge.example/team/repo/issues/13','{"unowned_since":1700000100,"held_until":null}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','trigger_issues','["global","unowned","https://forge.example/team/repo/issues/12"]',0,X'85AA68656C645F756E74696CCE6553FF10A46E616D65A7756E6F776E6564A573636F7065A6676C6F62616CAD756E6F776E65645F73696E6365CE6553F100A375726CD92968747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F6973737565732F3132');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','trigger_issues','["global","unowned","https://forge.example/team/repo/issues/13"]',0,X'84A46E616D65A7756E6F776E6564A573636F7065A6676C6F62616CAD756E6F776E65645F73696E6365CE6553F164A375726CD92968747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F6973737565732F3133');

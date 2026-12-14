@@ -20,9 +20,9 @@ pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
     version: 14,
-    floor: 3,
+    floor: 12,
     migrations: MIGRATIONS,
-    rebuilds: &[8],
+    rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[
         HostKind::INFO,
@@ -43,47 +43,6 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
-    (4, include_str!("migrations/0004_started_spaces.sql"), None),
-    (
-        5,
-        include_str!("migrations/0005_alert_deliveries.sql"),
-        None,
-    ),
-    (
-        6,
-        include_str!("migrations/0006_no_saved_work_unreadable.sql"),
-        None,
-    ),
-    (
-        7,
-        include_str!("migrations/0007_run_interruptions.sql"),
-        None,
-    ),
-    (
-        8,
-        include_str!("migrations/0008_repository_references.sql"),
-        None,
-    ),
-    (
-        9,
-        include_str!("migrations/0009_forge_hosts_in_records.sql"),
-        Some(Step::Before(records::move_forge_hosts)),
-    ),
-    (
-        10,
-        include_str!("migrations/0010_started_spaces_in_records.sql"),
-        Some(Step::Before(records::move_started_spaces)),
-    ),
-    (
-        11,
-        include_str!("migrations/0011_run_usage_in_records.sql"),
-        Some(Step::Before(records::move_run_usage)),
-    ),
-    (
-        12,
-        include_str!("migrations/0012_alerts_in_records.sql"),
-        Some(Step::Before(records::move_alerts)),
-    ),
     (
         13,
         include_str!("migrations/0013_claims_in_records.sql"),

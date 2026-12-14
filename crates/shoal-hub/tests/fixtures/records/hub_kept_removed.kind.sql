@@ -1,6 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',1,NULL,'auto','{"name":"laptop","joined_at":1}');
-INSERT INTO hub_kept_removed(space_id,member_id,keeps) VALUES ('gone','laptop','record');
-INSERT INTO hub_kept_removed(space_id,member_id,keeps) VALUES ('gone','laptop','files');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_kept_removed','["gone","laptop","record"]',0,X'83A56B65657073A67265636F7264A96D656D6265725F6964A66C6170746F70A873706163655F6964A4676F6E65');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_kept_removed','["gone","laptop","files"]',0,X'83A56B65657073A566696C6573A96D656D6265725F6964A66C6170746F70A873706163655F6964A4676F6E65');

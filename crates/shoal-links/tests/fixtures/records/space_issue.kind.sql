@@ -1,11 +1,5 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work',NULL,3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
-INSERT INTO space_issue(space_id,url) VALUES ('work','https://forge.example/team/repo/issues/12');
-INSERT INTO space_issue(space_id,url) VALUES ('work','https://forge.example/team/repo/issues/13');
-INSERT INTO space_issue(space_id,url) VALUES ('work','https://forge.example/team/repo/issues/14');
-INSERT INTO space_issue(space_id,url) VALUES ('work','https://forge.example/team/repo/issues/15');
-INSERT INTO space_issue_details(space_id,url,record) VALUES ('work','https://forge.example/team/repo/issues/12','{"title":"Fix the login","error":"the forge refused the issue","assignee":"octocat","linked_by":"agent"}');
-INSERT INTO space_issue_details(space_id,url,record) VALUES ('work','https://forge.example/team/repo/issues/13','{"title":null,"error":null,"assignee":null,"linked_by":"user"}');
-INSERT INTO space_issue_details(space_id,url,record) VALUES ('work','https://forge.example/team/repo/issues/14','{"title":null,"error":null,"assignee":null,"linked_by":null}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_issue','["work","https://forge.example/team/repo/issues/12"]','work',0,X'87A861737369676E6565A76F63746F636174A56572726F72BB74686520666F726765207265667573656420746865206973737565A96C696E6B65645F6279A56167656E74A8706F736974696F6E01A873706163655F6964A4776F726BA57469746C65AD46697820746865206C6F67696EA375726CD92968747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F6973737565732F3132');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_issue','["work","https://forge.example/team/repo/issues/13"]','work',0,X'87A861737369676E6565C0A56572726F72C0A96C696E6B65645F6279A475736572A8706F736974696F6E02A873706163655F6964A4776F726BA57469746C65C0A375726CD92968747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F6973737565732F3133');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_issue','["work","https://forge.example/team/repo/issues/14"]','work',0,X'87A861737369676E6565C0A56572726F72C0A96C696E6B65645F6279C0A8706F736974696F6E03A873706163655F6964A4776F726BA57469746C65C0A375726CD92968747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F6973737565732F3134');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_issue','["work","https://forge.example/team/repo/issues/15"]','work',0,X'87A861737369676E6565C0A56572726F72C0A96C696E6B65645F6279C0A8706F736974696F6E04A873706163655F6964A4776F726BA57469746C65C0A375726CD92968747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F6973737565732F3135');

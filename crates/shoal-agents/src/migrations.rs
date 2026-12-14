@@ -40,9 +40,9 @@ pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
     version: 33,
-    floor: 11,
+    floor: 19,
     migrations: MIGRATIONS,
-    rebuilds: &[19],
+    rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[
         RecordedWaitKind::INFO,
@@ -85,73 +85,6 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::S
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
-    (
-        12,
-        include_str!("migrations/0012_execution_stop_requests.sql"),
-        None,
-    ),
-    (
-        13,
-        include_str!("migrations/0013_no_placement_blockers.sql"),
-        None,
-    ),
-    (
-        14,
-        include_str!("migrations/0014_no_saved_file_imports.sql"),
-        None,
-    ),
-    (15, include_str!("migrations/0015_queue_waits.sql"), None),
-    (
-        16,
-        include_str!("migrations/0016_skip_queue_permission.sql"),
-        Some(Step::Fields(&[
-            FieldEdit::rename(
-                "agent_operations",
-                "record",
-                &["restart", "change", "set", "limits"],
-                "skip_queue",
-            ),
-            FieldEdit::value(
-                "agent_operations",
-                "record",
-                &["restart", "change", "dropped"],
-                "limits",
-                "skip_queue",
-            ),
-            FieldEdit::rename(
-                "saved_work",
-                "record",
-                &["narrowing", "limits"],
-                "skip_queue",
-            ),
-            FieldEdit::rename(
-                "queue_entries",
-                "record",
-                &["narrowing", "limits"],
-                "skip_queue",
-            ),
-            FieldEdit::rename("failed_launches", "narrowing", &["limits"], "skip_queue"),
-        ])),
-    ),
-    (
-        17,
-        include_str!("migrations/0017_turn_retry_limits.sql"),
-        None,
-    ),
-    (
-        18,
-        include_str!("migrations/0018_no_blocker_bases.sql"),
-        Some(Step::Fields(&[FieldEdit::drop(
-            "queue_entries",
-            "record",
-            &["entry", "base_branch"],
-        )])),
-    ),
-    (
-        19,
-        include_str!("migrations/0019_repository_references.sql"),
-        None,
-    ),
     (
         20,
         include_str!("migrations/0020_machine_records.sql"),

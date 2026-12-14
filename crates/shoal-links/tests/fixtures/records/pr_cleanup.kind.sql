@@ -1,12 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,2,NULL,NULL,NULL,0,'{"name":"space-1","created_at":0}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-2',NULL,3,NULL,NULL,NULL,0,'{"name":"space-2","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
-INSERT INTO space_parents(space_id,parent_id) VALUES ('space-1','00000000-0000-0000-0000-000000000000');
-INSERT INTO space_parents(space_id,parent_id) VALUES ('space-2','00000000-0000-0000-0000-000000000000');
-INSERT INTO pr_cleanup(space_id,record) VALUES ('space-0','{"error":"the forge could not be reached","head":null,"merged_head":"0123456789abcdef0123456789abcdef01234567","urls":["https://forge.example/team/repo/pulls/12"]}');
-INSERT INTO pr_cleanup(space_id,record) VALUES ('space-1','{"error":null,"head":null,"urls":["https://forge.example/team/repo/pulls/13"]}');
-INSERT INTO pr_cleanup(space_id,record) VALUES ('space-2','{"error":null,"head":"0123456789abcdef0123456789abcdef01234567"}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','pr_cleanup','space-0','space-0',0,X'85A56572726F72BE74686520666F72676520636F756C64206E6F742062652072656163686564A468656164C0AB6D65726765645F68656164D92830313233343536373839616263646566303132333435363738396162636465663031323334353637A873706163655F6964A773706163652D30A475726C7391D92868747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F70756C6C732F3132');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','pr_cleanup','space-1','space-1',0,X'84A56572726F72C0A468656164C0A873706163655F6964A773706163652D31A475726C7391D92868747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F70756C6C732F3133');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','pr_cleanup','space-2','space-2',0,X'83A56572726F72C0A468656164D92830313233343536373839616263646566303132333435363738396162636465663031323334353637A873706163655F6964A773706163652D32');

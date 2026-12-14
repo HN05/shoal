@@ -1,7 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO merges(id,repository_id,method,record) VALUES (1,'repo','merge','{"default_branch":"main","workspace_id":"work","workspace":"Fix login","branch":"fix-login","source_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","previous_commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","result_commit":"cccccccccccccccccccccccccccccccccccccccc","merged_at":1}');
-INSERT INTO merges(id,repository_id,method,record) VALUES (2,'repo','rebase','{"default_branch":"main","workspace_id":"work","workspace":"Fix login","branch":"fix-login","source_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","previous_commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","result_commit":"cccccccccccccccccccccccccccccccccccccccc","merged_at":1}');
-INSERT INTO merges(id,repository_id,method,record) VALUES (3,'repo','squash','{"default_branch":"main","workspace_id":"work","workspace":"Fix login","branch":"fix-login","source_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","previous_commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","result_commit":"cccccccccccccccccccccccccccccccccccccccc","merged_at":1}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,dictionary,compressed,body) VALUES (1,'state','merges','00000000000000000001',1,1,X'28B52FFD602500CD02002383099A11D5C16A89397F1929F379CE6F92E95AEE2D64C598146569DCBECF8CA599D7CD88622C1D0412FC4C174070447FB136A499FDD69B28184E1DD39E84E5FB399334B6C724CE9EEAAF5271CB1728F730240720EEADC376');
+INSERT INTO log(at,class,kind,key,dictionary,compressed,body) VALUES (1,'state','merges','00000000000000000002',1,1,X'28B52FFD602600DD020053030A9A11D5C16A89397F1929F379CE6F92C6E1742DF716B2644C8AB2346EDF67C6D2CCEB664431960E0212FC4D175070547FB136249AFDD69B28184E1D139F84F5FB399336B6D7249DD1E25239CD95EF166EAD24075A1C4B879D');
+INSERT INTO log(at,class,kind,key,dictionary,compressed,body) VALUES (1,'state','merges','00000000000000000003',1,1,X'28B52FFD602600E5020093C30A9A11D5C16A89397F1929F379CE6F12ED2337830FA76BB9B790653229CAD2B87D9F194B33AF9B11C5583A0811FC4D175070547FB136249AFDD69B28184E1D139F84F5FB399336B6174DD255DACEF285CB0D86E48089BFE8B01D');

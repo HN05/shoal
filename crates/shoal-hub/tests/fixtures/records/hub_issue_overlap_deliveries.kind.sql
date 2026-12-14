@@ -1,5 +1,2 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_issue_overlaps(url,first_id,second_id,told,record) VALUES ('https://forge.example/team/repo/issues/4','space-a','space-b',0,'{"attempt":2,"attempted_at":1700000000}');
-INSERT INTO hub_issue_overlap_deliveries(url,first_id,second_id,recipient) VALUES ('https://forge.example/team/repo/issues/4','space-a','space-b','laptop');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_issue_overlap_deliveries','["https://forge.example/team/repo/issues/4","space-a","space-b","laptop"]',0,X'84A866697273745F6964A773706163652D61A9726563697069656E74A66C6170746F70A97365636F6E645F6964A773706163652D62A375726CD92868747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F6973737565732F34');

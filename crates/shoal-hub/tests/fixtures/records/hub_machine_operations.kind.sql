@@ -1,9 +1,5 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO claims(id) VALUES (7);
-INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',NULL,NULL,'auto','{"name":"laptop","joined_at":1}');
-INSERT INTO hub_machine_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'laptop','move_ticket','claimed',NULL,'{"space":"space-0","ticket":"ticket-0"}',1796480509);
-INSERT INTO hub_machine_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'laptop','move_ticket','fenced',NULL,'{"space":"space-1","ticket":"ticket-1"}',1796480509);
-INSERT INTO hub_machine_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'laptop','handover','claimed',NULL,'{"space":"plan"}',1796480509);
-INSERT INTO hub_machine_operations(id,subject,kind,state,claim,record,created_at) VALUES (4,'laptop','handover','released',7,'{"space":"talk","to":"desk","within":"fix","destination":{"release":"0.22.1","message":{"to":"hub"}}}',1796480509);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_machine_operations','00000000000000000001',0,X'86AA637265617465645F6174CE6B141DFDA2696401A46B696E64AB6D6F76655F7469636B6574A67265636F726482A57370616365A773706163652D30A67469636B6574A87469636B65742D30A57374617465A7636C61696D6564A77375626A656374A66C6170746F70');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_machine_operations','00000000000000000002',0,X'86AA637265617465645F6174CE6B141DFDA2696402A46B696E64AB6D6F76655F7469636B6574A67265636F726482A57370616365A773706163652D31A67469636B6574A87469636B65742D31A57374617465A666656E636564A77375626A656374A66C6170746F70');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_machine_operations','00000000000000000003',0,X'86AA637265617465645F6174CE6B141DFDA2696403A46B696E64A868616E646F766572A67265636F726481A57370616365A4706C616EA57374617465A7636C61696D6564A77375626A656374A66C6170746F70');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_machine_operations','00000000000000000004',0,X'87A5636C61696D07AA637265617465645F6174CE6B141DFDA2696404A46B696E64A868616E646F766572A67265636F726482A57370616365A474616C6BA2746FA46465736BA57374617465A872656C6561736564A77375626A656374A66C6170746F70');

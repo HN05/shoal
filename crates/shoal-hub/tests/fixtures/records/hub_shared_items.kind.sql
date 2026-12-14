@@ -1,6 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_shared_items(kind,key,value,revision) VALUES ('file','key-0','"[pr]\nwatch_merge_runs = true\n"',1);
-INSERT INTO hub_shared_items(kind,key,value,revision) VALUES ('repository','key-1','{"name":"repo","url":"https://forge.example/team/repo.git"}',2);
-INSERT INTO hub_shared_items(kind,key,value,revision) VALUES ('file','gone',NULL,3);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_shared_items','["file","key-0"]',0,X'84A36B6579A56B65792D30A46B696E64A466696C65A87265766973696F6E01A576616C7565BD5B70725D0A77617463685F6D657267655F72756E73203D20747275650A');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_shared_items','["repository","key-1"]',0,X'84A36B6579A56B65792D31A46B696E64AA7265706F7369746F7279A87265766973696F6E02A576616C756582A46E616D65A47265706FA375726CD92368747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2E676974');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_shared_items','["file","gone"]',0,X'84A36B6579A4676F6E65A46B696E64A466696C65A87265766973696F6E03A576616C7565C0');

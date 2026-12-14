@@ -1,15 +1,6 @@
 use anyhow::{Result, bail};
 use rmpv::Value;
 
-/// A claim kept before bids said so counts as a bid in free room.
-pub(super) fn unbid_claim(record: &mut Value) -> Result<()> {
-    let fields = claim_fields(record)?;
-    if !has_field(fields, "displaces") {
-        fields.push((Value::from("displaces"), Value::from(false)));
-    }
-    Ok(())
-}
-
 /// Revoked as of when the device joined, so its number frees after the quiet period that
 /// began then.
 pub(super) fn revoke_device(record: &mut Value) -> Result<()> {

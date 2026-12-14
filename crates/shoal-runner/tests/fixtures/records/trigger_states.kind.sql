@@ -1,5 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO trigger_states(scope,name,paused,record) VALUES ('global','nightly',0,'{"created_at":1700000000,"counted_from":1700000600,"last_fired_at":1700000300}');
-INSERT INTO trigger_states(scope,name,paused,record) VALUES ('global','weekly',1,'{"created_at":1700000000,"counted_from":1700000000,"last_fired_at":null}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','trigger_states','["global","nightly"]',0,X'85AC636F756E7465645F66726F6DCE6553F358AA637265617465645F6174CE6553F100AD6C6173745F66697265645F6174CE6553F22CA46E616D65A76E696768746C79A573636F7065A6676C6F62616C');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','trigger_states','["global","weekly"]',0,X'85AC636F756E7465645F66726F6DCE6553F100AA637265617465645F6174CE6553F100A46E616D65A67765656B6C79A6706175736564C3A573636F7065A6676C6F62616C');

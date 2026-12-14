@@ -1,2 +1,2 @@
--- At runner migration 7, which created the table:
-INSERT INTO trigger_subjects(scope,name,subject,record) VALUES ('global','review','forge.example/team/repo#12','{"space_id":"space-1"}');
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','trigger_subjects','["global","review","forge.example/team/repo#12"]','space-1',0,X'84A46E616D65A6726576696577A573636F7065A6676C6F62616CA873706163655F6964A773706163652D31A77375626A656374BA666F7267652E6578616D706C652F7465616D2F7265706F233132');

@@ -65,8 +65,7 @@ pub async fn pack(store: &Store, now: UnixTime) -> Result<()> {
     Ok(())
 }
 
-/// [`pack`] in `db`'s transaction, as a migration that moves history into
-/// the log packs it.
+#[cfg(test)]
 pub(crate) fn pack_all(db: &Connection, now: UnixTime) -> Result<()> {
     for day in days(db, packed_before(now))? {
         pack_day(db, &day)?;

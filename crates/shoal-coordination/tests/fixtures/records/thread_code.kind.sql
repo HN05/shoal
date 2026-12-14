@@ -1,13 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','worker','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',3,NULL,NULL,NULL,0,'{"name":"worker","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
-INSERT INTO threads(id,space_number,number) VALUES (1,3,1);
-INSERT INTO thread_states(id,space_id,opener,opener_id,holder_id,held,severity,review_id,outcome,resolved_by,resolved_at,outcome_details,record) VALUES (1,'work','space',NULL,'work',0,NULL,NULL,NULL,NULL,NULL,NULL,'{"kind":"question","name":"Lexer","created_at":1795721037}');
-INSERT INTO thread_posts(id,thread_id,side,sender,sender_id,in_chat,forwards,alert_id,ui,answer,record) VALUES (1,1,'opener','space','work',0,0,NULL,NULL,NULL,'{"created_at":1795721037,"text":"Here"}');
-INSERT INTO thread_code(id,post_id,space_id,repository_id,start,end,latest_start,latest_end,state,record) VALUES (1,1,'work','repo',1,1,2,2,'changed','{"space_name":"worker","path":"src/lib.rs","latest_path":"src/lexer.rs","commit":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","blob":"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391","snippet":"fn lex() {}","latest_blob":"5716ca5987cbf97d6bb54920bea6adde242d87e6"}');
-INSERT INTO thread_code(id,post_id,space_id,repository_id,start,end,latest_start,latest_end,state,record) VALUES (2,1,'work','repo',NULL,NULL,NULL,NULL,'unchanged','{"space_name":"worker","path":"docs","latest_path":"docs"}');
-INSERT INTO thread_code(id,post_id,space_id,repository_id,start,end,latest_start,latest_end,state,record) VALUES (3,1,'work','repo',NULL,NULL,NULL,NULL,'outdated','{"space_name":"worker","path":"gone.rs","latest_path":"gone.rs"}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,dictionary,compressed,body) VALUES (1,'state','thread_code','00000000000000000001','work',1,1,X'28B52FFD604F004D0700C30D2EB3331B35A9EA1CF3B742D85BBE550DB0D044818151578DC56272DF4BEDC798F493DFAFEAF10988B662C4001F9FE01E75E548FC48B41CAF0C50C6B49DF22A921BCD22C5F4A8787ACE78233608C58343650504BA3159706020C922058E95286F7458563EF963624C8A5241C1A1D20DC2A490C283E3C6940203A9AC34CA0D948803D43740D2A37243CE158F1420950E8E941529854A7BA41433AEB0B074C4E1014901524951B9313BD30302E1F0F4C471A331E005C82BE8E3410FFCFA7E80F8CF0A98741A3A0FA018E5B94374A2237A784D8309CF306C10132B99EFAEFAD7E2BC7B41B6EDA5FE07');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','thread_code','00000000000000000002','work',0,X'88A2696402AB6C61746573745F70617468A4646F6373A470617468A4646F6373A7706F73745F696401AD7265706F7369746F72795F6964A47265706FA873706163655F6964A4776F726BAA73706163655F6E616D65A6776F726B6572A57374617465A9756E6368616E676564');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','thread_code','00000000000000000003','work',0,X'88A2696403AB6C61746573745F70617468A7676F6E652E7273A470617468A7676F6E652E7273A7706F73745F696401AD7265706F7369746F72795F6964A47265706FA873706163655F6964A4776F726BAA73706163655F6E616D65A6776F726B6572A57374617465A86F75746461746564');

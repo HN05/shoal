@@ -1,11 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO claims(id) VALUES (7);
-INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',NULL,NULL,'auto','{"name":"laptop","joined_at":1}');
-INSERT INTO hub_spaces(space_id,member_id,summary,record) VALUES ('space-0','laptop','{"message":{}}','{"number":1,"reported_at":1}');
-INSERT INTO hub_spaces(space_id,member_id,summary,record) VALUES ('space-1','laptop','{"message":{}}','{"number":2,"reported_at":1}');
-INSERT INTO hub_spaces(space_id,member_id,summary,record) VALUES ('space-2','laptop','{"message":{}}','{"number":3,"reported_at":1}');
-INSERT INTO hub_directory_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'space-0','package','kept',7,'{"member":"laptop","built_at":1700000000,"size":4096,"kept_at":1700000060}',1796480509);
-INSERT INTO hub_directory_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'space-1','package','handed_over',NULL,'{"member":"laptop","built_at":1700000000,"size":4096,"kept_at":1700000060,"within":"space-0","start":{"release":"0.22.1","message":{"name":"repo"}}}',1796480509);
-INSERT INTO hub_directory_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'space-2','package','kept',NULL,'{"member":"laptop","built_at":1700000000,"size":4096,"kept_at":1700000060,"start":{"message":{"name":"repo"}}}',1796480509);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_directory_operations','00000000000000000001',0,X'87A5636C61696D07AA637265617465645F6174CE6B141DFDA2696401A46B696E64A77061636B616765A67265636F726484A86275696C745F6174CE6553F100A76B6570745F6174CE6553F13CA66D656D626572A66C6170746F70A473697A65CD1000A57374617465A46B657074A77375626A656374A773706163652D30');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_directory_operations','00000000000000000002',0,X'86AA637265617465645F6174CE6B141DFDA2696402A46B696E64A77061636B616765A67265636F726485A86275696C745F6174CE6553F100A76B6570745F6174CE6553F13CA66D656D626572A66C6170746F70A473697A65CD1000A5737461727482A76D65737361676581A46E616D65A47265706FA772656C65617365A6302E32322E31A57374617465AB68616E6465645F6F766572A77375626A656374A773706163652D31');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_directory_operations','00000000000000000003',0,X'86AA637265617465645F6174CE6B141DFDA2696403A46B696E64A77061636B616765A67265636F726485A86275696C745F6174CE6553F100A76B6570745F6174CE6553F13CA66D656D626572A66C6170746F70A473697A65CD1000A5737461727481A76D65737361676581A46E616D65A47265706FA57374617465A46B657074A77375626A656374A773706163652D32');

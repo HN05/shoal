@@ -1,5 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_outbox(seq,call) VALUES (1,'{"release":"0.26.1","message":{"tell":{"told":{}}}}');
-INSERT INTO hub_outbox(seq,call) VALUES (2,'{"message":{"tell":{"told":{}}}}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_outbox','00000000000000000001',0,X'82A463616C6C82A76D65737361676581A474656C6C81A4746F6C6480A772656C65617365A6302E32362E31A373657101');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_outbox','00000000000000000002',0,X'82A463616C6C81A76D65737361676581A474656C6C81A4746F6C6480A373657102');

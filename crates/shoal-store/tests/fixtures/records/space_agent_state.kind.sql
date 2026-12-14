@@ -1,9 +1,12 @@
--- Rows as v0.26.1, the floor, wrote them.
+-- Rows as v0.27.4, the floor, wrote them.
 BEGIN;
-INSERT INTO spaces(id,record) VALUES ('working','{"name":"working","created_at":0}'), ('waiting','{"name":"waiting","created_at":0}'), ('idle','{"name":"idle","created_at":0}');
-INSERT INTO executions(id,space_id,state) VALUES ('run-0','working','running');
-INSERT INTO executions(id,space_id,state) VALUES ('run-1','waiting','running');
+PRAGMA defer_foreign_keys=ON;
+INSERT INTO executions(id,space_id,state,record) VALUES ('run-0','working','running','{}');
+INSERT INTO executions(id,space_id,state,record) VALUES ('run-1','waiting','running','{}');
 INSERT INTO space_agent_state(space_id,state,execution_id) VALUES ('working','working','run-0');
 INSERT INTO space_agent_state(space_id,state,execution_id) VALUES ('waiting','waiting','run-1');
-INSERT INTO space_agent_state(space_id,state,execution_id) VALUES ('idle','idle',NULL);
+INSERT INTO space_agent_state(space_id,state) VALUES ('idle','idle');
+INSERT INTO spaces(id,disposable,record) VALUES ('working',0,'{"name":"working","created_at":0}');
+INSERT INTO spaces(id,disposable,record) VALUES ('waiting',0,'{"name":"waiting","created_at":0}');
+INSERT INTO spaces(id,disposable,record) VALUES ('idle',0,'{"name":"idle","created_at":0}');
 COMMIT;

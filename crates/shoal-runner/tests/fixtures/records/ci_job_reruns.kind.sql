@@ -1,6 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo','repo',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO ci_job_reruns(run_url,job_id,repository_id,record) VALUES ('https://forge.example/team/repo/actions/runs/7',12,'repo','{"name":"rust","stopped_at":1700000000,"cut_off_by":"the machine going to sleep"}');
-INSERT INTO ci_job_reruns(run_url,job_id,repository_id,record) VALUES ('https://forge.example/team/repo/actions/runs/7',13,'repo','{"name":"lint","stopped_at":1700000100,"cut_off_by":null}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','ci_job_reruns','["https://forge.example/team/repo/actions/runs/7","12"]',0,X'86AA6375745F6F66665F6279BA746865206D616368696E6520676F696E6720746F20736C656570A269640CA46E616D65A472757374AD7265706F7369746F72795F6964A47265706FA372756ED92E68747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F616374696F6E732F72756E732F37AA73746F707065645F6174CE6553F100');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','ci_job_reruns','["https://forge.example/team/repo/actions/runs/7","13"]',0,X'86AA6375745F6F66665F6279C0A269640DA46E616D65A46C696E74AD7265706F7369746F72795F6964A47265706FA372756ED92E68747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F616374696F6E732F72756E732F37AA73746F707065645F6174CE6553F164');

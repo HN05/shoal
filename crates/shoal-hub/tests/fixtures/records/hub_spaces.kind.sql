@@ -1,6 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',1,NULL,'auto','{"name":"laptop","joined_at":1}');
-INSERT INTO hub_spaces(space_id,member_id,summary,record) VALUES ('space-0','laptop','{"release":"0.26.1","message":{"name":"repo"}}','{"number":3,"reported_at":1}');
-INSERT INTO hub_spaces(space_id,member_id,summary,record) VALUES ('space-1','laptop','{"message":{"name":"repo"}}','{"number":3,"reported_at":1}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_spaces','space-0','space-0',0,X'85A96D656D6265725F6964A66C6170746F70A66E756D62657203AB7265706F727465645F617401A873706163655F6964A773706163652D30A773756D6D61727982A76D65737361676581A46E616D65A47265706FA772656C65617365A6302E32362E31');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_spaces','space-1','space-1',0,X'85A96D656D6265725F6964A66C6170746F70A66E756D62657203AB7265706F727465645F617401A873706163655F6964A773706163652D31A773756D6D61727981A76D65737361676581A46E616D65A47265706F');

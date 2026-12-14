@@ -1,5 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO app_entries(app,scope,device,key,bytes,record) VALUES ('quay','shared','','layout/main',X'7B7D','{"content_type":"application/json","revision":7,"updated_at":1795721037}');
-INSERT INTO app_entries(app,scope,device,key,bytes,record) VALUES ('quay','device','phone','layout/side',X'73696465','{"content_type":"text/plain","revision":8,"updated_at":1795721038}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','app_entries','["quay","shared","","layout/main"]',0,X'87A3617070A471756179A573636F7065A6736861726564A36B6579AB6C61796F75742F6D61696EAC636F6E74656E745F74797065B06170706C69636174696F6E2F6A736F6EA87265766973696F6E07AA757064617465645F6174CE6B08874DA56279746573C4027B7D');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','app_entries','["quay","device","phone","layout/side"]',0,X'88A3617070A471756179A573636F7065A6646576696365A6646576696365A570686F6E65A36B6579AB6C61796F75742F73696465AC636F6E74656E745F74797065AA746578742F706C61696EA87265766973696F6E08AA757064617465645F6174CE6B08874EA56279746573C40473696465');

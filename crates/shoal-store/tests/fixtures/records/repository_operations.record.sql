@@ -1,15 +1,22 @@
--- Rows as v0.26.1, the floor, wrote them.
+-- Rows as v0.27.4, the floor, wrote them.
 BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo-0','/repo-0',NULL,0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo-1','/repo-1',NULL,0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo-2','/repo-2',NULL,0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo-3','/repo-3',NULL,0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo-4','/repo-4',NULL,0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo-5','/repo-5',NULL,0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'repo-0','move','moving',NULL,'{"source":"/repo-0","destination":"/moved-0","source_id":"1:2","destination_id":"1:3","states":{"failed":"failed","preparing":"preparing","ready":"ready"}}',1796480476);
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'repo-1','move','switched',NULL,'{"source":"/repo-1","destination":"/moved-1","source_id":"1:2","destination_id":"1:3","states":{"reconciling":"reconciling","removing":"removing","stopping":"stopping"}}',1796480476);
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'repo-2','move','rolling_back',NULL,'{"source":"/repo-2","destination":"/moved-2","source_id":"1:2","destination_id":"1:3","states":{"restoring":"restoring","updating":"updating"}}',1796480476);
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (4,'repo-3','move','moving',NULL,'{"source":"/repo-3","destination":"/moved-3","source_id":"1:2","destination_id":"1:3","states":{}}',1796480476);
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (5,'repo-4','removal','removing_spaces',NULL,'{"directory_id":"1:2","workspace_paths":["/work/fix","/work/docs"],"unattended":true}',1796480476);
-INSERT INTO repository_operations(id,subject,kind,state,claim,record,created_at) VALUES (6,'repo-5','removal','deleting_files',NULL,'{"workspace_paths":[]}',1796480476);
+PRAGMA defer_foreign_keys=ON;
+INSERT INTO repository_operations(id,subject,kind,state,record,created_at) VALUES (1,'repo-0','move','moving','{"source":"/repo-0","destination":"/moved-0","source_id":"1:2","destination_id":"1:3","states":{"failed":"failed","preparing":"preparing","ready":"ready"}}',1796480476);
+INSERT INTO repository_operations(id,subject,kind,state,record,created_at) VALUES (2,'repo-1','move','switched','{"source":"/repo-1","destination":"/moved-1","source_id":"1:2","destination_id":"1:3","states":{"reconciling":"reconciling","removing":"removing","stopping":"stopping"}}',1796480476);
+INSERT INTO repository_operations(id,subject,kind,state,record,created_at) VALUES (3,'repo-2','move','rolling_back','{"source":"/repo-2","destination":"/moved-2","source_id":"1:2","destination_id":"1:3","states":{"restoring":"restoring","updating":"updating"}}',1796480476);
+INSERT INTO repository_operations(id,subject,kind,state,record,created_at) VALUES (4,'repo-3','move','moving','{"source":"/repo-3","destination":"/moved-3","source_id":"1:2","destination_id":"1:3","states":{}}',1796480476);
+INSERT INTO repository_operations(id,subject,kind,state,record,created_at) VALUES (5,'repo-4','removal','removing_spaces','{"directory_id":"1:2","workspace_paths":["/work/fix","/work/docs"],"unattended":true}',1796480476);
+INSERT INTO repository_operations(id,subject,kind,state,record,created_at) VALUES (6,'repo-5','removal','deleting_files','{"workspace_paths":[]}',1796480476);
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','repo-0',0,X'87A26964A67265706F2D30A66E756D62657201A470617468A72F7265706F2D30A6736F75726365A52F7265706FA96C6173745F7573656400AE776F726B7370616365735F646972A12FA57374617465A66D6F76696E67');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','repo-1',0,X'87A26964A67265706F2D31A66E756D62657202A470617468A72F7265706F2D31A6736F75726365A52F7265706FA96C6173745F7573656400AE776F726B7370616365735F646972A12FA57374617465A66D6F76696E67');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','repo-2',0,X'87A26964A67265706F2D32A66E756D62657203A470617468A72F7265706F2D32A6736F75726365A52F7265706FA96C6173745F7573656400AE776F726B7370616365735F646972A12FA57374617465A66D6F76696E67');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','repo-3',0,X'87A26964A67265706F2D33A66E756D62657204A470617468A72F7265706F2D33A6736F75726365A52F7265706FA96C6173745F7573656400AE776F726B7370616365735F646972A12FA57374617465A66D6F76696E67');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','repo-4',0,X'87A26964A67265706F2D34A66E756D62657205A470617468A72F7265706F2D34A6736F75726365A52F7265706FA96C6173745F7573656400AE776F726B7370616365735F646972A12FA57374617465A872656D6F76696E67');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','repo-5',0,X'87A26964A67265706F2D35A66E756D62657206A470617468A72F7265706F2D35A6736F75726365A52F7265706FA96C6173745F7573656400AE776F726B7370616365735F646972A12FA57374617465A872656D6F76696E67');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo-0',1,'/repo-0',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo-1',2,'/repo-1',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo-2',3,'/repo-2',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo-3',4,'/repo-3',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo-4',5,'/repo-4',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
+INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo-5',6,'/repo-5',0,'{"source":"/repo","last_used":0,"workspaces_dir":"/","shared_url":null}');
 COMMIT;

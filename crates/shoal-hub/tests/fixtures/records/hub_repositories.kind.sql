@@ -1,11 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',1,NULL,'auto','{"name":"laptop","joined_at":1}');
-COMMIT;
--- At hub migration 28
-BEGIN;
-INSERT INTO hub_repository_numbers(number,origin,member_id,repository_id) VALUES (1,'git@forge.example:team/repo.git',NULL,NULL);
-INSERT INTO hub_repository_numbers(number,origin,member_id,repository_id) VALUES (2,NULL,'laptop','repo-1');
-INSERT INTO hub_repositories(member_id,repository_id,number,summary) VALUES ('laptop','repo-0',1,'{"release":"0.26.1","message":{"name":"repo"}}');
-INSERT INTO hub_repositories(member_id,repository_id,number,summary) VALUES ('laptop','repo-1',NULL,'{"message":{"name":"repo"}}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_repositories','["laptop","repo-0"]',0,X'84A96D656D6265725F6964A66C6170746F70A66E756D62657201AD7265706F7369746F72795F6964A67265706F2D30A773756D6D61727982A76D65737361676581A46E616D65A47265706FA772656C65617365A6302E32362E31');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_repositories','["laptop","repo-1"]',0,X'83A96D656D6265725F6964A66C6170746F70AD7265706F7369746F72795F6964A67265706F2D31A773756D6D61727981A76D65737361676581A46E616D65A47265706F');

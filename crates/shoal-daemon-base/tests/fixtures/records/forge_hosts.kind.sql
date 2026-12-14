@@ -1,7 +1,5 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO forge_hosts(host,record) VALUES ('github.example','{"kind":"github","scheme":"https"}');
-INSERT INTO forge_hosts(host,record) VALUES ('forgejo.example','{"kind":"forgejo","scheme":"https"}');
-INSERT INTO forge_hosts(host,record) VALUES ('gitlab.example','{"kind":"gitlab","scheme":"https"}');
-INSERT INTO forge_hosts(host,record) VALUES ('bitbucket.example','{"kind":"bitbucket","scheme":"https"}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','forge_hosts','github.example',0,X'83A4686F7374AE6769746875622E6578616D706C65A46B696E64A6676974687562A6736368656D65A56874747073');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','forge_hosts','forgejo.example',0,X'83A4686F7374AF666F7267656A6F2E6578616D706C65A46B696E64A7666F7267656A6FA6736368656D65A56874747073');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','forge_hosts','gitlab.example',0,X'83A4686F7374AE6769746C61622E6578616D706C65A46B696E64A66769746C6162A6736368656D65A56874747073');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','forge_hosts','bitbucket.example',0,X'83A4686F7374B16269746275636B65742E6578616D706C65A46B696E64A96269746275636B6574A6736368656D65A56874747073');

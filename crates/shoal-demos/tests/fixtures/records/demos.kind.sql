@@ -1,24 +1,7 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
-INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work','/work','work','ready','abc',NULL,'/admin',0,NULL,NULL,NULL,0,NULL,NULL,'{}');
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work','repo',1,NULL,NULL,NULL,0,'{"name":"work","created_at":0}',NULL);
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-0','work','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-1','work','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-2','work','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-3','work','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-4','work','running','{}');
-INSERT INTO executions(id,space_id,state,record) VALUES ('run-5','work','running','{}');
-INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-0','work','demo-0','{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"UDID-1"}}',0);
-INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-1','work','demo-1','{"preset":"web"}',0);
-INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-2','work','demo-2','{"preset":"server"}',0);
-INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-3','work','demo-3','{}',0);
-INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-4','work','demo-4','{}',0);
-INSERT INTO demos(execution_id,workspace_id,name,record,has_run) VALUES ('run-5','work','demo-5','{}',1);
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-0','{"id":"launch-0","viewer_command":["serve-sim","{udid}"],"host":"zmx","group":"shoal","place":"app","data":{"socket":"/run/zmx"},"owned":true,"instance":"16435:1795721037","nested":{"host":"herdr","group":"shoal","place":"pane-1","data":{"socket":"/run/herdr"},"owned":true,"instance":"1","nested":{"host":"rex"}},"started_at":1}');
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-1','{"id":"launch-1","open":["/"],"scheme":"https","host":"rex","started_at":1}');
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-2','{"id":"launch-2","scheme":"http","host":"tmux","started_at":1}');
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-3','{"id":"launch-3","host":"zellij","started_at":1}');
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-4','{"id":"launch-4","host":"terminal","started_at":1}');
-INSERT INTO demo_launches(execution_id,record) VALUES ('run-5','{"id":"launch-5","host":"herdr","started_at":1}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,dictionary,compressed,body) VALUES (1,'state','demos','run-0','work',1,1,X'28B52FFD605C005D050023C71735C022DCE86F5A84FB591FDC33315AACDCDFF8866DE30D3B47C0160CCAC6B79E214B0A4AC7C3B28283A533C54A8ACA8D8E12941A5D7B106563390C7636618E1D39847C78EC00F2B9828A1E560099E9AC632AB21D33DA887056B943D23FEC411CFC834F800308BF174CAA7FDC9DFA8ADBDDAFB363A5B57420A3ADB76417831CE8AC542B7D683DC19399439BFA0AEE72B3039B79D0F27FD7BC5EC51B2783CA8D05FAA89A4469C3F069');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','demos','run-1','work',0,X'89AC657865637574696F6E5F6964A572756E2D31A4686F7374A3726578A26964A86C61756E63682D31A46E616D65A664656D6F2D31A46F70656E91A12FA6707265736574A3776562A6736368656D65A56874747073AA737461727465645F617401AC776F726B73706163655F6964A4776F726B');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','demos','run-2','work',0,X'88AC657865637574696F6E5F6964A572756E2D32A4686F7374A4746D7578A26964A86C61756E63682D32A46E616D65A664656D6F2D32A6707265736574A6736572766572A6736368656D65A468747470AA737461727465645F617401AC776F726B73706163655F6964A4776F726B');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','demos','run-3','work',0,X'86AC657865637574696F6E5F6964A572756E2D33A4686F7374A67A656C6C696AA26964A86C61756E63682D33A46E616D65A664656D6F2D33AA737461727465645F617401AC776F726B73706163655F6964A4776F726B');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','demos','run-4','work',0,X'86AC657865637574696F6E5F6964A572756E2D34A4686F7374A87465726D696E616CA26964A86C61756E63682D34A46E616D65A664656D6F2D34AA737461727465645F617401AC776F726B73706163655F6964A4776F726B');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','demos','run-5','work',0,X'87AC657865637574696F6E5F6964A572756E2D35A76861735F72756EC3A4686F7374A56865726472A26964A86C61756E63682D35A46E616D65A664656D6F2D35AA737461727465645F617401AC776F726B73706163655F6964A4776F726B');

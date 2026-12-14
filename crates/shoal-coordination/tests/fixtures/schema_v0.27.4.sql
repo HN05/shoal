@@ -1,0 +1,1 @@
+-- The schema Shoal v0.27.4 wrote in crates/shoal-coordination/src/migrations/schema.sql.

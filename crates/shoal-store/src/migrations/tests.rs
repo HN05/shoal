@@ -3,7 +3,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 
 use crate::schema::migrate;
-use crate::test_support::schemas::generated::{Contents, contents, rows};
+use crate::test_support::schemas::generated::{Contents, contents};
 
 crate::schema_tests!(CORE);
 
@@ -61,7 +61,6 @@ fn journal_records(db: &Connection) -> Result<Vec<serde_json::Value>> {
 
 #[test]
 fn a_migration_s_writes_journal_nothing() -> Result<()> {
-    // Migration 436 records the system space, whose triggers journal.
     let db = migrated()?;
     assert_eq!(journal_records(&db)?, Vec::<serde_json::Value>::new());
     Ok(())
@@ -169,7 +168,7 @@ fn a_database_without_a_schema_the_floor_lacked_takes_its_migrations() -> Result
 fn a_database_without_a_schema_the_floor_had_is_refused() -> Result<()> {
     let older = crate::Schema { floor: 1, ..LATER };
     let older: &'static crate::Schema = Box::leak(Box::new(older));
-    let mut db = migrated()?;
+    let mut db = at_floor()?;
     let before = everything(&db)?;
     let error = format!(
         "{:#}",
@@ -183,8 +182,7 @@ fn a_database_without_a_schema_the_floor_had_is_refused() -> Result<()> {
 #[test]
 fn a_failed_migration_rolls_back_every_step_of_its_batch() -> Result<()> {
     let mut db = at_floor()?;
-    // Migration 438 creates this table, after 436 and 437 in its batch.
-    db.execute_batch("CREATE TABLE log_blocks (id INTEGER PRIMARY KEY);")?;
+    db.execute_batch("DROP TRIGGER space_undone;")?;
     let before = everything(&db)?;
     assert!(migrate(&mut db).is_err());
     assert!(everything(&db)? == before);
@@ -193,10 +191,7 @@ fn a_failed_migration_rolls_back_every_step_of_its_batch() -> Result<()> {
 
 mod journal_forgotten;
 mod journal_retention;
-mod repository_numbers;
 mod run_ends;
 mod schema;
 mod setup_mode;
-mod step_numbers;
-mod system_space;
 mod worktree_numbers;

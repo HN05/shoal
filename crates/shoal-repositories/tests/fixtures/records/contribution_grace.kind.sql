@@ -1,7 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"https://forge.example/team/repo","last_used":1,"workspaces_dir":"/root/repo","shared_url":null}');
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('other','/other',NULL,0,'{"source":"https://forge.example/team/other","last_used":2,"workspaces_dir":"/root/other","shared_url":null}');
-INSERT INTO contribution_grace(repository_id,claimed,record) VALUES ('repo',1,'{"cleanup_at":60}');
-INSERT INTO contribution_grace(repository_id,claimed,record) VALUES ('other',0,'{"cleanup_at":60}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','contribution_grace','repo',0,X'83AA7265706F7369746F7279A47265706FAA636C65616E75705F61743CA7636C61696D6564C3');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','contribution_grace','other',0,X'82AA7265706F7369746F7279A56F74686572AA636C65616E75705F61743C');

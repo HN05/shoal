@@ -1,7 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO agent_handoffs(id,space_id,agent,session,record) VALUES (1,'chat','codex',NULL,'{"from":{"agent":"claude","integration":"claude","session":"before"},"to":{"agent":"codex","integration":"codex"}}');
-INSERT INTO agent_handoffs(id,space_id,agent,session,record) VALUES (2,'chat','claude','started','{"from":{"agent":"pi","integration":"none"},"to":{"agent":"claude","integration":"claude","session":"after"}}');
--- From which an agent that speaks ACP hands its space over:
-INSERT INTO agent_handoffs(id,space_id,agent,session,record) VALUES (3,'chat','codex',NULL,'{"from":{"agent":"opencode","integration":"acp"},"to":{"agent":"codex","integration":"codex"}}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','agent_handoffs','["chat","1"]','chat',0,X'84A466726F6D83A56167656E74A6636C61756465AB696E746567726174696F6EA6636C61756465A773657373696F6EA66265666F7265A66E756D62657201A873706163655F6964A463686174A2746F82A56167656E74A5636F646578AB696E746567726174696F6EA5636F646578');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','agent_handoffs','["chat","2"]','chat',0,X'85A466726F6D82A56167656E74A27069AB696E746567726174696F6EA46E6F6E65A66E756D62657202A773657373696F6EA773746172746564A873706163655F6964A463686174A2746F83A56167656E74A6636C61756465AB696E746567726174696F6EA6636C61756465A773657373696F6EA56166746572');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','agent_handoffs','["chat","3"]','chat',0,X'84A466726F6D82A56167656E74A86F70656E636F6465AB696E746567726174696F6EA3616370A66E756D62657203A873706163655F6964A463686174A2746F82A56167656E74A5636F646578AB696E746567726174696F6EA5636F646578');

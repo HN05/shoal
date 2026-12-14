@@ -1,9 +1,3 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,2,NULL,NULL,NULL,0,'{"name":"space-1","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES ('space-0','00000000-0000-0000-0000-000000000000');
-INSERT INTO space_parents(space_id,parent_id) VALUES ('space-1','00000000-0000-0000-0000-000000000000');
-INSERT INTO cleanup_grace(space_id,claimed,record) VALUES ('space-0',1,'{"cleanup_at":1}');
-INSERT INTO cleanup_grace(space_id,claimed,record) VALUES ('space-1',0,'{"cleanup_at":2}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','cleanup_grace','space-0','space-0',0,X'82AA636C65616E75705F617401A873706163655F6964A773706163652D30');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','cleanup_grace','space-1','space-1',0,X'82AA636C65616E75705F617402A873706163655F6964A773706163652D31');

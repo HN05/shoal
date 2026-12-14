@@ -1,10 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work',NULL,1,NULL,NULL,NULL,0,'{"name":"work","created_at":0}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('chat',NULL,2,NULL,NULL,NULL,0,'{"name":"chat","created_at":0}',NULL);
-INSERT INTO space_parents(space_id,parent_id) VALUES ('work','00000000-0000-0000-0000-000000000000');
-INSERT INTO space_parents(space_id,parent_id) VALUES ('chat','00000000-0000-0000-0000-000000000000');
-INSERT INTO space_review(space_id,url,kind,record) VALUES ('work','',NULL,'{"created_at":1}');
-INSERT INTO space_review(space_id,url,kind,record) VALUES ('work','https://forge.example/o/r/pulls/1','pr','{"created_at":2}');
-INSERT INTO space_review(space_id,url,kind,record) VALUES ('chat','https://forge.example/o/r/issues/2','issue','{"created_at":3}');
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_review','["work",""]','work',0,X'82AA637265617465645F617401A873706163655F6964A4776F726B');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_review','["work","https://forge.example/o/r/pulls/1"]','work',0,X'84AA637265617465645F617402A46B696E64A27072A873706163655F6964A4776F726BA375726CD92168747470733A2F2F666F7267652E6578616D706C652F6F2F722F70756C6C732F31');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_review','["chat","https://forge.example/o/r/issues/2"]','chat',0,X'84AA637265617465645F617403A46B696E64A56973737565A873706163655F6964A463686174A375726CD92268747470733A2F2F666F7267652E6578616D706C652F6F2F722F6973737565732F32');

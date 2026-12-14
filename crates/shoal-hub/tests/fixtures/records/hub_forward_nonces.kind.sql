@@ -1,4 +1,2 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO hub_forward_nonces(nonce,expires_at) VALUES ('AAECAwQFBgcICQoLDA0ODw',1700000300);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_forward_nonces','AAECAwQFBgcICQoLDA0ODw',0,X'82AA657870697265735F6174CE6553F22CA56E6F6E6365B641414543417751464267634943516F4C4441304F4477');

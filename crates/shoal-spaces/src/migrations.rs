@@ -2,7 +2,7 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{EACH, FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
+use shoal_store::schema::{EACH, FieldChange, Migration, RecordEdit, Schema, Step};
 
 use crate::accesses::records::AccessKind;
 use crate::chat_marks::MarkKind;
@@ -37,7 +37,7 @@ pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
     version: 41,
-    floor: 19,
+    floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
@@ -81,52 +81,6 @@ pub(crate) const TESTED: shoal_store::Schemas = &[
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
-    (
-        20,
-        include_str!("migrations/0020_no_placement_blockers.sql"),
-        Some(Step::Fields(&[
-            FieldEdit::drop("waiting_preparations", "steps", &["agent", "pooled"]),
-            FieldEdit::drop("waiting_preparations", "steps", &["waiting", "pooled"]),
-        ])),
-    ),
-    (
-        21,
-        include_str!("migrations/0021_skip_queue_permission.sql"),
-        Some(Step::Fields(&[
-            FieldEdit::rename(
-                "waiting_preparations",
-                "steps",
-                &["agent", "narrowing", "limits"],
-                "skip_queue",
-            ),
-            FieldEdit::rename(
-                "waiting_preparations",
-                "steps",
-                &["waiting", "narrowing", "limits"],
-                "skip_queue",
-            ),
-        ])),
-    ),
-    (
-        22,
-        include_str!("migrations/0022_first_records.sql"),
-        Some(Step::Before(records::move_first_records)),
-    ),
-    (
-        23,
-        include_str!("migrations/0023_second_records.sql"),
-        Some(Step::Before(records::move_second_records)),
-    ),
-    (
-        24,
-        include_str!("migrations/0024_checkpoint_records.sql"),
-        Some(Step::Before(records::move_checkpoints)),
-    ),
-    (
-        25,
-        include_str!("migrations/0025_core_records.sql"),
-        Some(Step::Before(records::move_core_records)),
-    ),
     (
         26,
         include_str!("migrations/0026_space_operations.sql"),

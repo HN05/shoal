@@ -1,9 +1,4 @@
--- Rows as v0.26.1, the floor, wrote them.
-BEGIN;
-INSERT INTO claims(id) VALUES (7);
-INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record) VALUES ('space-0',NULL,1,4102444800,'{"cause":"manual","chat":{"mode":"chat"},"links":{"issues":[],"opened":[],"prs":[],"related":[]},"removed_at":1,"name":"space-0"}');
-INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record) VALUES ('space-1',NULL,1,4102444800,'{"cause":"manual","chat":{"mode":"chat"},"links":{"issues":[],"opened":[],"prs":[],"related":[]},"removed_at":1,"name":"space-1"}');
-INSERT INTO removed_space_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'space-0','import','claiming',NULL,'{"ticket":"ticket-0"}',1);
-INSERT INTO removed_space_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'space-1','move','delivering',NULL,'{"machine":"laptop","member":"machine-1","ticket":"ticket-1"}',1);
-INSERT INTO removed_space_operations(id,subject,kind,state,claim,record,created_at) VALUES (3,'space-1','move','settling',7,'{"machine":"laptop","member":"machine-1","ticket":"ticket-2"}',1);
-COMMIT;
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','removed_space_operations','00000000000000000001',0,X'86AA637265617465645F617401A2696401A46B696E64A6696D706F7274A67265636F726481A67469636B6574A87469636B65742D30A57374617465A8636C61696D696E67A77375626A656374A773706163652D30');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','removed_space_operations','00000000000000000002',0,X'86AA637265617465645F617401A2696402A46B696E64A46D6F7665A67265636F726483A76D616368696E65A66C6170746F70A66D656D626572A96D616368696E652D31A67469636B6574A87469636B65742D31A57374617465AA64656C69766572696E67A77375626A656374A773706163652D31');
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','removed_space_operations','00000000000000000003',0,X'87A5636C61696D07AA637265617465645F617401A2696403A46B696E64A46D6F7665A67265636F726483A76D616368696E65A66C6170746F70A66D656D626572A96D616368696E652D31A67469636B6574A87469636B65742D32A57374617465A8736574746C696E67A77375626A656374A773706163652D31');

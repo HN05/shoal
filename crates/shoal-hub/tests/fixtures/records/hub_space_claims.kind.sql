@@ -1,4 +1,2 @@
--- Rows as v0.26.1, the floor, wrote them: a claim without a record, which
--- hub migration 27 gives one taken before every revision.
-INSERT INTO hub_members(id,kind,public_key,record) VALUES ('laptop','machine','AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE','{"name":"laptop","joined_at":1}');
-INSERT INTO hub_space_claims(space_id,member_id) VALUES ('space-0','laptop');
+-- Rows as v0.27.4, the floor, wrote them.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','hub_space_claims','space-0','space-0',0,X'83AA636C61696D65645F696E00A96D656D6265725F6964A66C6170746F70A873706163655F6964A773706163652D30');

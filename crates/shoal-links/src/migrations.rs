@@ -14,14 +14,13 @@ use crate::wait::merge_lookups::LookupKind;
 use crate::wait::records::{CursorKind, ObservedKind, PendingKind};
 
 mod failure_times;
-mod links_in_records;
 
 /// The links' schema.
 pub static SCHEMA: Schema = Schema {
     name: "links",
     package: "crates/shoal-links",
     version: 6,
-    floor: 4,
+    floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
@@ -48,27 +47,20 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::S
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
-const MIGRATIONS: &[Migration] = &[
-    (
-        5,
-        include_str!("migrations/0005_links_in_records.sql"),
-        Some(Step::Before(links_in_records::move_into_records)),
-    ),
-    (
-        6,
-        include_str!("migrations/0006_failure_times.sql"),
-        Some(Step::Records(&[
-            RecordEdit::Rewrite {
-                kind: "pr_activity",
-                rewrite: failure_times::keep_failure_times,
-            },
-            RecordEdit::Rewrite {
-                kind: "space_item_activity",
-                rewrite: failure_times::keep_failure_times,
-            },
-        ])),
-    ),
-];
+const MIGRATIONS: &[Migration] = &[(
+    6,
+    include_str!("migrations/0006_failure_times.sql"),
+    Some(Step::Records(&[
+        RecordEdit::Rewrite {
+            kind: "pr_activity",
+            rewrite: failure_times::keep_failure_times,
+        },
+        RecordEdit::Rewrite {
+            kind: "space_item_activity",
+            rewrite: failure_times::keep_failure_times,
+        },
+    ])),
+)];
 
 #[cfg(test)]
 mod tests;
