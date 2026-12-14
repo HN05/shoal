@@ -121,6 +121,27 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
 }
 
 #[test]
+fn restore_checks_the_parent_for_every_repository_before_reopening() {
+    let fixture = Fixture::new();
+    let parent = fixture.add("parent");
+    let first = fixture.add("first");
+    let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
+    fixture.ok(&["repo", "add", other.to_str().unwrap()]);
+    let second = fixture.ok(&["create", "other", "--branch", "second"]);
+    let first = first["id"].as_str().unwrap();
+    let second = second["id"].as_str().unwrap();
+    fixture.ok(&["rm", "--wait", first, second, "--yes"]);
+
+    let parent = format!("s{}", parent["number"]);
+    let refused = fixture.run(&["restore", first, second, "--parent", &parent]);
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    let error = String::from_utf8_lossy(&refused.stderr);
+    assert!(error.contains("another repository"), "{error}");
+    let listed = fixture.ok(&["restore"]);
+    assert_eq!(listed["removed"].as_array().unwrap().len(), 2, "{listed}");
+}
+
+#[test]
 fn restore_refuses_focus_without_one_agent_before_reopening() {
     let fixture = Fixture::new();
     fixture.add("gone");

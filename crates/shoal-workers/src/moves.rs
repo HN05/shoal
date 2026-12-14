@@ -114,7 +114,7 @@ async fn ordered_spaces(
             Some(space) => present.push(space.clone()),
             None => {
                 let selector = SpaceSelector::id(id);
-                let record = crate::client::removal::removed_space(paths, selector).await;
+                let record = crate::client::removal::removed_space(paths, selector, None).await;
                 removed.push(record.with_context(|| format!("no space {id}"))?);
             }
         }

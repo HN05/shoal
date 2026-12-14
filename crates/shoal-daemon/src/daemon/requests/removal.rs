@@ -75,8 +75,11 @@ pub(super) async fn handle(
             let listed = manager.spaces.restorable_spaces(&**manager, caller).await;
             return Ok(Answer::pages(listed, Body::RemovedSpaces));
         }
-        RemovalMethod::RemovedSpace { space } => Body::RemovedSpaces(vec![
-            manager.spaces.restorable_here(&**manager, &space).await?,
+        RemovalMethod::RemovedSpace { space, parent } => Body::RemovedSpaces(vec![
+            manager
+                .spaces
+                .restore_candidate(&**manager, &space, parent.as_ref())
+                .await?,
         ]),
         RemovalMethod::LocateRemovedSpace { space } => Body::LocatedRemoved(Box::new(
             manager

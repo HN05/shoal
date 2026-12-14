@@ -42,7 +42,7 @@ impl Spaces {
 impl Spaces {
     /// As [`Self::restorable_space`] finds it. Refused, naming the other
     /// joined machine that keeps its record, when this one keeps none.
-    pub async fn restorable_here(
+    pub(crate) async fn restorable_here(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
@@ -85,7 +85,10 @@ async fn record_kept_on(
     caller: &Caller,
 ) -> Result<RemovedSpace> {
     let space = selector.clone();
-    let asking = Operation::Removal(RemovalMethod::RemovedSpace { space });
+    let asking = Operation::Removal(RemovalMethod::RemovedSpace {
+        space,
+        parent: None,
+    });
     match daemon.relay().ask_machine(machine, asking, caller).await? {
         Body::RemovedSpaces(spaces) => (spaces.into_iter().next()).with_context(|| {
             format!(

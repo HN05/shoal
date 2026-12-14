@@ -84,7 +84,8 @@ impl Scoped for RemovalMethod {
             // The machine that keeps the record checks that the caller may
             // restore it, as for a record here.
             RemovalMethod::LocateRemovedSpace { .. } => Ok(None),
-            RemovalMethod::RestoreSpace { space, parent } => {
+            RemovalMethod::RemovedSpace { space, parent }
+            | RemovalMethod::RestoreSpace { space, parent } => {
                 let restore = manager
                     .spaces
                     .ensure_restorable_by(manager, space, caller)
@@ -93,8 +94,7 @@ impl Scoped for RemovalMethod {
                 OutsideReach::together([restore, place])?;
                 Ok(None)
             }
-            RemovalMethod::RemovedSpace { space }
-            | RemovalMethod::TakenRecords { space, .. }
+            RemovalMethod::TakenRecords { space, .. }
             | RemovalMethod::DeliverRemovedSpace { space, .. }
             | RemovalMethod::SettleRemovedMove { space, .. } => {
                 manager

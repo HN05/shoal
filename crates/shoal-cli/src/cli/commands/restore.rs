@@ -50,6 +50,11 @@ async fn reopen(
     if resume.as_ref().is_some_and(|options| options.focus) {
         ensure_one_agent(&removed)?;
     }
+    if removed.len() > 1
+        && let Some(parent) = &parent
+    {
+        targets::check_placements(ctx, &removed, parent).await?;
+    }
     let reopened = reopen::reopen_each(ctx, &removed, parent.as_ref()).await?;
     let reopening = reopen::Reopening::of(&reopened);
     let resumed = match resume {

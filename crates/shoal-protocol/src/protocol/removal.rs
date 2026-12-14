@@ -98,6 +98,7 @@ pub enum RemovalMethod {
     RemovedSpaces,
     RemovedSpace {
         space: SpaceSelector,
+        parent: Option<SpaceSelector>,
     },
     LocateRemovedSpace {
         space: SpaceSelector,

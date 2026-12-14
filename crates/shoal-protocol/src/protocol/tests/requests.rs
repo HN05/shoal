@@ -123,7 +123,7 @@ const REQUESTS: &[&str] = &[
     r#"{"absorb_space":{"space":"fix","into":"parent","method":"squash","force":true}}"#,
     r#"{"cleanup":{"dry_run":true,"spaces":"all","caches":"none","outputs":"all","requester":1234}}"#,
     r#""removed_spaces""#,
-    r#"{"removed_space":{"space":"fix"}}"#,
+    r#"{"removed_space":{"space":"fix","parent":"0"}}"#,
     r#"{"locate_removed_space":{"space":"fix"}}"#,
     r#"{"restore_space":{"space":"fix","parent":"0"}}"#,
     r#"{"drop_restored_sessions":{"space":"fix"}}"#,

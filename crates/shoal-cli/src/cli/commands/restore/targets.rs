@@ -52,7 +52,7 @@ async fn named(
         let found = (removed.iter()).find(|space| name.given_id() == Some(&space.space_id));
         let space = match found {
             Some(space) => space.clone(),
-            None => crate::client::removal::removed_space(&ctx.paths, name).await?,
+            None => crate::client::removal::removed_space(&ctx.paths, name, None).await?,
         };
         if !selected
             .iter()
@@ -62,6 +62,18 @@ async fn named(
         }
     }
     Ok(selected)
+}
+
+pub(super) async fn check_placements(
+    ctx: &Context,
+    removed: &[RemovedSpace],
+    parent: &SpaceSelector,
+) -> Result<()> {
+    for space in removed {
+        let selector = SpaceSelector::id(&space.space_id);
+        crate::client::removal::removed_space(&ctx.paths, selector, Some(parent.clone())).await?;
+    }
+    Ok(())
 }
 
 fn pick(ctx: &Context, removed: &[RemovedSpace]) -> Result<Option<Vec<RemovedSpace>>> {

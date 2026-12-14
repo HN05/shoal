@@ -62,8 +62,13 @@ pub async fn removed(daemon: &impl Daemon) -> Result<Vec<RemovedSpace>> {
     pages(daemon, RemovalMethod::RemovedSpaces).await
 }
 
-pub async fn removed_space(daemon: &impl Daemon, space: SpaceSelector) -> Result<RemovedSpace> {
-    let removed: Vec<RemovedSpace> = request(daemon, RemovalMethod::RemovedSpace { space }).await?;
+pub async fn removed_space(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    parent: Option<SpaceSelector>,
+) -> Result<RemovedSpace> {
+    let removed: Vec<RemovedSpace> =
+        request(daemon, RemovalMethod::RemovedSpace { space, parent }).await?;
     removed.into_iter().next().context("no such removed space")
 }
 

@@ -10,6 +10,34 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
+    pub async fn restore_candidate(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        parent: Option<&SpaceSelector>,
+    ) -> Result<RemovedSpace> {
+        let removed = self.restorable_here(daemon, selector).await?;
+        if let Some(parent) = parent {
+            self.chosen_parent_for(daemon, &removed, parent).await?;
+        }
+        Ok(removed)
+    }
+
+    async fn chosen_parent_for(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        named: &SpaceSelector,
+    ) -> Result<SpaceRef> {
+        self.chosen_parent(
+            daemon,
+            named,
+            removed.repository_id.as_ref(),
+            Some(&removed.space_id),
+        )
+        .await
+    }
+
     pub(super) async fn chosen_parent(
         &self,
         daemon: &dyn Daemon,
@@ -56,15 +84,7 @@ impl Spaces {
         warnings: &mut Vec<String>,
     ) -> Result<SpaceId> {
         if let Some(named) = chosen {
-            let parent = self
-                .chosen_parent(
-                    daemon,
-                    named,
-                    removed.repository_id.as_ref(),
-                    Some(&removed.space_id),
-                )
-                .await?;
-            return Ok(parent.id);
+            return Ok(self.chosen_parent_for(daemon, removed, named).await?.id);
         }
         let parent = &removed.parent;
         if parent.id.is_root() {
