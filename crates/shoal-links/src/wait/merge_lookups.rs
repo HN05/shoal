@@ -27,6 +27,8 @@ use shoal_refs::{BranchName, CommitId};
 use super::{cursor::cursor_record, followed::observed_item};
 use crate::{Links, daemon::Daemon};
 
+pub(super) mod assigned;
+
 shoal_store::stored_record! {
     /// A space's lookup of the default branch's runs for one merge, which
     /// goes with the space.
@@ -286,15 +288,6 @@ pub fn follow_reported_merge(
     Ok(())
 }
 
-/// The PRs whose merges a space follows that no read of Shoal's own has
-/// seen merge or close.
-#[derive(Default)]
-pub struct UnseenPrs {
-    pub watched: Vec<ItemRef>,
-    /// Those it links as opened, and does not watch.
-    pub opened: Vec<ItemRef>,
-}
-
 /// How a space follows the merge of a PR.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Following {
@@ -421,22 +414,6 @@ pub(crate) fn looking_spaces(state: &State) -> impl Iterator<Item = SpaceId> {
     (state.all::<LookupKind>())
         .filter(|lookup| lookup.state != LookupState::Ended)
         .map(|lookup| lookup.space_id.clone())
-}
-
-/// The assigned PRs of the space `id` that neither the background poll's
-/// baseline nor its watch cursor shows merged or closed.
-pub fn unseen_prs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    let mut unseen = Vec::new();
-    for pull in crate::linked::assigned_items(state, id, Some(ItemKind::Pr))? {
-        let polled = observed_item(state, id, pull.url());
-        let watched = cursor_record(state, id, pull.url());
-        if !polled.is_some_and(|read| read.concluded())
-            && !watched.is_some_and(|record| record.snapshot.concluded())
-        {
-            unseen.push(pull);
-        }
-    }
-    Ok(unseen)
 }
 
 /// Link the `listed` runs of `lookup` the space `id` has not linked, and

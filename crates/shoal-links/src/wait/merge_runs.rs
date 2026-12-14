@@ -30,12 +30,19 @@ use shoal_refs::CommitId;
 use super::{
     followed::opened_open_prs,
     merge_lookups::{
-        LOOKUP_WINDOW, Listed, MergeLookup, Merged, PushedMerge, UnseenPrs, awaits_merge_runs,
-        merge_lookups, record_merge_runs, start_lookup, unseen_prs,
+        LOOKUP_WINDOW, Listed, MergeLookup, Merged, PushedMerge, assigned::assigned_merges,
+        awaits_merge_runs, merge_lookups, record_merge_runs, start_lookup,
     },
     reads::Lookup,
 };
 use crate::{Links, daemon::Daemon, space::LinkSpace};
+
+#[derive(Default)]
+struct PendingMerges {
+    needs_lookup: bool,
+    watched: Vec<ItemRef>,
+    opened: Vec<ItemRef>,
+}
 
 impl Links {
     /// Look up the runs of the commit a space's `shoal merge` pushed, where
@@ -157,20 +164,19 @@ impl Links {
         }
     }
 
-    /// Whether a PR whose merges the space `id` follows may have merged
-    /// without a read of Shoal's own seeing it. That read starts the lookup
-    /// of the merge's runs, so PR cleanup waits for it.
     pub async fn merge_unseen(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        let unseen = self.unseen_prs(daemon, id).await?;
-        Ok(!unseen.watched.is_empty() || self.any_merged(unseen.opened).await?)
+        let pending = self.pending_merges(daemon, id).await?;
+        Ok(pending.needs_lookup
+            || !pending.watched.is_empty()
+            || self.any_merged(pending.opened).await?)
     }
 
-    /// Whether a PR [`Self::merge_unseen`] counts did merge, as the forge
-    /// reports it now. Merged cleanup waits only for such a PR, so a PR left
-    /// open keeps nothing.
     pub async fn merged_unseen(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        let unseen = self.unseen_prs(daemon, id).await?;
-        let prs = [unseen.watched, unseen.opened].concat();
+        let pending = self.pending_merges(daemon, id).await?;
+        if pending.needs_lookup {
+            return Ok(true);
+        }
+        let prs = [pending.watched, pending.opened].concat();
         self.any_merged(prs).await
     }
 
@@ -184,15 +190,15 @@ impl Links {
         Ok(reads.iter().any(|(_, read)| merged(read)))
     }
 
-    /// The PRs whose merges the space `id` follows that no read of Shoal's
-    /// own has seen merge or close, where `[pr] watch_merge_runs` is on.
-    async fn unseen_prs(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<UnseenPrs> {
-        if (self.configured_merge_target(daemon, id).await?).is_none() {
-            return Ok(UnseenPrs::default());
-        }
+    async fn pending_merges(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<PendingMerges> {
+        let Some(target) = self.configured_merge_target(daemon, id).await? else {
+            return Ok(PendingMerges::default());
+        };
         let state = self.store.state();
-        Ok(UnseenPrs {
-            watched: unseen_prs(&state, id)?,
+        let assigned = assigned_merges(&state, id)?;
+        Ok(PendingMerges {
+            needs_lookup: assigned.needs_lookup(&target),
+            watched: assigned.unseen,
             opened: opened_open_prs(&state, id)?,
         })
     }

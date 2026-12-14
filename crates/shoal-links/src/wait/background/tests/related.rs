@@ -23,7 +23,7 @@ use crate::{
 #[derive(Clone, Copy)]
 struct Pull {
     state: SnapshotState,
-    comments: u32,
+    comments: Option<u32>,
 }
 
 fn serve(pull: Arc<Mutex<Pull>>) -> Server {
@@ -37,9 +37,14 @@ fn serve(pull: Arc<Mutex<Pull>>) -> Server {
                 "head": {"ref": "topic", "sha": "head"}, "base": {"ref": "main"},
                 "merge_commit_sha": "0123456789abcdef0123456789abcdef01234567"
             }),
-            "GET /api/v1/repos/team/repo/issues/1/comments" => (1..=comments)
-                .map(|id| json!({"id": id, "body": format!("Note {id}"), "user": {"login": "lee"}}))
-                .collect(),
+            "GET /api/v1/repos/team/repo/issues/1/comments" => {
+                let Some(count) = comments else {
+                    return (403, Vec::new(), Vec::new());
+                };
+                (1..=count)
+                    .map(|id| json!({"id": id, "body": format!("Note {id}"), "user": {"login": "lee"}}))
+                    .collect()
+            }
             "GET /api/v1/repos/team/repo/pulls/1/reviews"
             | "GET /api/v1/repos/team/repo/pulls/1/commits" => json!([]),
             "GET /api/v1/repos/team/repo/commits/head/status" => {
@@ -112,7 +117,7 @@ async fn related_pr_activity_reaches_workspace_and_chat_hooks_and_watches() {
     use SnapshotState::{Closed, Merged, Open};
     let pull = Arc::new(Mutex::new(Pull {
         state: Open,
-        comments: 1,
+        comments: Some(1),
     }));
     let server = serve(pull.clone());
     let (mut fixture, spaces) = related(&server.host).await;
@@ -123,7 +128,10 @@ async fn related_pr_activity_reaches_workspace_and_chat_hooks_and_watches() {
         (Merged, 2, UpdateKind::Merged),
         (Merged, 3, UpdateKind::Comment),
     ] {
-        *pull.lock().unwrap() = Pull { state, comments };
+        *pull.lock().unwrap() = Pull {
+            state,
+            comments: Some(comments),
+        };
         fixture
             .links
             .poll_linked_item_activity(&fixture.daemon)
@@ -153,7 +161,7 @@ async fn related_pr_activity_reaches_workspace_and_chat_hooks_and_watches() {
 async fn a_related_merge_a_watch_took_before_the_first_poll_is_logged_once() {
     let pull = Arc::new(Mutex::new(Pull {
         state: SnapshotState::Open,
-        comments: 1,
+        comments: Some(1),
     }));
     let server = serve(pull.clone());
     let (fixture, spaces) = related(&server.host).await;
@@ -204,7 +212,7 @@ async fn a_related_merge_a_watch_took_before_the_first_poll_is_logged_once() {
 async fn assigning_a_merged_related_pr_tracks_its_runs_without_replaying_the_merge() {
     let pull = Arc::new(Mutex::new(Pull {
         state: SnapshotState::Open,
-        comments: 1,
+        comments: Some(1),
     }));
     let server = serve(pull.clone());
     let (fixture, [workspace, chat]) = related(&server.host).await;
@@ -218,14 +226,7 @@ async fn assigning_a_merged_related_pr_tracks_its_runs_without_replaying_the_mer
 
     link(&fixture, &workspace, Relation::Assigned).await;
     assert!(!links.awaits_merge_runs(&workspace));
-    shoal_core::test_support::git(
-        &fixture.checkout,
-        &[
-            "symbolic-ref",
-            "refs/remotes/origin/HEAD",
-            "refs/remotes/origin/main",
-        ],
-    );
+    cache_default_branch(&fixture);
     links.poll_linked_item_activity(daemon).await.unwrap();
     assert!(links.awaits_merge_runs(&workspace));
     assert!(!links.awaits_merge_runs(&chat));
@@ -239,4 +240,56 @@ async fn assigning_a_merged_related_pr_tracks_its_runs_without_replaying_the_mer
             .unwrap();
         assert!(pending.updates.is_empty(), "{pending:?}");
     }
+}
+
+fn cache_default_branch(fixture: &Fixture) {
+    shoal_core::test_support::git(
+        &fixture.checkout,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn a_done_space_keeps_the_merge_when_assignment_cannot_read_comments() {
+    let pull = Arc::new(Mutex::new(Pull {
+        state: SnapshotState::Open,
+        comments: Some(1),
+    }));
+    let server = serve(pull.clone());
+    let (mut fixture, [workspace, _]) = related(&server.host).await;
+    cache_default_branch(&fixture);
+    pull.lock().unwrap().state = SnapshotState::Merged;
+    let links = &fixture.links;
+    links
+        .poll_linked_item_activity(&fixture.daemon)
+        .await
+        .unwrap();
+    delivered(&fixture, &workspace, UpdateKind::Merged).await;
+    shoal_protocol::test_support::finish(&mut fixture.daemon.workspaces[0]);
+    pull.lock().unwrap().comments = None;
+    link(&fixture, &workspace, Relation::Assigned).await;
+
+    let daemon = &fixture.daemon;
+    assert!(links.merge_unseen(daemon, &workspace).await.unwrap());
+    assert!(links.merged_unseen(daemon, &workspace).await.unwrap());
+    let spaces = links.polled_spaces(daemon).await.unwrap();
+    let done = spaces.iter().find(|space| space.done()).unwrap();
+    let before = server.received().len();
+    links
+        .poll_space_item_activity(daemon, done)
+        .await
+        .outcome
+        .unwrap();
+    assert!(links.awaits_merge_runs(&workspace));
+    assert!(!links.merge_unseen(daemon, &workspace).await.unwrap());
+    assert_eq!(server.received().len(), before);
+    let pending = links
+        .agent_updates(daemon, &SpaceSelector::id(&workspace))
+        .await
+        .unwrap();
+    assert!(pending.updates.is_empty(), "{pending:?}");
 }

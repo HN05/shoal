@@ -102,8 +102,13 @@ impl Links {
         pass: &Pass,
     ) -> SpacePoll {
         let followed = self.follow_merge_runs(daemon, space).await;
+        let retained = if space.done() {
+            self.follow_retained_merges(daemon, &space.id).await
+        } else {
+            Ok(())
+        };
         let mut polled = self.poll_space_items(daemon, space, pass).await;
-        polled.outcome = polled.outcome.and(followed);
+        polled.outcome = polled.outcome.and(followed).and(retained);
         polled
     }
 

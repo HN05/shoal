@@ -665,9 +665,13 @@ since an opened link does not ask for it.
 The first read that sees the merge while the space owns the PR starts a
 persisted lookup of the merge commit the forge reports. Assigning a merged
 related PR starts the lookup even if the agent already acknowledged the merge.
-The background poll can start the lookup if the assignment read fails or the
-watch still holds older updates. Each lookup keeps its record after it ends so
-later reads cannot restart it.
+The background poll can start the lookup while the watch holds older updates.
+
+If the assignment read fails, cleanup waits for a lookup of the default
+branch merge that the cursor or background baseline already recorded. A done
+space stops reading concluded PRs, so its background poll starts the lookup
+from that saved merge. Shoal keeps each lookup record after the lookup ends
+so later polls cannot restart it.
 
 The background poll lists the commit's runs for a fixed ten minutes, since a
 run that has not started by then is not coming. It links each run as related,
