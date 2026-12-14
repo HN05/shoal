@@ -22,6 +22,22 @@ fn reads(machine: &Base, name: &str, text: &str) {
     });
 }
 
+fn assert_backup_alert(machine: &Base, name: &str) {
+    let backup = shared(machine, name);
+    let message = wait_for("the shared_file_kept alert", || {
+        let alerts = machine.ok(&["alert", "list", "--unread"]);
+        let kept: Vec<_> = (alerts.as_array().unwrap().iter())
+            .filter(|alert| alert["kind"] == "shared_file_kept")
+            .collect();
+        match kept.as_slice() {
+            [] => None,
+            [alert] => Some(alert["message"].as_str().unwrap().to_owned()),
+            _ => panic!("{alerts}"),
+        }
+    });
+    assert!(message.contains(backup.to_str().unwrap()), "{message}");
+}
+
 const IDLE_30: &str = "[cleanup.auto]\nidle_minutes = 30\n";
 
 #[test]
@@ -41,16 +57,7 @@ fn an_edit_on_one_machine_reaches_every_other_and_a_replaced_edit_stays_as_a_bac
     reads(&laptop, "shared.toml", IDLE_30);
     reads(&laptop, "shared/modes/triage.md", "Review it.\n");
     reads(&laptop, "shared.toml.backup", own);
-    let alerts = laptop.ok(&["alert", "list", "--unread"]);
-    let kept: Vec<_> = (alerts.as_array().unwrap().iter())
-        .filter(|alert| alert["kind"] == "shared_file_kept")
-        .collect();
-    let [kept] = kept.as_slice() else {
-        panic!("{alerts}");
-    };
-    let backup = shared(&laptop, "shared.toml.backup");
-    let message = kept["message"].as_str().unwrap();
-    assert!(message.contains(backup.to_str().unwrap()), "{message}");
+    assert_backup_alert(&laptop, "shared.toml.backup");
     hub.ok(&[
         "config",
         "set",
