@@ -1,57 +1,58 @@
-//! The expiry of journal events, whose retention `docs/design/daemon.md`
-//! states.
-use super::{EventItem, EventKind, newest};
-use crate::log;
-use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::Read;
-use shoal_store::journal::{self, bound};
+use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_ids::space_ids::SpaceId;
+use shoal_store::journal::{
+    self, bound,
+    expiry::{Expired, Pruned, candidates},
+};
+use shoal_store::{State, Store};
 
 use crate::{
+    log,
     retention::{Periods, Retention},
-    store::Store,
     time::UnixTime,
 };
-use shoal_ids::space_ids::SpaceId;
 
-/// A space that is gone, with its repository and when it went.
-struct Gone {
-    id: SpaceId,
-    repository_id: Option<RepositoryId>,
-    removed_at: UnixTime,
+pub struct Expiry {
+    pub spaces: Vec<Expired>,
+    pub shoal_kept_from: UnixTime,
 }
 
-/// Forget the events of each space gone for longer than its `retention`,
-/// and Shoal's own events older than the global retention, a batch in each
-/// write, and return the spaces whose events it forgot.
-pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<Vec<SpaceId>> {
-    let gone = store.read(gone).await?;
-    let expired = expired(gone, retention).await;
-    let shoal_kept_from = UnixTime::now() - retention.of(None).await;
-    for id in &expired {
-        loop {
-            let space = id.clone();
-            if !store
-                .write(move |tx| journal::forget_space(tx, &space))
-                .await?
-            {
-                break;
-            }
-        }
-        let id = id.clone();
-        store
-            .write(move |tx| {
-                super::started::forget(tx, &id);
-                Ok(())
-            })
-            .await?;
+pub async fn plan(state: Arc<State>, retention: &dyn Retention, now: UnixTime) -> Expiry {
+    let mut periods = Periods::new(retention);
+    let mut spaces = Vec::new();
+    for removed in candidates(&state, now) {
+        let period = periods.of(removed.repository()).await;
+        spaces.extend(removed.expired(period, now));
     }
-    while (store)
-        .write(move |tx| journal::forget_shoal_before(tx, shoal_kept_from))
+    Expiry {
+        spaces,
+        shoal_kept_from: now - periods.of(None).await,
+    }
+}
+
+/// Return the space whose events changed so the view can refresh its name.
+pub async fn forget_batch(store: &Store, space: &Expired) -> Result<Option<SpaceId>> {
+    let space = space.clone();
+    store
+        .write(move |tx| {
+            match space.forget_batch(tx, UnixTime::now())? {
+                Pruned::Changed(id) => return Ok(Some(id)),
+                Pruned::Finished(id) => super::started::forget(tx, &id),
+                Pruned::Stale => {}
+            }
+            Ok(None)
+        })
+        .await
+}
+
+pub async fn expire_shoal(store: &Store, kept_from: UnixTime) -> Result<()> {
+    while store
+        .write(move |tx| journal::forget_shoal_before(tx, kept_from))
         .await?
     {}
-    Ok(expired)
+    Ok(())
 }
 
 /// Drop each space's events past the journal's bound, a batch in each
@@ -84,60 +85,6 @@ pub async fn alerted(store: &Store, id: SpaceId) -> Result<()> {
             Ok(())
         })
         .await
-}
-
-/// The IDs of the `gone` spaces whose retention after their removal has
-/// passed, reading each repository's retention once.
-async fn expired(gone: Vec<Gone>, retention: &dyn Retention) -> Vec<SpaceId> {
-    let now = UnixTime::now();
-    let mut periods = Periods::new(retention);
-    let mut expired = Vec::new();
-    for space in gone {
-        if space.removed_at + periods.of(space.repository_id.as_ref()).await <= now {
-            expired.push(space.id);
-        }
-    }
-    expired
-}
-
-/// The spaces with events that are gone without a removal record or
-/// unexpired attached files, each with when it was removed, or recorded
-/// last when its removal is not in the journal. A space whose repository
-/// is no longer registered takes the global retention.
-fn gone(db: &Read<'_>) -> Result<Vec<Gone>> {
-    let mut gone = Vec::new();
-    for id in journal::gone_spaces(db)? {
-        let last = match newest(db, &id, Some(&[EventKind::Removed]))? {
-            Some(removal) => Some(removal),
-            None => newest(db, &id, None)?,
-        };
-        let Some((repository, removed_at)) = last.as_ref().and_then(repository_and_time) else {
-            continue;
-        };
-        let repository_id = match repository {
-            Some(repository) if shoal_store::repository(db.state(), &repository).is_some() => {
-                Some(repository)
-            }
-            _ => None,
-        };
-        gone.push(Gone {
-            id,
-            repository_id,
-            removed_at,
-        });
-    }
-    Ok(gone)
-}
-
-/// The repository of the space whose event `item` is, and when it was
-/// recorded; none for a gap.
-fn repository_and_time(item: &EventItem) -> Option<(Option<RepositoryId>, UnixTime)> {
-    match item {
-        EventItem::Event(event) => Some((event.details.repository_id.clone(), event.created_at)),
-        EventItem::File(event) => Some((event.details.repository_id.clone(), event.created_at)),
-        EventItem::Shoal(event) => Some((None, event.created_at)),
-        EventItem::Gap { .. } => None,
-    }
 }
 
 #[cfg(test)]

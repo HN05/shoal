@@ -106,57 +106,6 @@ fn forgetting_a_gone_space_keeps_its_usage() -> Result<()> {
 }
 
 #[test]
-fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
-    let mut db = migrated()?;
-    let db = &write(&mut db)?;
-    // Recording a space journals its creation, so the spaces come first.
-    db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,record) VALUES ('back',NULL,'{\"name\":\"back\",\"created_at\":0}');",
-    )?;
-    crate::test_support::seeds::rows_recorded(db)?;
-    crate::test_support::seeds::removal_record(db, &"restored".into(), None);
-    journal::clear(db)?;
-    journal_at(db, "restored", NOW)?;
-    journal_at(db, "back", NOW)?;
-
-    assert!(!forget_space(db, &"restored".into())?);
-    assert!(!forget_space(db, &"back".into())?);
-    let (spaces, pruned) = left(db)?;
-    let spaces: Vec<_> = spaces.into_iter().flatten().collect();
-    assert_eq!(
-        (spaces, pruned),
-        (vec!["restored".into(), "back".into()], 0)
-    );
-    Ok(())
-}
-
-#[test]
-fn the_gone_spaces_are_those_with_events_and_nothing_else_that_keeps_them() -> Result<()> {
-    let mut db = migrated()?;
-    let db = &write(&mut db)?;
-    db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,record) VALUES ('here',NULL,'{\"name\":\"here\",\"created_at\":0}');",
-    )?;
-    crate::test_support::seeds::rows_recorded(db)?;
-    crate::test_support::seeds::removal_record(db, &"restorable".into(), None);
-    let expires_at = shoal_protocol::time::UnixTime::now() + std::time::Duration::from_secs(60);
-    crate::test_support::seeds::removed_files(db, &"filed".into(), expires_at);
-    journal::clear(db)?;
-    for space in ["here", "restorable", "filed", "packed"] {
-        journal_at(db, space, 27 * DAY)?;
-    }
-    log::pack_all(db, at(NOW))?;
-    journal_at(db, "recent", NOW)?;
-
-    let mut gone: Vec<String> = (gone_spaces(&db.read())?.into_iter())
-        .map(|id| id.as_str().to_owned())
-        .collect();
-    gone.sort();
-    assert_eq!(gone, ["packed", "recent"]);
-    Ok(())
-}
-
-#[test]
 fn forgetting_shoal_s_events_keeps_newer_ones_and_every_space_s() -> Result<()> {
     let mut db = migrated()?;
     let db = &write(&mut db)?;

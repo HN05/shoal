@@ -87,6 +87,9 @@ A space keeps its events while it exists. A removed space keeps them for
 after its removal, and `shoal log` selects it by its ID, as `shoal files`
 does. Its removal record, or attached files that have not expired, keep its
 events longer. A restored workspace's log continues the removed one's.
+A task space's retention starts when Shoal deletes the space, even if its
+last event was earlier. A pooled CI job keeps one creation event across
+claims and starts a fresh retention period each time it leaves this machine.
 
 A space keeps at most 100,000 events of each high-volume kind: agent turn
 states, progress changes and forge activity. Normal use never reaches this

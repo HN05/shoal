@@ -33,7 +33,9 @@ pub use family::{created, leaving, relinked};
 pub use files::record as file_event;
 pub use functions::register;
 pub(crate) use functions::register_quiet;
-pub use pruning::{BATCH, forget_shoal_before, forget_space, gone_spaces};
+#[cfg(feature = "test-support")]
+pub use pruning::forget_space;
+pub use pruning::{BATCH, forget_shoal_before};
 pub use record::{EventRecord, JournalRecord};
 
 /// Record `event` for the space `id`, in the transaction that makes the

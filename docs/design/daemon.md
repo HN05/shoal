@@ -122,10 +122,10 @@ the recovery setting and time once per catch-up or refresh so incremental
 updates and their consistency checks use the same inputs.
 
 A record names a removed space by the name its removal event keeps, while
-the journal keeps that event. Event expiry forgets a space's events in
-writes that publish no batch. So expiry runs before the view applies
-another batch, and the view then derives again the records that name the
-forgotten spaces.
+the journal keeps that event. A write that only forgets events publishes no
+batch. The view therefore serializes each such write with its updates and
+refreshes the records that name that space before applying another batch.
+Listings can run between writes.
 
 A test build derives every record again after each batch and aborts on a
 difference, naming the record. Every daemon test thus catches a kind whose
@@ -1015,10 +1015,30 @@ recover from a gap.
 
 ### Journal retention
 
-Each space keeps its own events, so a busy space cannot push out another's
-history. A removed space keeps them as long as its checkpoints and attached
-files, so a restore brings back its history with them. Packing keeps a busy
-space's full history cheap, so no rule drops events that normal use records.
+Each space keeps its own events so a busy space cannot push out another's
+history. A restore brings back the space's full log.
+
+The transaction that deletes a space records its ID, repository ID if any
+and deletion time in `journal_retention`. This record survives removal of
+the restore record and repository registration. A returning space clears
+the record. Its next deletion starts a new period. To initialize the record
+for an absent space, the migration reads its latest removal by sequence,
+or its latest event if the journal has no removal.
+
+Each cleanup pass selects expired journals from a snapshot of live state.
+It reads the current retention once per registered repository and uses the
+global retention for the rest. Selection reads no journal history and holds
+neither the store worker nor the view lock. A live space, a restore record
+or unexpired files keep the journal. Cleanup also waits for pending file
+removals, which can still append events. Those events leave the deadline
+unchanged.
+
+Each write checks that the same deletion still qualifies. It removes a
+bounded batch of rows and blocks, taking the last sequence of a whole block
+from its header for followers. The deletion record stays until no events
+remain, so a restart can resume expiry. The final write clears that record,
+the journal bound and the record of whether an agent started in the space.
+
 A bound on the high-volume kinds of event guards the store against a space
 whose events run away, and reaching it is an error the user hears of.
 [Retention](../reference/log.md#retention) gives the periods and the bound.

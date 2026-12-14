@@ -115,27 +115,26 @@ impl View {
     /// Derive again the records of the spaces whose agents sleep, which
     /// time and the config change without a commit.
     pub async fn refresh(&self) -> Result<()> {
-        self.forget_removed(async { Ok(Vec::new()) }).await
+        self.forget_removed(async { Ok(None) }).await.map(|_| ())
     }
 
-    /// Run `forget`, which forgets the removal events of the spaces it
-    /// returns, a change no batch carries. Then derive again the records
-    /// that name those spaces, with those of the spaces whose agents
-    /// sleep, before the view applies a later batch.
+    /// Refresh references to a removed space before applying another batch.
+    /// Event deletion alone publishes no batch.
     pub async fn forget_removed(
         &self,
-        forget: impl Future<Output = Result<Vec<SpaceId>>>,
-    ) -> Result<()> {
+        forget: impl Future<Output = Result<Option<SpaceId>>>,
+    ) -> Result<bool> {
         let mut applying = self.applying.lock().await;
         let source = self.source();
         applying.catch_up(&source).await?;
         let forgotten = forget.await?;
+        let changed = forgotten.is_some();
         let also = forgotten.into_iter().map(Affected::Members).collect();
         let refreshed = applying.refresh(&source, also).await;
         if refreshed.is_err() {
             applying.batches = None;
         }
-        refreshed
+        refreshed.map(|()| changed)
     }
 
     fn source(&self) -> Source<'_> {
