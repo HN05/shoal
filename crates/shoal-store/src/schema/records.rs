@@ -41,7 +41,12 @@ pub struct Sources<'a> {
     records: &'a BTreeMap<String, BTreeMap<Key, Vec<u8>>>,
 }
 
-impl Sources<'_> {
+impl<'a> Sources<'a> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn of(records: &'a BTreeMap<String, BTreeMap<Key, Vec<u8>>>) -> Self {
+        Self { records }
+    }
+
     /// The JSON of each record of `kind`, in key order.
     pub fn records(&self, kind: &str) -> Result<Vec<serde_json::Value>> {
         let Some(records) = self.records.get(kind) else {

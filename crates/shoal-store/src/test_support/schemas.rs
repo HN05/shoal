@@ -119,3 +119,29 @@ pub fn package_dir(schema: &Schema) -> Result<PathBuf> {
     };
     Ok(package)
 }
+
+/// Records of each kind, encoded as an upgrade keeps them, which a test
+/// hands a [`Derive`](crate::schema::Derive) as its sources.
+pub struct SourceRecords(
+    std::collections::BTreeMap<String, std::collections::BTreeMap<crate::Key, Vec<u8>>>,
+);
+
+impl SourceRecords {
+    /// Each kind's records, as JSON, keyed by their position.
+    pub fn new(kinds: &[(&str, Vec<serde_json::Value>)]) -> Result<Self> {
+        let mut records = std::collections::BTreeMap::new();
+        for (kind, values) in kinds {
+            let mut encoded = std::collections::BTreeMap::new();
+            for (position, value) in values.iter().enumerate() {
+                let key = crate::Key::new(format!("{position:010}"));
+                encoded.insert(key, rmp_serde::to_vec_named(value)?);
+            }
+            records.insert((*kind).to_owned(), encoded);
+        }
+        Ok(Self(records))
+    }
+
+    pub fn sources(&self) -> crate::schema::Sources<'_> {
+        crate::schema::Sources::of(&self.0)
+    }
+}

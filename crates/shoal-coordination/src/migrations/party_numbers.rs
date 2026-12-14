@@ -8,10 +8,11 @@ use shoal_store::schema::Sources;
 /// The number each space here that takes part in a thread gives it, other
 /// than the space the thread is numbered in: its holders now and before,
 /// the spaces that passed its opener's role on, and those that linked it,
-/// in that order, each with the next number its sequence holds free.
+/// in that order, each with the next number its sequence holds free. A
+/// removed space a restore may bring back takes part as a live one does.
 pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
     let spaces = spaces(sources)?;
-    let mut held = held_numbers(sources, &spaces)?;
+    let mut held = held_numbers(sources)?;
     let parties = parties(sources)?;
     let mut derived = Vec::new();
     for thread in sources.records("thread_states")? {
@@ -21,7 +22,7 @@ pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
         };
         let mut numbered = BTreeSet::from([opened_in]);
         let joined = (parties.get(&id).into_iter().flatten())
-            .filter(|space| spaces.contains_key(space.as_str()));
+            .filter(|space| spaces.contains(space.as_str()));
         for space in joined {
             if !numbered.insert(space.as_str()) {
                 continue;
@@ -39,36 +40,40 @@ pub(super) fn derive(sources: &Sources<'_>) -> Result<Vec<(Key, Value)>> {
     Ok(derived)
 }
 
-/// Each numbered space here by its ID, with its number; space 0, the
-/// user's, numbers no thread.
-fn spaces(sources: &Sources<'_>) -> Result<HashMap<String, u64>> {
-    let spaces = sources.records("spaces")?;
-    Ok((spaces.iter())
-        .filter_map(|space| Some((space["id"].as_str()?.to_owned(), space["number"].as_u64()?)))
-        .filter(|(_, number)| *number != 0)
-        .collect())
+/// The IDs of the spaces that number threads: each numbered space here but
+/// space 0, the user's, and each removed space a restore may bring back.
+fn spaces(sources: &Sources<'_>) -> Result<BTreeSet<String>> {
+    let live = (sources.records("spaces")?.into_iter())
+        .filter(|space| space["number"].as_u64().is_some_and(|number| number != 0))
+        .filter_map(|space| Some(space["id"].as_str()?.to_owned()));
+    let removed = (sources.records("removed_spaces")?.into_iter())
+        .filter_map(|removed| Some(removed["space_id"].as_str()?.to_owned()));
+    Ok(live.chain(removed).collect())
 }
 
-/// The numbers each space's threads and approval requests hold.
-fn held_numbers(
-    sources: &Sources<'_>,
-    spaces: &HashMap<String, u64>,
-) -> Result<HashMap<String, BTreeSet<u64>>> {
-    let by_number: HashMap<u64, &str> = (spaces.iter())
-        .map(|(id, number)| (*number, id.as_str()))
+/// The numbers each space's threads and approval requests hold, by the
+/// space's ID, which a removed space keeps while it has no number.
+fn held_numbers(sources: &Sources<'_>) -> Result<HashMap<String, BTreeSet<u64>>> {
+    let numbers: HashMap<i64, u64> = (sources.records("threads")?.iter())
+        .filter_map(|thread| Some((thread["id"].as_i64()?, thread["number"].as_u64()?)))
         .collect();
     let mut held: HashMap<String, BTreeSet<u64>> = HashMap::new();
-    let mut hold = |space: Option<u64>, item: Option<u64>| {
-        if let (Some(id), Some(item)) = (space.and_then(|space| by_number.get(&space)), item) {
-            held.entry((*id).to_owned()).or_default().insert(item);
+    let mut hold = |space: Option<&str>, item: Option<u64>| {
+        if let (Some(space), Some(item)) = (space, item) {
+            held.entry(space.to_owned()).or_default().insert(item);
         }
     };
-    for thread in sources.records("threads")? {
-        hold(thread["space_number"].as_u64(), thread["number"].as_u64());
+    for thread in sources.records("thread_states")? {
+        let number = thread["id"]
+            .as_i64()
+            .and_then(|id| numbers.get(&id).copied());
+        hold(thread["space_id"].as_str(), number);
     }
     for request in sources.records("access_requests")? {
-        let number = &request["number"];
-        hold(number["space_number"].as_u64(), number["item"].as_u64());
+        let space = request["space_id"]
+            .as_str()
+            .or(request["proposer_id"].as_str());
+        hold(space, request["number"]["item"].as_u64());
     }
     Ok(held)
 }
@@ -100,3 +105,6 @@ fn parties(sources: &Sources<'_>) -> Result<BTreeMap<i64, Vec<String>>> {
     }
     Ok(parties)
 }
+
+#[cfg(test)]
+mod tests;
