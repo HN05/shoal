@@ -385,3 +385,56 @@ async fn a_check_leaves_a_numbered_blocker_to_the_repository_a_picker_chooses() 
 
     assert!(checked.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn a_coordinator_sleeps_until_one_assignment_can_proceed() {
+    let forge = Forge::new().await;
+    let manager = &*forge.manager;
+    let started = forge
+        .start(|launch| {
+            launch.mode = Some("coordinate".into());
+            launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+            launch.now = true;
+        })
+        .await
+        .unwrap();
+    let id = &started.space.id;
+    let observe = async |number, body: String, dependencies: Vec<String>| {
+        let issue = forge.issue(number);
+        let id = id.clone();
+        let snapshot = serde_json::from_value(serde_json::json!({
+            "comments": {}, "checks": {}, "conflict": null, "errors": {},
+            "details": {"title": "Item", "body": body, "labels": [], "assignees": [], "blocked_by": dependencies},
+        })).unwrap();
+        manager
+            .store
+            .write(move |tx| {
+                shoal_links::issue::details::link(tx, &id, &issue);
+                shoal_links::wait::background::save_observation(tx, &id, &issue, &snapshot)
+            })
+            .await
+            .unwrap();
+        manager.poll_blockers().await.unwrap();
+    };
+    let due = async || {
+        manager
+            .agents
+            .restore_of_blocked(manager, id)
+            .await
+            .unwrap()
+            .due()
+    };
+    observe(42, String::new(), vec![forge.issue(41)]).await;
+    assert!(manager.spaces.space_blocked(id).await.unwrap());
+    assert!(!due().await);
+    observe(43, String::new(), Vec::new()).await;
+    assert!(due().await);
+    let body = format!(
+        "<!-- shoal:blocked-by -->\n- {}/pulls/7\n<!-- /shoal:blocked-by -->",
+        forge.url
+    );
+    observe(43, body, Vec::new()).await;
+    assert!(!due().await);
+    observe(42, String::new(), Vec::new()).await;
+    assert!(due().await);
+}

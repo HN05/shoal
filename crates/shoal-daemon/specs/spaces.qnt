@@ -1335,8 +1335,12 @@ module spaces {
 
   // ---- Work
 
-  // A space's agent records blockers whatever its state; a coordinator
-  // removes them.
+  action observeBlockers(s: str, local: bool, implements: bool, assigned: Set[int], held: Set[int]): bool = all {
+    not(gone(s)),
+    val waiting = implements and assigned.size() > 0 and assigned.forall(i => held.contains(i))
+    st' = { ...st, blocked: st.blocked.set(s, local or waiting) },
+  }
+
   action blockerAdded(s: str): bool = all {
     not(gone(s)),
     not(st.blocked.get(s)),
@@ -2723,6 +2727,17 @@ module spaces {
       .then(admit("solo"))
       .then(userResumes("solo"))
       .expect(agentOf("solo") == RestoreStarting(LastSession))
+
+  run issueWaitsRespectLocalBlockersTest =
+    init.then(soloRuns)
+      .then(observeBlockers("solo", false, false, Set(1), Set(1)))
+      .expect(not(maySleepBlocked("solo")))
+      .then(observeBlockers("solo", false, true, Set(1, 2), Set(1, 2)))
+      .then(sleeps("solo", SleptBlocked))
+      .then(observeBlockers("solo", true, true, Set(1, 2), Set(1)))
+      .expect(not(mayWake("solo")))
+      .then(observeBlockers("solo", false, true, Set(1, 2), Set(1)))
+      .expect(mayWake("solo"))
 
   // Admission holds back a blocked stop's restore while new blockers stand.
   run admissionRechecksBlockersTest =

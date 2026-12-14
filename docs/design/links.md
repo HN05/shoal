@@ -473,9 +473,8 @@ An issue's poll also reads the items the forge records as blocking it, its
 "blocked by" dependencies, and reports those added and removed as an edit that
 names each item. Each full read lists them as a set, so a
 dependency added and removed between two polls goes unreported, as an edit
-undone in between does. The issue's agent decides whether a dependency blocks
-its work and adds it with `shoal progress --add-blocker`. A dependency someone
-adds never becomes a blocker on its own.
+undone in between does. The blocker poll reads these observations and the
+issue body to decide [when the agent waits](progress.md#issue-blockers).
 
 A forge that records no dependencies, or a repository that turned them off,
 reports none. A failed read reports the failure and keeps the items seen

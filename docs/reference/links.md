@@ -412,9 +412,8 @@ An `edited` update of an issue also names each item a "blocked by"
 dependency added or removed, such as
 `Now blocked by https://forge.example/team/repo/issues/12`. Forgejo, GitHub and
 GitLab record dependencies; on a repository that turned them off, and on
-Bitbucket, a watch reports none. A dependency never blocks the space on its
-own: its agent adds the item with `shoal progress --add-blocker` when it
-applies.
+Bitbucket, a watch reports none. [Implementing agents](progress.md#a-blocked-agent)
+wait on these dependencies automatically.
 
 A failed check's update names its failing step where the runner records it,
 and a command to read the log. A failed log lookup stays on that check's

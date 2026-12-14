@@ -90,7 +90,7 @@ progress section of the space's own draft PRs. They write nothing to the
 forge: no dependency, and no line of an issue's body. To record on the forge
 that one issue waits for another, use
 [`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue), which
-holds back every agent that starts on the issue.
+holds back agents implementing the issue.
 
 A space blocker goes with `--remove-blocker` or `shoal done`, or when its
 item clears. No edit on the forge removes it.
@@ -113,6 +113,12 @@ space. A failed lookup keeps the blocker and shows why as its `lookup_failed`
 until a lookup succeeds.
 
 ### A blocked agent
+
+In a mode with `implements = true`, Shoal also blocks work when the space
+has assigned issues and each has an open blocker. Shoal lists which issue
+each item blocks. Edit the issue to change those dependencies.
+`shoal progress --remove-blocker` removes only local blockers. When one
+issue can proceed, any remaining local blockers still apply.
 
 Once a blocked space's agent ends a turn, with no work of its own still
 running, Shoal stops it as an [idle stop](sleep.md#idle-sleep) does. It keeps

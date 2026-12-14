@@ -211,10 +211,11 @@ spaces below it too.
 workspace or a chat, until that work is done: a space or issue by its
 selector, such as `s12` or `i42`, a PR or CI run by its selector or URL, and
 a queued agent by its entry's ID. A chat without a repository takes an
-issue's URL. An issue's agent also waits for the issues its forge records as
-blocking it, and the open issues and PRs its "Blocked by" section lists,
-unless you pass arguments after `--`. Adding `--prompt` leaves blockers
-unchanged. A new workspace waits without a worktree, listed as
+issue's URL. Modes with `implements = true`, by default `worker` and
+`coordinate`, assign the issue they start on. Other modes link it as related.
+An implementing agent waits at launch and while running when every assigned
+issue has an open blocker. Shoal checks forge dependencies and the issue's
+"Blocked by" section. A task or prompt leaves blockers unchanged. A new workspace waits without a worktree, listed as
 `preparation blocked`. A blocker only holds the agent: the new branch starts from the default branch, or from
 `--base`. `blockers` lists what still blocks the agent.
 
@@ -553,8 +554,7 @@ forge records none, as a line of the issue's "Blocked by" section. Keep that
 section when you edit the issue's body. `--remove-blocker ITEM` removes the dependency or line, whoever wrote it, and
 `issue open --blocker ITEM` records one on the new issue. If the issue needs
 approval, Shoal keeps the blockers and reports their outcomes in the
-decision message. An issue blocker stays until removed and holds back an
-agent that starts on the issue. A space's own blocker, which
+decision message. An issue blocker stays until removed. A space's own blocker, which
 `shoal progress --add-blocker` records, stops its running agent and goes with
 the space. `--json` gives each blocker's `outcome`: `dependency`, `existing`,
 `line` or `removed`.
@@ -731,7 +731,7 @@ selects one check's log.
 
 ### Activity of watched items
 
-A workspace or chat automatically follows assigned issues, assigned and
+A workspace or chat follows its starting issue, assigned issues, assigned and
 related PRs and linked runs. Both `shoal watch` and `shoal watch pr` include
 related PRs. Link a PR as `related` for updates without taking responsibility
 for its completion, CI or review status. Only an assigned PR supplies the
@@ -742,8 +742,7 @@ dependencies, CI results, merge conflicts, closing, reopening, merging
 and lookup failures. Shoal keeps reporting activity on a merged
 PR until the space is done. A failed check comes with its failing step,
 and passed checks once none on the PR's head is pending. A dependency names
-the item that blocks the issue; it never becomes a blocker of the space on
-its own, so add it with `shoal progress --add-blocker` when it applies.
+the item that blocks the issue. Edit the issue to change its dependencies.
 Shoal leaves out what the space itself did through Shoal, and the assignees
 it adds or removes on its own. Watches treat earlier comments and edits as
 seen when a space links an item or an agent starts a new session.
@@ -1391,8 +1390,8 @@ A trigger, `[triggers.NAME]` in a repository's config or the global config,
 starts an agent when its source fires. A source is, for example, a timer at
 set times, an HTTP request to the trigger's webhook route, an issue with a
 label or a space's blocker that no space has worked on for a while, or an
-open PR with a label or a requested reviewer. An issue is unowned while no space that is not done links it as assigned and no
-queued launch names it. The agent starts
+open PR with a label or a requested reviewer. An unfinished space owns its assigned issues. A plan chat also owns
+its starting issue. Queued work counts before the agent starts. The agent starts
 as the user's `shoal start` would: through the agent queue, in a top-level
 space, with its mode's permissions.
 

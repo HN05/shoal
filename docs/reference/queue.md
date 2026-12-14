@@ -552,10 +552,8 @@ so a line holds the launch on any machine of a hub. A listed item that
 cannot be read, such as one deleted since, blocks nothing. A task or prompt leaves
 these waits unchanged, including with `--in`.
 
-A launch reads these once, as it queues. A blocker recorded on the issue
-later, such as with [`shoal issue edit
---add-blocker`](issues.md#blockers-of-an-issue), holds back the next launch
-on the issue, not an agent that already waits or runs.
+An implementing agent waits while every assigned issue has an open blocker.
+Shoal checks when the agent queues and [while it runs](progress.md#a-blocked-agent).
 
 A blocked launch queues even without a limit. It starts once:
 

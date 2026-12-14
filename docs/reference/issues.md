@@ -348,9 +348,8 @@ always writes the latest sections in the end. A failed edit is tried again a
 minute later.
 
 An issue's blockers belong to the issue, not to a space, and stay until they
-are removed. They hold back an agent that starts on the issue, as the
-[agent queue](queue.md#blockers) says, and leave an agent that already runs
-alone. The blockers of a space, which
+are removed. They hold back [implementing agents](queue.md#blockers)
+at launch and while they run. The blockers of a space, which
 [`shoal progress --add-blocker`](progress.md#blockers) records, stay in
 Shoal and write nothing to the issue.
 

@@ -12,6 +12,7 @@ use shoal_protocol::{progress::Progress, space_names::SpaceSelector};
 
 use shoal_daemon_base::blockers::Target;
 
+mod assignments;
 mod issue_edits;
 
 impl Manager {
@@ -24,9 +25,16 @@ impl Manager {
         let pooled = self.agents.pooled_forge_blockers(self).await?;
         targets.extend(pooled.targets().cloned());
         targets.extend(self.spaces.progress_forge_blockers().await?);
+        let assignments = self.assignment_blockers().await;
+        targets.extend(
+            assignments
+                .values()
+                .flat_map(|issues| issues.values().flatten().cloned()),
+        );
         let lookups = self.forges.look_up_blockers(targets).await;
         self.agents.keep_pooled_forge_cleared(&pooled, &lookups);
         let forgotten = self.agents.forget_cleared_launch_blockers(&lookups).await;
+        self.update_assignments(assignments, &lookups).await?;
         let cleared = self.spaces.clear_progress_blockers(self, &lookups).await?;
         for space in &cleared {
             self.tell_cleared(space).await;
@@ -112,8 +120,8 @@ fn still_blocked_message(progress: &Progress, why: StillBlocked) -> String {
         StillBlocked::Alerted => format!(
             "Shoal restored you for the alerts that arrived, but your work is still \
              blocked:{blockers}\nOnce this turn ends, Shoal stops you again until \
-             nothing blocks your space or another alert arrives. Drop a blocker that \
-             no longer applies with `shoal progress --remove-blocker`."
+             nothing blocks your space or another alert arrives. Remove local blockers with \
+             `shoal progress --remove-blocker`. Change issue dependencies on the issue."
         ),
     }
 }

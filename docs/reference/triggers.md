@@ -104,8 +104,9 @@ space works on. With `label`, it matches an issue that carries the label. With
 `blocking = true`, it matches an issue that a blocker of some space names, as
 `shoal progress --add-blocker` records it. With both, an issue must meet both.
 
-An issue is unowned while no space that is not done, a workspace or a chat,
-links it as assigned, and no launch in the agent queue starts on it. About
+An unfinished space owns each assigned issue. A plan chat also owns the
+issue it started on. A discussion chat leaves ownership unchanged. Queued
+work counts before the agent starts. About
 once a minute, Shoal reads which issues each such trigger matches while
 unowned. An issue fires the trigger once it has been unowned for the trigger's
 `delay`. Its delay starts again when it gains an owner or stops matching, and
