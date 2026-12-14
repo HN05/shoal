@@ -81,7 +81,10 @@ fn github_errors_name_each_validation_failure() {
     let message = error_message(gitlab).unwrap();
     let mut fields: Vec<_> = message.split("; ").collect();
     fields.sort_unstable();
-    assert_eq!(fields, ["base: \"bad\"", "title can't be blank, is too short"]);
+    assert_eq!(
+        fields,
+        ["base: \"bad\"", "title can't be blank, is too short"]
+    );
     assert_eq!(
         error_message(r#"{"error":"insufficient_scope"}"#).unwrap(),
         "insufficient_scope"
