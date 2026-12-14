@@ -521,8 +521,8 @@
           "cause": {
             "kind": "blocked"
           },
-          "held_by": {
-            "reason": "disk"
+          "held": {
+            "reason": "disk_recovery"
           },
           "oom_kills": {
             "kills": 2,
@@ -660,8 +660,8 @@
           "cause": {
             "kind": "rate_limited"
           },
-          "held_by": {
-            "reason": "max_heavy_agents"
+          "held": {
+            "reason": "items_claimed"
           }
         },
         "at": {
@@ -761,8 +761,8 @@
           "cause": {
             "kind": "turn_retry"
           },
-          "held_by": {
-            "reason": "max_jobs"
+          "held": {
+            "reason": "no_waiting_wrapper"
           },
           "oom_kills": {
             "kills": 1
@@ -837,7 +837,7 @@
             "kind": "pressure",
             "load": "memory"
           },
-          "held_by": {
+          "held": {
             "reason": "repository_limit"
           }
         },
@@ -951,7 +951,7 @@
             "kind": "pressure",
             "load": "cpu"
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "oom_kills": {
@@ -1072,7 +1072,7 @@
               "value": 96.5
             }
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "oom_kills": {
@@ -1193,7 +1193,7 @@
               "value": 12.0
             }
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "oom_kills": {
@@ -1311,7 +1311,7 @@
               "signal": "critical_level"
             }
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "oom_kills": {
@@ -1385,7 +1385,7 @@
             "resume_gib": 5,
             "stop_gib": 2
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "readings": true
@@ -2758,7 +2758,7 @@
         "cause": {
           "kind": "restart"
         },
-        "held_by": {
+        "held": {
           "limit": "rate_limited",
           "reason": "upstream_limit",
           "until": 1795900000
@@ -3497,7 +3497,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reason": "hub"
           },
           "oom_kills": {
@@ -3698,7 +3698,7 @@
           "cause": {
             "kind": "taken_over"
           },
-          "held_by": {
+          "held": {
             "reason": "max_heavy_agents"
           }
         },
@@ -3784,7 +3784,7 @@
           "cause": {
             "kind": "repair"
           },
-          "held_by": {
+          "held": {
             "reason": "max_jobs"
           },
           "oom_kills": {
@@ -3858,7 +3858,7 @@
           "cause": {
             "kind": "conversion"
           },
-          "held_by": {
+          "held": {
             "reason": "repository_limit"
           },
           "readings": true
@@ -3972,7 +3972,7 @@
           "cause": {
             "kind": "handoff"
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "oom_kills": {
@@ -4047,7 +4047,7 @@
           "cause": {
             "kind": "removal"
           },
-          "held_by": {
+          "held": {
             "kills": 2,
             "reason": "oom_backoff",
             "until": 1795900000
@@ -5080,7 +5080,7 @@
         "cause": {
           "kind": "shutdown"
         },
-        "held_by": {
+        "held": {
           "reason": "moving"
         },
         "keeps": [

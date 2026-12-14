@@ -366,7 +366,7 @@
           "cause": {
             "kind": "idle_sleep"
           },
-          "held_by": {
+          "held": {
             "limit": "rate_limited",
             "model": "glm-5.3",
             "next_probe": 1795899520,
@@ -924,7 +924,7 @@
         "state": "queued",
         "wait": {
           "held_by": {
-            "reason": "max_jobs"
+            "reason": "disk_recovery"
           },
           "state": "held"
         }
@@ -1109,8 +1109,8 @@
           "cause": {
             "kind": "blocked"
           },
-          "held_by": {
-            "reason": "permits"
+          "held": {
+            "reason": "items_claimed"
           }
         },
         "at": {
@@ -1224,8 +1224,8 @@
           "cause": {
             "kind": "rate_limited"
           },
-          "held_by": {
-            "reason": "permits"
+          "held": {
+            "reason": "no_waiting_wrapper"
           },
           "oom_kills": {
             "kills": 1
@@ -2255,7 +2255,7 @@
           "cause": {
             "kind": "turn_retry"
           },
-          "held_by": {
+          "held": {
             "limit": "rate_limited",
             "reason": "upstream_limit",
             "until": 1795900120
@@ -2922,7 +2922,7 @@
             "kind": "pressure",
             "load": "cpu"
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "readings": true
@@ -3071,7 +3071,7 @@
               "value": 96.5
             }
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "readings": true
@@ -3218,7 +3218,7 @@
               "value": 12.0
             }
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "readings": true
@@ -3362,7 +3362,7 @@
               "signal": "critical_level"
             }
           },
-          "held_by": {
+          "held": {
             "reason": "permits"
           },
           "readings": true
@@ -3471,7 +3471,7 @@
             "resume_gib": 5,
             "stop_gib": 2
           },
-          "held_by": {
+          "held": {
             "kills": 2,
             "reason": "oom_backoff",
             "until": 1795900000
@@ -3569,7 +3569,7 @@
           "cause": {
             "kind": "restart"
           },
-          "held_by": {
+          "held": {
             "left": 1,
             "needed": 2,
             "reason": "memory"
@@ -3657,7 +3657,7 @@
           "cause": {
             "kind": "restart"
           },
-          "held_by": {
+          "held": {
             "left": 1,
             "needed": 2,
             "reason": "memory",
@@ -3912,7 +3912,7 @@
           "cause": {
             "kind": "user_stop"
           },
-          "held_by": {
+          "held": {
             "reason": "max_heavy_agents"
           },
           "oom_kills": {
@@ -3976,7 +3976,7 @@
           "cause": {
             "kind": "restore_cancelled"
           },
-          "held_by": {
+          "held": {
             "reason": "repository_limit"
           }
         },
@@ -4035,7 +4035,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reading": "memory",
             "reason": "reading"
           },
@@ -4701,7 +4701,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reason": "unestimated"
           },
           "oom_kills": {
@@ -4752,7 +4752,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reason": "pressure"
           },
           "oom_kills": {
@@ -4803,7 +4803,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reading": "work_memory",
             "reason": "reading"
           },
@@ -4855,7 +4855,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reading": "cpu",
             "reason": "reading"
           },
@@ -4907,7 +4907,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reason": "behind_unestimated"
           },
           "oom_kills": {
@@ -4958,7 +4958,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "at": 1795900660,
             "left": 4294967296,
             "needed": 12884901888,
@@ -5012,7 +5012,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "at": 1795900660,
             "left": 4294967296,
             "needed": 12884901888,
@@ -5067,7 +5067,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "left": 4294967296,
             "needed": 12884901888,
             "reason": "booked"
@@ -5120,7 +5120,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "booked": 1795900660,
             "ends": 1795901860,
             "reason": "behind_booking"
@@ -5173,7 +5173,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reason": "behind_booking"
           },
           "oom_kills": {
@@ -5224,7 +5224,7 @@
           "cause": {
             "kind": "moving"
           },
-          "held_by": {
+          "held": {
             "reason": "behind_build"
           },
           "oom_kills": {
@@ -5311,7 +5311,7 @@
           "cause": {
             "kind": "taken_over"
           },
-          "held_by": {
+          "held": {
             "busy": 8,
             "level": 8,
             "reason": "cpu"
@@ -5441,7 +5441,7 @@
           "cause": {
             "kind": "repair"
           },
-          "held_by": {
+          "held": {
             "left": 9,
             "needed": 9,
             "reason": "memory"
@@ -5528,7 +5528,7 @@
           "cause": {
             "kind": "conversion"
           },
-          "held_by": {
+          "held": {
             "reason": "disk"
           }
         },
@@ -5592,7 +5592,7 @@
           "cause": {
             "kind": "handoff"
           },
-          "held_by": {
+          "held": {
             "limit": "exhausted",
             "reason": "upstream_limit",
             "until": 1795900480
@@ -7284,7 +7284,7 @@
             "kind": "demo_replaced",
             "name": "web"
           },
-          "held_by": {
+          "held": {
             "limit": "rate_limited",
             "reason": "upstream_limit",
             "until": 1795900120
@@ -7722,7 +7722,7 @@
           "cause": {
             "kind": "job_run_finished"
           },
-          "held_by": {
+          "held": {
             "reason": "max_heavy_agents"
           },
           "oom_kills": {
@@ -7790,7 +7790,7 @@
           "cause": {
             "kind": "job_untaken"
           },
-          "held_by": {
+          "held": {
             "reason": "repository_limit"
           },
           "readings": true
@@ -7856,7 +7856,7 @@
           "cause": {
             "kind": "unknown"
           },
-          "held_by": {
+          "held": {
             "reason": "moving"
           },
           "oom_kills": {
@@ -8778,7 +8778,7 @@
           "cause": {
             "kind": "unreported"
           },
-          "held_by": {
+          "held": {
             "busy": 8,
             "level": 8,
             "reason": "cpu"
@@ -8908,7 +8908,7 @@
           "cause": {
             "kind": "repair"
           },
-          "held_by": {
+          "held": {
             "left": 9,
             "needed": 9,
             "reason": "memory"
@@ -8995,7 +8995,7 @@
           "cause": {
             "kind": "conversion"
           },
-          "held_by": {
+          "held": {
             "reason": "hub"
           }
         },
@@ -9059,7 +9059,7 @@
           "cause": {
             "kind": "handoff"
           },
-          "held_by": {
+          "held": {
             "limit": "exhausted",
             "reason": "upstream_limit",
             "until": 1795900480

@@ -52,7 +52,7 @@
       "cause": {
         "kind": "idle_sleep"
       },
-      "held_by": {
+      "held": {
         "limit": "rate_limited",
         "model": "glm-5.3",
         "next_probe": 1795899400,
@@ -445,7 +445,7 @@
       "cause": {
         "kind": "making_room"
       },
-      "held_by": {
+      "held": {
         "reason": "moving"
       },
       "keeps": [
@@ -1044,7 +1044,7 @@
       "cause": {
         "kind": "rate_limited"
       },
-      "held_by": {
+      "held": {
         "reason": "max_jobs"
       },
       "oom_kills": {
@@ -1218,8 +1218,8 @@
       "cause": {
         "kind": "turn_retry"
       },
-      "held_by": {
-        "reason": "permits"
+      "held": {
+        "reason": "disk_recovery"
       }
     },
     "at": {
@@ -1364,7 +1364,7 @@
         "kind": "pressure",
         "load": "memory"
       },
-      "held_by": {
+      "held": {
         "reading": "memory",
         "reason": "reading"
       },
@@ -1447,7 +1447,7 @@
         "kind": "pressure",
         "load": "cpu"
       },
-      "held_by": {
+      "held": {
         "busy": 12,
         "level": 12,
         "reason": "cpu"
@@ -1599,7 +1599,7 @@
           "value": 96.5
         }
       },
-      "held_by": {
+      "held": {
         "busy": 12,
         "level": 12,
         "reason": "cpu"
@@ -1751,7 +1751,7 @@
           "value": 12.0
         }
       },
-      "held_by": {
+      "held": {
         "busy": 12,
         "level": 12,
         "reason": "cpu"
@@ -1900,7 +1900,7 @@
           "signal": "critical_level"
         }
       },
-      "held_by": {
+      "held": {
         "busy": 12,
         "level": 12,
         "reason": "cpu"
@@ -2046,7 +2046,7 @@
         "resume_gib": 5,
         "stop_gib": 2
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2120,7 +2120,7 @@
         "resume_gib": 5,
         "stop_gib": 2
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory",
@@ -2190,7 +2190,7 @@
       "cause": {
         "kind": "restart"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2259,7 +2259,7 @@
         },
         "kind": "unrecorded"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2325,7 +2325,7 @@
       "cause": {
         "kind": "user_stop"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2392,7 +2392,7 @@
       "cause": {
         "kind": "restore_cancelled"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2459,7 +2459,7 @@
       "cause": {
         "kind": "moving"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2522,7 +2522,7 @@
       "cause": {
         "kind": "taken_over"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2592,7 +2592,7 @@
       "cause": {
         "kind": "repair"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2657,7 +2657,7 @@
       "cause": {
         "kind": "conversion"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2722,7 +2722,7 @@
       "cause": {
         "kind": "handoff"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2789,7 +2789,7 @@
       "cause": {
         "kind": "removal"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2857,7 +2857,7 @@
       "cause": {
         "kind": "shutdown"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2920,7 +2920,7 @@
       "cause": {
         "kind": "daemon_stop"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -2989,7 +2989,7 @@
       "cause": {
         "kind": "walked_away"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3054,7 +3054,7 @@
       "cause": {
         "kind": "machine_sleep"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3120,7 +3120,7 @@
       "cause": {
         "kind": "machine_pause"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3187,7 +3187,7 @@
       "cause": {
         "kind": "machine_down"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3256,7 +3256,7 @@
         "reached": "wrapper",
         "signal": "SIGHUP"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3321,7 +3321,7 @@
         "reached": "agent",
         "signal": "SIGTERM"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3393,7 +3393,7 @@
         "reached": "agent",
         "signal": "SIGKILL"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3458,7 +3458,7 @@
       "cause": {
         "kind": "oom_kill"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3524,7 +3524,7 @@
         "error": "execution run-1 is unknown",
         "kind": "refused"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3591,7 +3591,7 @@
       "cause": {
         "kind": "recovery_disabled"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3660,7 +3660,7 @@
         "error": "the session is gone",
         "kind": "restore_failed"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3723,7 +3723,7 @@
       "cause": {
         "kind": "work_done"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -3792,7 +3792,7 @@
       "cause": {
         "kind": "restarts_elsewhere"
       },
-      "held_by": {
+      "held": {
         "left": 13,
         "needed": 13,
         "reason": "memory"
@@ -4031,7 +4031,7 @@
       "cause": {
         "kind": "demo_stop"
       },
-      "held_by": {
+      "held": {
         "left": 1,
         "needed": 2,
         "reason": "memory"
@@ -4107,7 +4107,7 @@
       "cause": {
         "kind": "job_run_finished"
       },
-      "held_by": {
+      "held": {
         "reason": "max_heavy_agents"
       }
     },
@@ -4222,7 +4222,7 @@
       "cause": {
         "kind": "job_run_finished"
       },
-      "held_by": {
+      "held": {
         "reason": "hub"
       }
     },
@@ -4336,7 +4336,7 @@
       "cause": {
         "kind": "job_untaken"
       },
-      "held_by": {
+      "held": {
         "reason": "repository_limit"
       },
       "oom_kills": {
@@ -4398,8 +4398,8 @@
         },
         "kind": "job_rerun"
       },
-      "held_by": {
-        "reason": "disk"
+      "held": {
+        "reason": "items_claimed"
       },
       "readings": true
     },
@@ -4468,7 +4468,7 @@
       "cause": {
         "kind": "unknown"
       },
-      "held_by": {
+      "held": {
         "limit": "exhausted",
         "reason": "upstream_limit",
         "until": 1795901080
@@ -5266,7 +5266,7 @@
       "cause": {
         "kind": "unreported"
       },
-      "held_by": {
+      "held": {
         "kills": 2,
         "reason": "oom_backoff",
         "until": 1795900000
@@ -5806,7 +5806,7 @@
     "state": "queued",
     "wait": {
       "held_by": {
-        "reason": "behind_booking"
+        "reason": "no_waiting_wrapper"
       },
       "state": "held"
     }
@@ -6360,6 +6360,34 @@
       "machine": {
         "cause": "reading",
         "reading": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 19",
+    "created_at": 1795901140,
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 19",
+    "kind": "restore",
+    "name": "laptop",
+    "position": 22,
+    "rank": {
+      "priority": 22,
+      "shared_areas": [
+        {
+          "area": "area 19",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_booking"
       },
       "state": "held"
     }

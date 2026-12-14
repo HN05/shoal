@@ -171,7 +171,7 @@
         "cause": {
           "kind": "idle_sleep"
         },
-        "held_by": {
+        "held": {
           "left": 3,
           "needed": 3,
           "reason": "memory"
@@ -702,7 +702,7 @@
         "cause": {
           "kind": "idle_sleep"
         },
-        "held_by": {
+        "held": {
           "left": 3,
           "needed": 3,
           "reason": "memory",
@@ -1192,7 +1192,7 @@
         "cause": {
           "kind": "making_room"
         },
-        "held_by": {
+        "held": {
           "left": 3,
           "needed": 3,
           "reason": "memory"
@@ -1615,7 +1615,7 @@
             "state": "queued",
             "wait": {
               "held_by": {
-                "reason": "max_heavy_agents"
+                "reason": "disk_recovery"
               },
               "state": "held"
             }
@@ -1669,7 +1669,7 @@
             "state": "queued",
             "wait": {
               "held_by": {
-                "reason": "permits"
+                "reason": "items_claimed"
               },
               "state": "held"
             }
@@ -5380,7 +5380,7 @@
           },
           "kind": "job_rerun"
         },
-        "held_by": {
+        "held": {
           "left": 3,
           "needed": 3,
           "reason": "memory"
@@ -5811,7 +5811,7 @@
         "cause": {
           "kind": "unknown"
         },
-        "held_by": {
+        "held": {
           "reason": "moving"
         },
         "keeps": [
@@ -6242,7 +6242,7 @@
         "cause": {
           "kind": "unknown"
         },
-        "held_by": {
+        "held": {
           "reason": "hub"
         },
         "keeps": [
@@ -7793,7 +7793,7 @@
     "state": "queued",
     "wait": {
       "held_by": {
-        "reason": "behind_booking"
+        "reason": "no_waiting_wrapper"
       },
       "state": "held"
     }
@@ -8095,6 +8095,24 @@
       "machine": {
         "cause": "reading",
         "reading": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "kind": "restore",
+    "name": "laptop",
+    "position": 10,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_booking"
       },
       "state": "held"
     }

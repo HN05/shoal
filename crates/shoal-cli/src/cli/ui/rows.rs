@@ -431,18 +431,17 @@ fn inherited_label(inherited: Option<&InheritedRank>) -> String {
     format!(" (from {}, {why})", inherited.from)
 }
 
-/// Why an agent is asleep and what wakes it, `critical memory pressure;
-/// wakes once an update arrives for it`, or once that came, what holds back
-/// its restore: `idle while the user is away; due to wake, held by
-/// machine.max_heavy_agents`.
 pub fn asleep_label(asleep: &Asleep) -> String {
-    match &asleep.held_by {
-        Some(held) => format!(
-            "{}; due to wake, held by {}",
-            asleep.reason(),
-            held_by_label(held)
-        ),
-        None => format!("{}; wakes once {}", asleep.reason(), asleep.wakes_when()),
+    use shoal_protocol::agent_ends::Wake;
+
+    let reason = asleep.reason();
+    let Some(held) = &asleep.held else {
+        return format!("{reason}; wakes once {}", asleep.wakes_when());
+    };
+    let hold = held_by_label(held);
+    match asleep.cause.wakes(asleep.between_turns, asleep.readings) {
+        Wake::Update => format!("{reason}. An update arrived; held back: {hold}"),
+        _ => format!("{reason}; due to wake, held by {hold}"),
     }
 }
 

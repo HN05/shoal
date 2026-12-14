@@ -272,7 +272,7 @@ class Asleep:
     readings: Optional[bool] = _runtime.field(absent=None)
     oom_kills: Optional[OomBackoff] = _runtime.field(absent=None)
     keeps: Optional[List[KeptLease]] = _runtime.field(absent=None)
-    held_by: Optional[HeldBy] = _runtime.field(absent=None)
+    held: Optional[HeldBy] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -2295,8 +2295,18 @@ class HeldByDisk:
 
 
 @dataclass(frozen=True)
+class HeldByDiskRecovery:
+    reason: Literal["disk_recovery"]
+
+
+@dataclass(frozen=True)
 class HeldByHub:
     reason: Literal["hub"]
+
+
+@dataclass(frozen=True)
+class HeldByItemsClaimed:
+    reason: Literal["items_claimed"]
 
 
 @dataclass(frozen=True)
@@ -2320,6 +2330,11 @@ class HeldByMemory:
 @dataclass(frozen=True)
 class HeldByMoving:
     reason: Literal["moving"]
+
+
+@dataclass(frozen=True)
+class HeldByNoWaitingWrapper:
+    reason: Literal["no_waiting_wrapper"]
 
 
 @dataclass(frozen=True)
@@ -8480,6 +8495,9 @@ HeldBy = Union[
     HeldByUnestimated,
     HeldByBehindUnestimated,
     HeldByDisk,
+    HeldByDiskRecovery,
+    HeldByItemsClaimed,
+    HeldByNoWaitingWrapper,
     HeldByMaxHeavyAgents,
     HeldByMaxJobs,
     HeldByRepositoryLimit,

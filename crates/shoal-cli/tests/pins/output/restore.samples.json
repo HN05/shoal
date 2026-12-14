@@ -214,7 +214,7 @@
               "state": "queued",
               "wait": {
                 "held_by": {
-                  "reason": "max_heavy_agents"
+                  "reason": "disk_recovery"
                 },
                 "state": "held"
               }
@@ -276,7 +276,7 @@
               "state": "queued",
               "wait": {
                 "held_by": {
-                  "reason": "permits"
+                  "reason": "items_claimed"
                 },
                 "state": "held"
               }
@@ -660,7 +660,7 @@
           "state": "queued",
           "wait": {
             "held_by": {
-              "reason": "behind_booking"
+              "reason": "no_waiting_wrapper"
             },
             "state": "held"
           }
@@ -3897,7 +3897,7 @@
             "cause": {
               "kind": "work_done"
             },
-            "held_by": {
+            "held": {
               "left": 3,
               "needed": 3,
               "reason": "memory"
@@ -5348,7 +5348,7 @@
             "cause": {
               "kind": "job_run_finished"
             },
-            "held_by": {
+            "held": {
               "reason": "moving"
             },
             "keeps": [
@@ -8633,6 +8633,24 @@
       "machine": {
         "cause": "reading",
         "reading": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "restore",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_booking"
       },
       "state": "held"
     }

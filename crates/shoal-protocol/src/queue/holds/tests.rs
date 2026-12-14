@@ -101,3 +101,15 @@ fn a_build_behind_a_booking_names_when_it_would_end() {
     let label = held_by_label(&unbooked);
     assert!(label.contains("unknown length"), "{label}");
 }
+
+#[test]
+fn restore_holds_name_what_delays_the_update() {
+    for (held, reason) in [
+        (HeldBy::DiskRecovery, "cleanup threshold"),
+        (HeldBy::ItemsClaimed, "linked items"),
+        (HeldBy::NoWaitingWrapper, "no wrapper"),
+    ] {
+        let label = held_by_label(&held);
+        assert!(label.contains(reason), "{label}");
+    }
+}

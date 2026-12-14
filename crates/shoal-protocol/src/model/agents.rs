@@ -46,11 +46,8 @@ pub struct Asleep {
     pub oom_kills: Option<OomBackoff>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keeps: Vec<KeptLease>,
-    /// What admission holds back its restore for once what wakes it has
-    /// come, which a space's status shows: the agent stays asleep until a
-    /// slot or room frees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub held_by: Option<super::queue::HeldBy>,
+    pub held: Option<super::queue::HeldBy>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -68,7 +65,7 @@ impl Asleep {
             readings: false,
             oom_kills: None,
             keeps: Vec::new(),
-            held_by: None,
+            held: None,
         }
     }
 

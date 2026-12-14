@@ -35,9 +35,10 @@ switched with Shift-Tab, approvals given for the session or a `/model` switch.
 
 - `Asleep` says why the agent sleeps and what wakes it. It names
   `shoal attach` and `shoal queue start`, which wake it now.
-  Once what wakes it has come, such as an update, the restore still waits for
-  a heavy slot or memory like any start. `Asleep` then names that hold
-  instead, such as `due to wake, held by machine.max_heavy_agents`.
+  Once an update arrives, `Asleep` names what still holds back the
+  [restore](queue.md#restores-that-wait-for-an-update), for example
+  `An update arrived; held back: machine.max_heavy_agents`. For other
+  wakes it says `due to wake` and names the hold.
 - `Keeps` lists the leases the agent keeps. Each simulator or containers lease
   shows when Shoal stops it, such as
   `simulator default (until 14:30), resource signing`.
@@ -45,8 +46,8 @@ switched with Shift-Tab, approvals given for the session or a `/model` switch.
 With `--json`, status gives `asleep` with its `cause`, a value with its `kind`
 such as `idle_sleep`, `between_turns` when the agent stopped idle,
 `oom_kills` with the kills and the end of their backoff once the OOM killer
-ended it, `keeps` and, once its restore is due and held back, `held_by` as
-`shoal queue` gives it. Each entry of `keeps` has its `kind`, `name` and
+ended it, `keeps` and, once its restore is due and held back, `held` with
+the same reason as the queue entry's `wait.held_by`. Each entry of `keeps` has its `kind`, `name` and
 `until`.
 
 ## The sleep screen

@@ -191,7 +191,7 @@
               "state": "queued",
               "wait": {
                 "held_by": {
-                  "reason": "max_heavy_agents"
+                  "reason": "disk_recovery"
                 },
                 "state": "held"
               }
@@ -253,7 +253,7 @@
               "state": "queued",
               "wait": {
                 "held_by": {
-                  "reason": "permits"
+                  "reason": "items_claimed"
                 },
                 "state": "held"
               }
@@ -283,7 +283,7 @@
               "state": "queued",
               "wait": {
                 "held_by": {
-                  "reason": "unestimated"
+                  "reason": "no_waiting_wrapper"
                 },
                 "state": "held"
               }
@@ -1305,7 +1305,7 @@
               "cause": {
                 "kind": "idle_sleep"
               },
-              "held_by": {
+              "held": {
                 "left": 3,
                 "needed": 3,
                 "reason": "memory"
@@ -3481,7 +3481,7 @@
               "cause": {
                 "kind": "idle_sleep"
               },
-              "held_by": {
+              "held": {
                 "left": 3,
                 "needed": 3,
                 "reason": "memory",
@@ -6553,7 +6553,7 @@
               "cause": {
                 "kind": "job_untaken"
               },
-              "held_by": {
+              "held": {
                 "left": 3,
                 "needed": 3,
                 "reason": "memory"
@@ -7717,7 +7717,7 @@
               "cause": {
                 "kind": "job_untaken"
               },
-              "held_by": {
+              "held": {
                 "left": 3,
                 "needed": 3,
                 "reason": "memory"
@@ -10579,7 +10579,7 @@
               "cause": {
                 "kind": "idle_sleep"
               },
-              "held_by": {
+              "held": {
                 "left": 3,
                 "needed": 3,
                 "reason": "memory"

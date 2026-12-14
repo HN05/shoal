@@ -241,7 +241,7 @@
         "cause": {
           "$ref": "#/$defs/EndCause"
         },
-        "held_by": {
+        "held": {
           "anyOf": [
             {
               "$ref": "#/$defs/HeldBy"
@@ -1557,6 +1557,42 @@
           "properties": {
             "reason": {
               "const": "disk",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "disk_recovery",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "items_claimed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "no_waiting_wrapper",
               "type": "string"
             }
           },

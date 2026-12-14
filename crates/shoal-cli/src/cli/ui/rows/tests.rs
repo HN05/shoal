@@ -908,13 +908,19 @@ fn an_asleep_agent_due_to_wake_shows_what_holds_its_restore() {
         "idle while the user is away; wakes once an update arrives for it"
     );
 
-    asleep.held_by = Some(HeldBy::MaxHeavyAgents);
+    asleep.held = Some(HeldBy::MaxHeavyAgents);
     let label = asleep_label(&asleep);
     assert!(
-        label.ends_with("held by machine.max_heavy_agents"),
+        label.contains("An update arrived; held back: machine.max_heavy_agents"),
         "{label}"
     );
-    assert!(!label.contains("an update arrives"), "{label}");
+
+    asleep.between_turns = false;
+    let label = asleep_label(&asleep);
+    assert!(
+        label.contains("due to wake, held by machine.max_heavy_agents"),
+        "{label}"
+    );
 }
 
 #[test]

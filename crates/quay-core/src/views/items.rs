@@ -132,6 +132,12 @@ fn queued_text(queued: &QueuedLaunch) -> String {
 fn hold_text(held: &HeldBy) -> String {
     match held {
         HeldBy::Memory { .. } | HeldBy::Booked { .. } => "held for memory".to_owned(),
+        HeldBy::ItemsClaimed | HeldBy::NoWaitingWrapper | HeldBy::DiskRecovery => {
+            format!(
+                "held by {}",
+                shoal_protocol::queue::holds::held_by_label(held)
+            )
+        }
         HeldBy::Disk => "held for disk space".to_owned(),
         HeldBy::MaxHeavyAgents | HeldBy::RepositoryLimit => {
             "held by the limit on running agents".to_owned()

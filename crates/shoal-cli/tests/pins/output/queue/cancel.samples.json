@@ -755,7 +755,7 @@
     "state": "queued",
     "wait": {
       "held_by": {
-        "reason": "behind_booking"
+        "reason": "disk_recovery"
       },
       "state": "held"
     }
@@ -1496,6 +1496,60 @@
       "machine": {
         "cause": "reading",
         "reading": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 7",
+    "kind": "job",
+    "name": "laptop",
+    "position": 10,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "no_waiting_wrapper"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 7",
+    "kind": "job",
+    "name": "laptop",
+    "position": 10,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "items_claimed"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 7",
+    "kind": "restore",
+    "name": "laptop",
+    "position": 10,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_booking"
       },
       "state": "held"
     }

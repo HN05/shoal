@@ -191,7 +191,7 @@ async fn add_asleep_details<W: RepositoryPart>(daemon: &dyn Daemon, space: &mut 
         Err(error) => crate::log!("leases the agent of {id} keeps unread: {error:#}"),
     }
     match daemon.agents().asleep_hold(id).await {
-        Ok(held_by) => asleep.held_by = held_by,
+        Ok(held) => asleep.held = held,
         Err(error) => crate::log!("what holds back the restore of {id} unread: {error:#}"),
     }
 }

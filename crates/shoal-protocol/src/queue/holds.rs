@@ -36,6 +36,9 @@ pub fn held_by_label(held: &HeldBy) -> String {
         }
         HeldBy::BehindUnestimated => "a build without an estimate ranked above it".into(),
         HeldBy::Disk => "low disk space".into(),
+        HeldBy::DiskRecovery => "free disk space below the cleanup threshold".into(),
+        HeldBy::ItemsClaimed => "changes to linked items".into(),
+        HeldBy::NoWaitingWrapper => "no wrapper waiting to restore the agent".into(),
         HeldBy::MaxHeavyAgents => "machine.max_heavy_agents".into(),
         HeldBy::MaxJobs => "machine.max_jobs".into(),
         HeldBy::RepositoryLimit => "agents.max_heavy_running".into(),
