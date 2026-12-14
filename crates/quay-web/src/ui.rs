@@ -6,6 +6,7 @@ mod items;
 mod notices;
 mod palette;
 mod panel;
+mod removal;
 mod settings;
 mod shell;
 mod sidebar;
@@ -45,6 +46,7 @@ fn Page(sample: Sample) -> impl IntoView {
             <MainPane />
             <panel::Panel />
             <settings::Settings />
+            <removal::Removal />
             <palette::Palette />
             <notices::Notices />
         </div>

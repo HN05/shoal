@@ -133,6 +133,7 @@ fn header_action(action: Action) -> impl IntoView {
         Msg::OpenTerminal(_) => Some(icons::terminal().into_any()),
         Msg::OpenPanel(PanelTab::Diff) => Some(icons::diff().into_any()),
         Msg::OpenPanel(PanelTab::Pr) => Some(icons::pull_request().into_any()),
+        Msg::RemoveSpace(_) => Some(icons::trash().into_any()),
         _ => None,
     };
     match icon {

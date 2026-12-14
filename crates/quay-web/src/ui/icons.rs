@@ -65,6 +65,12 @@ pub fn close() -> impl IntoView {
     icon(r#"<path d="m6 6 12 12M18 6 6 18"/>"#)
 }
 
+pub fn trash() -> impl IntoView {
+    icon(
+        r#"<path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v5M14 11v5"/>"#,
+    )
+}
+
 pub fn reload() -> impl IntoView {
     icon(r#"<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>"#)
 }

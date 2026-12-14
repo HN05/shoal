@@ -292,3 +292,45 @@
   overflow: auto;
   white-space: pre-wrap;
 }
+
+.removal {
+  padding-bottom: 1rem;
+}
+
+.removal-checking {
+  color: var(--muted);
+}
+
+.removal-losses {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.removal-losses code {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+
+.removal-files {
+  max-height: 12rem;
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.625rem;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 1rem;
+}
