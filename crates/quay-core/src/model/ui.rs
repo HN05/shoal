@@ -68,7 +68,7 @@ pub(crate) struct Loads {
     pub(crate) diffs: Loaded<String>,
     pub(crate) files: Loaded<Vec<AttachedFile>>,
     pub(crate) demos: Loaded<Vec<Running>>,
-    pub(crate) starts: BTreeMap<RepositoryId, StartChoices>,
+    pub(crate) starts: StartsRead,
     next: u64,
 }
 
@@ -76,6 +76,33 @@ impl Loads {
     pub(crate) fn next_id(&mut self) -> LoadId {
         self.next += 1;
         LoadId::new(self.next)
+    }
+}
+
+/// What each repository's new threads may start with, read by one read at
+/// a time, so no answer arrives after a later read's.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct StartsRead {
+    choices: BTreeMap<RepositoryId, StartChoices>,
+    reading: BTreeSet<RepositoryId>,
+}
+
+impl StartsRead {
+    /// Whether a read of `repository` is to start: none is on its way.
+    pub(crate) fn begin(&mut self, repository: RepositoryId) -> bool {
+        self.reading.insert(repository)
+    }
+
+    pub(crate) fn finish(&mut self, repository: RepositoryId, read: Option<StartChoices>) {
+        self.reading.remove(&repository);
+        match read {
+            Some(choices) => self.choices.insert(repository, choices),
+            None => self.choices.remove(&repository),
+        };
+    }
+
+    pub(crate) fn get(&self, repository: &RepositoryId) -> Option<&StartChoices> {
+        self.choices.get(repository)
     }
 }
 

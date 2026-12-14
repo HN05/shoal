@@ -48,9 +48,12 @@ impl Model {
 
     /// Draft a thread in `repository`, and read what the daemon offers it
     /// to start with now, since the config may have changed since the last
-    /// draft.
+    /// draft. A read on its way answers for this draft too.
     pub(super) fn draft_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {
         self.ui.draft_thread(repository.clone());
+        if !self.ui.loads.starts.begin(repository.clone()) {
+            return Vec::new();
+        }
         vec![Effect::Daemon(DaemonEffect::ReadStartChoices {
             repository,
         })]

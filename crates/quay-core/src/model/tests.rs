@@ -149,7 +149,20 @@ fn a_draft_reads_what_its_repository_offers_each_time_it_opens() {
     for _ in 0..2 {
         let effects = model.update(Msg::NewThread(repository.clone()));
         assert_eq!(daemon(&effects), std::slice::from_ref(&read));
+        model.update(Msg::StartChoicesLost {
+            repository: repository.clone(),
+        });
     }
+}
+
+#[test]
+fn a_draft_opened_during_a_read_of_its_repository_starts_no_other() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+
+    let effects = model.update(Msg::NewThread(REPOSITORY.into()));
+
+    assert!(daemon(&effects).is_empty(), "{effects:?}");
 }
 
 fn started(effects: &[Effect]) -> Start {
