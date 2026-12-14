@@ -27,7 +27,7 @@ use anyhow::Result;
 use futures_util::future::join_all;
 
 use crate::client::output::queue::blocked_by;
-pub use crate::client::output::queue::{estimate_label, held_by_label, size_label, wait_label};
+pub use crate::client::output::queue::{estimate_label, wait_label};
 use crate::{
     cli::{
         list_status::{ListStatus, ListStatusStyle},
@@ -40,6 +40,8 @@ use crate::{
     },
     state::{AgentState, QueueKind, QueueState},
 };
+use shoal_protocol::queue::holds::held_by_label;
+pub use shoal_protocol::queue::holds::size_label;
 use shoal_protocol::{
     model::PooledEntry,
     progress::Progress,

@@ -281,7 +281,7 @@ fn hook_context(heading: &str, space: &str, updates: &Updates) -> String {
 fn memory_rise_notice(rise: ByteCount) -> String {
     format!(
         "Your own processes held {} more memory during your last tool call, as a build or test run directly does. Run builds and tests through `shoal run <name>` (`shoal run` lists the configured ones) or `shoal run -- <command>`: those wait until their memory is free, so the builds on this machine take turns.",
-        crate::client::output::queue::size_label(rise.0)
+        shoal_protocol::queue::holds::size_label(rise.0)
     )
 }
 

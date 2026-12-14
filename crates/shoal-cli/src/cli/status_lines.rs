@@ -1,6 +1,6 @@
-use shoal_client::output::queue::size_label;
 use shoal_protocol::forge::activity::status::ReviewState;
 use shoal_protocol::forge::items::item::ItemState;
+use shoal_protocol::queue::holds::size_label;
 use shoal_protocol::status_lines::{
     AlertLine, ApprovalLine, Blocking, Checks, IssueLine, Line, LinkedPr, MachineLine, Party,
     PrState, RepositoryLine, RunLine, RunState, SpaceLine, StatusLine, StatusLines, ThreadLine,
