@@ -59,10 +59,10 @@ async fn push_destinations(
         mapped.push(local.clone());
     }
     mapped.retain(|branch| candidates.contains(branch));
-    if mapped.is_empty() || git::configured_remote_url(path, remote).await?.is_none() {
+    if mapped.is_empty() {
         return Ok(Vec::new());
     }
-    let urls = git::remote_push_urls(path, remote).await?;
+    let urls = git::destinations::push_urls(path, remote).await?;
     if urls.iter().any(|url| points_to(url, forge)) {
         Ok(mapped)
     } else {
@@ -79,8 +79,7 @@ async fn upstream(
     if git::ref_exists(path, &reference).await?
         && let Some((remote, reference)) = git::upstream::branch_at(path, &reference).await?
         && let Some(name) = git::strip_local(&reference)
-        && let Some(url) = git::configured_remote_url(path, &remote).await?
-        && points_to(&url, forge)
+        && points_to(&git::destinations::fetch_url(path, &remote).await?, forge)
     {
         return Ok(Some(name.into()));
     }

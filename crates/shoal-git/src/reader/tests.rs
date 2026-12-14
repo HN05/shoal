@@ -548,7 +548,11 @@ fn a_remote_only_inherited_config_defines_is_not_the_repositorys() {
     let global = root.path().join("global.gitconfig");
     std::fs::write(
         &global,
-        "[remote \"origin\"]\n\turl = https://example.com/global\n",
+        "[remote \"origin\"]\n\turl = https://example.com/global\n\
+         [remote \"plain\"]\n\turl = https://forge.example/team/project\n\
+         [remote \"publish\"]\n\turl = https://example.com/old\n\tpushurl = mirror:team/project\n\
+         [url \"https://mirror.example/\"]\n\tinsteadOf = mirror:\n\
+         [url \"https://push.example/\"]\n\tpushInsteadOf = https://example.com/\n",
     )
     .unwrap();
     run_helper("an_inherited_remote_helper", &repo, |command| {
@@ -564,6 +568,22 @@ fn a_remote_only_inherited_config_defines_is_not_the_repositorys() {
 #[ignore = "run by a_remote_only_inherited_config_defines_is_not_the_repositorys"]
 async fn an_inherited_remote_helper() {
     let repo = helper_repository();
+    let fetch = crate::destinations::fetch_url(&repo, "origin")
+        .await
+        .unwrap();
+    assert_eq!(fetch, "https://example.com/global");
+    let plain = crate::destinations::push_urls(&repo, "plain")
+        .await
+        .unwrap();
+    assert_eq!(plain, ["https://forge.example/team/project"]);
+    let push = crate::destinations::push_urls(&repo, "origin")
+        .await
+        .unwrap();
+    assert_eq!(push, ["https://push.example/global"]);
+    let explicit = crate::destinations::push_urls(&repo, "publish")
+        .await
+        .unwrap();
+    assert_eq!(explicit, ["https://mirror.example/team/project"]);
     for remote in ["origin", "fork"] {
         let url = crate::configured_remote_url(&repo, remote).await.unwrap();
         assert_eq!(url, None, "{remote}");

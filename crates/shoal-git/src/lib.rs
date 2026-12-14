@@ -11,6 +11,7 @@ pub mod config_env;
 pub mod conflicts;
 pub mod copy;
 pub mod default_branch;
+pub mod destinations;
 pub mod detached;
 pub mod diff;
 pub mod display;

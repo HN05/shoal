@@ -512,7 +512,9 @@ repository can publish to this one, for example when it pushes to a fork.
 The daemon reads each local workspace's Git config, using its registered
 checkout while the worktree is pending.
 The daemon matches the upstream by its fetch URL and checks every effective
-push URL for mapped branches.
+push URL for mapped branches. Both checks include remotes defined only
+in global Git config because Git can push to those remotes even when
+`git remote get-url` refuses them.
 
 The CLI confirms a plan of repository IDs, branch names and heads in branch
 name order. A plan can span several response frames, but the confirmation
