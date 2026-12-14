@@ -897,6 +897,9 @@ async fn answer_request(
     if !(mismatches.speaks(&server.manager, &mut stream, request.id, request.protocol)).await? {
         return Ok(());
     }
+    // Register before authorization so revocation either refuses this request
+    // or waits for its effects before replacing its worker.
+    let _worker_request = scope.and_then(|token| server.manager.operations.worker_request(token));
     let sent = gateway::sender(&server.manager, scope, request.gateway.as_ref()).await;
     let device = match sent {
         Ok(gateway::Sender::Scoped) => None,

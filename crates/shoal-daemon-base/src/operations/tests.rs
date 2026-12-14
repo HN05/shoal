@@ -238,3 +238,19 @@ async fn abandoning_a_reservation_notifies_existing_followers_of_failure() {
     let (_, end) = entry.events_from(0);
     assert!(matches!(end, Some(Ended::Failed(_))), "{end:?}");
 }
+
+#[tokio::test]
+async fn revocation_refuses_new_requests_while_admitted_requests_drain() {
+    let root = tempfile::tempdir().unwrap();
+    let operations = operations(&root).await;
+    let (token, requests) = operations.issue_tracked(Caller::root());
+    let first = operations.worker_request(&token).unwrap();
+    let second = operations.worker_request(&token).unwrap();
+    operations.revoke(&token);
+    assert!(operations.worker_request(&token).is_none());
+    assert!(operations.caller(&token).is_none());
+    drop(first);
+    assert!(!requests.is_closed());
+    drop(second);
+    assert!(requests.is_closed());
+}

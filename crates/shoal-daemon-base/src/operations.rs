@@ -4,11 +4,13 @@
 mod entry;
 mod recorded;
 mod reserved;
+mod scopes;
 mod unrecorded;
 mod worker;
 
 pub use entry::Entry;
 pub use recorded::{MoveRecords, MoveWorker, PushRecords, Recorded, Records, RevertRecords};
+pub use scopes::WorkerRequest;
 pub use unrecorded::Unrecorded;
 
 use shoal_ids::space_ids::SpaceId;
@@ -24,7 +26,6 @@ use shoal_protocol::paths::Paths;
 use shoal_store::Store;
 use uuid::Uuid;
 
-use crate::callers::Caller;
 use crate::gates::Gates;
 use crate::protocol::operations::{Ended, OperationKind, Order};
 #[cfg(any(test, feature = "test-support"))]
@@ -39,10 +40,7 @@ pub struct Operations {
     store: Store,
     records: Records,
     entries: Mutex<HashMap<String, Arc<Entry>>>,
-    /// Scope token → the caller a running worker acts as, so the worker
-    /// keeps its caller's scope, execution included, after that caller
-    /// ends, until the worker exits.
-    scopes: Mutex<HashMap<ScopeToken, Caller>>,
+    scopes: Mutex<HashMap<ScopeToken, scopes::Scope>>,
     /// Whether workers are fakes tests drive.
     #[cfg(any(test, feature = "test-support"))]
     faked: std::sync::atomic::AtomicBool,
@@ -207,27 +205,6 @@ impl Operations {
     async fn expire(&self, id: &str) {
         tokio::time::sleep(RETAIN).await;
         self.forget(id);
-    }
-
-    /// A new token that acts as `caller` for a worker, an operation's or
-    /// another the daemon runs for the caller, until [`Self::revoke`]
-    /// revokes it.
-    pub fn issue(&self, caller: &Caller) -> ScopeToken {
-        let token = ScopeToken::generate();
-        let mut scopes = self.scopes.lock().unwrap_or_else(PoisonError::into_inner);
-        scopes.insert(token.clone(), caller.clone());
-        token
-    }
-
-    pub fn revoke(&self, token: &ScopeToken) {
-        let mut scopes = self.scopes.lock().unwrap_or_else(PoisonError::into_inner);
-        scopes.remove(token);
-    }
-
-    /// The caller a worker's `token` acts as, while the worker runs.
-    pub fn caller(&self, token: &ScopeToken) -> Option<Caller> {
-        let scopes = self.scopes.lock().unwrap_or_else(PoisonError::into_inner);
-        scopes.get(token).cloned()
     }
 }
 
