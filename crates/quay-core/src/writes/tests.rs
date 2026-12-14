@@ -206,6 +206,7 @@ fn a_start_is_confirmed_once_the_space_it_created_arrives() {
     let start = Write::Start(Start {
         repository: REPOSITORY.into(),
         branch: None,
+        unsent_branch: None,
         task: "Look".to_owned(),
         mode: None,
         agent: None,

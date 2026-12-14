@@ -293,6 +293,27 @@ fn a_refused_start_returns_to_its_draft() {
 }
 
 #[test]
+fn a_refused_start_returns_the_branch_its_mode_left_out() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::StartChoicesRead {
+        repository: REPOSITORY.into(),
+        choices: start_choices(&["claude"], None),
+    });
+    model.update(Msg::EditBranch("fix-login".to_owned()));
+    model.update(Msg::EditComposer("Plan the login fix".to_owned()));
+    model.update(Msg::ChooseMode("plan".into()));
+    let start = started(&model.update(Msg::SubmitComposer));
+    assert_eq!(start.branch, None);
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "no agent is configured".to_owned();
+
+    model.update(Msg::WriteRefused { id, reason });
+
+    assert_eq!(model.ui.drafts[REPOSITORY].branch, "fix-login");
+}
+
+#[test]
 fn a_start_refused_after_the_user_moved_on_waits_in_its_draft() {
     let target = workspace("w1", 1, "fix", 0);
     let mut model = model_with(vec![space(target.clone())]);

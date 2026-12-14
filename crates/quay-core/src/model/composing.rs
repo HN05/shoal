@@ -124,9 +124,15 @@ pub(crate) fn start_of(draft: &Draft, choices: Option<&StartChoices>) -> Option<
     let agent = choices.and_then(|choices| choices.agent(draft.agent.as_ref()));
     let branch = draft.branch.trim();
     let takes_branch = starts::takes_branch(mode);
+    let branch = (!branch.is_empty()).then(|| branch.to_owned());
+    let (branch, unsent_branch) = match takes_branch {
+        true => (branch, None),
+        false => (None, branch),
+    };
     (!task.is_empty()).then(|| Start {
         repository: draft.repository.clone(),
-        branch: (takes_branch && !branch.is_empty()).then(|| branch.to_owned()),
+        branch,
+        unsent_branch,
         task: task.to_owned(),
         mode: mode.map(|mode| mode.name.clone()),
         agent: agent.cloned(),

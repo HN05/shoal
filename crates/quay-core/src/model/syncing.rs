@@ -122,7 +122,7 @@ impl Model {
                 }
                 self.ui.restore_draft(Draft {
                     repository: start.repository,
-                    branch: start.branch.unwrap_or_default(),
+                    branch: start.branch.or(start.unsent_branch).unwrap_or_default(),
                     task: start.task,
                     mode: start.mode,
                     agent: start.agent,

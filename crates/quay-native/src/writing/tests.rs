@@ -8,6 +8,7 @@ fn a_start_names_its_repository_branch_task_mode_and_agent() {
     let launch = launch(Start {
         repository: "r1".into(),
         branch: Some("fix-login".to_owned()),
+        unsent_branch: None,
         task: "Fix the login".to_owned(),
         mode: Some("plan".into()),
         agent: Some("codex".parse().unwrap()),

@@ -74,6 +74,9 @@ impl Eq for ShownRequest {}
 pub struct Start {
     pub repository: RepositoryId,
     pub branch: Option<String>,
+    /// The branch the draft held where the start's mode takes none. The
+    /// start leaves it out, and it returns to the draft with a refusal.
+    pub unsent_branch: Option<String>,
     pub task: String,
     pub mode: Option<ModeName>,
     pub agent: Option<Agent>,
