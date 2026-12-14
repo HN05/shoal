@@ -15,6 +15,9 @@ use super::{
 };
 use crate::Write;
 
+// A block alone can hold several MiB.
+const BLOCKS_PER_WRITE: u32 = 4;
+
 /// Remove the entries `sequences` names, wherever the log keeps them. A
 /// sequence number that names no entry is skipped.
 pub fn remove(tx: &Write<'_>, sequences: &[Sequence]) -> Result<()> {
@@ -55,10 +58,36 @@ struct Stream<'a> {
     limit: u32,
 }
 
+impl Stream<'_> {
+    fn rows(&self, db: &Connection) -> Result<Vec<Sequence>> {
+        let mut statement = db.prepare_cached(
+            "SELECT sequence FROM log WHERE space IS ?1 AND class=?2 AND at<?3
+                ORDER BY sequence LIMIT ?4",
+        )?;
+        let selected = params![self.space, self.class, self.until, self.limit];
+        let rows = statement.query_map(selected, |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn block_headers(&self, db: &Connection) -> Result<Vec<(i64, Sequence, UnixTime)>> {
+        let mut statement = db.prepare_cached(
+            "SELECT id,last_sequence,last_at FROM log_blocks
+                WHERE space IS ?1 AND class=?2 AND first_at<?3
+                ORDER BY last_sequence LIMIT ?4",
+        )?;
+        let limit = self.limit.min(BLOCKS_PER_WRITE);
+        let selected = params![self.space, self.class, self.until, limit];
+        let headers =
+            statement.query_map(selected, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        Ok(headers.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
 /// What removing some entries changes, read before anything changes.
 struct Removal {
     /// The entries rows keep.
     rows: Vec<Sequence>,
+    whole_blocks: Vec<i64>,
     /// Each block that loses entries, with those it keeps.
     blocks: Vec<(Block, Vec<Packed>)>,
     /// The last entry it removes from a block.
@@ -92,6 +121,7 @@ impl Removal {
         }
         Ok(Self {
             rows,
+            whole_blocks: Vec::new(),
             blocks,
             last_in_blocks,
         })
@@ -99,26 +129,16 @@ impl Removal {
 
     /// What removing a batch of `stream`'s entries changes in `db`.
     fn of_stream(db: &Connection, stream: &Stream<'_>) -> Result<Self> {
-        let selected = params![stream.space, stream.class, stream.until, stream.limit];
-        let rows: Vec<Sequence> = {
-            let mut statement = db.prepare_cached(
-                "SELECT sequence FROM log WHERE space IS ?1 AND class=?2 AND at<?3
-                    ORDER BY sequence LIMIT ?4",
-            )?;
-            let rows = statement.query_map(selected, |row| row.get(0))?;
-            rows.collect::<rusqlite::Result<_>>()?
-        };
-        let ids: Vec<i64> = {
-            let mut statement = db.prepare_cached(
-                "SELECT id FROM log_blocks WHERE space IS ?1 AND class=?2 AND first_at<?3
-                    ORDER BY first_sequence LIMIT ?4",
-            )?;
-            let ids = statement.query_map(selected, |row| row.get(0))?;
-            ids.collect::<rusqlite::Result<_>>()?
-        };
+        let rows = stream.rows(db)?;
+        let mut whole_blocks = Vec::new();
         let mut blocks = Vec::new();
         let mut last_in_blocks = None;
-        for id in ids {
+        for (id, last, last_at) in stream.block_headers(db)? {
+            if last_at < stream.until {
+                whole_blocks.push(id);
+                last_in_blocks = last_in_blocks.max(Some(last));
+                continue;
+            }
             let block = blocks::load(db, id)?;
             let (gone, kept): (Vec<Packed>, Vec<Packed>) =
                 (block.unpack(db)?.into_iter()).partition(|entry| entry.at < stream.until);
@@ -127,6 +147,7 @@ impl Removal {
         }
         Ok(Self {
             rows,
+            whole_blocks,
             blocks,
             last_in_blocks,
         })
@@ -141,6 +162,9 @@ impl Removal {
     fn apply(self, tx: &Write<'_>) -> Result<()> {
         for sequence in self.rows {
             delete_row(tx, sequence)?;
+        }
+        for id in self.whole_blocks {
+            blocks::delete(tx, id)?;
         }
         for (block, kept) in &self.blocks {
             blocks::rewrite(tx, block, kept)?;

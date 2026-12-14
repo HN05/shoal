@@ -145,3 +145,20 @@ fn a_block_that_loses_no_entry_is_left_as_it_is() {
 
     assert_eq!(sequences_of(super::kept(held(&[1, 2]), &removed)), None);
 }
+
+#[test]
+fn removing_a_whole_stream_uses_block_headers_for_the_last_sequence() -> Result<()> {
+    let mut db = packed()?;
+    let tx = test_support::write(&mut db)?;
+    tx.execute("UPDATE log_blocks SET body=x'00' WHERE space='worker'", [])?;
+    let removed = remove_stream(
+        &tx,
+        Some(&"worker".into()),
+        EntryClass::Journal,
+        Some(UnixTime::from_seconds(NOW)),
+        1,
+    )?;
+    assert_eq!(removed, Some(Sequence::new(3)));
+    assert_eq!(kept(&tx)?, [4, 5]);
+    Ok(())
+}

@@ -199,8 +199,7 @@ pub(super) fn insert(tx: &Connection, stream: &Stream, entries: &[Packed]) -> Re
 /// none.
 pub(super) fn rewrite(tx: &Connection, block: &Block, entries: &[Packed]) -> Result<()> {
     if entries.is_empty() {
-        tx.execute("DELETE FROM log_blocks WHERE id=?1", [block.id])?;
-        return Ok(());
+        return delete(tx, block.id);
     }
     tx.execute("DELETE FROM log_block_kinds WHERE block=?1", [block.id])?;
     let framed = Framed::new(block.stream.class, entries)?;
@@ -220,6 +219,12 @@ pub(super) fn rewrite(tx: &Connection, block: &Block, entries: &[Packed]) -> Res
     )
     .context("write a change log block again")?;
     record_kinds(tx, block.id, entries)
+}
+
+pub(super) fn delete(tx: &Connection, id: i64) -> Result<()> {
+    tx.prepare_cached("DELETE FROM log_blocks WHERE id=?1")?
+        .execute([id])?;
+    Ok(())
 }
 
 /// Record how many of `entries`, which the block `id` holds, are of each
