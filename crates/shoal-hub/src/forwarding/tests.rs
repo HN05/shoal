@@ -151,9 +151,7 @@ fn a_forwarded_edit_names_a_local_queued_agent_by_its_space() {
         (id == "entry").then(|| space.clone())
     })
     .unwrap();
-    let Operation::Space(SpaceMethod::SetSpace { change, .. }) =
-        serde_json::from_value(sent).unwrap()
-    else {
+    let Operation::Space(SpaceMethod::SetSpace { change, .. }) = sent else {
         panic!("expected set")
     };
     assert_eq!(change.add_blocker, [space.as_str(), "i3"]);

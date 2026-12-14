@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::{
-    forge::{ForgeRepo, items::reference::ItemRef},
     hub::{
         Member,
         directory::Directory,
@@ -15,6 +14,32 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::{records, waiting};
+
+pub(in crate::pool) fn blocker_repository(
+    task: &PooledTask,
+    command: &super::Command,
+) -> Result<Option<crate::routing::Routed>> {
+    let super::Command::Set(change) = command else {
+        return Ok(None);
+    };
+    if task.job().is_some() {
+        return Ok(None);
+    }
+    for target in change.add_blocker.iter().chain(&change.remove_blocker) {
+        if NamedBlocker::parse(target)?.numbered().is_some() {
+            let origin = task
+                .repository
+                .as_ref()
+                .and_then(|repo| repo.url.clone())
+                .context("the start has no repository URL. Use the item's URL")?;
+            return Ok(Some(crate::routing::Routed::BlockerRepository {
+                space: task.space.clone(),
+                origin,
+            }));
+        }
+    }
+    Ok(None)
+}
 
 pub(super) fn set(
     tx: &Write<'_>,
@@ -112,10 +137,7 @@ impl Targets<'_> {
 
     fn resolve(&self, input: &str, removing: bool) -> Result<Blocker> {
         let named = NamedBlocker::parse(input)?;
-        if let Some((kind, number)) = named.numbered() {
-            let repo = self.repository()?;
-            return Ok(ItemRef::numbered(&repo, kind, number)?.into());
-        }
+        ensure!(named.numbered().is_none(), "use a URL for blocker {input}");
         match named {
             NamedBlocker::Blocker(Blocker::Space(name)) => {
                 let selector = SpaceSelector::parse(&name)?;
@@ -128,19 +150,6 @@ impl Targets<'_> {
             NamedBlocker::Blocker(blocker) => Ok(blocker),
             NamedBlocker::Resolve(_) => bail!("{input} names its repository. Use the item's URL"),
         }
-    }
-
-    fn repository(&self) -> Result<ForgeRepo> {
-        if let Some(issue) = self.task.issues.first().or(self.task.planning.as_ref()) {
-            return Ok(issue.repository().clone());
-        }
-        let url = self
-            .task
-            .repository
-            .as_ref()
-            .and_then(|repo| repo.url.as_deref())
-            .context("the start has no repository URL. Use the item's URL")?;
-        ForgeRepo::parse(url)
     }
 }
 

@@ -22,6 +22,7 @@ use crate::{
 mod editing;
 mod request;
 
+pub(super) use editing::blocker_repository;
 pub(super) use request::{command, ensure_reached};
 
 pub(super) enum Command {

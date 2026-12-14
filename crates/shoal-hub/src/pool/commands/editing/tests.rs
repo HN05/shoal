@@ -35,8 +35,8 @@ fn start() -> PooledTask {
 
 fn replacement() -> SpaceChange {
     SpaceChange {
-        add_blocker: vec!["i4630".into(), NEXT.into()],
-        remove_blocker: vec!["i4626".into(), FIRST.into()],
+        add_blocker: vec![NEXT.into(), NEXT.into()],
+        remove_blocker: vec![FIRST.into(), FIRST.into()],
         reason: Some("Waiting for the API".into()),
         name: Some("New name".into()),
         priority: Some(Priority::URGENT),
@@ -100,7 +100,11 @@ fn invalid_blockers_leave_the_whole_start_unchanged() {
     let tx = crate::test_support::write(&mut db).unwrap();
     let task = start();
     records::put(&tx, &hub().id, &task, UnixTime::EPOCH).unwrap();
-    for (add, remove) in [("s119", "i4626"), ("s404", "i4626"), ("i4630", "i777")] {
+    for (add, remove) in [
+        ("s119", FIRST),
+        ("s404", FIRST),
+        (NEXT, "https://forge.example/team/app/issues/777"),
+    ] {
         let change = SpaceChange {
             add_blocker: vec![add.into()],
             remove_blocker: vec![remove.into()],
@@ -125,7 +129,7 @@ fn a_stopped_start_can_drop_its_last_blocker_without_resuming() {
     let run = |command| answer(&tx, &hub(), &task.space, command).unwrap();
     run(Command::Stop);
     run(Command::Set(SpaceChange {
-        remove_blocker: vec!["i4626".into()],
+        remove_blocker: vec![FIRST.into()],
         ..Default::default()
     }));
     let bid = || records::claim_at(&tx, &task.space, &hub().id, 1, UnixTime::EPOCH).unwrap();
@@ -187,7 +191,10 @@ fn a_chat_can_wait_for_remote_pooled_and_unreported_spaces_by_id() {
 #[test]
 fn repeated_additions_change_the_reason_without_duplicating_pr_or_ci_waits() {
     let change = |reason: &str| SpaceChange {
-        add_blocker: vec!["pr17".into(), "ci42".into()],
+        add_blocker: vec![
+            "https://forge.example/team/app/pulls/17".into(),
+            "https://forge.example/team/app/actions/runs/42".into(),
+        ],
         reason: Some(reason.into()),
         ..Default::default()
     };
@@ -245,5 +252,30 @@ fn status_and_progress_show_the_replacement_while_dependents_wait_on_the_same_sp
     assert_eq!(
         read(&dependent.space).blockers[0].target,
         task.space.as_str()
+    );
+}
+
+#[test]
+fn numbered_blockers_use_the_start_origin_even_with_an_assigned_issue() {
+    let mut task = start();
+    for (add, remove) in [(NEXT, "i4626"), ("pr3", FIRST)] {
+        let edit = Command::Set(SpaceChange {
+            add_blocker: vec![add.into()],
+            remove_blocker: vec![remove.into()],
+            ..Default::default()
+        });
+        let Some(crate::routing::Routed::BlockerRepository { space, origin }) =
+            blocker_repository(&task, &edit).unwrap()
+        else {
+            panic!("missing repository for {add} and {remove}")
+        };
+        assert_eq!(space, task.space);
+        assert_eq!(origin, "https://forge.example/team/app.git");
+        task.issues.push(FIRST.parse().unwrap());
+    }
+    assert!(
+        blocker_repository(&task, &Command::Set(replacement()))
+            .unwrap()
+            .is_none()
     );
 }

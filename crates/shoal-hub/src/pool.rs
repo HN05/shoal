@@ -17,13 +17,13 @@ use shoal_protocol::{
         routing::{Told, Vouched},
     },
     placement::snapshot::Capacity,
-    protocol::{Body, Operation},
+    protocol::Operation,
     space_names::SpaceSelector,
 };
 use shoal_schedule::placement::pool::Bid;
 use shoal_store::State;
 
-use crate::{Hub, daemon::Daemon, log, time::UnixTime};
+use crate::{Hub, daemon::Daemon, log, routing::Routed, time::UnixTime};
 
 mod assignees;
 pub(crate) mod bids;
@@ -292,20 +292,23 @@ impl Hub {
         space: &SpaceSelector,
         (operation, caller): (&Operation, &Vouched),
         from: &Member,
-    ) -> Result<Option<Body>> {
+    ) -> Result<Option<Routed>> {
         let entries = self.unrecorded_pool_entries().await?;
         let pooled = |entry: &PoolEntry| space.selects(&entry.task.space, entry.task.number);
         let Some(entry) = entries.iter().find(|entry| pooled(entry)) else {
             return Ok(None);
         };
         if let Some(outside) = commands::ensure_reached(directory, entry, caller, space)? {
-            return Ok(Some(outside));
+            return Ok(Some(Routed::Answered(Box::new(outside))));
         }
         let command = commands::command(operation, space, caller)?;
+        if let Some(context) = commands::blocker_repository(&entry.task, &command)? {
+            return Ok(Some(context));
+        }
         if let commands::Command::StartNow { machine } = command {
             let named = (machine.as_ref()).map(|machine| (machine, from));
             let started = self.start_pooled_now(daemon, directory, entry, named);
-            return started.await.map(Some);
+            return Ok(Some(Routed::Answered(Box::new(started.await?))));
         }
         let own = self.own_member().await?;
         let hub = (directory.machine(&own).cloned()).context("the hub lists its own machine")?;
@@ -316,7 +319,7 @@ impl Hub {
             .await?;
         self.pool_changed();
         self.release_left(daemon, left).await;
-        Ok(Some(answer))
+        Ok(Some(Routed::Answered(Box::new(answer))))
     }
 
     /// A message that waits for a pooled space's

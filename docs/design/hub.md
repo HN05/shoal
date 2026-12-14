@@ -1684,9 +1684,12 @@ recording the start refuses changes while recovery could replace its
 space. The caller's machine replaces a queued agent's entry ID with the
 space ID before forwarding an edit.
 
-The hub resolves numbered blockers in the start's repository and space
-selectors in the directory. It checks removals against the original
-launch. One transaction replaces the blockers, reasons, name and priority
+For numbered item blockers the hub checks control and returns the start's
+space ID and repository URL. The caller's machine uses the configured or
+detected forge to expand the numbers to URLs and sends the edit by space
+ID. The hub checks ownership and scope again. It resolves space selectors
+in the directory and checks removals against the original launch.
+One transaction replaces the blockers, reasons, name and priority
 on the ungranted record. An invalid change or a grant that wins the race
 leaves the entire record alone. Dependents keep waiting on the same space
 ID. Clearing the last blocker leaves a manual stop in force.

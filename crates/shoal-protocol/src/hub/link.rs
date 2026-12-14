@@ -876,6 +876,10 @@ pub enum Reply {
     Modes(Vec<crate::placement::snapshot::Mode>),
     Claimed(Option<SpaceNumber>),
     Pooled(SpaceNumber),
+    BlockerRepository {
+        space: SpaceId,
+        origin: String,
+    },
     Offers(Vec<super::pool::Offer>),
     Bid(super::pool::BidOutcome),
     Pool(Vec<super::pool::PoolEntry>),

@@ -31,6 +31,7 @@ use crate::{
 pub(crate) enum Routed {
     To(Box<Passed>),
     Answered(Box<Body>),
+    BlockerRepository { space: SpaceId, origin: String },
     NoSpace,
 }
 
@@ -61,6 +62,9 @@ impl Hub {
                         .map_err(|error| unanswered(&machine, space, error))
                 }
                 Routed::Answered(body) => answered(*body),
+                Routed::BlockerRepository { space, origin } => {
+                    Ok(Reply::BlockerRepository { space, origin })
+                }
                 Routed::NoSpace => Ok(Reply::NoSpace),
             }
         };
@@ -87,6 +91,9 @@ impl Hub {
                     streamed.map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))
                 }
                 Routed::Answered(body) => answered(*body),
+                Routed::BlockerRepository { space, origin } => {
+                    Ok(Reply::BlockerRepository { space, origin })
+                }
                 Routed::NoSpace => Ok(Reply::NoSpace),
             }
         };
@@ -108,7 +115,7 @@ impl Hub {
         {
             return to_claimant(machine, id, space, request);
         }
-        if let Some(body) = self
+        if let Some(routed) = self
             .answer_pooled(
                 daemon,
                 &directory,
@@ -118,7 +125,7 @@ impl Hub {
             )
             .await?
         {
-            return Ok(Routed::Answered(Box::new(body)));
+            return Ok(routed);
         }
         if let Some(owner) = listed_elsewhere(&directory, &from.id, space)? {
             return to_owner(&directory, owner, space, operation, request);

@@ -200,3 +200,97 @@ async fn a_pooled_job_s_start_now_is_refused_here_to_a_scope_that_reaches_none_o
     assert!(matches!(body, Body::Ok), "{body:?}");
     assert_eq!(asked.route.load(Ordering::SeqCst), 1);
 }
+
+async fn pooled_edit(forge: &str) -> protocol::SpaceChange {
+    use crate::daemon::test_support::global_config;
+    use shoal_ids::space_ids::SpaceId;
+    use shoal_protocol::priority::Priority;
+
+    let daemon = TestDaemon::start().await;
+    daemon.manager.publish_config(global_config(&format!(
+        "[machine.forges.\"code.example\"]\ntype = \"{forge}\"\n"
+    )));
+    let id = SpaceId::generate();
+    let target = SpaceSelector::id(&id);
+    let (sent, mut edits) = tokio::sync::mpsc::unbounded_channel();
+    let answer = move |call| match call {
+        Call::Directory => Reply::Directory(Default::default()),
+        Call::Route {
+            space: SpaceSelector::Number(_),
+            ..
+        } => Reply::BlockerRepository {
+            space: id.clone(),
+            origin: "https://code.example/team/app.git".into(),
+        },
+        Call::Route { space, request } => {
+            sent.send((space, request)).unwrap();
+            let frames = vec![serde_json::to_value(Response::new(1, Body::Ok)).unwrap()];
+            Reply::Answered(Answered { frames })
+        }
+        _ => Reply::Left,
+    };
+    let _link = join_stand_in(&daemon.manager.hub, "laptop", answer).await;
+    let mut stream = daemon.raw().await;
+    let edit = SpaceMethod::SetSpace {
+        space: SpaceSelector::Number(119.into()),
+        change: protocol::SpaceChange {
+            add_blocker: vec!["pr3".into(), "ci42".into(), "s5".into()],
+            remove_blocker: vec!["i3".into()],
+            reason: Some("Waiting for the API".into()),
+            priority: Some(Priority::URGENT),
+            name: Some("New name".into()),
+        },
+    };
+    protocol::write(&mut stream, &Request::new(Operation::Space(edit)))
+        .await
+        .unwrap();
+    let response: Response = protocol::read(&mut stream).await.unwrap();
+    assert!(matches!(response.body, Body::Ok), "{response:?}");
+    let (route, request) = edits.try_recv().unwrap();
+    assert_eq!(route, target);
+    assert_eq!(request.space.as_ref(), target.given_id());
+    let Operation::Space(SpaceMethod::SetSpace { space, change }) =
+        serde_json::from_value(request.method).unwrap()
+    else {
+        panic!("expected a space edit")
+    };
+    assert_eq!(space, target);
+    assert_eq!(change.priority, Some(Priority::URGENT));
+    assert_eq!(change.name.as_ref().unwrap().as_str(), "New name");
+    assert_eq!(change.reason.as_deref(), Some("Waiting for the API"));
+    change
+}
+
+#[tokio::test]
+async fn a_pooled_edit_uses_the_configured_gitlab_routes() {
+    let edit = pooled_edit("gitlab").await;
+    assert_eq!(
+        edit.remove_blocker,
+        ["https://code.example/team/app/-/issues/3"]
+    );
+    assert_eq!(
+        edit.add_blocker,
+        [
+            "https://code.example/team/app/-/merge_requests/3",
+            "https://code.example/team/app/-/pipelines/42",
+            "s5"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_pooled_edit_uses_the_configured_github_enterprise_routes() {
+    let edit = pooled_edit("github").await;
+    assert_eq!(
+        edit.remove_blocker,
+        ["https://code.example/team/app/issues/3"]
+    );
+    assert_eq!(
+        edit.add_blocker,
+        [
+            "https://code.example/team/app/pull/3",
+            "https://code.example/team/app/actions/runs/42",
+            "s5"
+        ]
+    );
+}

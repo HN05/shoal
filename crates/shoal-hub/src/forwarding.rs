@@ -1,5 +1,6 @@
 use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::callers::{Access, Caller, Requester};
+use shoal_daemon_base::forge_access::ForgeAccess;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, ensure};
@@ -12,7 +13,7 @@ use shoal_protocol::{
         link::{Call, Reply},
         routing::{Delivery, Forwarded, Vouched, VouchedSpace},
     },
-    protocol::{Body, Forwarding, Operation, Response, attaches_files},
+    protocol::{Body, Forwarding, Operation, Response, SpaceChange, SpaceMethod, attaches_files},
     space_names::SpaceSelector,
 };
 
@@ -29,6 +30,8 @@ use crate::{
         Routed, files_stay_here, frames, kept_elsewhere, listed_elsewhere, pooled_in, refusal,
     },
 };
+
+mod blockers;
 
 pub struct Unanswered<'a> {
     pub method: serde_json::Value,
@@ -47,10 +50,14 @@ impl Hub {
     pub async fn answer_elsewhere(
         &self,
         daemon: &dyn Daemon,
+        forges: &ForgeAccess,
         space: &SpaceSelector,
         request: Unanswered<'_>,
     ) -> Option<Result<Elsewhere>> {
-        let forwarded = match self.routed_request(daemon, space, &request).await {
+        let (forwarded, change) = match self
+            .routed_request(daemon, space, request.caller, request.method)
+            .await
+        {
             Ok(forwarded) => forwarded,
             Err(error) => return Some(Err(error)),
         };
@@ -64,25 +71,72 @@ impl Hub {
                     .map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))
                     .transpose()
             }
-            _ => self.forward_routed(daemon, space, forwarded).await,
+            _ => {
+                let reply = self.route_once(daemon, space, forwarded).await;
+                let Ok(Reply::BlockerRepository { space: id, origin }) = reply else {
+                    return routed_reply(space, reply);
+                };
+                let target = SpaceSelector::id(&id);
+                Some(
+                    self.edit_pooled(daemon, forges, &target, &origin, request.caller, change)
+                        .await,
+                )
+            }
         }
+    }
+
+    async fn edit_pooled(
+        &self,
+        daemon: &dyn Daemon,
+        forges: &ForgeAccess,
+        target: &SpaceSelector,
+        origin: &str,
+        caller: &Caller,
+        change: Option<SpaceChange>,
+    ) -> Result<Elsewhere> {
+        let change = change.context("only a space edit resolves pooled blockers")?;
+        let method = blockers::resolve(forges, change, target, origin).await?;
+        let edit = self.forwarded(daemon, target, caller, method).await?;
+        self.forward_routed(daemon, target, edit)
+            .await
+            .with_context(|| {
+                format!(
+                    "the hub could not reach space {target}. Check shoal status before retrying"
+                )
+            })?
     }
 
     async fn routed_request(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceSelector,
-        request: &Unanswered<'_>,
-    ) -> Result<Forwarded> {
-        let method = {
+        caller: &Caller,
+        method: serde_json::Value,
+    ) -> Result<(Forwarded, Option<SpaceChange>)> {
+        let operation = {
             let state = self.store.state();
-            without_caller_machine(request.method.clone(), |id| {
+            without_caller_machine(method, |id| {
                 shoal_store::agent_queue::launch_space(&state, id)
             })?
         };
+        let method = serde_json::to_value(&operation)?;
+        let change = match operation {
+            Operation::Space(SpaceMethod::SetSpace { change, .. }) => Some(change),
+            _ => None,
+        };
+        Ok((self.forwarded(daemon, space, caller, method).await?, change))
+    }
+
+    async fn forwarded(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceSelector,
+        caller: &Caller,
+        method: serde_json::Value,
+    ) -> Result<Forwarded> {
         let name = shoal_protocol::protocol::name_of(Ok(method.clone()));
         Ok(Forwarded {
-            caller: self.vouch(daemon, request.caller).await?,
+            caller: self.vouch(daemon, caller).await?,
             method,
             summary: format!("{name} for space {space}"),
             space: space.given_id().cloned(),
@@ -96,7 +150,16 @@ impl Hub {
         space: &SpaceSelector,
         request: Forwarded,
     ) -> Option<Result<Elsewhere>> {
-        let reply = match self.is_hub(daemon) {
+        routed_reply(space, self.route_once(daemon, space, request).await)
+    }
+
+    async fn route_once(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceSelector,
+        request: Forwarded,
+    ) -> Result<Reply> {
+        match self.is_hub(daemon) {
             true => match self.own_machine(daemon).await {
                 Ok(own) => self.route_to_space(daemon, &own, space, request).await,
                 Err(error) => Err(error),
@@ -107,21 +170,6 @@ impl Hub {
                     request,
                 };
                 self.through_hub(call).await
-            }
-        };
-        match reply {
-            Ok(Reply::Answered(answered)) => Some(Ok(Elsewhere::Answered(answered.frames))),
-            Ok(Reply::Queued(queued)) => Some(Ok(Elsewhere::Queued(queued))),
-            Ok(Reply::NoSpace) => None,
-            Ok(reply) => Some(Err(anyhow!(
-                "the hub answered with an unexpected {reply:?}"
-            ))),
-            Err(error) if error.is::<session::Unanswered>() => {
-                Some(Err(unanswered_through_hub(space, error)))
-            }
-            Err(error) => {
-                log!("hub: could not route a request for space {space}: {error:#}");
-                None
             }
         }
     }
@@ -141,6 +189,9 @@ impl Hub {
             match self.resolve_route(daemon, &own, space, request).await {
                 Err(refused) => Some(Elsewhere::Answered(frames(refusal(&refused))?)),
                 Ok(Routed::Answered(body)) => Some(Elsewhere::Answered(frames(*body)?)),
+                Ok(Routed::BlockerRepository { .. }) => {
+                    anyhow::bail!("a streamed request cannot edit blockers")
+                }
                 Ok(Routed::NoSpace) => None,
                 Ok(Routed::To(passed)) => {
                     let (machine, request) = (passed.machine, passed.request);
@@ -472,24 +523,40 @@ pub(crate) fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
         .into_result()
 }
 
+fn routed_reply(space: &SpaceSelector, reply: Result<Reply>) -> Option<Result<Elsewhere>> {
+    match reply {
+        Ok(Reply::Answered(answered)) => Some(Ok(Elsewhere::Answered(answered.frames))),
+        Ok(Reply::Queued(queued)) => Some(Ok(Elsewhere::Queued(queued))),
+        Ok(Reply::NoSpace) => None,
+        Ok(reply) => Some(Err(anyhow!(
+            "the hub answered with an unexpected {reply:?}"
+        ))),
+        Err(error) if error.is::<session::Unanswered>() => {
+            Some(Err(unanswered_through_hub(space, error)))
+        }
+        Err(error) => {
+            log!("hub: could not route a request for space {space}: {error:#}");
+            None
+        }
+    }
+}
+
 fn without_caller_machine(
     method: serde_json::Value,
     launch_space: impl Fn(&str) -> Option<shoal_ids::space_ids::SpaceId>,
-) -> Result<serde_json::Value> {
+) -> Result<Operation> {
     let mut operation: Operation = serde_json::from_value(method)?;
     refuse_named_source(&operation)?;
     operation.leave_caller_machine();
     bind_queued_agents(&mut operation, launch_space);
-    Ok(serde_json::to_value(operation)?)
+    Ok(operation)
 }
 
 fn bind_queued_agents(
     operation: &mut Operation,
     launch_space: impl Fn(&str) -> Option<shoal_ids::space_ids::SpaceId>,
 ) {
-    let Operation::Space(shoal_protocol::protocol::SpaceMethod::SetSpace { change, .. }) =
-        operation
-    else {
+    let Operation::Space(SpaceMethod::SetSpace { change, .. }) = operation else {
         return;
     };
     for target in change

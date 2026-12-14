@@ -96,7 +96,7 @@ async fn ask_elsewhere(
         caller,
     };
     (manager.hub)
-        .answer_elsewhere(manager, space, unanswered)
+        .answer_elsewhere(manager, &manager.forges, space, unanswered)
         .await
 }
 
