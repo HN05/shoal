@@ -374,16 +374,10 @@ The agent:
 
 1. finds the sub-issues wherever the issue records them, such as its body, the
    forge's dependencies or its comments;
-2. starts an agent for each with `shoal start --issue`, so each reports to it
-   and takes the mode its labels call for, the sub-issues whose plan is settled
-   first;
-3. holds an agent with `--add-blocker` where its work builds on another's
-   done work, and starts one that needs another's work merged once that
-   sub-issue closes;
-4. starts a plan chat for a sub-issue that needs a plan, held by blockers as
-   an implementing agent is, so the chat's agent starts once the work it
-   builds on is done, alerts you when the chat starts, and starts the
-   implementing agent once the plan is settled;
+2. tells you which sub-issues need a plan and leaves their plan chats to you
+3. starts each sub-issue whose plan is settled with `shoal start --issue`
+4. adds blockers for dependencies the issue omits and waits for a sub-issue
+   to close when the next agent needs its work merged
 5. answers its children's threads and approvals, passes on what it cannot
    decide, and tells you when a PR waits for you;
 6. comments on the issue once every sub-issue is closed, closes it, and runs

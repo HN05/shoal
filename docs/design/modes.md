@@ -228,12 +228,9 @@ sub-issue or its space as a blocker. A blocker clears once that work is done,
 so the agent stacks on its branch before it merges. Work that needs the other
 merged starts only once the other sub-issue closes.
 
-It starts the sub-issues whose plan is settled first. A sub-issue that needs a
-plan gets its plan chat at once, held by the sub-issues it builds on as
-blockers, as an implementing agent is. Shoal then starts the chat's agent once
-their work is done, so the coordinator waits for nothing itself. The chat opens
-in the background, so the agent alerts the user once it starts. Once the plan
-is settled, the agent starts the implementation.
+The coordinator starts only sub-issues whose plans are settled. It tells
+the user which still need a plan. The user starts those plan chats so each
+can ask for decisions when the user is available.
 
 It does none of the code work. It answers or passes on its children's threads
 and approvals and follows their reviews, CI and merges. Once every sub-issue

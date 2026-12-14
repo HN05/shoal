@@ -706,6 +706,7 @@ default = "codex"   # "claude" (macOS), "codex" or "t3"; no default
 
 ```toml
 [modes.review-fixer]
+implements = true
 worktree = true          # false: a chat, without a worktree of its own; unset follows repository
 branch = true            # false: a workspace at a commit, without a branch or setup
 repository = true        # false: a chat without a repository
@@ -728,6 +729,8 @@ A mode decides what an agent is told and what the space it starts has.
 and rules Shoal ships. `worker` always opens a worktree, and the built-in
 `review`, `root` and `system` modes cannot be configured.
 
+- `implements` tells Shoal that the agent carries out its issue. Only
+  `worker` and `coordinate` enable it by default.
 - `worktree` decides whether a start opens a worktree for the space, which
   makes it a workspace. When no layer sets it, it follows `repository`.
 - `branch = false` starts a new workspace at a commit: at `--base`, else at

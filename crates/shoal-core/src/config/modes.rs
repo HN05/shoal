@@ -27,6 +27,8 @@ pub(super) const RULES_DIR: &str = "rules";
 pub struct ModeConfig {
     #[option(resolve = worktree_or_repository -> bool)]
     pub(crate) worktree: Option<bool>,
+    #[option(default = false)]
+    pub(crate) implements: Option<bool>,
     /// False opens a new workspace at a commit, without a branch or setup.
     #[option(default = true)]
     pub(crate) branch: Option<bool>,
@@ -68,6 +70,7 @@ pub struct RuleConfig {
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
     let mode = |name: &ModeName, worktree, shared: &[ModeName], instructions: &str| ModeConfig {
         worktree: Some(worktree),
+        implements: (name == &ModeName::DEFAULT || name == &ModeName::COORDINATE).then_some(true),
         branch: None,
         repository: None,
         rules: std::iter::once(WORK_RULE)
@@ -158,6 +161,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
 fn review_mode() -> ModeConfig {
     ModeConfig {
         worktree: Some(true),
+        implements: None,
         branch: None,
         repository: None,
         rules: vec![REVIEW_RULE.to_owned()],
