@@ -295,11 +295,18 @@ fn merged_deletion_keeps_workspace_push_destinations_and_upstreams_in_this_repos
     let branches = Branches::new("");
     let topic = branches.fixture.topic();
     git(&topic, &["config", "remote.origin.push", "topic:rebased"]);
-    git(&topic, &["config", "branch.topic.remote", "origin"]);
-    git(
-        &topic,
-        &["config", "branch.topic.merge", "refs/heads/squashed"],
-    );
+    git(&topic, &["config", "extensions.worktreeConfig", "true"]);
+    for (key, value) in [
+        ("remote.tracked.url", branches.fixture.web.as_str()),
+        (
+            "remote.tracked.fetch",
+            "+refs/heads/*:refs/remotes/tracked/*",
+        ),
+        ("branch.topic.remote", "tracked"),
+        ("branch.topic.merge", "refs/heads/squashed"),
+    ] {
+        git(&topic, &["config", "--worktree", key, value]);
+    }
     let kept = branches.delete(&["--merged", "--yes"]);
     assert!(kept.status.success(), "{}", printed(&kept));
     assert_eq!(branches.deleted(), Vec::<String>::new());

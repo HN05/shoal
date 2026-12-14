@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
 use shoal_forge_types::ForgeRepo;
@@ -16,27 +16,30 @@ pub(super) async fn in_use(
         let Some(local) = workspace.branch() else {
             continue;
         };
-        if let Some(branch) = push_destination(workspace, local, checkout, forge).await? {
+        let path = config_path(workspace, checkout);
+        if let Some(branch) = push_destination(path, local, forge).await? {
             used.insert(branch);
         }
-        if let Some(branch) = upstream(checkout, local, forge).await? {
+        if let Some(branch) = upstream(path, local, forge).await? {
             used.insert(branch);
         }
     }
     Ok(used)
 }
 
-async fn push_destination(
-    workspace: &Workspace,
-    local: &BranchName,
-    checkout: &Repository,
-    forge: &ForgeRepo,
-) -> Result<Option<BranchName>> {
-    let path = if workspace.checkout.is_pending() {
+fn config_path<'a>(workspace: &'a Workspace, checkout: &'a Repository) -> &'a Path {
+    if workspace.checkout.is_pending() {
         &checkout.path
     } else {
         &workspace.path
-    };
+    }
+}
+
+async fn push_destination(
+    path: &Path,
+    local: &BranchName,
+    forge: &ForgeRepo,
+) -> Result<Option<BranchName>> {
     let push = git::push_target(path, local).await?;
     if &push.branch == local {
         return Ok(None);
@@ -49,16 +52,16 @@ async fn push_destination(
 }
 
 async fn upstream(
-    checkout: &Repository,
+    path: &Path,
     local: &BranchName,
     forge: &ForgeRepo,
 ) -> Result<Option<BranchName>> {
     let reference = git::local_ref(local);
-    if git::ref_exists(&checkout.path, &reference).await?
-        && let Some((remote, reference)) = git::upstream::branch(checkout, &reference).await?
+    if git::ref_exists(path, &reference).await?
+        && let Some((remote, reference)) = git::upstream::branch_at(path, &reference).await?
         && let Some(name) = git::strip_local(&reference)
         && name != local.as_str()
-        && let Some(url) = git::configured_remote_url(&checkout.path, &remote).await?
+        && let Some(url) = git::configured_remote_url(path, &remote).await?
         && points_to(&url, forge)
     {
         return Ok(Some(name.into()));
