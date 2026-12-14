@@ -53,7 +53,13 @@
       ],
       "opened": [],
       "prs": [],
-      "related": []
+      "related": [
+        {
+          "kind": "issue",
+          "url": "https://forge.example/team/repo/issues/12"
+        }
+      ],
+      "subject": "https://forge.example/team/repo/issues/12"
     },
     "merge": {
       "branch": "fix-login",

@@ -7224,6 +7224,7 @@ class SpaceLinks:
     prs: List[LinkedItem]
     opened: List[LinkedItem]
     related: List[LinkedItem]
+    subject: Optional[ItemRef] = _runtime.field(absent=None)
     assignees: Optional[List[IssueAssignee]] = _runtime.field(absent=None)
 
 

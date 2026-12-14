@@ -130,7 +130,9 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "opened": [{"kind": "issue", "url": "https://forge.example/team/repo/issues/5",
                     "title": "Found"}],
                 "related": [{"kind": "ci",
-                    "url": "https://forge.example/team/repo/actions/runs/6"}],
+                    "url": "https://forge.example/team/repo/actions/runs/6"},
+                    {"kind": "issue", "url": "https://forge.example/team/repo/issues/12"}],
+                "subject": "https://forge.example/team/repo/issues/12",
                 "assignees": [
                     {"url": "https://forge.example/team/repo/issues/3", "account": "agent",
                         "added": false},
