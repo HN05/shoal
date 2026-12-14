@@ -532,6 +532,41 @@ async fn a_handover_keeps_issue_waits_without_local_blockers() {
 }
 
 #[tokio::test]
+async fn a_pooled_start_keeps_dependency_exceptions_after_its_last_blocker_clears() {
+    use shoal_protocol::{hub::pool::BlockerEdits, state::BlockerKind};
+
+    let manager = Fixture::new().await;
+    let [claimed] = workspaces(&manager, &manager.root, ["claimed"]).await;
+    let removed = "https://forge.example/team/app/issues/4626";
+    let edits = BlockerEdits {
+        revision: 1,
+        ignored_dependencies: [removed.to_owned()].into(),
+        ..Default::default()
+    };
+    for _ in 0..2 {
+        manager
+            .spaces
+            .inherit_blocker_edits(&claimed.id, edits.clone(), &[])
+            .await
+            .unwrap();
+    }
+    let manager = manager.reopen().await;
+    let state = manager.store.state();
+    let (plan, _) = stored(&state, &claimed.id).unwrap();
+    assert_eq!(plan.ignored_dependencies, edits.ignored_dependencies);
+    assert!(plan.blockers.is_empty(), "{plan:?}");
+    let pr = "https://forge.example/team/app/pulls/3";
+    let new = (BlockerKind::Pr, pr.to_owned());
+    let targets = vec![(BlockerKind::Issue, removed.to_owned()), new.clone()];
+    let polled = progress::IssueWaits::from([("i9".into(), targets)]);
+    assert_eq!(
+        assignments::effective(&state, &claimed.id, polled),
+        progress::IssueWaits::from([("i9".into(), vec![new])])
+    );
+    assert_eq!(progress_events(&manager).await, [(claimed.id, None)]);
+}
+
+#[tokio::test]
 async fn issue_waits_alone_count_for_triggers_and_subscriptions() {
     use shoal_protocol::state::BlockerKind;
     let manager = Fixture::new().await;
