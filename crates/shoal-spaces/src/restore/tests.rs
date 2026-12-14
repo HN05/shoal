@@ -718,7 +718,7 @@ async fn a_scoped_caller_restores_only_below_a_parent_in_its_scope() {
         .unwrap();
     manager
         .spaces
-        .restore_space(&*manager, &selector, &caller)
+        .restore_space(&*manager, &selector, None, &caller)
         .await
         .unwrap();
     let id = child.id.clone();
@@ -937,7 +937,7 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
 
     let refused = manager
         .spaces
-        .restore_space(&*manager, &selector, Caller::root())
+        .restore_space(&*manager, &selector, None, Caller::root())
         .await
         .unwrap_err();
 
@@ -950,7 +950,7 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
         .unwrap();
     manager
         .spaces
-        .restore_space(&*manager, &selector, Caller::root())
+        .restore_space(&*manager, &selector, None, Caller::root())
         .await
         .unwrap();
 }
@@ -1031,7 +1031,7 @@ async fn restore_settles_a_record_move_with_the_machine_it_went_to_whatever_its_
 
     let refused = manager
         .spaces
-        .restore_space(&*manager, &selector, Caller::root())
+        .restore_space(&*manager, &selector, None, Caller::root())
         .await
         .unwrap_err();
 
@@ -1067,7 +1067,7 @@ async fn restore_waits_while_a_move_to_another_machine_claims_the_record() {
 
     let restore = manager
         .spaces
-        .restore_space(&*manager, &selector, Caller::root());
+        .restore_space(&*manager, &selector, None, Caller::root());
     tokio::pin!(restore);
     tokio::select! {
         restored = &mut restore => panic!("restored a record a move claims: {restored:?}"),
@@ -1105,18 +1105,18 @@ async fn an_agent_takes_a_space_over_only_as_its_admin_permission_allows() {
     // asks its coordinator.
     (manager
         .spaces
-        .ensure_takeover_allowed(&*manager, Caller::root(), &elsewhere)
+        .ensure_takeover_allowed(&*manager, Caller::root(), &elsewhere, None)
         .await)
         .unwrap();
     (manager
         .spaces
-        .ensure_takeover_allowed(&*manager, &caller(&master.id), &elsewhere))
+        .ensure_takeover_allowed(&*manager, &caller(&master.id), &elsewhere, None))
     .await
     .unwrap();
     let worker = caller(&worker.id);
     let asked = manager
         .spaces
-        .ensure_takeover_allowed(&*manager, &worker, &elsewhere);
+        .ensure_takeover_allowed(&*manager, &worker, &elsewhere, None);
     let Undecided(request) = asked.await.unwrap_err().downcast::<Undecided>().unwrap();
     assert_eq!(request.target, Target::Action(PermissionKey::Admin));
 }
@@ -1155,7 +1155,7 @@ async fn a_top_level_chat_restores_only_with_permissions_the_caller_holds() {
 
 async fn restore_chat(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredSpace {
     let restored = (manager.spaces)
-        .restore_space(&**manager, &SpaceSelector::id(id), Caller::root())
+        .restore_space(&**manager, &SpaceSelector::id(id), None, Caller::root())
         .await
         .unwrap();
     assert!(restored.space.worktree().is_none(), "{restored:?}");
@@ -1296,7 +1296,7 @@ async fn a_disposable_chat_leaves_nothing_to_restore() {
 
     assert!(removed_ids(&manager).await.is_empty());
     let selector = SpaceSelector::id(&chat.id);
-    let restored = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
+    let restored = (manager.spaces).restore_space(&*manager, &selector, None, Caller::root());
     assert!(restored.await.is_err());
 }
 
@@ -1319,7 +1319,7 @@ async fn a_disposable_chat_below_a_removed_parent_leaves_nothing_to_restore() {
 
     assert_eq!(removed_ids(&manager).await, [parent.id]);
     let selector = SpaceSelector::id(&chat.id);
-    let restored = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
+    let restored = (manager.spaces).restore_space(&*manager, &selector, None, Caller::root());
     assert!(restored.await.is_err());
 }
 
@@ -1344,7 +1344,7 @@ async fn a_restore_that_cannot_keep_a_carried_launch_keeps_its_record() {
         .unwrap();
 
     let selector = SpaceSelector::id(&chat.id);
-    let restoring = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
+    let restoring = (manager.spaces).restore_space(&*manager, &selector, None, Caller::root());
     restoring.await.unwrap_err();
 
     let kept = record(&manager, chat.id.as_str())
@@ -1385,7 +1385,7 @@ async fn a_restored_workspace_keeps_its_mode_and_permissions() {
     let id = removed_workspace_with(&manager, &repo, given).await;
 
     let restored = (manager.spaces)
-        .restore_space(&*manager, &SpaceSelector::id(&id), Caller::root())
+        .restore_space(&*manager, &SpaceSelector::id(&id), None, Caller::root())
         .await
         .unwrap();
     let mode = restored.space.mode.as_ref().map(|mode| mode.as_str());
@@ -1485,4 +1485,42 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn a_refused_parent_keeps_the_chat_removed_until_restored_at_the_top_level() {
+    let manager = Fixture::new().await;
+    let (_, parent, chat) = chat_below_workspace(&manager).await;
+    remove(&manager, &chat.id).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let restore = async |named: SpaceSelector| {
+        manager
+            .spaces
+            .restore_space(&*manager, &selector, Some(&named), Caller::root())
+            .await
+    };
+    let other = manager.repository("other").await;
+    let outside = manager.chat("other", "chat", Some(&other), None).await;
+    let error = restore(SpaceSelector::id(&outside.id)).await.unwrap_err();
+    assert!(
+        error.to_string().contains("another repository"),
+        "{error:#}"
+    );
+    restore(SpaceSelector::id(&chat.id)).await.unwrap_err();
+    {
+        let _held = manager.spaces.space_removals.reserve(&parent).unwrap();
+        let error = restore(SpaceSelector::id(&parent)).await.unwrap_err();
+        assert!(error.to_string().contains("removal"), "{error:#}");
+    }
+    let moving = parent.clone();
+    manager
+        .store
+        .write(move |tx| crate::spaces::export::records::tests::moving(tx, &moving))
+        .await
+        .unwrap();
+    let error = restore(SpaceSelector::id(&parent)).await.unwrap_err();
+    assert!(error.to_string().contains("move"), "{error:#}");
+    let restored = restore(SpaceSelector::parse("0").unwrap()).await.unwrap();
+    assert_eq!(restored.space.parent.unwrap().id, SpaceId::root());
+    assert_eq!(restored.removed.parent.id, parent);
 }

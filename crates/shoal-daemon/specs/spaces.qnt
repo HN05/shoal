@@ -657,15 +657,24 @@ module spaces {
   // unless `--no-resume`.
   def removedHere(m: str, s: str): bool = at(m, s) == Removed
 
-  action restore(m: str, s: str, resume: bool): bool = all {
+  action restore(m: str, s: str, resume: bool): bool =
+    restoreBelow(m, s, if (attached(s) and takesChildren(m, parentOf(s))) parentOf(s) else "", resume)
+
+  def mayPlace(m: str, s: str, p: str): bool = p == "" or and {
+    p != s,
+    not(below(s).contains(p)),
+    takesChildren(m, p),
+  }
+
+  action restoreBelow(m: str, s: str, p: str, resume: bool): bool = all {
+    mayPlace(m, s, p),
     removedHere(m, s),
     gone(s),
     st' = { ...st,
       presence: setPresence(m, s, Restoring),
       agentAt: st.agentAt.set(s, m),
       resumeOnReady: st.resumeOnReady.set(s, resume),
-      parent: if (attached(s) and not(takesChildren(m, parentOf(s)))) st.parent.set(s, "")
-        else st.parent,
+      parent: st.parent.set(s, p),
     },
   }
 
@@ -708,11 +717,7 @@ module spaces {
     not(heldOn(m, s)),
     not(attached(s)) or not(heldOn(m, parentOf(s))),
     p != parentOf(s),
-    p == "" or and {
-      p != s,
-      not(below(s).contains(p)),
-      takesChildren(m, p),
-    },
+    mayPlace(m, s, p),
   }
 
   action reparent(m: str, s: str, p: str): bool = all {
@@ -1576,6 +1581,7 @@ module spaces {
       removalEnds(m, s),
       removalFails(m, s, flag),
       restore(m, s, flag),
+      restoreBelow(m, s, p, flag),
       restoreEnds(m, s),
       reopenedResumes(m, s),
       moveStarts(s, m, d),
@@ -2408,6 +2414,17 @@ module spaces {
       .expect(not(takesChildren("m1", "work")))
       .then(restore("m1", "sub", false))
       .expect(not(attached("sub")))
+
+  run restoreBelowAnotherParentTest =
+    init.then(leadAndWork)
+      .then(create("m1", "sub", false, false))
+      .then(setupEnds("m1", "sub"))
+      .then(remove("m1", "sub"))
+      .then(removalEnds("m1", "sub"))
+      .then(reserve("m1", "work"))
+      .expect(not(mayPlace("m1", "sub", "work")))
+      .then(restoreBelow("m1", "sub", "lead", false))
+      .expect(parentOf("sub") == "lead" and invariants)
 
   // A space moved to the top level before its parent's removal outlives
   // it; once the removal holds the parent, the space stays below it and

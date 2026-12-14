@@ -72,17 +72,19 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
 
     let restored = manager
         .spaces
-        .restore_space(&*manager, &chat, Caller::root())
+        .restore_space(&*manager, &chat, None, Caller::root())
         .await
         .unwrap();
     assert!(restored.space.worktree().is_none(), "{restored:?}");
     // The workspace restores beside the chat, under its record's ID.
-    let restored =
-        (manager
-            .spaces
-            .restore_space(&*manager, &SpaceSelector::id(&record), Caller::root()))
-        .await
-        .unwrap();
+    let restored = (manager.spaces.restore_space(
+        &*manager,
+        &SpaceSelector::id(&record),
+        None,
+        Caller::root(),
+    ))
+    .await
+    .unwrap();
     assert!(restored.space.worktree().is_some(), "{restored:?}");
     assert_eq!(restored.space.id, record);
     assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
@@ -191,7 +193,7 @@ async fn a_removed_space_s_threads_lose_its_number_until_a_restore_and_follow_it
 
     (manager
         .spaces
-        .restore_space(&*manager, &SpaceSelector::id(&chat), Caller::root()))
+        .restore_space(&*manager, &SpaceSelector::id(&chat), None, Caller::root()))
     .await
     .unwrap();
     let number = space_number(&manager, &chat).await;

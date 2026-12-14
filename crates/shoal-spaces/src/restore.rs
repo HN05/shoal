@@ -28,31 +28,28 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        parent: Option<&SpaceSelector>,
         caller: &Caller,
     ) -> Result<RestoredSpace> {
         if let Some(takeover) = self.takeover(daemon, selector).await? {
-            self.ensure_takeover_allowed(daemon, caller, selector)
+            self.ensure_takeover_allowed(daemon, caller, selector, parent)
                 .await?;
-            return self.take_over_from_package(daemon, takeover, caller).await;
+            return self
+                .take_over_from_package(daemon, takeover, parent, caller)
+                .await;
         }
         if let Some(id) = selector.given_id() {
             daemon.hub().refuse_live_elsewhere(id).await?;
             self.refuse_kept_elsewhere(daemon, id).await?;
         }
-        self.reopen_space(daemon, selector, caller).await
+        self.reopen_space(daemon, selector, parent, caller).await
     }
 
-    /// Opens the space below its recorded parent while that takes it, with
-    /// its worktree where it had one, and its links, which `caller` relinks
-    /// only where it may link. Restores
-    /// what the record keeps of its agents, and the threads its removal
-    /// closed, here and on other machines. The caller links its PRs, puts
-    /// the session files in place and sets its worktree up. The record goes
-    /// once the space is back.
-    pub async fn reopen_space(
+    async fn reopen_space(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        parent: Option<&SpaceSelector>,
         caller: &Caller,
     ) -> Result<RestoredSpace> {
         // Held until the record goes, so its move to another machine waits.
@@ -66,7 +63,8 @@ impl Spaces {
         };
         let removed = self.claim_removed_space(selector).await?;
         let mut warnings = Vec::new();
-        let parent = (self.restored_parent(daemon, &removed, caller, &mut warnings)).await?;
+        let parent =
+            (self.restored_parent(daemon, &removed, parent, caller, &mut warnings)).await?;
         (self.reopen_record(daemon, &removed, parent, &mut warnings)).await?;
         let id = &removed.space_id;
         self.give_priority(id, removed.priority).await?;

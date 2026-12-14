@@ -12,17 +12,19 @@ files. The import records the space as removed, then restores it as
 `shoal restore` does. So importing is a form of `shoal restore`, which
 `--from` names.
 
-The restore keeps the space's ID. It opens the space below its parent where
-that parent is on the importing machine, or where the hub lists it on another
-machine.
+The restore keeps the space's ID. By default it opens the space below its
+recorded parent when the importing machine or its hub knows that parent.
+
+When the caller [chooses a parent](spaces.md#restoring-a-space), the import
+checks that parent against the destination repository before recording any
+space. It records the chosen parent for the package's top space so a retry
+keeps that choice. The other spaces keep their links within the package.
 
 A package names each space's parent by ID, as it was when the space left.
 Space IDs are unique across Shoal networks, and space 0 has one ID
 everywhere, so the spaces below the top space find their parents in the
-package. The top space's parent is unknown on another network, or on a
-machine whose hub is offline. That space opens at the top level, with a
-warning that names `shoal reparent`, which then places it.
-[Reparenting](spaces.md#reparenting) says what that command changes.
+package. When the recorded parent is unknown on another network or while
+the hub is offline, the default import opens the top space below space 0.
 
 Workspaces and chats move through one path. Export, copy, move and restore
 differ by kind only in a workspace's worktree step: its checkpoint and its
@@ -44,10 +46,6 @@ workspace's. The record stays, so the space stays restorable here.
 ## What a package carries
 
 ### The spaces below
-
-Each removal record and move package names the parent, including space 0
-for a top-level space. On import, a space whose parent is absent from the
-package, this machine and the network goes below space 0.
 
 Removing a space takes the spaces below it, whatever their kind. So its
 package carries them. One walk down the parent links gives them parents

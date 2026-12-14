@@ -139,6 +139,14 @@ seed build's task space. One placement function answers where such work goes.
 Trigger agents, local reviews and every start a user or agent asks for go
 where the rule above puts them.
 
+### Restoring a space
+
+A restore checks a chosen parent as a [reparent](#reparenting) checks its
+destination. The restore records the parent when it opens the space, so the
+space starts under the chosen coordinator. Only a restore that uses the
+recorded parent can fall back to space 0. [Permissions](permissions.md#scope)
+covers who can choose a parent.
+
 ### Reparenting
 
 `shoal reparent` moves a space, with the spaces below it, below another

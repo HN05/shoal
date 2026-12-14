@@ -89,6 +89,7 @@ fn package_import(file: &Path, options: &ImportOptions) -> Result<PackageImport>
     let repository = options.repository.clone().map(ui::repository_selector);
     Ok(PackageImport {
         package,
+        parent: None,
         repository: repository.transpose()?,
         sessions: options.sessions,
         claim: Claim::Plain,

@@ -287,7 +287,12 @@ async fn a_restored_space_keeps_its_failed_launch_and_tells_its_coordinator() {
     assert_eq!(states(&manager).await, []);
 
     (manager.spaces)
-        .restore_space(&*manager, &selector, crate::daemon::scope::Caller::root())
+        .restore_space(
+            &*manager,
+            &selector,
+            None,
+            crate::daemon::scope::Caller::root(),
+        )
         .await
         .unwrap();
 

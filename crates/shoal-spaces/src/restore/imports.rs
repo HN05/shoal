@@ -53,16 +53,23 @@ pub struct SpaceImport {
 }
 
 impl Spaces {
-    /// Restores the space under its ID, below its parent where that is here,
-    /// and a copy under an ID of its own. A failed restore leaves the record
-    /// for `shoal restore`.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn import_space(
         &self,
         daemon: &dyn Daemon,
         import: SpaceImport,
     ) -> Result<RestoredSpace> {
+        self.import_below(daemon, import, None).await
+    }
+
+    pub(super) async fn import_below(
+        &self,
+        daemon: &dyn Daemon,
+        import: SpaceImport,
+        parent: Option<&SpaceSelector>,
+    ) -> Result<RestoredSpace> {
         let id = self.record_import(daemon, import).await?.space_id;
-        (self.reopen_space(daemon, &SpaceSelector::id(&id), Caller::root()))
+        (self.reopen_space(daemon, &SpaceSelector::id(&id), parent, Caller::root()))
             .await
             .with_context(|| {
                 format!(

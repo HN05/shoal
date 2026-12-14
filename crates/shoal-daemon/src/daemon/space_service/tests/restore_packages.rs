@@ -123,6 +123,7 @@ async fn a_move_through_the_hub_whose_claim_the_hub_cannot_take_records_nothing(
     fs::write(&file, &bytes).unwrap();
     let import = crate::transfer::PackageImport {
         package: crate::transfer::PackageSource::File(file.clone()),
+        parent: None,
         repository: None,
         sessions: None,
         claim: crate::transfer::Claim::Move(shoal_ids::move_tickets::MoveTicket::generate()),

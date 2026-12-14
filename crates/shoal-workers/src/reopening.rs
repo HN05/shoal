@@ -272,7 +272,7 @@ async fn open_one(
     restore: bool,
 ) -> Result<()> {
     let paths = caller.paths;
-    let restored = crate::client::removal::restore(paths, SpaceSelector::id(id)).await?;
+    let restored = crate::client::removal::restore(paths, SpaceSelector::id(id), None).await?;
     let mut reopened = prepare_set_up(caller, reopening, restored).await?;
     let post_setup = run_post_setup(paths, reopening, &reopened).await;
     if post_setup.is_ok() && restore {

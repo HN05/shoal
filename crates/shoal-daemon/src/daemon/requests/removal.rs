@@ -198,10 +198,10 @@ pub(super) async fn handle(
         RemovalMethod::Cleanup { dry_run, selection } => {
             Body::Cleanup(outputs::cleanup(manager, caller, dry_run, &selection).await?)
         }
-        RemovalMethod::RestoreSpace { space } => Body::RestoredSpace(Box::new(
+        RemovalMethod::RestoreSpace { space, parent } => Body::RestoredSpace(Box::new(
             manager
                 .spaces
-                .restore_space(&**manager, &space, caller)
+                .restore_space(&**manager, &space, parent.as_ref(), caller)
                 .await?,
         )),
         RemovalMethod::DropRestoredSessions { space } => {

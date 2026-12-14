@@ -55,8 +55,8 @@ the caller every allocation, removal and recovery of a workspace, except:
 - removing a space below its own,
 - moving a space below its own to another place in the tree, below a parent
   its scope reaches,
-- restoring a removed space below its recorded parent, where its scope reaches
-  that parent.
+- restoring a removed space whose recorded parent its scope reaches. The
+  caller must also control any parent it chooses for a restore or import.
 
 A scoped caller releases the user's holds, and removes a space the user holds
 or one with such a space below it, only as its `user_holds` permission allows.

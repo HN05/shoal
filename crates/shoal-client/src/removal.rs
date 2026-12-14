@@ -86,9 +86,13 @@ pub async fn taken_records(
     request(daemon, RemovalMethod::TakenRecords { space, carrying }).await
 }
 
-pub async fn restore(daemon: &impl Daemon, space: SpaceSelector) -> Result<RestoredSpace> {
+pub async fn restore(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    parent: Option<SpaceSelector>,
+) -> Result<RestoredSpace> {
     let restored: Box<RestoredSpace> =
-        request(daemon, RemovalMethod::RestoreSpace { space }).await?;
+        request(daemon, RemovalMethod::RestoreSpace { space, parent }).await?;
     Ok(*restored)
 }
 

@@ -11,7 +11,7 @@ use crate::{
     model::{RemovedSpace, RestoredSpace},
     removal::{RemovalResult, UnsavedWork},
     repository::Selector,
-    space_names::SpaceName,
+    space_names::{SpaceName, SpaceSelector},
     transcripts::SessionFile,
 };
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -105,6 +105,7 @@ pub struct ExportedSpace {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PackageImport {
     pub package: PackageSource,
+    pub parent: Option<SpaceSelector>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<Selector>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

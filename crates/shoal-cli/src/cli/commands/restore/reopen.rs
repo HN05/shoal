@@ -38,7 +38,8 @@ pub(in crate::cli::commands) async fn reopen_each(
 }
 
 async fn reopen(ctx: &CommandContext<RestoreArgs>, removed: &RemovedSpace) -> Result<Reopened> {
-    let restore = crate::client::removal::restore(&ctx.paths, SpaceSelector::id(&removed.space_id));
+    let restore =
+        crate::client::removal::restore(&ctx.paths, SpaceSelector::id(&removed.space_id), None);
     let restored = ctx.progress("Restoring", restore).await?;
     let opened = reopening::prepare_set_up(ctx.caller(), ctx, restored).await?;
     reopening::run_post_setup(&ctx.paths, ctx, &opened).await?;

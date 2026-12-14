@@ -104,6 +104,7 @@ pub enum RemovalMethod {
     },
     RestoreSpace {
         space: SpaceSelector,
+        parent: Option<SpaceSelector>,
     },
     DropRestoredSessions {
         space: SpaceSelector,

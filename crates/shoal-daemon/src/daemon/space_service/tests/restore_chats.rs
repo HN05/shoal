@@ -26,7 +26,7 @@ async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
 /// Restore the removed space `id`, which must be a chat.
 async fn restore_chat(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> RestoredSpace {
     let restored = (manager.spaces)
-        .restore_space(manager, &SpaceSelector::id(id), Caller::root())
+        .restore_space(manager, &SpaceSelector::id(id), None, Caller::root())
         .await
         .unwrap();
     assert!(restored.space.worktree().is_none(), "{restored:?}");

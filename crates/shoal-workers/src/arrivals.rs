@@ -49,6 +49,7 @@ pub async fn import_moved(
 async fn receive(paths: &CommandPaths, claim: Claim) -> Result<ImportedPackage> {
     let import = PackageImport {
         package: PackageSource::Stream,
+        parent: None,
         repository: None,
         sessions: None,
         claim,

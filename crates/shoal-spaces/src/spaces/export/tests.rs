@@ -195,11 +195,11 @@ async fn tree(manager: &Fixture, repo: &Repository) -> [SpaceId; 3] {
     [worker.id, child.id, notes.id]
 }
 
-/// Import the package `bytes` into `repo` as `shoal restore --from` does:
-/// the daemon opens its space, then the caller opens each space it carries,
-/// in order; the IDs they opened under.
-async fn import_package(manager: &Fixture, repo: &Repository, bytes: &[u8]) -> Vec<SpaceId> {
-    let imported = manager.import_file(Some(repo), bytes).await.unwrap();
+/// Open the rest of the package as `shoal restore --from` does.
+async fn open_carried(
+    manager: &Fixture,
+    imported: crate::transfer::ImportedPackage,
+) -> Vec<SpaceId> {
     let mut opened = vec![imported.restored.space.id.clone()];
     for carried in imported.carried {
         let CarriedRecord::Recorded { space, .. } = carried else {
@@ -208,7 +208,7 @@ async fn import_package(manager: &Fixture, repo: &Repository, bytes: &[u8]) -> V
         let selector = SpaceSelector::id(&space);
         (manager
             .spaces
-            .restore_space(&**manager, &selector, Caller::root()))
+            .restore_space(&**manager, &selector, None, Caller::root()))
         .await
         .unwrap();
         opened.push(space);
@@ -353,7 +353,7 @@ async fn an_import_under_the_id_of_a_space_here_is_refused_before_recording_it()
     let selector = SpaceSelector::id(&chat.id);
     manager
         .spaces
-        .restore_space(&*manager, &selector, Caller::root())
+        .restore_space(&*manager, &selector, None, Caller::root())
         .await
         .unwrap();
     let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
@@ -457,7 +457,24 @@ async fn a_copied_subtree_opens_as_copies_below_the_copies() {
         .copy_space(&*manager, &selector, None, file.clone(), &Carrying::Subtree))
     .await
     .unwrap();
-    let opened = import_package(&manager, &repo, &fs::read(file).unwrap()).await;
+    let bytes = fs::read(file).unwrap();
+    let other = manager.repository("other").await;
+    let outside = manager.chat("outside", "chat", Some(&other), None).await;
+    let refused = manager
+        .import_file(Some(&repo), &bytes, Some(SpaceSelector::id(&outside.id)))
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("another repository"),
+        "{refused:#}"
+    );
+    assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
+    let imported = manager
+        .import_file(Some(&repo), &bytes, Some(selector))
+        .await
+        .unwrap();
+    assert_eq!(imported.restored.space.parent.as_ref().unwrap().id, worker);
+    let opened = open_carried(&manager, imported).await;
 
     let [worker_copy, child_copy, notes_copy] = opened.try_into().unwrap();
     for (original, copy) in [

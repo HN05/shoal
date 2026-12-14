@@ -84,11 +84,16 @@ impl Scoped for RemovalMethod {
             // The machine that keeps the record checks that the caller may
             // restore it, as for a record here.
             RemovalMethod::LocateRemovedSpace { .. } => Ok(None),
-            // Below its recorded parent, within the caller's scope; a
-            // removed space's record moves to a joined machine with no
-            // permission key, as a live space does.
-            RemovalMethod::RestoreSpace { space }
-            | RemovalMethod::RemovedSpace { space }
+            RemovalMethod::RestoreSpace { space, parent } => {
+                let restore = manager
+                    .spaces
+                    .ensure_restorable_by(manager, space, caller)
+                    .await;
+                let place = check_parent(manager, caller, parent.as_mut()).await;
+                OutsideReach::together([restore, place])?;
+                Ok(None)
+            }
+            RemovalMethod::RemovedSpace { space }
             | RemovalMethod::TakenRecords { space, .. }
             | RemovalMethod::DeliverRemovedSpace { space, .. }
             | RemovalMethod::SettleRemovedMove { space, .. } => {
@@ -136,6 +141,20 @@ impl Scoped for RemovalMethod {
             | RemovalMethod::ReceiveMove { .. } => administer(manager, caller, self).await,
         }
     }
+}
+
+async fn check_parent(
+    manager: &Manager,
+    caller: &Caller,
+    parent: Option<&mut SpaceSelector>,
+) -> Result<()> {
+    if let Some(parent) = parent {
+        manager
+            .coordination
+            .reached_parent(manager, caller, parent)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Whether `method` packs, copies, delivers, settles or ends a move to a
@@ -212,7 +231,10 @@ async fn administer<'a>(
     method: &'a mut RemovalMethod,
 ) -> Result<Option<&'a mut SpaceSelector>> {
     let importing = match method {
-        RemovalMethod::ImportPackage(import) => import.repository.as_mut(),
+        RemovalMethod::ImportPackage(import) => {
+            check_parent(manager, caller, import.parent.as_mut()).await?;
+            import.repository.as_mut()
+        }
         RemovalMethod::StopTargets
         | RemovalMethod::StopSpace { .. }
         | RemovalMethod::CheckStop { .. }

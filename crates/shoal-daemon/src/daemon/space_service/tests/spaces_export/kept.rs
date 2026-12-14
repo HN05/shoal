@@ -84,6 +84,7 @@ async fn hand_over(
     );
     let import = PackageImport {
         package: PackageSource::File(file.clone()),
+        parent: None,
         repository: None,
         sessions: None,
         claim: crate::transfer::Claim::Plain,

@@ -149,6 +149,7 @@ async fn a_streamed_import_gets_the_daemons_answer_after_the_upload_ends() {
     .unwrap();
     let import = PackageImport {
         package: PackageSource::Stream,
+        parent: None,
         repository: None,
         sessions: None,
         claim: Default::default(),

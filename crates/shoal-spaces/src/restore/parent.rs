@@ -1,25 +1,71 @@
 use crate::{
     Spaces,
     daemon::Daemon,
-    model::RemovedSpace,
+    model::{Located, RemovedSpace, SpaceRef},
     scope::{Caller, Requester},
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// The recorded parent while it exists and takes the space, as a start
-    /// places a child, or runs on another joined machine. Otherwise none,
-    /// with a warning naming the parent. A scoped `caller` restores only
-    /// below the recorded parent, within its scope, so it gets a refusal
-    /// instead.
+    pub(super) async fn chosen_parent(
+        &self,
+        daemon: &dyn Daemon,
+        named: &SpaceSelector,
+        repository: Option<&RepositoryId>,
+        child: Option<&SpaceId>,
+    ) -> Result<SpaceRef> {
+        if named.selects_root() {
+            return Ok(SpaceRef::root());
+        }
+        match self.space_anywhere(daemon, named).await? {
+            Located::Here(parent) => {
+                let state = self.store.state();
+                crate::tree::ensure_restore_parent_free(
+                    &state,
+                    &parent.id,
+                    &self.space_removals,
+                    &self.completed_owners,
+                )?;
+                crate::tree::ensure_child_allowed(&state, repository, child, &parent.id)?;
+                Ok(parent.space_ref())
+            }
+            Located::Elsewhere { space, .. } => {
+                let id = &space.space.id;
+                daemon
+                    .hub()
+                    .ensure_parent_elsewhere(child, repository, id)
+                    .await?;
+                daemon
+                    .hub()
+                    .space_elsewhere(id)
+                    .await
+                    .context("the parent no longer exists")
+            }
+        }
+    }
+
     pub(super) async fn restored_parent(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
+        chosen: Option<&SpaceSelector>,
         caller: &Caller,
         warnings: &mut Vec<String>,
     ) -> Result<SpaceId> {
+        if let Some(named) = chosen {
+            let parent = self
+                .chosen_parent(
+                    daemon,
+                    named,
+                    removed.repository_id.as_ref(),
+                    Some(&removed.space_id),
+                )
+                .await?;
+            return Ok(parent.id);
+        }
         let parent = &removed.parent;
         if parent.id.is_root() {
             return Ok(SpaceId::root());

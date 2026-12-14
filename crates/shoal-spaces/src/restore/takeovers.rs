@@ -98,6 +98,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         takeover: Takeover,
+        parent: Option<&SpaceSelector>,
         caller: &Caller,
     ) -> Result<RestoredSpace> {
         let directory = tempfile::tempdir()?;
@@ -105,6 +106,7 @@ impl Spaces {
         daemon.relay().fetch_package(&takeover.id, &file).await?;
         let import = PackageImport {
             package: PackageSource::File(file.clone()),
+            parent: parent.cloned(),
             repository: None,
             sessions: None,
             claim: Claim::Takeover,
@@ -124,9 +126,11 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: &Caller,
         selector: &SpaceSelector,
+        parent: Option<&SpaceSelector>,
     ) -> Result<()> {
         let request = RemovalMethod::RestoreSpace {
             space: selector.clone(),
+            parent: parent.cloned(),
         };
         daemon
             .coordination()

@@ -1,6 +1,6 @@
 //! Importing a package `shoal move` wrote, which the daemon reads itself.
 //! Only once the whole package checks out does it record its spaces,
-//! opening its own again as [`Spaces::import_space`] does and leaving those
+//! opening its own again as [`Spaces::import_below`] does and leaving those
 //! it carries recorded for the caller to open after it, parents first.
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -21,6 +21,7 @@ use crate::{
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::CarriedSessionFile;
 
 mod destinations;
@@ -60,7 +61,11 @@ impl Spaces {
             _parts,
         } = package;
         let original = own.space.space_id.clone();
-        let mut restored = self.import_space(daemon, own).await?;
+        let parent = import
+            .parent
+            .as_ref()
+            .map(|_| SpaceSelector::id(&own.space.parent.id));
+        let mut restored = self.import_below(daemon, own, parent.as_ref()).await?;
         restored.warnings.extend(warnings);
         let opened = (original, restored.space.id.clone());
         let carried = self.record_carried(daemon, carried, opened).await;
@@ -78,6 +83,7 @@ impl Spaces {
     ) -> Result<Vec<SpaceId>> {
         let import = PackageImport {
             package: PackageSource::Stream,
+            parent: None,
             repository: None,
             sessions: None,
             claim: Claim::Move(ticket),
@@ -120,7 +126,13 @@ impl Spaces {
         let parts = input.read_parts(&manifest, directory).await?;
         self.ensure_none_here(&manifest).await?;
         let kept = (import.sessions, import.claim.clone());
-        let (own, carried) = space_imports(&manifest, kept, &destinations, &parts.parts);
+        let (mut own, carried) = space_imports(&manifest, kept, &destinations, &parts.parts);
+        if let Some(named) = &import.parent {
+            let child = (!own.copy).then_some(&own.space.space_id);
+            own.space.parent = self
+                .chosen_parent(daemon, named, destinations.own(), child)
+                .await?;
+        }
         Ok(Package {
             own,
             carried,

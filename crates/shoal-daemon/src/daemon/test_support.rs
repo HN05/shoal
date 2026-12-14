@@ -73,6 +73,7 @@ pub async fn import_file_as(
     fs::write(&file, bytes)?;
     let import = crate::transfer::PackageImport {
         package: crate::transfer::PackageSource::File(file.clone()),
+        parent: None,
         repository: repository.map(|repository| (&repository.id).into()),
         sessions: None,
         claim: crate::transfer::Claim::Plain,
@@ -422,7 +423,7 @@ impl Manager {
         selector: &shoal_protocol::space_names::SpaceSelector,
     ) -> anyhow::Result<crate::model::RestoredSpace> {
         let restored = (self.spaces)
-            .restore_space(self, selector, Caller::root())
+            .restore_space(self, selector, None, Caller::root())
             .await?;
         anyhow::ensure!(restored.space.worktree().is_some(), "restored no worktree");
         Ok(restored)

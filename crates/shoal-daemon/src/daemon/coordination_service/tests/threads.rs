@@ -395,7 +395,7 @@ async fn restored_after_removals(child_first: bool) -> Thread {
     for id in order {
         (manager
             .spaces
-            .restore_space(&*manager, &SpaceSelector::id(id), Caller::root()))
+            .restore_space(&*manager, &SpaceSelector::id(id), None, Caller::root()))
         .await
         .unwrap();
     }

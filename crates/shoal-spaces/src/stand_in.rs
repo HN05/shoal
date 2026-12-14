@@ -658,12 +658,14 @@ impl StandIn {
         &self,
         repository: Option<&Repository>,
         bytes: &[u8],
+        parent: Option<SpaceSelector>,
     ) -> Result<crate::transfer::ImportedPackage> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("space.shoal");
         std::fs::write(&file, bytes)?;
         let import = crate::transfer::PackageImport {
             package: crate::transfer::PackageSource::File(file.clone()),
+            parent,
             repository: repository.map(|repository| (&repository.id).into()),
             sessions: None,
             claim: crate::transfer::Claim::Plain,
@@ -713,7 +715,7 @@ impl StandIn {
         selector: &SpaceSelector,
     ) -> Result<shoal_protocol::model::RestoredSpace> {
         let restored = (self.spaces)
-            .restore_space(self, selector, Caller::root())
+            .restore_space(self, selector, None, Caller::root())
             .await?;
         ensure!(restored.space.worktree().is_some(), "restored no worktree");
         Ok(restored)
