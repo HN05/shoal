@@ -233,3 +233,60 @@ fn a_reported_status_too_large_for_a_frame_arrives_in_frames_that_fit() {
         assert!(written.is_ok(), "{written:?}");
     }
 }
+
+#[test]
+fn an_edit_follows_the_grant_by_id_until_the_first_report() {
+    use shoal_protocol::hub::directory::Claimed;
+    use shoal_protocol::protocol::SpaceChange;
+    let mut directory = directory();
+    let task = shoal_protocol::test_support::pooled_task("claimed", 7, "desk", (None, 0));
+    let selector = SpaceSelector::Number(task.number);
+    directory.pooled.push(task.listed(
+        &"desk".to_owned().into(),
+        shoal_protocol::time::UnixTime::EPOCH,
+    ));
+    assert!(edit_owner(&directory, &selector).is_none());
+    directory.claimed.push(Claimed {
+        machine: "laptop".to_owned().into(),
+        space: task.space.clone(),
+        number: None,
+    });
+    let (owner, id) = edit_owner(&directory, &selector).unwrap();
+    assert_eq!(owner.id.as_str(), "laptop");
+    assert_eq!(id, &task.space);
+
+    directory.pooled.clear();
+    directory.claimed[0].number = Some(task.number);
+    let (owner, id) = edit_owner(&directory, &selector).unwrap();
+    let change = SpaceChange {
+        add_blocker: vec!["s3".into()],
+        ..Default::default()
+    };
+    let operation = Operation::Space(SpaceMethod::SetSpace {
+        space: selector.clone(),
+        change: change.clone(),
+    });
+    let request = Forwarded {
+        caller: vouched("coordinator", false),
+        method: serde_json::to_value(operation).unwrap(),
+        summary: "edit".into(),
+        space: None,
+        unheard: false,
+    };
+    let Routed::To(passed) = to_claimant(owner, id, &selector, request).unwrap() else {
+        panic!("expected a routed edit")
+    };
+    assert!(!passed.machine.connected);
+    assert_eq!(passed.machine.id.as_str(), "laptop");
+    assert!(matches!(passed.delivery, Delivery::Now));
+    assert_eq!(passed.request.space.as_ref(), Some(id));
+    let Operation::Space(SpaceMethod::SetSpace {
+        space,
+        change: sent,
+    }) = serde_json::from_value(passed.request.method).unwrap()
+    else {
+        panic!("expected set")
+    };
+    assert_eq!(space, SpaceSelector::id(id));
+    assert_eq!(sent, change);
+}

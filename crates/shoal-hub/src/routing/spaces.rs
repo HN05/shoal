@@ -10,7 +10,7 @@ use shoal_protocol::{
         link::Reply,
         routing::{Answered, Delivery, Forwarded, Vouched},
     },
-    protocol::{Body, ErrorCode, Forwarding, Operation, Response, attaches_files},
+    protocol::{Body, ErrorCode, Forwarding, Operation, Response, SpaceMethod, attaches_files},
     space_names::SpaceSelector,
     status::ReportedStatus,
 };
@@ -103,6 +103,11 @@ impl Hub {
         let operation: Operation = serde_json::from_value(request.method.clone())
             .context("unreadable forwarded request")?;
         let directory = self.local_directory(daemon).await?;
+        if let Operation::Space(SpaceMethod::SetSpace { .. }) = &operation
+            && let Some((machine, id)) = edit_owner(&directory, space)
+        {
+            return to_claimant(machine, id, space, request);
+        }
         if let Some(body) = self
             .answer_pooled(
                 daemon,
@@ -207,6 +212,35 @@ pub(crate) fn kept_elsewhere(
     let kept = (directory.kept.iter())
         .find(|kept| &kept.space == id && kept.keeps == keeps && &kept.machine != asker);
     directory.machine(&kept?.machine).cloned()
+}
+
+fn edit_owner<'a>(
+    directory: &'a Directory,
+    space: &SpaceSelector,
+) -> Option<(&'a Member, &'a SpaceId)> {
+    let pooled = directory
+        .pooled
+        .iter()
+        .find(|entry| space.selects(&entry.space.id, entry.space.number));
+    let claim = directory.claimed.iter().find(|claim| {
+        claim.selected_by(space) || pooled.is_some_and(|entry| entry.space.id == claim.space)
+    })?;
+    Some((directory.machine(&claim.machine)?, &claim.space))
+}
+
+fn to_claimant(
+    machine: &Member,
+    id: &SpaceId,
+    space: &SpaceSelector,
+    mut request: Forwarded,
+) -> Result<Routed> {
+    bind_space(&mut request.method, space, id)?;
+    request.space = Some(id.clone());
+    Ok(Routed::To(Box::new(Passed {
+        machine: machine.clone(),
+        request,
+        delivery: Delivery::Now,
+    })))
 }
 
 fn to_owner(

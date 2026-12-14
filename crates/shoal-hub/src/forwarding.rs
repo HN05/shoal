@@ -74,7 +74,12 @@ impl Hub {
         space: &SpaceSelector,
         request: &Unanswered<'_>,
     ) -> Result<Forwarded> {
-        let method = without_caller_machine(request.method.clone())?;
+        let method = {
+            let state = self.store.state();
+            without_caller_machine(request.method.clone(), |id| {
+                shoal_store::agent_queue::launch_space(&state, id)
+            })?
+        };
         let name = shoal_protocol::protocol::name_of(Ok(method.clone()));
         Ok(Forwarded {
             caller: self.vouch(daemon, request.caller).await?,
@@ -467,11 +472,34 @@ pub(crate) fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
         .into_result()
 }
 
-fn without_caller_machine(method: serde_json::Value) -> Result<serde_json::Value> {
+fn without_caller_machine(
+    method: serde_json::Value,
+    launch_space: impl Fn(&str) -> Option<shoal_ids::space_ids::SpaceId>,
+) -> Result<serde_json::Value> {
     let mut operation: Operation = serde_json::from_value(method)?;
     refuse_named_source(&operation)?;
     operation.leave_caller_machine();
+    bind_queued_agents(&mut operation, launch_space);
     Ok(serde_json::to_value(operation)?)
+}
+
+fn bind_queued_agents(
+    operation: &mut Operation,
+    launch_space: impl Fn(&str) -> Option<shoal_ids::space_ids::SpaceId>,
+) {
+    let Operation::Space(shoal_protocol::protocol::SpaceMethod::SetSpace { change, .. }) = operation
+    else {
+        return;
+    };
+    for target in change
+        .add_blocker
+        .iter_mut()
+        .chain(&mut change.remove_blocker)
+    {
+        if let Some(space) = launch_space(target) {
+            *target = space.to_string();
+        }
+    }
 }
 
 /// Only the machine that forwards a start vouches for its source.

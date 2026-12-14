@@ -745,14 +745,6 @@ pub fn waiting_on(state: &State) -> Vec<WaitingBlocker> {
     blockers
 }
 
-/// The space the queued launch `id` starts its agent in, once it has one.
-pub fn launch_space(state: &State, id: &str) -> Option<SpaceId> {
-    let launch = shoal_store::agent_queue::get(state, &QueueEntryId::from(id.to_owned()))?;
-    (launch.kind() == QueueKind::Launch)
-        .then(|| launch.space_id.clone())
-        .flatten()
-}
-
 /// The blockers besides its setup of the launch waiting to open
 /// `workspace`, if one does.
 fn opening_blockers(state: &State, workspace: &SpaceId) -> Option<Vec<Recorded>> {

@@ -209,6 +209,13 @@ pub fn get<'s>(state: &'s State, id: &QueueEntryId) -> Option<&'s StoredQueueEnt
     state.get::<AgentQueueKind>(&Key::new(id.as_str()))
 }
 
+pub fn launch_space(state: &State, id: &str) -> Option<SpaceId> {
+    let launch = get(state, &QueueEntryId::from(id.to_owned()))?;
+    (launch.kind() == QueueKind::Launch)
+        .then(|| launch.space_id.clone())
+        .flatten()
+}
+
 /// Every entry, in the order they joined the queue.
 pub fn all(state: &State) -> Vec<&StoredQueueEntry> {
     in_order(state.all::<AgentQueueKind>())

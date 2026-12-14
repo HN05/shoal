@@ -127,10 +127,35 @@ fn a_client_s_start_passed_on_names_no_source_of_its_own() {
         name: "nightly".into(),
         firing: "nightly-firing".into(),
     });
-    let refused = without_caller_machine(start(named)).unwrap_err();
+    let refused = without_caller_machine(start(named), |_| None).unwrap_err();
     assert!(
         refused.to_string().contains("only another joined machine"),
         "{refused:#}"
     );
-    without_caller_machine(start(None)).unwrap();
+    without_caller_machine(start(None), |_| None).unwrap();
+}
+
+#[test]
+fn a_forwarded_edit_names_a_local_queued_agent_by_its_space() {
+    use shoal_protocol::protocol::{SpaceChange, SpaceMethod};
+    let operation = Operation::Space(SpaceMethod::SetSpace {
+        space: SpaceSelector::Number(7.into()),
+        change: SpaceChange {
+            add_blocker: vec!["entry".into(), "i3".into()],
+            remove_blocker: vec!["entry".into()],
+            ..Default::default()
+        },
+    });
+    let space = SpaceId::generate();
+    let sent = without_caller_machine(serde_json::to_value(operation).unwrap(), |id| {
+        (id == "entry").then(|| space.clone())
+    })
+    .unwrap();
+    let Operation::Space(SpaceMethod::SetSpace { change, .. }) =
+        serde_json::from_value(sent).unwrap()
+    else {
+        panic!("expected set")
+    };
+    assert_eq!(change.add_blocker, [space.as_str(), "i3"]);
+    assert_eq!(change.remove_blocker, [space.as_str()]);
 }

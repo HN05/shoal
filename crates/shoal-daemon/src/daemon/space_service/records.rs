@@ -310,7 +310,7 @@ impl QueueRecords for SpaceRecords {
     }
 
     fn launch_space(&self, state: &State, entry: &str) -> Option<SpaceId> {
-        blockers::launch_space(state, entry)
+        shoal_store::agent_queue::launch_space(state, entry)
     }
 
     fn space_waits(&self, state: &State) -> Vec<SpaceWait> {
@@ -318,9 +318,9 @@ impl QueueRecords for SpaceRecords {
         for blocker in blockers::waiting_on(state) {
             let on = match blocker.kind {
                 BlockerKind::Space => WaitedFor::Space(SpaceId::from(blocker.target)),
-                BlockerKind::Launch => {
-                    WaitedFor::QueuedAgent(blockers::launch_space(state, &blocker.target))
-                }
+                BlockerKind::Launch => WaitedFor::QueuedAgent(
+                    shoal_store::agent_queue::launch_space(state, &blocker.target),
+                ),
                 _ => continue,
             };
             waits.push(SpaceWait {

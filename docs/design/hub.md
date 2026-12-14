@@ -1676,6 +1676,14 @@ a pooled space, the space is the claimer's, though the hub holds its record
 until the claimer confirms the grant: the directory lists it as the
 claimer's alone, and the hub routes its commands and events there.
 
+A grant gives the machine authority over `set`. Until the first report,
+the hub routes edits by the claim and binds the request to the space ID.
+The pool supplies the number until confirmation, then the claim keeps
+the number. An offline machine cannot accept the edit. A machine still
+recording the start refuses changes while recovery could replace its
+space. The caller's machine replaces a queued agent's entry ID with the
+space ID before forwarding an edit.
+
 A command on a pooled space goes to the hub, as one on another machine's
 space goes through it. The hub answers `status`, `set`,
 `stop`, `resume`, `rm` and `queue cancel` from the record, once the scope the
