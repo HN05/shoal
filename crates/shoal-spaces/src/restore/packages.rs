@@ -11,7 +11,7 @@ use anyhow::{Result, ensure};
 use super::imports::SpaceImport;
 use crate::scope::Caller;
 use crate::{
-    model::RemovedSpace,
+    model::{RemovedSpace, SpaceRef},
     refusal::{Reason, Refusal},
     transfer::{
         CarriedRecord, Claim, ImportedPackage, Manifest, ManifestExt, PackageImport, PackageSource,
@@ -21,7 +21,6 @@ use crate::{
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::CarriedSessionFile;
 
 mod destinations;
@@ -35,6 +34,7 @@ pub use input::PackageInput;
 /// parts are in lives.
 struct Package {
     own: SpaceImport,
+    parent: Option<SpaceRef>,
     carried: Vec<SpaceImport>,
     warnings: Vec<String>,
     _parts: input::Unpacked,
@@ -56,16 +56,13 @@ impl Spaces {
             .map_err(|error| Refusal::wrap(Reason::NotImported, error))?;
         let Package {
             own,
+            parent,
             carried,
             warnings,
             _parts,
         } = package;
         let original = own.space.space_id.clone();
-        let parent = import
-            .parent
-            .as_ref()
-            .map(|_| SpaceSelector::id(&own.space.parent.id));
-        let mut restored = self.import_below(daemon, own, parent.as_ref()).await?;
+        let mut restored = self.import_below(daemon, own, parent).await?;
         restored.warnings.extend(warnings);
         let opened = (original, restored.space.id.clone());
         let carried = self.record_carried(daemon, carried, opened).await;
@@ -98,7 +95,7 @@ impl Spaces {
             _parts,
             ..
         } = package;
-        let removed = self.record_import(daemon, own).await?;
+        let removed = self.record_import(daemon, own, None).await?;
         let opened = (removed.space_id.clone(), removed.space_id);
         let recorded = self.record_carried(daemon, carried, opened).await;
         Ok((recorded.into_iter())
@@ -126,15 +123,20 @@ impl Spaces {
         let parts = input.read_parts(&manifest, directory).await?;
         self.ensure_none_here(&manifest).await?;
         let kept = (import.sessions, import.claim.clone());
-        let (mut own, carried) = space_imports(&manifest, kept, &destinations, &parts.parts);
-        if let Some(named) = &import.parent {
-            let child = (!own.copy).then_some(&own.space.space_id);
-            own.space.parent = self
-                .chosen_parent(daemon, named, destinations.own(), child)
-                .await?;
-        }
+        let (own, carried) = space_imports(&manifest, kept, &destinations, &parts.parts);
+        let parent = match &import.parent {
+            Some(named) => {
+                let child = (!own.copy).then_some(&own.space.space_id);
+                Some(
+                    self.chosen_parent(daemon, named, destinations.own(), child)
+                        .await?,
+                )
+            }
+            None => None,
+        };
         Ok(Package {
             own,
+            parent,
             carried,
             warnings,
             _parts: parts,
@@ -157,7 +159,7 @@ impl Spaces {
             let original = import.space.space_id.clone();
             let name = import.space.name.clone();
             before.place(&mut import);
-            records.push(match self.record_import(daemon, import).await {
+            records.push(match self.record_import(daemon, import, None).await {
                 Ok(removed) => {
                     before.add(original, &removed.space_id);
                     let space = removed.space_id;

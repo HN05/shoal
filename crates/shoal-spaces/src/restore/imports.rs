@@ -66,16 +66,20 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         import: SpaceImport,
-        parent: Option<&SpaceSelector>,
+        parent: Option<SpaceRef>,
     ) -> Result<RestoredSpace> {
-        let id = self.record_import(daemon, import).await?.space_id;
-        (self.reopen_space(daemon, &SpaceSelector::id(&id), parent, Caller::root()))
-            .await
-            .with_context(|| {
-                format!(
-                    "Shoal recorded the imported space as removed. Run shoal restore {id} to retry"
-                )
-            })
+        let chosen = parent.as_ref().map(|parent| SpaceSelector::id(&parent.id));
+        let id = self.record_import(daemon, import, parent).await?.space_id;
+        (self.reopen_space(
+            daemon,
+            &SpaceSelector::id(&id),
+            chosen.as_ref(),
+            Caller::root(),
+        ))
+        .await
+        .with_context(|| {
+            format!("Shoal recorded the imported space as removed. Run shoal restore {id} to retry")
+        })
     }
 
     /// Fetches a workspace's checkpoint from its bundle, or else from the
@@ -88,17 +92,18 @@ impl Spaces {
     /// restore`. A move's import records that it claims the space with the
     /// record, so a claim whose answer never came stays recorded for the
     /// restore to repeat.
-    pub async fn record_import(
+    pub(super) async fn record_import(
         &self,
         daemon: &dyn Daemon,
         import: SpaceImport,
+        parent: Option<SpaceRef>,
     ) -> Result<RemovedSpace> {
         let id = import.space.space_id.clone();
         let claim = import.claim.clone();
         // Held until the hub answers, so no restore or move of the record
         // runs before this import knows what its claim did.
         let _record = self.claim_removal_records([&id]).await?;
-        let recorded = (self.record_package(daemon, import).await)
+        let recorded = (self.record_package(daemon, import, parent).await)
             .map_err(|error| Refusal::wrap(Reason::NotImported, error))?;
         let claimed = match &claim {
             Claim::Plain => {
@@ -152,6 +157,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         import: SpaceImport,
+        parent: Option<SpaceRef>,
     ) -> Result<RemovedSpace> {
         self.ensure_not_here(&import.space.space_id, import.copy)
             .await?;
@@ -169,6 +175,7 @@ impl Spaces {
         let here = Here {
             repo: repo.as_ref(),
             recorded: &import.recorded,
+            chosen_parent: parent,
         };
         let removed = (self.recorded_here(daemon, here, prerequisite, space)).await?;
         // A repository move holds this gate; the checkout may have moved.
@@ -306,18 +313,12 @@ impl Spaces {
             .await?;
         let retention = settings.cleanup.restore.retention();
         let expires_at = UnixTime::now() + retention;
-        // The space it was below where it was exported stays its parent only
-        // where that space is here too, opens after it as part of its
-        // package, or runs on another joined machine.
-        let parent = removed.parent;
-        let parent = if parent.id.is_root()
-            || here.recorded.contains(&parent.id)
-            || self.find_space(&parent.id).await?.is_some()
-            || daemon.hub().space_elsewhere(&parent.id).await.is_some()
-        {
-            parent
-        } else {
-            SpaceRef::root()
+        let parent = match here.chosen_parent {
+            Some(parent) => parent,
+            None => {
+                self.package_parent(daemon, removed.parent, here.recorded)
+                    .await?
+            }
         };
         let mut removed = RemovedSpace {
             repository_id: repo.map(|repo| repo.id.clone()),
@@ -338,6 +339,23 @@ impl Spaces {
             (None, _) => {}
         }
         Ok(removed)
+    }
+
+    async fn package_parent(
+        &self,
+        daemon: &dyn Daemon,
+        parent: SpaceRef,
+        recorded: &BTreeSet<SpaceId>,
+    ) -> Result<SpaceRef> {
+        if parent.id.is_root()
+            || recorded.contains(&parent.id)
+            || self.find_space(&parent.id).await?.is_some()
+            || daemon.hub().space_elsewhere(&parent.id).await.is_some()
+        {
+            Ok(parent)
+        } else {
+            Ok(SpaceRef::root())
+        }
     }
 
     /// A new space with its own ID; a workspace's as
@@ -430,10 +448,8 @@ impl Spaces {
     }
 }
 
-/// Its repository, none for a chat without one, and the other spaces of its
-/// package it `recorded` before.
-#[derive(Clone, Copy)]
 struct Here<'a> {
+    chosen_parent: Option<SpaceRef>,
     repo: Option<&'a Repository>,
     recorded: &'a BTreeSet<SpaceId>,
 }

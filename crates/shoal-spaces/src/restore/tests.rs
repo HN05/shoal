@@ -1524,3 +1524,43 @@ async fn a_refused_parent_keeps_the_chat_removed_until_restored_at_the_top_level
     assert_eq!(restored.space.parent.unwrap().id, SpaceId::root());
     assert_eq!(restored.removed.parent.id, parent);
 }
+
+#[tokio::test]
+async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validation() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let parent = manager.chat("parent", "chat", Some(&repo), None).await;
+    let chat = manager.chat("notes", "chat", Some(&repo), None).await;
+    remove(&manager, &chat.id).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let import = SpaceImport {
+        repository: Some((&repo.id).into()),
+        bundle: None,
+        prerequisite: None,
+        space: manager.spaces.removed_space(&selector).await.unwrap(),
+        copy: false,
+        session_files: Vec::new(),
+        copies: Default::default(),
+        recorded: Default::default(),
+        claim: crate::transfer::Claim::Plain,
+    };
+    let named = SpaceSelector::id(&parent.id);
+    let chosen = manager
+        .spaces
+        .chosen_parent(&*manager, &named, Some(&repo.id), Some(&chat.id))
+        .await
+        .unwrap();
+    remove(&manager, &parent.id).await;
+
+    let error = manager
+        .spaces
+        .import_below(&*manager, import, Some(chosen))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("retry"), "{error:#}");
+    let kept = manager.spaces.removed_space(&selector).await.unwrap();
+    assert_eq!(kept.parent.id, parent.id);
+    restore_chat(&manager, &parent.id).await;
+    let reopened = restore_chat(&manager, &chat.id).await;
+    assert_eq!(reopened.space.parent.unwrap().id, parent.id);
+}
