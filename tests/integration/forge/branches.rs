@@ -334,6 +334,7 @@ fn merged_deletion_keeps_branches_published_from_another_registered_repository()
     let branches = Branches::new("");
     let fixture = &branches.fixture;
     let other = repository_with(fixture.root.path(), "upstream", &[("tracked", "base\n")]);
+    fixture.ok(&["repo", "add", other.to_str().unwrap()]);
     fixture.ok(&["create", other.to_str().unwrap(), "--branch", "squashed"]);
     git(&other, &["remote", "add", "origin", &fixture.web]);
     git(&other, &["remote", "add", "fork", &fixture.web]);
