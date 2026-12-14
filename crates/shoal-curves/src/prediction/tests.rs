@@ -1,0 +1,184 @@
+use proptest::prelude::*;
+
+use super::*;
+use crate::Programs;
+
+const GIB: u64 = 1 << 30;
+const MIB: u64 = 1 << 20;
+
+/// A curve in steps of 5 seconds that holds `memory` bytes in each step,
+/// run at `concurrency`.
+fn curve(memory: &[u64], concurrency: Option<u32>) -> Curve {
+    let step = |memory: &u64| {
+        Some(Step {
+            memory: *memory,
+            millicores: None,
+            concurrency,
+            programs: Programs::new(),
+        })
+    };
+    Curve::new(5, memory.iter().map(step).collect())
+}
+
+/// The first `steps` of `curve`, with one more, still filling, after them.
+fn so_far(memory: &[u64], steps: usize, concurrency: Option<u32>) -> Curve {
+    let mut started = memory[..steps].to_vec();
+    started.push(memory[steps.min(memory.len() - 1)]);
+    curve(&started, concurrency)
+}
+
+fn matcher(earlier: &[Curve]) -> Matcher {
+    Matcher::new(earlier).expect("enough earlier runs")
+}
+
+/// A build that peaks while it compiles, then runs its tests small.
+const BUILD: [u64; 12] = [
+    GIB,
+    2 * GIB,
+    6 * GIB,
+    8 * GIB,
+    8 * GIB,
+    6 * GIB,
+    GIB,
+    GIB,
+    GIB,
+    GIB,
+    GIB,
+    GIB,
+];
+
+#[test]
+fn a_run_past_the_peak_of_matching_runs_is_predicted_their_small_rest() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, 3, None));
+    let rising = matcher.prediction().unwrap();
+    assert_eq!(rising.per_unit, 8 * GIB);
+    matcher.follow(&so_far(&BUILD, 9, None));
+    let tail = matcher.prediction().unwrap();
+    assert_eq!(
+        tail,
+        Prediction {
+            per_unit: GIB,
+            neighbours: 3
+        }
+    );
+}
+
+#[test]
+fn a_run_that_starts_as_the_small_runs_did_is_predicted_their_need() {
+    let cold = [2 * GIB, 3 * GIB, 6 * GIB, 8 * GIB, 8 * GIB, 2 * GIB];
+    let warm = [200 * MIB, 300 * MIB, 500 * MIB, 300 * MIB];
+    let earlier = [
+        curve(&cold, None),
+        curve(&cold, None),
+        curve(&warm, None),
+        curve(&warm, None),
+        curve(&warm, None),
+    ];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&warm, 3, None));
+    let prediction = matcher.prediction().unwrap();
+    assert_eq!(
+        prediction,
+        Prediction {
+            per_unit: 500 * MIB,
+            neighbours: 3
+        }
+    );
+}
+
+#[test]
+fn runs_at_other_concurrency_match_by_their_cost_per_unit() {
+    let wide: Vec<u64> = BUILD.iter().map(|memory| memory * 8).collect();
+    let earlier = vec![curve(&wide, Some(8)); 3];
+    let mut matcher = matcher(&earlier);
+    let narrow: Vec<u64> = BUILD.iter().map(|memory| memory * 2).collect();
+    matcher.follow(&so_far(&narrow, 9, Some(2)));
+    let prediction = matcher.prediction().unwrap();
+    assert_eq!(prediction.per_unit, GIB);
+    assert_eq!(prediction.memory(2, 100), 2 * GIB + 100);
+}
+
+#[test]
+fn a_key_with_too_few_runs_with_curves_predicts_nothing() {
+    let earlier = [curve(&BUILD, None), curve(&BUILD, None), curve(&[], None)];
+    assert!(Matcher::new(&earlier).is_none());
+}
+
+#[test]
+fn a_run_too_young_to_match_is_predicted_nothing() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, MIN_MATCHED_STEPS - 1, None));
+    assert_eq!(matcher.prediction(), None);
+}
+
+#[test]
+fn a_run_unlike_every_earlier_run_is_predicted_nothing() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    let larger: Vec<u64> = BUILD.iter().map(|memory| memory * 4).collect();
+    matcher.follow(&so_far(&larger, 6, None));
+    assert_eq!(matcher.prediction(), None);
+}
+
+#[test]
+fn a_run_past_the_end_of_every_neighbour_is_predicted_nothing() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    let mut longer = BUILD.to_vec();
+    longer.extend([GIB; 4]);
+    matcher.follow(&so_far(&longer, BUILD.len(), None));
+    assert!(matcher.prediction().is_some());
+    matcher.follow(&so_far(&longer, BUILD.len() + 2, None));
+    assert_eq!(matcher.prediction(), None);
+}
+
+#[test]
+fn a_doubled_step_starts_the_matching_over() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let mut matcher = matcher(&earlier);
+    matcher.follow(&so_far(&BUILD, 9, None));
+    let doubled = Curve::new(10, so_far(&BUILD, 3, None).steps().to_vec());
+    matcher.follow(&doubled);
+    assert_eq!(matcher.prediction().unwrap().per_unit, 8 * GIB);
+}
+
+/// A curve of `steps` steps of 64 MiB to 16 GiB.
+fn memories() -> impl Strategy<Value = Vec<u64>> {
+    prop::collection::vec(64 * MIB..16 * GIB, MIN_MATCHED_STEPS + 1..60)
+}
+
+proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn against_identical_runs_the_prediction_covers_their_rest(
+        memory in memories(),
+        cut in 0.0..1.0f64,
+    ) {
+        let earlier = vec![curve(&memory, None); MIN_EARLIER_RUNS];
+        let mut matcher = matcher(&earlier);
+        let span = memory.len() - MIN_MATCHED_STEPS;
+        let steps = MIN_MATCHED_STEPS + (cut * span as f64) as usize;
+        matcher.follow(&so_far(&memory, steps, None));
+        let prediction = matcher.prediction().unwrap();
+        let rest = memory[steps - 1..].iter().max().unwrap();
+        let whole = memory.iter().max().unwrap();
+        prop_assert!(prediction.per_unit >= *rest, "{prediction:?} below {rest}");
+        prop_assert!(prediction.per_unit <= *whole, "{prediction:?} above {whole}");
+    }
+
+    #[test]
+    fn a_run_far_from_every_earlier_run_falls_back(
+        memory in memories(),
+        steps in MIN_MATCHED_STEPS..MIN_MATCHED_STEPS + 20,
+    ) {
+        let earlier = vec![curve(&memory, None); MIN_EARLIER_RUNS];
+        let mut matcher = matcher(&earlier);
+        let far: Vec<u64> = memory.iter().map(|memory| memory * 64).collect();
+        matcher.follow(&so_far(&far, steps.min(far.len() - 1), None));
+        prop_assert_eq!(matcher.prediction(), None);
+    }
+}
