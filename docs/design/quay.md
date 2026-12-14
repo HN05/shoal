@@ -280,7 +280,10 @@ over it and the right panel covers it.
 A space's threads show in tabs over the timeline. The session's tab also
 lists each question that waits, as a link to its thread's tab.
 
-A draft offers its mode and its agent in menus beside the branch.
+A draft offers its mode and its agent in menus beside the branch. A row of
+a project's issues and PRs offers a thread that starts on its item. The
+draft names that item in the branch's place, beside a button that takes it
+off the draft.
 
 The timeline stays at its end while the user reads there: when something
 arrives, and when the window or what shows below the timeline resizes it. A

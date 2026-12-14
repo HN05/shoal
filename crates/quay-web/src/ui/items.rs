@@ -77,6 +77,7 @@ fn row(row: ItemRow) -> impl IntoView {
             </div>
             <div class="item-actions">
                 {row.actions.into_iter().map(|action| view! { <ActionButton action /> }).collect_view()}
+                {row.start.map(|action| view! { <ActionButton action /> })}
             </div>
         </li>
     }

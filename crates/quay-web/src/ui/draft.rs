@@ -5,7 +5,7 @@ use quay_core::{
     Msg,
     views::{
         Main, Screen,
-        thread::{Chooser, DraftView},
+        thread::{Chooser, DraftItem, DraftView},
     },
 };
 
@@ -48,6 +48,7 @@ pub fn Draft() -> impl IntoView {
                     footer=|_| None
                 />
                 <div class="draft-starts">
+                    <StartsOn />
                     <Show when=shows(|view| view.takes_branch)>
                         <label class="draft-field draft-branch">
                             {icons::branch()}
@@ -70,6 +71,40 @@ pub fn Draft() -> impl IntoView {
                 </div>
             </div>
         </div>
+    }
+}
+
+/// The open issue or PR the thread starts on, with what takes it off the
+/// draft until the thread starts.
+#[component]
+fn StartsOn() -> impl IntoView {
+    let shell = Shell::expect();
+    let item = shell.shown(|screen| draft(screen).and_then(|view| view.item.clone()));
+    move || {
+        let DraftItem {
+            label,
+            title,
+            detach,
+        } = item.get().value?;
+        let detach = detach.map(|detach| {
+            view! {
+                <button
+                    class="icon-button"
+                    title=detach.label.clone()
+                    aria-label=detach.label.clone()
+                    on:click=shell.on(&detach)
+                >
+                    {icons::close()}
+                </button>
+            }
+        });
+        Some(view! {
+            <span class="draft-field draft-item">
+                <span>{label}</span>
+                <span class="draft-item-title">{title}</span>
+                {detach}
+            </span>
+        })
     }
 }
 
