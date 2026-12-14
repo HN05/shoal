@@ -5,10 +5,7 @@ use shoal_protocol::scope_tokens::ScopeToken;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use futures_util::future::BoxFuture;
-use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, BufReader},
-    sync::OwnedRwLockReadGuard,
-};
+use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 
 use super::Entry;
 use crate::protocol::operations::{Order, Stream};
@@ -109,31 +106,22 @@ pub(super) fn spawn(
     })
 }
 
-/// Relay the worker's output to `entry` until it exits and its streams
-/// close, or [`DRAIN`] after it exits, then await `released`, which lets go
-/// of what the worker held, and end the operation.
-pub(super) async fn supervise(
-    entry: Arc<Entry>,
-    worker: Worker,
-    _operation: OwnedRwLockReadGuard<()>,
-    released: impl Future<Output = ()>,
-) {
-    let stdout = tokio::spawn(relay(entry.clone(), worker.stdout, Stream::Stdout));
-    let stderr = tokio::spawn(relay(entry.clone(), worker.stderr, Stream::Stderr));
-    let code = worker.exit.await;
-    entry.update(|state| state.interrupt = None);
-    let (stdout_abort, stderr_abort) = (stdout.abort_handle(), stderr.abort_handle());
-    if tokio::time::timeout(DRAIN, async {
-        let _ = tokio::join!(stdout, stderr);
-    })
-    .await
-    .is_err()
-    {
-        stdout_abort.abort();
-        stderr_abort.abort();
+pub(super) async fn wait(entry: Arc<Entry>, worker: Worker) -> i32 {
+    let output = futures_util::future::join(
+        relay(entry.clone(), worker.stdout, Stream::Stdout),
+        relay(entry.clone(), worker.stderr, Stream::Stderr),
+    );
+    tokio::pin!(output);
+    let mut exit = worker.exit;
+    let (code, drained) = tokio::select! {
+        code = &mut exit => (code, false),
+        _ = &mut output => (exit.await, true),
+    };
+    entry.exited();
+    if !drained {
+        let _ = tokio::time::timeout(DRAIN, output).await;
     }
-    released.await;
-    entry.end(code);
+    code
 }
 
 /// Record each line `output` holds as written to `stream`, until it closes.

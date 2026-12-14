@@ -63,15 +63,15 @@ impl Reserved<'_> {
             })?;
         self.started = true;
         let entry = self.entry.clone();
-        entry.update(|state| state.interrupt = worker.interrupt.take());
+        entry.attach(&mut worker);
         let ended = self.id.clone();
         tokio::spawn(async move {
-            let released = async {
-                if let Some(token) = token {
-                    operations.revoke(&token);
-                }
-            };
-            worker::supervise(entry, worker, operation, released).await;
+            let code = worker::wait(entry.clone(), worker).await;
+            if let Some(token) = token {
+                operations.revoke(&token);
+            }
+            entry.end(code);
+            drop(operation);
             operations.expire(&ended).await;
         });
         Ok(order.id)
@@ -81,11 +81,9 @@ impl Reserved<'_> {
 impl Drop for Reserved<'_> {
     fn drop(&mut self) {
         if !self.started {
-            self.entry.update(|state| {
-                state.ended = Some(Ended::Failed(Failure::Failed {
-                    message: "the operation's worker did not start".into(),
-                }));
-            });
+            self.entry.finish(Ended::Failed(Failure::Failed {
+                message: "the operation's worker did not start".into(),
+            }));
             self.operations.forget(&self.id);
         }
     }

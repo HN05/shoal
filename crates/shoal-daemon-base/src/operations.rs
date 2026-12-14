@@ -1,18 +1,20 @@
 //! Operations: work the daemon starts in a worker process of its own, so it
 //! continues when its caller goes. Callers follow an operation by its ID,
 //! until [`RETAIN`] after it ends.
+mod entry;
 mod recorded;
 mod reserved;
 mod unrecorded;
 mod worker;
 
+pub use entry::Entry;
 pub use recorded::{MoveRecords, MoveWorker, PushRecords, Recorded, Records, RevertRecords};
 pub use unrecorded::Unrecorded;
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -20,21 +22,16 @@ use std::{
 use anyhow::Result;
 use shoal_protocol::paths::Paths;
 use shoal_store::Store;
-use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::callers::Caller;
 use crate::gates::Gates;
-use crate::protocol::operations::{
-    Ended, Failure, OperationEvent, OperationKind, Order, Progress, Step, Stream,
-};
+use crate::protocol::operations::{Ended, OperationKind, Order};
 #[cfg(any(test, feature = "test-support"))]
 pub use worker::fake;
 
 /// How long an ended operation can still be followed.
 const RETAIN: Duration = Duration::from_secs(600);
-/// The most events an operation keeps; older output goes first.
-const KEPT_EVENTS: usize = 10_000;
 
 pub struct Operations {
     paths: Paths,
@@ -51,29 +48,6 @@ pub struct Operations {
     faked: std::sync::atomic::AtomicBool,
     #[cfg(any(test, feature = "test-support"))]
     fail_next_start: std::sync::atomic::AtomicBool,
-}
-
-/// One operation's progress, as its followers read it.
-pub struct Entry {
-    /// The ID of the workspace it works in.
-    pub workspace: SpaceId,
-    pub kind: OperationKind,
-    /// The space of the scoped caller that started it, whose processes
-    /// follow it whatever became of the space it works in.
-    starter: Option<SpaceId>,
-    state: Mutex<State>,
-    changed: watch::Sender<()>,
-}
-
-#[derive(Default)]
-struct State {
-    events: VecDeque<OperationEvent>,
-    next: u64,
-    /// Interrupts the worker, until it exits.
-    interrupt: Option<worker::Interrupt>,
-    /// The end the worker reported, which takes effect once it exits.
-    reported: Option<Ended>,
-    ended: Option<Ended>,
 }
 
 impl Operations {
@@ -187,13 +161,7 @@ impl Operations {
         starter: Option<SpaceId>,
     ) -> (String, Arc<Entry>) {
         let id = Uuid::new_v4().to_string();
-        let entry = Arc::new(Entry {
-            workspace,
-            kind,
-            starter,
-            state: Default::default(),
-            changed: watch::Sender::new(()),
-        });
+        let entry = Arc::new(Entry::new(workspace, kind, starter));
         let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         entries.insert(id.clone(), entry.clone());
         (id, entry)
@@ -260,101 +228,6 @@ impl Operations {
     pub fn caller(&self, token: &ScopeToken) -> Option<Caller> {
         let scopes = self.scopes.lock().unwrap_or_else(PoisonError::into_inner);
         scopes.get(token).cloned()
-    }
-}
-
-impl Entry {
-    fn update(&self, change: impl FnOnce(&mut State)) {
-        change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
-        self.changed.send_replace(());
-    }
-
-    fn push(&self, progress: Progress) {
-        self.update(|state| {
-            if state.events.len() == KEPT_EVENTS {
-                state.events.pop_front();
-            }
-            state.events.push_back(OperationEvent {
-                index: state.next,
-                progress,
-            });
-            state.next += 1;
-        });
-    }
-
-    /// Record a line the worker's processes wrote to `stream`.
-    fn output(&self, stream: Stream, line: &[u8]) {
-        let line = line.strip_suffix(b"\n").unwrap_or(line);
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let line = String::from_utf8_lossy(line).into_owned();
-        self.push(Progress::Output { stream, line });
-    }
-
-    /// Whether a process of `caller`'s space started it.
-    pub fn started_by(&self, caller: &Caller) -> bool {
-        self.starter.as_ref() == Some(&caller.space_id)
-    }
-
-    /// Record the step the worker reported.
-    pub fn report_step(&self, step: Step) {
-        self.push(Progress::Step { step });
-    }
-
-    /// Keep the end the worker reported, which takes effect once it exits.
-    pub fn report_end(&self, ended: Ended) {
-        self.update(|state| state.reported = Some(ended));
-    }
-
-    /// Interrupt the worker, as an interrupt of the command that ran its
-    /// work did; nothing once it exited.
-    pub fn interrupt(&self) {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(interrupt) = &state.interrupt {
-            interrupt();
-        }
-    }
-
-    /// End the operation as its worker reported, or, when it exited with
-    /// `code` without a report, as failed.
-    fn end(&self, code: i32) {
-        self.update(|state| {
-            let ended = state.reported.take().unwrap_or_else(|| {
-                Ended::Failed(Failure::Failed {
-                    message: format!("the operation's worker exited with status {code}"),
-                })
-            });
-            state.ended = Some(ended);
-            state.interrupt = None;
-        });
-    }
-
-    /// How it ended, or how its worker reported it ends, once either came.
-    pub fn ending(&self) -> Option<Ended> {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.ended.clone().or_else(|| state.reported.clone())
-    }
-
-    /// Whether its worker has yet to end it.
-    pub fn running(&self) -> bool {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.ended.is_none()
-    }
-
-    /// The kept events from the `after`th on, and the end once it came.
-    pub fn events_from(&self, after: u64) -> (Vec<OperationEvent>, Option<Ended>) {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let events = state
-            .events
-            .iter()
-            .filter(|event| event.index >= after)
-            .cloned()
-            .collect();
-        (events, state.ended.clone())
-    }
-
-    /// Notified on each change.
-    pub fn watch(&self) -> watch::Receiver<()> {
-        self.changed.subscribe()
     }
 }
 
