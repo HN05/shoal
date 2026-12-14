@@ -306,7 +306,8 @@ neither forward nor resolve.
 
 `shoal thread invite` brings spaces the caller reads into a thread as
 participants, `0` for you. A participant posts in the thread, which takes no
-turn, and receives its posts from then on. Each invited space numbers the
+turn, and receives its posts from then on, until `unlink <thread>` in its
+space, or `unlink <thread> --space 0` for you. Each invited space numbers the
 thread in its own sequence.
 
 The invite is a post that names the invited parties, with `--note` as its

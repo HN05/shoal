@@ -192,7 +192,7 @@ impl Coordination {
 }
 
 /// Whether `selector` names space 0, which stands for the user.
-fn names_user(selector: &SpaceSelector) -> bool {
+pub(super) fn names_user(selector: &SpaceSelector) -> bool {
     match selector {
         SpaceSelector::Number(number) => number.get() == 0,
         SpaceSelector::Id(id) => id.is_root(),
