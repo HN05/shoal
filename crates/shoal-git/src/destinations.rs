@@ -21,7 +21,10 @@ pub async fn push_urls(repo: &Path, remote: &str) -> Result<Vec<String>> {
         urls.push(remote.to_owned());
     }
     let rules = crate::remote_urls(repo).await?.push_rewrites;
-    let pushed = push_rewrites(&urls, &rules);
+    let pushed: Vec<_> = urls
+        .iter()
+        .filter_map(|url| crate::push_gate::push_destination(&rules, url))
+        .collect();
     if pushed.is_empty() {
         rewritten_urls(repo, &urls).await
     } else {
@@ -35,16 +38,4 @@ async fn rewritten_urls(repo: &Path, urls: &[String]) -> Result<Vec<String>> {
         rewritten.push(fetch_url(repo, url).await?);
     }
     Ok(rewritten)
-}
-
-fn push_rewrites(urls: &[String], rules: &[(String, String)]) -> Vec<String> {
-    urls.iter()
-        .filter_map(|url| {
-            let (base, prefix) = rules
-                .iter()
-                .filter(|(_, prefix)| url.starts_with(prefix))
-                .min_by_key(|(_, prefix)| std::cmp::Reverse(prefix.len()))?;
-            Some(format!("{base}{}", &url[prefix.len()..]))
-        })
-        .collect()
 }

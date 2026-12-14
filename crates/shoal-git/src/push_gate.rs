@@ -301,7 +301,7 @@ fn listing_unrewritten(url: &str, env: &Environment) -> Command {
 
 /// Of equally long prefixes, the base Git meets first wins, since Git
 /// gathers each base's prefixes at the place it first appears.
-fn push_destination(rewrites: &[(String, String)], url: &str) -> Option<String> {
+pub(crate) fn push_destination(rewrites: &[(String, String)], url: &str) -> Option<String> {
     let mut bases: Vec<&str> = Vec::new();
     for (base, _) in rewrites {
         if !bases.contains(&base.as_str()) {

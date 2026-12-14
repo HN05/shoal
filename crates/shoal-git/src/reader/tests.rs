@@ -552,6 +552,8 @@ fn a_remote_only_inherited_config_defines_is_not_the_repositorys() {
          [remote \"plain\"]\n\turl = https://forge.example/team/project\n\
          [remote \"publish\"]\n\turl = https://example.com/old\n\tpushurl = mirror:team/project\n\
          [url \"https://mirror.example/\"]\n\tinsteadOf = mirror:\n\
+         [url \"https://push.example/\"]\n\tpushInsteadOf = unused:\n\
+         [url \"https://second.example/\"]\n\tpushInsteadOf = https://example.com/\n\
          [url \"https://push.example/\"]\n\tpushInsteadOf = https://example.com/\n",
     )
     .unwrap();
