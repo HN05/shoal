@@ -8,6 +8,7 @@ use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_schedule::stopping::{Stop, StopOrder, Work};
 
+use super::concurrency::Build;
 use super::state::{PauseState, RunningMeasured};
 use super::target::{Giver, Giving};
 use super::timeline::Running;
@@ -25,7 +26,7 @@ use std::time::Duration;
 #[derive(Debug, Default)]
 pub struct Ranked {
     pub givers_in_stop_order: Vec<Giver>,
-    pub runs_highest_first: Vec<QueueEntryId>,
+    pub builds_highest_first: Vec<Build>,
 }
 
 impl Agents {
@@ -51,10 +52,12 @@ impl Agents {
             .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run.capped(cap))?)))
             .collect();
         let mut givers = Vec::new();
-        let mut runs = Vec::new();
+        let mut builds = Vec::new();
         for stop in order.stops() {
-            if let Work::Run(id) = &stop.work {
-                runs.push(id.clone());
+            match (&stop.work, &stop.space) {
+                (Work::Run(id), _) => builds.push(Build::Run(id.clone())),
+                (Work::Job, Some(space)) => builds.push(Build::Job(space.clone())),
+                _ => {}
             }
             let Some(band) = stop.band else {
                 continue;
@@ -81,10 +84,10 @@ impl Agents {
             };
             givers.extend(giver);
         }
-        runs.reverse();
+        builds.reverse();
         Ok(Ranked {
             givers_in_stop_order: givers,
-            runs_highest_first: runs,
+            builds_highest_first: builds,
         })
     }
 

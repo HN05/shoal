@@ -2,8 +2,8 @@
 use crate::daemon::Manager;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_agents::capacity::Activity;
 use shoal_agents::daemon::Jobs;
+use shoal_agents::queue::job_counts::JobActivity;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
@@ -41,7 +41,7 @@ impl Jobs for Manager {
         Box::pin(self.runner.job_workspaces())
     }
 
-    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<Activity>>> {
+    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>> {
         Box::pin(self.job_activities())
     }
 }

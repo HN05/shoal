@@ -183,7 +183,7 @@ fn queue_work(work: HubWork) -> ClaimedWork {
         HubWork::Start => ClaimedWork::Start,
         HubWork::LightStart => ClaimedWork::LightStart,
         HubWork::Job { memory } => {
-            ClaimedWork::Job(memory.map_or(JobCost { estimate: None }, JobCost::counted_at))
+            ClaimedWork::Job(memory.map_or(JobCost::default(), JobCost::counted_at))
         }
     }
 }

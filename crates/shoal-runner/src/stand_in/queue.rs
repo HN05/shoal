@@ -53,4 +53,8 @@ impl Queue for Recorded {
     fn claim_admission(&self) -> BoxFuture<'_, Result<Claim>> {
         Absent.claim_admission()
     }
+
+    fn job_concurrency(&self, space: &SpaceId) -> Option<u32> {
+        Absent.job_concurrency(space)
+    }
 }

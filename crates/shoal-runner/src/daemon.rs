@@ -139,6 +139,10 @@ pub trait Queue: Send + Sync {
     /// Claim the agent queue's gate until the claim drops, so a suspension
     /// waits for what admission records meanwhile.
     fn claim_admission(&self) -> BoxFuture<'_, Result<Claim>>;
+
+    /// The jobs the CI job in the workspace `space` runs under its
+    /// jobserver, as its wrapper last reported them.
+    fn job_concurrency(&self, space: &SpaceId) -> Option<u32>;
 }
 
 /// The agents the daemon tracks.

@@ -692,7 +692,7 @@ impl Machine {
 fn cost(estimate: Option<u64>) -> JobCost {
     match estimate {
         Some(memory) => JobCost::counted_at(memory),
-        None => JobCost { estimate: None },
+        None => JobCost::default(),
     }
 }
 

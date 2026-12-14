@@ -2,8 +2,8 @@
 //! `docs/design/queue.md` gives the rules under Concurrency.
 use std::time::Duration;
 
-use shoal_daemon_base::run_usage::Jobs;
-use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_daemon_base::{jobs::JobCost, run_usage::Jobs};
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{Estimate, Tokens};
 
 use super::timeline::Booking;
@@ -36,6 +36,12 @@ impl PerJob {
                 at_least: 0,
             },
         }
+    }
+
+    /// A CI job's, where it runs under a jobserver and its estimate is
+    /// known.
+    pub fn of_job(cost: &JobCost, cores: u32) -> Option<Self> {
+        Some(Self::of(&cost.estimate?, cost.jobs?, cores))
     }
 
     /// Without a jobserver, its tools ran a job on each core, so the
@@ -104,15 +110,24 @@ pub fn would_run_more(tokens: Tokens, granted: u32) -> bool {
     tokens.wants_more() && tokens.circulating >= granted
 }
 
+/// A running build under a jobserver.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Build {
+    /// A `shoal run` command or seed build, by its queue entry.
+    Run(QueueEntryId),
+    /// A CI job, by the space it runs in.
+    Job(SpaceId),
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobsOfBuilds {
-    pub highest_ranked_first: Vec<(QueueEntryId, Controlled)>,
+    pub highest_ranked_first: Vec<(Build, Controlled)>,
     pub memory: Memory,
     pub token_cap: u32,
 }
 
 impl JobsOfBuilds {
-    pub fn grants(&self, room: Room) -> Vec<(QueueEntryId, u32)> {
+    pub fn grants(&self, room: Room) -> Vec<(Build, u32)> {
         grants(
             &self.highest_ranked_first,
             self.memory,
@@ -140,12 +155,12 @@ pub struct Room {
     pub behind_unestimated: bool,
 }
 
-fn grants(
-    builds: &[(QueueEntryId, Controlled)],
+fn grants<K: Clone>(
+    builds: &[(K, Controlled)],
     memory: Memory,
     room: Room,
     token_cap: u32,
-) -> Vec<(QueueEntryId, u32)> {
+) -> Vec<(K, u32)> {
     match memory {
         Memory::Warning { began: true } => halved(builds),
         Memory::Warning { began: false } => Vec::new(),
@@ -154,7 +169,7 @@ fn grants(
     }
 }
 
-fn halved(builds: &[(QueueEntryId, Controlled)]) -> Vec<(QueueEntryId, u32)> {
+fn halved<K: Clone>(builds: &[(K, Controlled)]) -> Vec<(K, u32)> {
     (builds.iter())
         .filter(|(_, build)| build.granted > 0)
         .map(|(id, build)| (id.clone(), build.granted / 2))
@@ -163,7 +178,7 @@ fn halved(builds: &[(QueueEntryId, Controlled)]) -> Vec<(QueueEntryId, u32)> {
 
 /// Tokens an earlier pass cut that have yet to come back cover the
 /// overcommit first.
-fn shed(builds: &[(QueueEntryId, Controlled)], overcommitted: u64) -> Vec<(QueueEntryId, u32)> {
+fn shed<K: Clone>(builds: &[(K, Controlled)], overcommitted: u64) -> Vec<(K, u32)> {
     let returning = (builds.iter()).map(|(_, build)| build.freed_by_cutting_to(build.granted));
     let mut overcommitted = overcommitted.saturating_sub(returning.sum());
     let mut changed = Vec::new();
@@ -184,11 +199,7 @@ fn shed(builds: &[(QueueEntryId, Controlled)], overcommitted: u64) -> Vec<(Queue
     changed
 }
 
-fn grown(
-    builds: &[(QueueEntryId, Controlled)],
-    mut room: Room,
-    token_cap: u32,
-) -> Vec<(QueueEntryId, u32)> {
+fn grown<K: Clone>(builds: &[(K, Controlled)], mut room: Room, token_cap: u32) -> Vec<(K, u32)> {
     let mut changed = Vec::new();
     for (id, build) in builds {
         if !build.would_run_more() || build.granted >= token_cap {

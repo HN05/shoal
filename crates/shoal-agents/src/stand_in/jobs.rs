@@ -9,8 +9,8 @@ use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_schedule::stopping::RunningJob;
 
 use super::Recorded;
-use crate::capacity::Activity;
 use crate::daemon::Jobs;
+use crate::queue::job_counts::JobActivity;
 
 impl Jobs for Recorded {
     fn running_jobs(&self) -> BoxFuture<'_, Result<Vec<RunningJob>>> {
@@ -32,7 +32,7 @@ impl Jobs for Recorded {
         Box::pin(async { HashSet::new() })
     }
 
-    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<Activity>>> {
+    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

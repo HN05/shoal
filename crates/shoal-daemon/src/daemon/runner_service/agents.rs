@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_agents::queue::job_counts::JobActivity;
 use shoal_daemon_base::claims::Claim;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{firing_ids::FiringId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -70,6 +71,10 @@ impl Queue for Manager {
     fn claim_admission(&self) -> BoxFuture<'_, Result<Claim>> {
         Box::pin(self.agents.claim_admission())
     }
+
+    fn job_concurrency(&self, space: &SpaceId) -> Option<u32> {
+        self.agents.agent_queue().job_concurrency(space)
+    }
 }
 
 impl Launches for Manager {
@@ -97,14 +102,17 @@ impl Launches for Manager {
 
 impl Manager {
     /// The load of each job starting or running, as admission counts it.
-    pub(crate) async fn job_activities(&self) -> Result<Vec<Activity>> {
+    pub(crate) async fn job_activities(&self) -> Result<Vec<JobActivity>> {
         let loads = self.runner.job_loads(self).await?;
         Ok((loads.into_iter())
-            .map(|load| Activity::Job {
-                age: load.age,
-                cost: load.cost,
-                memory: load.memory,
-                outlasting: load.outlasting,
+            .map(|load| JobActivity {
+                space: load.space,
+                activity: Activity::Job {
+                    age: load.age,
+                    cost: load.cost,
+                    memory: load.memory,
+                    outlasting: load.outlasting,
+                },
             })
             .collect())
     }

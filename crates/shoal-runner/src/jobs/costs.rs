@@ -7,7 +7,8 @@ use shoal_curves::{Cpu, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     run_usage::{
-        RunKey, RunStop, RunUsage, expected_job_memory, lower_bound_after_stop, record_run,
+        RunKey, RunStop, RunUsage, expected_job_memory, expected_jobs, lower_bound_after_stop,
+        record_run,
     },
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
@@ -33,9 +34,12 @@ impl Runner {
             let Some(sample) = daemon.usage().workspace_sample(&job.workspace_id) else {
                 continue;
             };
+            let concurrency = daemon.queue().job_concurrency(&job.workspace_id);
             let id = job.id.clone();
             self.store
-                .write(move |tx| records::amend(tx, &id, |claim| add_sample(claim, sample)))
+                .write(move |tx| {
+                    records::amend(tx, &id, |claim| add_sample(claim, sample, concurrency))
+                })
                 .await?;
         }
         Ok(())
@@ -126,18 +130,27 @@ impl Runner {
     }
 
     /// What a run of `job` in `repository_id` is expected to use, none
-    /// while its estimate is unknown.
+    /// while its estimate is unknown, with what its runs say of its jobs
+    /// where it runs under a jobserver.
     pub async fn job_cost(&self, repository_id: &RepositoryId, job: &QueuedJob) -> Result<JobCost> {
-        let estimate = expected_job_memory(&self.store.state(), repository_id, job);
-        Ok(JobCost { estimate })
+        let state = self.store.state();
+        let estimate = expected_job_memory(&state, repository_id, job);
+        let memory_read = self.config().machine.overload.memory.enabled;
+        let controlled = super::jobserver::runs_under_jobserver(
+            &job.job.labels,
+            memory_read,
+            estimate.is_some(),
+        );
+        let jobs = controlled.then(|| expected_jobs(&state, repository_id, &RunKey::ci_job(job)));
+        Ok(JobCost { estimate, jobs })
     }
 }
 
 /// Raise `claim`'s peak to the memory `sample`, a usage sample of its
-/// workspace, shows, and add the sample to its curve, unless the claim
-/// took it, or a later one, before: the runner's passes do not wait for the
-/// next sample.
-fn add_sample(claim: &mut Claim, sample: WorkspaceSample) {
+/// workspace, shows, and add the sample to its curve with the jobs its
+/// jobserver ran, `concurrency`, unless the claim took it, or a later one,
+/// before: the runner's passes do not wait for the next sample.
+fn add_sample(claim: &mut Claim, sample: WorkspaceSample, concurrency: Option<u32>) {
     let WorkspaceSample {
         usage,
         programs,
@@ -153,7 +166,7 @@ fn add_sample(claim: &mut Claim, sample: WorkspaceSample) {
         at,
         memory,
         cpu: (usage.cpu_percent).map(|percent| Cpu::Cores(percent / 100.0)),
-        concurrency: None,
+        concurrency,
         programs,
     });
 }

@@ -43,12 +43,12 @@ fn a_controlled_command_waits_at_one_job_and_runs_at_the_jobs_granted() {
         !admission.tokens(Tokens::default()),
         "its pass is asked for"
     );
-    queue.grant_jobs(&[(admission.id(), 2)]);
+    queue.grant_jobs(&[(Build::Run(admission.id()), 2)]);
     assert_eq!(*granted.lock().unwrap(), [2]);
     let [running] = queue.running_measured().try_into().ok().unwrap();
     assert_eq!(running.expected, 3 * GIB);
     let [(id, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
-    assert_eq!(id, admission.id());
+    assert_eq!(id, Build::Run(admission.id()));
     assert_eq!(controlled.young_tokens, 2);
 }
 
@@ -83,8 +83,8 @@ fn a_grant_cut_before_the_first_report_stays_cut() {
     let queue = AgentQueue::default();
     let (admission, _) = controlled_command(&queue, JobserverKnown::Offered);
     admission.admit_now();
-    queue.grant_jobs(&[(admission.id(), 1)]);
-    queue.grant_jobs(&[(admission.id(), 0)]);
+    queue.grant_jobs(&[(Build::Run(admission.id()), 1)]);
+    queue.grant_jobs(&[(Build::Run(admission.id()), 0)]);
     let late = Tokens {
         granted: 0,
         circulating: 1,
@@ -117,14 +117,14 @@ fn tokens_beyond_a_cut_grant_stay_young_until_they_come_back() {
     let queue = AgentQueue::default();
     let (admission, _) = controlled_command(&queue, JobserverKnown::Offered);
     admission.admit_now();
-    queue.grant_jobs(&[(admission.id(), 4)]);
+    queue.grant_jobs(&[(Build::Run(admission.id()), 4)]);
     let held = |granted, circulating| Tokens {
         granted,
         circulating,
         idle: 0,
     };
     admission.tokens(held(4, 4));
-    queue.grant_jobs(&[(admission.id(), 1)]);
+    queue.grant_jobs(&[(Build::Run(admission.id()), 1)]);
     let young = |queue: &AgentQueue| queue.controlled_runs()[0].1.young_tokens;
     assert_eq!(young(&queue), 4, "every job still runs");
     admission.tokens(held(1, 2));
@@ -156,4 +156,61 @@ fn a_warning_begins_only_at_the_first_pass_past_it() {
     );
     assert_eq!(queue.memory_reading(true), Memory::Healthy);
     assert_eq!(queue.memory_reading(false), Memory::Warning { began: true });
+}
+
+/// A CI job in the space `job` whose jobs cost a GiB each, holding a GiB.
+fn job_run() -> JobRun {
+    JobRun {
+        per_job: PerJob {
+            job_cost: GIB,
+            margin: 0,
+            at_least: 0,
+        },
+        using: GIB,
+        ends_in: None,
+    }
+}
+
+#[test]
+fn a_ci_job_runs_at_the_jobs_granted_and_reports_its_tokens() {
+    let queue = AgentQueue::default();
+    let space = SpaceId::from("job");
+    let granted = Arc::new(Mutex::new(Vec::new()));
+    let recorded = granted.clone();
+    queue.run_job(&space, JobserverKnown::Offered, move |tokens| {
+        recorded.lock().unwrap().push(tokens);
+    });
+    assert!(queue.controls_jobs());
+    queue.grant_jobs(&[(Build::Job(space.clone()), 2)]);
+    assert_eq!(*granted.lock().unwrap(), [2]);
+    let held = Tokens {
+        granted: 2,
+        circulating: 2,
+        idle: 0,
+    };
+    assert!(queue.job_tokens(&space, held), "every token is held");
+    let controlled = queue.controlled_job(&space, job_run()).unwrap();
+    assert_eq!((controlled.granted, controlled.expected()), (2, 3 * GIB));
+    assert_eq!(queue.job_concurrency(&space), Some(3));
+    queue.job_ended(&space);
+    assert_eq!(queue.controlled_job(&space, job_run()), None);
+    assert!(!queue.controls_jobs());
+}
+
+#[test]
+fn a_ci_job_reattached_takes_up_the_grant_its_wrapper_follows() {
+    let queue = AgentQueue::default();
+    let space = SpaceId::from("job");
+    queue.run_job(&space, JobserverKnown::OnceReported, |_| {});
+    let tokens = Tokens {
+        granted: 3,
+        circulating: 3,
+        idle: 1,
+    };
+    assert!(
+        !queue.job_tokens(&space, tokens),
+        "a token waits in its fifo"
+    );
+    let controlled = queue.controlled_job(&space, job_run()).unwrap();
+    assert_eq!(controlled.granted, 3);
 }

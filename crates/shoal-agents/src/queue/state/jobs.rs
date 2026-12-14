@@ -1,11 +1,14 @@
-//! The jobserver of each admitted command, as the daemon keeps it.
-use std::time::Instant;
+//! The jobserver of each admitted command and running CI job, as the
+//! daemon keeps it.
+use std::time::{Duration, Instant};
 
-use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::runs::Tokens;
 
 use super::{AgentQueue, OneShot, OneShotAdmission, OneShotWork, oneshot_id, oneshot_number};
-use crate::queue::concurrency::{Controlled, JOB_SHOWS_ITS_SIZE_AFTER, Memory, would_run_more};
+use crate::queue::concurrency::{
+    Build, Controlled, JOB_SHOWS_ITS_SIZE_AFTER, Memory, PerJob, would_run_more,
+};
 
 type SendGrant = Box<dyn Fn(u32) + Send + Sync>;
 
@@ -118,28 +121,92 @@ impl OneShot {
     }
 }
 
+/// A running CI job, as its runner counts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JobRun {
+    pub per_job: PerJob,
+    /// What its workspace holds now.
+    pub using: u64,
+    pub ends_in: Option<Duration>,
+}
+
 impl AgentQueue {
-    pub fn controlled_runs(&self) -> Vec<(QueueEntryId, Controlled)> {
+    pub fn controlled_runs(&self) -> Vec<(Build, Controlled)> {
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.iter())
-            .filter_map(|(number, run)| Some((oneshot_id(*number), run.controlled()?)))
+            .filter_map(|(number, run)| Some((Build::Run(oneshot_id(*number)), run.controlled()?)))
             .collect()
     }
 
     pub fn controls_jobs(&self) -> bool {
         let oneshots = self.oneshots.lock().unwrap();
-        (oneshots.runs.values()).any(|run| run.jobs.is_some() && run.admitted.borrow().is_some())
+        let commands = (oneshots.runs.values())
+            .any(|run| run.jobs.is_some() && run.admitted.borrow().is_some());
+        commands || !self.job_jobservers.lock().unwrap().is_empty()
     }
 
-    pub fn grant_jobs(&self, grants: &[(QueueEntryId, u32)]) {
+    pub fn grant_jobs(&self, grants: &[(Build, u32)]) {
         let now = Instant::now();
         let mut oneshots = self.oneshots.lock().unwrap();
-        for (id, tokens) in grants {
-            let run = oneshot_number(id).and_then(|number| oneshots.runs.get_mut(&number));
-            if let Some(jobs) = run.and_then(|run| run.jobs.as_mut()) {
-                jobs.grant(*tokens, now);
+        let mut jobs = self.job_jobservers.lock().unwrap();
+        for (build, tokens) in grants {
+            let granted = match build {
+                Build::Run(id) => oneshot_number(id)
+                    .and_then(|number| oneshots.runs.get_mut(&number))
+                    .and_then(|run| run.jobs.as_mut()),
+                Build::Job(space) => jobs.get_mut(space),
+            };
+            if let Some(granted) = granted {
+                granted.grant(*tokens, now);
             }
         }
+    }
+
+    /// The CI job in `space` runs under a jobserver whose grants
+    /// `send_grant` sends its wrapper, until [`Self::job_ended`].
+    pub fn run_job(
+        &self,
+        space: &SpaceId,
+        known: JobserverKnown,
+        send_grant: impl Fn(u32) + Send + Sync + 'static,
+    ) {
+        let jobs = RunJobs::new(Box::new(send_grant), known);
+        self.job_jobservers
+            .lock()
+            .unwrap()
+            .insert(space.clone(), jobs);
+    }
+
+    /// Returns whether the CI job in `space` newly would run more jobs.
+    pub fn job_tokens(&self, space: &SpaceId, tokens: Tokens) -> bool {
+        let mut jobs = self.job_jobservers.lock().unwrap();
+        (jobs.get_mut(space)).is_some_and(|jobs| jobs.report(tokens, Instant::now()))
+    }
+
+    pub fn job_ended(&self, space: &SpaceId) {
+        self.job_jobservers.lock().unwrap().remove(space);
+    }
+
+    /// The CI job `run` in `space`, as the control law counts it, where
+    /// it runs under a jobserver.
+    pub fn controlled_job(&self, space: &SpaceId, run: JobRun) -> Option<Controlled> {
+        let jobs = self.job_jobservers.lock().unwrap();
+        let jobs = jobs.get(space).filter(|jobs| jobs.runs_a_jobserver())?;
+        Some(Controlled {
+            per_job: run.per_job,
+            granted: jobs.granted,
+            reported: jobs.reported.unwrap_or_default(),
+            young_tokens: jobs.young_tokens(Instant::now()),
+            using: run.using,
+            ends_in: run.ends_in,
+        })
+    }
+
+    /// The jobs the CI job in `space` runs now, as its wrapper last
+    /// reported them.
+    pub fn job_concurrency(&self, space: &SpaceId) -> Option<u32> {
+        let jobs = self.job_jobservers.lock().unwrap();
+        Some(jobs.get(space)?.reported?.jobs())
     }
 
     /// A warning begins at the first pass past it.

@@ -11,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::concurrency::JobsOfBuilds;
+use super::concurrency::{Build, Controlled, JobsOfBuilds};
 use super::displacers::{Taker, takers};
 use super::givers::Ranked;
 use super::target::{CommandHold, GiveBack, Giving, StoppedRun, give_back};
@@ -627,7 +627,7 @@ impl Agents {
         let held = self.held_jobs().await?;
         let jobs = self.job_activities(daemon, &held).await?;
         let (sample, mut limits) = self
-            .measured_limits(daemon, repositories, &slots, &jobs)
+            .measured_limits(daemon, repositories, &slots, &jobs.activities)
             .await?;
         limits.won = work.won(&slots, &held);
         let now = UnixTime::now();
@@ -637,9 +637,10 @@ impl Agents {
             ranked = self.memory_givers(daemon, now, counted).await?;
         }
         limits.givers = ranked.givers_in_stop_order;
-        limits.jobs_of_builds = self.jobs_of_builds(sample, &ranked.runs_highest_first);
+        limits.jobs_of_builds =
+            self.jobs_of_builds(sample, &ranked.builds_highest_first, jobs.controlled);
         let agent = limits.budget.map_or(0, |budget| budget.agent);
-        limits.timeline = self.timeline(daemon, &jobs, (agent, limits.cap), now);
+        limits.timeline = self.timeline(daemon, &jobs.activities, (agent, limits.cap), now);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(Admission {
             held_machine: limits.held_machine.clone(),
@@ -647,20 +648,18 @@ impl Agents {
         })
     }
 
+    /// The running builds under a jobserver, the CI `jobs` among them, in
+    /// the order `ranked` gives.
     fn jobs_of_builds(
         &self,
         sample: crate::capacity::HostSample,
-        ranked: &[QueueEntryId],
+        ranked: &[Build],
+        jobs: Vec<(Build, Controlled)>,
     ) -> JobsOfBuilds {
         let healthy = sample.memory == crate::capacity::MemoryState::Healthy;
-        let mut builds = self.agent_queue.controlled_runs();
-        let rank = |id: &QueueEntryId| ranked.iter().position(|ranked| ranked == id);
-        builds.sort_by_key(|(id, _)| rank(id).unwrap_or(usize::MAX));
-        JobsOfBuilds {
-            highest_ranked_first: builds,
-            memory: self.agent_queue.memory_reading(healthy),
-            token_cap: crate::capacity::cores().saturating_sub(1),
-        }
+        let builds = (self.agent_queue.controlled_runs().into_iter()).chain(jobs);
+        let memory = self.agent_queue.memory_reading(healthy);
+        in_rank_order(builds.collect(), ranked, memory)
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,
@@ -1092,6 +1091,22 @@ async fn pooled_work(
     }))
 }
 
+/// The running `builds` under a jobserver in the order `ranked` gives,
+/// highest first, under the `memory` reading.
+fn in_rank_order(
+    mut builds: Vec<(Build, Controlled)>,
+    ranked: &[Build],
+    memory: super::concurrency::Memory,
+) -> JobsOfBuilds {
+    let rank = |build: &Build| ranked.iter().position(|ranked| ranked == build);
+    builds.sort_by_key(|(build, _)| rank(build).unwrap_or(usize::MAX));
+    JobsOfBuilds {
+        highest_ranked_first: builds,
+        memory,
+        token_cap: crate::capacity::cores().saturating_sub(1),
+    }
+}
+
 /// What `job` of `repository` is expected to use, or what holds it back
 /// before admission weighs it: its repository's permits, all held.
 async fn job_cost(
@@ -1103,7 +1118,8 @@ async fn job_cost(
     if daemon.job_admission().job_permits_busy(repository) {
         return Ok(Err(HeldBy::Permits));
     }
-    Ok(Ok(daemon.job_admission().job_cost(repository, job).await?))
+    let cost = daemon.job_admission().job_cost(repository, job).await?;
+    Ok(Ok(super::job_counts::waiting_job_cost(cost)))
 }
 
 fn updating(state: &State, id: &SpaceId) -> bool {

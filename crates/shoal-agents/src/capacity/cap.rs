@@ -51,6 +51,7 @@ impl MachineCap {
     pub fn cost(self, cost: JobCost) -> JobCost {
         JobCost {
             estimate: cost.estimate.map(|estimate| self.estimate(estimate)),
+            ..cost
         }
     }
 

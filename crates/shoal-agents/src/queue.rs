@@ -19,6 +19,7 @@ pub(crate) mod firings;
 pub mod gate;
 pub mod givers;
 pub mod held_jobs;
+pub mod job_counts;
 pub mod jobs;
 pub mod kept_launches;
 pub mod limits;

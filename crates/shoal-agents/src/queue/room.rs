@@ -31,7 +31,8 @@ impl Agents {
         let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await;
         let held = self.held_jobs().await?;
         let jobs = self.job_activities(daemon, &held).await?;
-        let (sample, limits) = (self.measured_limits(daemon, Vec::new(), &slots, &jobs)).await?;
+        let (sample, limits) =
+            (self.measured_limits(daemon, Vec::new(), &slots, &jobs.activities)).await?;
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         let (heavy_free, light_free) = free(sample.memory, &occupied, &limits);
         Ok(Capacity {

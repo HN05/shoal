@@ -61,9 +61,9 @@ use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
 use crate::{
-    capacity::Activity,
     execution_connection::RecordChange,
     model::QueuedJob,
+    queue::job_counts::JobActivity,
     queue::pooled::{ClaimedWork, PoolClaim, PooledOffer},
 };
 
@@ -705,7 +705,7 @@ pub trait Jobs: Send + Sync {
 
     fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>>;
 
-    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<Activity>>>;
+    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>>;
 }
 
 /// The CI jobs waiting for the agent queue to admit them.

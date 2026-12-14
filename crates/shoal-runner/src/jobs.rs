@@ -27,6 +27,7 @@ pub(crate) mod containers;
 mod costs;
 mod ends;
 mod held_back;
+mod jobserver;
 mod linked;
 mod listing;
 mod load;

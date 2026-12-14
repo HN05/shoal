@@ -599,7 +599,8 @@ from the latest usage sample adds to that working set.
 ### Jobs start as commands do
 
 A job meets the rules of a [command](#reservation-of-a-command). It reserves
-its whole expected memory from its start, so it waits for no stagger. With no
+its whole expected memory from its start, or the jobs it runs under a
+jobserver, as [Concurrency](#concurrency) says, so it waits for no stagger. With no
 job, command or seed build running and memory healthy, one starts whatever its
 estimate. The agents beside it free no memory by its waiting, so on a machine
 that always runs agents a job larger than its free memory would wait for good.
@@ -702,8 +703,10 @@ build's memory is mostly how many jobs it runs at once, times what one job
 costs. Shoal therefore sets how many jobs a build runs, rather than guessing
 what it will use. Each admitted command runs under a make jobserver of its
 own, which its wrapper holds. A seed build's steps share one, which the
-daemon holds, since it runs them. A jobserver is a fifo, which `MAKEFLAGS`
-and `CARGO_MAKEFLAGS` name. Cargo and rustc follow it over their own `-j`,
+daemon holds, since it runs them. A CI job's steps share one that its
+wrapper holds, which only `CARGO_MAKEFLAGS` names, as
+[A job's steps reach its jobserver](runner.md#a-jobs-steps-reach-its-jobserver)
+says. A jobserver is a fifo, which `MAKEFLAGS` and `CARGO_MAKEFLAGS` name. Cargo and rustc follow it over their own `-j`,
 and GNU make and GCC's LTO follow it unless `-j` gives them a number of
 jobs, so one mechanism covers them with no code per tool.
 
@@ -721,16 +724,18 @@ job that ends gives its token back. Memory protection must read memory for
 Shoal to control jobs, and a build whose estimate is unknown runs as many as
 its tools choose.
 
-The daemon decides and the wrapper acts. A command starts without tokens, so
-it runs one job. Each admission pass grants each command a number of tokens,
+The daemon decides and the wrapper acts. A command or CI job starts without
+tokens, so it runs one job. Each admission pass grants each command a number of tokens,
 and the wrapper puts in those it lacks, or takes back those beyond the grant
 as jobs give them back, since a job runs on until it ends. The wrapper reads
 the fifo with each reading of the command's memory and reports its tokens,
-those in circulation and those idle in the fifo, whenever they change. A
-command whose clients hold every token would run more jobs, so its report
-wakes the queue.
+those in circulation and those idle in the fifo, whenever they change. A CI
+job's memory comes from its workspace's usage samples, not its wrapper, so
+its wrapper reads the fifo every second, and the grants and reports travel
+over its execution's connection. A build whose clients hold every token
+would run more jobs, so its report wakes the queue.
 
-A command counts at what its jobs are expected to use: each job at its cost,
+A command or CI job counts at what its jobs are expected to use: each job at its cost,
 plus its margin, or what it holds now with the cost of each job younger than
 a minute, whichever is more. A job's cost is the most memory a job of its
 key's recorded runs held, a step's memory shared among the jobs it ran, else
@@ -738,11 +743,18 @@ the most of its repository's runs. Without either, its estimate covers a job
 on each core, which its tools ran without a jobserver, so its tokens need no
 room until they pass the cores. A key whose runs never ran a second job
 counts at no less than its whole estimate, since it does not read the fifo.
-So a command waits only until one job fits, and grows from there.
+So a command or CI job waits only until one job fits, and grows from there.
+A CI job runs under a jobserver only where its steps reach Shoal, its
+estimate is known and memory protection reads memory, so a waiting job
+counts at one job only then. Admitted, it counts at one job until its
+runner starts, and by its jobs once its wrapper registers the jobserver.
+Between the two, for the moment the wrapper takes to start, it counts at
+its whole estimate, as after a daemon restart.
 
 Each pass, after it weighs the waiting entries, grants tokens in rank order,
-from the stop order's running commands, so the highest-ranked build fills
-first:
+from the stop order's running commands, seed builds and CI jobs, so the
+highest-ranked build fills first. CI jobs stop last, so they fill before
+any command:
 
 - A command gets one more token only where its clients hold every token,
   and the job it lets start fits what the pass leaves free beside the
@@ -768,11 +780,11 @@ fails the build anyway, and a lost token only makes the build run fewer jobs
 than granted, while admission counts it until the build ends.
 
 A `shoal run` inside an admitted command inherits its jobserver, as its
-admission does. A daemon that restarts while a command runs counts it at its
-whole estimate until the command's wrapper reports a jobserver, and then
+admission does. A daemon that restarts while a command or CI job runs counts
+it at its whole estimate until its wrapper reports a jobserver, and then
 takes up the grant the wrapper follows. A command or seed build whose
 jobserver cannot be made fails rather than run as many jobs as its tools
-choose, since admission counted it at one job.
+choose, since admission counted it at one job. So does a CI job's wrapper.
 
 ### Waiting commands
 
@@ -1244,9 +1256,10 @@ A curve is a series of steps of equal length from the run's start. A step
 holds the highest memory a reading in it found and the mean CPU over it. It
 also holds what explains that memory: the highest concurrency Shoal gave the
 run, and the programs its processes ran, by executable name alone, with the
-most processes of each that a reading found. A command's concurrency is the
-jobs it runs under its [jobserver](#concurrency): one for each token its
-clients hold, and one more. A step of a run without one holds none.
+most processes of each that a reading found. A command's or CI job's
+concurrency is the jobs it runs under its [jobserver](#concurrency): one for
+each token its clients hold, and one more. A CI job's step takes the jobs
+its wrapper last reported. A step of a run without one holds none.
 
 A step keeps only the few programs with the most processes, each name cut to
 a bounded length, and a curve names a bounded number of programs. A curve

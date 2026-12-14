@@ -365,7 +365,7 @@ pub struct Admission {
     /// them, as predicted to end first: a command among them gives way to
     /// it once it runs past that.
     pub backfilled: Vec<QueueEntryId>,
-    pub grants: Vec<(QueueEntryId, u32)>,
+    pub grants: Vec<(super::concurrency::Build, u32)>,
 }
 
 impl Admission {
@@ -1288,7 +1288,9 @@ impl Agents {
         let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await;
         let held = self.held_jobs().await?;
         let jobs = self.job_activities(daemon, &held).await?;
-        let limits = self.agent_limits(daemon, Vec::new(), &slots, &jobs).await?;
+        let limits = self
+            .agent_limits(daemon, Vec::new(), &slots, &jobs.activities)
+            .await?;
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(room_for_a_job(&occupied, &limits))
     }

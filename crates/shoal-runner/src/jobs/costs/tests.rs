@@ -70,7 +70,7 @@ async fn a_job_counts_at_what_its_kept_runs_estimate() {
         (fixture.runner.job_cost(fixture.repository(), &rust))
             .await
             .unwrap(),
-        JobCost { estimate: None }
+        JobCost::default()
     );
 
     end_runs(&fixture, 0, &rust, &[9 * GIB, 9 * GIB]).await;
@@ -177,8 +177,8 @@ fn sample(seconds: i64, memory: u64, cpu_percent: Option<f64>, program: &str) ->
 #[test]
 fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
     let mut sampled = claim(None, Some(130));
-    add_sample(&mut sampled, sample(105, 30, None, "cargo"));
-    add_sample(&mut sampled, sample(125, 10, Some(150.0), "rustc"));
+    add_sample(&mut sampled, sample(105, 30, None, "cargo"), None);
+    add_sample(&mut sampled, sample(125, 10, Some(150.0), "rustc"), Some(3));
     assert_eq!(sampled.peak_memory, Some(30));
     let run = ended_run(&sampled, UnixTime::from_seconds(190), None).unwrap();
     let steps: Vec<_> = (run.curve.steps().iter())
@@ -188,15 +188,17 @@ fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
     assert_eq!(steps, [Some((30, None)), None, Some((10, Some(1500)))]);
     let last = run.curve.steps()[2].as_ref().unwrap();
     assert_eq!(last.programs, [("rustc".to_owned(), 2)].into());
+    // Its jobserver ran three jobs as the second sample was read.
+    assert_eq!(last.concurrency, Some(3));
 }
 
 #[test]
 fn a_sample_the_claim_took_before_adds_nothing() {
     let mut sampled = claim(None, Some(130));
-    add_sample(&mut sampled, sample(105, 30, Some(100.0), "cargo"));
+    add_sample(&mut sampled, sample(105, 30, Some(100.0), "cargo"), None);
     let once = (sampled.peak_memory, sampled.curve.clone());
-    add_sample(&mut sampled, sample(105, 30, Some(100.0), "cargo"));
-    add_sample(&mut sampled, sample(95, 90, Some(100.0), "cargo"));
+    add_sample(&mut sampled, sample(105, 30, Some(100.0), "cargo"), None);
+    add_sample(&mut sampled, sample(95, 90, Some(100.0), "cargo"), None);
     assert_eq!((sampled.peak_memory, sampled.curve), once);
 }
 
@@ -226,4 +228,15 @@ async fn a_job_counts_at_least_at_the_bound_it_carries() {
 
     assert!(raised > Some(12 << 30), "{raised:?}");
     assert_eq!(cost(&fixture, &rust).await, Some(8 << 30));
+}
+
+#[tokio::test]
+async fn a_job_with_an_estimate_that_reaches_shoal_counts_its_jobs() {
+    let fixture = Fixture::new("").await;
+    let rust = queued("ci.yml", "rust");
+    let unknown = fixture.runner.job_cost(fixture.repository(), &rust).await;
+    assert_eq!(unknown.unwrap().jobs, None, "nothing says what a job costs");
+    end_runs(&fixture, 0, &rust, &[8 * GIB, 8 * GIB, 8 * GIB]).await;
+    let cost = fixture.runner.job_cost(fixture.repository(), &rust).await;
+    assert!(cost.unwrap().jobs.is_some());
 }

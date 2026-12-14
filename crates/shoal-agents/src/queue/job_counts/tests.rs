@@ -1,0 +1,97 @@
+use std::time::Duration;
+
+use shoal_daemon_base::run_usage::{Jobs, RecordedJobCost};
+use shoal_protocol::runs::{Estimate, EstimateSource, Margin, Tokens};
+
+use super::*;
+
+const GIB: u64 = 1 << 30;
+
+/// A job estimated at 20 GiB, a GiB of it margin, whose jobs cost 2 GiB
+/// each where it runs under a jobserver.
+fn cost(under_jobserver: bool) -> JobCost {
+    let estimate = Estimate {
+        memory: 20 * GIB,
+        source: EstimateSource::Own,
+        margin: Some(Margin {
+            memory: GIB,
+            errors: EstimateSource::Own,
+        }),
+        duration: None,
+    };
+    let jobs = Jobs {
+        job_cost: Some(RecordedJobCost {
+            bytes: 2 * GIB,
+            source: EstimateSource::Own,
+        }),
+        ever_ran_two_jobs: Some(true),
+    };
+    JobCost {
+        estimate: Some(estimate),
+        jobs: under_jobserver.then_some(jobs),
+    }
+}
+
+fn job(age: Duration, cost: JobCost) -> Activity {
+    Activity::Job {
+        age,
+        cost,
+        memory: Some(GIB),
+        outlasting: None,
+    }
+}
+
+fn counted_memory(activity: Activity) -> Option<u64> {
+    let Activity::Job { cost, .. } = activity else {
+        panic!("{activity:?} is no job");
+    };
+    cost.memory()
+}
+
+#[test]
+fn a_waiting_job_under_a_jobserver_counts_at_one_job() {
+    assert_eq!(waiting_job_cost(cost(true)).memory(), Some(3 * GIB));
+    let margin = waiting_job_cost(cost(true)).estimate.unwrap().margin;
+    assert_eq!(margin, cost(true).estimate.unwrap().margin);
+}
+
+#[test]
+fn a_waiting_job_without_a_jobserver_counts_at_its_whole_estimate() {
+    assert_eq!(waiting_job_cost(cost(false)).memory(), Some(20 * GIB));
+}
+
+#[test]
+fn a_job_under_a_jobserver_counts_by_the_jobs_it_was_granted() {
+    let per_job = PerJob::of_job(&cost(true), 16).unwrap();
+    let controlled = Controlled {
+        per_job,
+        granted: 3,
+        reported: Tokens {
+            granted: 3,
+            circulating: 3,
+            idle: 0,
+        },
+        young_tokens: 0,
+        using: GIB,
+        ends_in: None,
+    };
+    let running = job(Duration::from_secs(90), cost(true));
+    assert_eq!(
+        counted_memory(counted(running, Some(&controlled))),
+        Some(9 * GIB)
+    );
+}
+
+#[test]
+fn a_job_starting_under_a_jobserver_counts_at_one_job() {
+    let starting = job(Duration::ZERO, cost(true));
+    assert_eq!(counted_memory(counted(starting, None)), Some(3 * GIB));
+}
+
+#[test]
+fn a_running_job_the_daemon_has_not_heard_from_counts_at_its_whole_estimate() {
+    let unreported = job(Duration::from_secs(90), cost(true));
+    assert_eq!(counted_memory(counted(unreported, None)), Some(20 * GIB));
+    let uncontrolled = job(Duration::ZERO, cost(false));
+    assert_eq!(counted_memory(counted(uncontrolled, None)), Some(20 * GIB));
+}

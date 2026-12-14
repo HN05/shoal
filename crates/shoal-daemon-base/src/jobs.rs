@@ -8,9 +8,12 @@ use shoal_protocol::state::QueueState;
 
 /// What a CI job is expected to use, as its earlier runs estimate it,
 /// `None` while its estimate is unknown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct JobCost {
     pub estimate: Option<shoal_protocol::runs::Estimate>,
+    /// What its key's runs say of its jobs, where it runs under a
+    /// jobserver.
+    pub jobs: Option<crate::run_usage::Jobs>,
 }
 
 impl JobCost {
@@ -26,6 +29,7 @@ impl JobCost {
         };
         Self {
             estimate: Some(estimate),
+            jobs: None,
         }
     }
 

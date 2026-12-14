@@ -18,7 +18,7 @@ fn running(age: Duration, memory: Option<u64>) -> Activity {
 fn job(age: Duration, expected: Option<u64>, used: Option<u64>) -> Activity {
     Activity::Job {
         age,
-        cost: expected.map_or(JobCost { estimate: None }, JobCost::counted_at),
+        cost: expected.map_or(JobCost::default(), JobCost::counted_at),
         memory: used,
         outlasting: Some(0),
     }

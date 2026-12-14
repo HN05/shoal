@@ -10,8 +10,10 @@ use crate::{Runner, daemon::Daemon, time::UnixTime};
 use shoal_daemon_base::jobs::JobCost;
 
 /// A job starting or running, as admission counts it.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct JobLoad {
+    /// The workspace it runs in, once claimed.
+    pub space: Option<SpaceId>,
     /// How long ago its runner started; zero for one still starting, so it holds
     /// back the next start until it runs.
     pub age: Duration,
@@ -40,6 +42,7 @@ impl Runner {
         let mut loads = Vec::new();
         for job in self.starting_or_running_jobs().await? {
             loads.push(JobLoad {
+                space: job.workspace_id.clone(),
                 age: now.duration_since(job.launched_at.unwrap_or(now)),
                 cost: self.job_cost(&job.repository_id, &job.job).await?,
                 memory: (job.workspace_id.as_ref()).and_then(|id| workspace_memory(daemon, id)),

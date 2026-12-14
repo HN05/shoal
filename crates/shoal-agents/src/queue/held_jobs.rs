@@ -11,7 +11,6 @@ use super::pooled::{ClaimStep, ClaimedWork, PoolClaim};
 use crate::{
     Agents,
     capacity::{Activity, JobCost},
-    daemon::Daemon,
     state::QueueKind,
 };
 
@@ -77,18 +76,6 @@ impl Agents {
         let state = self.store.state();
         let claims = self.records.pool().pool_claims(&state);
         Ok(held_jobs(&claims, &waiting_job_spaces(&state)))
-    }
-
-    /// The CI jobs in use: those this machine's runner starts or runs, and
-    /// the `held` ones its pooled claims hold room for.
-    pub async fn job_activities(
-        &self,
-        daemon: &dyn Daemon,
-        held: &[HeldJob],
-    ) -> Result<Vec<Activity>> {
-        let mut jobs = daemon.jobs().job_activities().await?;
-        jobs.extend(held.iter().map(HeldJob::activity));
-        Ok(jobs)
     }
 }
 

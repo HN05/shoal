@@ -45,6 +45,8 @@ pub struct AgentQueue {
     recovery_starts: StdMutex<HashMap<QueueEntryId, u64>>,
     /// One-shot runs by request number, so the oldest comes first.
     oneshots: StdMutex<OneShots>,
+    /// The jobservers of running CI jobs, by the space each runs in.
+    job_jobservers: StdMutex<HashMap<SpaceId, jobs::RunJobs>>,
     /// What each waiting entry waited for at the last admission pass.
     entry_waits: StdMutex<EntryWaits>,
     /// What held back each waiting entry over the passes it waited
@@ -1292,6 +1294,6 @@ impl Drop for RestoreLink<'_> {
 }
 
 mod jobs;
-pub use jobs::JobserverKnown;
+pub use jobs::{JobRun, JobserverKnown};
 #[cfg(test)]
 mod tests;

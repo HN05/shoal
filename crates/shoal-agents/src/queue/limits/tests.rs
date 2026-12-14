@@ -1337,7 +1337,7 @@ fn a_build_without_an_estimate_starts_as_the_first_whatever_it_needs() {
     assert_eq!(admit(&[], &[unestimated("new")], &limits, false), ["new"]);
     let unknown_job = Waiting {
         work: Work::Job {
-            cost: capacity::JobCost { estimate: None },
+            cost: capacity::JobCost::default(),
         },
         ..job("ci", 0)
     };
@@ -1415,7 +1415,7 @@ fn a_job_a_limit_of_its_kind_holds_holds_back_no_build_without_an_estimate() {
     };
     let unknown_job = Waiting {
         work: Work::Job {
-            cost: capacity::JobCost { estimate: None },
+            cost: capacity::JobCost::default(),
         },
         ..job("ci", 0)
     };
