@@ -14,6 +14,9 @@ use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 impl SpaceRecords for AgentRecords {
+    fn opened_chat(&self, tx: &Write<'_>, entry: &str, chat: &SpaceId) {
+        progress::opened_chat(tx, entry, chat)
+    }
     fn progress(&self, state: &State, id: &SpaceId) -> Option<shoal_protocol::progress::Progress> {
         progress::current(state, id)
     }

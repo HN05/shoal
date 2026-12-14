@@ -12,6 +12,7 @@ use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
 
 impl SpaceRecords for Recorded {
+    fn opened_chat(&self, _: &Write<'_>, _: &str, _: &SpaceId) {}
     fn progress(&self, _state: &State, id: &SpaceId) -> Option<shoal_protocol::progress::Progress> {
         self.spaces
             .lock()

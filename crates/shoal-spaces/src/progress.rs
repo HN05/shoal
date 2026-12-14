@@ -28,6 +28,7 @@ pub mod blocker_sections;
 pub mod blockers;
 pub(crate) mod carried;
 mod clearing;
+pub(crate) mod editing;
 pub mod issue_blockers;
 mod issue_forge;
 mod naming;
@@ -37,6 +38,7 @@ pub(crate) mod rows;
 pub mod section;
 
 pub use clearing::Cleared;
+pub use editing::opened_chat;
 pub use publish::{Publications, run};
 use replanning::Followed;
 use rows::stored;
@@ -270,19 +272,35 @@ fn write(
     if after == *before {
         return Ok((false, FollowUps::default()));
     }
+    rows::write(tx, id, &after, now);
+    let follow = journal(
+        tx,
+        id,
+        before.progress(now).blocked(),
+        &after.progress(now),
+        events,
+    )?;
+    Ok((true, follow))
+}
+
+fn journal(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    was_blocked: bool,
+    progress: &Progress,
+    events: &[(EventKind, BlockerEvent)],
+) -> Result<FollowUps> {
     for (kind, event) in events {
         super::events::record_blocker(tx, id, *kind, event)?;
     }
-    rows::write(tx, id, &after, now);
-    let progress = after.progress(now);
-    super::events::record_progress(tx, id, &progress)?;
+    super::events::record_progress(tx, id, progress)?;
     let published = FollowUps::call(FollowUp::PublishProgress(id.clone()));
-    let became_blocked = progress.blocked() && !before.progress(now).blocked();
+    let became_blocked = progress.blocked() && !was_blocked;
     let notice = match became_blocked {
-        true => blocked_notice(tx, id, &progress)?,
+        true => blocked_notice(tx, id, progress)?,
         false => None,
     };
-    Ok((true, notice.into_iter().fold(published, FollowUps::then)))
+    Ok(notice.into_iter().fold(published, FollowUps::then))
 }
 
 /// Tells the space's coordinator, or the user without one, what blocks the
@@ -378,9 +396,21 @@ fn validate_key(key: &str) -> Result<()> {
 }
 
 impl Spaces {
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn set_progress(
         &self,
         daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        change: ProgressChange,
+    ) -> Result<Option<Progress>> {
+        let id = self.space(selector).await?.id;
+        self.report_progress(daemon, &id, selector, change).await
+    }
+
+    pub async fn report_progress(
+        &self,
+        daemon: &dyn Daemon,
+        reporter: &SpaceId,
         selector: &SpaceSelector,
         change: ProgressChange,
     ) -> Result<Option<Progress>> {
@@ -390,11 +420,42 @@ impl Spaces {
         let id = space.id.to_owned();
         let now = UnixTime::now();
         let query = id.clone();
-        let follow_ups = (self.store)
-            .write(move |db| save(db, &query, change, now))
+        let external = reporter != &id;
+        let edit = match change {
+            Change::RemoveBlocker { named, step: None } => editing::Edit {
+                remove: vec![named],
+                external,
+                ..Default::default()
+            },
+            Change::AddBlocker {
+                blocker,
+                step: None,
+            } => editing::Edit {
+                add: vec![blocker],
+                external,
+                ..Default::default()
+            },
+            change => {
+                let follow = self
+                    .store
+                    .write(move |tx| save(tx, &query, change, now))
+                    .await?;
+                self.follow_up(daemon, follow).await?;
+                return self.space_progress(selector).await;
+            }
+        };
+        let records = self.records.clone();
+        let follow_ups = self
+            .claims
+            .write_unclaimed(
+                shoal_daemon_base::claims::Wanted::sole(
+                    shoal_daemon_base::claims::ClaimKind::QueueAdmission,
+                ),
+                move |tx| edit.store(tx, &*records, &id, now),
+            )
             .await?;
         self.follow_up(daemon, follow_ups).await?;
-        Ok(current(&self.store.state(), &id))
+        self.space_progress(selector).await
     }
 
     pub async fn space_blocked(&self, id: &SpaceId) -> Result<bool> {
@@ -403,7 +464,7 @@ impl Spaces {
 
     pub async fn space_progress(&self, selector: &SpaceSelector) -> Result<Option<Progress>> {
         let space = self.space(selector).await?;
-        Ok(current(&self.store.state(), &space.id))
+        Ok(space.progress)
     }
 }
 

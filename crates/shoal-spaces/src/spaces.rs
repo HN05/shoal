@@ -34,6 +34,8 @@ pub fn load_recorded<P: RepositoryPart>(
     records: &dyn Records,
     space: &mut Space<P>,
 ) -> Result<()> {
+    let launch = records.queue().launch_waits(state, &space.id);
+    crate::progress::editing::include_launch(&mut space.progress, &launch, space.started_at);
     let agent = records.turns().agent_record(state, &space.id)?;
     space.agent_state = agent.state;
     space.sleep = agent.sleep;

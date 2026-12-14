@@ -356,6 +356,14 @@ async fn blockers_name_spaces_and_forge_items_and_are_journaled() {
         ]
     );
     assert!(progress.blocked());
+    let manager = manager.reopen().await;
+    let persisted = manager
+        .spaces
+        .space_progress(&selector)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(persisted, progress);
     // A removal names a space by its ID, as it was added.
     let remove = ProgressChange::RemoveBlocker {
         blocker: Blocker::Space(api.id.to_string()),

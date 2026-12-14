@@ -139,6 +139,26 @@ The forge records the order of issues through
 Shoal, as `shoal progress --remove-blocker` and `shoal done` lift it, or when
 its item clears. No edit on the forge lifts it.
 
+### Editing space blockers
+
+The owner combines progress blockers with the non-setup waits of the
+queued or failed launch. Each target appears once by kind and stable ID
+or URL. A queued agent names the space it opens as soon as the queue
+knows that space. The same rule applies to a chat that opens later.
+
+`shoal set` resolves items in the target space's repository. The owner
+checks each removal against the original set, removes every matching
+source and records additions in progress. A step keeps its own blockers.
+The agent's space-level progress operations use the same edit. The owner
+orders edits with admission through the queue claim and checks progress
+again when claiming a waiting preparation.
+
+The owner commits the edit with any name and priority changes. It journals
+the individual edits and the final progress together. Only a transition
+into blocked work sends the blocked notice. After commit Shoal wakes the
+queue and tells a running agent about external changes. The agent can
+finish its turn before the ordinary blocked sleep and restore rules apply.
+
 ### Local exceptions to issue dependencies
 
 Progress keeps the URLs of issue dependencies the space ignores. The blocker

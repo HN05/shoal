@@ -280,6 +280,22 @@ pub fn note_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn update_blockers(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    blockers: &[shoal_protocol::progress::RecordedBlocker],
+) {
+    if let Some(waiting) = records::of(&tx.state(), id)
+        && matches!(waiting.waits, StoredWait::Blockers { .. })
+    {
+        let blocked_by = blockers
+            .iter()
+            .map(|blocker| blocker.target.clone())
+            .collect();
+        records::wait_for(tx, waiting, &PreparationWait::Blockers { blocked_by });
+    }
+}
+
 fn progress_wait(state: &State, id: &SpaceId) -> Option<PreparationWait> {
     let progress = crate::progress::current(state, id)?;
     let blocked_by = progress

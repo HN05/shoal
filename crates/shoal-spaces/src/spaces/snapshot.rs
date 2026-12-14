@@ -54,11 +54,23 @@ impl Found {
         let among = Among::new(ids);
         let ancestors = shoal_store::tree::ancestors_among(db.state(), ids);
         let around = around(ids, &ancestors);
+        let mut blocked = crate::progress::blocked_among(db.state(), &among);
+        blocked.extend(
+            ids.iter()
+                .filter(|id| {
+                    !records
+                        .queue()
+                        .launch_waits(db.state(), id)
+                        .targets
+                        .is_empty()
+                })
+                .cloned(),
+        );
         Ok(Self {
             worktrees: worktree_states(db.state(), ids),
             moving: super::export::records::carrying_phases(db.state(), ids)?,
             completions: crate::spaces::done::rows::read_among(db.state(), around.ids()),
-            blocked: crate::progress::blocked_among(db.state(), &among),
+            blocked,
             agents: agents::Agents::read(db.state(), records, &around)?,
             claims: claims::Claims::read(db, records, &among)?,
             ancestors,

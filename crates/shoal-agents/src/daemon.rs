@@ -967,6 +967,8 @@ pub trait PoolRecords: Send + Sync {
 /// The spaces' records.
 #[interface]
 pub trait SpaceRecords: Send + Sync {
+    fn opened_chat(&self, tx: &Write<'_>, entry: &str, chat: &SpaceId);
+
     fn progress(&self, state: &State, id: &SpaceId) -> Option<shoal_protocol::progress::Progress>;
 
     /// The ID of the space `selector` names, while it exists.

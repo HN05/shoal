@@ -27,6 +27,7 @@ impl Agents {
     /// Record `chat` on the launch `id`'s row as [`Self::attach_chat`] does.
     async fn attach_chat_row(&self, id: &QueueEntryId, chat: &SpaceId) -> Result<FollowUps> {
         let _gate = self.claim_admission().await?;
+        let records = self.records.clone();
         let (id, chat) = (id.to_owned(), chat.to_owned());
         self.store
             .write(move |tx| {
@@ -44,6 +45,7 @@ impl Agents {
                 );
                 store::record::update_row(tx, &id, |entry| entry.space_id = Some(chat.clone()));
                 blockers::replace_launch(tx, &id, &chat);
+                records.spaces().opened_chat(tx, id.as_str(), &chat);
                 super::failures::replace(tx, &chat);
                 Ok(FollowUps::settle(&chat))
             })
