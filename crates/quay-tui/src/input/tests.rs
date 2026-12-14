@@ -663,6 +663,32 @@ fn a_view_with_nothing_in_it_leaves_its_keys_to_the_threads() {
 }
 
 #[test]
+fn ctrl_y_copies_every_command_a_resume_left_stopped() {
+    use quay_core::writes::Accepted;
+    let (mut shell, mut model) = (in_thread(), shown());
+    model.update(Msg::Resume("w1".into()));
+    let id = model.writes().pending().next().unwrap().id;
+    let accepted = Accepted {
+        stopped_commands: (0..9)
+            .map(|seconds| vec!["sleep".to_owned(), seconds.to_string()])
+            .collect(),
+        ..Accepted::default()
+    };
+    model.update(Msg::WriteAccepted { id, accepted });
+
+    let outcome = press(&mut shell, &mut model, &[control('y')]);
+
+    let Outcome::Copy(copied) = &outcome else {
+        panic!("expected a copy: {outcome:?}");
+    };
+    assert_eq!(copied.lines().count(), 9, "{copied}");
+    assert_eq!(
+        copied.lines().last(),
+        Some("shoal run --workspace s1 -- sleep 8")
+    );
+}
+
+#[test]
 fn ctrl_y_copies_what_a_notice_kept_of_what_the_user_wrote() {
     let (mut shell, mut model) = (in_thread(), shown());
     press(&mut shell, &mut model, &typed("ihello"));

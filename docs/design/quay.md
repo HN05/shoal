@@ -98,7 +98,9 @@ as `shoal resume` of that space alone does. Either is a write, and the
 thread offers neither while one is on its way. The daemon's acceptance
 confirms it, since the agent's stage can change again before a subscription
 reports the change. A resume leaves the commands that stopped with the agent
-stopped. The daemon names them only in its answer, so a notice lists them.
+stopped. The daemon names them only in its answer, so a notice keeps each as
+the `shoal run` command that runs it again, quoted for a shell as `shoal
+resume` prints it, for the user to copy whole.
 
 A thread that waits for the user takes an answer in text. Where its latest
 post from the other side carries a [surface](coordination.md#surfaces) the

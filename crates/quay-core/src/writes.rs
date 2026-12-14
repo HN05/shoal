@@ -268,6 +268,14 @@ impl Writes {
             })
     }
 
+    /// The space whose agent the pending write `id` resumes.
+    pub fn resumed_by(&self, id: WriteId) -> Option<&SpaceId> {
+        self.pending().find_map(|pending| match &pending.write {
+            Write::Resume { space } if pending.id == id => Some(space),
+            _ => None,
+        })
+    }
+
     /// Whether an interrupt or a resume of the agent of `space` is on its
     /// way.
     pub fn controls_agent_of(&self, space: &SpaceId) -> bool {

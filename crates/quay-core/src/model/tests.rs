@@ -19,6 +19,7 @@ use crate::{
     messages::PanelTab,
     replica::Source,
     settings::{Change, Theme},
+    views::Kept,
     writes::{Accepted, ShownRequest, Start, Write},
 };
 
@@ -194,21 +195,24 @@ fn a_resume_names_the_commands_it_left_stopped() {
     let mut model = model_with(vec![space(target)]);
     model.update(Msg::Resume(space_id));
     let id = model.writes.pending().next().unwrap().id;
+    let argv = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
     let accepted = Accepted {
         stopped_commands: vec![
-            vec!["cargo".to_owned(), "test".to_owned()],
-            vec!["npm".to_owned(), "start".to_owned()],
+            argv(&["cargo", "test"]),
+            argv(&["rm", "-rf", "build cache", "$HOME;x"]),
         ],
         ..Accepted::default()
     };
 
     model.update(Msg::WriteAccepted { id, accepted });
 
-    let [(title, detail)] = &notices(&model)[..] else {
+    let [notice] = &model.screen().notices[..] else {
         panic!("expected one notice: {:?}", notices(&model));
     };
-    assert_eq!(title, "Commands not restarted");
-    assert!(detail.ends_with("cargo test; npm start"), "{detail}");
+    assert_eq!(notice.title, "Commands not restarted");
+    let reruns = "shoal run --workspace s1 -- cargo test\n\
+                  shoal run --workspace s1 -- rm -rf 'build cache' '$HOME;x'";
+    assert_eq!(notice.kept, Some(Kept::Commands(reruns.to_owned())));
 }
 
 #[test]
@@ -634,8 +638,8 @@ fn a_refused_answer_returns_to_its_question_or_else_stays_in_the_notice() {
     let id = model.writes.pending().next().unwrap().id;
     let reason = "the thread is resolved".to_owned();
     model.update(Msg::WriteRefused { id, reason });
-    let unsent = model.screen().notices.last().unwrap().unsent.clone();
-    assert_eq!(unsent.as_deref(), Some("Right"));
+    let kept = model.screen().notices.last().unwrap().kept.clone();
+    assert_eq!(kept, Some(Kept::Unsent("Right".to_owned())));
 }
 
 #[test]
@@ -654,8 +658,8 @@ fn a_refused_message_to_a_removed_space_stays_in_the_notice() {
     let id = model.writes.pending().next().unwrap().id;
     let reason = "the space is gone".to_owned();
     model.update(Msg::WriteRefused { id, reason });
-    let unsent = model.screen().notices.last().unwrap().unsent.clone();
-    assert_eq!(unsent.as_deref(), Some("hello"));
+    let kept = model.screen().notices.last().unwrap().kept.clone();
+    assert_eq!(kept, Some(Kept::Unsent("hello".to_owned())));
     assert!(model.ui.composers.is_empty());
 }
 
@@ -677,10 +681,10 @@ fn text_restored_before_its_space_goes_moves_to_a_notice() {
         at: at(NOW),
     });
     assert!(model.ui.composers.is_empty());
-    let unsent: Vec<_> = (model.screen().notices.into_iter())
-        .filter_map(|notice| notice.unsent)
+    let kept: Vec<_> = (model.screen().notices.into_iter())
+        .filter_map(|notice| notice.kept)
         .collect();
-    assert_eq!(unsent, ["hello"]);
+    assert_eq!(kept, [Kept::Unsent("hello".to_owned())]);
 }
 
 #[test]
@@ -710,10 +714,10 @@ fn an_answer_restored_before_its_thread_closes_moves_to_a_notice() {
         at: at(NOW),
     });
     assert!(model.ui.answers.is_empty());
-    let unsent: Vec<_> = (model.screen().notices.into_iter())
-        .filter_map(|notice| notice.unsent)
+    let kept: Vec<_> = (model.screen().notices.into_iter())
+        .filter_map(|notice| notice.kept)
         .collect();
-    assert_eq!(unsent, ["Left"]);
+    assert_eq!(kept, [Kept::Unsent("Left".to_owned())]);
 }
 
 #[test]

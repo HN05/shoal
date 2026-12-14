@@ -184,9 +184,9 @@ fn anywhere(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Option<Outcome
             Some(Outcome::none())
         }
         KeyCode::Char('y') => {
-            let unsent = screen.notices.first()?.unsent.clone()?;
+            let kept = screen.notices.first()?.kept.as_ref()?;
             shell.copied = true;
-            Some(Outcome::Copy(unsent))
+            Some(Outcome::Copy(kept.text().to_owned()))
         }
         KeyCode::Char('x') => {
             let dismiss = screen

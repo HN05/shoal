@@ -23,7 +23,7 @@ fn notice(notice: NoticeView) -> impl IntoView {
             <div class="notice-text">
                 <p class="notice-title">{notice.title}</p>
                 <p class="notice-detail">{notice.detail}</p>
-                {notice.unsent.map(|unsent| view! { <pre class="notice-unsent">{unsent}</pre> })}
+                {notice.kept.map(|kept| view! { <pre class="notice-kept">{kept.text().to_owned()}</pre> })}
             </div>
             <button
                 class="icon-button"

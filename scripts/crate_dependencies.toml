@@ -7,7 +7,7 @@
 dependencies = []
 
 [quay-core]
-dependencies = ["agent-sessions", "shoal-ids", "shoal-protocol"]
+dependencies = ["agent-sessions", "shoal-ids", "shoal-protocol", "shoal-selectors"]
 dev-dependencies = ["shoal-core"]
 
 [quay]

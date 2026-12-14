@@ -1,7 +1,7 @@
 use quay_core::{
     Msg,
     fixtures::{model_with, snapshot, space, workspace},
-    views::{Action, NoticeView, alerts::AlertView},
+    views::{Action, Kept, NoticeView, alerts::AlertView},
 };
 use shoal_protocol::alerts::AlertKind;
 
@@ -87,6 +87,18 @@ fn a_notice_shows_the_first_lines_of_a_long_text_and_how_many_more_it_has() {
 }
 
 #[test]
+fn a_notice_that_keeps_commands_names_them_at_the_key_that_copies_them() {
+    let commands = NoticeView {
+        kept: Some(Kept::Commands(
+            "shoal run --workspace s1 -- true".to_owned(),
+        )),
+        ..kept("first")
+    };
+    let told = shown(&commands, false).concat();
+    assert!(told.contains("ctrl+y copy the commands"), "{told}");
+}
+
+#[test]
 fn a_notice_tells_that_its_text_was_copied() {
     let told = shown(&kept("first"), true).concat();
     assert!(
@@ -99,7 +111,7 @@ fn a_notice_tells_that_its_text_was_copied() {
 fn a_notice_longer_than_the_columns_wraps_and_keeps_its_keys() {
     let long = NoticeView {
         detail: "no agent selected ".repeat(8),
-        unsent: None,
+        kept: None,
         ..kept("first")
     };
     let lines = shown(&long, false);

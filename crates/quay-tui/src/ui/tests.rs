@@ -189,6 +189,32 @@ fn the_footer_names_the_key_that_interrupts_or_resumes_the_agent() {
 }
 
 #[test]
+fn a_short_terminal_names_the_key_that_copies_the_commands_it_cuts_off() {
+    use quay_core::writes::Accepted;
+    use shoal_protocol::space_state::AgentStage;
+    let mut target = workspace("w1", 1, "fix", 0);
+    target.space.space_state.agent = AgentStage::Stopped { cause: None };
+    let mut model = model_with(vec![space(target)]);
+    model.update(Msg::Resume("w1".into()));
+    let id = model.writes().pending().next().unwrap().id;
+    let accepted = Accepted {
+        stopped_commands: (0..9)
+            .map(|seconds| vec!["sleep".to_owned(), seconds.to_string()])
+            .collect(),
+        ..Accepted::default()
+    };
+    model.update(Msg::WriteAccepted { id, accepted });
+    let shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+
+    let shown = screen(&model, &shell, 80, 12);
+
+    assert!(shown.contains("ctrl+y copy the commands"), "{shown}");
+}
+
+#[test]
 fn a_narrow_terminal_shows_only_the_pane_with_the_keys() {
     let model = shown();
     let mut shell = Shell::default();

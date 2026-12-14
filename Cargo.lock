@@ -3820,9 +3820,11 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "shlex",
  "shoal-core",
  "shoal-ids",
  "shoal-protocol",
+ "shoal-selectors",
 ]
 
 [[package]]

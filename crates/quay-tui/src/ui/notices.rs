@@ -1,4 +1,4 @@
-use quay_core::views::{NoticeView, Screen, alerts::AlertView, status::Tone};
+use quay_core::views::{Kept, NoticeView, Screen, alerts::AlertView, status::Tone};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -9,19 +9,19 @@ use unicode_width::UnicodeWidthStr as _;
 
 use super::{text, theme};
 
-const UNSENT_INDENT: &str = "   ";
+const INDENT: &str = "   ";
 const KEYS_GAP: &str = "  ";
 const ALERTS_KEY: &str = "  ctrl+n read";
 /// How many columns of an alert's message its key leaves it, or the
 /// message whole.
 const MESSAGE_ROOM: usize = 24;
 
-/// The most lines of what the user wrote that a notice shows.
-const UNSENT_ROWS: usize = 4;
+/// The most lines of the text it keeps that a notice shows.
+const KEPT_ROWS: usize = 4;
 
 /// Draw what `screen` tells the user apart from any thread at the top of
 /// `area`, with why what they last asked of the machine failed, and
-/// return the rest of the area. The first notice's unsent text was just
+/// return the rest of the area. The text the first notice keeps was just
 /// `copied` or not.
 pub fn below(
     frame: &mut Frame,
@@ -49,12 +49,12 @@ pub fn below(
 }
 
 /// A notice at `columns`: what it tells, wrapped under its mark, and its
-/// keys, then what the user wrote that it keeps, which `ctrl+y` copies
-/// whole.
+/// keys, then the text it keeps, which `ctrl+y` copies whole.
 fn notice(notice: &NoticeView, columns: usize, copied: bool) -> Vec<Line<'static>> {
-    let keys = match (&notice.unsent, copied) {
+    let keys = match (&notice.kept, copied) {
         (None, _) => "ctrl+x dismiss",
-        (Some(_), false) => "ctrl+y copy what you wrote · ctrl+x dismiss",
+        (Some(Kept::Unsent(_)), false) => "ctrl+y copy what you wrote · ctrl+x dismiss",
+        (Some(Kept::Commands(_)), false) => "ctrl+y copy the commands · ctrl+x dismiss",
         (Some(_), true) => "copied · ctrl+x dismiss",
     };
     let told = [
@@ -62,11 +62,11 @@ fn notice(notice: &NoticeView, columns: usize, copied: bool) -> Vec<Line<'static
         Span::raw(notice.detail.clone()),
     ];
     let mark = [Span::styled(" ✗ ", theme::tone_danger())];
-    let told = text::wrap(&told, columns, &mark, &[Span::raw(UNSENT_INDENT)]);
-    let unsent = notice.unsent.iter().flat_map(|text| unsent(text, columns));
+    let told = text::wrap(&told, columns, &mark, &[Span::raw(INDENT)]);
+    let kept = (notice.kept.iter()).flat_map(|kept| kept_lines(kept.text(), columns));
     with_keys(told, keys, columns)
         .into_iter()
-        .chain(unsent)
+        .chain(kept)
         .collect()
 }
 
@@ -79,19 +79,19 @@ fn with_keys(mut lines: Vec<Line<'static>>, keys: &str, columns: usize) -> Vec<L
             last.push_span(KEYS_GAP);
             last.push_span(keys);
         }
-        _ => lines.push(Line::from(vec![Span::raw(UNSENT_INDENT), keys])),
+        _ => lines.push(Line::from(vec![Span::raw(INDENT), keys])),
     }
     lines
 }
 
 /// The first lines of the `text` a notice keeps, and how many more it has.
-fn unsent(text: &str, columns: usize) -> Vec<Line<'static>> {
-    let indent = [Span::raw(UNSENT_INDENT)];
+fn kept_lines(text: &str, columns: usize) -> Vec<Line<'static>> {
+    let indent = [Span::raw(INDENT)];
     let mut lines = text::wrap(&[Span::raw(text.to_owned())], columns, &indent, &indent);
-    let more = lines.len().saturating_sub(UNSENT_ROWS);
-    lines.truncate(UNSENT_ROWS);
+    let more = lines.len().saturating_sub(KEPT_ROWS);
+    lines.truncate(KEPT_ROWS);
     if more > 0 {
-        let more = format!("{UNSENT_INDENT}… {more} more lines");
+        let more = format!("{INDENT}… {more} more lines");
         lines.push(Line::styled(more, theme::dim()));
     }
     lines

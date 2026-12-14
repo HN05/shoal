@@ -66,8 +66,25 @@ pub enum Main {
 pub struct NoticeView {
     pub title: String,
     pub detail: String,
-    pub unsent: Option<String>,
+    pub kept: Option<Kept>,
     pub dismiss: Action,
+}
+
+/// Text a notice keeps whole for the user to copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kept {
+    /// What the user wrote and the daemon did not take.
+    Unsent(String),
+    /// Shell commands for the user to run again, one a line.
+    Commands(String),
+}
+
+impl Kept {
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Unsent(text) | Self::Commands(text) => text,
+        }
+    }
 }
 
 impl Model {
@@ -108,7 +125,7 @@ fn notices(model: &Model) -> Vec<NoticeView> {
         .map(|notice| NoticeView {
             title: notice.title.clone(),
             detail: notice.detail.clone(),
-            unsent: notice.unsent.clone(),
+            kept: notice.kept.clone(),
             dismiss: Action::new("Dismiss", Msg::DismissNotice(notice.id)),
         })
         .collect()

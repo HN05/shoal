@@ -10,6 +10,7 @@ use crate::{
     effects::{LoadId, TerminalTarget},
     messages::{PanelTab, ProjectKey},
     starts::StartChoices,
+    views::Kept,
     writes::WriteId,
 };
 
@@ -163,7 +164,7 @@ pub(crate) struct Notice {
     pub(crate) id: u64,
     pub(crate) title: String,
     pub(crate) detail: String,
-    pub(crate) unsent: Option<String>,
+    pub(crate) kept: Option<Kept>,
 }
 
 impl Ui {
@@ -279,13 +280,13 @@ impl Ui {
         self.settings_open = false;
     }
 
-    pub(crate) fn notify(&mut self, title: &str, detail: String, unsent: Option<String>) {
+    pub(crate) fn notify(&mut self, title: &str, detail: String, kept: Option<Kept>) {
         self.next_notice += 1;
         self.notices.push(Notice {
             id: self.next_notice,
             title: title.to_owned(),
             detail,
-            unsent,
+            kept,
         });
     }
 

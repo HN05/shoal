@@ -1,12 +1,21 @@
 use shoal_protocol::{subscriptions::Update, time::UnixTime};
+use shoal_selectors::Selector;
 
 use super::{Draft, Model, Selection};
 use crate::{
     effects::{Effect, ShellEffect},
     replica::{ReplicaBatch, Source},
     settings::Settings,
+    views::Kept,
     writes::{Accepted, Pending, Write, WriteId},
 };
+
+/// The command that runs `argv` again in `workspace`, quoted for a shell,
+/// as `shoal resume` prints it. `None` for an argument no shell takes.
+fn rerun(workspace: &str, argv: &[String]) -> Option<String> {
+    let words = ["shoal", "run", "--workspace", workspace, "--"];
+    shlex::try_join(words.into_iter().chain(argv.iter().map(String::as_str))).ok()
+}
 
 impl Model {
     pub(super) fn apply_records(
@@ -55,14 +64,14 @@ impl Model {
             .map(|(thread, _)| *thread)
             .collect();
         for space in gone_spaces {
-            let text = self.ui.composers.remove(&space);
+            let unsent = self.ui.composers.remove(&space).map(Kept::Unsent);
             self.ui
-                .notify("Message not sent", "Its space is gone".to_owned(), text);
+                .notify("Message not sent", "Its space is gone".to_owned(), unsent);
         }
         for thread in closed_threads {
-            let text = self.ui.answers.remove(&thread);
+            let unsent = self.ui.answers.remove(&thread).map(Kept::Unsent);
             let detail = "Its thread no longer waits for an answer".to_owned();
-            self.ui.notify("Answer not sent", detail, text);
+            self.ui.notify("Answer not sent", detail, unsent);
         }
     }
 
@@ -79,7 +88,7 @@ impl Model {
         let created = (self.ui.selection == Selection::Starting(id))
             .then(|| accepted.created.clone())
             .flatten();
-        self.report_stopped_commands(&accepted);
+        self.report_stopped_commands(id, &accepted);
         self.writes.accept(id, accepted, &self.replica);
         match created {
             Some(space) => self.select_space(space),
@@ -87,18 +96,25 @@ impl Model {
         }
     }
 
-    fn report_stopped_commands(&mut self, accepted: &Accepted) {
-        if accepted.stopped_commands.is_empty() {
+    fn report_stopped_commands(&mut self, id: WriteId, accepted: &Accepted) {
+        let Some(space) = self.writes.resumed_by(id) else {
+            return;
+        };
+        let workspace = match self.replica.space(space) {
+            Some(record) => Selector::from(record.space.number).to_string(),
+            None => space.to_string(),
+        };
+        let reruns: Vec<String> = (accepted.stopped_commands.iter())
+            .filter_map(|argv| rerun(&workspace, argv))
+            .collect();
+        if reruns.is_empty() {
             return;
         }
-        let commands: Vec<String> = (accepted.stopped_commands.iter())
-            .map(|command| command.join(" "))
-            .collect();
-        let detail = format!(
-            "The agent is back. Shoal left these stopped; run each again where you need it: {}",
-            commands.join("; ")
-        );
-        self.ui.notify("Commands not restarted", detail, None);
+        let detail = "Shoal brought the agent back, not the commands it stopped with it. \
+                      Run each again if you need it."
+            .to_owned();
+        let kept = Kept::Commands(reruns.join("\n"));
+        self.ui.notify("Commands not restarted", detail, Some(kept));
     }
 
     pub(super) fn refuse_write(&mut self, id: WriteId, reason: String) -> Vec<Effect> {
@@ -147,7 +163,7 @@ impl Model {
                 "Thread not started"
             }
         };
-        self.ui.notify(title, reason, unsent);
+        self.ui.notify(title, reason, unsent.map(Kept::Unsent));
     }
 
     pub(super) fn load_settings(&mut self, settings: Settings) -> Vec<Effect> {
