@@ -4,7 +4,6 @@ use super::{
 use crate::{
     daemon::{
         agent_queue::Grant,
-        agents::ProtectionExt,
         links::wait::test_support::{item_url, poll_watched, relate_pr},
         overload::Pressure,
     },
