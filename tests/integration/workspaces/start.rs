@@ -339,7 +339,10 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
     };
     assert_eq!(entry["name"], "child", "{entry}");
     assert!(
-        (entry["blockers"].as_array().unwrap().iter()).any(|blocker| blocker == "blocker"),
+        entry["blockers"]
+            .as_array()
+            .unwrap()
+            .contains(&Value::String(format!("blocker ({blocker})"))),
         "{entry}"
     );
     let child = &fixture.ok(&["status", &fixture.id("child")])["workspace"];
@@ -3390,8 +3393,7 @@ fn a_blocked_codex_start_delivers_the_issue_and_task_in_one_prompt() {
         queue[0]["blockers"]
             .as_array()
             .unwrap()
-            .iter()
-            .any(|blocker| blocker == "blocker"),
+            .contains(&Value::String(format!("blocker ({blocker})"))),
         "{queue}"
     );
 

@@ -928,17 +928,16 @@ fn a_start_without_a_terminal_hands_a_happy_agent_over_here() {
     happy_launch(&existing);
     fixture.ok(&["stop", &fixture.id("existing")]);
     fixture.add("unfinished");
-    let blocked = start(&[
-        "--branch",
-        "next",
-        "--add-blocker",
-        &fixture.id("unfinished"),
-    ]);
+    let unfinished = fixture.id("unfinished");
+    let blocked = start(&["--branch", "next", "--add-blocker", &unfinished]);
     assert!(blocked.status.success(), "{}", printed(&blocked));
     let stdout = String::from_utf8_lossy(&blocked.stdout);
     let entry: Value = serde_json::from_str(stdout.lines().last().unwrap()).unwrap();
     assert!(
-        (entry["blockers"].as_array().unwrap().iter()).any(|blocker| blocker == "unfinished"),
+        entry["blockers"]
+            .as_array()
+            .unwrap()
+            .contains(&Value::String(format!("unfinished ({unfinished})"))),
         "{stdout}"
     );
     fixture.ok(&["stop", &fixture.id("placed")]);
