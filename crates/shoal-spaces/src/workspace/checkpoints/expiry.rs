@@ -45,8 +45,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
     ) -> Result<()> {
-        let interrupt = self.gates.prune_interruption(&repo.id);
-        let Some(_git) = self.gates.try_lock_git(&repo.id) else {
+        let Some(path) = self.gates.try_lock_repository_path(&repo.id) else {
+            return Ok(());
+        };
+        let Some(git) = self.gates.try_lock_git(&repo.id) else {
             return Ok(());
         };
         if daemon
@@ -61,6 +63,17 @@ impl Spaces {
             .repositories()
             .repository(crate::repository::Selector::from(&repo.id))
             .await?;
+        let (changed, sessions) = self.expire_refs(daemon, repo).await?;
+        drop(git);
+        self.prune(repo, changed, path).await?;
+        sessions
+    }
+
+    async fn expire_refs(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+    ) -> Result<(bool, Result<()>)> {
         let retention = daemon
             .settings()
             .repository_settings(&repo.id)
@@ -76,8 +89,7 @@ impl Spaces {
         let sessions = (self.expire_imported_sessions(&HomeKey::Repository(repo.clone()))).await;
         let deleted = self.delete_unowned_refs(repo, &kept).await?;
         let changed = daemon.coordination().expire_code_versions(repo).await?;
-        self.prune(repo, deleted || changed, interrupt).await?;
-        sessions
+        Ok((deleted || changed, sessions))
     }
 
     async fn expire_records(&self, id: &RepositoryId, before: UnixTime) -> Result<HashSet<String>> {

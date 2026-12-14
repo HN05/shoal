@@ -1,6 +1,7 @@
 use super::{RepositoryId, Spaces, git};
 use crate::model::Repository;
 use anyhow::Result;
+use shoal_daemon_base::gates::Gate;
 use std::{
     collections::HashSet,
     sync::{Mutex, MutexGuard, PoisonError},
@@ -28,22 +29,30 @@ impl PendingPrunes {
 }
 
 impl Spaces {
-    pub(super) async fn prune(
-        &self,
-        repo: &Repository,
-        changed: bool,
-        interrupt: impl Future<Output = ()>,
-    ) -> Result<()> {
+    pub(super) async fn prune(&self, repo: &Repository, changed: bool, path: Gate) -> Result<()> {
         if !self.pending_prunes.requested(&repo.id, changed) {
             return Ok(());
         }
-        // Moves take fetch before Git. Never wait for fetch while holding Git.
-        let Some(_fetch) = self.gates.try_lock_fetch(&repo.id) else {
-            return Ok(());
-        };
-        if git::checkpoint::prune_unreachable(&repo.path, interrupt).await? {
-            self.pending_prunes.finished(&repo.id);
+        if let Some(scan) = git::checkpoint::prune::scan(&repo.path).await? {
+            self.finish_prune(&repo.id, path, scan).await?;
         }
+        self.pending_prunes.finished(&repo.id);
         Ok(())
+    }
+
+    async fn finish_prune(
+        &self,
+        id: &RepositoryId,
+        path: Gate,
+        scan: git::checkpoint::prune::Scan,
+    ) -> Result<()> {
+        let fetch = self.gates.lock_fetch(id).await;
+        let git = self.gates.lock_git(id).await;
+        let refs = self.gates.lock_checkpoints().await;
+        let deletion = scan.recheck().await?;
+        let guards = (refs, git, fetch, path);
+        let (result, _guards) =
+            tokio::task::spawn_blocking(move || (deletion.apply(), guards)).await?;
+        result
     }
 }

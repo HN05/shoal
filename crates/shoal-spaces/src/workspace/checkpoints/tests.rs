@@ -749,7 +749,7 @@ async fn never_keeps_old_loose_objects_after_ref_expiry() {
 }
 
 #[tokio::test]
-async fn checkpoint_interrupts_a_stalled_prune_and_cleanup_retries_without_more_expiry() {
+async fn checkpoints_finish_while_a_stalled_prune_keeps_its_progress() {
     use shoal_protocol::profile::{self, Kind};
     use std::time::Duration;
 
@@ -767,12 +767,18 @@ async fn checkpoint_interrupts_a_stalled_prune_and_cleanup_retries_without_more_
     );
     f.write("scratch", "new notes\n");
     let work = async {
-        while !f.checkout.join("prune-stopped").exists() {
+        use rustix::process::{Pid, Signal, kill_process};
+        let pid = loop {
+            if let Ok(text) = fs::read_to_string(f.checkout.join("prune-stopped"))
+                && let Some(pid) = text.trim().parse().ok().and_then(Pid::from_raw)
+            {
+                break pid;
+            }
             tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        };
         let gates = &manager.spaces.gates;
-        assert!(gates.try_lock_git(id).is_none());
-        assert!(gates.try_lock_fetch(id).is_none());
+        assert!(gates.try_lock_repository_path(id).is_none());
+        drop(gates.lock_fetch(id).await);
         let (git, refs) = tokio::join!(
             profile::within(&None, gates.lock_git(id)),
             profile::within(&None, gates.lock_checkpoints())
@@ -783,11 +789,19 @@ async fn checkpoint_interrupts_a_stalled_prune_and_cleanup_retries_without_more_
             refs.1.total(Kind::GateWait)
         );
         drop((git, refs));
-        manager
-            .spaces
-            .take_checkpoint(&**manager, &manager.named("topic").await, None)
-            .await
-            .unwrap()
+        let mut saved = Vec::new();
+        for _ in 0..3 {
+            saved.push(
+                manager
+                    .spaces
+                    .take_checkpoint(&**manager, &manager.named("topic").await, None)
+                    .await
+                    .unwrap(),
+            );
+        }
+        assert!(object.exists(), "{object:?}");
+        kill_process(pid, Signal::CONT).unwrap();
+        saved
     };
     let (expiry, saved) = tokio::time::timeout(Duration::from_secs(90), async {
         tokio::join!(manager.spaces.expire_checkpoints(&**manager), work)
@@ -795,32 +809,12 @@ async fn checkpoint_interrupts_a_stalled_prune_and_cleanup_retries_without_more_
     .await
     .unwrap();
     expiry.unwrap();
-    assert!(object.exists(), "{object:?}");
-    git(&f.checkout, &["config", "--unset", "gc.recentObjectsHook"]);
-    manager.spaces.expire_checkpoints(&**manager).await.unwrap();
     assert!(!object.exists(), "{object:?}");
-    assert_eq!(
-        f.git(&["show", &format!("{}:scratch", saved.commit)])
-            .trim(),
-        "new notes"
-    );
-}
-
-#[tokio::test]
-async fn an_in_flight_fetch_defers_even_immediate_pruning() {
-    let f = Fixture::new().await;
-    let manager = &f.manager;
-    git(&f.checkout, &["config", "gc.pruneExpire", "now"]);
-    let object = f.expire_scratch().await;
-    let fetch = manager
-        .spaces
-        .gates
-        .lock_fetch(f.workspace.repository_id())
-        .await;
-    manager.spaces.expire_checkpoints(&**manager).await.unwrap();
-    assert!(checkpoint_refs(&f.checkout).is_empty());
-    assert!(object.exists(), "{object:?}");
-    drop(fetch);
-    manager.spaces.expire_checkpoints(&**manager).await.unwrap();
-    assert!(!object.exists(), "{object:?}");
+    for checkpoint in saved {
+        assert_eq!(
+            f.git(&["show", &format!("{}:scratch", checkpoint.commit)])
+                .trim(),
+            "new notes"
+        );
+    }
 }

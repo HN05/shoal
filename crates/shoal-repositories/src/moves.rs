@@ -155,6 +155,7 @@ impl Repositories {
     /// [`Self::finish_moves`], whose caller holds the `registry` claim.
     async fn finish_pending_moves(&self, daemon: &dyn Daemon, registry: &Claim) -> Result<()> {
         for id in self.pending_moves() {
+            let _path = self.gates.lock_repository_path(&id).await;
             let _fetch = self.gates.lock_fetch(&id).await;
             let _git = self.gates.lock_git(&id).await;
             let _files = self.gates.lock_message_files(&id).await;
@@ -274,6 +275,7 @@ impl Repositories {
         registry: &Claim,
     ) -> Result<MovedRepository> {
         let _seed = self.stop_seed_build(&repo.id).await;
+        let _path = self.gates.lock_repository_path(&repo.id).await;
         let _fetch = self.gates.lock_fetch(&repo.id).await;
         let _git = self.gates.lock_git(&repo.id).await;
         let _files = self.gates.lock_message_files(&repo.id).await;

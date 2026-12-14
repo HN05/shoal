@@ -276,15 +276,15 @@ neither exists nor has its removal checkpoint in a removal record. A copy's star
 gone.
 
 Deleting a checkpoint ref or changing a code version ref requests a
-`git prune`. Large loose blobs alone never start Git's automatic gc. Shoal
-uses the repository's `gc.pruneExpire` with Git's default of two weeks.
-`never` disables pruning. Shoal leaves packed objects to the user's gc.
+[scan for unreachable loose objects](git.md#pruning-loose-objects).
+Large loose blobs alone never start Git's automatic gc. Shoal uses the
+repository's `gc.pruneExpire` with Git's default of two weeks. `never`
+disables pruning. Shoal leaves packed objects to the user's gc.
 
-[Pruning yields to waiting work](git.md#pruning-loose-objects). Cleanup
-retries an interrupted, failed or deferred prune on the next pass that
-can take the gates, even if no more refs changed. The daemon remembers
-the repository ID in memory. After a restart another ref change requests
-pruning again. Each attempt reads the current path and expiry setting.
+Foreground work can run throughout the scan. Cleanup retries a failed
+prune on the next pass that can take the gates, even if no more refs
+changed. The daemon remembers the repository ID in memory. After a
+restart another ref change requests pruning again.
 
 Checkpoint objects stay in the repository's object store, since checkpoint refs
 also keep a removed workspace's HEAD reachable after its branch is deleted.

@@ -64,6 +64,7 @@ pub(crate) struct RemovalRun<'a> {
 /// reconciliation, and its stopped seed.
 struct Held {
     registry: Claim,
+    _path: Gate,
     _fetch: Gate,
     _git: Gate,
     _seed: SeedStop,
@@ -187,11 +188,13 @@ impl Repositories {
         let registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;
         let seed = self.pause_seed_build(&repo.id).await;
+        let path = self.gates.lock_repository_path(&repo.id).await;
         let fetch = self.gates.lock_fetch(&repo.id).await;
         let git = self.gates.lock_git(&repo.id).await;
         let seed = self.settle_creations(&repo.id, seed).await?;
         let held = Held {
             registry,
+            _path: path,
             _fetch: fetch,
             _git: git,
             _seed: seed,
