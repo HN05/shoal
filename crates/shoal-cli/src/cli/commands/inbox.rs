@@ -228,8 +228,11 @@ fn decision_items(
 ) -> Vec<Item> {
     let kept = |id: &SpaceId| workspaces.iter().any(|w| w.id == *id);
     let asked = |id: &SpaceId| kept(id) || chats.iter().any(|chat| chat.id == *id);
+    let numbered_here = |thread: &Thread| {
+        asked(&thread.space_id) || (thread.numbers.iter()).any(|party| asked(&party.space_id))
+    };
     let threads = (threads.into_iter())
-        .filter(|thread| asked(&thread.space_id))
+        .filter(|thread| numbered_here(thread))
         .map(|thread| Item::Thread {
             thread: Box::new(thread),
         });

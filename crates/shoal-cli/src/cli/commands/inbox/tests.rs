@@ -278,3 +278,66 @@ fn the_inbox_shows_what_each_state_asks_of_the_user() {
         ]
     );
 }
+
+#[test]
+fn a_thread_outliving_the_space_it_was_opened_in_is_listed_by_a_party_that_numbers_it() {
+    let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+        "workdir": {"kind": "checkout", "path": "/repo"},
+        "id": "holder", "repository_id": "r1", "name": "holder", "agent": "claude",
+        "running": false, "started_at": 0,
+    }))
+    .unwrap();
+    let thread: shoal_protocol::threads::Thread = serde_json::from_value(serde_json::json!({
+        "id": 1, "space_number": 4, "item": 2, "space_id": "removed", "space": "removed",
+        "kind": "question", "name": "Which layout?", "opener": "user",
+        "holder": {"kind": "space", "id": "holder"}, "created_at": 0, "posts": [],
+        "numbers": [{"space_id": "holder", "space_number": 4, "item": 2}],
+    }))
+    .unwrap();
+    let items = super::decision_items([thread], Vec::new(), &[], &[chat], |_| false);
+    assert_eq!(items.len(), 1);
+}
+
+#[test]
+fn another_machines_thread_waits_once_under_a_listed_space_that_numbers_it() {
+    let copy = |number: u32| {
+        serde_json::json!({
+            "id": 1, "space_number": number, "item": 1, "space_id": "origin", "space": "origin",
+            "kind": "question", "name": "Which database?", "opener": "space",
+            "holder": {"kind": "user"}, "created_at": 0,
+            "posts": [{"id": 1, "created_at": 0, "side": "opener", "sender": "space",
+                       "text": "Postgres or SQLite?"}],
+            "numbers": [
+                {"space_id": "origin", "space_number": 4, "item": 1},
+                {"space_id": "holder", "space_number": 5, "item": 1},
+            ],
+        })
+    };
+    let space = |id: &str, number: u32| {
+        serde_json::json!({
+            "machine": "laptop", "id": id, "number": number, "name": id, "status": "working",
+            "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
+            "threads": [copy(number)],
+        })
+    };
+    let view: shoal_protocol::hub::directory::HubView = serde_json::from_value(serde_json::json!({
+        "machine": "desk",
+        "machines": [],
+        "spaces": [space("origin", 4), space("holder", 5)],
+    }))
+    .unwrap();
+    let under = |keeps: &dyn Fn(&shoal_protocol::hub::directory::Listed) -> bool| {
+        (super::elsewhere::items(Some(&view), keeps).into_iter())
+            .map(|item| match item {
+                Item::Elsewhere { space, .. } => space.space.id.to_string(),
+                _ => "other".into(),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(under(&|_| true), ["origin"]);
+    assert_eq!(
+        under(&|listed| listed.space.id.as_str() == "holder"),
+        ["holder"]
+    );
+}

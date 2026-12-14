@@ -1,7 +1,10 @@
+use std::collections::HashSet;
+
 use shoal_protocol::{
     hub::directory::{HubView, Listed},
     list_status::ListStatus,
     model::HiddenSpaces,
+    threads::Thread,
 };
 
 use crate::{
@@ -33,14 +36,14 @@ pub(super) fn items(view: Option<&HubView>, keeps: impl Fn(&Listed) -> bool) -> 
         need,
     };
     let each = || spaces.iter().zip(&bare);
-    let threads = each().flat_map(|(remote, bare)| {
-        // A space reports each thread it numbers, so the thread waits
-        // once, under the space it was opened in.
+    let copies = each().flat_map(|(remote, bare)| {
         (remote.space.threads.iter())
-            .filter(|thread| thread.number == thread.canonical())
             .filter(|thread| thread.waits_for_user())
-            .map(|thread| item(bare, Need::Thread(Box::new(thread.clone()))))
+            .map(move |thread| (bare, thread))
     });
+    let threads = once_each(copies)
+        .into_iter()
+        .map(|(bare, thread)| item(bare, Need::Thread(Box::new(thread.clone()))));
     let approvals = each().flat_map(|(remote, bare)| {
         (remote.space.approvals.iter())
             .filter(|request| request.waits_for_user())
@@ -50,6 +53,19 @@ pub(super) fn items(view: Option<&HubView>, keeps: impl Fn(&Listed) -> bool) -> 
         .filter(|(remote, _)| NEEDS_USER.contains(&remote.space.status))
         .map(|(remote, bare)| item(bare, Need::Status(remote.space.status)));
     threads.chain(approvals).chain(statuses).collect()
+}
+
+/// One copy of each thread among `copies`: a machine reports a thread
+/// under each of its spaces that numbers it, so the thread waits once,
+/// under the space it was opened in where that space is listed, else under
+/// the first listed space that numbers it.
+fn once_each<'a, S>(copies: impl Iterator<Item = (S, &'a Thread)>) -> Vec<(S, &'a Thread)> {
+    let (canonical, others): (Vec<_>, Vec<_>) =
+        copies.partition(|(_, thread)| thread.number == thread.canonical());
+    let mut seen = HashSet::new();
+    (canonical.into_iter().chain(others))
+        .filter(|(_, thread)| seen.insert(thread.canonical()))
+        .collect()
 }
 
 pub(super) fn kind(need: &Need) -> Cell {
