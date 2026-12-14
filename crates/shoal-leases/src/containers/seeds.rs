@@ -9,7 +9,7 @@ use shoal_core::process::usage::TreeUsage;
 use shoal_daemon_base::containers::JobRuntime;
 use tokio::process::Command;
 
-use super::{engine::Engine, stats};
+use super::{engine::Engine, jobs::bounded, stats};
 use crate::Leases;
 
 /// How long pulling a seed's image may take: an image with a toolchain is
@@ -20,8 +20,11 @@ impl Leases {
     /// The ID of `image` as `runtime` has it, which names its content
     /// whatever tag names it, or none while the runtime lacks it.
     pub async fn image_id(&self, runtime: &JobRuntime, image: &str) -> Result<Option<String>> {
-        let engine = Engine::at(&runtime.docker_host).await?;
-        local_image_id(&engine, image).await
+        bounded(async {
+            let engine = Engine::at(&runtime.docker_host).await?;
+            local_image_id(&engine, image).await
+        })
+        .await
     }
 
     /// Pull `image` through `runtime`'s CLI, which signs in to its
@@ -47,19 +50,25 @@ impl Leases {
         docker_host: &str,
         name: &str,
     ) -> Result<Option<TreeUsage>> {
-        let engine = Engine::at(docker_host).await?;
-        stats::tree_usage(&engine, name).await
+        bounded(async {
+            let engine = Engine::at(docker_host).await?;
+            stats::tree_usage(&engine, name).await
+        })
+        .await
     }
 
     /// Remove the container `name` on the API at `docker_host`, running or
     /// not, with its anonymous volumes; one that has gone counts as removed.
     pub async fn remove_container(&self, docker_host: &str, name: &str) -> Result<()> {
-        let engine = Engine::at(docker_host).await?;
         let path = format!(
             "/containers/{}?force=true&v=true",
             shoal_core::percent::encoded(name.as_bytes())
         );
-        engine.delete(&path).await
+        bounded(async {
+            let engine = Engine::at(docker_host).await?;
+            engine.delete(&path).await
+        })
+        .await
     }
 }
 

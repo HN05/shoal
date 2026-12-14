@@ -109,7 +109,7 @@ impl Leases {
     }
 }
 
-async fn bounded<T>(request: impl Future<Output = Result<T>>) -> Result<T> {
+pub(super) async fn bounded<T>(request: impl Future<Output = Result<T>>) -> Result<T> {
     (tokio::time::timeout(JOB_REQUEST_LIMIT, request).await).with_context(|| {
         format!(
             "the container API did not answer within {} seconds",
