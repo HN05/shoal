@@ -217,9 +217,9 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         | ("in_workspace", _, "start")
         | ("copy", "", "start" | "create")
         | ("reads", _, "start" | "create" | "read" | "unread") => Some(Target::Workspaces),
-        ("parent", "", "start" | "create") | ("into", "", "absorb") | ("from", "files", "add") => {
-            Some(Target::Spaces)
-        }
+        ("parent", "", "start" | "create" | "restore")
+        | ("into", "", "absorb")
+        | ("from", "files", "add") => Some(Target::Spaces),
         ("space", _, _) | ("spaces", "cleanup", "spaces") => Some(Target::Spaces),
         ("name", "acquire", "port") | ("ports", "demo", "start") => Some(Target::Ports),
         ("pool", "acquire" | "release", "resource" | "repo") | ("resource", "acquire", "repo") => {

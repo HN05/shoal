@@ -22,10 +22,11 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(in crate::cli::commands) async fn reopen_each(
     ctx: &CommandContext<RestoreArgs>,
     removed: &[RemovedSpace],
+    parent: Option<&SpaceSelector>,
 ) -> Result<Vec<Reopened>> {
     let mut reopened = Vec::new();
     for space in removed {
-        let opened = reopen(ctx, space).await;
+        let opened = reopen(ctx, space, parent.cloned()).await;
         reopened.push(opened.map_err(|error| Reopening::of(&reopened).explain(error))?);
     }
     if let [opened] = reopened.as_slice()
@@ -37,9 +38,13 @@ pub(in crate::cli::commands) async fn reopen_each(
     Ok(reopened)
 }
 
-async fn reopen(ctx: &CommandContext<RestoreArgs>, removed: &RemovedSpace) -> Result<Reopened> {
+async fn reopen(
+    ctx: &CommandContext<RestoreArgs>,
+    removed: &RemovedSpace,
+    parent: Option<SpaceSelector>,
+) -> Result<Reopened> {
     let restore =
-        crate::client::removal::restore(&ctx.paths, SpaceSelector::id(&removed.space_id), None);
+        crate::client::removal::restore(&ctx.paths, SpaceSelector::id(&removed.space_id), parent);
     let restored = ctx.progress("Restoring", restore).await?;
     let opened = reopening::prepare_set_up(ctx.caller(), ctx, restored).await?;
     reopening::run_post_setup(&ctx.paths, ctx, &opened).await?;

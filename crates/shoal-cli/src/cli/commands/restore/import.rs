@@ -24,10 +24,12 @@ use crate::{
 };
 
 use super::reopen;
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_workers::reopening;
 
 pub(in crate::cli::commands) struct ImportOptions {
     pub(in crate::cli::commands) repository: Option<String>,
+    pub(in crate::cli::commands) parent: Option<SpaceSelector>,
     /// Whether the agents keep their sessions; `None` keeps those on the
     /// machine that exported the space or whose files it carries.
     pub(in crate::cli::commands) sessions: Option<bool>,
@@ -89,7 +91,7 @@ fn package_import(file: &Path, options: &ImportOptions) -> Result<PackageImport>
     let repository = options.repository.clone().map(ui::repository_selector);
     Ok(PackageImport {
         package,
-        parent: None,
+        parent: options.parent.clone(),
         repository: repository.transpose()?,
         sessions: options.sessions,
         claim: Claim::Plain,

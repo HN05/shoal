@@ -18,6 +18,7 @@ pub(super) enum Action {
     /// Reopen the removed spaces named, or picked, resuming their agents as
     /// `resume` says, or leaving them saved without it.
     Reopen {
+        parent: Option<SpaceSelector>,
         resume: Option<resume::Options>,
     },
 }
@@ -29,8 +30,8 @@ pub(super) async fn run(
 ) -> Result<i32> {
     match action {
         Action::Checkpoint(checkpoint) => checkpoints::run(ctx, spaces, checkpoint).await,
-        Action::Reopen { resume } => match targets::removed(ctx, spaces).await? {
-            Some(removed) => reopen(ctx, removed, resume).await,
+        Action::Reopen { parent, resume } => match targets::removed(ctx, spaces).await? {
+            Some(removed) => reopen(ctx, removed, parent, resume).await,
             None => Ok(0),
         },
     }
@@ -40,6 +41,7 @@ pub(super) async fn run(
 async fn reopen(
     ctx: &CommandContext<RestoreArgs>,
     removed: Vec<RemovedSpace>,
+    parent: Option<SpaceSelector>,
     resume: Option<resume::Options>,
 ) -> Result<i32> {
     if ctx.inherits_scope() {
@@ -48,7 +50,7 @@ async fn reopen(
     if resume.as_ref().is_some_and(|options| options.focus) {
         ensure_one_agent(&removed)?;
     }
-    let reopened = reopen::reopen_each(ctx, &removed).await?;
+    let reopened = reopen::reopen_each(ctx, &removed, parent.as_ref()).await?;
     let reopening = reopen::Reopening::of(&reopened);
     let resumed = match resume {
         Some(options) => resume::reopened(ctx, reopened, options).await,

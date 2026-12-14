@@ -558,6 +558,7 @@ fn record_arguments_complete_their_records() {
         (&["diff"], "target", Target::Workspaces),
         (&["thread", "resolve"], "of", Target::Threads),
         (&["create"], "parent", Target::Spaces),
+        (&["restore"], "parent", Target::Spaces),
         (&["absorb"], "into", Target::Spaces),
         (&["files", "add"], "from", Target::Spaces),
         (&["start"], "copy", Target::Workspaces),

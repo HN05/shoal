@@ -362,6 +362,19 @@ refuses one that another Shoal version wrote.
 
 ### Where a space goes
 
+Use `shoal restore --from topic.shoal --parent s3` to open the package's top
+space below space 3, or `--parent 0` to open it at the top level. The choice
+applies to each package. The spaces below keep their parents from the
+package. Without `--parent`, the top space keeps its recorded parent when
+that parent can take it. Otherwise it opens at the top level.
+
+The [parent checks](removal.md#restore-a-removed-space) run on the importing
+machine. To choose a parent over SSH, pass the option to the remote command.
+
+```sh
+shoal move s7 -o - --yes | ssh other shoal restore --from - --parent s3
+```
+
 The import continues the package's space:
 
 - in the registered repository with the exported repository's origin,

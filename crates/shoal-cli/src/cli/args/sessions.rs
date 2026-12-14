@@ -11,6 +11,7 @@ use crate::{
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::hub::MachineSelector;
+use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -178,6 +179,10 @@ pub struct RestoreArgs {
     pub machines: Vec<MachineSelector>,
     #[command(flatten)]
     pub import: ImportArgs,
+    /// Open each removed space or each package's top space below this space.
+    /// Use 0 for the top level. Spaces below the top space keep their parents.
+    #[arg(long, value_name = "SPACE", conflicts_with_all = ["checkpoint", "discard_agent"])]
+    pub parent: Option<SpaceSelector>,
     /// Default to the worktree containing the current directory.
     /// Return the workspace to this checkpoint after keeping its current state in a new
     /// one; without a number, pick one of its checkpoints or list them.

@@ -142,6 +142,7 @@ uncommitted, and keeps them laid over that commit in the checkpoint.
 shoal checkpoint --name "before migration"  # Keep the current workspace's state
 shoal restore                     # Pick a removed space to open again
 shoal restore <id>                # Open the removed space with that ID again
+shoal restore <id> --parent s3    # Open it below space 3
 shoal restore 7 --checkpoint      # Pick one of workspace 7's checkpoints
 shoal restore 7 --checkpoint 3    # Return workspace 7 to checkpoint 3
 ```
@@ -235,12 +236,17 @@ workspace's entry gives the number of its removal's checkpoint. Only the JSON
 listing gives the ID that selects a space. A space that is not removed is refused, naming the
 [`shoal resume`](load.md#shoal-resume) that brings its agent back.
 
-A restored space keeps its ID and its priority, and takes a new number. It
-goes below the space it was below while that space exists and takes it as a
-child, as a start places one. Otherwise it opens at the top level, with a
-warning naming that space and [`shoal reparent`](create.md#move-a-space-in-the-tree), which places
-it below another. It restores alone: the spaces removed with it keep
-their records.
+A restored space keeps its ID and priority and takes a new number. By
+default it opens below its recorded parent. If that parent is gone or cannot
+take a child, your terminal opens the space at the top level with a warning.
+The spaces removed with it keep their records until you restore them.
+
+Use `--parent <space>` to open each selected space below that parent, or
+`--parent 0` for the top level. Shoal checks the parent as
+[`shoal reparent`](create.md#move-a-space-in-the-tree) does. If the chosen
+parent cannot take the space, the space stays removed. When
+[importing a package](move.md#import-a-package), the choice applies only
+to the package's top space.
 
 The restore resumes the space's saved agents and last sessions as
 `shoal resume` resumes a stopped space's, in the same run. When the record
@@ -307,10 +313,10 @@ that saved nothing of its agent starts a new one, with a warning.
 
 ### Who restores
 
-A scoped process restores a removed space, of either kind, when its recorded
-parent exists and the process's scope reaches that parent. The space always
-goes below that parent, and the restore fails when the parent cannot take it. A chat also needs a place where the process could
-start one: a worktree its scope reaches, with permissions its own space holds.
+A scoped process must control the recorded parent and any parent it
+chooses with `--parent`, including space 0. Without `--parent`, the restore
+fails if the recorded parent cannot take the space. A chat also needs a
+worktree the process can reach and permissions its own space holds.
 Any other removed space is the user's to restore, and the refusal says why. A
 scoped process's restore list and picker offer only the spaces it may restore.
 

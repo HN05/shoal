@@ -16,6 +16,7 @@ pub(super) async fn restore_spaces(
         all,
         machines,
         import,
+        parent,
         checkpoint,
         discard_agent,
         execution,
@@ -32,10 +33,15 @@ pub(super) async fn restore_spaces(
         }
         false => ui::given_spaces(ctx, space, by_item).await?,
     };
+    let parent = match parent {
+        Some(named) => Some(ui::named_current(ctx, named).await?),
+        None => None,
+    };
     if !import.from.is_empty() {
         let options = restore::import::ImportOptions {
             sessions: import.sessions(),
             repository: import.repository,
+            parent,
             restore: !no_resume,
         };
         return restore::import::import(ctx, import.from, options).await;
@@ -50,7 +56,10 @@ pub(super) async fn restore_spaces(
             };
             return restore::discard(ctx, targets, execution).await;
         }
-        (None, false, true) => restore::Action::Reopen { resume: None },
+        (None, false, true) => restore::Action::Reopen {
+            parent,
+            resume: None,
+        },
         (None, false, false) => {
             let options = resume::Options {
                 execution: None,
@@ -59,6 +68,7 @@ pub(super) async fn restore_spaces(
                 change: super::change(&permissions),
             };
             restore::Action::Reopen {
+                parent,
                 resume: Some(options),
             }
         }

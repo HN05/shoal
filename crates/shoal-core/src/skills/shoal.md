@@ -1140,9 +1140,10 @@ in a new one. It refuses while another command runs in the workspace.
 
 `restore <id>` reopens a removed workspace or chat below the space it was
 below, and resumes its agents; `--no-resume` leaves them for `shoal resume`.
-An agent restores a space whose parent its scope reaches. When a space's
-`intermittent` machine is offline, `restore <space>` takes the space over
-here, from the copy the hub keeps, as the space's `admin` permission allows.
+`--parent <space>` opens it below that space, or at the top level with
+`--parent 0`. An agent needs control of the recorded and chosen parents.
+When a space's `intermittent` machine is offline, `restore <space>` takes
+the space over here, from the copy the hub keeps, as the space's `admin` permission allows.
 
 `cleanup spaces` removes every space that automatic cleanup would remove,
 without waiting for its idle delay. `--dry-run` lists those, and says why each
@@ -1154,7 +1155,8 @@ under its ID and number; `--recursive` moves the spaces below it too.
 reaches. Both resume its agents there unless `--no-resume`. With `--keep`,
 they copy the spaces instead. An agent's move of its own space starts once its
 turn ends, and the agent continues there. `restore --from` opens the spaces
-that `shoal move` wrote to a file.
+that `shoal move` wrote to a file. `--parent` places each package's top
+space. The spaces below keep their parents from the package.
 
 `cleanup outputs` resets idle local workspaces you control to the seed build,
 largest first, from 1 GiB of estimated savings. Name spaces to include smaller

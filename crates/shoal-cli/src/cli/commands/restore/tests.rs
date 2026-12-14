@@ -18,3 +18,21 @@ fn focus_resumes_the_launch_a_space_carried() {
     ensure_one_agent(&[removed("carried", true), removed("bare", false)]).unwrap();
     ensure_one_agent(&[removed("bare", false)]).unwrap_err();
 }
+
+#[test]
+fn restore_accepts_a_parent_only_when_opening_spaces() {
+    use clap::Parser;
+
+    let parse =
+        |args: &[&str]| crate::cli::Cli::try_parse_from([&["shoal", "restore"][..], args].concat());
+    parse(&["e3148ec4-a6de-4c46-b6f4-2737dfcd0847", "--parent", "s3"]).unwrap();
+    parse(&["--from", "-", "--parent", "0", "--no-resume"]).unwrap();
+    for action in ["--checkpoint", "--discard-agent"] {
+        let error = parse(&["s1", action, "--parent", "s3"]).unwrap_err();
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::ArgumentConflict,
+            "{error}"
+        );
+    }
+}
