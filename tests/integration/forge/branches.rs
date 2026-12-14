@@ -241,6 +241,45 @@ fn branch_ls_says_what_decides_whether_each_branch_can_go() {
 }
 
 #[test]
+fn merged_deletion_needs_confirmation_only_for_a_nonempty_plan() {
+    let branches = Branches::new("");
+    let mut heads = branches.heads.clone();
+    heads.insert("topic", heads["main"].clone());
+    let pulls = [(7, "topic", "someone/project", "rebased")];
+    branches.respond_at(&heads, &[], &pulls);
+    let refused = branches.delete(&["--merged", "--json"]);
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    let message = printed(&refused).to_string();
+    assert!(
+        message.contains("--yes") && message.contains("squashed"),
+        "{message}"
+    );
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+
+    let deleted = branches
+        .fixture
+        .ok(&["branch", "delete", "--merged", "--yes", "-r", "repo"]);
+    assert_eq!(
+        deleted,
+        json!([{"name":"squashed", "head":heads["squashed"]}])
+    );
+    assert_eq!(branches.deleted(), ["squashed"]);
+    assert_eq!(branches.pushed("squashed"), None);
+
+    heads.remove("squashed");
+    branches.respond_at(&heads, &[], &pulls);
+    let empty = branches.delete(&["--merged"]);
+    assert!(empty.status.success(), "{}", printed(&empty));
+    let text = String::from_utf8_lossy(&empty.stdout);
+    assert!(text.contains("No merged branches"), "{text}");
+    let json = branches
+        .fixture
+        .ok(&["branch", "delete", "--merged", "-r", "repo"]);
+    assert_eq!(json, json!([]));
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+}
+
+#[test]
 fn branch_delete_deletes_none_while_one_cannot_go() {
     let branches = Branches::new("");
     branches.respond(
@@ -315,7 +354,7 @@ fn an_agent_deletes_branches_as_its_push_permission_allows() {
     drop(denied);
 
     let branches = Branches::new(&config("propose"));
-    let pending = branches.delete_as("topic", &["squashed", "rebased"]);
+    let pending = branches.delete_as("topic", &["--merged", "--yes"]);
     assert_eq!(pending.status.code(), Some(2), "{}", printed(&pending));
     assert_eq!(branches.deleted(), Vec::<String>::new());
     let requests = branches.fixture.ok(&["approvals"]);

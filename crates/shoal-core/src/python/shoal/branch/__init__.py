@@ -37,6 +37,8 @@ def delete(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     repo: Optional[Text] = None,
+    merged: bool = False,
+    yes: bool = False,
     force: bool = False,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> List[DeletedBranch]:
@@ -47,6 +49,8 @@ def delete(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
             _runtime.value("--repo", repo),
+            _runtime.switch("--merged", merged),
+            _runtime.switch("--yes", yes),
             _runtime.switch("--force", force),
         ],
         [*branches],

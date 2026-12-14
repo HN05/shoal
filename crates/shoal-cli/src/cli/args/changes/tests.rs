@@ -29,3 +29,25 @@ fn branch_create_takes_a_name_or_the_prs_head() -> anyhow::Result<()> {
     assert!(create(&[]).is_err());
     Ok(())
 }
+
+#[derive(Parser)]
+struct Delete {
+    #[command(flatten)]
+    args: BranchDeleteArgs,
+}
+
+#[test]
+fn branch_delete_requires_names_or_merged_and_reserves_force_for_names() -> anyhow::Result<()> {
+    let parse = |args: &[&str]| Delete::try_parse_from(["delete"].iter().chain(args));
+    let named = parse(&["one", "two", "--force"])?.args;
+    assert_eq!(named.branches, ["one", "two"]);
+    assert!(named.force);
+    let merged = parse(&["--merged", "--yes", "-r", "repo"])?.args;
+    assert!(merged.merged && merged.confirmation.yes);
+    assert_eq!(merged.repo.name.as_deref(), Some("repo"));
+    assert!(parse(&[]).is_err());
+    assert!(parse(&["--force"]).is_err());
+    assert!(parse(&["one", "--merged"]).is_err());
+    assert!(parse(&["--force", "--merged"]).is_err());
+    Ok(())
+}

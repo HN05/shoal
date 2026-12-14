@@ -79,10 +79,6 @@ async fn branch(ctx: Context, command: BranchCommand) -> Result<i32> {
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
             forge_branches::list(&ctx, space, args.repo, filter).await
         }
-        BranchCommand::Delete(args) => {
-            let ctx = ctx.typed(&args);
-            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            forge_branches::delete(&ctx, space, args.repo, args.branches, args.force).await
-        }
+        BranchCommand::Delete(args) => forge_branches::delete::run(&ctx.typed(&args), args).await,
     }
 }

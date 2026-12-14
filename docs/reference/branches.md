@@ -439,6 +439,7 @@ shoal branch ls --unmerged          # Only those whose changes the default branc
 shoal branch ls --repo team/tool    # Another repository's
 shoal branch delete fix-login old-api  # Delete branches on the forge
 shoal branch delete spike --force   # One whose changes the default branch lacks
+shoal branch delete --merged        # Review and delete unused merged branches
 ```
 
 The `branch` commands act on the forge's branches, never on local ones. You act
@@ -472,12 +473,24 @@ unknown ones.
 
 ### Delete branches
 
-`shoal branch delete` deletes the named branches in the space's repository.
-With `--repo` it deletes them in a registered repository, and from a chat
-without a repository in any registered one.
+`shoal branch delete` acts in the current space's repository. Use `-s SPACE`
+to select a workspace or chat, or `-r REPO` (`--repo`) to name a registered
+repository. A chat without a repository can select any registered one.
 
-It checks every named branch first, and deletes none while it refuses one. It
-refuses:
+`shoal branch delete --merged` selects branches whose changes the default
+branch has, as [branch ls](#list-branches) checks. It skips branches with
+unknown merge status, the default branch, protected branches and the head
+or base of any open PR, including a PR from a fork. A workspace keeps its
+branch until removal, even after you mark it done. Give no branch names
+or `--force` with `--merged`.
+
+Shoal lists the selected branches and asks for confirmation. Pass `--yes`
+to skip the question. Agents, scripts without a terminal and `--json` need
+`--yes`. If nothing qualifies, Shoal reports that, skips confirmation and
+exits successfully. JSON output then contains an empty list.
+
+When you name branches, Shoal checks all of them first and deletes none
+if it refuses one. It refuses
 
 - the default branch,
 - a branch the forge protects,

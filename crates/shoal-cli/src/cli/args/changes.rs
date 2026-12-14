@@ -121,8 +121,8 @@ pub struct BranchLsArgs {
 #[command(group(clap::ArgGroup::new("space_or_repo").args(["space", "pr", "issue", "repo"])))]
 pub struct BranchDeleteArgs {
     /// Branches to delete, as `shoal branch ls` names them.
-    #[arg(required = true, value_name = "BRANCH")]
-    pub branches: Vec<String>,
+    #[arg(required_unless_present = "merged", value_name = "BRANCH")]
+    pub branches: Vec<BranchName>,
     /// Space, a workspace or chat, whose repository to delete them in;
     /// defaults to the current workspace or chat, or a picker.
     #[arg(short = 's', long)]
@@ -131,7 +131,13 @@ pub struct BranchDeleteArgs {
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     #[command(flatten)]
     pub repo: TargetRepo,
-    /// Delete them even where the default branch lacks their changes.
+    /// Delete merged branches that no workspace or open PR uses. Skip the
+    /// default branch and protected branches.
+    #[arg(long, conflicts_with_all = ["branches", "force"])]
+    pub merged: bool,
+    #[command(flatten)]
+    pub confirmation: ConfirmationArgs,
+    /// Delete named branches even where the default branch lacks their changes.
     #[arg(long)]
     pub force: bool,
 }

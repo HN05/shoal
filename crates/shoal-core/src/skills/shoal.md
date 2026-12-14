@@ -1170,6 +1170,7 @@ shoal branch create <name>
 shoal branch create --head
 shoal branch ls [--merged | --unmerged] [-r REPO]
 shoal branch delete <branch>... [--force] [-r REPO]
+shoal branch delete --merged [--yes] [-r REPO | -s SPACE]
 shoal refresh [<workspace>]
 shoal merge [-s <space>]
 shoal merge [pr | pr12 | <url>] [-X merge|squash|rebase] [--message M] [--auto] [--delete-branch]
@@ -1222,6 +1223,13 @@ space's `push` permission allows. It deletes none while one of them is the
 default or protected, in an open PR, or an active workspace's branch outside
 your scope. Without `--force`, it also deletes none while one has changes the
 default branch lacks.
+
+`branch delete --merged` selects only known merges. It skips the default
+branch, protected branches, heads and bases of open PRs and branches of
+workspaces until removal. Give no names or `--force`. Shoal lists the
+branches and asks first. Pass `--yes` to skip the question. Agents and
+scripts without a terminal need `--yes`, as does `--json`. An empty
+selection succeeds without asking.
 
 `merge` merges a space's work. It merges the one open PR linked as assigned or
 opened, on the forge. Without one, it merges a workspace's committed branch

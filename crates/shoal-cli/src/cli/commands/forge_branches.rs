@@ -1,13 +1,15 @@
-use crate::cli::args::changes::{BranchDeleteArgs, BranchLsArgs};
+pub(super) mod delete;
+
+use crate::cli::args::changes::BranchLsArgs;
 use crate::cli::{
-    context::CommandContext,
+    context::{CommandContext, Context},
     leaf::{Effect, LeafCommand},
 };
 use anyhow::Result;
 use shoal_selectors::Selector;
 
 use crate::cli::{args::changes::TargetRepo, commands::items::select_item_target};
-use shoal_protocol::{branches::ListedBranch, space_names::SpaceSelector};
+use shoal_protocol::{branches::ListedBranch, protocol::RepoTarget, space_names::SpaceSelector};
 
 pub(super) struct MergedFilter {
     pub merged: bool,
@@ -31,10 +33,15 @@ impl LeafCommand for BranchLsArgs {
     type Output = Vec<shoal_protocol::branches::ListedBranch>;
 }
 
-impl LeafCommand for BranchDeleteArgs {
-    const PATH: &'static [&'static str] = &["branch", "delete"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Vec<shoal_protocol::branches::DeletedBranch>;
+async fn target(
+    ctx: &Context,
+    space: Option<SpaceSelector>,
+    repo: TargetRepo,
+) -> Result<RepoTarget> {
+    let listing = crate::cli::commands::items::in_context(|target| {
+        crate::client::branches::list(target, None)
+    });
+    select_item_target(ctx, space, repo.name, None, &listing).await
 }
 
 pub(super) async fn list(
@@ -43,38 +50,10 @@ pub(super) async fn list(
     repo: TargetRepo,
     filter: MergedFilter,
 ) -> Result<i32> {
-    let listing = crate::cli::commands::items::in_context(|target| {
-        crate::client::branches::list(target, None)
-    });
-    let target = select_item_target(ctx, space, repo.name, None, &listing).await?;
+    let target = target(ctx, space, repo).await?;
     let listing = crate::client::branches::list(target, filter.state()).send(&ctx.paths);
     let listed = ctx.progress("Reading branches", listing).await?;
     ctx.show(listed, |listed| render(listed))?;
-    Ok(0)
-}
-
-pub(super) async fn delete(
-    ctx: &CommandContext<BranchDeleteArgs>,
-    space: Option<SpaceSelector>,
-    repo: TargetRepo,
-    branches: Vec<String>,
-    force: bool,
-) -> Result<i32> {
-    let listing = crate::cli::commands::items::in_context(|target| {
-        crate::client::branches::list(target, None)
-    });
-    let target = select_item_target(ctx, space, repo.name, None, &listing).await?;
-    let deletion = shoal_protocol::branches::BranchDeletion::Named {
-        branches: branches.into_iter().map(Into::into).collect(),
-        force,
-    };
-    let deletion = crate::client::branches::delete(&ctx.paths, target, deletion);
-    let deleted = ctx.progress("Deleting branches", deletion).await?;
-    ctx.show(deleted, |deleted| {
-        for branch in deleted {
-            outln!("Deleted branch {} at {}", branch.name, branch.head.short());
-        }
-    })?;
     Ok(0)
 }
 
