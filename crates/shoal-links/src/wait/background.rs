@@ -13,10 +13,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result};
 use shoal_daemon_base::events;
 use shoal_forge::updates::Snapshot;
-use shoal_forge_types::{
-    items::{link::Selection, reference::ItemRef},
-    updates::SnapshotState,
-};
+use shoal_forge_types::items::{link::Selection, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{model::Relation, space_names::SpaceName, time::UnixTime};
 use shoal_store::tree::OwnAgents;
@@ -184,11 +181,7 @@ fn record_baseline_item(
     }
     let now = UnixTime::now();
     snapshot.normalize(previous.as_ref().unwrap_or(&Snapshot::default()), now);
-    // A first read that shows the merge follows it, as a watch's first does.
-    let merged = |read: &Snapshot| read.state() == Some(SnapshotState::Merged);
-    if let Some(target) =
-        merges.filter(|_| merged(&snapshot) && !previous.as_ref().is_some_and(merged))
-    {
+    if let Some(target) = merges {
         follow_merge(tx, id, url, &snapshot, target, now)?;
     }
     for update in seen.activity(relation, item, previous.as_ref(), &snapshot) {

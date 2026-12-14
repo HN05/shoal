@@ -14,7 +14,7 @@ use tokio::sync::watch;
 use super::{
     cursor::{cursor_record, save_cursor_record},
     followed::{followed_items, follows},
-    merge_lookups::{MergeTarget, follow_reported_merge},
+    merge_lookups::{MergeTarget, follow_merge, follow_reported_merge},
     starts::{CursorRead, PollStart},
 };
 use crate::{
@@ -172,6 +172,9 @@ fn start_followed(
         }
         let mut record = cursor_record(&tx.state(), id, &url).unwrap_or_default();
         if matches!(starting.start, Start::Unread) && record.has_read() {
+            if let Some(target) = &starting.merges {
+                follow_merge(tx, id, &url, &snapshot, target, UnixTime::now())?;
+            }
             continue;
         }
         if shoal_changing(&tx.state(), &url) {

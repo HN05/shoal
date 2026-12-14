@@ -318,7 +318,9 @@ pub fn follow_merge(
     target: &MergeTarget,
     now: UnixTime,
 ) -> Result<Following> {
-    if snapshot.base_branch() != Some(&target.default_branch) {
+    if snapshot.state() != Some(SnapshotState::Merged)
+        || snapshot.base_branch() != Some(&target.default_branch)
+    {
         return Ok(Following::Not);
     }
     let Some(pr) = owned_pr(&db.state(), id, url)? else {

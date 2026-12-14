@@ -13,7 +13,7 @@ use shoal_protocol::{
 };
 
 use crate::{
-    stand_in::fixture::Fixture,
+    stand_in::{StandInRecords, fixture::Fixture, ready_marks::Unmarked, tree::Apart},
     wait::{
         followed::{awaits_activity, watches_open_pr},
         merge_lookups::merge_lookups,
@@ -40,7 +40,8 @@ fn serve(pull: Arc<Mutex<Pull>>) -> Server {
             "GET /api/v1/repos/team/repo/issues/1/comments" => (1..=comments)
                 .map(|id| json!({"id": id, "body": format!("Note {id}"), "user": {"login": "lee"}}))
                 .collect(),
-            "GET /api/v1/repos/team/repo/pulls/1/reviews" => json!([]),
+            "GET /api/v1/repos/team/repo/pulls/1/reviews"
+            | "GET /api/v1/repos/team/repo/pulls/1/commits" => json!([]),
             "GET /api/v1/repos/team/repo/commits/head/status" => {
                 json!({"total_count": 0, "statuses": []})
             }
@@ -54,27 +55,36 @@ async fn related(host: &str) -> (Fixture, [SpaceId; 2]) {
     let config = format!(
         "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n[pr]\nwatch_merge_runs = true\n"
     );
-    let mut fixture = Fixture::new(&config).await;
+    let records = StandInRecords {
+        tree: Box::new(Apart),
+        ready_marks: Box::new(Unmarked),
+        ..StandInRecords::default()
+    };
+    let mut fixture = Fixture::over(&config, records).await;
     fixture.origin(&format!("http://{host}/team/repo"));
     let workspace = fixture.workspace("worker", "fix").await.id;
     let chat = fixture.chat("chat", Some("repo"), "chat").await.id;
     for id in [&workspace, &chat] {
-        fixture
-            .links
-            .link_item(
-                &fixture.daemon,
-                &SpaceSelector::id(id),
-                LinkKind::Pr,
-                &"1".parse().unwrap(),
-                Relation::Related,
-                Some("Fix".into()),
-                Claim::Sole,
-                Caller::root(),
-            )
-            .await
-            .unwrap();
+        link(&fixture, id, Relation::Related).await;
     }
     (fixture, [workspace, chat])
+}
+
+async fn link(fixture: &Fixture, id: &SpaceId, relation: Relation) {
+    fixture
+        .links
+        .link_item(
+            &fixture.daemon,
+            &SpaceSelector::id(id),
+            LinkKind::Pr,
+            &"1".parse().unwrap(),
+            relation,
+            Some("Fix".into()),
+            Claim::Sole,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
 }
 
 async fn delivered(fixture: &Fixture, id: &SpaceId, expected: UpdateKind) {
@@ -187,5 +197,46 @@ async fn a_related_merge_a_watch_took_before_the_first_poll_is_logged_once() {
             .unwrap();
         assert!(pending.updates.is_empty(), "{pending:?}");
         assert!(merge_lookups(&fixture.store.state(), id).is_empty());
+    }
+}
+
+#[tokio::test]
+async fn assigning_a_merged_related_pr_tracks_its_runs_without_replaying_the_merge() {
+    let pull = Arc::new(Mutex::new(Pull {
+        state: SnapshotState::Open,
+        comments: 1,
+    }));
+    let server = serve(pull.clone());
+    let (fixture, [workspace, chat]) = related(&server.host).await;
+    pull.lock().unwrap().state = SnapshotState::Merged;
+    let (links, daemon) = (&fixture.links, &fixture.daemon);
+    links.poll_linked_item_activity(daemon).await.unwrap();
+    for id in [&workspace, &chat] {
+        delivered(&fixture, id, UpdateKind::Merged).await;
+        assert!(!links.awaits_merge_runs(id));
+    }
+
+    link(&fixture, &workspace, Relation::Assigned).await;
+    assert!(!links.awaits_merge_runs(&workspace));
+    shoal_core::test_support::git(
+        &fixture.checkout,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+    links.poll_linked_item_activity(daemon).await.unwrap();
+    assert!(links.awaits_merge_runs(&workspace));
+    assert!(!links.awaits_merge_runs(&chat));
+
+    link(&fixture, &chat, Relation::Assigned).await;
+    assert!(links.awaits_merge_runs(&chat));
+    for id in [&workspace, &chat] {
+        let pending = links
+            .agent_updates(daemon, &SpaceSelector::id(id))
+            .await
+            .unwrap();
+        assert!(pending.updates.is_empty(), "{pending:?}");
     }
 }

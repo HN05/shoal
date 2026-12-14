@@ -662,10 +662,12 @@ The background poll reads an opened PR, which no watch follows, only until it
 sees the PR merge or close. It neither reports nor logs the PR's other activity,
 since an opened link does not ask for it.
 
-The first read that records the merge starts a persisted lookup of the merge
-commit the forge reports, never one Shoal guesses. That read may be a watch's or
-the background poll's own. No delivery the agent has not taken holds its record
-back.
+The first read that sees the merge while the space owns the PR starts a
+persisted lookup of the merge commit the forge reports. Assigning a merged
+related PR starts the lookup even if the agent already acknowledged the merge.
+The background poll can start the lookup if the assignment read fails or the
+watch still holds older updates. Each lookup keeps its record after it ends so
+later reads cannot restart it.
 
 The background poll lists the commit's runs for a fixed ten minutes, since a
 run that has not started by then is not coming. It links each run as related,
