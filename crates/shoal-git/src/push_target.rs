@@ -111,7 +111,7 @@ async fn mapped_push_branches(
     let source = super::local_ref(branch);
     let head = super::checked_out_branch(repo).await?;
     let refspecs = super::config_values(repo, &format!("remote.{remote}.push")).await?;
-    let mapped = (refspecs.iter())
+    let mut destinations: Vec<_> = (refspecs.iter())
         .map(|refspec| qualified_push_refspec(refspec))
         .map(|refspec| match (refspec.split_once("HEAD:"), &head) {
             (Some((force @ ("" | "+"), destination)), Some(head)) => {
@@ -122,7 +122,15 @@ async fn mapped_push_branches(
         .filter_map(|refspec| mapped(&refspec, &source))
         .filter_map(|destination| super::strip_local(&destination).map(BranchName::from))
         .collect();
-    Ok(mapped)
+    let same_name = refspecs.iter().any(|spec| match spec.as_str() {
+        ":" | "+:" => true,
+        "HEAD" | "+HEAD" => head.as_ref() == Some(branch),
+        _ => false,
+    });
+    if same_name && !destinations.contains(branch) {
+        destinations.push(branch.clone());
+    }
+    Ok(destinations)
 }
 
 fn qualified_push_refspec(refspec: &str) -> String {

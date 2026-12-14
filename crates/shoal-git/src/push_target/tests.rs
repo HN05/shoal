@@ -96,6 +96,30 @@ async fn push_target_reads(create: Create) {
         mapped,
         [BranchName::from("review-topic"), BranchName::from("mirror")]
     );
+    for spec in ["+:", "HEAD"] {
+        git(&repo, &["config", "--add", "remote.origin.push", spec]);
+        let published = workspace_push_branches(&repo, "origin", &"topic".into())
+            .await
+            .unwrap();
+        assert_eq!(
+            published,
+            [
+                BranchName::from("review-topic"),
+                BranchName::from("mirror"),
+                BranchName::from("topic")
+            ]
+        );
+        git(
+            &repo,
+            &[
+                "config",
+                "--fixed-value",
+                "--unset",
+                "remote.origin.push",
+                spec,
+            ],
+        );
+    }
     git(
         &repo,
         &[

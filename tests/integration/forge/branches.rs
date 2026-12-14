@@ -372,7 +372,12 @@ fn merged_deletion_keeps_branches_published_from_another_registered_repository()
 
     let unrelated = fixture.web.replace("/team/", "/someone/");
     git(&other, &["remote", "set-url", "origin", &unrelated]);
-    git(&other, &["config", "--unset", "remote.fork.push"]);
+    git(&other, &["config", "--add", "remote.fork.push", ":"]);
+    let matching = branches.delete(&["--merged", "--yes"]);
+    assert!(matching.status.success(), "{}", printed(&matching));
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+
+    git(&other, &["config", "--unset-all", "remote.fork.push"]);
     branches.respond(&[], &[(1, "rebased", "team/project", "main")]);
     let same_name = branches.delete(&["--merged", "--yes"]);
     assert!(same_name.status.success(), "{}", printed(&same_name));

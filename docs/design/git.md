@@ -208,7 +208,8 @@ Shoal reads every remote's push refspecs. When several refspecs map a
 branch to different branches, Shoal uses the first mapping for a push or
 PR. The push gate passes an agent's plain `git push` as Git sends it.
 [`branch delete --merged`](../reference/branches.md#delete-branches) keeps
-every mapped destination. Without a push override, it also checks the
+every mapped destination. A matching refspec (`:` or `+:`) also keeps
+the branch under its own name. Without a push override, Shoal checks the
 remote plain `git push` would use if that differs from `origin`. Git uses
 `branch.<name>.remote` when configured. Otherwise Git uses the only
 remote in a repository with one remote and `origin` elsewhere.
