@@ -661,6 +661,7 @@ async fn an_agent_edits_its_own_space_and_its_child_atomically() {
         let change = SpaceChange {
             name: Some(name.to_owned().into()),
             priority,
+            ..Default::default()
         };
         let request = crate::spaces::set_space(SpaceSelector::id(&space.id), change);
         async move {

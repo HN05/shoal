@@ -24,6 +24,7 @@ pub(super) async fn set_below(
         let change = SpaceChange {
             name: root_name.take(),
             priority: Some(priority),
+            ..Default::default()
         };
         super::apply(ctx, SpaceSelector::id(target.id()), change)
     });

@@ -57,7 +57,13 @@ pub(super) fn command(
 fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
     Ok(match operation {
         Operation::Space(SpaceMethod::SpaceStatus { .. }) => Command::Status,
-        Operation::Space(SpaceMethod::SetSpace { change, .. }) => Command::Set(change.checked()?),
+        Operation::Space(SpaceMethod::SetSpace { change, .. }) => {
+            ensure!(
+                !change.edits_blockers(),
+                "the start still waits in the pool. Edit blockers once a machine claims it"
+            );
+            Command::Set(change.checked()?)
+        }
         Operation::Removal(RemovalMethod::CheckRemoval { .. }) => Command::CheckRemoval,
         Operation::Removal(RemovalMethod::CheckStop { .. }) => Command::CheckStop,
         Operation::Removal(RemovalMethod::StopSpace { .. }) => Command::Stop,

@@ -7,37 +7,51 @@ use crate::{
     space_names::{SpaceName, SpaceSelector},
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<SpaceName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub add_blocker: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove_blocker: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl SpaceChange {
     pub fn name(name: SpaceName) -> Self {
         Self {
             name: Some(name),
-            priority: None,
+            ..Self::default()
         }
     }
 
     pub fn priority(priority: Priority) -> Self {
         Self {
-            name: None,
             priority: Some(priority),
+            ..Self::default()
         }
     }
 
+    pub fn edits_blockers(&self) -> bool {
+        !self.add_blocker.is_empty() || !self.remove_blocker.is_empty()
+    }
+
     pub fn checked(&self) -> anyhow::Result<Self> {
+        if let Some(reason) = &self.reason {
+            anyhow::ensure!(!self.add_blocker.is_empty(), "--reason needs --add-blocker");
+            crate::progress::validate_line("blocker reasons", reason)?;
+        }
         anyhow::ensure!(
-            self.name.is_some() || self.priority.is_some(),
+            self.name.is_some() || self.priority.is_some() || self.edits_blockers(),
             "no space change requested"
         );
         Ok(Self {
             name: self.name.as_ref().map(SpaceName::checked).transpose()?,
-            priority: self.priority,
+            ..self.clone()
         })
     }
 }

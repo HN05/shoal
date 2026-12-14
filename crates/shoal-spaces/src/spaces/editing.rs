@@ -1,5 +1,8 @@
+use crate::{follow_ups::FollowUps, progress::editing::Edit};
 use anyhow::{Context, Result};
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::time::UnixTime;
 use shoal_protocol::{
     events::SpaceEvent,
     model::UpdatedSpace,
@@ -7,6 +10,7 @@ use shoal_protocol::{
     space_names::{SpaceName, SpaceSelector},
 };
 use shoal_store::Write;
+mod blockers;
 
 use super::priority::{self, Ceiling};
 use crate::{Spaces, daemon::Daemon, scope::Caller};
@@ -24,7 +28,11 @@ impl Spaces {
             Some(_) => Ceiling::of(daemon, caller).await?,
             None => Ceiling::Unrestricted,
         };
-        self.apply_change(selector, change, ceiling).await
+        let id = self.editable_space(selector).await?;
+        let blockers = self.blocker_edit(daemon, caller, &id, &change).await?;
+        let (space, follow) = self.apply_change(id, change, ceiling, blockers).await?;
+        self.follow_up(daemon, follow).await?;
+        Ok(space)
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -33,40 +41,63 @@ impl Spaces {
         selector: &SpaceSelector,
         name: &SpaceName,
     ) -> Result<UpdatedSpace> {
-        self.apply_change(
-            selector,
-            SpaceChange::name(name.checked()?),
-            Ceiling::Unrestricted,
-        )
-        .await
+        let id = self.editable_space(selector).await?;
+        let (space, follow) = self
+            .apply_change(
+                id,
+                SpaceChange::name(name.checked()?),
+                Ceiling::Unrestricted,
+                None,
+            )
+            .await?;
+        assert_eq!(follow, FollowUps::default());
+        Ok(space)
+    }
+
+    async fn editable_space(&self, selector: &SpaceSelector) -> Result<SpaceId> {
+        let Some(id) = self.held_space_id(selector).await? else {
+            return Err(self.missing_space(selector).await);
+        };
+        Ok(id)
     }
 
     async fn apply_change(
         &self,
-        selector: &SpaceSelector,
+        id: SpaceId,
         change: SpaceChange,
         ceiling: Ceiling,
-    ) -> Result<UpdatedSpace> {
-        let Some(id) = self.held_space_id(selector).await? else {
-            return Err(self.missing_space(selector).await);
-        };
+        blockers: Option<Edit>,
+    ) -> Result<(UpdatedSpace, FollowUps)> {
         let records = self.records.clone();
         let owner = self.root_dir_owner();
-        let (space, agents, previous_name) = self
-            .store
-            .write(move |tx| {
-                super::pooled::ensure_staying(&tx.state(), &*records, &id)?;
-                let previous_name = store_change(tx, &id, change, ceiling)?;
-                let (space, agents) =
-                    super::selection::recorded_space(&tx.read(), &*records, &owner, &id)?
-                        .with_context(|| format!("no space {id}"))?;
-                Ok((space, agents, previous_name))
-            })
-            .await?;
-        Ok(UpdatedSpace {
-            space: super::sessions::with_agent(space, agents),
-            previous_name,
-        })
+        let now = UnixTime::now();
+        let editing = blockers.is_some();
+        let apply = move |tx: &Write<'_>| {
+            super::pooled::ensure_staying(&tx.state(), &*records, &id)?;
+            let previous_name = store_change(tx, &id, change, ceiling)?;
+            let follow = match blockers {
+                Some(edit) => edit.store(tx, &*records, &id, now)?,
+                None => FollowUps::default(),
+            };
+            let (space, agents) =
+                super::selection::recorded_space(&tx.read(), &*records, &owner, &id)?
+                    .with_context(|| format!("no space {id}"))?;
+            Ok((space, agents, previous_name, follow))
+        };
+        let (space, agents, previous_name, follow) = if editing {
+            self.claims
+                .write_unclaimed(Wanted::sole(ClaimKind::QueueAdmission), apply)
+                .await?
+        } else {
+            self.store.write(apply).await?
+        };
+        Ok((
+            UpdatedSpace {
+                space: super::sessions::with_agent(space, agents),
+                previous_name,
+            },
+            follow,
+        ))
     }
 }
 

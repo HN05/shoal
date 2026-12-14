@@ -140,7 +140,7 @@ impl Spaces {
 
     /// An issue is named by its URL, which a space without a `repository`
     /// takes as given. Refused when it names no item of `repository`.
-    async fn named_blockers(
+    pub(crate) async fn named_blockers(
         &self,
         daemon: &dyn Daemon,
         repository: Option<&RepositoryId>,

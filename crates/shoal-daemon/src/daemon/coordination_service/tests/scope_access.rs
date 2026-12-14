@@ -714,7 +714,11 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     let token = manager.spaces.chat_scope(&chat.id).await.unwrap();
     let mut rename = crate::protocol::SpaceMethod::SetSpace {
         space: within,
-        change: shoal_protocol::protocol::SpaceChange::name("renamed".into()),
+        change: shoal_protocol::protocol::SpaceChange {
+            name: Some("renamed".into()),
+            add_blocker: vec!["i42".into()],
+            ..Default::default()
+        },
     };
     let refused = scope::authorize(&manager, Some(&token), &mut rename).await;
     assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));

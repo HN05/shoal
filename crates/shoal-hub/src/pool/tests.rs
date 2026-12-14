@@ -89,6 +89,7 @@ fn a_claim_carries_the_edited_name_and_priority() {
     let change = shoal_protocol::protocol::SpaceChange {
         name: Some("renamed".into()),
         priority,
+        ..Default::default()
     };
     answer(&tx, &hub(), &task().space, Command::Set(change)).unwrap();
     let claimed = claim(&tx, &task().space, &member("server"), at(20)).unwrap();

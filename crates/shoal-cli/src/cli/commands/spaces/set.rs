@@ -58,7 +58,11 @@ pub(in crate::cli::commands) async fn set(
     }
     let change = match (args.name, args.priority) {
         (None, None) => SpaceChange::name(ask_name(ctx).await?),
-        (name, priority) => SpaceChange { name, priority },
+        (name, priority) => SpaceChange {
+            name,
+            priority,
+            ..Default::default()
+        },
     };
     let edit = apply(ctx, space, change).await?;
     ctx.emit(&message(&edit), edit)?;

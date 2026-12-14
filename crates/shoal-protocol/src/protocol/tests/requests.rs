@@ -512,9 +512,19 @@ impl<'de> Deserializer<'de> for VariantProbe<'_> {
 
 #[test]
 fn a_space_change_requires_at_least_one_field() {
-    let empty = SpaceChange {
-        name: None,
-        priority: None,
-    };
+    let empty = SpaceChange::default();
     assert!(empty.checked().is_err(), "{empty:?}");
+}
+
+#[test]
+fn blocker_reasons_require_an_addition_and_one_line() {
+    for (add, reason) in [(false, "wait"), (true, "  "), (true, "two\nlines")] {
+        let change = crate::protocol::SpaceChange {
+            add_blocker: if add { vec!["i3".into()] } else { Vec::new() },
+            remove_blocker: vec!["pr4".into()],
+            reason: Some(reason.into()),
+            ..Default::default()
+        };
+        assert!(change.checked().is_err(), "{change:?}");
+    }
 }
