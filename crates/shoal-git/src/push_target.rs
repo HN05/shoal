@@ -6,15 +6,44 @@ use shoal_refs::BranchName;
 use super::remotes::{UNSET, mapped};
 
 pub async fn push_remote(repo: &Path, branch: &BranchName) -> Result<String> {
+    Ok(push_override(repo, branch)
+        .await?
+        .unwrap_or_else(|| "origin".into()))
+}
+
+pub async fn workspace_push_remotes(repo: &Path, branch: &BranchName) -> Result<Vec<String>> {
+    if let Some(remote) = push_override(repo, branch).await? {
+        return Ok(vec![remote]);
+    }
+    let mut remotes = vec![String::from("origin")];
+    if let Some(remote) = git_default_remote(repo, branch).await?
+        && remote != "origin"
+    {
+        remotes.push(remote);
+    }
+    Ok(remotes)
+}
+
+async fn git_default_remote(repo: &Path, branch: &BranchName) -> Result<Option<String>> {
+    if let Some(remote) = super::config_value(repo, &format!("branch.{branch}.remote")).await? {
+        return Ok(Some(remote));
+    }
+    Ok(match super::remote_names(repo).await?.as_slice() {
+        [only] => Some(only.clone()),
+        _ => None,
+    })
+}
+
+async fn push_override(repo: &Path, branch: &BranchName) -> Result<Option<String>> {
     for key in [
         format!("branch.{branch}.pushRemote"),
         "remote.pushDefault".into(),
     ] {
         if let Some(value) = super::config_value(repo, &key).await? {
-            return Ok(value);
+            return Ok(Some(value));
         }
     }
-    Ok("origin".into())
+    Ok(None)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

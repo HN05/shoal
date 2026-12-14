@@ -197,18 +197,21 @@ recorded ownership.
 
 ## Pushes
 
-Shoal pushes a branch where plain `git push` sends it: to its push remote,
-under the name that remote's push refspecs map it to, else under its own.
+Shoal selects the first configured remote from `branch.<name>.pushRemote`
+and `remote.pushDefault`. It defaults to `origin`. Shoal uses the name
+that remote's push refspecs map the branch to, otherwise the branch's own
+name.
 `pr open`'s push, an approved push and the PR that `pr open` finds or opens
-all follow that branch. A local branch named apart from the branch it
-updates, such as a fork PR's head, thus pushes and opens a PR as Git pushes
-it.
+all follow that branch.
 
 Shoal reads every remote's push refspecs. When several refspecs map a
 branch to different branches, Shoal uses the first mapping for a push or
 PR. The push gate passes an agent's plain `git push` as Git sends it.
 [`branch delete --merged`](../reference/branches.md#delete-branches) keeps
-every mapped destination.
+every mapped destination. Without a push override, it also checks the
+remote plain `git push` would use if that differs from `origin`. Git uses
+`branch.<name>.remote` when configured. Otherwise Git uses the only
+remote in a repository with one remote and `origin` elsewhere.
 
 Shoal reads no upstream to decide where a push goes. An upstream set by hand
 to another branch, such as the default branch, would otherwise send a

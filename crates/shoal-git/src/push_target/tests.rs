@@ -10,9 +10,25 @@ async fn push_remote_reads(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
     assert_eq!(push_remote(&repo, &"topic".into()).await.unwrap(), "origin");
+    let branch = BranchName::from("topic");
+    let destinations = || workspace_push_remotes(&repo, &branch);
+    git(
+        &repo,
+        &["remote", "add", "publish", "https://example.org/pub"],
+    );
+    assert_eq!(destinations().await.unwrap(), ["origin", "publish"]);
+    git(
+        &repo,
+        &["remote", "add", "other", "https://example.org/other"],
+    );
+    assert_eq!(destinations().await.unwrap(), ["origin"]);
+    git(&repo, &["config", "branch.topic.remote", "other"]);
+    assert_eq!(destinations().await.unwrap(), ["origin", "other"]);
     git(&repo, &["config", "remote.pushDefault", "fork"]);
+    assert_eq!(destinations().await.unwrap(), ["fork"]);
     assert_eq!(push_remote(&repo, &"topic".into()).await.unwrap(), "fork");
     git(&repo, &["config", "branch.topic.pushRemote", "mine"]);
+    assert_eq!(destinations().await.unwrap(), ["mine"]);
     assert_eq!(push_remote(&repo, &"topic".into()).await.unwrap(), "mine");
     assert_eq!(push_remote(&repo, &"other".into()).await.unwrap(), "fork");
     git(&repo, &["config", "branch.dotted.name.pushRemote", "dots"]);

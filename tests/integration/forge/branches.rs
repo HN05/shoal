@@ -294,11 +294,6 @@ fn merged_deletion_needs_confirmation_only_for_a_nonempty_plan() {
 fn merged_deletion_keeps_workspace_push_destinations_and_upstreams_in_this_repository() {
     let branches = Branches::new("");
     let topic = branches.fixture.topic();
-    git(&topic, &["config", "remote.origin.push", "topic:topic"]);
-    git(
-        &topic,
-        &["config", "--add", "remote.origin.push", "topic:rebased"],
-    );
     git(&topic, &["config", "extensions.worktreeConfig", "true"]);
     for (key, value) in [
         ("remote.tracked.url", branches.fixture.web.as_str()),
@@ -308,8 +303,10 @@ fn merged_deletion_keeps_workspace_push_destinations_and_upstreams_in_this_repos
         ),
         ("branch.topic.remote", "tracked"),
         ("branch.topic.merge", "refs/heads/squashed"),
+        ("remote.tracked.push", "topic:topic"),
+        ("remote.tracked.push", "topic:rebased"),
     ] {
-        git(&topic, &["config", "--worktree", key, value]);
+        git(&topic, &["config", "--worktree", "--add", key, value]);
     }
     let kept = branches.delete(&["--merged", "--yes"]);
     assert!(kept.status.success(), "{}", printed(&kept));

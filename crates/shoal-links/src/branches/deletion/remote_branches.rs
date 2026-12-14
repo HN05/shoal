@@ -17,7 +17,9 @@ pub(super) async fn in_use(
             continue;
         };
         let path = config_path(workspace, checkout);
-        used.extend(push_destinations(path, local, forge).await?);
+        for remote in git::workspace_push_remotes(path, local).await? {
+            used.extend(push_destinations(path, &remote, local, forge).await?);
+        }
         if let Some(branch) = upstream(path, local, forge).await? {
             used.insert(branch);
         }
@@ -35,16 +37,16 @@ fn config_path<'a>(workspace: &'a Workspace, checkout: &'a Repository) -> &'a Pa
 
 async fn push_destinations(
     path: &Path,
+    remote: &str,
     local: &BranchName,
     forge: &ForgeRepo,
 ) -> Result<Vec<BranchName>> {
-    let remote = git::push_remote(path, local).await?;
-    let mut mapped = git::mapped_push_branches(path, &remote, local).await?;
+    let mut mapped = git::mapped_push_branches(path, remote, local).await?;
     mapped.retain(|branch| branch != local);
     if mapped.is_empty() {
         return Ok(mapped);
     }
-    let urls = git::remote_push_urls(path, &remote).await?;
+    let urls = git::remote_push_urls(path, remote).await?;
     if urls.iter().any(|url| points_to(url, forge)) {
         Ok(mapped)
     } else {
