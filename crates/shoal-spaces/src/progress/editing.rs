@@ -179,7 +179,7 @@ impl Edit {
         crate::starts::waiting::update_blockers(tx, id, &progress.blockers);
         let follow = super::journal(tx, id, was_blocked, &progress, &edited.events)?
             .and(FollowUps::wake(Wake::Agents));
-        if external && !records.executions().running_agents(&state, id)?.is_empty() {
+        if external && has_agent(&state, records, id)? {
             let message = change_message(&progress);
             return Ok(follow.then(FollowUp::TellAgent(
                 id.clone(),
@@ -191,13 +191,18 @@ impl Edit {
     }
 }
 
+fn has_agent(state: &shoal_store::State, records: &dyn Records, id: &SpaceId) -> Result<bool> {
+    Ok(!records.executions().running_agents(state, id)?.is_empty()
+        || records.turns().agent_record(state, id)?.asleep.is_some())
+}
+
 fn change_message(progress: &Progress) -> String {
     let mut message = String::from("Your space's blockers changed.");
     for blocker in &progress.blockers {
         message.push_str(&format!("\n- {} ({})", blocker.target, blocker.reason));
     }
     message.push_str(if progress.blocked() {
-        "\nFinish this turn. Shoal will wait for the blockers to clear."
+        "\nShoal waits for the blockers to clear after this turn."
     } else {
         " Your work can continue."
     });

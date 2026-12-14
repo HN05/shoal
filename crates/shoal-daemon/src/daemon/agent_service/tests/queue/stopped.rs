@@ -450,3 +450,54 @@ async fn a_new_space_blocker_holds_an_automatic_restore_until_removal() {
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&restore.id), "{restore:?}");
 }
+
+#[tokio::test]
+async fn an_idle_agent_receives_a_blocker_notice_when_an_alert_restores_it() {
+    let (root, manager) = manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    limit_globally(&manager, 1);
+    let workspace = create(&manager, &repo, "idle").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    signal_stop(&manager, &workspace.id, "idle-agent").await;
+    let sleeping = r#"{"agent":"claude","mode":"worker","stage":"stopped","turn":"idle","cause":{"kind":"idle_sleep"}}"#;
+    stop(&manager, &workspace.id, "idle-agent", sleeping).await;
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    let restore = entry(&manager, "idle-agent").await;
+    assert!(restore.waits_for_update(), "{restore:?}");
+    let change = shoal_protocol::protocol::SpaceChange {
+        add_blocker: vec!["https://github.com/team/app/pull/7".into()],
+        reason: Some("Waiting for storage".into()),
+        ..Default::default()
+    };
+    manager
+        .spaces
+        .set_space(&*manager, Caller::root(), &selector, change)
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert_eq!(entry(&manager, "idle-agent").await.state, Queued);
+    manager
+        .coordination
+        .send_space_message(
+            &*manager,
+            Caller::root(),
+            &selector,
+            "Review requested".into(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert!(started(&restore.id), "{restore:?}");
+    let messages = manager
+        .agents
+        .agent_messages(&*manager, &selector)
+        .await
+        .unwrap();
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.message.contains("Waiting for storage")),
+        "{messages:?}"
+    );
+}

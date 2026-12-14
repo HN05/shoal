@@ -156,8 +156,9 @@ again when claiming a waiting preparation.
 The owner commits the edit with any name and priority changes. It journals
 the individual edits and the final progress together. Only a transition
 into blocked work sends the blocked notice. After commit Shoal wakes the
-queue and tells a running agent about external changes. The agent can
-finish its turn before the ordinary blocked sleep and restore rules apply.
+queue and tells a running or sleeping agent about external changes. The
+notice alone never wakes the agent. The agent can finish its turn before
+the ordinary blocked sleep and restore rules apply.
 
 ### Local exceptions to issue dependencies
 
