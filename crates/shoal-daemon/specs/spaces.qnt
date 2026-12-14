@@ -839,17 +839,21 @@ module spaces {
   // the space and sends the start to the hub, whose row is its only
   // record: no machine records the space (`pool_start`).
   action poolStart(s: str): bool = all {
-    not(isChat(s)),
     not(st.pooled.get(s)),
     MACHINES.forall(m => at(m, s) == Absent),
     st' = { ...st, pooled: st.pooled.set(s, true) },
+  }
+
+  action editPooledBlockers(s: str, waits: bool): bool = all {
+    st.pooled.get(s),
+    st' = { ...st, blocked: st.blocked.set(s, waits) },
   }
 
   // `shoal rm` or `queue cancel` takes a waiting start out of the pool,
   // which answers them from its row.
   action poolCancelled(s: str): bool = all {
     st.pooled.get(s),
-    st' = { ...st, pooled: st.pooled.set(s, false) },
+    st' = { ...st, pooled: st.pooled.set(s, false), blocked: st.blocked.set(s, false) },
   }
 
   // A machine claims the start in its admission: it bids, the hub grants
@@ -864,7 +868,7 @@ module spaces {
     gone(s),
     canOpen(at(dst, s)),
     not(attached(s)) or takesChildren(dst, parentOf(s)),
-    st' = { ...created(dst, s, true, false), pooled: st.pooled.set(s, false) },
+    st' = { ...created(dst, s, true, st.blocked.get(s)), pooled: st.pooled.set(s, false) },
   }
 
   // ---- Agent
@@ -1597,6 +1601,7 @@ module spaces {
       sourceStays(s, m),
       moveAborts(s, m),
       poolStart(s),
+      editPooledBlockers(s, flag),
       poolCancelled(s),
       poolClaimed(s, d),
       admit(s),
@@ -1735,6 +1740,25 @@ module spaces {
       presence: st.presence.setBy("m1", here => here.set("lead", Ready).set("work", Ready)),
     },
   }
+
+  run aClaimedChatWaitsForTheEditedBlockersTest =
+    init
+      .then(poolStart("lead"))
+      .then(editPooledBlockers("lead", true))
+      .then(poolClaimed("lead", "m2"))
+      .expect(not(mayAdmit("lead")))
+      .then(blockersClear("lead"))
+      .expect(mayAdmit("lead"))
+
+  run aClaimedWorkspaceWaitsBeforePreparationTest =
+    init
+      .then(poolStart("solo"))
+      .then(editPooledBlockers("solo", true))
+      .then(poolClaimed("solo", "m2"))
+      .expect(not(mayClaimPreparation("m2", "solo")))
+      .then(blockersClear("solo"))
+      .then(blockersLetPreparationGo("m2", "solo"))
+      .expect(at("m2", "solo") == Preparing(SettingUp))
 
   run aPooledStartRunsWhereItIsClaimedTest =
     init

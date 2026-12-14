@@ -20,6 +20,7 @@ use crate::{
     launches::Launch,
     list_status::ListStatus,
     model::{QueuedJob, SpaceTask},
+    progress::{Blocker, RecordedBlocker},
     space_names::{SpaceName, SpaceSelector},
     time::UnixTime,
 };
@@ -183,6 +184,25 @@ pub struct BlockerEdits {
     pub revision: u64,
     pub reasons: std::collections::BTreeMap<String, String>,
     pub ignored_dependencies: std::collections::BTreeSet<String>,
+}
+
+impl BlockerEdits {
+    pub fn recorded(&self, blocker: &Blocker) -> RecordedBlocker {
+        let kind = blocker.kind();
+        let target = blocker.to_string();
+        let reason = self
+            .reasons
+            .get(&target)
+            .cloned()
+            .unwrap_or_else(|| "holds the launch".into());
+        RecordedBlocker {
+            kind,
+            name: target.clone(),
+            target,
+            reason,
+            lookup_failed: None,
+        }
+    }
 }
 
 /// A forge's CI job as the pool keys it: the origin of its repository, by

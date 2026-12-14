@@ -7,7 +7,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::AlertKind,
     events::{BlockerEvent, EventKind},
-    progress::{Progress, RecordedBlocker},
+    hub::pool::BlockerEdits,
+    progress::{Blocker, Progress, RecordedBlocker},
     state::BlockerKind,
     time::UnixTime,
 };
@@ -89,6 +90,39 @@ impl Plan {
         {
             self.ignored_dependencies.insert(url.clone());
         }
+    }
+}
+
+impl crate::Spaces {
+    pub(crate) async fn inherit_blocker_edits(
+        &self,
+        id: &SpaceId,
+        edits: BlockerEdits,
+        remaining: &[Blocker],
+    ) -> Result<()> {
+        let added: Vec<_> = remaining
+            .iter()
+            .filter(|target| edits.reasons.contains_key(&target.to_string()))
+            .map(|target| edits.recorded(target))
+            .collect();
+        if added.is_empty() && edits.ignored_dependencies.is_empty() {
+            return Ok(());
+        }
+        let id = id.clone();
+        let now = UnixTime::now();
+        self.store
+            .write(move |tx| {
+                let mut plan = stored(&tx.state(), &id)
+                    .map(|(plan, _)| plan)
+                    .unwrap_or_default();
+                plan.ignored_dependencies.extend(edits.ignored_dependencies);
+                for blocker in added {
+                    plan = plan.with_blocker(blocker, None)?.0;
+                }
+                super::rows::write(tx, &id, &plan, now);
+                Ok(())
+            })
+            .await
     }
 }
 

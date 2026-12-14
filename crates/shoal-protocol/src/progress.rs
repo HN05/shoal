@@ -230,6 +230,17 @@ impl TryFrom<BlockerFields> for Blocker {
     }
 }
 
+impl Blocker {
+    pub fn kind(&self) -> BlockerKind {
+        match self {
+            Blocker::Space(_) => BlockerKind::Space,
+            Blocker::Issue(_) => BlockerKind::Issue,
+            Blocker::Pr(_) => BlockerKind::Pr,
+            Blocker::CiRun(_) => BlockerKind::CiRun,
+        }
+    }
+}
+
 impl From<ItemRef> for Blocker {
     fn from(item: ItemRef) -> Self {
         match item.kind() {

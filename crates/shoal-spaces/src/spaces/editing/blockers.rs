@@ -3,7 +3,6 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     progress::{Blocker, RecordedBlocker},
     protocol::SpaceChange,
-    state::BlockerKind,
 };
 
 use crate::{
@@ -34,7 +33,7 @@ impl Spaces {
             .named_blockers(daemon, repository, &change.remove_blocker, caller)
             .await?
         {
-            let kind = kind(&blocker);
+            let kind = blocker.kind();
             let mut names = vec![blocker.to_string()];
             if let Blocker::Space(input) = &blocker
                 && let Ok((_, target)) =
@@ -70,7 +69,7 @@ async fn resolve(
                 .space_blocker_target(repository, input)
                 .await?
         }
-        _ => (kind(&blocker), blocker.to_string()),
+        _ => (blocker.kind(), blocker.to_string()),
     };
     Ok(RecordedBlocker {
         kind,
@@ -79,13 +78,4 @@ async fn resolve(
         reason: reason.unwrap_or("waiting for this work").into(),
         lookup_failed: None,
     })
-}
-
-fn kind(blocker: &Blocker) -> BlockerKind {
-    match blocker {
-        Blocker::Space(_) => BlockerKind::Space,
-        Blocker::Issue(_) => BlockerKind::Issue,
-        Blocker::Pr(_) => BlockerKind::Pr,
-        Blocker::CiRun(_) => BlockerKind::CiRun,
-    }
 }

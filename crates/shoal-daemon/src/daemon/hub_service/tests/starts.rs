@@ -149,3 +149,42 @@ async fn a_start_this_machine_won_from_the_pool_starts_in_the_slot_its_claim_hel
     let entry = launched.entry.expect("the agent's queue entry");
     assert_eq!(entry.state, shoal_protocol::state::QueueState::Starting);
 }
+
+#[tokio::test]
+async fn a_claimed_chat_waits_on_the_edited_blocker_and_keeps_its_reason() {
+    let daemon = daemon().await;
+    let space = SpaceId::generate();
+    let pr = "https://forge.example/team/app/pulls/17";
+    let mut pooled = PooledSpace {
+        edits: Box::default(),
+        id: space.clone(),
+        number: SpaceNumber::new(7),
+    };
+    pooled.edits.revision = 1;
+    pooled
+        .edits
+        .reasons
+        .insert(pr.into(), "Waiting for the API".into());
+    let launch = Launch {
+        pooled: Some(pooled),
+        blockers: vec![pr.into()],
+        ..triggered_chat(&daemon)
+    };
+
+    let launched = launched_from_elsewhere(&daemon, launch, Some(space.clone())).await;
+    assert_eq!(
+        launched.entry.unwrap().state,
+        shoal_protocol::state::QueueState::Queued
+    );
+    let selector = shoal_protocol::space_names::SpaceSelector::id(&space);
+    let progress = daemon
+        .manager
+        .spaces
+        .space_progress(&selector)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(progress.blockers.len(), 1, "{progress:?}");
+    assert_eq!(progress.blockers[0].target, pr);
+    assert_eq!(progress.blockers[0].reason, "Waiting for the API");
+}

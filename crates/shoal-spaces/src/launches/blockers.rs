@@ -91,7 +91,7 @@ impl Spaces {
                 let blockers = self
                     .open_blockers(daemon, repository, issue, caller)
                     .await?;
-                let extra = added_blockers(&given, blockers);
+                let extra = added_blockers(&given, blockers, launch.pooled.as_ref());
                 let remaining = self
                     .claim_left(daemon, launch, Some(repository), extra)
                     .await?;
@@ -268,9 +268,21 @@ impl Spaces {
 
 /// The blockers of `found` that the `given` ones leave out. A pooled start
 /// carries those its first record found, which its claim judged with them.
-fn added_blockers(given: &[Blocker], found: Vec<Blocker>) -> Vec<Blocker> {
+fn added_blockers(
+    given: &[Blocker],
+    found: Vec<Blocker>,
+    pooled: Option<&shoal_protocol::launches::PooledSpace>,
+) -> Vec<Blocker> {
     (found.into_iter())
         .filter(|blocker| !given.contains(blocker))
+        .filter(|blocker| {
+            pooled.is_none_or(|space| {
+                !space
+                    .edits
+                    .ignored_dependencies
+                    .contains(&blocker.to_string())
+            })
+        })
         .collect()
 }
 

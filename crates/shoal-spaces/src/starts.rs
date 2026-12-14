@@ -146,7 +146,8 @@ impl Spaces {
             let parent = &new.parent;
             (self.check_start_claim(&**daemon, &home, issue.as_ref(), parent)).await?;
         }
-        if new.pooled.is_some() {
+        let edits = new.pooled.as_ref().map(|pooled| pooled.edits.clone());
+        if edits.is_some() {
             preparing.admit_claimed();
         }
         let asked = new.priority;
@@ -155,6 +156,10 @@ impl Spaces {
         let mut recorded = self
             .record_space(&**daemon, home, new, agent, caller)
             .await?;
+        if let Some(edits) = edits {
+            self.inherit_blocker_edits(&recorded.space.id, *edits, &preparing.blockers.named)
+                .await?;
+        }
         let (read, read_warnings) =
             (self.read_for_start(&**daemon, &recorded.space.id, &reads)).await;
         if let Some(read) = read {

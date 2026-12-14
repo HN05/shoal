@@ -160,6 +160,12 @@ queue and tells a running or sleeping agent about external changes. The
 notice alone never wakes the agent. The agent can finish its turn before
 the ordinary blocked sleep and restore rules apply.
 
+For a [pooled start](hub.md#the-pool), the hub keeps reasons and local
+exceptions with the launch. A machine that claims the start applies the
+exceptions when it reads the assigned issue again. It transfers them to
+progress even if every blocker has cleared. It keeps each reason only
+while the launch still waits for that target.
+
 ### Local exceptions to issue dependencies
 
 Progress keeps the URLs of issue dependencies the space ignores. The blocker

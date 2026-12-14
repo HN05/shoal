@@ -16,5 +16,20 @@ fn issue(number: u32) -> Blocker {
 fn a_launch_adds_only_the_issue_blockers_it_does_not_carry() {
     let carried = [issue(1), Blocker::Space("s4".to_owned())];
     let found = vec![issue(1), issue(2)];
-    assert_eq!(added_blockers(&carried, found), [issue(2)]);
+    assert_eq!(added_blockers(&carried, found, None), [issue(2)]);
+}
+
+#[test]
+fn claiming_does_not_restore_a_removed_issue_dependency() {
+    let mut pooled = shoal_protocol::launches::PooledSpace {
+        id: "claimed".to_owned().into(),
+        number: 7.into(),
+        edits: Box::default(),
+    };
+    pooled
+        .edits
+        .ignored_dependencies
+        .insert(issue(1).to_string());
+    let found = vec![issue(1), issue(2)];
+    assert_eq!(added_blockers(&[], found, Some(&pooled)), [issue(2)]);
 }

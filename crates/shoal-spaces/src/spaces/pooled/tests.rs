@@ -33,9 +33,8 @@ async fn an_unsettled_pooled_space_keeps_its_name() {
     assert_eq!(space.name.as_str(), "pooled");
 }
 
-/// A recording run again would replace the priority.
 #[tokio::test]
-async fn an_unsettled_pooled_space_keeps_its_priority() {
+async fn an_unsettled_pooled_space_refuses_a_combined_blocker_edit() {
     let (manager, chat) = unsettled().await;
     refused(
         manager
@@ -44,11 +43,19 @@ async fn an_unsettled_pooled_space_keeps_its_priority() {
                 &*manager,
                 crate::scope::Caller::root(),
                 &SpaceSelector::id(&chat.id),
-                shoal_protocol::protocol::SpaceChange::priority(Priority::URGENT),
+                shoal_protocol::protocol::SpaceChange {
+                    name: Some("renamed".into()),
+                    priority: Some(Priority::URGENT),
+                    add_blocker: vec!["https://forge.example/team/app/pulls/17".into()],
+                    ..Default::default()
+                },
             )
             .await,
     );
     assert_eq!(manager.spaces.priority_set_on(&chat.id), None);
+    let space = manager.spaces.space_by_id(&chat.id).await.unwrap();
+    assert_eq!(space.name, chat.name);
+    assert_eq!(space.progress, chat.progress);
 }
 
 /// A move would take the space a recording run again replaces, which
