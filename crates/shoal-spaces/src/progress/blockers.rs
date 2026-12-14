@@ -61,6 +61,7 @@ impl Plan {
     }
 
     pub(super) fn unblocked(mut self) -> (Self, Vec<PlanBlocker>) {
+        self.issue_waits.clear();
         let removed = std::mem::take(&mut self.blockers);
         (self, removed)
     }
@@ -144,6 +145,7 @@ impl Plan {
         (self.blockers.iter())
             .filter(|stored| stored.step.is_none())
             .map(|stored| stored.blocker.clone())
+            .chain(super::assignments::blockers(&self.issue_waits))
             .collect()
     }
 

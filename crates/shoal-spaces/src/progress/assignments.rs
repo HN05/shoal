@@ -1,0 +1,102 @@
+use std::collections::{BTreeMap, HashSet};
+
+use anyhow::Result;
+use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{alerts::AlertKind, progress::RecordedBlocker, time::UnixTime};
+use shoal_store::{State, Write};
+
+use super::{Plan, rows, stored, write};
+use crate::follow_ups::{FollowUp, FollowUps};
+
+pub type Waits = BTreeMap<String, Vec<Target>>;
+
+pub fn held_spaces(state: &State) -> HashSet<SpaceId> {
+    rows::every(state)
+        .into_iter()
+        .filter(|(_, (plan, _))| !plan.issue_waits.is_empty())
+        .map(|(space, _)| space)
+        .collect()
+}
+
+pub(super) fn blockers(waits: &Waits) -> impl Iterator<Item = RecordedBlocker> + '_ {
+    waits.iter().flat_map(|(issue, targets)| {
+        targets.iter().map(move |(kind, url)| RecordedBlocker {
+            kind: *kind,
+            target: url.clone(),
+            name: url.clone(),
+            reason: format!("blocks assigned issue {issue}"),
+            lookup_failed: None,
+        })
+    })
+}
+
+pub fn still_waiting(mut issues: Waits, found: &Lookups, previous: &Waits) -> Waits {
+    for (issue, targets) in &mut issues {
+        targets.retain(|target| match found.get(target) {
+            Some(Lookup::Open) => true,
+            Some(Lookup::Cleared(_)) => false,
+            Some(Lookup::Failed(_)) | None => {
+                previous.get(issue).is_some_and(|old| old.contains(target))
+            }
+        });
+        if targets.is_empty() {
+            return Waits::new();
+        }
+    }
+    issues
+}
+
+fn change_message(before: &Plan, after: &Plan) -> String {
+    if after.issue_waits.is_empty() {
+        let issues = before
+            .issue_waits
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut message = format!("Issue dependencies no longer hold your work on {issues}.");
+        if after.progress(UnixTime::EPOCH).blocked() {
+            message.push_str(" Your space still has local blockers. Check `shoal progress`.");
+        }
+        return message;
+    }
+    let mut message = String::from(
+        "Every assigned issue is blocked. Shoal will pause your work after this turn.",
+    );
+    for blocker in blockers(&after.issue_waits) {
+        message.push_str(&format!("\n- {} {}", blocker.name, blocker.reason));
+    }
+    message
+        .push_str("\nShoal resumes your work when an issue is free and local blockers allow it.");
+    message
+}
+
+pub fn record(tx: &Write<'_>, id: &SpaceId, waits: Waits, now: UnixTime) -> Result<FollowUps> {
+    let before = stored(&tx.state(), id)
+        .map(|(plan, _)| plan)
+        .unwrap_or_default();
+    if before.issue_waits == waits || crate::spaces::done::is_done(&tx.state(), id) {
+        return Ok(FollowUps::default());
+    }
+    let after = Plan {
+        issue_waits: waits,
+        ..before.clone()
+    };
+    let message = change_message(&before, &after);
+    let (_, follow) = write(tx, id, &before, after, &[], now)?;
+    Ok(follow.then(FollowUp::TellAgent(
+        id.clone(),
+        AlertKind::BlockersChanged,
+        message,
+    )))
+}
+
+pub fn current(state: &State, id: &SpaceId) -> Waits {
+    stored(state, id)
+        .map(|(plan, _)| plan.issue_waits)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests;

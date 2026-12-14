@@ -39,6 +39,7 @@ fn restore(tx: &Write<'_>, id: &SpaceId, progress: KeptProgress) -> Result<()> {
         status: progress.status,
         steps: progress.steps,
         blockers: progress.blockers,
+        issue_waits: Default::default(),
     };
     rows::write(tx, id, &plan, progress.updated_at);
     for blocker in &plan.blockers {

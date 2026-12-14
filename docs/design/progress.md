@@ -143,11 +143,21 @@ its item clears. No edit on the forge lifts it.
 
 Planned work carries its order on the forge, where every machine and every
 person sees it. So an agent records that one issue blocks another on the
-issue itself, with `shoal issue edit` and `shoal issue open`, apart from any
-space. An issue blocker is a fact about the issue: it outlives the space that
-recorded it, and holds back an agent that starts on the issue, as forge
-dependencies already do. It never stops an agent that already runs, which a
-space's own blocker does.
+issue itself, with `shoal issue edit` and `shoal issue open`. The blocker
+outlives the space that recorded it.
+
+An [implementing mode](modes.md#implementing-an-issue) waits when it has
+assigned issues and every one has an open blocker. The launch checks the
+forge directly. The blocker poll uses the latest watch observations and
+checks the blocking items alongside the local blockers. A failed lookup
+keeps a known wait. A cleared assignment lets work continue on that issue.
+
+The progress record keeps these waits by assigned issue, separate from the
+blockers the agent controls. This preserves the wait across restarts and
+lets a local blocker name the same item independently. Either source can
+keep the space blocked. A change tells the agent which issues are waiting
+or that issue dependencies no longer hold it. The usual
+[blocked sleep and restore](#a-blocked-agent) rules apply.
 
 An issue blocker is a dependency where the forge records one. Elsewhere it is
 a line of the issue's "Blocked by" section, as

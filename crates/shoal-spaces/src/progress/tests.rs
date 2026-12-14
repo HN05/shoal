@@ -100,6 +100,7 @@ fn the_current_step_is_the_active_one_else_the_first_not_done() {
         steps: (states.iter())
             .map(|state| step("Step", *state, None))
             .collect(),
+        issue_waits: Default::default(),
         blockers: Vec::new(),
     };
     use StepState::{Active, Done, Pending};

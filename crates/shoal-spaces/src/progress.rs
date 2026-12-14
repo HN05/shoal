@@ -23,6 +23,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+pub mod assignments;
 pub mod blocker_sections;
 pub mod blockers;
 pub(crate) mod carried;
@@ -46,6 +47,8 @@ pub struct Plan {
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<PlanStep>,
+    #[serde(default, skip_serializing_if = "assignments::Waits::is_empty")]
+    pub issue_waits: assignments::Waits,
     /// The progress record keeps them, each beside its step.
     #[serde(skip)]
     pub blockers: Vec<PlanBlocker>,
@@ -176,7 +179,10 @@ impl Plan {
     }
 
     fn is_empty(&self) -> bool {
-        self.status.is_none() && self.steps.is_empty() && self.blockers.is_empty()
+        self.status.is_none()
+            && self.steps.is_empty()
+            && self.blockers.is_empty()
+            && self.issue_waits.is_empty()
     }
 
     pub fn progress(&self, updated_at: UnixTime) -> Progress {

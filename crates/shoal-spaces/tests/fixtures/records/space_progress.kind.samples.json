@@ -110,6 +110,14 @@
     "updated_at": 1
   },
   {
+    "issue_waits": {
+      "https://example.com/o/r/issues/42": [
+        [
+          "issue",
+          "https://example.com/o/r/issues/1"
+        ]
+      ]
+    },
     "space_id": "space-1",
     "updated_at": 1
   }
