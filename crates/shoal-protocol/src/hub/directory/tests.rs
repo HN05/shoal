@@ -117,6 +117,36 @@ fn a_space_whose_threads_fill_more_than_a_frame_arrives_whole() {
     assert_eq!(view.directory.spaces[0].space.threads.len(), 6);
 }
 
+#[test]
+fn a_thread_reported_under_a_space_that_numbers_it_but_did_not_open_it_arrives_there() {
+    let thread = json!({
+        "id": 1, "space_number": 4, "item": 2, "space_id": "origin", "space": "origin",
+        "kind": "question", "name": "Which?", "opener": "space",
+        "holder": {"kind": "user"}, "created_at": 0, "posts": [],
+        "numbers": [
+            {"space_id": "origin", "space_number": 3, "item": 1},
+            {"space_id": "remote", "space_number": 4, "item": 2},
+        ],
+    });
+    let listed: Listed = serde_json::from_value(json!({
+        "machine": "laptop", "id": "remote", "number": 4, "name": "holder",
+        "status": "needs-input",
+        "parent": shoal_ids::space_ids::SpaceId::ROOT, "reported_at": 0,
+        "threads": [thread],
+    }))
+    .unwrap();
+    let view = HubView {
+        machine: MemberId::from("desk".to_owned()),
+        directory: Directory {
+            spaces: vec![listed],
+            ..Directory::default()
+        },
+        below_elsewhere: Vec::new(),
+    };
+    let back = HubView::from_parts(view.into_parts()).unwrap().unwrap();
+    assert_eq!(back.directory.spaces[0].space.threads.len(), 1);
+}
+
 fn member(id: &str, name: &str) -> Member {
     Member {
         id: id.into(),

@@ -491,9 +491,9 @@ impl HubView {
                 ViewPart::Here(_) => anyhow::bail!("a hub view names this machine once"),
                 ViewPart::Machine(member) => directory.machines.push(member),
                 ViewPart::Space(listed) => directory.spaces.push(listed),
-                ViewPart::Thread(thread) => asking(&mut directory, &thread.space_id)?
-                    .threads
-                    .push(*thread),
+                ViewPart::Thread(thread) => {
+                    numbering(&mut directory, &thread)?.threads.push(*thread)
+                }
                 ViewPart::Approval(request) => asking(&mut directory, &request.space_id)?
                     .approvals
                     .push(request),
@@ -523,12 +523,32 @@ fn space_parts(mut listed: Listed) -> Vec<ViewPart> {
         .collect()
 }
 
-/// The space `id` that a thread or request follows: the last one
-/// `directory` took.
+/// The space `id` that a request follows: the last one `directory` took.
 fn asking<'a>(directory: &'a mut Directory, id: &SpaceId) -> anyhow::Result<&'a mut SpaceSummary> {
     match directory.spaces.last_mut() {
         Some(listed) if &listed.space.id == id => Ok(&mut listed.space),
-        _ => anyhow::bail!("a hub view sends a thread or request after its space {id}"),
+        _ => anyhow::bail!("a hub view sends a request after its space {id}"),
+    }
+}
+
+/// The space that `thread` follows: the last one `directory` took, which
+/// numbers it, since a machine reports a thread under each of its spaces
+/// that does.
+fn numbering<'a>(
+    directory: &'a mut Directory,
+    thread: &crate::threads::Thread,
+) -> anyhow::Result<&'a mut SpaceSummary> {
+    match directory.spaces.last_mut() {
+        Some(listed)
+            if thread.space_id == listed.space.id
+                || thread.number_of(&listed.space.id).is_some() =>
+        {
+            Ok(&mut listed.space)
+        }
+        _ => anyhow::bail!(
+            "a hub view sends thread {} after a space that numbers it",
+            thread.number.thread()
+        ),
     }
 }
 
