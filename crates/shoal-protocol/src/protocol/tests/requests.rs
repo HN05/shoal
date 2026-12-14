@@ -275,7 +275,6 @@ const REQUESTS: &[&str] = &[
     r#"{"list_forge_branches":{"space":{"space":"fix"},"merged":false}}"#,
     r#"{"plan_merged_branch_deletion":{"space":{"space":"fix"}}}"#,
     r#"{"delete_forge_branches":{"checkout":"repo","repository":"team/tool","deletion":{"named":{"branches":["old-fix"],"force":true}}}}"#,
-    r#"{"delete_forge_branches":{"space":{"space":"fix"},"deletion":{"merged":"digest"}}}"#,
     r#"{"reconcile":{"workspace":null,"options":{"repair":true,"stop":false,"acknowledge_stopped":false,"reclaim":false}}}"#,
     r#"{"list_alerts":{"to":{"space":{"space":"fix"}},"unread_only":false,"limit":50}}"#,
     r#"{"mark_alerts_read":{"alerts":[{"id":1,"seq":5},{"id":2,"seq":6}],"elsewhere":{"desk":[{"id":3,"seq":9}]}}}"#,
@@ -370,6 +369,14 @@ fn every_request_keeps_its_json() {
         })
         .collect();
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+#[test]
+fn merged_branch_deletion_keeps_its_json() {
+    let wire =
+        r#"{"delete_forge_branches":{"space":{"space":"fix"},"deletion":{"merged":"digest"}}}"#;
+    let method: Method = serde_json::from_str(wire).unwrap();
+    assert_eq!(serde_json::to_string(&method).unwrap(), wire);
 }
 
 #[test]
