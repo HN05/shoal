@@ -256,6 +256,17 @@ fn merged_deletion_needs_confirmation_only_for_a_nonempty_plan() {
     );
     assert_eq!(branches.deleted(), Vec::<String>::new());
 
+    let mut stale = heads.clone();
+    stale.insert("squashed", heads["main"].clone());
+    branches.respond_at(&stale, &[], &pulls);
+    let failed = branches.delete(&["--merged", "--yes"]);
+    assert!(!failed.status.success(), "{}", printed(&failed));
+    let preview = String::from_utf8_lossy(&failed.stderr);
+    let planned = format!("squashed  {}", &stale["squashed"][..12]);
+    assert!(preview.contains(&planned), "{preview}");
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+
+    branches.respond_at(&heads, &[], &pulls);
     let deleted = branches
         .fixture
         .ok(&["branch", "delete", "--merged", "--yes", "-r", "repo"]);

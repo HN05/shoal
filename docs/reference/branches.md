@@ -484,8 +484,9 @@ or base of any open PR, including a PR from a fork. A workspace keeps its
 branch until removal, even after you mark it done. Give no branch names
 or `--force` with `--merged`.
 
-Shoal lists the selected branches and asks for confirmation. Pass `--yes`
-to skip the question. Agents, scripts without a terminal and `--json` need
+Shoal lists the selected branches and asks for confirmation. With `--yes`,
+Shoal skips the question and still prints the list in text mode.
+Agents, scripts without a terminal and `--json` need
 `--yes`. If nothing qualifies, Shoal reports that, skips confirmation and
 exits successfully. JSON output then contains an empty list. If the
 selection or a selected branch's head changes during confirmation,

@@ -7,7 +7,7 @@ fn confirmation_lists_each_branch_with_its_head() {
         branch: name.into(),
         head: head.into(),
     };
-    let prompt = question(&[
+    let prompt = preview(&[
         target("first", "1234567890"),
         target("second", "abcdef1234"),
     ]);

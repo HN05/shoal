@@ -63,16 +63,25 @@ async fn confirm_merged(
 ) -> Result<Vec<BranchTarget>> {
     let planning = branches::plan_merged_deletion(&ctx.paths, target.clone());
     let plan = ctx.progress("Checking merged branches", planning).await?;
-    if !plan.is_empty() && !yes {
-        ensure!(
-            ui::confirm(ctx, &question(&plan), "--yes")?,
-            "deletion canceled"
-        );
+    if !plan.is_empty() {
+        confirm(ctx, &plan, yes)?;
     }
     Ok(plan)
 }
 
-fn question(plan: &[BranchTarget]) -> String {
+fn confirm(ctx: &Context, plan: &[BranchTarget], yes: bool) -> Result<()> {
+    if !yes {
+        ensure!(
+            ui::confirm(ctx, &preview(plan), "--yes")?,
+            "deletion canceled"
+        );
+    } else if !ctx.json {
+        eprintln!("{}", preview(plan));
+    }
+    Ok(())
+}
+
+fn preview(plan: &[BranchTarget]) -> String {
     let mut action = String::from("Delete these merged branches from the forge");
     for target in plan {
         action.push_str(&format!("\n  {}  {}", target.branch, target.head.short()));
