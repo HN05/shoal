@@ -20,8 +20,8 @@ use shoal_protocol::{
     events::CommandRanEvent,
     model::HeldBy,
     runs::{
-        AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Concurrency, Configured, Estimate,
-        RunEnd, RunReport, Tokens,
+        AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, Estimate, RunEnd,
+        RunReport, Tokens,
     },
     space_names::SpaceSelector,
     time::UnixTime,
@@ -241,13 +241,10 @@ impl Link {
         agents: &Agents,
         admission: OneShotAdmission<'_>,
     ) -> Result<Option<(RunReport, Admitted)>> {
-        let concurrency = admission.jobs_at_start().map(|jobs| Concurrency {
-            jobs,
-            tools: self.tools.clone(),
-        });
         let admitted = AdmissionFrame::Admitted {
             jobserver: self.jobserver,
-            concurrency,
+            tools: self.tools.clone(),
+            jobs_at_start: admission.jobs_at_start(),
         };
         protocol::write(&mut self.writer, &admitted).await?;
         loop {

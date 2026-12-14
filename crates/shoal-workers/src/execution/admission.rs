@@ -19,7 +19,7 @@ use backon::ExponentialBuilder;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
     byte_counts::ByteCount,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Concurrency, Configured, RunReport, Tokens},
+    runs::{AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, RunReport, Tokens},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -104,7 +104,8 @@ struct Shared {
     /// The daemon verified that no process of the run survives it.
     left_nothing: AtomicBool,
     jobs: Option<Jobs>,
-    concurrency: Option<Concurrency>,
+    tools: Vec<BuildToolName>,
+    jobs_at_start: Option<u32>,
 }
 
 /// What a command protection stopped does next.
@@ -175,7 +176,8 @@ impl Admission {
             execution: watch::channel(None).0,
             left_nothing: AtomicBool::new(false),
             jobs: admitted.jobserver.then(Jobs::create).transpose()?,
-            concurrency: admitted.concurrency,
+            tools: admitted.tools,
+            jobs_at_start: admitted.jobs_at_start,
         });
         let holding = Holding {
             paths: paths.clone(),
@@ -207,15 +209,19 @@ impl Admission {
         self.0.jobs.as_ref()
     }
 
-    /// The jobs its build tools run, which the daemon granted as it started.
-    pub(super) fn concurrency(&self) -> Option<&Concurrency> {
-        self.0.concurrency.as_ref()
+    pub(super) fn tools(&self) -> &[BuildToolName] {
+        &self.0.tools
+    }
+
+    /// The jobs its build tools run, which the daemon granted as it
+    /// started; none where it granted none.
+    pub(super) fn jobs_at_start(&self) -> Option<u32> {
+        self.0.jobs_at_start
     }
 
     /// What its reads record as its concurrency.
     pub(super) fn concurrent(&self) -> Concurrent {
-        let at_start = self.concurrency().map(|concurrency| concurrency.jobs);
-        Concurrent::new(self.jobs().cloned(), at_start)
+        Concurrent::new(self.jobs().cloned(), self.jobs_at_start())
     }
 
     /// Where the run's memory reads report what it holds now.
@@ -556,7 +562,8 @@ impl Request<'_> {
 /// neither.
 struct AdmittedJobs {
     jobserver: bool,
-    concurrency: Option<Concurrency>,
+    tools: Vec<BuildToolName>,
+    jobs_at_start: Option<u32>,
 }
 
 /// How a wait for admission ended.
@@ -596,11 +603,13 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
         match frame {
             AdmissionFrame::Admitted {
                 jobserver,
-                concurrency,
+                tools,
+                jobs_at_start,
             } => {
                 let jobs = AdmittedJobs {
                     jobserver,
-                    concurrency,
+                    tools,
+                    jobs_at_start,
                 };
                 return Ok(Waited::Admitted(jobs));
             }

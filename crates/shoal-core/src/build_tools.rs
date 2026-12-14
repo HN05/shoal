@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 
 use anyhow::Result;
-use shoal_protocol::runs::{BuildToolName, Concurrency};
+use shoal_protocol::runs::BuildToolName;
 
 use crate::presets::Preset;
 
@@ -69,23 +69,23 @@ pub fn follows_jobserver(tools: &[BuildToolName]) -> bool {
     tools.is_empty() || tools.iter().any(|tool| named(*tool).follows_jobserver())
 }
 
-/// What runs `command` at `concurrency`, from each of its tools.
-pub fn apply(concurrency: &Concurrency, command: &[OsString]) -> Applied {
+/// What makes each of `tools` in `command` run `jobs` jobs at once.
+pub fn apply(tools: &[BuildToolName], jobs: u32, command: &[OsString]) -> Applied {
     let mut applied = Applied::default();
-    for tool in &concurrency.tools {
+    for tool in tools {
         let Applied {
             environment,
             arguments,
-        } = named(*tool).apply(concurrency.jobs, command);
+        } = named(*tool).apply(jobs, command);
         applied.environment.extend(environment);
         applied.arguments.extend(arguments);
     }
     applied
 }
 
-/// The readers of what `concurrency`'s tools cause outside a run.
-pub fn memory_outside(concurrency: &Concurrency) -> Vec<Box<dyn MemoryOutside>> {
-    (concurrency.tools.iter())
+/// The readers of what `tools` cause outside a run.
+pub fn memory_outside(tools: &[BuildToolName]) -> Vec<Box<dyn MemoryOutside>> {
+    (tools.iter())
         .filter_map(|tool| named(*tool).memory_outside())
         .collect()
 }

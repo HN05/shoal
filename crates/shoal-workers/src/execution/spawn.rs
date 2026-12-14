@@ -478,10 +478,12 @@ pub(super) fn spawn(
 /// What makes the build tools of an admitted `command` in `mode` run the
 /// jobs the daemon granted it as it started.
 fn concurrency_of(mode: &Mode, command: &[OsString]) -> build_tools::Applied {
-    let concurrency = mode
-        .admission()
-        .and_then(|admission| admission.concurrency());
-    (concurrency.map(|concurrency| build_tools::apply(concurrency, command))).unwrap_or_default()
+    let Some(admission) = mode.admission() else {
+        return build_tools::Applied::default();
+    };
+    let applied = (admission.jobs_at_start())
+        .map(|jobs| build_tools::apply(admission.tools(), jobs, command));
+    applied.unwrap_or_default()
 }
 
 /// Let the command stop when it uses the terminal from the background, as a

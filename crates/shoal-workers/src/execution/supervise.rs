@@ -255,10 +255,11 @@ impl MemoryWatch {
 }
 
 /// What the build tools of an admitted command in `mode` cause outside its
-/// tree. Only macOS's simulators do, where no command runs in a scope.
+/// tree, with or without the jobs granted at its start. Only macOS's
+/// simulators do, where no command runs in a scope.
 fn memory_outside(mode: &Mode) -> tree_memory::Outside {
-    let concurrency = mode.admission().and_then(Admission::concurrency);
-    concurrency.map_or_else(Vec::new, shoal_core::build_tools::memory_outside)
+    let tools = mode.admission().map_or(&[][..], Admission::tools);
+    shoal_core::build_tools::memory_outside(tools)
 }
 
 /// Stop the command `pausing` follows whenever higher-ranked work would

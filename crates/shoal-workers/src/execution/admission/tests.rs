@@ -31,7 +31,8 @@ async fn admit_and_read_end(
         stream.get_mut(),
         &AdmissionFrame::Admitted {
             jobserver: false,
-            concurrency: None,
+            tools: Vec::new(),
+            jobs_at_start: None,
         },
     )
     .await?;
@@ -96,7 +97,8 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
     let admitted = AdmissionFrame::Admitted {
         jobserver: true,
-        concurrency: None,
+        tools: Vec::new(),
+        jobs_at_start: None,
     };
     protocol::write(stream.get_mut(), &admitted).await?;
     bounded(wrapper).await??;
@@ -181,7 +183,8 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
         &mut stream,
         &AdmissionFrame::Admitted {
             jobserver: false,
-            concurrency: None,
+            tools: Vec::new(),
+            jobs_at_start: None,
         },
     )
     .await?;

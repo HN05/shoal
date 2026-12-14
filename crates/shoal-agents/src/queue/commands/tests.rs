@@ -177,33 +177,42 @@ async fn a_command_runs_under_a_jobserver_once_its_estimate_is_known() {
 }
 
 #[tokio::test]
-async fn an_xcodebuild_run_takes_its_jobs_as_it_starts_without_a_jobserver() {
+async fn an_xcodebuild_run_names_its_tool_and_takes_its_jobs_as_it_starts() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
     let command = CommandKey::Argv(vec!["xcodebuild".into(), "test".into()]);
     let mut admitted = Vec::new();
     for report in ["first", "second", "third"] {
         let mut wrapper = admit_command_key(&fixture, &workspace, command.clone(), false).await;
-        let (jobserver, concurrency) = loop {
+        let admission = loop {
             match wrapper.frame().await {
                 AdmissionFrame::Admitted {
                     jobserver,
-                    concurrency,
-                } => break (jobserver, concurrency),
+                    tools,
+                    jobs_at_start,
+                } => {
+                    break (
+                        jobserver,
+                        tools,
+                        jobs_at_start.is_some_and(|jobs| jobs >= 1),
+                    );
+                }
                 AdmissionFrame::Waiting { .. } => {}
                 frame => panic!("the command is admitted, not {frame:?}"),
             }
         };
-        let granted = concurrency.filter(|concurrency| concurrency.jobs >= 1);
-        admitted.push((jobserver, granted.map(|concurrency| concurrency.tools)));
+        admitted.push(admission);
         wrapper.end(reported_run(report, 3 * GIB)).await;
     }
+    // Until its estimate is known, it takes no jobs, but its tool still
+    // counts what it causes outside the run.
+    let xcode = vec![BuildToolName::Xcode];
     assert_eq!(
         admitted,
         [
-            (false, None),
-            (false, None),
-            (false, Some(vec![BuildToolName::Xcode]))
+            (false, xcode.clone(), false),
+            (false, xcode.clone(), false),
+            (false, xcode, true)
         ]
     );
 }

@@ -52,7 +52,8 @@ async fn an_admission_keeps_a_frame_that_came_with_its_reply() -> Result<()> {
             &mut sent,
             &AdmissionFrame::Admitted {
                 jobserver: false,
-                concurrency: None,
+                tools: Vec::new(),
+                jobs_at_start: None,
             },
         )
         .await?;

@@ -37,13 +37,10 @@ fn a_run_follows_the_jobserver_unless_all_its_tools_ignore_it() {
 }
 
 #[test]
-fn a_concurrency_applies_each_of_its_tools() {
-    let concurrency = Concurrency {
-        jobs: 3,
-        tools: vec![BuildToolName::Cargo, BuildToolName::Xcode],
-    };
+fn the_jobs_apply_through_each_tool() {
+    let tools = [BuildToolName::Cargo, BuildToolName::Xcode];
     let command = [OsString::from("make")];
-    let applied = apply(&concurrency, &command);
+    let applied = apply(&tools, 3, &command);
     let names: Vec<_> = applied.environment.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, ["NEXTEST_TEST_THREADS", xcode::JOBS_VARIABLE]);
     assert!(applied.environment.iter().all(|(_, jobs)| jobs == "3"));

@@ -134,13 +134,16 @@ pub enum AdmissionFrame {
         estimate: Option<Estimate>,
     },
     /// Under `jobserver`, the wrapper runs the command with a jobserver
-    /// of its own, without tokens until a [`Self::Grant`]. Under
-    /// `concurrency`, its build tools run the jobs it grants.
+    /// of its own, without tokens until a [`Self::Grant`]. The command's
+    /// build `tools` run `jobs_at_start` jobs where admission granted them,
+    /// and what they cause outside its tree counts as its own.
     Admitted {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         jobserver: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tools: Vec<BuildToolName>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        concurrency: Option<Concurrency>,
+        jobs_at_start: Option<u32>,
     },
     Grant {
         tokens: u32,
@@ -227,14 +230,6 @@ shoal_states::states!(
         Xcode => "xcode",
     }
 );
-
-/// The jobs a run's `tools` run at once, which the daemon grants as the
-/// run starts and which stay for the whole run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Concurrency {
-    pub jobs: u32,
-    pub tools: Vec<BuildToolName>,
-}
 
 /// `idle` tokens wait in the fifo; clients hold the rest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

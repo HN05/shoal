@@ -884,8 +884,9 @@ that fit, by the rule that grants tokens: each job more takes the room of
 one more token, counted young. Commands start in the order the pass admits
 them, with the room the running commands' tokens leave. Under a memory
 warning, or while the running work's reservations pass what is free, N is
-one. N is at most the cores. A command admitted with `--now` takes no N,
-and its tools run as many jobs as they choose.
+one. N is at most the cores. A command admitted with `--now`, or whose
+estimate is unknown, takes no N, and its tools run as many jobs as they
+choose. Its tools still count what they cause outside its tree.
 
 A running command counts at N jobs or at its jobserver's jobs, whichever
 is more, until it ends. A token below N needs no room, and taking one back
