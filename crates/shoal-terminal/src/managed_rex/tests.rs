@@ -178,3 +178,31 @@ async fn independent_state_directories_leave_personal_rex_untouched() {
     fs::write(personal, b"personal update").unwrap();
     assert_eq!(fs::read(expected).unwrap(), b"new");
 }
+
+#[tokio::test]
+async fn wrong_archive_checksum_rejects_a_valid_package() {
+    let (mut release, bytes) = fixture();
+    release.archive = hash(b"other package");
+    rejects_checksum(&release, bytes, &release.archive).await;
+}
+
+#[tokio::test]
+async fn wrong_binary_checksum_rejects_a_verified_package() {
+    let (mut release, bytes) = fixture();
+    release.binary = hash(b"other executable");
+    rejects_checksum(&release, bytes, &release.binary).await;
+}
+
+async fn rejects_checksum(release: &Release, bytes: Vec<u8>, expected: &str) {
+    let cache = tempfile::tempdir().unwrap();
+    let error = stage(cache.path(), release, async { Ok(bytes) })
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("checksum mismatch") && error.contains(expected),
+        "{error}"
+    );
+    let binary = cache.path().join(&release.binary).join("rex");
+    assert!(!binary.try_exists().unwrap(), "{binary:?}");
+}
