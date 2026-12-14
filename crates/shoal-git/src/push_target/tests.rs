@@ -114,6 +114,26 @@ async fn push_target_reads(create: Create) {
 }
 
 #[tokio::test]
+async fn implicit_upstream_pushes_require_the_tracking_remote_and_no_push_refspec() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let topic = BranchName::from("topic");
+    let upstream = |remote: &'static str| implicit_push_upstream(&repo, remote, &topic);
+    git(&repo, &["config", "branch.topic.remote", "publish"]);
+    git(
+        &repo,
+        &["config", "branch.topic.merge", "refs/heads/review"],
+    );
+    git(&repo, &["config", "push.default", "current"]);
+    assert_eq!(upstream("publish").await.unwrap(), None);
+    git(&repo, &["config", "push.default", "upstream"]);
+    assert_eq!(upstream("origin").await.unwrap(), None);
+    assert_eq!(upstream("publish").await.unwrap(), Some("review".into()));
+    git(&repo, &["config", "remote.publish.push", "other:other"]);
+    assert_eq!(upstream("publish").await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn push_targets_read_in_a_repository_with_its_refs_in_files() {
     push_target_reads(repository).await;
 }

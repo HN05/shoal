@@ -330,6 +330,27 @@ fn merged_deletion_keeps_workspace_push_destinations_and_upstreams_in_this_repos
 }
 
 #[test]
+fn merged_deletion_keeps_an_implicit_upstream_at_the_push_url() {
+    let branches = Branches::new("");
+    let topic = branches.fixture.topic();
+    let fork = branches.fixture.web.replace("/team/", "/someone/");
+    git(&topic, &["remote", "add", "publish", &fork]);
+    git(
+        &topic,
+        &["config", "remote.publish.pushurl", &branches.fixture.web],
+    );
+    git(&topic, &["config", "branch.topic.remote", "publish"]);
+    git(
+        &topic,
+        &["config", "branch.topic.merge", "refs/heads/squashed"],
+    );
+    git(&topic, &["config", "push.default", "upstream"]);
+    let deleted = branches.delete(&["--merged", "--yes"]);
+    assert!(deleted.status.success(), "{}", printed(&deleted));
+    assert_eq!(branches.deleted(), ["rebased"]);
+}
+
+#[test]
 fn merged_deletion_keeps_branches_published_from_another_registered_repository() {
     let branches = Branches::new("");
     let fixture = &branches.fixture;

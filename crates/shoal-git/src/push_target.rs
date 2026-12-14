@@ -61,7 +61,49 @@ pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget>
     })
 }
 
-pub async fn mapped_push_branches(
+pub async fn workspace_push_branches(
+    repo: &Path,
+    remote: &str,
+    branch: &BranchName,
+) -> Result<Vec<BranchName>> {
+    let mut branches = mapped_push_branches(repo, remote, branch).await?;
+    if branches.is_empty() {
+        branches.push(branch.clone());
+        if let Some(upstream) = implicit_push_upstream(repo, remote, branch).await? {
+            branches.push(upstream);
+        }
+    }
+    Ok(branches)
+}
+
+async fn implicit_push_upstream(
+    repo: &Path,
+    remote: &str,
+    branch: &BranchName,
+) -> Result<Option<BranchName>> {
+    let Some(mode) = super::config_value(repo, "push.default").await? else {
+        return Ok(None);
+    };
+    if !matches!(mode.to_ascii_lowercase().as_str(), "upstream" | "tracking")
+        || git_default_remote(repo, branch)
+            .await?
+            .as_deref()
+            .unwrap_or("origin")
+            != remote
+        || !super::config_values(repo, &format!("remote.{remote}.push"))
+            .await?
+            .is_empty()
+    {
+        return Ok(None);
+    }
+    let merges = super::config_values(repo, &format!("branch.{branch}.merge")).await?;
+    Ok(match merges.as_slice() {
+        [reference] => super::strip_local(reference).map(BranchName::from),
+        _ => None,
+    })
+}
+
+async fn mapped_push_branches(
     repo: &Path,
     remote: &str,
     branch: &BranchName,

@@ -54,10 +54,7 @@ async fn push_destinations(
     forge: &ForgeRepo,
     candidates: &HashSet<&BranchName>,
 ) -> Result<Vec<BranchName>> {
-    let mut mapped = git::mapped_push_branches(path, remote, local).await?;
-    if mapped.is_empty() {
-        mapped.push(local.clone());
-    }
+    let mut mapped = git::workspace_push_branches(path, remote, local).await?;
     mapped.retain(|branch| candidates.contains(branch));
     if mapped.is_empty() {
         return Ok(Vec::new());

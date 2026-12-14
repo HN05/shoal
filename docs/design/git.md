@@ -212,6 +212,9 @@ every mapped destination. Without a push override, it also checks the
 remote plain `git push` would use if that differs from `origin`. Git uses
 `branch.<name>.remote` when configured. Otherwise Git uses the only
 remote in a repository with one remote and `origin` elsewhere.
+With `push.default=upstream` and no push refspecs, Git publishes to the
+upstream branch name. Merged deletion keeps that name at the remote's
+push URLs even when the fetch URL points to another repository.
 
 Shoal reads no upstream to decide where a push goes. An upstream set by hand
 to another branch, such as the default branch, would otherwise send a
