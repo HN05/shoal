@@ -10,6 +10,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::directory::{Claimed, RepositoryOrigin},
     priority::Priority,
+    protocol::Body,
     test_support::pooled_task,
     time::UnixTime,
 };
