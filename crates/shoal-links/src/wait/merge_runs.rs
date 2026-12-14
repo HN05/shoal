@@ -30,8 +30,8 @@ use shoal_refs::CommitId;
 use super::{
     followed::opened_open_prs,
     merge_lookups::{
-        LOOKUP_WINDOW, Listed, MergeLookup, Merged, PushedMerge, assigned::assigned_merges,
-        awaits_merge_runs, merge_lookups, record_merge_runs, start_lookup,
+        LOOKUP_WINDOW, Listed, MergeLookup, Merged, PushedMerge, awaits_merge_runs, merge_lookups,
+        owned::owned_merges, record_merge_runs, start_lookup,
     },
     reads::Lookup,
 };
@@ -195,10 +195,10 @@ impl Links {
             return Ok(PendingMerges::default());
         };
         let state = self.store.state();
-        let assigned = assigned_merges(&state, id)?;
+        let owned = owned_merges(&state, id)?;
         Ok(PendingMerges {
-            needs_lookup: assigned.needs_lookup(&target),
-            watched: assigned.unseen,
+            needs_lookup: owned.needs_lookup(&target),
+            watched: owned.unseen_assigned,
             opened: opened_open_prs(&state, id)?,
         })
     }

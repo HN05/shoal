@@ -27,7 +27,7 @@ use shoal_refs::{BranchName, CommitId};
 use super::{cursor::cursor_record, followed::observed_item};
 use crate::{Links, daemon::Daemon};
 
-pub(super) mod assigned;
+pub(super) mod owned;
 
 shoal_store::stored_record! {
     /// A space's lookup of the default branch's runs for one merge, which
@@ -340,15 +340,21 @@ fn has_owned_merge(
     Ok(false)
 }
 
-/// The PR at `url`, when the space `id` is assigned it or opened it.
 fn owned_pr(state: &State, id: &SpaceId, url: &str) -> Result<Option<ItemRef>> {
+    Ok(owned_prs(state, id)?
+        .map(|(_, pull)| pull)
+        .find(|pull| pull.url() == url))
+}
+
+fn owned_prs(state: &State, id: &SpaceId) -> Result<impl Iterator<Item = (Relation, ItemRef)>> {
     let assigned = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
     let opened = crate::linked::recorded_items(state, id, Relation::Opened)?;
-    let opened = opened.into_iter().map(|item| item.url);
-    Ok(assigned
+    let assigned = assigned.into_iter().map(|pull| (Relation::Assigned, pull));
+    let opened = opened
         .into_iter()
-        .chain(opened)
-        .find(|pull| pull.kind() == LinkKind::Pr && pull.url() == url))
+        .filter(|item| item.kind() == LinkKind::Pr)
+        .map(|item| (Relation::Opened, item.url));
+    Ok(assigned.chain(opened))
 }
 
 /// Look up the runs of `commit` on `branch`, which `merged` left there at

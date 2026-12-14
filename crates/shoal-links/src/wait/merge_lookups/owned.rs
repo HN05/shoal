@@ -1,14 +1,11 @@
 use anyhow::Result;
 use shoal_forge::updates::Snapshot;
-use shoal_forge_types::{
-    items::{link::ItemKind, reference::ItemRef},
-    updates::SnapshotState,
-};
+use shoal_forge_types::{items::reference::ItemRef, updates::SnapshotState};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::time::UnixTime;
+use shoal_protocol::{model::Relation, time::UnixTime};
 use shoal_store::State;
 
-use super::{LookupKind, MergeTarget, follow_merge, lookup_key};
+use super::{LookupKind, MergeTarget, follow_merge, lookup_key, owned_prs};
 use crate::{
     Links,
     daemon::Daemon,
@@ -16,12 +13,12 @@ use crate::{
 };
 
 #[derive(Default)]
-pub struct AssignedMerges {
-    pub unseen: Vec<ItemRef>,
+pub struct OwnedMerges {
+    pub unseen_assigned: Vec<ItemRef>,
     untracked: Vec<(ItemRef, Snapshot)>,
 }
 
-impl AssignedMerges {
+impl OwnedMerges {
     pub fn needs_lookup(&self, target: &MergeTarget) -> bool {
         self.untracked
             .iter()
@@ -29,16 +26,17 @@ impl AssignedMerges {
     }
 }
 
-pub fn assigned_merges(state: &State, id: &SpaceId) -> Result<AssignedMerges> {
-    let mut merges = AssignedMerges::default();
-    for pull in crate::linked::assigned_items(state, id, Some(ItemKind::Pr))? {
+pub fn owned_merges(state: &State, id: &SpaceId) -> Result<OwnedMerges> {
+    let mut merges = OwnedMerges::default();
+    for (relation, pull) in owned_prs(state, id)? {
         let reads = retained_reads(state, id, &pull);
-        if !reads
-            .iter()
-            .flatten()
-            .any(|(status, _)| matches!(status, SnapshotState::Merged | SnapshotState::Closed))
+        if relation == Relation::Assigned
+            && !reads
+                .iter()
+                .flatten()
+                .any(|(status, _)| matches!(status, SnapshotState::Merged | SnapshotState::Closed))
         {
-            merges.unseen.push(pull);
+            merges.unseen_assigned.push(pull);
         } else if let Some((status, snapshot)) =
             reads.into_iter().flatten().find(|&(status, snapshot)| {
                 status == SnapshotState::Merged && lacks_lookup(state, id, snapshot)
@@ -79,7 +77,7 @@ impl Links {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<()> {
-        let merges = assigned_merges(&self.store.state(), id)?;
+        let merges = owned_merges(&self.store.state(), id)?;
         if merges.untracked.is_empty() {
             return Ok(());
         }
@@ -93,7 +91,7 @@ impl Links {
         let now = UnixTime::now();
         self.store
             .write(move |tx| {
-                for (pull, snapshot) in assigned_merges(&tx.state(), &id)?.untracked {
+                for (pull, snapshot) in owned_merges(&tx.state(), &id)?.untracked {
                     follow_merge(tx, &id, pull.url(), &snapshot, &target, now)?;
                 }
                 Ok(())

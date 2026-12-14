@@ -293,3 +293,27 @@ async fn a_done_space_keeps_the_merge_when_assignment_cannot_read_comments() {
         .unwrap();
     assert!(pending.updates.is_empty(), "{pending:?}");
 }
+
+#[tokio::test]
+async fn replacing_a_related_link_with_opened_tracks_the_retained_merge() {
+    let pull = Arc::new(Mutex::new(Pull {
+        state: SnapshotState::Open,
+        comments: Some(1),
+    }));
+    let server = serve(pull.clone());
+    let (fixture, [workspace, chat]) = related(&server.host).await;
+    cache_default_branch(&fixture);
+    pull.lock().unwrap().state = SnapshotState::Merged;
+    let (links, daemon) = (&fixture.links, &fixture.daemon);
+    links.poll_linked_item_activity(daemon).await.unwrap();
+    delivered(&fixture, &workspace, UpdateKind::Merged).await;
+    assert!(!links.merged_unseen(daemon, &workspace).await.unwrap());
+
+    link(&fixture, &workspace, Relation::Opened).await;
+    assert!(links.merge_unseen(daemon, &workspace).await.unwrap());
+    assert!(links.merged_unseen(daemon, &workspace).await.unwrap());
+    links.poll_linked_item_activity(daemon).await.unwrap();
+    assert!(links.awaits_merge_runs(&workspace));
+    assert!(!links.awaits_merge_runs(&chat));
+    assert!(!links.merged_unseen(daemon, &workspace).await.unwrap());
+}
