@@ -10,7 +10,10 @@ async fn reuses_connection_and_preserves_sql_errors() -> Result<()> {
                 db.query_row("PRAGMA foreign_keys", [], |r| r.get::<_, i64>(0))?,
                 1
             );
-            db.execute_batch("CREATE TEMP TABLE reused(value); INSERT INTO reused VALUES (42);")?;
+            db.execute_batch(
+                "CREATE TEMP TABLE reused(value INTEGER PRIMARY KEY);
+                 INSERT INTO reused VALUES (42);",
+            )?;
             Ok(())
         })
         .await?;
@@ -20,10 +23,13 @@ async fn reuses_connection_and_preserves_sql_errors() -> Result<()> {
             .await?,
         42
     );
-    let error = store.run(|db| {
-        db.execute(r#"INSERT INTO ports(workspace_id,name,port,env_var,record) VALUES ('missing','web',1234,'PORT','{"reason":null}')"#, [])?;
-        Ok(())
-    }).await.unwrap_err();
+    let error = store
+        .run(|db| {
+            db.execute("INSERT INTO reused VALUES (42)", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap_err();
     assert!(
         matches!(error.downcast_ref::<rusqlite::Error>(), Some(rusqlite::Error::SqliteFailure(code, _)) if code.code == rusqlite::ErrorCode::ConstraintViolation)
     );
