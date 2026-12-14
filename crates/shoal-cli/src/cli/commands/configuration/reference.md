@@ -1204,18 +1204,18 @@ queued starts out of it. See
 enabled = true             # false treats a Herdr pane as a plain terminal
 new_tab = true             # Open starts in a new tab inside Herdr
 workspace_name = "{repo}"  # The workspace for tabs Shoal opens outside Herdr
-tab_name = "{repo}: {branch}"  # Optional
+tab_name = "{repo}#{issue_number} {name}"  # Optional
 close_when_done = true     # Optional; over terminal.close_when_done
 nested_zmx = true          # Optional; over terminal.nested_zmx
 ```
 
-`tab_name` names the tabs Shoal opens. It takes a literal name or these
-placeholders: `{repo}`, `{branch}`, `{issue_number}`, `{issue_title}`, and
-`{name}` or `{title}`, the space's name. Issue fields are empty without an
-issue. `{branch}` is the requested branch when the tab opens and the
-allocated branch once the workspace exists. Unknown placeholders stay literal,
-and inserted values are never expanded again. Without `tab_name`, a tab is labelled with the space's name,
-else `<repo>#<number>` for an issue, else its branch.
+By default, Shoal labels tabs and windows with the space's name. Set
+`tab_name` or `window_name` to a literal label or a template. Use `{name}`
+for the space's name. Templates also accept `{repo}`, `{branch}`,
+`{issue_number}` and `{issue_title}`. Issue fields are empty without an issue.
+`{branch}` is the requested branch when the tab or window opens and the
+allocated branch once the workspace exists. Shoal leaves unknown placeholders
+literal and never expands placeholders inside inserted values.
 
 `workspace_name` takes only `{repo}`. See
 [Herdr](../../../../../../docs/reference/terminals.md#herdr).

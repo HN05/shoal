@@ -41,8 +41,6 @@ impl PlaceName {
                 ("{repo}", &self.repo),
                 ("{branch}", branch),
                 ("{name}", name),
-                // As templates written before names replaced titles say it.
-                ("{title}", name),
                 (
                     "{issue_number}",
                     &self.issue_number.map(|n| n.to_string()).unwrap_or_default(),

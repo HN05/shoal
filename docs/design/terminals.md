@@ -329,11 +329,10 @@ A rename relabels the places the space's agents run in and the places Shoal
 created for it, wherever the command runs. Each goes through the host that
 opened it, on the server its record names, as a close reaches it.
 
-A place takes a new label only while it still shows the label Shoal gave it:
-a chat's old name, or the label a workspace's previous title rendered. Any
-other label is the user's. A place labelled before its workspace's template, issue
-or branch changed keeps that stale label rather than risk overwriting the
-user's.
+A place takes a new label only while it still shows the label Shoal last
+gave it. Shoal treats any other label as the user's. If the workspace's
+template, issue or branch has changed, Shoal may leave a stale label in
+place to avoid overwriting the user's label.
 
 `shoal rename --request` asks the agent to choose a name with a fixed alert, as
 [Rename a space](../reference/workspaces.md#rename-a-space) says. It is refused

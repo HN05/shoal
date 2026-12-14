@@ -29,5 +29,8 @@ fn places_take_the_name_or_the_template_filled_with_it() {
         "375 Fix login"
     );
     assert_eq!(name(Some("{issue_number}"), None).render("topic", "x"), "");
-    assert_eq!(name(Some("[{title}]"), None).render("topic", "x"), "[x]");
+    assert_eq!(
+        name(Some("[{name}] {title}"), None).render("topic", "x"),
+        "[x] {title}"
+    );
 }
