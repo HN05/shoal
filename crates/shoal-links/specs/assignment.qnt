@@ -16,8 +16,8 @@ module assignment {
   action assignItem(existing, started) = all {
     not(reading),
     linked' = true,
-    pending' = pending or (not(linked) and existing and started),
-    expected' = if (linked) expected else existing and started,
+    pending' = (pending or (not(linked) and existing and started)),
+    expected' = if (linked) expected else (existing and started),
     queued' = queued, reading' = false,
   }
 
