@@ -10,6 +10,7 @@ use super::{Action, Role, sidebar::title, stale_text};
 use crate::{
     Model, Msg,
     replica::{Source, Stale},
+    starts::{StartItem, TitledItem},
     time::ago_phrase,
 };
 
@@ -32,6 +33,9 @@ pub struct ItemRow {
     pub draft: bool,
     pub shoal: Vec<String>,
     pub actions: Vec<Action>,
+    /// What drafts a thread that starts on the item, while no thread
+    /// works it and no start of one waits.
+    pub start: Option<Action>,
 }
 
 pub(crate) fn items(model: &Model, repository: &RepositoryId) -> ItemsView {
@@ -113,7 +117,32 @@ fn row(model: &Model, open: &OpenItem) -> ItemRow {
         actions: std::iter::once(Action::new("Open", Msg::OpenUrl(item.url.url().to_owned())))
             .chain(goes)
             .collect(),
+        start: unworked(open).then(|| start(open)),
     }
+}
+
+/// Whether no space works the item and no start on it waits in the queue,
+/// so the daemon takes a start on it.
+fn unworked(open: &OpenItem) -> bool {
+    let worked = (open.spaces.iter()).any(|linking| linking.relation == Relation::Assigned);
+    !worked && open.queued.is_empty()
+}
+
+fn start(open: &OpenItem) -> Action {
+    let item = match open.item.kind {
+        ItemKind::Issue => StartItem::Issue(open.item.number),
+        ItemKind::Pr => StartItem::Pr(open.item.number),
+    };
+    Action::new(
+        "Start a thread",
+        Msg::NewThreadOn {
+            repository: open.repository_id.clone(),
+            item: TitledItem {
+                item,
+                title: open.item.title.clone(),
+            },
+        },
+    )
 }
 
 fn queued_text(queued: &QueuedLaunch) -> String {

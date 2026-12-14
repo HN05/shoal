@@ -93,6 +93,45 @@ fn an_item_shows_what_shoal_does_about_it() {
         .map(|action| action.label.as_str())
         .collect();
     assert_eq!(labels, ["Open", "Go to Fix the login"]);
+    assert!(row.start.is_none(), "a thread works it already");
+}
+
+#[test]
+fn an_item_no_thread_works_offers_a_thread_that_starts_on_it() {
+    let opener = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(opener.clone())]);
+    let mut pr = open_item("pr", 9, "Fix the login");
+    pr.spaces.push(LinkingSpace {
+        space_id: opener.space.id.clone(),
+        relation: Relation::Opened,
+    });
+    model.update(open_items(
+        vec![open_item("issue", 7, "Login fails"), pr],
+        Some(NOW),
+        None,
+    ));
+
+    let view = shown(&mut model);
+
+    let starts = |row: &ItemRow| match row.start.as_ref().map(|start| &start.msg) {
+        Some(Msg::NewThreadOn { item, .. }) => Some(item.clone()),
+        _ => None,
+    };
+    let on = |item, title: &str| {
+        Some(TitledItem {
+            item,
+            title: title.to_owned(),
+        })
+    };
+    assert_eq!(
+        starts(&view.issues[0]),
+        on(StartItem::Issue(7), "Login fails")
+    );
+    assert_eq!(
+        starts(&view.prs[0]),
+        on(StartItem::Pr(9), "Fix the login"),
+        "a thread that only opened it works it no more"
+    );
 }
 
 #[test]

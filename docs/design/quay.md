@@ -135,6 +135,14 @@ draft that opens during one waits for its answer and no answer arrives after
 a later one's. Where a hub places the start, the default agent is the one of
 the machine it chose.
 
+An open issue or PR that no thread works, and no queued start names, offers
+a thread that starts on it. The repository's draft then names the item and
+starts without a task, which the item gives the agent, and without a branch,
+which the item names. The draft asks the daemon what a start on that item
+may take, since the item's labels can settle its mode, and offers a mode
+only where the daemon leaves one open. Taking the item off the draft keeps
+what the user wrote.
+
 The timeline holds the agent's session too: what it was prompted with, what
 it wrote, and its tool calls as the work log. The core follows the session
 of the thread the main view shows, through the daemon's event follow, and no

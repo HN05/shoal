@@ -14,6 +14,7 @@ fn row(number: &str, title: &str, labels: &[&str], shoal: &[&str]) -> ItemRow {
         draft: false,
         shoal: shoal.iter().map(|does| (*does).to_owned()).collect(),
         actions: Vec::new(),
+        start: None,
     }
 }
 
