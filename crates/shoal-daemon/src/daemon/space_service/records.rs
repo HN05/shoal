@@ -280,6 +280,23 @@ impl QueueRecords for SpaceRecords {
         shoal_agents::queue::store::queued_agent(state, id)
     }
 
+    fn launch_waits(
+        &self,
+        state: &State,
+        id: &SpaceId,
+    ) -> shoal_daemon_base::blockers::LaunchWaits {
+        blockers::editing::launch_waits(state, id)
+    }
+
+    fn retain_waits(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        id: &SpaceId,
+        waits: shoal_daemon_base::blockers::LaunchWaits,
+    ) -> anyhow::Result<()> {
+        blockers::editing::retain_waits(tx, id, waits)
+    }
+
     fn launch_waits_to_open(&self, state: &State, id: &SpaceId) -> bool {
         shoal_agents::queue::store::launch_waits_to_open(state, id)
     }

@@ -19,6 +19,19 @@ impl QueueRecords for Unqueued {
         Default::default()
     }
 
+    fn launch_waits(&self, _: &State, _: &SpaceId) -> shoal_daemon_base::blockers::LaunchWaits {
+        Default::default()
+    }
+
+    fn retain_waits(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        id: &SpaceId,
+        waits: shoal_daemon_base::blockers::LaunchWaits,
+    ) -> anyhow::Result<()> {
+        QueueRecords::retain_waits(&Absent, tx, id, waits)
+    }
+
     fn launch_waits_to_open(&self, state: &State, id: &SpaceId) -> bool {
         QueueRecords::launch_waits_to_open(&Absent, state, id)
     }
@@ -46,6 +59,19 @@ pub(crate) struct Launching;
 impl QueueRecords for Launching {
     fn queued_agent(&self, _: &State, _: &SpaceId) -> Option<Agent> {
         Some("claude".parse().expect("a valid agent"))
+    }
+
+    fn launch_waits(&self, _: &State, _: &SpaceId) -> shoal_daemon_base::blockers::LaunchWaits {
+        Default::default()
+    }
+
+    fn retain_waits(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        id: &SpaceId,
+        waits: shoal_daemon_base::blockers::LaunchWaits,
+    ) -> anyhow::Result<()> {
+        QueueRecords::retain_waits(&Absent, tx, id, waits)
     }
 
     fn launch_waits_to_open(&self, state: &State, id: &SpaceId) -> bool {

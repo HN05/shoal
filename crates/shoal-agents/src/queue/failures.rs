@@ -324,9 +324,9 @@ pub struct StoredFailure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     set_aside: Option<SetAside>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    blockers: Vec<LaunchBlocker>,
+    pub(super) blockers: Vec<LaunchBlocker>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    assignment_blockers: Vec<Vec<String>>,
+    pub(super) assignment_blockers: Vec<Vec<String>>,
     failed_at: UnixTime,
 }
 

@@ -289,6 +289,14 @@ impl shoal_spaces::daemon::Queue for Manager {
         )
     }
 
+    fn space_blocker_target<'a>(
+        &'a self,
+        repository: Option<&'a RepositoryId>,
+        named: &'a str,
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::blockers::Target>> {
+        Box::pin(self.agents.space_blocker_target(self, repository, named))
+    }
+
     fn check_blockers<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,

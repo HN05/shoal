@@ -620,8 +620,12 @@ pub trait Queue: Send + Sync {
         cause: &'a EndCause,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Refuses blockers that name work a queued launch in `repository`, or
-    /// in none, could not wait for.
+    fn space_blocker_target<'a>(
+        &'a self,
+        repository: Option<&'a RepositoryId>,
+        named: &'a str,
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::blockers::Target>>;
+
     fn check_blockers<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,
@@ -1410,6 +1414,16 @@ pub trait ExecutionRecords: Send + Sync {
 pub trait QueueRecords: Send + Sync {
     /// From the space's newest queue entry.
     fn queued_agent(&self, state: &State, id: &SpaceId) -> Option<Agent>;
+
+    fn launch_waits(&self, state: &State, id: &SpaceId)
+    -> shoal_daemon_base::blockers::LaunchWaits;
+
+    fn retain_waits(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        id: &SpaceId,
+        waits: shoal_daemon_base::blockers::LaunchWaits,
+    ) -> anyhow::Result<()>;
 
     fn launch_waits_to_open(&self, state: &State, id: &SpaceId) -> bool;
 

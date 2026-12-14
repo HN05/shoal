@@ -83,6 +83,14 @@ impl Queue for Empty {
         Box::pin(async { Ok(()) })
     }
 
+    fn space_blocker_target<'a>(
+        &'a self,
+        repository: Option<&'a RepositoryId>,
+        named: &'a str,
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::blockers::Target>> {
+        Queue::space_blocker_target(&Absent, repository, named)
+    }
+
     fn check_blockers<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,

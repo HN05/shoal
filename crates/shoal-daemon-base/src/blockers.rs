@@ -84,3 +84,32 @@ pub struct ChangedBlockers {
     pub blockers: Vec<shoal_forge_types::items::dependency::IssueBlocker>,
     pub failure: Option<anyhow::Error>,
 }
+
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct LaunchWaits {
+    pub targets: Vec<Target>,
+    pub assignments: Vec<Vec<String>>,
+}
+
+impl LaunchWaits {
+    pub fn automatic(&self, url: &str) -> bool {
+        self.assignments.iter().flatten().any(|item| item == url)
+    }
+
+    pub fn without(&self, removed: &[Target]) -> Self {
+        let mut targets = self.targets.clone();
+        targets.retain(|target| !removed.contains(target));
+        let mut assignments = self.assignments.clone();
+        for group in &mut assignments {
+            group.retain(|url| targets.iter().any(|(_, target)| target == url));
+        }
+        if assignments.iter().any(Vec::is_empty) {
+            targets.retain(|(_, target)| !self.automatic(target));
+            assignments.clear();
+        }
+        Self {
+            targets,
+            assignments,
+        }
+    }
+}
