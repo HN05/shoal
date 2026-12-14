@@ -395,6 +395,8 @@ jobs:
       # shell.
       - name: Replay fresh traces of each spec (holding a /ci-target slot)
         shell: bash
+        env:
+          CARGO_BUILD_JOBS: "1"
         run: |
           set -euo pipefail
           . .forgejo/scripts/lock-target-dir.sh
