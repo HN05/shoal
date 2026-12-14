@@ -17,6 +17,7 @@ use shoal_refs::BranchName;
 use std::fs;
 
 use crate::removal::{InspectionPolicy, UnsavedWork};
+use shoal_core::repository::ChildRepository;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Sorted.
@@ -1547,7 +1548,12 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
     let named = SpaceSelector::id(&parent.id);
     let chosen = manager
         .spaces
-        .chosen_parent(&*manager, &named, Some(&repo.id), Some(&chat.id))
+        .chosen_parent(
+            &*manager,
+            &named,
+            ChildRepository::Local(Some(&repo.id)),
+            Some(&chat.id),
+        )
         .await
         .unwrap();
     remove(&manager, &parent.id).await;

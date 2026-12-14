@@ -1,6 +1,7 @@
 //! What the spaces need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use shoal_core::execution::recovery::{Carried, LastSession, SavedEntry, StoppedAgent};
+use shoal_core::repository::ChildRepository;
 use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::among::Among;
@@ -936,7 +937,7 @@ pub trait Hub: Send + Sync {
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,
-        repository: Option<&'a RepositoryId>,
+        repository: ChildRepository<'a>,
         parent: &'a SpaceId,
     ) -> BoxFuture<'a, Result<()>>;
 

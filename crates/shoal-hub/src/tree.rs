@@ -17,6 +17,7 @@ use shoal_protocol::{
 
 use crate::{Hub, daemon::Daemon, log};
 use shoal_core::launches::SpaceRepository;
+use shoal_core::repository::{ChildRepository, url_key};
 
 impl Hub {
     pub async fn ancestors_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Vec<SpaceId> {
@@ -205,7 +206,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         space: Option<&SpaceId>,
-        repository: Option<&RepositoryId>,
+        repository: ChildRepository<'_>,
         parent: &SpaceId,
     ) -> Result<()> {
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
@@ -219,8 +220,9 @@ impl Hub {
         parent_takes_children(summary)?;
         ensure_not_machine_work(&directory, parent, &summary.name)?;
         let origin = match repository {
-            Some(id) => self.repository_origin(daemon, id).await?,
-            None => None,
+            ChildRepository::Local(Some(id)) => self.repository_origin(daemon, id).await?,
+            ChildRepository::Local(None) => None,
+            ChildRepository::ToClone(origin) => Some(url_key(origin)),
         };
         let any_repository = summary.worktree.is_none() && summary.repository.is_none();
         let same = match (&summary.repository, &origin) {

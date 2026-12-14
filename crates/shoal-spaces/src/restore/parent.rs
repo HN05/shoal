@@ -5,7 +5,7 @@ use crate::{
     scope::{Caller, Requester},
 };
 use anyhow::{Context, Result};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_core::repository::ChildRepository;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -15,7 +15,17 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         parent: Option<&SpaceSelector>,
+        caller: &Caller,
     ) -> Result<RemovedSpace> {
+        if let Some(named) = parent
+            && let Some(takeover) = self.takeover(daemon, selector).await?
+        {
+            self.ensure_takeover_allowed(daemon, caller, selector, parent)
+                .await?;
+            return self
+                .takeover_candidate(daemon, takeover, named, caller)
+                .await;
+        }
         let removed = self.restorable_here(daemon, selector).await?;
         if let Some(parent) = parent {
             self.chosen_parent_for(daemon, &removed, parent).await?;
@@ -32,7 +42,7 @@ impl Spaces {
         self.chosen_parent(
             daemon,
             named,
-            removed.repository_id.as_ref(),
+            ChildRepository::Local(removed.repository_id.as_ref()),
             Some(&removed.space_id),
         )
         .await
@@ -42,7 +52,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         named: &SpaceSelector,
-        repository: Option<&RepositoryId>,
+        repository: ChildRepository<'_>,
         child: Option<&SpaceId>,
     ) -> Result<SpaceRef> {
         if named.selects_root() {
@@ -57,7 +67,12 @@ impl Spaces {
                     &self.space_removals,
                     &self.completed_owners,
                 )?;
-                crate::tree::ensure_child_allowed(&state, repository, child, &parent.id)?;
+                crate::tree::ensure_child_allowed(
+                    &state,
+                    repository.local_id(),
+                    child,
+                    &parent.id,
+                )?;
                 Ok(parent.space_ref())
             }
             Located::Elsewhere { space, .. } => {
@@ -97,7 +112,7 @@ impl Spaces {
             true => {
                 (daemon.hub().ensure_parent_elsewhere(
                     Some(&space),
-                    repository.as_ref(),
+                    ChildRepository::Local(repository.as_ref()),
                     &parent.id,
                 ))
                 .await

@@ -17,8 +17,22 @@ use crate::{
     model::Repository,
     refusal::{Reason, Refusal},
 };
-use shoal_ids::repository_ids::RepositoryNumber;
+use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 pub use shoal_protocol::repository::*;
+
+pub enum ChildRepository<'a> {
+    Local(Option<&'a RepositoryId>),
+    ToClone(&'a str),
+}
+
+impl<'a> ChildRepository<'a> {
+    pub fn local_id(&self) -> Option<&'a RepositoryId> {
+        match self {
+            Self::Local(id) => *id,
+            Self::ToClone(_) => None,
+        }
+    }
+}
 
 pub trait OriginReader: Send + Sync {
     /// A checkout's path never counts as its origin's URL.

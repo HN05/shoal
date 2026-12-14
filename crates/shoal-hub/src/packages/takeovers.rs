@@ -73,6 +73,7 @@ impl Hub {
         .await?;
         Ok(Some(KeptPackage {
             record: manifest.space.record,
+            remote_url: manifest.remote_url,
             built_at,
         }))
     }

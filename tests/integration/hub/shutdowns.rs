@@ -154,3 +154,27 @@ fn a_machine_back_within_its_wait_keeps_every_space() {
     });
     assert_only_on_laptop(&hub, &laptop, &work, "work");
 }
+
+#[test]
+fn batch_restore_checks_an_offline_space_against_the_local_repository() {
+    let (hub, mut laptop) = machines_with(LAPTOP);
+    let repo = laptop.repo.to_str().unwrap();
+    let work = running(&laptop, &["start", repo, "--branch", "work"], "work");
+    wait_for_starts(&hub, &laptop, &[&work]);
+    let origin = super::support::git(&laptop.repo, &["remote", "get-url", "origin"]);
+    hub.ok(&["repo", "add", origin.trim(), "--name", "shared"]);
+    let parent = hub.ok(&["create", "shared", "--branch", "parent"]);
+    let local = hub.ok(&["create", "shared", "--branch", "local"]);
+    let parent = parent["id"].as_str().unwrap();
+    let local = local["id"].as_str().unwrap();
+    hub.ok(&["rm", "--wait", local, "--yes"]);
+    shut_down(&mut laptop);
+    wait_for_laptop_offline(&hub);
+
+    let restored = hub.ok(&["restore", local, &work, "--parent", parent, "--no-resume"]);
+    let reopened = restored["reopened"].as_array().unwrap();
+    assert_eq!(reopened.len(), 2, "{restored}");
+    for opened in reopened {
+        assert_eq!(opened["space"]["parent"]["id"], parent, "{opened}");
+    }
+}

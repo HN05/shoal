@@ -78,7 +78,7 @@ pub(super) async fn handle(
         RemovalMethod::RemovedSpace { space, parent } => Body::RemovedSpaces(vec![
             manager
                 .spaces
-                .restore_candidate(&**manager, &space, parent.as_ref())
+                .restore_candidate(&**manager, &space, parent.as_ref(), caller)
                 .await?,
         ]),
         RemovalMethod::LocateRemovedSpace { space } => Body::LocatedRemoved(Box::new(

@@ -18,6 +18,7 @@ use crate::{
         PackagedSpace, PackagedSpaceExt, Parts, Sessions,
     },
 };
+use shoal_core::repository::ChildRepository;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
@@ -128,8 +129,13 @@ impl Spaces {
             Some(named) => {
                 let child = (!own.copy).then_some(&own.space.space_id);
                 Some(
-                    self.chosen_parent(daemon, named, destinations.own(), child)
-                        .await?,
+                    self.chosen_parent(
+                        daemon,
+                        named,
+                        ChildRepository::Local(destinations.own()),
+                        child,
+                    )
+                    .await?,
                 )
             }
             None => None,

@@ -100,29 +100,41 @@ impl Spaces {
         origin: String,
         caller: &Caller,
     ) -> Result<RepositoryId> {
-        let selector = crate::repository::named(origin.clone())?;
+        if let Some(id) = self.registered_destination(daemon, &origin, caller).await? {
+            return Ok(id);
+        }
+        let source = clone_source(origin).into();
+        let cloned = daemon
+            .repositories()
+            .register_repository(source, None, None)
+            .await?;
+        Ok(cloned.id)
+    }
+
+    pub(in crate::restore) async fn registered_destination(
+        &self,
+        daemon: &dyn Daemon,
+        origin: &str,
+        caller: &Caller,
+    ) -> Result<Option<RepositoryId>> {
+        let selector = crate::repository::named(origin.to_owned())?;
         if !caller.clones_repositories() {
             const REFUSAL: &str = "scoped processes import only into their own repository";
             let own = daemon
                 .coordination()
                 .own_repository(daemon.coordination_daemon(), caller, &selector, REFUSAL)
                 .await?;
-            return Ok(daemon
-                .repositories()
-                .repository(crate::repository::Selector::from(&own))
-                .await?
-                .id);
+            return Ok(Some(
+                daemon
+                    .repositories()
+                    .repository(crate::repository::Selector::from(&own))
+                    .await?
+                    .id,
+            ));
         }
         match daemon.repositories().repository(selector).await {
-            Ok(repository) => Ok(repository.id),
-            Err(error) if NotRegistered::refused(&error) => {
-                let source = clone_source(origin).into();
-                let cloned = daemon
-                    .repositories()
-                    .register_repository(source, None, None)
-                    .await?;
-                Ok(cloned.id)
-            }
+            Ok(repository) => Ok(Some(repository.id)),
+            Err(error) if NotRegistered::refused(&error) => Ok(None),
             Err(error) => Err(error),
         }
     }

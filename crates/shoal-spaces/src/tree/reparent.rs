@@ -14,6 +14,7 @@ use crate::follow_ups::FollowUps;
 use crate::scope::Caller;
 use crate::{model::Reparented, model::SpaceRef, removing::Removing};
 use decide::{Change, Hold, Placement};
+use shoal_core::repository::ChildRepository;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
@@ -72,7 +73,11 @@ impl Spaces {
         let repository = repository_of(&self.store.state(), id);
         daemon
             .hub()
-            .ensure_parent_elsewhere(Some(id), repository.as_ref(), parent)
+            .ensure_parent_elsewhere(
+                Some(id),
+                ChildRepository::Local(repository.as_ref()),
+                parent,
+            )
             .await
     }
 }

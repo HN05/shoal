@@ -2,7 +2,8 @@
 //! keeps of it. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::Result;
+use anyhow::{Context, Result};
+use shoal_core::repository::ChildRepository;
 use shoal_daemon_base::log::elapsed;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -90,6 +91,35 @@ impl Spaces {
             Some(takeover) => Ok(takeover.kept.record),
             None => Err(missing),
         }
+    }
+
+    pub(super) async fn takeover_candidate(
+        &self,
+        daemon: &dyn Daemon,
+        takeover: Takeover,
+        parent: &SpaceSelector,
+        caller: &Caller,
+    ) -> Result<RemovedSpace> {
+        let kept = takeover.kept;
+        let origin = match &kept.record.repository_id {
+            Some(_) => Some(
+                kept.remote_url
+                    .as_deref()
+                    .context("the exported repository has no origin")?,
+            ),
+            None => None,
+        };
+        let local = match origin {
+            Some(url) => self.registered_destination(daemon, url, caller).await?,
+            None => None,
+        };
+        let destination = match (local.as_ref(), origin) {
+            (None, Some(url)) => ChildRepository::ToClone(url),
+            (id, _) => ChildRepository::Local(id),
+        };
+        self.chosen_parent(daemon, parent, destination, Some(&takeover.id))
+            .await?;
+        Ok(kept.record)
     }
 
     /// Imports it under its ID for `caller`, warning of the changes its

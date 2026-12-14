@@ -4,9 +4,9 @@ use crate::stand_in::{Fixture, hub::Alone, machines, relay};
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
+use shoal_core::repository::ChildRepository;
 use shoal_core::test_support::repository;
 use shoal_daemon_base::callers::reach::Question;
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::hub::Machine;
@@ -226,7 +226,7 @@ impl Hub for Far {
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,
-        repository: Option<&'a RepositoryId>,
+        repository: ChildRepository<'a>,
         parent: &'a SpaceId,
     ) -> BoxFuture<'a, Result<()>> {
         if *parent != self.far.id {

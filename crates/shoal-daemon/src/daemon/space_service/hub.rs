@@ -5,9 +5,9 @@ use std::path::Path;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_core::repository::ChildRepository;
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::move_tickets::MoveTicket;
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::directory::Keeps;
 use shoal_protocol::hub::directory::{HubView, Listed};
@@ -57,7 +57,7 @@ impl shoal_spaces::daemon::Hub for Manager {
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,
-        repository: Option<&'a RepositoryId>,
+        repository: ChildRepository<'a>,
         parent: &'a SpaceId,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(

@@ -15,6 +15,7 @@ use crate::{
     {removing::Removing, scope::Caller, spaces},
 };
 use shoal_core::launches::SpaceRepository;
+use shoal_core::repository::ChildRepository;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
@@ -204,7 +205,7 @@ impl Spaces {
             let repository = repository.as_ref();
             return daemon
                 .hub()
-                .ensure_parent_elsewhere(None, repository, parent)
+                .ensure_parent_elsewhere(None, ChildRepository::Local(repository), parent)
                 .await;
         }
         crate::tree::ready_parent(&self.store.state(), repository.as_ref(), parent)?;

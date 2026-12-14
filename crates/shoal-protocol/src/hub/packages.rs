@@ -16,6 +16,7 @@ use crate::{
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct KeptPackage {
     pub record: RemovedSpace,
+    pub remote_url: Option<String>,
     pub built_at: UnixTime,
 }
 
