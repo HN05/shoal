@@ -8,6 +8,7 @@ pub mod accounts;
 pub mod agents;
 pub mod ai;
 pub mod build;
+pub mod build_tools;
 pub mod caches;
 pub mod config;
 pub mod config_file;

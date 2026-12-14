@@ -97,21 +97,32 @@ pub fn prune_checkouts(
 /// that file's content, and each build marks the ones it uses.
 /// A caller's own `-clonedSourcePackagesDirPath` wins. Emptying caches
 /// deletes `data`, so the wrapper creates it again for the compilation
-/// cache.
+/// cache. It adds the concurrency flags the build tool adds, for a command
+/// that runs `xcodebuild` from a script.
 fn wrapper(data: &Path) -> String {
     let quoted = |path: &Path| path.display().to_string().replace('\'', r"'\''");
     format!(
         r#"#!/bin/sh
 # Written by Shoal for the xcode preset.
 mkdir -p '{data}'
-container= next=
+container= next= cloned= jobs= workers= destinations=
 for argument in "$@"; do
   if [ -n "$next" ]; then container=$argument next=; continue; fi
   case $argument in
     -project|-workspace) next=1 ;;
-    -clonedSourcePackagesDirPath) exec /usr/bin/xcodebuild "$@" ;;
+    -clonedSourcePackagesDirPath) cloned=1 ;;
+    -jobs) jobs=1 ;;
+    -parallel-testing-worker-count) workers=1 ;;
+    -maximum-concurrent-test-simulator-destinations) destinations=1 ;;
   esac
 done
+granted=${{{granted}:-}}
+if [ -n "$granted" ]; then
+  [ -n "$jobs" ] || set -- -jobs "$granted" "$@"
+  [ -n "$workers" ] || set -- -parallel-testing-worker-count "$granted" "$@"
+  [ -n "$destinations" ] || set -- -maximum-concurrent-test-simulator-destinations 1 "$@"
+fi
+if [ -n "$cloned" ]; then exec /usr/bin/xcodebuild "$@"; fi
 if [ -z "$container" ]; then
   for candidate in *.xcodeproj *.xcworkspace; do
     if [ -e "$candidate" ]; then container=$candidate; break; fi
@@ -131,6 +142,7 @@ exec /usr/bin/xcodebuild "$@"
 "#,
         data = quoted(data),
         packages = quoted(&data.join(PACKAGES)),
+        granted = crate::build_tools::xcode::JOBS_VARIABLE,
     )
 }
 

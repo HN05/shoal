@@ -90,6 +90,42 @@ fn the_wrapper_shares_checkouts_by_the_resolved_pins() {
 }
 
 #[test]
+fn the_wrapper_adds_each_concurrency_flag_the_command_lacks() {
+    let root = tempfile::tempdir().unwrap();
+    let files = root.path().join("files");
+    fs::create_dir(&files).unwrap();
+    prepare(&files, &root.path().join("cache")).unwrap();
+    let script = fs::read_to_string(files.join(BIN).join("xcodebuild"))
+        .unwrap()
+        .replace("/usr/bin/xcodebuild", "printf '%s\\n'");
+    let output = Command::new("sh")
+        .arg("-c")
+        .arg(&script)
+        .args(["xcodebuild", "-clonedSourcePackagesDirPath", "/mine"])
+        .args(["-jobs", "8", "test"])
+        .env(crate::build_tools::xcode::JOBS_VARIABLE, "3")
+        .current_dir(root.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let arguments = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        arguments.lines().collect::<Vec<_>>(),
+        [
+            "-maximum-concurrent-test-simulator-destinations",
+            "1",
+            "-parallel-testing-worker-count",
+            "3",
+            "-clonedSourcePackagesDirPath",
+            "/mine",
+            "-jobs",
+            "8",
+            "test"
+        ]
+    );
+}
+
+#[test]
 fn pruning_keeps_used_and_recent_checkouts() {
     let cache = tempfile::tempdir().unwrap();
     let packages = cache.path().join(PACKAGES);

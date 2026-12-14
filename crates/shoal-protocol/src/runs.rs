@@ -216,6 +216,23 @@ impl RunReport {
     }
 }
 
+shoal_states::states!(
+    /// A build tool whose concurrency Shoal sets as a run starts, named as
+    /// the preset that sets the tool up.
+    BuildToolName {
+        Cargo => "cargo",
+        Xcode => "xcode",
+    }
+);
+
+/// The jobs a run's `tools` run at once, which the daemon grants as the
+/// run starts and which stay for the whole run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Concurrency {
+    pub jobs: u32,
+    pub tools: Vec<BuildToolName>,
+}
+
 /// `idle` tokens wait in the fifo; clients hold the rest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Tokens {

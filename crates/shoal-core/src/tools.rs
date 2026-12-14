@@ -42,6 +42,7 @@ tools! {
     Tar => ("tar", None),
     Diff => ("diff", None),
     Plutil => ("/usr/bin/plutil", None),
+    Ps => ("/bin/ps", None),
     Launchctl => ("launchctl", None),
     Systemctl => ("systemctl", None),
     Loginctl => ("loginctl", None),
