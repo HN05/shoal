@@ -320,9 +320,9 @@ async fn a_page_of_an_unapproved_origin_reads_no_tokens() {
 #[tokio::test]
 async fn a_provider_the_gateway_cannot_reach_returns_the_failure_to_the_app() {
     let provider = provider::StandIn::start("HN05").await;
-    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let unreachable = format!("http://{}", closed.local_addr().unwrap());
-    drop(closed);
+    let reserved = tokio::net::TcpSocket::new_v4().unwrap();
+    reserved.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let unreachable = format!("http://{}", reserved.local_addr().unwrap());
     let fixture = Fixture::reaching(provider, &unreachable).await;
 
     let Step::Redirected(redirect) = fixture.get(&fixture.authorize_url()).await else {
