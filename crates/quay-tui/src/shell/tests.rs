@@ -1,5 +1,5 @@
-use super::{HelpState, ItemsState, PanelState, Shell, ThreadState};
-use crate::ui::{Drawn, ViewDrawn};
+use super::{HelpState, ItemsState, PanelState, RemovalState, Shell, ThreadState};
+use crate::ui::{Drawn, OverlayDrawn, ViewDrawn};
 
 /// A shell that scrolled its thread and its panel and moved down its
 /// items.
@@ -67,8 +67,41 @@ fn the_shortcuts_stay_within_what_the_frame_could_not_show() {
         ..Shell::default()
     };
     shell.fit(Drawn {
-        help_hidden: Some(20),
+        overlay: Some(OverlayDrawn::Help { hidden: 20 }),
         ..Drawn::default()
     });
     assert_eq!(shell.help.map(|help| help.scroll), Some(20));
+}
+
+/// The shell after a frame that left `hidden` lines of a removal below
+/// those it shows from the start.
+fn asked_with(shell: &mut Shell, hidden: usize) -> RemovalState {
+    shell.fit(Drawn {
+        overlay: Some(OverlayDrawn::Removal { hidden }),
+        ..Drawn::default()
+    });
+    shell.removal
+}
+
+#[test]
+fn a_removal_a_frame_cut_off_is_read_once_a_frame_showed_its_end() {
+    let mut shell = Shell::default();
+    assert!(shell.removal.read(), "no frame cut anything off yet");
+    assert!(!asked_with(&mut shell, 4).read());
+
+    shell.removal.scroll = usize::MAX;
+    let end = asked_with(&mut shell, 4);
+    assert_eq!((end.scroll, end.read()), (4, true));
+
+    shell.removal.scroll = 0;
+    assert!(asked_with(&mut shell, 4).read(), "its end showed before");
+}
+
+#[test]
+fn a_frame_without_a_removal_forgets_where_the_last_one_was_scrolled_to() {
+    let mut shell = Shell::default();
+    shell.removal.scroll = 3;
+    asked_with(&mut shell, 4);
+    shell.fit(Drawn::default());
+    assert_eq!(shell.removal, RemovalState::default());
 }

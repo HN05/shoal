@@ -876,6 +876,43 @@ fn capital_d_asks_before_a_thread_is_removed_and_only_y_confirms() {
     assert!(model.screen().removal.is_none());
 }
 
+/// A shell and a model that ask to remove a thread the daemon checked.
+fn asked_to_remove() -> (Shell, Model) {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("D"));
+    model.update(Msg::RemovalChecked {
+        space: "w1".into(),
+        result: Ok(Box::new(quay_core::fixtures::removal("w1"))),
+    });
+    (shell, model)
+}
+
+#[test]
+fn a_modified_y_confirms_no_removal() {
+    let (mut shell, mut model) = asked_to_remove();
+    press(&mut shell, &mut model, &[control('y')]);
+    assert!(model.screen().removal.is_some());
+    assert!(model.writes().pending().next().is_none());
+}
+
+#[test]
+fn y_confirms_a_removal_a_frame_cut_off_only_once_its_end_showed() {
+    use crate::ui::{Drawn, OverlayDrawn};
+    let (mut shell, mut model) = asked_to_remove();
+    let cut_off = Drawn {
+        overlay: Some(OverlayDrawn::Removal { hidden: 2 }),
+        ..Drawn::default()
+    };
+    shell.fit(cut_off);
+    press(&mut shell, &mut model, &typed("y"));
+    assert!(model.writes().pending().next().is_none());
+
+    press(&mut shell, &mut model, &typed("jj"));
+    shell.fit(cut_off);
+    press(&mut shell, &mut model, &typed("y"));
+    assert!(model.writes().pending().next().is_some());
+}
+
 #[test]
 fn escape_keeps_the_thread_a_removal_asked_about() {
     let (mut shell, mut model) = (in_thread(), shown());

@@ -52,11 +52,23 @@ pub struct Drawn {
     /// What the frame drew beside the sidebar that scrolls or has rows.
     /// The shell keeps its place in what the frame did not draw.
     pub view: Option<ViewDrawn>,
-    /// How many lines of the shortcuts lie below the frame's when it
-    /// shows their start, where it drew them.
-    pub help_hidden: Option<usize>,
+    /// What the frame drew over the view that scrolls.
+    pub overlay: Option<OverlayDrawn>,
     /// Whether the frame shows work under way, whose mark moves.
     pub animated: bool,
+}
+
+/// How many lines of an overlay lie below the frame's when it shows the
+/// overlay's start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayDrawn {
+    Help {
+        hidden: usize,
+    },
+    /// What a removal the daemon checked takes.
+    Removal {
+        hidden: usize,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,7 +107,7 @@ pub fn draw(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Drawn {
         drawn.animated =
             matches!(drawn.view, Some(ViewDrawn::Thread { .. })) && animated(&screen.main);
     }
-    drawn.help_hidden = draw_overlay(frame, screen, shell);
+    drawn.overlay = draw_overlay(frame, screen, shell);
     drawn
 }
 
@@ -137,14 +149,15 @@ fn draw_view(frame: &mut Frame, area: Rect, screen: &Screen, shell: &Shell) -> O
     }
 }
 
-/// Draw what lies over the view, if anything does, and return how many
-/// lines of the shortcuts lie below the frame's, where it drew them.
-fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Option<usize> {
+/// Draw what lies over the view, if anything does, and return what of it
+/// scrolls.
+fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Option<OverlayDrawn> {
     let (area, colours) = (frame.area(), shell.palette);
     if let Some(palette) = &screen.palette {
         overlay::palette(frame, area, palette, colours);
     } else if let Some(removal) = &screen.removal {
-        overlay::removal::draw(frame, area, removal, colours);
+        let hidden = overlay::removal::draw(frame, area, removal, shell.removal, colours)?;
+        return Some(OverlayDrawn::Removal { hidden });
     } else if let Some(settings) = &screen.settings {
         overlay::settings::draw(frame, area, settings, shell.settings_cursor, colours);
     } else if shell.requests.open {
@@ -153,7 +166,8 @@ fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Option<usi
     } else if shell.alerts.open && !screen.alerts.is_empty() {
         overlay::alerts::draw(frame, area, &screen.alerts, shell.alerts.cursor, colours);
     } else if let Some(help) = shell.help {
-        return Some(overlay::help(frame, area, help.scroll, colours));
+        let hidden = overlay::help(frame, area, help.scroll, colours);
+        return Some(OverlayDrawn::Help { hidden });
     }
     None
 }

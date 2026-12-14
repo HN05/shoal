@@ -227,8 +227,10 @@ agent.
 
 In a thread, `s` interrupts the agent's turn and `r` resumes a stopped
 agent, in normal mode only. The footer names the key while it applies. `D`
-asks to remove the thread, there and on its row in the sidebar, and only `y`
-confirms the removal it then shows.
+asks to remove the thread, there and on its row in the sidebar, and only an
+unmodified `y` confirms the removal it then shows. What the removal takes
+scrolls where the terminal cuts it off, and `y` confirms once its end has
+shown.
 
 The right panel shows in the thread's place, under the same title: the
 diff with each line's number, the files, the previews and the PRs, which

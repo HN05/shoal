@@ -415,6 +415,34 @@ fn the_shortcuts_scroll_to_those_a_small_terminal_cuts_off() {
 }
 
 #[test]
+fn a_short_terminal_scrolls_what_a_removal_takes_before_it_offers_to_remove() {
+    let mut model = shown();
+    model.update(Msg::RemoveSpace("w1".into()));
+    let mut removal = quay_core::fixtures::removal("w1");
+    removal.losses = (1..=9).map(|loss| format!("Loss {loss}.")).collect();
+    removal.changed_files = Vec::new();
+    let result = Ok(Box::new(removal));
+    model.update(Msg::RemovalChecked {
+        space: "w1".into(),
+        result,
+    });
+    let mut shell = Shell::default();
+
+    let start = screen(&model, &shell, 80, 10);
+    assert!(
+        start.contains("Loss 1.") && !start.contains("Loss 9."),
+        "{start}"
+    );
+    assert!(start.contains("scroll to the end"), "{start}");
+    assert!(!start.contains("y removes"), "{start}");
+
+    shell.removal.scroll = usize::MAX;
+    let end = screen(&model, &shell, 80, 10);
+    assert!(end.contains("Loss 9.") && !end.contains("Loss 1."), "{end}");
+    assert!(end.contains("y removes"), "{end}");
+}
+
+#[test]
 fn a_frame_s_sides_stay_beside_what_the_frame_holds() {
     let model = shown();
     let mut shell = Shell {

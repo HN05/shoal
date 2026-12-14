@@ -1,6 +1,6 @@
 use shoal_protocol::item_numbers::ItemNumber;
 
-use crate::ui::{Drawn, Palette, Tick, ViewDrawn};
+use crate::ui::{Drawn, OverlayDrawn, Palette, Tick, ViewDrawn};
 
 /// What the terminal client keeps that the core does not: where the keys
 /// go, and which part of each view shows.
@@ -19,6 +19,7 @@ pub struct Shell {
     pub shown: Option<String>,
     /// The shortcuts, while they show.
     pub help: Option<HelpState>,
+    pub removal: RemovalState,
     /// Why what the user last asked of the terminal or the desktop failed,
     /// until the next key.
     pub failure: Option<String>,
@@ -167,6 +168,34 @@ pub struct HelpState {
     pub pending_g: bool,
 }
 
+/// Where what a removal takes is scrolled to, while the user is asked to
+/// confirm it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RemovalState {
+    /// The line it shows first.
+    pub scroll: usize,
+    /// Whether a frame showed its last line. None before the first frame.
+    pub end_shown: Option<bool>,
+}
+
+impl RemovalState {
+    /// Whether no frame cut off what the removal takes, or one showed its
+    /// end since.
+    pub fn read(self) -> bool {
+        self.end_shown != Some(false)
+    }
+
+    /// The state after a frame that left `hidden` lines below those it
+    /// shows from the start.
+    fn fitted(self, hidden: usize) -> Self {
+        let scroll = self.scroll.min(hidden);
+        Self {
+            scroll,
+            end_shown: Some(self.end_shown == Some(true) || scroll == hidden),
+        }
+    }
+}
+
 impl Shell {
     pub fn show_help(&mut self) {
         self.help = Some(HelpState::default());
@@ -195,9 +224,13 @@ impl Shell {
             }
             None => {}
         }
-        if let (Some(help), Some(hidden)) = (&mut self.help, drawn.help_hidden) {
+        if let (Some(help), Some(OverlayDrawn::Help { hidden })) = (&mut self.help, drawn.overlay) {
             help.scroll = help.scroll.min(hidden);
         }
+        self.removal = match drawn.overlay {
+            Some(OverlayDrawn::Removal { hidden }) => self.removal.fitted(hidden),
+            _ => RemovalState::default(),
+        };
         self.sidebar.cursor = (self.sidebar.cursor).min(drawn.sidebar_rows.saturating_sub(1));
         self.animated = drawn.animated;
     }

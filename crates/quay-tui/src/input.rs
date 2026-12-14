@@ -5,6 +5,7 @@ mod help;
 mod items;
 mod panel;
 mod removal;
+mod scroll;
 mod settings;
 mod sidebar;
 mod thread;
@@ -118,7 +119,7 @@ fn handle_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
     }
     match takes {
         Takes::Palette(palette) => palette_key(shell, palette, key),
-        Takes::Removal(asked) => removal::key(asked, key),
+        Takes::Removal(asked) => removal::key(&mut shell.removal, asked, key),
         Takes::Settings(settings) => settings::key(shell, settings, key),
         Takes::Request(request) => request_key(shell, request, key),
         Takes::Alerts => alerts::key(shell, screen, key),
@@ -270,7 +271,8 @@ fn selects(palette: &Palette) -> bool {
     items.any(|item| item.selected)
 }
 
-/// Turn the wheel over the shortcuts while they show, else over what
+/// Turn the wheel over the shortcuts or a removal's losses while they
+/// show, else over what
 /// shows beside the sidebar: the right panel while it is open, else the
 /// thread. What else lies over the view takes no wheel.
 fn handle_wheel(shell: &mut Shell, screen: &Screen, mouse: MouseEvent) -> Outcome {
@@ -282,6 +284,9 @@ fn handle_wheel(shell: &mut Shell, screen: &Screen, mouse: MouseEvent) -> Outcom
     let takes = Takes::of(shell, screen);
     if let (Takes::Help, Some(shown)) = (&takes, &mut shell.help) {
         help::wheel(shown, up);
+    }
+    if let Takes::Removal(_) = takes {
+        removal::wheel(&mut shell.removal, up);
     }
     if !takes.is_pane() {
         return Outcome::none();
