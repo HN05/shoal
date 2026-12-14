@@ -76,6 +76,17 @@ impl<'a> StepContainer<'a> {
         usage.await.ok().flatten()
     }
 
+    /// Whether the kernel's OOM killer killed a process of the step's
+    /// container, which the container's state keeps until its removal. A
+    /// state that cannot be read counts as no kill.
+    pub(super) async fn oom_killed(&self) -> bool {
+        let docker_host = &self.image.runtime.docker_host;
+        let killed = self
+            .containers
+            .container_oom_killed(docker_host, &self.name);
+        killed.await.unwrap_or(false)
+    }
+
     /// Remove the step's container, which outlives the CLI that a stop or
     /// a deadline kills, once the runtime confirms it gone.
     pub(super) async fn remove(&self) {
@@ -122,7 +133,8 @@ fn container_name(repository: &RepositoryId) -> String {
 }
 
 /// `argv` as the CLI of `image`'s runtime runs it in a container of the
-/// image named `name`, removed once it exits, mounting `mounts` each at its
+/// image named `name`, which stays once it exits so its state can be read
+/// before its removal, mounting `mounts` each at its
 /// host path, in `worktree`, with the variables `names` from the CLI's own
 /// environment, so no value shows on its command line.
 fn run_argv<'a>(
@@ -137,7 +149,7 @@ fn run_argv<'a>(
         .collect();
     // An image's entrypoint would take the step's command as its arguments,
     // as `cargo` would `cargo build`; the step's command runs alone.
-    run.extend(["run", "--rm", "--pull=never", "--entrypoint=", "--name", name].map(OsString::from));
+    run.extend(["run", "--pull=never", "--entrypoint=", "--name", name].map(OsString::from));
     for path in mounts {
         let path = mount_path(path)?;
         run.extend(["--volume".into(), format!("{path}:{path}").into()]);

@@ -39,7 +39,6 @@ fn a_step_runs_in_the_image_by_its_id_with_its_directories_at_their_host_paths()
             "--host",
             "unix:///run/user/1000/docker.sock",
             "run",
-            "--rm",
             "--pull=never",
             "--entrypoint=",
             "--name",
@@ -109,6 +108,14 @@ impl Containers for Refusing {
         _: &'a str,
     ) -> futures_util::future::BoxFuture<'a, Result<Option<TreeUsage>>> {
         unreachable!("a removal reads no usage")
+    }
+
+    fn container_oom_killed<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> futures_util::future::BoxFuture<'a, Result<bool>> {
+        unreachable!("a removal reads no state")
     }
 
     fn remove_container<'a>(

@@ -380,7 +380,9 @@ removing the seed removes it too. A removal that fails is tried again until
 the runtime confirms the container gone, and the build keeps its gate and
 admission meanwhile: the container could otherwise write to the worktree and
 its caches once the build ends, beyond the queue's count. The build's memory
-is the container's, as the runtime's stats report it.
+is the container's, as the runtime's stats report it. The runtime runs the
+container's processes outside the CLI's control group, so a step reads an OOM
+kill from the container's state, which stays until its removal.
 
 A build in an image runs without the jobserver a build on the host shares
 among its steps. The jobserver hands each step a descriptor, and the runtime

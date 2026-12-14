@@ -38,6 +38,14 @@ impl Containers for Manager {
         Box::pin(self.leases.container_tree_usage(docker_host, name))
     }
 
+    fn container_oom_killed<'a>(
+        &'a self,
+        docker_host: &'a str,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.leases.container_oom_killed(docker_host, name))
+    }
+
     fn remove_container<'a>(
         &'a self,
         docker_host: &'a str,

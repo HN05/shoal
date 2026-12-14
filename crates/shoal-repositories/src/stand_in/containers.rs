@@ -34,6 +34,10 @@ impl Containers for NoRuntime {
         Box::pin(async { bail!("no container runtime serves its API here") })
     }
 
+    fn container_oom_killed<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { bail!("no container runtime serves its API here") })
+    }
+
     fn remove_container<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { bail!("no container runtime serves its API here") })
     }

@@ -57,6 +57,32 @@ impl Leases {
         .await
     }
 
+    /// Whether the kernel's OOM killer killed a process of the container
+    /// `name` on the API at `docker_host`, as its state says; none for a
+    /// container that has gone.
+    pub async fn container_oom_killed(&self, docker_host: &str, name: &str) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct Inspected {
+            #[serde(rename = "State")]
+            state: State,
+        }
+        #[derive(Deserialize)]
+        struct State {
+            #[serde(rename = "OOMKilled", default)]
+            oom_killed: bool,
+        }
+        let path = format!(
+            "/containers/{}/json",
+            shoal_core::percent::encoded(name.as_bytes())
+        );
+        bounded(async {
+            let engine = Engine::at(docker_host).await?;
+            let inspected = engine.get::<Inspected>(&path).await?;
+            Ok(inspected.is_some_and(|inspected| inspected.state.oom_killed))
+        })
+        .await
+    }
+
     /// Remove the container `name` on the API at `docker_host`, running or
     /// not, with its anonymous volumes; one that has gone counts as removed.
     pub async fn remove_container(&self, docker_host: &str, name: &str) -> Result<()> {

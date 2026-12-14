@@ -289,10 +289,18 @@ impl<'a> Steps<'a> {
         // its ID and the build's OOM score with it.
         self.memory.admission.runs_in(None);
         let status = child.wait().await?;
-        self.memory
-            .step_ended(status, stopped.is_err(), kills.counts());
+        let killed = kills.killed();
         group_gone(group).await;
         guard.0 = None;
+        // Only once the guard is disarmed: a shutdown that ends this future
+        // during the read must not signal a group that has taken the ID.
+        let oom = match self.container {
+            // The runtime runs the container's processes outside the CLI's
+            // control group, which then counts none of their kills.
+            Some(container) => container.oom_killed().await,
+            None => killed,
+        };
+        self.memory.step_ended(status, stopped.is_err(), oom);
         if let Some(scope) = scope {
             scope.stop().await?;
         }

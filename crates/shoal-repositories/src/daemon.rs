@@ -285,6 +285,14 @@ pub trait Containers: Send + Sync {
         name: &'a str,
     ) -> BoxFuture<'a, Result<Option<TreeUsage>>>;
 
+    /// Whether the kernel's OOM killer killed a process of the container
+    /// `name` on the API at `docker_host`, as its state says.
+    fn container_oom_killed<'a>(
+        &'a self,
+        docker_host: &'a str,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<bool>>;
+
     /// Remove the container `name` on the API at `docker_host`, whether it
     /// runs or has gone.
     fn remove_container<'a>(

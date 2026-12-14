@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use shoal_core::process::usage::TreeUsage;
 
-use super::BuildMemory;
+use super::{BuildMemory, killed_between};
 use crate::stand_in::SeedBuilds;
 
 #[test]
@@ -12,9 +12,17 @@ fn an_oom_kill_below_a_step_that_exits_by_itself_counts() {
     let admission = SeedBuilds::default().admission(&"repo".into());
     let memory = BuildMemory::new(&admission).unwrap();
     // `cargo` exits 101 after the kernel killed a `rustc` below it.
-    memory.step_ended(ExitStatus::from_raw(101 << 8), false, (Some(2), Some(3)));
+    memory.step_ended(ExitStatus::from_raw(101 << 8), false, true);
     assert!(memory.oom_killed());
     assert!(!memory.cut_short());
+}
+
+#[test]
+fn a_kill_counts_only_where_its_group_counted_one_more() {
+    assert!(killed_between((Some(2), Some(3))));
+    assert!(!killed_between((Some(3), Some(3))));
+    assert!(!killed_between((None, Some(3))));
+    assert!(!killed_between((Some(2), None)));
 }
 
 #[tokio::test(start_paused = true)]

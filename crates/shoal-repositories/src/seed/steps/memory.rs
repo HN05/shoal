@@ -95,17 +95,11 @@ impl<'a> BuildMemory<'a> {
         self.oom_killed.load(Ordering::Relaxed)
     }
 
-    /// Record how a step ended: with `status`, `stopped` early, or with an
-    /// OOM kill its control group counted between its start and its end,
-    /// `kills`. The kill may hit a process below the step, such as `rustc`
-    /// under a `cargo` that then exits by itself.
-    pub(super) fn step_ended(
-        &self,
-        status: ExitStatus,
-        stopped: bool,
-        kills: (Option<u64>, Option<u64>),
-    ) {
-        let oom = matches!(kills, (Some(before), Some(after)) if after > before);
+    /// Record how a step ended: with `status`, `stopped` early, or after the
+    /// kernel's OOM killer killed one of its processes, `oom`. The kill may
+    /// hit a process below the step, such as `rustc` under a `cargo` that
+    /// then exits by itself.
+    pub(super) fn step_ended(&self, status: ExitStatus, stopped: bool, oom: bool) {
         if oom && !stopped {
             self.oom_killed.store(true, Ordering::Relaxed);
         } else if stopped || status.signal().is_some() {
@@ -250,6 +244,17 @@ impl Kills {
     pub(super) fn counts(&self) -> (Option<u64>, Option<u64>) {
         (self.before, Self::read(self.group.as_deref()))
     }
+
+    /// Whether the step's control group counted an OOM kill since its start.
+    pub(super) fn killed(&self) -> bool {
+        killed_between(self.counts())
+    }
+}
+
+/// Whether a control group counted an OOM kill between `before` and `after`,
+/// its counts at a step's start and end, where both could be read.
+fn killed_between((before, after): (Option<u64>, Option<u64>)) -> bool {
+    matches!((before, after), (Some(before), Some(after)) if after > before)
 }
 
 struct Sample {
