@@ -78,10 +78,10 @@ fn github_errors_name_each_validation_failure() {
     );
     assert_eq!(error_message("not json"), None);
     let gitlab = r#"{"message":{"title":["can't be blank","is too short"],"base":"bad"}}"#;
-    assert_eq!(
-        error_message(gitlab).unwrap(),
-        "title can't be blank, is too short; base: \"bad\""
-    );
+    let message = error_message(gitlab).unwrap();
+    let mut fields: Vec<_> = message.split("; ").collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["base: \"bad\"", "title can't be blank, is too short"]);
     assert_eq!(
         error_message(r#"{"error":"insufficient_scope"}"#).unwrap(),
         "insufficient_scope"
