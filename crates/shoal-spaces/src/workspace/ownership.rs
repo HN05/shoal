@@ -14,6 +14,7 @@ use shoal_daemon_base::ownership::{
 };
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
 use std::{
@@ -26,7 +27,12 @@ use std::{
 /// the marker proves ownership. A recorded path alone keeps a directory from
 /// passing to another workspace without a reclaim at it.
 pub fn claims_git_dir(workspace: &Workspace, git_dir: &Path, marker: Option<&str>) -> bool {
-    marker == Some(workspace.id.as_str()) || records_git_dir(workspace, git_dir)
+    marker == Some(worktree_id(workspace).as_str()) || records_git_dir(workspace, git_dir)
+}
+
+/// The ID its admin directory's owner marker names.
+fn worktree_id(workspace: &Workspace) -> &WorktreeId {
+    &workspace.repository.worktree.id
 }
 
 /// Compares real paths where both exist.
@@ -290,7 +296,8 @@ impl Spaces {
         if !self.created_for(workspace, &git_dir).await? {
             return Ok(workspace.clone());
         }
-        self.release_stale_owner(&git_dir, &workspace.id).await?;
+        self.release_stale_owner(&git_dir, worktree_id(workspace))
+            .await?;
         self.record_git_dir(workspace, git_dir).await?;
         self.workspace_by_id(&workspace.id).await
     }
@@ -302,7 +309,7 @@ impl Spaces {
             let git_dir = git_dir.to_owned();
             off_runtime::run(move || marked_owner(&git_dir)).await?
         };
-        if marked.is_some_and(|owner| owner != workspace.id.as_str()) {
+        if marked.is_some_and(|owner| owner != worktree_id(workspace).as_str()) {
             return Ok(false);
         }
         let branch = git::worktree::admin_dir_branch(git_dir).await?;
@@ -368,7 +375,8 @@ impl Spaces {
                 );
             }
         }
-        self.release_stale_owner(&git_dir, &workspace.id).await?;
+        self.release_stale_owner(&git_dir, worktree_id(workspace))
+            .await?;
         self.record_git_dir(workspace, git_dir).await?;
         self.verify_worktree(daemon, &self.workspace_by_id(&workspace.id).await?)
             .await
@@ -380,12 +388,12 @@ impl Spaces {
     pub(super) async fn release_stale_owner(
         &self,
         git_dir: &Path,
-        workspace_id: &SpaceId,
+        worktree: &WorktreeId,
     ) -> Result<()> {
         let workspaces = self.list_workspaces().await?;
         let git_dir = git_dir.to_owned();
-        let workspace_id = workspace_id.to_owned();
-        off_runtime::run(move || release_stale_marker(&git_dir, &workspace_id, &workspaces)).await
+        let worktree = worktree.to_owned();
+        off_runtime::run(move || release_stale_marker(&git_dir, &worktree, &workspaces)).await
     }
 
     /// Read when first needed.
@@ -440,7 +448,7 @@ impl Spaces {
     /// whether anything changed.
     pub async fn record_git_dir(&self, workspace: &Workspace, git_dir: PathBuf) -> Result<bool> {
         let marked = {
-            let (git_dir, id) = (git_dir.clone(), workspace.id.clone());
+            let (git_dir, id) = (git_dir.clone(), worktree_id(workspace).clone());
             off_runtime::run(move || mark_git_dir(&git_dir, &id)).await?
         };
         if workspace.checkout.git_dir() == Some(git_dir.as_path()) {
@@ -453,6 +461,28 @@ impl Spaces {
                 Ok(true)
             })
             .await
+    }
+
+    /// Rewrites each admin directory marker that names the space working
+    /// in the worktree, as releases before worktrees had IDs of their own
+    /// wrote it, to name the worktree. Runs at startup, before the audit
+    /// verifies the markers.
+    pub async fn mark_worktrees_by_their_ids(&self) -> Result<()> {
+        for workspace in self.list_workspaces().await? {
+            let Some(git_dir) = workspace.checkout.git_dir().map(Path::to_owned) else {
+                continue;
+            };
+            let (space, worktree) = (workspace.id.clone(), worktree_id(&workspace).clone());
+            let remarked =
+                off_runtime::run(move || remark_space_marker(&git_dir, &space, &worktree)).await;
+            if let Err(error) = remarked {
+                crate::log!(
+                    "owner marker of {} not rewritten: {error:#}",
+                    workspace.name
+                );
+            }
+        }
+        Ok(())
     }
 
     /// The worktree may be missing.
@@ -495,12 +525,12 @@ impl Spaces {
 /// Refuses unless the owner marker makes the directory the workspace's own,
 /// whatever its worktree holds.
 pub async fn verify_admin_dir_owner(workspace: &Workspace, git_dir: &Path) -> Result<()> {
-    let (git_dir, id) = (git_dir.to_owned(), workspace.id.clone());
-    off_runtime::run(move || verify_owner(&git_dir, &id)).await
+    let (git_dir, id) = (git_dir.to_owned(), worktree_id(workspace).clone());
+    off_runtime::run(move || verify_owner(&git_dir, id.as_str())).await
 }
 
 fn verify_git_dir(workspace: &Workspace, git_dir: &Path) -> Result<()> {
-    verify_owner(git_dir, &workspace.id)?;
+    verify_owner(git_dir, worktree_id(workspace).as_str())?;
     if let Some(expected) = workspace.checkout.git_dir() {
         ensure!(
             fs::canonicalize(expected)? == git_dir,
@@ -511,31 +541,39 @@ fn verify_git_dir(workspace: &Workspace, git_dir: &Path) -> Result<()> {
 }
 
 /// Refuses an admin directory another of the `workspaces` owns, and clears a
-/// marker naming a workspace other than `workspace_id` that none of them is.
+/// marker naming a worktree other than `worktree` that none of them is.
 fn release_stale_marker(
     git_dir: &Path,
-    workspace_id: &SpaceId,
+    worktree: &WorktreeId,
     workspaces: &[Workspace],
 ) -> Result<()> {
     let marked = marked_owner(git_dir)?;
     for other in workspaces {
         ensure!(
-            other.id == *workspace_id || !claims_git_dir(other, git_dir, marked.as_deref()),
+            worktree_id(other) == worktree || !claims_git_dir(other, git_dir, marked.as_deref()),
             "Git worktree is already owned by {}; restore its recorded path",
             other.name
         );
     }
-    if marked.is_some_and(|owner| owner != *workspace_id) {
+    if marked.is_some_and(|owner| owner != worktree.as_str()) {
         clear_owner(git_dir)?;
     }
     Ok(())
 }
 
+/// Marks `git_dir` as `worktree`'s where its marker names `space`.
+fn remark_space_marker(git_dir: &Path, space: &SpaceId, worktree: &WorktreeId) -> Result<()> {
+    if marked_owner(git_dir)?.as_deref() == Some(space.as_str()) {
+        mark_owner(git_dir, worktree.as_str())?;
+    }
+    Ok(())
+}
+
 /// Returns whether it already was.
-fn mark_git_dir(git_dir: &Path, workspace_id: &SpaceId) -> Result<bool> {
-    let marked = marked_owner(git_dir)?.as_deref() == Some(workspace_id.as_str());
+fn mark_git_dir(git_dir: &Path, worktree: &WorktreeId) -> Result<bool> {
+    let marked = marked_owner(git_dir)?.as_deref() == Some(worktree.as_str());
     if !marked {
-        mark_owner(git_dir, workspace_id.as_str())?;
+        mark_owner(git_dir, worktree.as_str())?;
     }
     Ok(marked)
 }
@@ -554,8 +592,8 @@ fn moved_worktree(workspace: &Workspace, directory: &Path) -> Result<Option<Path
     // Only this workspace's admin directory proves that its worktree moved;
     // one marked for another workspace means this worktree was deleted.
     match marked_owner(directory)? {
-        Some(owner) if owner != workspace.id => return Ok(None),
-        _ => verify_owner(directory, &workspace.id)?,
+        Some(owner) if owner != worktree_id(workspace).as_str() => return Ok(None),
+        _ => verify_owner(directory, worktree_id(workspace).as_str())?,
     }
     Ok(Some(path.to_owned()))
 }

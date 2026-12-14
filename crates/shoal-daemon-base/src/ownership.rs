@@ -2,7 +2,6 @@
 //! administrative directory, and the filesystem identity of a repository's
 //! checkout and directory.
 use anyhow::{Context, Result, ensure};
-use shoal_ids::space_ids::SpaceId;
 use std::{
     fs,
     io::ErrorKind,
@@ -13,12 +12,12 @@ use std::{
 
 pub mod paths;
 
-/// Names the owning workspace inside a worktree's Git admin directory. Git keeps
+/// Names the owning worktree inside a worktree's Git admin directory. Git keeps
 /// unknown files there across moves and discards them with the worktree, so the
 /// marker survives device renumbering, restores and copies but not re-creation.
 pub const OWNER_MARKER: &str = "shoal-workspace";
 
-/// The workspace ID recorded in an admin directory, if Shoal marked it.
+/// The worktree ID recorded in an admin directory, if Shoal marked it.
 pub fn marked_owner(git_dir: &Path) -> Result<Option<String>> {
     match fs::read_to_string(git_dir.join(OWNER_MARKER)) {
         Ok(owner) => Ok(Some(owner.trim_end().to_owned())),
@@ -27,7 +26,7 @@ pub fn marked_owner(git_dir: &Path) -> Result<Option<String>> {
     }
 }
 
-/// Mark the admin directory as `owner`'s: a workspace's ID, or the seed
+/// Mark the admin directory as `owner`'s: a worktree's ID, or the seed
 /// build's owner.
 pub fn mark_owner(git_dir: &Path, owner: &str) -> Result<()> {
     // Rename into place so a crash never leaves a truncated marker.
@@ -45,14 +44,14 @@ pub fn clear_owner(git_dir: &Path) -> Result<()> {
     }
 }
 
-/// Prove an admin directory belongs to a workspace by its marker.
-pub fn verify_owner(git_dir: &Path, workspace_id: &SpaceId) -> Result<()> {
-    let owner = marked_owner(git_dir)?.context(
+/// Prove an admin directory belongs to the worktree `owner` by its marker.
+pub fn verify_owner(git_dir: &Path, owner: &str) -> Result<()> {
+    let marked = marked_owner(git_dir)?.context(
         "Git worktree ownership is unverified; check the worktree, then reclaim it with shoal adopt <its path>",
     )?;
     ensure!(
-        owner == *workspace_id,
-        "Git worktree metadata is marked as another Shoal workspace's; ownership cannot be verified"
+        marked == owner,
+        "Git worktree metadata is marked as another Shoal worktree's; ownership cannot be verified"
     );
     Ok(())
 }

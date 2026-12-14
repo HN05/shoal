@@ -584,6 +584,10 @@ async fn start(
     startup
         .step("removing earlier tasks' spaces", tasks)
         .await?;
+    let markers = manager.spaces.mark_worktrees_by_their_ids();
+    startup
+        .step("marking worktrees by their IDs", markers)
+        .await?;
     let audit = manager.spaces.audit_worktrees(&*manager);
     startup.step("auditing worktrees", audit).await?;
     // Before requests and the agent queue, which admit nothing while paused.

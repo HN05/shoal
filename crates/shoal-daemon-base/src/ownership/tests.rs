@@ -1,5 +1,4 @@
 use super::*;
-use shoal_ids::space_ids::SpaceId;
 use std::time::Duration;
 
 #[cfg(target_os = "linux")]
@@ -27,11 +26,11 @@ fn linux_identity_uses_birth_time_when_the_filesystem_exposes_it() -> Result<()>
 fn only_the_marker_proves_ownership() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let git_dir = temp.path();
-    assert!(verify_owner(git_dir, &SpaceId::from("workspace")).is_err());
+    assert!(verify_owner(git_dir, "workspace").is_err());
     mark_owner(git_dir, "workspace")?;
     assert_eq!(marked_owner(git_dir)?.as_deref(), Some("workspace"));
-    verify_owner(git_dir, &SpaceId::from("workspace"))?;
-    assert!(verify_owner(git_dir, &SpaceId::from("other")).is_err());
+    verify_owner(git_dir, "workspace")?;
+    assert!(verify_owner(git_dir, "other").is_err());
     mark_owner(git_dir, "other")?;
     assert_eq!(marked_owner(git_dir)?.as_deref(), Some("other"));
     assert!(!git_dir.join(format!("{OWNER_MARKER}.partial")).exists());

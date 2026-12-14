@@ -96,7 +96,8 @@ impl Spaces {
         // A marker naming no recorded workspace outlived its record or a
         // reset state directory. One naming a recorded workspace refuses
         // adoption.
-        self.release_stale_owner(&git_dir, &workspace.id).await?;
+        self.release_stale_owner(&git_dir, &workspace.repository.worktree.id)
+            .await?;
         // Mark before the record exists, so no record is ever without its
         // proof. A refused insertion leaves a marker naming no workspace,
         // which the next claim of the directory clears.
@@ -234,7 +235,8 @@ impl Spaces {
 
     async fn record_copy_identity(&self, workspace: &Workspace) -> Result<()> {
         let git_dir = git::git_dir(&workspace.path).await?;
-        self.release_stale_owner(&git_dir, &workspace.id).await?;
+        self.release_stale_owner(&git_dir, &workspace.repository.worktree.id)
+            .await?;
         self.record_git_dir(workspace, git_dir).await?;
         Ok(())
     }

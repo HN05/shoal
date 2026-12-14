@@ -1196,7 +1196,7 @@ async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness()
     assert!(w.checkout.git_dir().is_some());
     assert_eq!(
         fs::read_to_string(w.checkout.git_dir().unwrap().join("shoal-workspace")).unwrap(),
-        format!("{}\n", w.id)
+        format!("{}\n", w.repository.worktree.id)
     );
     assert_eq!(git(&path, &["status", "--porcelain"]), before);
     assert_eq!(

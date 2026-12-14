@@ -159,7 +159,7 @@ async fn a_retried_creation_records_the_admin_directory_a_cut_short_one_left() -
     assert_eq!(created.checkout.git_dir(), Some(admin_dir.as_path()));
     assert_eq!(
         marked_owner(&admin_dir)?.as_deref(),
-        Some(created.id.as_str())
+        Some(created.repository.worktree.id.as_str())
     );
     Ok(())
 }
@@ -230,5 +230,25 @@ async fn a_retried_creation_adds_again_what_a_cut_short_add_left() -> Result<()>
     assert!(!created.path.join("edited").exists());
     let admin_dir = git::git_dir(&created.path).await?;
     assert!(!admin_dir.join("locked").exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn startup_remarks_a_marker_naming_the_space_with_the_worktree() -> Result<()> {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = manager
+        .create_workspace(&repo.id, "remarked".into(), None, None, None)
+        .await?;
+    let worktree = workspace.repository.worktree.id.as_str();
+    assert_ne!(workspace.id.as_str(), worktree);
+    let admin_dir = git::git_dir(&workspace.path).await?;
+    fs::write(admin_dir.join(OWNER_MARKER), format!("{}\n", workspace.id))?;
+
+    manager.spaces.mark_worktrees_by_their_ids().await?;
+    assert_eq!(marked_owner(&admin_dir)?.as_deref(), Some(worktree));
     Ok(())
 }

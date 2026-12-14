@@ -1237,7 +1237,8 @@ works in. While another space holds that worktree, Shoal refuses the
 removal or conversion and names that space, whose hold must end first. A
 removal decides this across every space it takes: a space's removal takes
 the spaces below it, so a worktree that only they hold goes with the space
-that works in it. A start gives its worktree an ID of its own. A restore
+that works in it. A start gives its worktree an ID of its own, which the
+owner marker in the worktree's Git admin directory names. A restore
 opens the worktree under the ID its removal checkpoint names, which keeps
 the worktree's checkpoints its own, and a copy's worktree takes a new one.
 
