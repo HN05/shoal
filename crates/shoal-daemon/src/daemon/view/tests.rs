@@ -289,3 +289,36 @@ async fn an_alert_listing_keeps_a_space_agents_alert_once_read() {
         .collect();
     assert_eq!(read, [true]);
 }
+
+#[tokio::test]
+async fn absorbing_a_space_that_unlinked_a_thread_derives_the_absorber_s_number_for_it() {
+    use crate::daemon::scope::Caller;
+
+    let (_temp, manager) = test_support::manager().await;
+    let opener = test_support::chat(&manager, "opener", "chat", None, None).await;
+    let invitee = test_support::chat(&manager, "invitee", "chat", None, None).await;
+    let absorber = test_support::chat(&manager, "absorber", "chat", None, None).await;
+    let thread = test_support::ask(&manager, &opener.id, "Which database?").await;
+    let selector = SpaceSelector::id(&invitee.id);
+    for linked in [true, false] {
+        (manager.coordination)
+            .link_thread(&*manager, Caller::root(), &selector, thread.number, linked)
+            .await
+            .unwrap();
+    }
+    manager.view.current().await.unwrap();
+    (manager.coordination)
+        .move_open_threads(&*manager, &invitee.id, &absorber.id, Default::default())
+        .await
+        .unwrap();
+    let current = manager.view.current().await.unwrap();
+    let numbered = (current.records.members()).find_map(|member| match &member.record {
+        Record::Thread(held) if held.id == thread.id => Some(held.numbers.clone()),
+        _ => None,
+    });
+    let numbered = numbered.unwrap();
+    assert!(
+        numbered.iter().any(|party| party.space_id == absorber.id),
+        "{numbered:?}"
+    );
+}
