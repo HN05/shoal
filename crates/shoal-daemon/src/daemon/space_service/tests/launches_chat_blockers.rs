@@ -79,6 +79,33 @@ impl Forge {
             .and_then(LaunchAnswer::launched)
     }
 
+    async fn assigned_workspace(&self) -> crate::model::Workspace {
+        let workspace = self
+            .manager
+            .create_workspace(
+                &self.repo.id,
+                "worker".into(),
+                Some("main".into()),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let id = workspace.id.clone();
+        let issues = [self.issue(42), self.issue(43)];
+        self.manager
+            .store
+            .write(move |tx| {
+                for issue in issues {
+                    shoal_links::issue::details::link(tx, &id, &issue);
+                }
+                Ok(())
+            })
+            .await
+            .unwrap();
+        workspace
+    }
+
     async fn observe(
         &self,
         id: &shoal_ids::space_ids::SpaceId,
@@ -261,32 +288,48 @@ async fn a_pr_named_by_number_blocks_in_the_launchs_repository() {
 }
 
 #[tokio::test]
+async fn a_global_markdown_mode_can_start_on_an_issue_and_in_an_assigned_workspace() {
+    use shoal_protocol::launches::SpaceChoice;
+    let forge = Forge::new().await;
+    shoal_core::test_support::write_beside_global_config(
+        &forge.manager.paths,
+        "modes/triage.md",
+        "Check the issue.",
+    );
+    let new = forge
+        .start(|launch| {
+            launch.mode = Some("triage".into());
+            launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+            launch.blockers = vec!["pr7".into()];
+        })
+        .await
+        .unwrap();
+    let space = forge
+        .manager
+        .spaces
+        .space_by_id(&new.space.id)
+        .await
+        .unwrap();
+    assert!(space.links.issues.is_empty(), "{:?}", space.links.issues);
+    assert_eq!(space.links.subject.unwrap().to_string(), forge.issue(42));
+    let workspace = forge.assigned_workspace().await;
+    let worker = forge
+        .start(|launch| {
+            launch.target = None;
+            launch.in_workspace = Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id)));
+            launch.mode = Some("triage".into());
+        })
+        .await
+        .unwrap();
+    assert_eq!(worker.entry.unwrap().blockers, Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn a_queued_worker_starts_when_one_assignment_clears() {
     use shoal_protocol::launches::SpaceChoice;
     let forge = Forge::new().await;
     let manager = &*forge.manager;
-    let workspace = manager
-        .create_workspace(
-            &forge.repo.id,
-            "worker".into(),
-            Some("main".into()),
-            None,
-            None,
-        )
-        .await
-        .unwrap();
-    let id = workspace.id.clone();
-    let issues = [forge.issue(42), forge.issue(43)];
-    manager
-        .store
-        .write(move |tx| {
-            for issue in issues {
-                shoal_links::issue::details::link(tx, &id, &issue);
-            }
-            Ok(())
-        })
-        .await
-        .unwrap();
+    let workspace = forge.assigned_workspace().await;
     let worker = forge
         .start(|launch| {
             launch.target = None;

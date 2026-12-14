@@ -21,7 +21,10 @@ impl Shape {
         daemon: &dyn Daemon,
         workspace: &'a Workspace,
     ) -> Result<AgentWork<'a>> {
-        let settings = daemon.settings().workspace_settings(workspace).await?;
+        let settings = daemon
+            .settings()
+            .workspace_settings_with_templates(workspace)
+            .await?;
         let mode = crate::config::modes::get(&settings.modes, &self.mode)?;
         Ok(if mode.implements {
             AgentWork::of(workspace)

@@ -31,7 +31,10 @@ impl Shape {
         daemon: &dyn Daemon,
         repo: &shoal_ids::repository_ids::RepositoryId,
     ) -> Result<bool> {
-        let settings = daemon.settings().repository_settings(repo).await?;
+        let settings = daemon
+            .settings()
+            .repository_settings_with_templates(repo)
+            .await?;
         Ok(modes::get(&settings.modes, &self.mode)?.implements)
     }
 

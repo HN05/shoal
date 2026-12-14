@@ -55,7 +55,10 @@ impl Manager {
         else {
             return Ok(false);
         };
-        let settings = self.repositories.space_settings(self, &space).await?;
+        let settings = self
+            .repositories
+            .space_settings_with_templates(self, &space, None)
+            .await?;
         Ok(settings
             .modes
             .get(mode.as_str())
