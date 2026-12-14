@@ -111,6 +111,8 @@ impl Hub {
 
     async fn settle_bids(&self, daemon: &dyn Daemon) -> Result<()> {
         let bidding = claims::bidding(&self.store.state());
+        let spaces = bidding.iter().map(|claimed| claimed.space.clone());
+        self.maybe_kept.keep_only(&spaces.collect()).await;
         if bidding.is_empty() {
             return Ok(());
         }
@@ -155,6 +157,7 @@ impl Hub {
         let dropped = (self.store)
             .write(|tx| Ok(claims::forget_without_hub(tx)))
             .await?;
+        self.maybe_kept.forget_all().await;
         if dropped {
             daemon.queue().wake_admission();
         }
@@ -162,15 +165,16 @@ impl Hub {
     }
 
     async fn drop_bid(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
-        let space = space.clone();
+        let dropped = space.clone();
         (self.store)
             .write(move |tx| {
-                if claims::step_of(&tx.state(), &space) == Some(Step::Bidding) {
-                    claims::forget(tx, &space);
+                if claims::step_of(&tx.state(), &dropped) == Some(Step::Bidding) {
+                    claims::forget(tx, &dropped);
                 }
                 Ok(())
             })
             .await?;
+        self.maybe_kept.forget(space).await;
         daemon.queue().wake_admission();
         Ok(())
     }
@@ -461,13 +465,15 @@ impl Hub {
     }
 
     async fn forget_claim(&self, space: &SpaceId) -> Result<()> {
-        let space = space.clone();
+        let forgotten = space.clone();
         (self.store)
             .write(move |tx| {
-                claims::forget(tx, &space);
+                claims::forget(tx, &forgotten);
                 Ok(())
             })
-            .await
+            .await?;
+        self.maybe_kept.forget(space).await;
+        Ok(())
     }
 
     async fn run_claimed(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<Ran> {

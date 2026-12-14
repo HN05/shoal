@@ -17,6 +17,23 @@ impl MaybeKept {
         self.0.lock().await.extend(spaces);
     }
 
+    /// Forget the claim of `space`, which ended, so a later claim of the
+    /// space starts with none of its bids kept.
+    pub(super) async fn forget(&self, space: &SpaceId) {
+        self.0.lock().await.remove(space);
+    }
+
+    /// Forget every claim, as this machine drops them all.
+    pub(super) async fn forget_all(&self) {
+        self.0.lock().await.clear();
+    }
+
+    /// Forget each claim but the bidding ones of `bidding`, as one ended
+    /// some other way, such as with its repository.
+    pub(super) async fn keep_only(&self, bidding: &HashSet<SpaceId>) {
+        self.0.lock().await.retain(|space| bidding.contains(space));
+    }
+
     /// Note whether the hub may keep the bid of the claim of `space`,
     /// returning whether it may keep any bid of the claim.
     pub(super) async fn note(&self, space: &SpaceId, kept: Option<bool>) -> bool {

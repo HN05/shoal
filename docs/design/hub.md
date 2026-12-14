@@ -1885,7 +1885,8 @@ keeps bids again on its new link. A machine may find its link gone before
 the hub does, so a bid call that never left it drops its claim only where
 no earlier bid of the claim may stand in a window: none the hub answered
 pending or left unanswered, counting each claim made before the daemon
-started as one that may. A machine that gives a job's claim back withdraws
+started as one that may. A claim that ends takes that knowledge with it, so
+a later claim of the same task starts with none. A machine that gives a job's claim back withdraws
 its bid for the job, and a hub whose role ends withdraws its own bids before
 it drops their claims. A start that `shoal stop` stops takes no bids: each of
 its bids loses, and its bidders free the room they hold.
