@@ -479,7 +479,7 @@ async fn dependency_edits_replace_only_the_automatic_blockers_of_a_queued_agent(
     original.sort();
     assert_eq!(original, [forge.issue(41), named.clone()]);
     forge.observe(id, 42, String::new(), Vec::new()).await;
-    assert_eq!(forge.entry(&start).await.blockers, [named.clone()]);
+    assert_eq!(forge.entry(&start).await.blockers, [named.as_str()]);
     forge
         .observe(id, 42, String::new(), vec![forge.issue(44)])
         .await;
