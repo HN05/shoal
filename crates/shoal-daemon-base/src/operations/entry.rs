@@ -3,13 +3,16 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+use anyhow::{Context, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use tokio::sync::watch;
 
+use super::supervision::{RecordedStep, run::Run};
 use super::worker;
 use crate::callers::Caller;
+use crate::claims::ClaimId;
 use crate::protocol::operations::{
-    Ended, Failure, OperationEvent, OperationKind, Progress, Step, Stream,
+    Ended, Failure, OperationEvent, OperationKind, Progress, Report, Step, Stream,
 };
 
 /// The most events an operation keeps; older output goes first.
@@ -29,6 +32,7 @@ pub struct Entry {
 
 #[derive(Default)]
 struct State {
+    run: Option<Run>,
     events: VecDeque<OperationEvent>,
     next: u64,
     /// Interrupts the worker, until it exits.
@@ -49,8 +53,39 @@ impl Entry {
         }
     }
 
-    pub(super) fn attach(&self, worker: &mut worker::Worker) {
-        self.update(|state| state.interrupt = worker.interrupt.take());
+    pub(super) fn supervise(&self, run: Run) {
+        self.update(|state| state.run = Some(run));
+    }
+
+    pub(super) fn run<T>(&self, change: impl FnOnce(&mut Run) -> T) -> T {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        change(state.run.as_mut().expect("the operation is supervised"))
+    }
+
+    pub(super) fn recorded_step(
+        &self,
+        attempt: u64,
+        claim: ClaimId,
+        step: RecordedStep,
+    ) -> Result<()> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let run = state
+            .run
+            .as_mut()
+            .context("the operation has no supervised worker")?;
+        run.record(attempt, claim, step)
+    }
+
+    pub(super) fn attach(&self, worker: &mut worker::Worker, cancelling: bool) {
+        self.update(|state| {
+            state.interrupt = worker.interrupt.take();
+            if !cancelling
+                && state.run.as_ref().is_some_and(|run| run.cancelled)
+                && let Some(interrupt) = &state.interrupt
+            {
+                interrupt();
+            }
+        });
     }
 
     pub(super) fn exited(&self) {
@@ -67,16 +102,7 @@ impl Entry {
     }
 
     fn push(&self, progress: Progress) {
-        self.update(|state| {
-            if state.events.len() == KEPT_EVENTS {
-                state.events.pop_front();
-            }
-            state.events.push_back(OperationEvent {
-                index: state.next,
-                progress,
-            });
-            state.next += 1;
-        });
+        self.update(|state| state.push(progress));
     }
 
     /// Record a line the worker's processes wrote to `stream`.
@@ -92,23 +118,43 @@ impl Entry {
         self.starter.as_ref() == Some(&caller.space_id)
     }
 
-    /// Record the step the worker reported.
+    pub fn worker_report(&self, attempt: Option<u64>, report: &Report) -> Result<bool> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(run) = &state.run else {
+            ensure!(
+                attempt.is_none(),
+                "the operation has no replacement workers"
+            );
+            return Ok(false);
+        };
+        run.check(attempt.context("the report lacks its worker attempt")?)?;
+        if let Report::Step(step) = report {
+            state.push(Progress::Step { step: *step });
+            drop(state);
+            self.changed.send_replace(());
+        }
+        Ok(true)
+    }
+
     pub fn report_step(&self, step: Step) {
         self.push(Progress::Step { step });
     }
 
-    /// Keep the end the worker reported, which takes effect once it exits.
     pub fn report_end(&self, ended: Ended) {
         self.update(|state| state.reported = Some(ended));
     }
 
-    /// Interrupt the worker, as an interrupt of the command that ran its
-    /// work did; nothing once it exited.
     pub fn interrupt(&self) {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(interrupt) = &state.interrupt {
-            interrupt();
-        }
+        self.update(|state| {
+            if let Some(run) = &mut state.run
+                && !run.cancel()
+            {
+                return;
+            }
+            if let Some(interrupt) = &state.interrupt {
+                interrupt();
+            }
+        });
     }
 
     /// End the operation as its worker reported, or, when it exited with
@@ -152,5 +198,18 @@ impl Entry {
     /// Notified on each change.
     pub fn watch(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
+    }
+}
+
+impl State {
+    fn push(&mut self, progress: Progress) {
+        if self.events.len() == KEPT_EVENTS {
+            self.events.pop_front();
+        }
+        self.events.push_back(OperationEvent {
+            index: self.next,
+            progress,
+        });
+        self.next += 1;
     }
 }

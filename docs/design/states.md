@@ -206,6 +206,10 @@ Its invariants keep one request's reviews pending per reviewer, a request
 recorded as told told, a told reviewer at its request's commit, a series'
 reviews submitted in order, and each request delivered at most once.
 
+`crates/shoal-daemon-base/specs/worker_loss.qnt` models [worker replacement](daemon.md#replacing-a-lost-worker)
+within one daemon run. It checks which attempt can advance a step, how
+cancellation wakes recovery and when a terminal decision ends the operation.
+
 `crates/shoal-store/specs/journal.qnt` models [journal expiry](daemon.md#journal-retention)
 across cleanup batches, returns, new deletions and daemon restarts. A stale
 batch must leave the next deletion's history alone.

@@ -81,6 +81,16 @@ impl<C> Recorded<'_, C> {
     }
 }
 
+impl Recorded<'_, Claim> {
+    pub async fn start_supervised(
+        self,
+        env: Option<BTreeMap<String, String>>,
+        owner: Arc<dyn super::supervision::Owner>,
+    ) -> Result<String> {
+        super::supervision::start(self.reservation, self.spec, self.claim, env, owner).await
+    }
+}
+
 impl Operations {
     pub async fn record_push(
         self: &Arc<Self>,

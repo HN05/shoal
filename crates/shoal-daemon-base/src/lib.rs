@@ -54,3 +54,6 @@ pub struct Absent;
 
 #[cfg(test)]
 shoal_core::prepare_test_process!();
+
+#[cfg(test)]
+mod specs;

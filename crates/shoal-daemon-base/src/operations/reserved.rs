@@ -37,6 +37,18 @@ impl Reserved<'_> {
         &self.id
     }
 
+    pub(super) fn parts(&self) -> (Arc<Operations>, Arc<Entry>, Caller) {
+        (
+            self.operations.clone(),
+            self.entry.clone(),
+            self.caller.clone(),
+        )
+    }
+
+    pub(super) fn started(&mut self) {
+        self.started = true;
+    }
+
     pub(super) async fn start(
         mut self,
         spec: OperationSpec,
@@ -63,7 +75,7 @@ impl Reserved<'_> {
             })?;
         self.started = true;
         let entry = self.entry.clone();
-        entry.attach(&mut worker);
+        entry.attach(&mut worker, false);
         let ended = self.id.clone();
         tokio::spawn(async move {
             let code = worker::wait(entry.clone(), worker).await;

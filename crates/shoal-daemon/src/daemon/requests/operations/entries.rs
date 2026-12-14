@@ -76,7 +76,11 @@ pub(in crate::daemon) async fn report(
     report: Report,
     caller: &Caller,
 ) -> Result<()> {
+    let (id, attempt) = shoal_daemon_base::operations::supervision::worker_id(id)?;
     let entry = operation(manager, id, caller).await?;
+    if entry.worker_report(attempt, &report)? {
+        return Ok(());
+    }
     match report {
         Report::Step(step) => {
             if step == Step::PostSetupEnded {

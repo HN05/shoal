@@ -291,6 +291,43 @@ follows one its own space started, whatever became of the space the operation
 works in. A move's operation thus stays visible once its space left this
 machine and before the hub lists it at its destination.
 
+### Replacing a lost worker
+
+A record owner opts in with `Recorded::start_supervised`. The registry keeps
+one operation ID, progress cursor, claim and [exit guard](#work-the-daemon-runs-itself)
+through the final outcome. Each attempt gets its own worker ID in the order
+and a fresh scope token for the original caller, including the user. The
+registry supplies the same authorized environment each time. Other operations
+end on worker exit as before.
+
+The owner's `assign` checks the claim and previous worker ID in the transaction
+that records the next worker. The first assignment replaces the reservation
+ID. The registry starts each worker only after commit. The owner checks the
+same binding when applying a step. After commit, before replying, it calls
+`Operations::recorded_step` with the advancement or the typed terminal result.
+The registry rejects old attempts and keeps the first terminal decision even
+if the worker dies before relaying it. Progress reports supply display steps.
+A worker's final report alone cannot settle a supervised operation.
+
+On exit the registry drains output, revokes the token and waits for requests
+that took the token before revocation. A mutation can finish after its client
+disconnects. The registry then publishes the owner's terminal result if it
+has one. Otherwise the owner's `recover` checks the binding and applies the
+kind's startup decision to the current record. This includes following the
+kind's failure path for a failed step and reconciling effects outside the
+request, such as an already published PR. The owner finishes with a typed
+result or resumes from the recorded step. Recovery must tolerate another
+call before a worker starts.
+
+The registry replaces the first lost worker immediately. Further losses
+and failed replacement launches wait one second, then twice as long each
+time up to one minute, without a retry limit. Only a recorded advancement
+resets the delay. Cancellation interrupts the active worker or wakes the
+wait. The owner can finish, continue past the point of no return or resume
+cleanup. A cancel during assignment sends the committed binding back to the
+owner before launch. The ten-minute retention starts at the final outcome.
+A daemon restart still loses the entry and leaves recovery to startup.
+
 ## Composition
 
 `shoal-daemon` composes the daemon. Its `Manager` holds each subsystem's

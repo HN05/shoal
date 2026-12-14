@@ -5,6 +5,7 @@ mod entry;
 mod recorded;
 mod reserved;
 mod scopes;
+pub mod supervision;
 mod unrecorded;
 mod worker;
 
