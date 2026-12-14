@@ -1,14 +1,13 @@
 //! What each trigger passes of the row it saw, keyed by that row's own
 //! column names, and the event Rust builds from it.
 use crate::workspace_records::StoredCheckout;
-use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::events::{AgentStateEvent, DemoEvent, EventKind, SimulatorEvent, SpaceEvent};
+use shoal_protocol::events::{AgentStateEvent, EventKind, SpaceEvent};
 
 use crate::workspace_records::StoredWorkspace;
 
@@ -41,13 +40,6 @@ pub(super) fn event(
         EventKind::Ready => built::<Ready>,
         EventKind::SetupFailed => built::<Failed>,
         EventKind::AgentState => built::<State>,
-        // The demo triggers that core's migrations make until 442 drops
-        // them; the demos' records journal these events themselves.
-        EventKind::DemoStarted | EventKind::DemoStopped => built::<Demo>,
-        // The simulator triggers that core's migrations make until 457
-        // drops them; the simulators' records journal these events
-        // themselves.
-        EventKind::SimulatorAcquired | EventKind::SimulatorReleased => built::<Simulator>,
         other => bail!("no trigger records {other}"),
     };
     build(db, kind, id, source)
@@ -155,68 +147,6 @@ impl Source for State {
     fn event(self, _: &Connection, _: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
         recorded(SpaceEvent::AgentState {
             agent_state: self.0,
-        })
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Demo {
-    name: String,
-    record: DemoRecord,
-}
-
-/// What a demo's record says of its preset and the simulator it runs on.
-#[derive(Deserialize)]
-struct DemoRecord {
-    #[serde(default)]
-    preset: Option<shoal_protocol::demos::Preset>,
-    #[serde(default)]
-    environment: BTreeMap<String, String>,
-}
-
-impl Source for Demo {
-    fn event(mut self, _: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let demo = DemoEvent {
-            udid: self.record.environment.remove("SHOAL_SIM_UDID"),
-            name: self.name,
-            preset: self.record.preset,
-        };
-        recorded(match kind {
-            EventKind::DemoStarted => SpaceEvent::DemoStarted { demo },
-            EventKind::DemoStopped => SpaceEvent::DemoStopped { demo },
-            other => return unexpected(other),
-        })
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Simulator {
-    record: SimulatorRecord,
-}
-
-/// What a simulator's record says of its lease and device.
-#[derive(Deserialize)]
-struct SimulatorRecord {
-    lease_name: Option<String>,
-    udid: Option<String>,
-    device: String,
-    runtime: String,
-}
-
-impl Source for Simulator {
-    fn event(self, _: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let simulator = Box::new(SimulatorEvent {
-            name: self.record.lease_name.unwrap_or_default(),
-            udid: self.record.udid,
-            device: self.record.device,
-            runtime: self.record.runtime,
-        });
-        recorded(match kind {
-            EventKind::SimulatorAcquired => SpaceEvent::SimulatorAcquired { simulator },
-            EventKind::SimulatorReleased => SpaceEvent::SimulatorReleased { simulator },
-            other => return unexpected(other),
         })
     }
 }

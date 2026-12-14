@@ -1,6 +1,4 @@
 use super::*;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sim::{SimRequest, SimulatorState};
@@ -351,50 +349,4 @@ pub(super) fn simulators() -> Vec<StoredSimulator> {
         },
     ]);
     serde_json::from_value(simulators).unwrap()
-}
-
-shoal_store::stored_record! {
-    /// What core's simulators table keeps of a simulator beside its state
-    /// and owners. No code reads it since the simulators moved into
-    /// records: core keeps the table, which the leases' migration reads,
-    /// until the floor passes that migration.
-    SimulatorRecord(Record) in simulators.record;
-    samples = records();
-}
-
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct Record {
-    udid: Option<String>,
-    device: String,
-    runtime: String,
-    lease_name: Option<String>,
-    reason: Option<String>,
-    last_used: UnixTime,
-    error: Option<String>,
-    installed_apps: Option<usize>,
-    acquirer: Acquirer,
-}
-
-/// Simulators as core's rows keep them, which take every part of their
-/// shape.
-fn records() -> Vec<Record> {
-    let records = json!([
-        {
-            "udid": "U", "device": "phone", "runtime": "ios", "lease_name": "default",
-            "reason": "first launch", "last_used": 42, "error": "boot failed",
-            "installed_apps": 2, "acquirer": {"kind": "agent", "space_id": "work"},
-        },
-        {
-            "udid": null, "device": "tablet", "runtime": "ios", "lease_name": null,
-            "reason": null, "last_used": 7, "error": null, "installed_apps": null,
-            "acquirer": {"kind": "user"},
-        },
-        {
-            "udid": "V", "device": "phone", "runtime": "ios", "lease_name": "app",
-            "reason": null, "last_used": 9, "error": null, "installed_apps": 0,
-            "acquirer": {"kind": "demo", "execution_id": "run"},
-        },
-    ]);
-    serde_json::from_value(records).unwrap()
 }

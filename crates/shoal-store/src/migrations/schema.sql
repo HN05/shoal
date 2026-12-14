@@ -7,24 +7,6 @@ CREATE TABLE schema_versions (
     version INTEGER NOT NULL
 );
 
-CREATE TABLE "demos" (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    has_run INTEGER NOT NULL DEFAULT 0 CHECK(has_run IN (0,1)),
-    UNIQUE(workspace_id,name)
-);
-
-CREATE TABLE "resource_pools" (
-            scope TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL CHECK (json_valid(definition)), PRIMARY KEY(scope,name)
-        );
-
-CREATE TABLE "simulators"(
-    id TEXT PRIMARY KEY, state TEXT NOT NULL, workspace_id TEXT, last_workspace_id TEXT,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "workspaces" (
     id TEXT PRIMARY KEY
         REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
@@ -130,12 +112,6 @@ CREATE TABLE space_items (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE ci_jobs (
-    id TEXT PRIMARY KEY,
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    workspace_id TEXT NOT NULL UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE
-);
-
 CREATE TABLE "space_turn_retries" (
     space_id TEXT PRIMARY KEY,
     execution_id TEXT NOT NULL,
@@ -153,30 +129,6 @@ CREATE TABLE "space_agent_state" (
 );
 
 CREATE TABLE "claims" (id INTEGER PRIMARY KEY AUTOINCREMENT);
-
-CREATE TABLE "ports" (
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    port INTEGER NOT NULL UNIQUE CHECK(port BETWEEN 1 AND 65535),
-    env_var TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(workspace_id, name),
-    UNIQUE(workspace_id, env_var)
-);
-
-CREATE TABLE "resource_leases" (
-    id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    scope TEXT NOT NULL,
-    pool TEXT NOT NULL,
-    name TEXT NOT NULL,
-    mode TEXT NOT NULL CHECK(mode IN ('permit','read','write')),
-    acquirer TEXT NOT NULL CHECK(acquirer IN ('user','agent','demo')),
-    acquirer_id TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    UNIQUE(workspace_id,pool,name),
-    FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
-);
 
 CREATE TABLE repository_operations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -305,8 +257,6 @@ CREATE TABLE "agent_queue" (
     END)
 );
 
-CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
-
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
 
 CREATE UNIQUE INDEX access_request_name
@@ -334,10 +284,6 @@ CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
 CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
 CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
-
-CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
-
-CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 
 CREATE INDEX repository_operations_subjects ON repository_operations(subject, kind);
 

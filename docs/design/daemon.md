@@ -689,7 +689,11 @@ the shapes this release reads.
 
 The store records each schema's version in `schema_versions`. Opening it
 migrates core first, then each other schema in the order the daemon lists
-them. A new database takes each schema's generated schema in one step,
+them. When another schema moves rows from a core table into records, core
+keeps the table until the other schema's floor includes that migration.
+Otherwise core would drop the rows before the other schema reads them.
+
+A new database takes each schema's generated schema in one step,
 since SQLite checks the whole schema on every `ALTER TABLE`. A test checks
 that each generated schema is what its migrations make from the floor.
 

@@ -1,40 +1,5 @@
-use std::collections::BTreeMap;
-
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use shoal_protocol::demos::Preset;
-
 use super::StoredDemo;
 
-shoal_store::stored_record! {
-    /// What core's demos table keeps of a launch. No code reads it since
-    /// the demos moved into records: core keeps the table, which the demos
-    /// schema's migration reads, until the floor passes that migration.
-    JournaledRecord(Journaled) in demos.record;
-    samples = journaled();
-}
-
-/// A launch's fields that core's demos table keeps.
-#[derive(Serialize, Deserialize, JsonSchema)]
-struct Journaled {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    preset: Option<Preset>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    environment: BTreeMap<String, String>,
-}
-
-/// What core's demos table keeps, which takes every part of its shape.
-fn journaled() -> Vec<Journaled> {
-    let journaled = serde_json::json!([
-        {"preset": "simulator", "environment": {"SHOAL_SIM_UDID": "UDID-1"}},
-        {"preset": "web"},
-        {"preset": "server"},
-        {},
-    ]);
-    serde_json::from_value(journaled).unwrap()
-}
-
-/// Demos as their records keep them, which take every part of their shape.
 pub(super) fn demos() -> Vec<StoredDemo> {
     let demos = serde_json::json!([
         {
