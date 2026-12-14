@@ -23,6 +23,7 @@ fn a_heavy_start_that_never_waits_here_passes() {
     assert!(!refused(&now, MachineLimit::Fixed(0), Weight::Heavy));
     let pooled = Launch {
         pooled: Some(PooledSpace {
+            edits: Box::default(),
             id: "space-7".to_owned().into(),
             number: 7.into(),
         }),

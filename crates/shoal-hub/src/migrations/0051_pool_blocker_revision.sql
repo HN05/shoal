@@ -1,0 +1,1 @@
+-- Earlier bids saw the initial blockers.

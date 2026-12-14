@@ -119,13 +119,20 @@ impl Hub {
     pub async fn hold_pooled(
         &self,
         (space, repository): (&SpaceId, Option<RepositoryId>),
+        blocker_revision: u64,
         work: claims::Work,
         displaces: bool,
     ) -> Result<()> {
         let space = space.clone();
         (self.store)
             .write(move |tx| {
-                claims::bid(tx, (&space, repository.as_ref()), work, displaces);
+                claims::bid(
+                    tx,
+                    (&space, repository.as_ref()),
+                    blocker_revision,
+                    work,
+                    displaces,
+                );
                 Ok(())
             })
             .await?;
@@ -136,19 +143,22 @@ impl Hub {
     async fn bid(
         &self,
         daemon: &dyn Daemon,
-        space: &SpaceId,
+        claimed: &claims::Claimed,
         capacity: Capacity,
-        displaces: bool,
     ) -> Result<BidOutcome> {
+        let space = &claimed.space;
+        let blocker_revision = claimed.blocker_revision;
+        let displaces = claimed.displaces;
         if self.is_hub(daemon) {
             let bid = Bid {
                 machine: self.own_member().await?,
                 capacity,
                 displaces,
             };
-            return self.record_bid(daemon, space, bid).await;
+            return self.record_bid(daemon, space, blocker_revision, bid).await;
         }
         let call = Call::Bid {
+            blocker_revision,
             space: space.clone(),
             capacity,
             displaces,

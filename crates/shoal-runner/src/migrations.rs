@@ -18,7 +18,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 19,
+    version: 20,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -144,6 +144,17 @@ const MIGRATIONS: &[Migration] = &[
             kind: "ci_job_claims",
             path: &["curve"],
             change: FieldChange::Insert(r#"{"step_seconds": 10, "steps": [], "read_ms": 0}"#),
+        }])),
+    ),
+    (
+        20,
+        include_str!("migrations/0020_pool_blocker_edits.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "trigger_runs",
+            path: &["launch", "launch", "pooled", "edits"],
+            change: FieldChange::Insert(
+                r#"{"revision": 0, "reasons": {}, "ignored_dependencies": []}"#,
+            ),
         }])),
     ),
 ];

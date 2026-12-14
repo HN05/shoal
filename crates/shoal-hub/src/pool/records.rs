@@ -292,12 +292,21 @@ fn oldest_first<T>(mut pooled: Vec<(UnixTime, SpaceId, T)>) -> Vec<T> {
     pooled.into_iter().map(|(.., item)| item).collect()
 }
 
-/// A task already granted to `machine` comes back again, as after a lost
-/// answer.
+#[cfg(test)]
 pub(super) fn claim(
     tx: &Write<'_>,
     space: &SpaceId,
     machine: &MemberId,
+    now: UnixTime,
+) -> Result<Option<PooledTask>> {
+    claim_at(tx, space, machine, 0, now)
+}
+
+pub(super) fn claim_at(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    machine: &MemberId,
+    revision: u64,
     now: UnixTime,
 ) -> Result<Option<PooledTask>> {
     let Some(mut pooled) = tx
@@ -307,11 +316,11 @@ pub(super) fn claim(
     else {
         return Ok(None);
     };
-    let task = kept_messages::take(&pooled.task)?;
+    let task: PooledTask = kept_messages::take(&pooled.task)?;
     match &pooled.grant {
         Some(grant) if &grant.machine != machine => return Ok(None),
         Some(_) => {}
-        None if pooled.stopped => return Ok(None),
+        None if pooled.stopped || task.blocker_revision() != revision => return Ok(None),
         None if !runs_following(&tx.state(), &task, machine) => return Ok(None),
         None => {
             pooled.grant = Some(Granted {

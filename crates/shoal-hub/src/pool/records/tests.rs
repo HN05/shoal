@@ -55,6 +55,23 @@ fn granted_to(state: &State) -> Option<MemberId> {
 }
 
 #[test]
+fn a_stale_bid_cannot_grant_a_changed_start() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let mut task = task();
+    let shoal_protocol::hub::pool::PooledWork::Start { edits, .. } = &mut task.work else {
+        unreachable!()
+    };
+    edits.revision = 2;
+    put(&tx, &member("laptop"), &task, at(20)).unwrap();
+    let bid =
+        |revision| super::claim_at(&tx, &task.space, &member("server"), revision, at(30)).unwrap();
+    assert!(bid(1).is_none());
+    assert_eq!(granted_to(&tx.state()), None);
+    assert_eq!(bid(2).unwrap().blocker_revision(), 2);
+}
+
+#[test]
 fn one_machine_is_granted_a_task_and_another_finds_it_taken() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();

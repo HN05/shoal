@@ -167,7 +167,9 @@ pub fn launches() -> Vec<crate::launches::Launch> {
         }),
         serde_json::json!({"permissions": narrowings[4]}),
         serde_json::json!({}),
-        serde_json::json!({"pooled": {"id": "space-7", "number": 7}}),
+        serde_json::json!({"pooled": {
+            "id": "space-7", "number": 7, "edits": crate::hub::pool::BlockerEdits::default()
+        }}),
         serde_json::json!({"forwarded": {"source": {"kind": "trigger", "name": "nightly", "firing": "nightly"}}}),
         serde_json::json!({"forwarded": {"source": {"kind": "manual"}}}),
     ];
@@ -228,6 +230,7 @@ pub fn pooled_task(
         priority,
         queued_at: crate::time::UnixTime::from_seconds(queued_at),
         work: crate::hub::pool::PooledWork::Start {
+            edits: Box::default(),
             launch: Box::default(),
             caller: crate::hub::routing::Vouched::User,
         },

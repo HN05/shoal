@@ -25,6 +25,7 @@ async fn offer_blocked(
         .lock()
         .unwrap()
         .push(PooledOffer {
+            blocker_revision: 0,
             space: space.to_owned().into(),
             name: space.into(),
             repository: Some(repository),
@@ -147,6 +148,7 @@ async fn a_pooled_job_of_a_repository_this_machine_lacks_holds_back_no_local_wor
         .lock()
         .unwrap()
         .push(PooledOffer {
+            blocker_revision: 0,
             space: "unregistered".to_owned().into(),
             name: "unregistered".into(),
             repository: None,
@@ -216,6 +218,31 @@ async fn a_pooled_start_waits_for_its_issue_until_a_lookup_here_finds_it_closed(
     assert_eq!(bids(&fixture), ["pooled"]);
 }
 
+#[tokio::test]
+async fn a_readded_issue_needs_a_fresh_lookup_for_bidding_and_recording() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    offer_with_closed_issue(&fixture, "pooled").await;
+    let offer = {
+        let mut offers = fixture.recorded.pool_offers.lock().unwrap();
+        offers[0].blocker_revision = 2;
+        offers[0].clone()
+    };
+    dispatch(&fixture).await;
+    assert!(bids(&fixture).is_empty(), "{:?}", bids(&fixture));
+    let waits = fixture
+        .agents
+        .claimed_blockers(
+            &*fixture.daemon,
+            offer.repository.as_ref(),
+            (&offer.space, offer.blocker_revision),
+            offer.blockers.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(waits, offer.blockers);
+}
+
 /// The issue may reopen after a lookup found it closed for a pooled start:
 /// a launch queued here since waits for the forge to say so again.
 #[tokio::test]
@@ -255,7 +282,7 @@ async fn a_claimed_start_leaves_out_the_issues_found_closed_for_it_alone() {
             let pooled = SpaceId::from(space.to_owned());
             (fixture
                 .agents
-                .claimed_blockers(daemon, repository.as_ref(), &pooled, blockers))
+                .claimed_blockers(daemon, repository.as_ref(), (&pooled, 0), blockers))
             .await
             .unwrap()
         }
@@ -283,7 +310,12 @@ async fn a_claimed_start_leaves_out_the_spaces_done_or_removed() {
     let repository = Some(fixture.repository().await.id);
     let pooled = SpaceId::from("pooled".to_owned());
     let left = (fixture.agents)
-        .claimed_blockers(&*fixture.daemon, repository.as_ref(), &pooled, blockers)
+        .claimed_blockers(
+            &*fixture.daemon,
+            repository.as_ref(),
+            (&pooled, 0),
+            blockers,
+        )
         .await
         .unwrap();
     assert_eq!(left, [kept]);
@@ -351,7 +383,7 @@ async fn a_poll_between_bid_and_claim_keeps_what_was_found_cleared_for_it() {
     let repository = Some(fixture.repository().await.id);
     let pooled = SpaceId::from("pooled".to_owned());
     let left = (fixture.agents)
-        .claimed_blockers(daemon, repository.as_ref(), &pooled, blockers)
+        .claimed_blockers(daemon, repository.as_ref(), (&pooled, 0), blockers)
         .await
         .unwrap();
     assert!(left.is_empty(), "{left:?}");

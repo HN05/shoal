@@ -87,12 +87,14 @@ pub struct Claimed {
         skip_serializing_if = "Option::is_none"
     )]
     pub repository: Option<RepositoryId>,
+    pub blocker_revision: u64,
     pub displaces: bool,
 }
 
 pub(super) fn bid(
     tx: &Write<'_>,
     (space, repository): (&SpaceId, Option<&RepositoryId>),
+    blocker_revision: u64,
     work: Work,
     displaces: bool,
 ) {
@@ -102,6 +104,7 @@ pub(super) fn bid(
             step: Step::Bidding,
             work,
             repository: repository.cloned(),
+            blocker_revision,
             displaces,
         };
         tx.put(&PoolClaimWriter::new(), claimed);
@@ -114,6 +117,7 @@ pub(super) fn claim(tx: &Write<'_>, space: &SpaceId, work: Work) {
         step: Step::Claimed,
         work,
         repository: None,
+        blocker_revision: 0,
         displaces: false,
     };
     tx.put(&PoolClaimWriter::new(), claimed);
@@ -142,6 +146,7 @@ pub(super) fn keep_queued(tx: &Write<'_>, space: &SpaceId) {
             step: Step::Queued,
             work: Work::Job { memory: None },
             repository: None,
+            blocker_revision: 0,
             displaces: false,
         };
         tx.put(&PoolClaimWriter::new(), claimed);

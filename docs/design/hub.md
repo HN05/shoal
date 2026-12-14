@@ -1741,6 +1741,12 @@ machine starts the work in free room or only by displacing running work. The
 hub collects the bids for a task over a window of two seconds and grants the
 task to the best bidder.
 
+A start's bid names the revision of the blockers its machine checked. The
+machine saves that revision with the bid so a retry after a restart checks
+the same offer. The hub excludes stale bids from arbitration and checks
+the winning revision again in the transaction that grants the start.
+An existing grant stands even when the bidder retries after a lost reply.
+
 A bidder that starts the work in free room goes ahead of one that must
 displace. That comes before every other preference, the lifetime stage's
 between `always_on` and `intermittent` machines included: displacing pauses

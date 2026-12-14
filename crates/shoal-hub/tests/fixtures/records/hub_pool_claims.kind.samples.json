@@ -1,5 +1,6 @@
 [
   {
+    "blocker_revision": 0,
     "displaces": false,
     "repository_id": "repo",
     "space_id": "space-0",
@@ -9,6 +10,7 @@
     }
   },
   {
+    "blocker_revision": 0,
     "displaces": false,
     "space_id": "space-1",
     "step": "claimed",
@@ -17,6 +19,7 @@
     }
   },
   {
+    "blocker_revision": 0,
     "displaces": false,
     "space_id": "space-2",
     "step": "recorded",
@@ -25,6 +28,7 @@
     }
   },
   {
+    "blocker_revision": 0,
     "displaces": false,
     "space_id": "space-3",
     "step": "queued",
@@ -33,6 +37,7 @@
     }
   },
   {
+    "blocker_revision": 0,
     "displaces": true,
     "repository_id": "repo",
     "space_id": "space-4",
@@ -43,6 +48,7 @@
     }
   },
   {
+    "blocker_revision": 0,
     "displaces": false,
     "repository_id": "repo",
     "space_id": "space-5",

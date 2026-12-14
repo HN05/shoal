@@ -16,6 +16,7 @@ pub(super) fn claims() -> Vec<Claimed> {
             _ => Work::Start,
         },
         repository: repository.map(|id| id.to_owned().into()),
+        blocker_revision: 0,
         displaces: false,
     };
     let job_bid = Claimed {
@@ -72,14 +73,14 @@ fn a_bid_holds_its_claim_until_the_hub_grants_it() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     let space = pooled_task("pooled", 7, "laptop", (None, 10)).space;
-    bid(&tx, (&space, None), Work::Start, true);
+    bid(&tx, (&space, None), 3, Work::Start, true);
     let bids = bidding(&tx.state());
     let bids: Vec<_> = (bids.iter())
-        .map(|claimed| (&claimed.space, claimed.displaces))
+        .map(|claimed| (&claimed.space, claimed.blocker_revision, claimed.displaces))
         .collect();
-    assert_eq!(bids, [(&space, true)]);
+    assert_eq!(bids, [(&space, 3, true)]);
     claim(&tx, &space, Work::Start);
-    bid(&tx, (&space, None), Work::Start, false);
+    bid(&tx, (&space, None), 0, Work::Start, false);
     assert_eq!(step_of(&tx.state(), &space), Some(Step::Claimed));
     assert!(bidding(&tx.state()).is_empty());
 }
@@ -96,7 +97,7 @@ fn a_machine_in_no_hub_forgets_its_bids_and_job_claims() {
     ]
     .map(|(space, work)| {
         let space = pooled_task(space, 7, "laptop", (None, 10)).space;
-        bid(&tx, (&space, None), work, false);
+        bid(&tx, (&space, None), 0, work, false);
         space
     });
     set(&tx, &claimed, Step::Claimed);
@@ -116,7 +117,7 @@ fn a_job_claim_keeps_what_it_holds_room_for_through_its_steps() {
     let work = Work::Job {
         memory: Some(1 << 30),
     };
-    bid(&tx, (&space, None), work, false);
+    bid(&tx, (&space, None), 0, work, false);
     set(&tx, &space, Step::Recorded);
     assert_eq!(
         (all(&tx.state()).iter())
@@ -131,7 +132,7 @@ fn a_light_start_s_bid_stays_light_through_its_grant() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     let task = pooled_task("light", 7, "laptop", (None, 10));
-    bid(&tx, (&task.space, None), Work::LightStart, false);
+    bid(&tx, (&task.space, None), 0, Work::LightStart, false);
     assert_eq!(grant(&tx, &task), Step::Claimed);
     let works: Vec<Work> = (all(&tx.state()).iter())
         .map(|claimed| claimed.work)
@@ -158,7 +159,7 @@ fn a_grant_moves_a_bid_on_and_holds_room_for_the_granted_work() {
     let bid_for = Work::Job {
         memory: Some(1 << 30),
     };
-    bid(&tx, (&job.space, None), bid_for, false);
+    bid(&tx, (&job.space, None), 0, bid_for, false);
     assert_eq!(grant(&tx, &job), Step::Claimed, "the bid it won");
     let cut_off = pooled_task("cut-off", 9, "laptop", (None, 10)).space;
     claim(&tx, &cut_off, Work::Start);

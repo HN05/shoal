@@ -584,6 +584,7 @@ pub enum Call {
     /// [`Reply::Bid`].
     Bid {
         space: SpaceId,
+        blocker_revision: u64,
         capacity: crate::placement::snapshot::Capacity,
         displaces: bool,
     },

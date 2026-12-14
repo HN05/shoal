@@ -156,6 +156,7 @@ impl Launch {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PooledSpace {
+    pub edits: Box<crate::hub::pool::BlockerEdits>,
     pub id: SpaceId,
     pub number: SpaceNumber,
 }

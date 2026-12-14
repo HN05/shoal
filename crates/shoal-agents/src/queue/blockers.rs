@@ -258,13 +258,13 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         repository: Option<&RepositoryId>,
-        pooled: &SpaceId,
+        (pooled, revision): (&SpaceId, u64),
         blockers: Vec<Blocker>,
     ) -> Result<Vec<Blocker>> {
         let (directory, entry) = (Directory::new(daemon), super::pooled::entry_id(pooled));
         let mut left = Vec::new();
         for blocker in blockers {
-            let claimed = (repository, &entry);
+            let claimed = (repository, &entry, revision);
             let progress = (self.pooled_progress(daemon, &directory, claimed, &blocker)).await?;
             if let Progress::Waiting(_) = progress {
                 left.push(blocker);
@@ -569,7 +569,7 @@ impl Agents {
                 let entry = offer.entry_id();
                 (offer.blockers.iter())
                     .filter_map(forge_target)
-                    .map(move |target| (entry.clone(), target))
+                    .map(move |target| (entry.clone(), offer.blocker_revision, target))
             })
             .collect();
         let claims = self.records.pool().pool_claims(&self.store.state());
@@ -599,7 +599,7 @@ impl Agents {
         for offer in offers.iter().filter(|offer| !offer.blockers.is_empty()) {
             let (entry, mut progress) = (offer.entry_id(), Vec::new());
             for blocker in &offer.blockers {
-                let pooled = (offer.repository.as_ref(), &entry);
+                let pooled = (offer.repository.as_ref(), &entry, offer.blocker_revision);
                 progress.push((self.pooled_progress(daemon, &directory, pooled, blocker)).await?);
             }
             readiness.insert(entry, readiness_of(progress));
@@ -614,11 +614,15 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         directory: &Directory<'_>,
-        (repository, entry): (Option<&RepositoryId>, &QueueEntryId),
+        (repository, entry, revision): (Option<&RepositoryId>, &QueueEntryId, u64),
         blocker: &Blocker,
     ) -> Result<Progress> {
         let recorded = (self.pooled_blocker(directory, repository, blocker)).await?;
-        let cleared = (entry.clone(), (recorded.kind, recorded.target.clone()));
+        let cleared = (
+            entry.clone(),
+            revision,
+            (recorded.kind, recorded.target.clone()),
+        );
         match self.agent_queue.forge_cleared(&cleared) {
             true => Ok(Progress::Complete),
             false => self.progress(daemon, directory, &recorded).await,

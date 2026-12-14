@@ -47,6 +47,7 @@ impl Manager {
                 .offered_mode(&task, repository.map(|found| &found.id))
                 .await;
             pooled.push(PooledOffer {
+                blocker_revision: task.blocker_revision(),
                 space: task.space,
                 name: task.name.to_string(),
                 repository: repository.map(|repository| repository.id.clone()),
@@ -132,7 +133,10 @@ impl Pool for Manager {
         displaces: bool,
     ) -> BoxFuture<'a, Result<()>> {
         let held = (&offer.space, offer.repository.clone());
-        Box::pin(self.hub.hold_pooled(held, hub_work(claimed), displaces))
+        Box::pin(
+            self.hub
+                .hold_pooled(held, offer.blocker_revision, hub_work(claimed), displaces),
+        )
     }
 }
 

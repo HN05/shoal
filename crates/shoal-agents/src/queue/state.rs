@@ -79,7 +79,7 @@ pub struct AgentQueue {
 }
 
 /// A forge blocker of the pooled start that the hub offers as an entry.
-pub type PooledTarget = (QueueEntryId, Target);
+pub type PooledTarget = (QueueEntryId, u64, Target);
 
 /// What the pooled starts wait for on the forge: the forge blockers of
 /// those the hub offers this machine, and the starts it bid for that it has
@@ -93,7 +93,7 @@ pub struct PooledWaits {
 impl PooledWaits {
     /// The items a lookup checks.
     pub fn targets(&self) -> impl Iterator<Item = &Target> {
-        self.offered.iter().map(|(_, target)| target)
+        self.offered.iter().map(|(_, _, target)| target)
     }
 
     /// Whether a start still waits on `blocker`, or its claim reads it.
@@ -486,7 +486,7 @@ impl AgentQueue {
         let mut cleared = self.forge_cleared.lock().unwrap();
         cleared.retain(|blocker| waits.keeps(blocker));
         let found = (waits.offered.iter())
-            .filter(|(_, target)| matches!(lookups.get(target), Some(Lookup::Cleared(_))));
+            .filter(|(_, _, target)| matches!(lookups.get(target), Some(Lookup::Cleared(_))));
         cleared.extend(found.cloned());
     }
 

@@ -1414,6 +1414,11 @@ keeps each for the starts that waited for it then, until the hub offers the
 start no more and no claim of it waits to be recorded, so an item that
 reopens still holds a start or launch that names it later.
 
+Each clearance belongs to one revision of the start's blockers. Admission
+and the claimer read only clearances for their offer's revision. Even if a
+machine misses both the removal and the return of an issue, a late result
+from the earlier poll cannot clear that issue again.
+
 A claim records the start's launch with the blockers that still hold it as
 admission judges them: without the forge items found cleared for it, and
 the spaces done or removed, since removed work clears. Its agent starts at

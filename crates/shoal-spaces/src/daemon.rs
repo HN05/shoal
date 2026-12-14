@@ -637,7 +637,7 @@ pub trait Queue: Send + Sync {
     fn claimed_blockers<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,
-        pooled: &'a SpaceId,
+        pooled: (&'a SpaceId, u64),
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>>;
 

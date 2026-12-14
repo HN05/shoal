@@ -32,6 +32,7 @@ pub struct PooledOffer {
     /// What its start waits for, which this machine judges as it does its
     /// own entries' blockers before it bids.
     pub blockers: Vec<Blocker>,
+    pub blocker_revision: u64,
     /// The mode its start's agent starts in, which weighs it as a launch's
     /// does; none for a CI job or the default mode.
     pub mode: Option<ModeName>,

@@ -371,7 +371,7 @@ fn add(
     };
     records::add(tx, &task.space, &key, pooled);
     if own {
-        super::records::claim(tx, &task.space, sender, now)?;
+        super::records::claim_at(tx, &task.space, sender, task.blocker_revision(), now)?;
     }
     Ok(())
 }

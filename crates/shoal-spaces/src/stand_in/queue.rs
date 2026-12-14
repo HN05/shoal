@@ -102,7 +102,7 @@ impl Queue for Empty {
     fn claimed_blockers<'a>(
         &'a self,
         _: Option<&'a RepositoryId>,
-        _: &'a SpaceId,
+        _: (&'a SpaceId, u64),
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
         Box::pin(async { Ok(blockers) })

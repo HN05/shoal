@@ -55,6 +55,13 @@ pub struct CarriedLogin {
 }
 
 impl PooledTask {
+    pub fn blocker_revision(&self) -> u64 {
+        match &self.work {
+            PooledWork::Start { edits, .. } => edits.revision,
+            PooledWork::CiJob { .. } => 0,
+        }
+    }
+
     pub fn at_priority(mut self, priority: Priority) -> Self {
         self.priority = Some(priority);
         if let Some(launch) = self.launch_mut() {
@@ -162,11 +169,20 @@ pub enum PooledWork {
     /// what that machine vouches for its caller.
     Start {
         launch: Box<Launch>,
+        #[serde(default)]
+        edits: Box<BlockerEdits>,
         caller: Vouched,
     },
     CiJob {
         job: Box<QueuedJob>,
     },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BlockerEdits {
+    pub revision: u64,
+    pub reasons: std::collections::BTreeMap<String, String>,
+    pub ignored_dependencies: std::collections::BTreeSet<String>,
 }
 
 /// A forge's CI job as the pool keys it: the origin of its repository, by

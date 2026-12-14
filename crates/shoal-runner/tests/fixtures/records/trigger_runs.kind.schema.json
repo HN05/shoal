@@ -21,6 +21,34 @@
       ],
       "type": "string"
     },
+    "BlockerEdits": {
+      "properties": {
+        "ignored_dependencies": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "reasons": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "revision",
+        "reasons",
+        "ignored_dependencies"
+      ],
+      "type": "object"
+    },
     "Carried": {
       "properties": {
         "base_branch": {
@@ -692,6 +720,9 @@
     },
     "PooledSpace": {
       "properties": {
+        "edits": {
+          "$ref": "#/$defs/BlockerEdits"
+        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -700,6 +731,7 @@
         }
       },
       "required": [
+        "edits",
         "id",
         "number"
       ],

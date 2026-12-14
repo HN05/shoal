@@ -212,6 +212,7 @@ impl Spaces {
             priority: launch.priority,
             queued_at: crate::time::UnixTime::now(),
             work: PooledWork::Start {
+                edits: Box::default(),
                 launch: Box::new(launch),
                 caller: daemon.relay().vouch(caller).await?,
             },

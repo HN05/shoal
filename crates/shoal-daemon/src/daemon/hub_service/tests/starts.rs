@@ -107,6 +107,7 @@ async fn a_trigger_s_start_this_machine_claims_from_the_pool_keeps_its_source() 
     let space = SpaceId::generate();
     let launch = Launch {
         pooled: Some(PooledSpace {
+            edits: Box::default(),
             id: space.clone(),
             number: SpaceNumber::new(7),
         }),
@@ -136,6 +137,7 @@ async fn a_start_this_machine_won_from_the_pool_starts_in_the_slot_its_claim_hel
     let space = SpaceId::generate();
     let launch = Launch {
         pooled: Some(PooledSpace {
+            edits: Box::default(),
             id: space.clone(),
             number: SpaceNumber::new(7),
         }),

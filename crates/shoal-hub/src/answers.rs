@@ -195,6 +195,7 @@ impl Hub {
             }
             Call::Offers => Reply::Offers(self.offers_for(&**daemon, &member.id).await?),
             Call::Bid {
+                blocker_revision,
                 space,
                 capacity,
                 displaces,
@@ -204,7 +205,7 @@ impl Hub {
                     capacity,
                     displaces,
                 };
-                let bid = self.record_bid(&**daemon, &space, bid);
+                let bid = self.record_bid(&**daemon, &space, blocker_revision, bid);
                 Reply::Bid(bid.await?)
             }
             Call::FollowPool => {

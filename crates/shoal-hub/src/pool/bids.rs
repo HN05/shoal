@@ -25,7 +25,13 @@ pub(crate) struct Bids(Mutex<HashMap<SpaceId, Window>>);
 
 struct Window {
     closes: Instant,
-    bids: Vec<(Bid, oneshot::Sender<BidOutcome>)>,
+    bids: Vec<Pending>,
+}
+
+struct Pending {
+    bid: Bid,
+    revision: u64,
+    sender: oneshot::Sender<BidOutcome>,
 }
 
 impl Hub {
@@ -33,12 +39,13 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
+        revision: u64,
         bid: Bid,
     ) -> Result<BidOutcome> {
         if let Some(standing) = self.standing_bid(&bid.machine, space).await? {
             return Ok(standing);
         }
-        let (outcome, closes) = self.join_window(space, bid).await;
+        let (outcome, closes) = self.join_window(space, revision, bid).await;
         let mut outcome = outcome;
         self.arbitrate_bids(daemon, space, false).await?;
         if let Ok(answered) = tokio::time::timeout_at(closes, &mut outcome).await {
@@ -63,7 +70,13 @@ impl Hub {
                 match entry.grant {
                     None => Ok(None),
                     Some(grant) if grant.machine == machine => {
-                        let task = records::claim(tx, &space, &machine, now)?;
+                        let task = records::claim_at(
+                            tx,
+                            &space,
+                            &machine,
+                            entry.task.blocker_revision(),
+                            now,
+                        )?;
                         Ok(Some(won_or_lost(task)))
                     }
                     Some(_) => Ok(Some(BidOutcome::Lost)),
@@ -75,6 +88,7 @@ impl Hub {
     async fn join_window(
         &self,
         space: &SpaceId,
+        revision: u64,
         bid: Bid,
     ) -> (oneshot::Receiver<BidOutcome>, Instant) {
         let (sender, outcome) = oneshot::channel();
@@ -83,8 +97,12 @@ impl Hub {
             closes: Instant::now() + WINDOW,
             bids: Vec::new(),
         });
-        window.bids.retain(|(kept, _)| kept.machine != bid.machine);
-        window.bids.push((bid, sender));
+        window.bids.retain(|kept| kept.bid.machine != bid.machine);
+        window.bids.push(Pending {
+            bid,
+            revision,
+            sender,
+        });
         (outcome, window.closes)
     }
 
@@ -106,12 +124,17 @@ impl Hub {
         let Some(window) = windows.get_mut(space) else {
             return Ok(());
         };
-        lose_unfollowing(window, followed.as_ref());
+        let revision = entry.task.blocker_revision();
+        reject_ineligible(window, revision, followed.as_ref());
         if window.bids.is_empty() {
             windows.remove(space);
             return Ok(());
         }
-        let bids: Vec<Bid> = window.bids.iter().map(|(bid, _)| bid.clone()).collect();
+        let bids: Vec<Bid> = window
+            .bids
+            .iter()
+            .map(|pending| pending.bid.clone())
+            .collect();
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
         let arbitration = match entry.task.job() {
             None => arbitrate(&snapshot, &bids, scarce, closed),
@@ -123,11 +146,13 @@ impl Hub {
         let Arbitration::Grant(winner) = arbitration else {
             return Ok(());
         };
-        let task = self.grant_pooled(space, &winner).await?;
-        log!(
-            "hub: granted the pooled task of space {space} to machine {winner} among {} bids",
-            bids.len()
-        );
+        let task = self.grant_pooled(space, &winner, revision).await?;
+        if task.is_some() {
+            log!(
+                "hub: granted the pooled task of space {space} to machine {winner} among {} bids",
+                bids.len()
+            );
+        }
         answer(windows.remove(space), Some(&winner), task);
         Ok(())
     }
@@ -171,6 +196,7 @@ impl Hub {
         &self,
         space: &SpaceId,
         machine: &MemberId,
+        revision: u64,
     ) -> Result<Option<shoal_protocol::hub::pool::PooledTask>> {
         let _held = self.hold_assignees(space).await?;
         let (space, machine) = (space.clone(), machine.clone());
@@ -178,7 +204,7 @@ impl Hub {
         let others = self.records.clone();
         let granted = (self.store)
             .write(move |tx| {
-                let task = records::claim(tx, &space, &machine, now)?;
+                let task = records::claim_at(tx, &space, &machine, revision, now)?;
                 (task.map(|task| super::assignees::carry(tx, others.links(), task))).transpose()
             })
             .await?;
@@ -198,7 +224,7 @@ fn answer(
     task: Option<shoal_protocol::hub::pool::PooledTask>,
 ) {
     let mut task = task;
-    for (bid, sender) in window.into_iter().flat_map(|window| window.bids) {
+    for Pending { bid, sender, .. } in window.into_iter().flat_map(|window| window.bids) {
         let outcome = match winner == Some(&bid.machine) {
             true => won_or_lost(task.take()),
             false => BidOutcome::Lost,
@@ -208,13 +234,13 @@ fn answer(
     }
 }
 
-/// Lose each bid of `window` from a machine that may not run its start by
-/// the space it follows, as `followed` says that space stands.
-fn lose_unfollowing(window: &mut Window, followed: Option<&Followed>) {
-    let (kept, lost): (Vec<_>, Vec<_>) = (std::mem::take(&mut window.bids).into_iter())
-        .partition(|(bid, _)| decide::runs_following(followed, &bid.machine));
+fn reject_ineligible(window: &mut Window, revision: u64, followed: Option<&Followed>) {
+    let (kept, lost): (Vec<_>, Vec<_>) =
+        (std::mem::take(&mut window.bids).into_iter()).partition(|pending| {
+            pending.revision == revision && decide::runs_following(followed, &pending.bid.machine)
+        });
     window.bids = kept;
-    for (_, sender) in lost {
+    for Pending { sender, .. } in lost {
         let _ = sender.send(BidOutcome::Lost);
     }
 }
@@ -227,3 +253,6 @@ fn won_or_lost(task: Option<shoal_protocol::hub::pool::PooledTask>) -> BidOutcom
         None => BidOutcome::Lost,
     }
 }
+
+#[cfg(test)]
+mod tests;

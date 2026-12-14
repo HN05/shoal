@@ -41,8 +41,13 @@ impl Hub {
         let member = self.starting_member(directory, entry, named, &members)?;
         let reach = self.reach(member)?;
         let space = &entry.task.space;
-        let Some(task) = self.grant_pooled(space, &member.id).await? else {
-            let message = format!("space {space} left the hub's pool meanwhile");
+        let Some(task) = self
+            .grant_pooled(space, &member.id, entry.task.blocker_revision())
+            .await?
+        else {
+            let message = format!(
+                "space {space} changed or left the hub's pool. Check shoal queue and try again"
+            );
             return Err(Refusal::new(Reason::NotReady, message).into());
         };
         self.lose_bids(space).await;

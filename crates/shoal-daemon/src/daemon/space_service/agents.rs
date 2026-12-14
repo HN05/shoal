@@ -308,7 +308,7 @@ impl shoal_spaces::daemon::Queue for Manager {
     fn claimed_blockers<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,
-        pooled: &'a SpaceId,
+        pooled: (&'a SpaceId, u64),
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
         Box::pin((self.agents).claimed_blockers(self, repository, pooled, blockers))

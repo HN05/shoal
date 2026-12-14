@@ -190,9 +190,11 @@ impl Spaces {
     ) -> Result<Vec<Blocker>> {
         match &launch.pooled {
             Some(pooled) if !blockers.is_empty() => {
-                (daemon
-                    .queue()
-                    .claimed_blockers(repository, &pooled.id, blockers))
+                (daemon.queue().claimed_blockers(
+                    repository,
+                    (&pooled.id, pooled.edits.revision),
+                    blockers,
+                ))
                 .await
             }
             _ => Ok(blockers),

@@ -7,6 +7,7 @@ use crate::daemon::test_support::{configure, manager, repository};
 fn labelled_start() -> PooledTask {
     let mut task = shoal_protocol::test_support::pooled_task("start", 4, "laptop", (None, 10));
     task.work = PooledWork::Start {
+        edits: Box::default(),
         launch: Box::new(Launch {
             target: Some("https://forge.example/o/r/issues/7".parse().unwrap()),
             item_labels: Some(vec!["hotfix".into()]),

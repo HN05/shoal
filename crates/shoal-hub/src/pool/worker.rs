@@ -111,8 +111,7 @@ impl Hub {
             return Ok(());
         }
         let capacity = daemon.queue().queue_room().await?;
-        let bids = (bidding.iter())
-            .map(|claimed| self.bid(daemon, &claimed.space, capacity.clone(), claimed.displaces));
+        let bids = (bidding.iter()).map(|claimed| self.bid(daemon, claimed, capacity.clone()));
         let outcomes = futures_util::future::join_all(bids).await;
         for (space, outcome) in (bidding.iter().map(|claimed| &claimed.space)).zip(outcomes) {
             let settled = self.settle_bid(daemon, space, outcome).await;
@@ -473,11 +472,17 @@ impl Hub {
     }
 
     async fn run_claimed(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<Ran> {
-        let PooledWork::Start { mut launch, caller } = task.work else {
+        let PooledWork::Start {
+            mut launch,
+            caller,
+            edits,
+        } = task.work
+        else {
             anyhow::bail!("the pooled task of space {} is no start", task.space);
         };
         let caller = decide::replayed_by(caller, task.priority);
         launch.pooled = Some(PooledSpace {
+            edits,
             id: task.space.clone(),
             number: task.number,
         });

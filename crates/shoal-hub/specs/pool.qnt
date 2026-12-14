@@ -27,6 +27,8 @@ module pool {
   type State = {
     row: Row,
     blocked: bool,
+    blockerRevision: int,
+    bidRevision: str -> int,
     // Models `pooled_readiness`.
     clearedOn: Set[str],
     source: Source,
@@ -71,6 +73,8 @@ module pool {
   def entering(blocked: bool, source: Source): State = {
     row: Waiting,
     blocked: blocked,
+    blockerRevision: 0,
+    bidRevision: MACHINES.mapBy(_ => UNHEARD),
     clearedOn: Set(),
     source: source,
     receipts: Set(CALLER),
@@ -220,6 +224,11 @@ module pool {
 
   def inPool(s: State): bool = s.row == Waiting or s.row == Stopped
 
+  action editBlockers(waits: bool): bool = all {
+    inPool(st),
+    st' = { ...st, blocked: waits, blockerRevision: st.blockerRevision + 1, clearedOn: Set() },
+  }
+
   action cancel = all {
     inPool(st),
     st' = { ...unassignedOn(st, HUB), row: NoRow, cancelled: true },
@@ -245,11 +254,16 @@ module pool {
     revision: s.revision + 1,
   }
 
+  def currentBid(s: State, m: str): bool = and {
+    s.step.get(m) == Bidding,
+    s.bidRevision.get(m) == s.blockerRevision,
+  }
+
   // Models `arbitrate_bids`.
   action grant(m: str): bool = all {
     st.row == Waiting,
-    st.step.get(m) == Bidding,
-    st.freeBid.get(m) or MACHINES.forall(o => not(st.step.get(o) == Bidding and st.freeBid.get(o))),
+    currentBid(st, m),
+    st.freeBid.get(m) or MACHINES.forall(o => not(currentBid(st, o) and st.freeBid.get(o))),
     st' = granted(st, m),
   }
 
@@ -331,6 +345,7 @@ module pool {
     not(startHolds(st, m)),
     st' = { ...st,
       step: st.step.set(m, Bidding),
+      bidRevision: st.bidRevision.set(m, st.blockerRevision),
       freeBid: st.freeBid.set(m, not(runs(st, m))),
     },
   }
@@ -444,6 +459,7 @@ module pool {
   action admit(m: str): bool = all {
     st.space.get(m),
     st.launch.get(m) == Queued,
+    mayBid(st, m),
     not(st.paused.get(m)),
     not(runs(st, m)) or (st.startedNow and not(st.lapsed.get(m))),
     st' = { ...st, launch: st.launch.set(m, Admitted) },
@@ -540,6 +556,8 @@ module pool {
 
   action step = any {
     cancel,
+    editBlockers(true),
+    editBlockers(false),
     stop,
     resumeStopped,
     callerSent,
@@ -638,12 +656,19 @@ module pool {
 
   val moveKeepsClaim = st.moved implies st.claimFor == DEST
 
-  val bidsHeld = MACHINES.forall(m => st.step.get(m) == Bidding implies mayBid(st, m))
+  val bidsHeld = MACHINES.forall(m => currentBid(st, m) implies mayBid(st, m))
+
+  val grantsCurrent = MACHINES.forall(m => (grantedTo(m) and not(st.startedNow)) implies
+    st.bidRevision.get(m) == st.blockerRevision and mayBid(st, m))
+
+  val startsClear = MACHINES.forall(m => st.launch.get(m) == Admitted implies mayBid(st, m))
 
   val copyFollows = MACHINES.forall(m => st.launch.get(m) == Admitted implies copiesOn(st, m))
 
   val invariants = and {
     bidsHeld,
+    grantsCurrent,
+    startsClear,
     copyFollows,
     slotKept,
     lostBidPausedNothing,
@@ -663,6 +688,29 @@ module pool {
     handedOver,
   }
 
+
+  run aReplacementRequiresAnotherClearanceAndBidTest =
+    initWith(true, NoSource)
+      .then(clearBlockers("m1"))
+      .then(bid("m1"))
+      .then(editBlockers(true))
+      .expect(not(mayBid(st, "m1")))
+      .then(clearBlockers("m1"))
+      .expect(not(currentBid(st, "m1")))
+      .then(dropBid("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .expect(grantsCurrent and not(inPool(st)))
+
+  run aStoppedStartKeepsAnEditUntilResumeTest =
+    initWith(true, NoSource)
+      .then(stop)
+      .then(editBlockers(false))
+      .expect(st.row == Stopped)
+      .then(resumeStopped)
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .expect(grantsCurrent)
 
   run aBlockedStartGoesWhereItsBlockersClearedTest =
     initWith(true, NoSource)

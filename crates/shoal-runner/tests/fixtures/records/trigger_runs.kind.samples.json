@@ -273,6 +273,11 @@
       "key": "issue-12",
       "launch": {
         "pooled": {
+          "edits": {
+            "ignored_dependencies": [],
+            "reasons": {},
+            "revision": 0
+          },
           "id": "space-7",
           "number": 7
         }
