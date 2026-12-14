@@ -4,7 +4,7 @@ use shoal_protocol::{alerts::Alert, item_numbers::ItemNumber, space_names::Space
 use super::{Draft, Model, Selection};
 use crate::{
     effects::{DaemonEffect, Effect},
-    starts::{self, StartChoices},
+    starts::{self, StartChoices, StartOf, TitledItem},
     writes::{Pick, ShownRequest, Start, Write, WriteId},
 };
 
@@ -51,6 +51,33 @@ impl Model {
     /// draft. A read on its way answers for this draft too.
     pub(super) fn draft_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {
         let of = self.ui.draft_thread(repository).of();
+        self.read_start_choices(of)
+    }
+
+    /// Draft a thread in `repository` that starts on `item`, in place of
+    /// the item the repository's draft started on before.
+    pub(super) fn draft_thread_on(
+        &mut self,
+        repository: RepositoryId,
+        item: TitledItem,
+    ) -> Vec<Effect> {
+        let draft = self.ui.draft_thread(repository);
+        draft.item = Some(item);
+        let of = draft.of();
+        self.read_start_choices(of)
+    }
+
+    /// Start the draft that shows on its repository alone.
+    pub(super) fn detach_item(&mut self) -> Vec<Effect> {
+        let Some(draft) = self.ui.selected_draft() else {
+            return Vec::new();
+        };
+        draft.item = None;
+        let of = draft.of();
+        self.read_start_choices(of)
+    }
+
+    fn read_start_choices(&mut self, of: StartOf) -> Vec<Effect> {
         if !self.ui.loads.starts.begin(of.clone()) {
             return Vec::new();
         }
@@ -122,26 +149,33 @@ impl Model {
     }
 }
 
-/// The start `draft` asks for once it has a task, in the mode and with the
-/// agent that `choices` settles for it. It names a branch only where its
-/// mode starts a workspace.
+/// The start `draft` asks for once it has a task or an item to start on,
+/// in the mode and with the agent that `choices` settles for it. It names a
+/// branch only where its mode starts a workspace and no item names one.
 pub(crate) fn start_of(draft: &Draft, choices: Option<&StartChoices>) -> Option<Start> {
     let task = draft.task.trim();
     let mode = choices.and_then(|choices| choices.mode(draft.mode.as_ref()));
     let agent = choices.and_then(|choices| choices.agent(draft.agent.as_ref()));
     let branch = draft.branch.trim();
-    let takes_branch = starts::takes_branch(mode);
     let branch = (!branch.is_empty()).then(|| branch.to_owned());
-    let (branch, unsent_branch) = match takes_branch {
+    let (branch, unsent_branch) = match takes_branch(draft, choices) {
         true => (branch, None),
         false => (None, branch),
     };
-    (!task.is_empty()).then(|| Start {
+    (!task.is_empty() || draft.item.is_some()).then(|| Start {
         repository: draft.repository.clone(),
         branch,
         unsent_branch,
         task: task.to_owned(),
         mode: mode.map(|mode| mode.name.clone()),
         agent: agent.cloned(),
+        item: draft.item.clone(),
     })
+}
+
+/// Whether the start of `draft` names a branch: its mode opens a workspace
+/// on one, and it starts on no item, which names the branch itself.
+pub(crate) fn takes_branch(draft: &Draft, choices: Option<&StartChoices>) -> bool {
+    let mode = choices.and_then(|choices| choices.mode(draft.mode.as_ref()));
+    draft.item.is_none() && starts::takes_branch(mode)
 }

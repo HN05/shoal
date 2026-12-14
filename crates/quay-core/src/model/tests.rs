@@ -20,7 +20,7 @@ use crate::{
     messages::PanelTab,
     replica::Source,
     settings::{Change, Theme},
-    starts::StartOf,
+    starts::{StartItem, StartOf, TitledItem},
     views::Kept,
     writes::{Accepted, ShownRequest, Start, Write},
 };
@@ -317,6 +317,68 @@ fn a_draft_opened_during_a_read_of_its_repository_starts_no_other() {
     let effects = model.update(Msg::NewThread(REPOSITORY.into()));
 
     assert!(daemon(&effects).is_empty(), "{effects:?}");
+}
+
+fn login_issue() -> TitledItem {
+    TitledItem {
+        item: StartItem::Issue(42),
+        title: "Login fails".to_owned(),
+    }
+}
+
+/// A model that drafts a thread on [`login_issue`], and what that read.
+fn drafted_on_an_issue() -> (Model, Vec<Effect>) {
+    let mut model = model_with(Vec::new());
+    let effects = model.update(Msg::NewThreadOn {
+        repository: REPOSITORY.into(),
+        item: login_issue(),
+    });
+    (model, effects)
+}
+
+#[test]
+fn a_draft_on_an_item_reads_what_the_daemon_offers_a_start_on_it() {
+    let (mut model, effects) = drafted_on_an_issue();
+    let on_issue = StartOf {
+        repository: REPOSITORY.into(),
+        item: Some(StartItem::Issue(42)),
+    };
+    assert_eq!(
+        daemon(&effects),
+        [DaemonEffect::ReadStartChoices { of: on_issue }]
+    );
+
+    let effects = model.update(Msg::DetachItem);
+
+    let alone = StartOf::repository(REPOSITORY.into());
+    assert_eq!(
+        daemon(&effects),
+        [DaemonEffect::ReadStartChoices { of: alone }]
+    );
+    assert_eq!(model.ui.drafts[REPOSITORY].item, None);
+}
+
+#[test]
+fn a_draft_on_an_item_starts_without_a_task_or_a_branch() {
+    let (mut model, _) = drafted_on_an_issue();
+    model.update(Msg::EditBranch("fix-login".to_owned()));
+
+    let start = started(&model.update(Msg::SubmitComposer));
+
+    assert_eq!(start.item, Some(login_issue()));
+    assert_eq!((start.task.as_str(), start.branch), ("", None));
+}
+
+#[test]
+fn a_refused_start_on_an_item_returns_the_item_to_its_draft() {
+    let (mut model, _) = drafted_on_an_issue();
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "another thread works issue #42".to_owned();
+
+    model.update(Msg::WriteRefused { id, reason });
+
+    assert_eq!(model.ui.drafts[REPOSITORY].item, Some(login_issue()));
 }
 
 fn started(effects: &[Effect]) -> Start {

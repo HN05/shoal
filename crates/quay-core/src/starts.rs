@@ -8,6 +8,23 @@ pub enum StartItem {
     Pr(u64),
 }
 
+impl StartItem {
+    /// How the item is named beside its title, such as `Issue #42`.
+    pub fn label(self) -> String {
+        match self {
+            Self::Issue(number) => format!("Issue #{number}"),
+            Self::Pr(number) => format!("PR #{number}"),
+        }
+    }
+}
+
+/// The item a draft's thread starts on, with the title it shows by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitledItem {
+    pub item: StartItem,
+    pub title: String,
+}
+
 /// What a new thread starts on: a repository, or one of its items, whose
 /// labels may settle the thread's mode.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

@@ -10,7 +10,7 @@ use crate::{
     effects::{LoadId, TerminalTarget},
     messages::{PanelTab, ProjectKey},
     removals::Removal,
-    starts::{StartChoices, StartOf},
+    starts::{StartChoices, StartOf, TitledItem},
     views::Kept,
     writes::WriteId,
 };
@@ -69,12 +69,17 @@ pub(crate) struct Draft {
     pub(crate) task: String,
     pub(crate) mode: Option<ModeName>,
     pub(crate) agent: Option<Agent>,
+    /// The open issue or PR the thread starts on.
+    pub(crate) item: Option<TitledItem>,
 }
 
 impl Draft {
     /// What the thread starts on, which the daemon's choices are read for.
     pub(crate) fn of(&self) -> StartOf {
-        StartOf::repository(self.repository.clone())
+        StartOf {
+            repository: self.repository.clone(),
+            item: self.item.as_ref().map(|titled| titled.item),
+        }
     }
 
     fn new(repository: RepositoryId) -> Self {
@@ -84,6 +89,7 @@ impl Draft {
             task: String::new(),
             mode: None,
             agent: None,
+            item: None,
         }
     }
 }
@@ -211,7 +217,7 @@ impl Ui {
 
     /// Show the draft of a thread in `repository`, a new one unless one
     /// waits there.
-    pub(crate) fn draft_thread(&mut self, repository: RepositoryId) -> &Draft {
+    pub(crate) fn draft_thread(&mut self, repository: RepositoryId) -> &mut Draft {
         self.selection = Selection::Draft(repository.clone());
         (self.drafts.entry(repository.clone())).or_insert_with(|| Draft::new(repository))
     }
@@ -267,6 +273,7 @@ impl Ui {
         }
         draft.mode = draft.mode.take().or(refused.mode);
         draft.agent = draft.agent.take().or(refused.agent);
+        draft.item = draft.item.take().or(refused.item);
         restore(&mut draft.task, refused.task);
     }
 

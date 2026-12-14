@@ -16,7 +16,7 @@ use crate::{
     settings::Settings,
     writes::{Write, Writes},
 };
-pub(crate) use composing::start_of;
+pub(crate) use composing::{start_of, takes_branch};
 pub(crate) use forwards::{Forward, Forwards};
 pub(crate) use sessions::Sessions;
 pub(crate) use ui::{Draft, Load, Removing, Selection, Ui};
@@ -138,6 +138,8 @@ impl Model {
                 Vec::new()
             }
             Msg::NewThread(repository) => self.draft_thread(repository),
+            Msg::NewThreadOn { repository, item } => self.draft_thread_on(repository, item),
+            Msg::DetachItem => self.detach_item(),
             Msg::StartChoicesRead { of, choices } => {
                 self.ui.loads.starts.finish(of, Some(choices));
                 Vec::new()

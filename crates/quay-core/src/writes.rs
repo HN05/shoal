@@ -11,7 +11,7 @@ use shoal_protocol::{
     time::UnixTime,
 };
 
-use crate::replica::Replica;
+use crate::{replica::Replica, starts::TitledItem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WriteId(u64);
@@ -107,6 +107,8 @@ pub struct Start {
     pub task: String,
     pub mode: Option<ModeName>,
     pub agent: Option<Agent>,
+    /// The open issue or PR the thread starts on.
+    pub item: Option<TitledItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

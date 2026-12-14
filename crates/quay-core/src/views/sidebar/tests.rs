@@ -134,6 +134,21 @@ fn a_pending_start_shows_first_in_its_project() {
 }
 
 #[test]
+fn a_pending_start_on_an_item_without_a_task_shows_by_the_item_s_title() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThreadOn {
+        repository: REPOSITORY.into(),
+        item: crate::starts::TitledItem {
+            item: crate::starts::StartItem::Issue(42),
+            title: "Login fails".to_owned(),
+        },
+    });
+    model.update(Msg::SubmitComposer);
+    let sidebar = model.screen().sidebar;
+    assert_eq!(sidebar.projects[0].threads[0].title, "Login fails");
+}
+
+#[test]
 fn a_pending_rename_shows_its_new_name() {
     let record = workspace("w1", 1, "a", 0);
     let mut model = model_with(vec![space(record.clone())]);

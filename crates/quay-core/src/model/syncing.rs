@@ -160,6 +160,7 @@ impl Model {
                     task: start.task,
                     mode: start.mode,
                     agent: start.agent,
+                    item: start.item,
                 });
                 "Thread not started"
             }

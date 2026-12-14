@@ -21,7 +21,7 @@ use crate::{
     removals::Removal,
     replica::Source,
     settings::{Change, Settings},
-    starts::{StartChoices, StartOf},
+    starts::{StartChoices, StartOf, TitledItem},
     writes::{Accepted, Pick, ShownRequest, WriteId},
 };
 
@@ -101,6 +101,13 @@ pub enum Msg {
     ToggleProject(ProjectKey),
     FilterSidebar(String),
     NewThread(RepositoryId),
+    /// Draft a thread in the repository that starts on its `item`.
+    NewThreadOn {
+        repository: RepositoryId,
+        item: TitledItem,
+    },
+    /// Take the item off the draft that shows, which keeps the rest.
+    DetachItem,
     ShowItems(RepositoryId),
     EditBranch(String),
     ChooseMode(ModeName),

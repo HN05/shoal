@@ -246,6 +246,35 @@ fn the_header_offers_a_diff_only_for_a_workspace() {
 }
 
 #[test]
+fn a_draft_on_an_item_names_it_and_starts_without_a_task_or_a_branch() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThreadOn {
+        repository: REPOSITORY.into(),
+        item: crate::starts::TitledItem {
+            item: crate::starts::StartItem::Pr(9),
+            title: "Fix the login".to_owned(),
+        },
+    });
+    let draft = |model: &Model| match model.screen().main {
+        Main::Draft(view) => *view,
+        main => panic!("expected a draft: {main:?}"),
+    };
+
+    let on_item = draft(&model);
+    let item = on_item.item.expect("the draft names its item");
+    assert_eq!(
+        (item.label.as_str(), item.title.as_str()),
+        ("PR #9", "Fix the login")
+    );
+    assert!(on_item.composer.send.is_some() && !on_item.takes_branch);
+
+    model.update(item.detach.expect("a draft detaches its item").msg);
+    let alone = draft(&model);
+    assert!(alone.item.is_none() && alone.takes_branch);
+    assert!(alone.composer.send.is_none(), "it has no task to start on");
+}
+
+#[test]
 fn a_draft_starts_once_it_has_a_task() {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));

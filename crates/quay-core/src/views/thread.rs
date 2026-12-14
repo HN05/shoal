@@ -33,8 +33,8 @@ use crate::{
     Model, Msg,
     effects::TerminalTarget,
     messages::PanelTab,
-    model::{Draft, start_of},
-    starts,
+    model::{Draft, start_of, takes_branch},
+    starts::TitledItem,
     writes::{Write, WriteId},
 };
 
@@ -91,14 +91,36 @@ pub struct Composer {
 #[derive(Debug, Clone)]
 pub struct DraftView {
     pub project: String,
+    /// The open issue or PR the thread starts on.
+    pub item: Option<DraftItem>,
     pub branch: String,
-    /// Whether the mode the thread starts in takes a branch.
+    /// Whether the thread's start names a branch: its mode takes one, and
+    /// it starts on no item.
     pub takes_branch: bool,
     /// The modes and agents the daemon offers the thread, once read.
     pub mode: Option<Chooser>,
     pub agent: Option<Chooser>,
     pub composer: Composer,
     pub starting: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct DraftItem {
+    /// How the item is named, such as `Issue #42`.
+    pub label: String,
+    pub title: String,
+    /// What starts the thread on its repository alone, until it starts.
+    pub detach: Option<Action>,
+}
+
+impl DraftItem {
+    fn of(titled: &TitledItem, detach: Option<Action>) -> Self {
+        Self {
+            label: titled.item.label(),
+            title: titled.title.clone(),
+            detach,
+        }
+    }
 }
 
 pub(crate) fn thread(model: &Model, space: &SpaceId) -> Option<ThreadView> {
@@ -232,16 +254,21 @@ pub(crate) fn draft(model: &Model, draft: &Draft) -> DraftView {
     let choices = model.ui.loads.starts.get(&draft.of());
     let send = start_of(draft, choices)
         .map(|_| Action::with_role("Start", Msg::SubmitComposer, Role::Primary));
-    let mode = choices.and_then(|choices| choices.mode(draft.mode.as_ref()));
+    let detach = Action::new("Start without it", Msg::DetachItem);
+    let placeholder = match draft.item {
+        Some(_) => "Anything to add to what it says? Optional.",
+        None => "What should the agent do?",
+    };
     DraftView {
         project: project_name(model, &draft.repository),
+        item: (draft.item.as_ref()).map(|titled| DraftItem::of(titled, Some(detach))),
         branch: draft.branch.clone(),
-        takes_branch: starts::takes_branch(mode),
+        takes_branch: takes_branch(draft, choices),
         mode: choices.and_then(|choices| choosers::mode(choices, draft)),
         agent: choices.and_then(|choices| choosers::agent(choices, draft)),
         composer: Composer {
             text: draft.task.clone(),
-            placeholder: "What should the agent do?".to_owned(),
+            placeholder: placeholder.to_owned(),
             send,
             hint: None,
         },
@@ -256,6 +283,7 @@ pub(crate) fn starting(model: &Model, id: WriteId) -> Option<DraftView> {
     };
     Some(DraftView {
         project: project_name(model, &start.repository),
+        item: (start.item.as_ref()).map(|titled| DraftItem::of(titled, None)),
         branch: start.branch.clone().unwrap_or_default(),
         takes_branch: start.branch.is_some(),
         mode: None,

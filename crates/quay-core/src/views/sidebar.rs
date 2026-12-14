@@ -228,10 +228,14 @@ fn thread_row(model: &Model, record: &SpaceRecord, depth: usize) -> ThreadRow {
 }
 
 fn starting_row(model: &Model, pending: &Pending, start: &Start) -> ThreadRow {
+    let title = match (start.task.is_empty(), &start.item) {
+        (true, Some(titled)) => titled.title.clone(),
+        _ => first_line(&start.task),
+    };
     ThreadRow {
         space: None,
         number: None,
-        title: first_line(&start.task),
+        title,
         depth: 0,
         branch: start.branch.clone(),
         status: Status::Queued,

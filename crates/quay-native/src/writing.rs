@@ -130,13 +130,22 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
     Ok(Accepted::default())
 }
 
+/// The start the daemon is asked for. One without a task leaves the task
+/// to the item it starts on.
 fn launch(start: Start) -> Launch {
+    let of = StartOf {
+        repository: start.repository,
+        item: start.item.map(|titled| titled.item),
+    };
     Launch {
         branch: start.branch,
-        task: vec![start.task],
+        task: Some(start.task)
+            .filter(|task| !task.is_empty())
+            .into_iter()
+            .collect(),
         mode: start.mode,
         agent: start.agent,
-        ..starting::launch_on(&StartOf::repository(start.repository))
+        ..starting::launch_on(&of)
     }
 }
 
