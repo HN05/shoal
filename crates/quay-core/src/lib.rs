@@ -6,6 +6,7 @@ pub mod effects;
 pub mod fixtures;
 pub mod messages;
 mod model;
+pub mod removals;
 pub mod replica;
 pub mod settings;
 pub mod starts;

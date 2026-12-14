@@ -8,6 +8,7 @@ use shoal_protocol::{
     demos::Running,
     launches::settling::ModeOption,
     model::Repository,
+    removal::UnsavedWork,
     space_names::SpaceName,
     subscriptions::{
         Update,
@@ -21,7 +22,7 @@ use shoal_protocol::{
     transcripts::events::{SessionEvents, SessionPage},
 };
 
-use crate::{Config, Model, Msg, replica::Source, starts::StartChoices};
+use crate::{Config, Model, Msg, removals::Removal, replica::Source, starts::StartChoices};
 
 pub const REPOSITORY: &str = "r1";
 
@@ -44,6 +45,17 @@ pub fn start_choices(installed: &[&str], default: Option<&str>) -> StartChoices 
         modes: vec![mode("worker", true), mode("plan", false)],
         installed: (installed.iter().map(|name| name.parse().unwrap())).collect(),
         default_agent: default.map(|name| name.parse().unwrap()),
+    }
+}
+
+/// The removal of a workspace with a file of its own, as checked.
+pub fn removal(space: &str) -> Removal {
+    Removal {
+        space: space.into(),
+        losses: vec!["Deletes uncommitted changes or untracked files.".to_owned()],
+        changed_files: vec!["?? notes.md".to_owned()],
+        unsaved: UnsavedWork::All,
+        pooled: false,
     }
 }
 
