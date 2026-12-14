@@ -63,7 +63,6 @@ fn merged_cleanup_takes_a_space_whatever_its_agent_s_saved_work_and_assignment()
     );
 }
 
-#[cfg(feature = "test-support")]
 #[test]
 fn a_completion_says_whether_another_branch_has_its_work() {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);

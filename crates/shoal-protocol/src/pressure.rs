@@ -45,7 +45,7 @@ impl Percent {
     }
 
     /// `value`, which the caller keeps finite, for a test's constant.
-    #[cfg(feature = "test-support")]
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn for_test(value: f64) -> Self {
         Self(value)
     }

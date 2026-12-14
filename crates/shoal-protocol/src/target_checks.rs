@@ -368,5 +368,5 @@ pub fn not_ready(
     Refusal::new(Reason::NotReady, message).into()
 }
 
-#[cfg(all(test, feature = "test-support"))]
+#[cfg(test)]
 mod tests;

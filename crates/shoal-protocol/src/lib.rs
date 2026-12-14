@@ -80,7 +80,7 @@ pub mod status_lines;
 pub mod subscriptions;
 pub mod surfaces;
 pub mod target_checks;
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod threads;
 pub mod time;
