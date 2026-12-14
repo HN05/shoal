@@ -11,8 +11,8 @@ use shoal_protocol::{
     model::Workspace,
     protocol::{Body, Response},
     runs::{
-        AdmissionFrame, AdmitAs, CommandKey, CommandStop, Configured, Estimate, EstimateSource,
-        Margin, RunEnd, RunReport,
+        AdmissionFrame, AdmitAs, BuildToolName, CommandKey, CommandStop, Configured, Estimate,
+        EstimateSource, Margin, RunEnd, RunReport,
     },
     space_names::SpaceSelector,
 };
@@ -167,13 +167,45 @@ async fn a_command_runs_under_a_jobserver_once_its_estimate_is_known() {
     let mut jobservers = Vec::new();
     for report in ["first", "second", "third"] {
         let mut wrapper = admit(&fixture, &workspace, true).await;
-        let AdmissionFrame::Admitted { jobserver } = wrapper.frame().await else {
+        let AdmissionFrame::Admitted { jobserver, .. } = wrapper.frame().await else {
             panic!("the command is admitted");
         };
         jobservers.push(jobserver);
         wrapper.end(reported_run(report, 3 * GIB)).await;
     }
     assert_eq!(jobservers, [false, false, true]);
+}
+
+#[tokio::test]
+async fn an_xcodebuild_run_takes_its_jobs_as_it_starts_without_a_jobserver() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    let command = CommandKey::Argv(vec!["xcodebuild".into(), "test".into()]);
+    let mut admitted = Vec::new();
+    for report in ["first", "second", "third"] {
+        let mut wrapper = admit_command_key(&fixture, &workspace, command.clone(), false).await;
+        let (jobserver, concurrency) = loop {
+            match wrapper.frame().await {
+                AdmissionFrame::Admitted {
+                    jobserver,
+                    concurrency,
+                } => break (jobserver, concurrency),
+                AdmissionFrame::Waiting { .. } => {}
+                frame => panic!("the command is admitted, not {frame:?}"),
+            }
+        };
+        let granted = concurrency.filter(|concurrency| concurrency.jobs >= 1);
+        admitted.push((jobserver, granted.map(|concurrency| concurrency.tools)));
+        wrapper.end(reported_run(report, 3 * GIB)).await;
+    }
+    assert_eq!(
+        admitted,
+        [
+            (false, None),
+            (false, None),
+            (false, Some(vec![BuildToolName::Xcode]))
+        ]
+    );
 }
 
 /// The `Command ran` entries of the journal.

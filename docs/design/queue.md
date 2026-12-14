@@ -723,8 +723,9 @@ them.
 
 A command reserves what it has yet to use until it ends, as a job does, from
 its own reports of what it holds. Its reservation counts its whole estimate
-from its start, or the jobs it runs under a jobserver, as
-[Concurrency](#concurrency) says, so it needs no stagger. It holds no slot, since no count of
+from its start, or the jobs it runs under a jobserver or took as it started,
+as [Concurrency](#concurrency) and
+[Concurrency at start](#concurrency-at-start) say, so it needs no stagger. It holds no slot, since no count of
 builds fits every machine.
 
 With no job, command or seed build running, one starts whatever its estimate,
@@ -845,6 +846,68 @@ it at its whole estimate until its wrapper reports a jobserver, and then
 takes up the grant the wrapper follows. A command or seed build whose
 jobserver cannot be made fails rather than run as many jobs as its tools
 choose, since admission counted it at one job. So does a CI job's wrapper.
+
+### Concurrency at start
+
+Some build tools read no jobserver: nextest runs its tests on threads of its
+own, and `xcodebuild` reads neither a jobserver nor a CPU quota. Such a tool
+takes a number of jobs as its run starts, which stays until the run ends.
+Each tool implements one interface in its own module of `shoal-core`'s
+`build_tools`, and nothing else names a tool. The interface says whether a
+command reaches the tool, whether the tool follows a jobserver, what makes
+the tool run a number of jobs, and what reads the memory a run causes
+outside its process tree.
+
+A command's tools are those whose own check of its words, a configured
+command's definition or the arguments of `shoal run -- …`, finds them, or
+whose preset its repository sets up where the tool reaches every command
+there:
+
+- `cargo` reaches a command that runs nextest. It sets
+  `NEXTEST_TEST_THREADS`, and its build follows the jobserver. A count fixed
+  for the whole run would hold a build's memory for jobs the jobserver gives
+  it only as memory frees, so a command without nextest takes none. A
+  script that runs nextest goes unseen.
+- `xcode` reaches a command that runs `xcodebuild`, and every command of a
+  repository with the `xcode` preset, whose `xcodebuild` wrapper reads the
+  jobs from `SHOAL_XCODEBUILD_JOBS`. It adds `-jobs N`,
+  `-parallel-testing-worker-count N` and
+  `-maximum-concurrent-test-simulator-destinations 1`, since each
+  destination runs workers of its own.
+
+A command whose tools all ignore the jobserver runs without one. The others
+run under one as [Concurrency](#concurrency) says, beside their tools' jobs.
+
+Admission counts a waiting command with tools at one job, as a command
+under a jobserver. The pass that admits it then grants N, the most jobs
+that fit, by the rule that grants tokens: each job more takes the room of
+one more token, counted young. Commands start in the order the pass admits
+them, with the room the running commands' tokens leave. Under a memory
+warning, or while the running work's reservations pass what is free, N is
+one. N is at most the cores. A command admitted with `--now` takes no N,
+and its tools run as many jobs as they choose.
+
+A running command counts at N jobs or at its jobserver's jobs, whichever
+is more, until it ends. A token below N needs no room, and taking one back
+frees none. N never changes, so memory pressure goes straight to the
+command's [ride-out, pause or stop](#work-that-gives-memory-back).
+
+The wrapper adds each tool's variables where the command's environment
+lacks them, and its arguments after the command's own, each flag only where
+the command passes none. The agent's own `--test-threads` or `-jobs` thus
+wins. Its reads record as the run's concurrency N, or its jobserver's jobs
+where more, so its key's job cost follows from the jobs Shoal granted, and
+calibration absorbs what the agent's own flags change. A daemon that
+restarts while the command runs counts it at its jobserver's jobs, or
+without a jobserver at its whole estimate, since the wrapper reports no N.
+
+On macOS, parallel testing boots simulator clones of a GB or more each,
+which run under CoreSimulatorService and launchd outside the run's tree.
+The `xcode` tool reads `ps` with each read of the tree, and the run holds
+what each simulator's `launchd_sim` and the processes below it hold, for
+each simulator booted after the run began. One that another run boots
+meanwhile counts for both, which errs high. Linux runs commands in scopes
+and boots no simulators, so it reads nothing outside them.
 
 ### Waiting commands
 

@@ -371,7 +371,7 @@ pub struct Admission {
     /// them, as predicted to end first: a command among them gives way to
     /// it once it runs past that.
     pub backfilled: Vec<QueueEntryId>,
-    pub grants: Vec<(super::concurrency::Build, u32)>,
+    pub grants: concurrency::Grants,
 }
 
 impl Admission {
@@ -653,7 +653,8 @@ impl<'a> AdmissionPass<'a> {
     }
 
     fn finish(mut self) -> Admission {
-        self.admission.grants = (self.limits.jobs_of_builds).grants(self.room_for_jobs());
+        let admitted = &self.admission.admitted;
+        self.admission.grants = (self.limits.jobs_of_builds).grants(self.room_for_jobs(), admitted);
         self.admission.claimants = std::mem::take(&mut self.target.claimants);
         self.admission.agent_memory = (self.target.budget.is_some()).then_some(self.target.agent);
         self.admission.displaced = self.target.displaced();

@@ -48,7 +48,14 @@ async fn an_admission_keeps_a_frame_that_came_with_its_reply() -> Result<()> {
         let request: Request = protocol::read(&mut stream).await?;
         let mut sent = Vec::new();
         protocol::write(&mut sent, &Response::new(request.id, Body::Ok)).await?;
-        protocol::write(&mut sent, &AdmissionFrame::Admitted { jobserver: false }).await?;
+        protocol::write(
+            &mut sent,
+            &AdmissionFrame::Admitted {
+                jobserver: false,
+                concurrency: None,
+            },
+        )
+        .await?;
         stream.write_all(&sent).await?;
         Ok::<_, anyhow::Error>(stream)
     });

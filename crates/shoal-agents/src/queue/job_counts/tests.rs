@@ -65,13 +65,15 @@ fn a_job_under_a_jobserver_counts_by_the_jobs_it_was_granted() {
     let per_job = PerJob::of_job(&cost(true), 16).unwrap();
     let controlled = Controlled {
         per_job,
+        jobserver: true,
         granted: 3,
         reported: Tokens {
             granted: 3,
             circulating: 3,
             idle: 0,
         },
-        young_tokens: 0,
+        at_start: 0,
+        young_jobs: 0,
         using: GIB,
         ends_in: None,
     };

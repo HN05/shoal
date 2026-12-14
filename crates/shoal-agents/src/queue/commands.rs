@@ -8,6 +8,7 @@ use crate::follow_ups::{Call, FollowUps};
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
+use shoal_core::build_tools;
 use shoal_daemon_base::{
     attestations::Attestable,
     callers::Caller,
@@ -18,7 +19,10 @@ use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_
 use shoal_protocol::{
     events::CommandRanEvent,
     model::HeldBy,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, RunEnd, RunReport, Tokens},
+    runs::{
+        AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Concurrency, Configured, Estimate,
+        RunEnd, RunReport, Tokens,
+    },
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -61,13 +65,25 @@ pub struct CommandRequest {
 }
 
 /// What a command's admission is for: the space it runs in, the repository
-/// whose runs estimate it, and what they estimate, none before the
-/// repository has run a command.
+/// whose runs estimate it, what they estimate, none before the repository
+/// has run a command, and the build tools that take its concurrency.
 struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
     estimate: Option<Estimate>,
     per_job: Option<PerJob>,
+    tools: Vec<BuildToolName>,
+}
+
+impl Admitting {
+    /// Shoal sets a command's jobs only where it knows what a job costs.
+    fn jobserver(&self) -> bool {
+        self.per_job.is_some() && build_tools::follows_jobserver(&self.tools)
+    }
+
+    fn takes_concurrency(&self) -> bool {
+        self.per_job.is_some() && !self.tools.is_empty()
+    }
 }
 
 /// Admit the command `request` names, then serve its admission on `stream`
@@ -95,7 +111,10 @@ pub async fn admit_command(
     let (grants, granted) = mpsc::unbounded_channel();
     let mut admission = agents.request_command(&admitting, &request, stops).await?;
     admission.pauses_with(move |pausing| drop(pauses.send(pausing)));
-    if admitting.per_job.is_some() {
+    if admitting.takes_concurrency() {
+        admission.takes_concurrency();
+    }
+    if admitting.jobserver() {
         let known = match request.admit_as {
             AdmitAs::Running { .. } => JobserverKnown::OnceReported,
             AdmitAs::New | AdmitAs::AfterStop => JobserverKnown::Offered,
@@ -113,7 +132,8 @@ pub async fn admit_command(
         paused,
         granted,
         estimate: admitting.estimate,
-        jobserver: admitting.per_job.is_some(),
+        jobserver: admitting.jobserver(),
+        tools: admitting.tools.clone(),
     };
     if !link.wait(&agents, &mut admission).await? {
         return Ok(());
@@ -140,6 +160,31 @@ pub async fn admit_command(
             .await;
     }
     Ok(())
+}
+
+/// The build tools that take the concurrency of the run `request` names.
+/// Settings that do not resolve set up no preset, as they fail the
+/// command's own config too.
+async fn build_tools_of(
+    daemon: &dyn Daemon,
+    repository: &RepositoryId,
+    request: &CommandRequest,
+) -> Vec<BuildToolName> {
+    let settings = daemon.settings().repository_settings(repository).await;
+    let presets = (settings.ok())
+        .and_then(|settings| settings.setup.presets.clone())
+        .unwrap_or_default();
+    build_tools::taking_concurrency(&presets, command_words(request))
+}
+
+/// The words the run `request` names runs, as its build tools read them: a
+/// configured command's definition, before its placeholders expand.
+fn command_words(request: &CommandRequest) -> &[String] {
+    match (&request.command, &request.configured) {
+        (CommandKey::Argv(argv), _) => argv,
+        (CommandKey::Named(_), Some(configured)) => &configured.definition,
+        (CommandKey::Named(_), None) => &[],
+    }
 }
 
 /// What the run `request` asks to admit attests once it succeeds, read as
@@ -184,6 +229,7 @@ struct Link {
     /// What the command is admitted at, which a waiting one is told.
     estimate: Option<Estimate>,
     jobserver: bool,
+    tools: Vec<BuildToolName>,
 }
 
 impl Link {
@@ -195,8 +241,13 @@ impl Link {
         agents: &Agents,
         admission: OneShotAdmission<'_>,
     ) -> Result<Option<(RunReport, Admitted)>> {
+        let concurrency = admission.jobs_at_start().map(|jobs| Concurrency {
+            jobs,
+            tools: self.tools.clone(),
+        });
         let admitted = AdmissionFrame::Admitted {
             jobserver: self.jobserver,
+            concurrency,
         };
         protocol::write(&mut self.writer, &admitted).await?;
         loop {
@@ -300,9 +351,9 @@ fn reports(reader: OwnedReadHalf) -> mpsc::Receiver<Result<RunReport>> {
 
 impl Agents {
     /// What admitting the command `request` names is for: its space, that
-    /// space's repository, and the memory the runs there estimate. A run
-    /// admitted as running must come from its execution's wrapper, the
-    /// `peer` process.
+    /// space's repository, the memory the runs there estimate, and the
+    /// tools that take its concurrency. A run admitted as running must come
+    /// from its execution's wrapper, the `peer` process.
     async fn admitting(
         &self,
         daemon: &dyn Daemon,
@@ -320,11 +371,13 @@ impl Agents {
         let estimate = expected_command_memory(&state, &repository, &request.command);
         let key = RunKey::Command(request.command.clone());
         let per_job = self.per_job(&state, (&repository, &key), estimate);
+        let tools = build_tools_of(daemon, &repository, request).await;
         Ok(Admitting {
             space: space.id,
             repository,
             estimate,
             per_job,
+            tools,
         })
     }
 

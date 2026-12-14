@@ -49,7 +49,7 @@ fn a_controlled_command_waits_at_one_job_and_runs_at_the_jobs_granted() {
     assert_eq!(running.expected, 3 * GIB);
     let [(id, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
     assert_eq!(id, Build::Run(admission.id()));
-    assert_eq!(controlled.young_tokens, 2);
+    assert_eq!(controlled.young_jobs, 2);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn tokens_beyond_a_cut_grant_stay_young_until_they_come_back() {
     };
     admission.tokens(held(4, 4));
     queue.grant_jobs(&[(Build::Run(admission.id()), 1)]);
-    let young = |queue: &AgentQueue| queue.controlled_runs()[0].1.young_tokens;
+    let young = |queue: &AgentQueue| queue.controlled_runs()[0].1.young_jobs;
     assert_eq!(young(&queue), 4, "every job still runs");
     admission.tokens(held(1, 2));
     assert_eq!(young(&queue), 2);
@@ -142,7 +142,7 @@ fn a_command_admitted_again_counts_its_tokens_as_young() {
         idle: 0,
     };
     admission.tokens(tokens);
-    assert_eq!(queue.controlled_runs()[0].1.young_tokens, 4);
+    assert_eq!(queue.controlled_runs()[0].1.young_jobs, 4);
 }
 
 #[test]
@@ -213,4 +213,31 @@ fn a_ci_job_reattached_takes_up_the_grant_its_wrapper_follows() {
     );
     let controlled = queue.controlled_job(&space, job_run()).unwrap();
     assert_eq!(controlled.granted, 3);
+}
+
+#[test]
+fn a_command_without_a_jobserver_runs_at_the_jobs_granted_as_it_started() {
+    let queue = AgentQueue::default();
+    let measured = Measured {
+        kind: MeasuredKind::Command(CommandKey::Argv(vec!["xcodebuild".into()])),
+        estimate: None,
+        per_job: Some(PerJob {
+            job_cost: GIB,
+            margin: 0,
+            at_least: 0,
+        }),
+    };
+    let repository: RepositoryId = "repo".into();
+    let admission = queue.request_measured(&repository, None, measured, false, |_| {});
+    admission.takes_concurrency();
+    let [(id, _)] = queue.starting_runs().try_into().ok().unwrap();
+    assert_eq!(id, admission.id());
+    queue.grant_at_start(&[(admission.id(), 3)]);
+    admission.admit_now();
+    assert_eq!(admission.jobs_at_start(), Some(3));
+    assert!(queue.starting_runs().is_empty(), "it starts once");
+    let [(_, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
+    assert_eq!((controlled.jobserver, controlled.at_start), (false, 3));
+    let [running] = queue.running_measured().try_into().ok().unwrap();
+    assert_eq!(running.expected, 3 * GIB);
 }

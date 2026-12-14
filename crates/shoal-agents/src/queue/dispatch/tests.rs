@@ -484,13 +484,15 @@ fn controlled() -> Controlled {
             margin: 0,
             at_least: 0,
         },
+        jobserver: true,
         granted: 1,
         reported: shoal_protocol::runs::Tokens {
             granted: 1,
             circulating: 1,
             idle: 0,
         },
-        young_tokens: 0,
+        at_start: 0,
+        young_jobs: 0,
         using: 2 << 30,
         ends_in: None,
     }
@@ -503,7 +505,11 @@ fn a_ci_job_ranked_above_a_command_takes_a_job_s_room_first() {
     let ranked = [job.clone(), command];
     let jobs = JobsOfBuilds {
         token_cap: 15,
-        ..in_rank_order(builds, &ranked, super::super::concurrency::Memory::Healthy)
+        ..in_rank_order(
+            builds,
+            &ranked,
+            (super::super::concurrency::Memory::Healthy, Vec::new()),
+        )
     };
     let room = super::super::concurrency::Room {
         free: Some((1 << 30) + 1),
@@ -511,5 +517,5 @@ fn a_ci_job_ranked_above_a_command_takes_a_job_s_room_first() {
         booking: None,
         behind_unestimated: false,
     };
-    assert_eq!(jobs.grants(room), [(job, 2)]);
+    assert_eq!(jobs.grants(room, &[]).tokens, [(job, 2)]);
 }

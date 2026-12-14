@@ -29,7 +29,10 @@ async fn admit_and_read_end(
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
     protocol::write(
         stream.get_mut(),
-        &AdmissionFrame::Admitted { jobserver: false },
+        &AdmissionFrame::Admitted {
+            jobserver: false,
+            concurrency: None,
+        },
     )
     .await?;
     let ran = protocol::read(&mut stream).await?;
@@ -91,7 +94,10 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
     let mut stream = BufReader::new(stream);
     let request: Request = protocol::read(&mut stream).await?;
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
-    let admitted = AdmissionFrame::Admitted { jobserver: true };
+    let admitted = AdmissionFrame::Admitted {
+        jobserver: true,
+        concurrency: None,
+    };
     protocol::write(stream.get_mut(), &admitted).await?;
     bounded(wrapper).await??;
     let admission = taken.try_recv()?;
@@ -171,7 +177,14 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
     drop(stream);
     let (admit_as, mut stream) = bounded(accept_waiting(&listener)).await?;
     assert_eq!(admit_as, AdmitAs::AfterStop);
-    protocol::write(&mut stream, &AdmissionFrame::Admitted { jobserver: false }).await?;
+    protocol::write(
+        &mut stream,
+        &AdmissionFrame::Admitted {
+            jobserver: false,
+            concurrency: None,
+        },
+    )
+    .await?;
     bounded(wrapper).await??;
     Ok(())
 }

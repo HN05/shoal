@@ -578,7 +578,9 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
             Err(error) => return Err(error),
         };
         match frame {
-            AdmissionFrame::Admitted { jobserver } => return Ok(Waited::Admitted { jobserver }),
+            AdmissionFrame::Admitted { jobserver, .. } => {
+                return Ok(Waited::Admitted { jobserver });
+            }
             AdmissionFrame::Waiting {
                 held: Some(held),
                 estimate,

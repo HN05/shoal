@@ -14,13 +14,15 @@ fn build(name: &str, granted: u32) -> (QueueEntryId, Controlled) {
             margin: 0,
             at_least: 0,
         },
+        jobserver: true,
         granted,
         reported: Tokens {
             granted,
             circulating: granted,
             idle: 0,
         },
-        young_tokens: 0,
+        at_start: 0,
+        young_jobs: 0,
         using: u64::from(granted + 1) * GIB,
         ends_in: None,
     };
@@ -39,6 +41,16 @@ fn room(left: u64) -> Room {
 
 fn id(name: &str) -> QueueEntryId {
     name.to_owned().into()
+}
+
+/// The tokens a pass grants the running `builds`.
+fn grants(
+    builds: &[(QueueEntryId, Controlled)],
+    memory: Memory,
+    mut room: Room,
+    token_cap: u32,
+) -> Vec<(QueueEntryId, u32)> {
+    tokens(builds, memory, &mut room, token_cap)
 }
 
 #[test]
@@ -160,7 +172,7 @@ fn no_build_grows_behind_one_waiting_without_an_estimate() {
 #[test]
 fn a_young_job_counts_at_its_cost_beside_what_the_build_holds() {
     let (_, mut build) = build("a", 2);
-    build.young_tokens = 1;
+    build.young_jobs = 1;
     build.using = 5 * GIB;
     assert_eq!(build.expected(), 6 * GIB);
 }
@@ -220,6 +232,123 @@ fn without_a_recorded_job_cost_the_estimate_covers_a_job_on_each_core() {
     );
 }
 
+/// A waiting build of `name` whose jobs cost a GiB each.
+fn starting(name: &str) -> (QueueEntryId, Starting) {
+    let per_job = PerJob {
+        job_cost: GIB,
+        margin: 0,
+        at_least: 0,
+    };
+    let starting = Starting {
+        per_job,
+        runs_for: None,
+    };
+    (id(name), starting)
+}
+
+fn jobs_at_start(jobs: &JobsOfBuilds, room: Room) -> Vec<(QueueEntryId, u32)> {
+    let admitted: Vec<_> = jobs.starting.iter().map(|(id, _)| id.clone()).collect();
+    jobs.grants(room, &admitted).at_start
+}
+
+#[test]
+fn a_starting_build_takes_every_job_that_fits_at_once() {
+    let jobs = JobsOfBuilds {
+        starting: vec![starting("s")],
+        token_cap: 15,
+        ..JobsOfBuilds::default()
+    };
+    assert_eq!(
+        jobs_at_start(&jobs, room(3 * GIB + GIB / 2)),
+        vec![(id("s"), 4)]
+    );
+    assert_eq!(
+        jobs_at_start(&jobs, room(64 * GIB)),
+        vec![(id("s"), 16)],
+        "at most a job for each core"
+    );
+}
+
+#[test]
+fn a_starting_build_takes_what_the_running_builds_tokens_leave() {
+    let jobs = JobsOfBuilds {
+        highest_ranked_first: vec![(Build::Run(id("a")), build("a", 1).1)],
+        starting: vec![starting("s")],
+        memory: Memory::Healthy,
+        token_cap: 15,
+    };
+    let granted = jobs.grants(room(2 * GIB + GIB / 2), &[id("s")]);
+    assert_eq!(granted.tokens, vec![(Build::Run(id("a")), 2)]);
+    assert_eq!(granted.at_start, vec![(id("s"), 2)]);
+    assert_eq!(
+        jobs.grants(room(64 * GIB), &[]).at_start,
+        Vec::new(),
+        "a build the pass did not admit takes nothing"
+    );
+}
+
+#[test]
+fn a_build_starting_under_pressure_runs_one_job() {
+    let warned = JobsOfBuilds {
+        starting: vec![starting("s")],
+        memory: Memory::Warning { began: false },
+        token_cap: 15,
+        ..JobsOfBuilds::default()
+    };
+    assert_eq!(jobs_at_start(&warned, room(64 * GIB)), vec![(id("s"), 1)]);
+    let overcommitted = Room {
+        overcommitted: GIB,
+        ..room(64 * GIB)
+    };
+    let healthy = JobsOfBuilds {
+        memory: Memory::Healthy,
+        ..warned
+    };
+    assert_eq!(jobs_at_start(&healthy, overcommitted), vec![(id("s"), 1)]);
+}
+
+#[test]
+fn a_build_counts_at_no_fewer_jobs_than_it_started_with() {
+    let (_, mut build) = build("a", 1);
+    build.at_start = 4;
+    build.using = 0;
+    assert_eq!(build.expected(), 4 * GIB);
+    assert_eq!(
+        grants(
+            &[(id("a"), build.clone())],
+            Memory::Healthy,
+            room(GIB / 2),
+            15
+        ),
+        vec![(id("a"), 2)],
+        "a token below its start's jobs needs no room"
+    );
+    assert_eq!(
+        grants(
+            &[(id("a"), build)],
+            Memory::Healthy,
+            Room {
+                overcommitted: GIB,
+                ..room(0)
+            },
+            15
+        ),
+        Vec::new(),
+        "cutting a token below its start's jobs frees nothing"
+    );
+}
+
+#[test]
+fn a_build_without_a_jobserver_takes_no_tokens() {
+    let (_, mut build) = build("a", 0);
+    build.jobserver = false;
+    build.at_start = 3;
+    assert_eq!(
+        grants(&[(id("a"), build)], Memory::Healthy, room(64 * GIB), 15),
+        Vec::new()
+    );
+}
+
 fn running_builds() -> impl proptest::strategy::Strategy<Value = Vec<(QueueEntryId, Controlled)>> {
     use proptest::prelude::*;
     let build = (
@@ -238,13 +367,15 @@ fn running_builds() -> impl proptest::strategy::Strategy<Value = Vec<(QueueEntry
                 margin: GIB / 2,
                 at_least: if whole { 12 * GIB } else { 0 },
             },
+            jobserver: true,
             granted,
             reported: Tokens {
                 granted,
                 circulating: granted + beyond,
                 idle: idle.min(granted + beyond),
             },
-            young_tokens: young,
+            at_start: 0,
+            young_jobs: young,
             using: using * GIB,
             ends_in: None,
         },

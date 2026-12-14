@@ -148,6 +148,7 @@ struct OneShot {
     /// it, as predicted to end first.
     backfilled: bool,
     jobs: Option<jobs::RunJobs>,
+    at_start: Option<jobs::AtStart>,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -792,6 +793,7 @@ impl AgentQueue {
                 stopped_for: None,
                 backfilled: false,
                 jobs: None,
+                at_start: None,
             },
         );
         drop(oneshots);

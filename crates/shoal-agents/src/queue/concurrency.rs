@@ -1,5 +1,6 @@
-//! How many jobs each running build under a jobserver runs.
-//! `docs/design/queue.md` gives the rules under Concurrency.
+//! How many jobs each build runs, under a jobserver or as it starts.
+//! `docs/design/queue.md` gives the rules under Concurrency and
+//! Concurrency at start.
 use std::time::Duration;
 
 use shoal_daemon_base::{jobs::JobCost, run_usage::Jobs};
@@ -62,19 +63,25 @@ impl PerJob {
     }
 }
 
+/// A running build whose jobs Shoal sets: through its jobserver's tokens,
+/// as its tools started with, or both.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Controlled {
     pub per_job: PerJob,
+    pub jobserver: bool,
     pub granted: u32,
     pub reported: Tokens,
-    pub young_tokens: u32,
+    /// The jobs its tools run from its start to its end, none where it
+    /// took no concurrency at its start.
+    pub at_start: u32,
+    pub young_jobs: u32,
     pub using: u64,
     pub ends_in: Option<Duration>,
 }
 
 impl Controlled {
     pub fn expected(&self) -> u64 {
-        self.expected_with(self.tokens_in_use())
+        self.expected_with(self.tokens_in_use(), self.young_jobs)
     }
 
     /// Tokens beyond a smaller grant run jobs until they come back.
@@ -82,27 +89,34 @@ impl Controlled {
         self.granted.max(self.reported.circulating)
     }
 
-    fn expected_with(&self, tokens: u32) -> u64 {
-        let young = self.young_tokens.min(tokens);
-        self.per_job.expected(1 + tokens, young, self.using)
+    fn jobs_with(&self, tokens: u32) -> u32 {
+        (1 + tokens).max(self.at_start)
     }
 
+    fn expected_with(&self, tokens: u32, young: u32) -> u64 {
+        let jobs = self.jobs_with(tokens);
+        self.per_job.expected(jobs, young.min(jobs), self.using)
+    }
+
+    /// A token below the jobs it started with costs nothing more.
     fn cost_of_one_more(&self) -> u64 {
-        let tokens = self.tokens_in_use() + 1;
-        let young = self.young_tokens.min(tokens - 1) + 1;
-        let more = self.per_job.expected(1 + tokens, young, self.using);
+        let tokens = self.tokens_in_use();
+        if self.jobs_with(tokens + 1) == self.jobs_with(tokens) {
+            return 0;
+        }
+        let more = self.expected_with(tokens + 1, self.young_jobs + 1);
         more.saturating_sub(self.expected())
     }
 
     /// Cutting tokens frees nothing now: it frees each job's cost as the
     /// job ends.
     fn freed_by_cutting_to(&self, tokens: u32) -> u64 {
-        let by_jobs = |tokens: u32| self.per_job.expected(1 + tokens, 0, 0);
+        let by_jobs = |tokens: u32| self.per_job.expected(self.jobs_with(tokens), 0, 0);
         by_jobs(self.tokens_in_use()).saturating_sub(by_jobs(tokens))
     }
 
     fn would_run_more(&self) -> bool {
-        would_run_more(self.reported, self.granted)
+        self.jobserver && would_run_more(self.reported, self.granted)
     }
 }
 
@@ -122,19 +136,65 @@ pub enum Build {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobsOfBuilds {
     pub highest_ranked_first: Vec<(Build, Controlled)>,
+    /// The waiting builds whose tools take their concurrency as they
+    /// start.
+    pub starting: Vec<(QueueEntryId, Starting)>,
     pub memory: Memory,
     pub token_cap: u32,
 }
 
+/// A waiting build whose tools take their concurrency as it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Starting {
+    pub per_job: PerJob,
+    pub runs_for: Option<Duration>,
+}
+
+/// What a pass gives the builds' jobs: the running builds' tokens, and the
+/// jobs each build it `admitted` with concurrency at its start runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Grants {
+    pub tokens: Vec<(Build, u32)>,
+    pub at_start: Vec<(QueueEntryId, u32)>,
+}
+
 impl JobsOfBuilds {
-    pub fn grants(&self, room: Room) -> Vec<(Build, u32)> {
-        grants(
-            &self.highest_ranked_first,
-            self.memory,
-            room,
-            self.token_cap,
-        )
+    /// The builds start in the order the pass `admitted` them, with the
+    /// room the running builds' tokens leave. A pass that adds no tokens
+    /// starts each at one job.
+    pub fn grants(&self, mut room: Room, admitted: &[QueueEntryId]) -> Grants {
+        let builds = &self.highest_ranked_first;
+        let tokens = tokens(builds, self.memory, &mut room, self.token_cap);
+        let grows = self.memory == Memory::Healthy && room.overcommitted == 0;
+        let mut at_start = Vec::new();
+        for id in admitted {
+            let Some((_, starting)) = self.starting.iter().find(|(starting, _)| starting == id)
+            else {
+                continue;
+            };
+            let jobs = match grows {
+                true => jobs_at_start(starting, &mut room, self.token_cap + 1),
+                false => 1,
+            };
+            at_start.push((id.clone(), jobs));
+        }
+        Grants { tokens, at_start }
     }
+}
+
+/// Its admission took the room of its first job. Each job more takes the
+/// room a token would, as young as the run.
+fn jobs_at_start(starting: &Starting, room: &mut Room, most: u32) -> u32 {
+    let expected = |jobs: u32| starting.per_job.expected(jobs, jobs, 0);
+    let mut jobs = 1;
+    while jobs < most {
+        let cost = expected(jobs + 1).saturating_sub(expected(jobs));
+        if !take(room, cost, starting.runs_for) {
+            break;
+        }
+        jobs += 1;
+    }
+    jobs
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -155,10 +215,10 @@ pub struct Room {
     pub behind_unestimated: bool,
 }
 
-fn grants<K: Clone>(
+fn tokens<K: Clone>(
     builds: &[(K, Controlled)],
     memory: Memory,
-    room: Room,
+    room: &mut Room,
     token_cap: u32,
 ) -> Vec<(K, u32)> {
     match memory {
@@ -199,13 +259,13 @@ fn shed<K: Clone>(builds: &[(K, Controlled)], overcommitted: u64) -> Vec<(K, u32
     changed
 }
 
-fn grown<K: Clone>(builds: &[(K, Controlled)], mut room: Room, token_cap: u32) -> Vec<(K, u32)> {
+fn grown<K: Clone>(builds: &[(K, Controlled)], room: &mut Room, token_cap: u32) -> Vec<(K, u32)> {
     let mut changed = Vec::new();
     for (id, build) in builds {
         if !build.would_run_more() || build.granted >= token_cap {
             continue;
         }
-        if take(&mut room, build.cost_of_one_more(), build.ends_in) {
+        if take(room, build.cost_of_one_more(), build.ends_in) {
             changed.push((id.clone(), build.granted + 1));
         }
     }

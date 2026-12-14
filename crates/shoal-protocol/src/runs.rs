@@ -134,10 +134,13 @@ pub enum AdmissionFrame {
         estimate: Option<Estimate>,
     },
     /// Under `jobserver`, the wrapper runs the command with a jobserver
-    /// of its own, without tokens until a [`Self::Grant`].
+    /// of its own, without tokens until a [`Self::Grant`]. Under
+    /// `concurrency`, its build tools run the jobs it grants.
     Admitted {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         jobserver: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        concurrency: Option<Concurrency>,
     },
     Grant {
         tokens: u32,

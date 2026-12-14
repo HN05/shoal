@@ -11,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::concurrency::{Build, Controlled, JobsOfBuilds};
+use super::concurrency::{Build, Controlled, JobsOfBuilds, Starting};
 use super::displacers::{Taker, takers};
 use super::givers::Ranked;
 use super::target::{CommandHold, GiveBack, Giving, StoppedRun, give_back};
@@ -382,7 +382,9 @@ impl Agents {
         let admission = self
             .fitting_entries(daemon, &work, published.is_some())
             .await?;
-        self.agent_queue.grant_jobs(&admission.grants);
+        self.agent_queue.grant_jobs(&admission.grants.tokens);
+        // Before the admitted runs hear of their admission, which names it.
+        self.agent_queue.grant_at_start(&admission.grants.at_start);
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_waits(daemon, &work, &admission, published.is_some())
@@ -660,7 +662,8 @@ impl Agents {
         let healthy = sample.memory == crate::capacity::MemoryState::Healthy;
         let builds = (self.agent_queue.controlled_runs().into_iter()).chain(jobs);
         let memory = self.agent_queue.memory_reading(healthy);
-        in_rank_order(builds.collect(), ranked, memory)
+        let starting = self.agent_queue.starting_runs();
+        in_rank_order(builds.collect(), ranked, (memory, starting))
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,
@@ -1097,12 +1100,13 @@ async fn pooled_work(
 fn in_rank_order(
     mut builds: Vec<(Build, Controlled)>,
     ranked: &[Build],
-    memory: super::concurrency::Memory,
+    (memory, starting): (super::concurrency::Memory, Vec<(QueueEntryId, Starting)>),
 ) -> JobsOfBuilds {
     let rank = |build: &Build| ranked.iter().position(|ranked| ranked == build);
     builds.sort_by_key(|(build, _)| rank(build).unwrap_or(usize::MAX));
     JobsOfBuilds {
         highest_ranked_first: builds,
+        starting,
         memory,
         token_cap: crate::capacity::cores().saturating_sub(1),
     }
