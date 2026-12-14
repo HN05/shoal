@@ -345,6 +345,7 @@ fn add(
         parent: SpaceId::system(),
         repository: Some(report.repository.clone()),
         issues: Vec::new(),
+        planning: None,
         request: crate::placement::job_request(origin.clone(), sender.clone()),
         priority: None,
         queued_at: now,

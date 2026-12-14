@@ -34,6 +34,8 @@ pub struct PooledTask {
     pub repository: Option<RepositoryOrigin>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<ItemRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planning: Option<ItemRef>,
     pub request: Request,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,

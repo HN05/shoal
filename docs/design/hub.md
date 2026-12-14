@@ -1689,10 +1689,11 @@ or granted a stopped start, and `queue start` refuses it. Lists show it as
 stopped, and `shoal resume` offers it to the machines again. A stopped start
 keeps its number, name, issue and the spaces below it.
 
-A pooled space counts as working its issue, both in the check for another
-space working it and for `unowned_issue` triggers. The hub is an ordinary
-Shoal machine, so it also assigns the issue on the forge while the start
-waits, under its own `[issue] assign` for the start's repository, as for a
+The pool records an implementing start's assignments and a plan chat's
+planning reservation separately. Each counts against a second start of the
+same kind and both count for `unowned_issue` triggers. Only assignments
+affect the forge. The hub assigns the issue while the start waits,
+under its own `[issue] assign` for the start's repository, as for a
 space of that repository started there with its agent queued. It owns that
 assignment until a claim hands it over, as a [move](moves.md) hands a space's
 assignees to the machine it went to: the grant carries the user's logins the

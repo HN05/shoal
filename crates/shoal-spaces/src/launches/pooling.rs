@@ -6,6 +6,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::starts::StartIssue;
 use anyhow::Result;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::{
     directory::RepositoryOrigin,
@@ -163,7 +164,7 @@ impl Spaces {
         named: &Launch,
         caller: &Caller,
     ) -> Result<PooledTask> {
-        let issue = self
+        let (issue, planning) = self
             .pooled_issue(daemon, named, &repository, caller)
             .await?;
         let parent = self.pooled_parent(daemon, &launch, caller).await?;
@@ -192,6 +193,7 @@ impl Spaces {
                 url: Some(origin),
                 name: repository.display_name().to_owned(),
             }),
+            planning,
             issues: issue
                 .into_iter()
                 .filter(|issue| issue.assign)
@@ -234,16 +236,18 @@ impl Spaces {
         launch: &Launch,
         repository: &Repository,
         caller: &Caller,
-    ) -> Result<Option<StartIssue>> {
+    ) -> Result<(Option<StartIssue>, Option<ItemRef>)> {
         let Some(issue) = shoal_core::launches::named_issue(launch)? else {
-            return Ok(None);
+            return Ok((None, None));
         };
         let shape = self.launch_shape(daemon, launch, caller).await?;
         let by_url = shape.takes_unread_issue(launch);
         let read = self.launch_issue(daemon, &issue, (&repository.id, by_url), caller);
         let mut read = read.await?;
         read.assign = shape.implements(daemon, &repository.id).await?;
-        Ok(Some(read))
+        let planning = (!read.assign && shape.mode == crate::config::modes::ModeName::PLAN)
+            .then(|| read.url.clone());
+        Ok((Some(read), planning))
     }
 }
 

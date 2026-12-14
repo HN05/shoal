@@ -43,6 +43,7 @@ async fn pooled(fixture: &Fixture, job: QueuedJob, (space, number): (&str, u32))
         parent: SpaceId::system(),
         repository: None,
         issues: Vec::new(),
+        planning: None,
         request: Request {
             origin: Some(origin(fixture).await),
             base: None,

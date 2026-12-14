@@ -189,15 +189,21 @@ fn ensure_issues_free(state: &State, task: &PooledTask) -> Result<()> {
     let PooledWork::Start { launch, .. } = &task.work else {
         return Ok(());
     };
-    if !launch.claim.is_sole() || task.issues.is_empty() {
+    if !launch.claim.is_sole() || (task.issues.is_empty() && task.planning.is_none()) {
         return Ok(());
     }
     let entries = entries(state);
     let line = line_above(state, task, &entries);
-    for issue in &task.issues {
+    for issue in task.issues.iter().chain(&task.planning) {
         let workers: Vec<String> = (entries.iter())
             .filter(|entry| entry.task.space != task.space && !line.contains(&entry.task.space))
-            .filter(|entry| entry.task.issues.contains(issue))
+            .filter(|entry| {
+                if task.planning.as_ref() == Some(issue) {
+                    entry.task.planning.as_ref() == Some(issue)
+                } else {
+                    entry.task.issues.contains(issue)
+                }
+            })
             .map(|entry| {
                 format!(
                     "pooled space {} {}",

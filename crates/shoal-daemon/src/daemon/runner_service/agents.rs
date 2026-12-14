@@ -57,7 +57,10 @@ impl Queue for Manager {
             // A start that waits in the hub's pool works its issue too.
             match self.hub.pool_entries(self).await {
                 Ok(entries) => {
-                    issues.extend(entries.into_iter().flat_map(|entry| entry.task.issues))
+                    for entry in entries {
+                        issues.extend(entry.task.issues);
+                        issues.extend(entry.task.planning);
+                    }
                 }
                 Err(error) => {
                     crate::daemon::log!("could not read the issues of the hub's pool: {error:#}")

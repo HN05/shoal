@@ -213,6 +213,7 @@ pub fn pooled_task(
         parent: shoal_ids::space_ids::SpaceId::root(),
         repository: None,
         issues: Vec::new(),
+        planning: None,
         request: Request {
             origin: Some("example.com/owner/repo".into()),
             base: None,

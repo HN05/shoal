@@ -231,6 +231,24 @@ fn working(
 }
 
 #[test]
+fn a_pooled_plan_reserves_planning_alongside_an_implementation() {
+    use shoal_protocol::links::issue::Claim;
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let plan = |space, number| {
+        let mut task = working(space, number, None, Claim::Sole);
+        task.planning = task.issues.pop();
+        task
+    };
+    put(&tx, &member("laptop"), &plan("first", 7), at(10)).unwrap();
+    let worker = working("worker", 8, None, Claim::Sole);
+    put(&tx, &member("desk"), &worker, at(20)).unwrap();
+    let duplicate = put(&tx, &member("desk"), &plan("second", 9), at(30));
+    let refused = format!("{:#}", duplicate.unwrap_err());
+    assert!(refused.contains("pooled space s7"), "{refused}");
+}
+
+#[test]
 fn a_second_sole_claim_of_a_pooled_issue_is_refused() {
     use shoal_protocol::links::issue::Claim;
     let mut db = database();
