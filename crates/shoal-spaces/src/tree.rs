@@ -250,10 +250,19 @@ pub fn ensure_parent(
     space: &SpaceId,
     parent: &SpaceId,
 ) -> Result<()> {
+    ensure_child_allowed(state, repository_id, Some(space), parent)
+}
+
+pub(crate) fn ensure_child_allowed(
+    state: &State,
+    repository_id: Option<&RepositoryId>,
+    child: Option<&SpaceId>,
+    parent: &SpaceId,
+) -> Result<()> {
     let name = ready_parent(state, repository_id, parent)?;
     ensure_not_machine_work(state, parent, &name)?;
     ensure!(
-        !subtree(state, space).contains(parent),
+        child.is_none_or(|space| !subtree(state, space).contains(parent)),
         "{name} is below or in the space it would take as a child"
     );
     Ok(())
@@ -336,6 +345,47 @@ pub fn move_children_to_root(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
         set_parent(db, &child, &root)?;
     }
     Ok(())
+}
+
+pub(crate) fn ensure_restore_parent_free(
+    state: &State,
+    parent: &SpaceId,
+    removing: &Removing,
+    owners: &Removing,
+) -> Result<()> {
+    ensure!(
+        !removing.reserved(parent) && !owners.reserved(parent),
+        "a removal holds parent {parent}. Try again once it ends"
+    );
+    ensure!(
+        !crate::spaces::export::records::taken::moving(state, parent),
+        "a move holds parent {parent}. Try again once it ends"
+    );
+    Ok(())
+}
+
+pub(crate) fn place_opened(
+    tx: &Write<'_>,
+    repository: Option<&RepositoryId>,
+    space: &SpaceId,
+    parent: &Parent,
+    [removing, owners]: &[Removing; 2],
+) -> Result<()> {
+    let state = tx.state();
+    if shoal_store::removed_spaces::is_removed(&state, space) {
+        ensure!(
+            parent.elsewhere.is_some() || shoal_store::spaces::exists(&state, &parent.id),
+            "the parent no longer exists"
+        );
+        ensure_restore_parent_free(&state, &parent.id, removing, owners)?;
+    } else {
+        ensure!(
+            !removing.reserved(&parent.id),
+            "parent {} is being removed",
+            parent.id
+        );
+    }
+    place_below(tx, repository, space, parent)
 }
 
 /// Call once [`ensure_parent`] finds that the parent takes the space. A

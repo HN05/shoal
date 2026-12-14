@@ -455,7 +455,8 @@ impl Spaces {
             }
             None => None,
         };
-        let (removing, records) = (self.space_removals.clone(), self.records.clone());
+        let held = [self.space_removals.clone(), self.completed_owners.clone()];
+        let records = self.records.clone();
         self.store
             .write(move |tx| {
                 let replaced = match &placement {
@@ -491,11 +492,13 @@ impl Spaces {
                 };
                 // Recorded first, so the workspace's creation names it.
                 if let Placement::Below(parent) = &placement {
-                    ensure!(
-                        !removing.reserved(&parent.id),
-                        "the space the workspace would go below is being removed"
-                    );
-                    tree::place_below(tx, Some(record.repository_id()), &record.id, parent)?;
+                    tree::place_opened(
+                        tx,
+                        Some(record.repository_id()),
+                        &record.id,
+                        parent,
+                        &held,
+                    )?;
                 }
                 let mut record = record;
                 worktree_row::record_worktree(

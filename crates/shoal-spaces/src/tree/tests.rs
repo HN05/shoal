@@ -958,3 +958,41 @@ async fn a_link_keeps_what_the_hub_lists_of_a_parent_only_while_it_runs_elsewher
     }
     assert_eq!(kept, [Some(listed), None]);
 }
+
+#[tokio::test]
+async fn restore_keeps_the_child_removed_while_its_parent_moves() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let parent = manager.chat("lead", "chat", Some(&repo), None).await;
+    let child = manager
+        .spaces
+        .create_child(
+            &*manager,
+            &SpaceSelector::id(&parent.id),
+            "topic".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&child.id);
+    manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &selector,
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+    manager
+        .store
+        .write(move |tx| crate::spaces::export::records::tests::moving(tx, &parent.id))
+        .await
+        .unwrap();
+
+    let error = manager.restore_workspace(&selector).await.unwrap_err();
+    assert!(format!("{error:#}").contains("a move holds"), "{error:#}");
+    manager.spaces.removed_space(&selector).await.unwrap();
+}

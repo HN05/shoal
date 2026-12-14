@@ -99,7 +99,7 @@ impl Spaces {
         );
         let below = (
             self.parent_link(daemon, parent).await?,
-            self.space_removals.clone(),
+            [self.space_removals.clone(), self.completed_owners.clone()],
         );
         let records = self.records.clone();
         let space = self
@@ -300,18 +300,10 @@ fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
     mut chat: Space,
-    (parent, removing): (super::tree::Parent, super::removing::Removing),
+    (parent, held): (super::tree::Parent, [super::removing::Removing; 2]),
 ) -> Result<Space> {
     ensure_repository_free(&tx.state(), chat.repository_id())?;
-    // Check the parent with the record, so a removal that began while the
-    // start waited either finds the chat below the parent or refuses it.
-
-    ensure!(
-        !removing.reserved(&parent.id),
-        "{} is being removed",
-        parent.id
-    );
-    super::tree::place_below(tx, chat.repository_id(), &chat.id, &parent)?;
+    super::tree::place_opened(tx, chat.repository_id(), &chat.id, &parent, &held)?;
     chat.number = spaces::records::record(
         tx,
         records,
