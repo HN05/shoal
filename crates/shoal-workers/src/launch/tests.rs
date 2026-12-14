@@ -51,6 +51,21 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
     (chat, repository)
 }
 
+#[test]
+fn codex_keeps_a_standalone_task_as_an_argument() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let mut opening = Opening::New {
+        mode: modes::ModeName::DEFAULT,
+        subject: None,
+        note: None,
+    };
+    let mut args = vec!["Check the queue".into()];
+    opening.include_task(agent_integration(&settings, &"codex".into()), &mut args);
+    assert_eq!(args, ["Check the queue"]);
+}
+
 /// A chat's agent that takes its rules only in its first message gets
 /// them there ahead of what it is told, such as what its converted space
 /// is now, while one that takes them apart gets what it is told alone.

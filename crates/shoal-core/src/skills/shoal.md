@@ -109,7 +109,8 @@ run's. The agent's first message is the issue, else the run, else the PR,
 followed by its mode's instructions. An issue or PR comes whole, with its
 comments, reviews and checks as `shoal view` shows them, and Shoal reports
 every later change, so the agent needs no `shoal view` of it. Text after `--`
-is the task. A run starts in the
+is the task. For Codex CLI, put the task before any Codex options. Shoal
+includes it in the same prompt as the issue, run or PR. A run starts in the
 workspace of its PR or branch. A run on the default branch or a tag starts in
 a chat named after it. The space links the run as related.
 

@@ -283,6 +283,12 @@ instructions. Happy's Codex gets them as a prefix of its first message instead,
 and an ACP agent as its session's system prompt or that prefix. A desktop app
 gets none.
 
+Codex CLI accepts one positional prompt. When a start already has a subject,
+the Codex integration takes the words before the first forwarded option as
+task text. The worker appends that text to the subject before rendering the
+mode's instructions. The queue keeps the original arguments so the profile
+that runs the agent decides how to interpret them.
+
 ## Agent Git profile
 
 The agent Git profile reaches tracked agents as Git's environment-level config.

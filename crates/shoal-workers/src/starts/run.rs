@@ -1,6 +1,4 @@
 //! Running here the agent of a recorded space's starting launch.
-use std::ffi::OsString;
-
 use anyhow::{Context as _, Result};
 
 use super::{Starting, enter_workspace, in_space::InSpace};
@@ -200,7 +198,6 @@ async fn launch(
         narrowing,
         ..Default::default()
     };
-    let args = args.into_iter().map(OsString::from).collect();
     let caller = starting.caller();
     let in_slot = caller.launch.clone().in_slot_of(entry.clone());
     let caller = Caller {

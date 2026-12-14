@@ -12,6 +12,16 @@ use crate::{ai::IntegrationKind, state::AgentState};
 pub(super) struct Codex;
 
 impl Integration for Codex {
+    fn take_positional_prompt(&self, args: &mut Vec<String>) -> Option<String> {
+        let words = args.iter().take_while(|arg| !arg.starts_with('-')).count();
+        if words == 0 {
+            return None;
+        }
+        let prompt = args[..words].join(" ");
+        args.drain(..words);
+        Some(prompt)
+    }
+
     fn hook_args(&self, space: AgentSpace, proxied: bool) -> std::io::Result<Vec<OsString>> {
         let mut args = shoal_overrides(space)?;
         if proxied {

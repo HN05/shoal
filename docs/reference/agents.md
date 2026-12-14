@@ -13,7 +13,9 @@ a start without a terminal is refused before anything is created.
 `shoal create` makes a workspace without an agent.
 
 The agent starts once worktree creation, setup and the post-setup hook succeed.
-Arguments after `--` go to the agent. `--model` and `--effort` apply to
+Arguments after `--` go to the agent. For a Codex CLI start on an issue,
+PR or CI run, [put task text before Codex options](modes.md#how-each-tool-receives-it).
+`--model` and `--effort` apply to
 whichever agent starts, as [model and effort](#model-and-effort) says.
 
 Shoal refuses an agent whose executable is not on `PATH`, before it creates

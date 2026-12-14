@@ -216,7 +216,14 @@ PR activity:
   path. Without a subject it receives it as the first message.
 - Desktop handoffs receive neither the system text nor the first message.
 
-Shoal keeps the prompt arguments you give.
+When Shoal supplies a subject, give Codex CLI the task before any Codex
+options. Shoal joins the words after `--` up to the first argument that starts
+with `-`. Codex receives one prompt with the subject, task and mode
+instructions in that order. Shoal forwards the remaining arguments unchanged.
+
+```sh
+shoal start --agent codex --issue 42 -- "Check the migration first." --no-alt-screen
+```
 
 ### Text in files
 

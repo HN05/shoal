@@ -44,6 +44,10 @@ use shoal_protocol::transcripts::AgentEnvironment;
 /// What an agent needs beyond its configured command and described
 /// arguments. Each default adds nothing.
 pub trait Integration: Sync {
+    fn take_positional_prompt(&self, _args: &mut Vec<String>) -> Option<String> {
+        None
+    }
+
     /// Arguments that register Shoal's hooks for the session of `space`'s
     /// agent and, when `proxied`, what [`Self::route_through_proxy`] points
     /// at Shoal's proxy. They inherit the space's identity.

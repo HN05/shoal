@@ -3291,6 +3291,66 @@ fn add_queues_agents_past_max_heavy_agents_until_removed() {
 }
 
 #[test]
+fn a_blocked_codex_start_delivers_the_issue_and_task_in_one_prompt() {
+    let fixture = Fixture::with_config(Some(&format!(
+        "{UNLIMITED_AGENTS}[modes.worker]\ninstructions = 'Work on #{{issue.number}}.'\n"
+    )));
+    install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
+    install_recording_agent(&fixture, "codex");
+    fixture.add("parent");
+    fixture.add("blocker");
+    fixture.add_github_origin();
+    fixture.script_github(&github_issue(
+        37,
+        "Sort the queue",
+        "Keep the order stable.",
+    ));
+    let blocker = fixture.id("blocker");
+    let task = "Check {branch} first.\nTell me when the PR opens.";
+    let output = scoped_command(
+        &fixture,
+        "parent",
+        &[
+            "start",
+            "--agent",
+            "codex",
+            "--issue",
+            "37",
+            "--add-blocker",
+            &blocker,
+            "--",
+            task,
+        ],
+    );
+    assert!(output.status.success(), "{}", printed(&output));
+    let queue = support::queued_entries(fixture.ok(&["queue"]));
+    assert!(
+        queue[0]["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|blocker| blocker == "blocker"),
+        "{queue}"
+    );
+
+    fixture.ok(&["done", &blocker]);
+    wait_until("Codex to record its arguments", || {
+        fixture.root.path().join("chat-output").exists()
+    });
+    let args = fs::read_to_string(fixture.root.path().join("chat-args")).unwrap();
+    let args = strip_shoal_arguments(&args, '\0');
+    let prompts = args.split_terminator('\0').collect::<Vec<_>>();
+    let [prompt] = prompts.as_slice() else {
+        panic!("expected one Codex prompt, got {prompts:?}");
+    };
+    assert!(prompt.contains("Keep the order stable."), "{prompt}");
+    assert!(
+        prompt.ends_with(&format!("\n\n{task}\n\nWork on #37.")),
+        "{prompt}"
+    );
+}
+
+#[test]
 fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
     let fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",

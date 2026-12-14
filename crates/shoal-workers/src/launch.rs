@@ -16,8 +16,8 @@ use anyhow::{Context as _, Result};
 use crate::{
     agent::{Agent, ModelChoice},
     agents::{
-        AgentHome, HomeRecords, TypedPrompts, agent_integration, ensure_forks, resolve_model,
-        trust::TrustFile,
+        AgentHome, HomeRecords, Integration, TypedPrompts, agent_integration, ensure_forks,
+        resolve_model, trust::TrustFile,
     },
     caller::Caller,
     config::{Effective, modes, templates},
@@ -85,6 +85,18 @@ pub enum Opening {
 }
 
 impl Opening {
+    fn include_task(&mut self, integration: &dyn Integration, args: &mut Vec<String>) {
+        if let Self::New {
+            subject: Some(subject),
+            ..
+        } = self
+            && let Some(task) = integration.take_positional_prompt(args)
+        {
+            subject.text.push_str("\n\n");
+            subject.text.push_str(&task);
+        }
+    }
+
     fn mode(&self) -> &modes::ModeName {
         match self {
             Self::New { mode, .. } | Self::Told { mode, .. } | Self::Anew { mode, .. } => mode,
@@ -221,8 +233,8 @@ pub async fn launch_agent(
     report: &impl Report<Started>,
     agent: Agent,
     space: HomeRecords,
-    opening: Opening,
-    args: Vec<OsString>,
+    mut opening: Opening,
+    mut args: Vec<String>,
     options: LaunchOptions,
 ) -> Result<i32> {
     let home = space.home()?;
@@ -243,6 +255,7 @@ pub async fn launch_agent(
         crate::agents::Launch::Terminal => settings.launch(&agent).arguments.instructions.is_some(),
     };
     let typed_prompts = crate::terminal::typed_prompts(&settings, caller.env);
+    opening.include_task(integration, &mut args);
     let brief = opening.brief((&settings, typed_prompts), &agent, home)?;
     let templates::Brief {
         system: instructions,
@@ -259,7 +272,7 @@ pub async fn launch_agent(
         settings,
         instructions,
         prompt,
-        args,
+        args: args.into_iter().map(OsString::from).collect(),
         fork,
         model,
         mode: opening.mode().clone(),
