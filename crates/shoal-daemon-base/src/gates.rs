@@ -9,8 +9,8 @@ use anyhow::Result;
 
 use crate::protocol::{ErrorCode, Exit};
 use tokio::sync::{
-    Mutex, MutexGuard, OwnedMutexGuard, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock,
-    RwLockReadGuard, watch,
+    Mutex, MutexGuard, Notify, OwnedMutexGuard, OwnedRwLockReadGuard, OwnedRwLockWriteGuard,
+    RwLock, RwLockReadGuard, watch,
 };
 
 pub use held::Held;
@@ -30,6 +30,8 @@ pub struct Gates {
     /// has exited.
     exit_quiet: Arc<watch::Sender<bool>>,
     checkpoints: Mutex<()>,
+    checkpoint_waiters: Notify,
+    repository_waiters: Keyed<Notify>,
     simulators: Mutex<()>,
     containers: Keyed<Mutex<()>>,
     edits: Keyed<Mutex<()>>,
@@ -212,7 +214,13 @@ impl Gates {
     /// deleted between its record and its write. Hold it only for those
     /// steps, since removal takes checkpoints under the repository's Git gate.
     pub async fn lock_checkpoints(&self) -> Held<MutexGuard<'_, ()>> {
-        held::wait("checkpoints", self.checkpoints.lock()).await
+        held::wait(
+            "checkpoints",
+            on_contention(self.checkpoints.lock(), || {
+                self.checkpoint_waiters.notify_waiters()
+            }),
+        )
+        .await
     }
 
     /// Serialize every simctl transition.
@@ -250,8 +258,8 @@ impl Gates {
     /// removal, without checking that the repository is available. Callers
     /// must not already hold it.
     pub async fn lock_git(&self, repository_id: &RepositoryId) -> Gate {
-        let gate = self.git.gate(repository_id.as_str());
-        held::wait("git", gate.lock_owned()).await
+        self.wait_for_repository_gate("git", &self.git, repository_id)
+            .await
     }
 
     /// Hold the repository's fetch gate while a sync fetches its remotes, so
@@ -259,8 +267,42 @@ impl Gates {
     /// directory waits for the fetch, while commands that take only the Git
     /// gate do not. Callers take it before the Git gate.
     pub async fn lock_fetch(&self, repository_id: &RepositoryId) -> Gate {
-        let gate = self.fetches.gate(repository_id.as_str());
+        self.wait_for_repository_gate("fetch", &self.fetches, repository_id)
+            .await
+    }
+
+    async fn wait_for_repository_gate(
+        &self,
+        name: &'static str,
+        gates: &Keyed<Mutex<()>>,
+        id: &RepositoryId,
+    ) -> Gate {
+        let gate = gates.gate(id.as_str());
+        let interrupt = || self.repository_waiters.gate(id.as_str()).notify_waiters();
+        held::wait(name, on_contention(gate.lock_owned(), interrupt)).await
+    }
+
+    /// Subscribe before taking any gate so a caller queued during ref
+    /// expiry also interrupts the prune.
+    pub fn prune_interruption(&self, id: &RepositoryId) -> impl Future<Output = ()> + Send + '_ {
+        let repository = self.repository_waiters.gate(id.as_str()).notified_owned();
+        let checkpoints = self.checkpoint_waiters.notified();
+        async move {
+            tokio::select! {
+                () = repository => (),
+                () = checkpoints => (),
+            }
+        }
+    }
+
+    pub async fn lock_background_fetch(&self, id: &RepositoryId) -> Gate {
+        let gate = self.fetches.gate(id.as_str());
         held::wait("fetch", gate.lock_owned()).await
+    }
+
+    pub fn try_lock_fetch(&self, id: &RepositoryId) -> Option<Gate> {
+        let guard = self.fetches.gate(id.as_str()).try_lock_owned().ok()?;
+        Some(held::hold("fetch", guard))
     }
 
     /// [`Self::lock_git`] when nothing holds the gate.
@@ -313,5 +355,16 @@ impl Gates {
     #[cfg(any(test, feature = "test-support"))]
     pub fn forge_host_gate(&self, host: &str) -> Arc<Mutex<()>> {
         self.forge_hosts.gate(host)
+    }
+}
+
+async fn on_contention<G>(lock: impl Future<Output = G>, notify: impl FnOnce()) -> G {
+    let mut lock = std::pin::pin!(lock);
+    match futures_util::poll!(&mut lock) {
+        std::task::Poll::Ready(guard) => guard,
+        std::task::Poll::Pending => {
+            notify();
+            lock.await
+        }
     }
 }

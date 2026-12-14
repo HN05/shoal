@@ -108,6 +108,11 @@ impl Syncs {
     }
 }
 
+enum Fetch {
+    Immediate,
+    Background,
+}
+
 /// How far a sync got.
 enum Synced {
     /// The remotes could not be fetched.
@@ -135,7 +140,7 @@ impl Repositories {
         selector: &Selector,
     ) -> Result<SyncedRepository> {
         let repo = self.repository(selector).await?;
-        match self.sync(daemon, &repo.id).await {
+        match self.sync(daemon, &repo.id, Fetch::Immediate).await {
             Synced::Unfetched(error) => Err(error),
             Synced::Fetched(synced) => synced,
         }
@@ -149,7 +154,7 @@ impl Repositories {
         daemon: &dyn Daemon,
         repository_id: &RepositoryId,
     ) -> Result<()> {
-        match self.sync(daemon, repository_id).await {
+        match self.sync(daemon, repository_id, Fetch::Immediate).await {
             Synced::Unfetched(error) => Err(error),
             Synced::Fetched(_) => Ok(()),
         }
@@ -206,8 +211,15 @@ impl Repositories {
     }
 
     /// One sync, recorded for status and later decisions.
-    async fn sync(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) -> Synced {
-        let synced = self.fetch_and_fast_forward(daemon, repository_id).await;
+    async fn sync(
+        &self,
+        daemon: &dyn Daemon,
+        repository_id: &RepositoryId,
+        fetch: Fetch,
+    ) -> Synced {
+        let synced = self
+            .fetch_and_fast_forward(daemon, repository_id, fetch)
+            .await;
         self.syncs.record(repository_id, synced.error());
         synced
     }
@@ -219,10 +231,14 @@ impl Repositories {
         &self,
         daemon: &dyn Daemon,
         repository_id: &RepositoryId,
+        fetch: Fetch,
     ) -> Synced {
         let started = Instant::now();
         let fetched = {
-            let _fetch = self.gates.lock_fetch(repository_id).await;
+            let _fetch = match fetch {
+                Fetch::Immediate => self.gates.lock_fetch(repository_id).await,
+                Fetch::Background => self.gates.lock_background_fetch(repository_id).await,
+            };
             self.fetch_repository(daemon, repository_id).await
         };
         let default = match fetched {
@@ -265,7 +281,7 @@ impl Repositories {
     async fn sync_in_background(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) {
         let _operation = self.gates.background_pass().await;
         let synced = async {
-            match self.sync(daemon, repository_id).await {
+            match self.sync(daemon, repository_id, Fetch::Background).await {
                 Synced::Fetched(Ok(synced)) => self.cancel_superseded_runs(&synced).await,
                 failed => {
                     if let Some(error) = failed.error() {
