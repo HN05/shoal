@@ -166,10 +166,20 @@ async fn await_reply<C: Prints<Thread>>(
     after: i64,
     restarted: bool,
 ) -> Result<Thread> {
-    let space = SpaceSelector::id(&thread.space_id);
-    let item = thread.number.item;
+    let (space, item) = addressed(thread);
     installed::resume_with(move || resume_arguments(after));
     threads::await_post(&ctx.paths, &space, item, after, None, restarted).await
+}
+
+/// The space and item that name `thread` to its machine, as a wait for a
+/// reply and its read marks do: the first space that numbers it, the one
+/// it was opened in while that one stays, with that space's number for
+/// it, whichever number the reader gives it.
+pub(super) fn addressed(thread: &Thread) -> (SpaceSelector, u32) {
+    match thread.numbers.first() {
+        Some(party) => (SpaceSelector::id(&party.space_id), party.number.item),
+        None => (SpaceSelector::id(&thread.space_id), thread.number.item),
+    }
 }
 
 fn resume_arguments(after: i64) -> Vec<std::ffi::OsString> {
@@ -199,7 +209,7 @@ async fn print_reply<C: Prints<Thread>>(
     let read: Vec<MarkedAlert> = replies.iter().filter_map(|post| post.alert).collect();
     if !read.is_empty() {
         // A post names an alert of its thread's machine.
-        let space = SpaceSelector::id(&thread.space_id);
+        let (space, _) = addressed(thread);
         crate::client::alerts::mark_read(&ctx.paths, read, space).await?;
     }
     Ok(0)

@@ -653,7 +653,9 @@ opener a forward gives it to, a participant that posts, and a space that links
 it. So `s3/t2` and `s12/t5` can name one thread, and `s12/t` is exactly the
 threads space 12 numbers. Output prints the reader's own number, and
 elsewhere the canonical one: the number of the space the thread was opened in,
-the space the user or Shoal opened it with for theirs. The user numbers no
+the space the user or Shoal opened it with for theirs. A subscription carries
+the canonical number with every party's in `numbers`: its records are keyed by
+number, and a subscriber may control several spaces that number one thread. The user numbers no
 thread. A space of another machine than the thread's numbers it not, since
 its machine keeps its sequence, and reads the canonical number. A machine
 reports each thread to the hub under every space of its own that numbers it,

@@ -89,6 +89,26 @@ fn a_post_shows_its_code_where_it_is_now() {
 }
 
 #[test]
+fn a_reply_wait_names_the_thread_by_the_first_space_that_numbers_it() {
+    let thread = serde_json::json!({
+        "id": 1, "space_number": 2, "item": 2, "space_id": "w1", "space": "cache",
+        "kind": "question", "name": "Which database?", "opener": "space",
+        "holder": {"kind": "space", "id": "w2"}, "created_at": 0, "posts": [],
+        "numbers": [
+            {"space_id": "w1", "space_number": 1, "item": 1},
+            {"space_id": "w2", "space_number": 2, "item": 2},
+        ],
+    });
+    let mut thread: shoal_protocol::threads::Thread = serde_json::from_value(thread).unwrap();
+    let (space, item) = posting::addressed(&thread);
+    assert_eq!((space.to_string(), item), ("w1".to_owned(), 1));
+    // Once w1 goes, w2 is the first space that numbers it.
+    thread.numbers.remove(0);
+    let (space, item) = posting::addressed(&thread);
+    assert_eq!((space.to_string(), item), ("w2".to_owned(), 2));
+}
+
+#[test]
 fn an_invitation_names_the_parties_it_invited() {
     let thread = serde_json::json!({
         "id": 1, "space_number": 1, "item": 1, "space_id": "w1", "space": "cache",
