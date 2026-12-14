@@ -5,7 +5,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 use shoal_protocol::protocol::ItemContext;
-use shoal_protocol::reviews::{RequestTarget, ReviewId, ReviewRequest};
+use shoal_protocol::reviews::{InfluenceKind, RequestTarget, ReviewId, ReviewRequest};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::{Daemon, ReviewerToStart};
@@ -54,6 +54,15 @@ impl Spaces {
         };
         let start = daemon.reviews().request_reviewer(request, caller).await?;
         let review = start.review;
+        if launch.prompt.is_some()
+            && let Err(error) = daemon
+                .reviews()
+                .record_influence_on(caller, &start.space, InfluenceKind::Task)
+                .await
+        {
+            self.drop_reviewer_request(daemon, review).await;
+            return Err(error);
+        }
         Ok((reviewer_start(launch, start), review))
     }
 

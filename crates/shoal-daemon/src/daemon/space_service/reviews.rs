@@ -4,7 +4,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::model::Workspace;
-use shoal_protocol::reviews::{ReviewId, ReviewRequest};
+use shoal_protocol::reviews::{InfluenceKind, ReviewId, ReviewRequest};
 use shoal_refs::CommitId;
 use shoal_spaces::daemon::{ReviewGate, ReviewerToStart};
 
@@ -38,6 +38,15 @@ impl shoal_spaces::daemon::Reviews for Manager {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<ReviewerToStart>> {
         Box::pin(self.request_new_reviewer(request, caller))
+    }
+
+    fn record_influence_on<'a>(
+        &'a self,
+        caller: &'a Caller,
+        reviewer: &'a SpaceId,
+        kind: InfluenceKind,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.reviews.record_influence_on(caller, reviewer, kind))
     }
 
     fn drop_reviewer_request(&self, review: ReviewId) -> BoxFuture<'_, Result<()>> {

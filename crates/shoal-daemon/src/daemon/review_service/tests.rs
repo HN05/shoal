@@ -220,6 +220,41 @@ async fn write_review(manager: &Arc<Manager>, reviewer: &Workspace) {
 }
 
 #[tokio::test]
+async fn a_prompt_from_the_reviewed_workspace_steers_a_new_reviewer() {
+    use shoal_protocol::config::modes::ModeName;
+    use shoal_protocol::reviews::InfluenceKind;
+
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    commit(&fixture.workspace, "one");
+    let workspace = SpaceSelector::id(&fixture.workspace.id);
+    let caller = crate::daemon::test_support::caller_in(&workspace);
+    let launch = Launch {
+        agent: Some("fake".into()),
+        mode: Some(ModeName::REVIEW),
+        prompt: Some("Focus on the migration".into()),
+        ..Launch::default()
+    };
+    manager
+        .spaces
+        .launch(&manager.daemon(), launch, LaunchSource::Manual, &caller)
+        .await
+        .unwrap();
+
+    let review = manager
+        .reviews
+        .latest(&**manager, &workspace)
+        .await
+        .unwrap();
+    let [influence] = review.influences.as_slice() else {
+        panic!("{:?}", review.influences);
+    };
+    assert_eq!(influence.by.id, fixture.workspace.id);
+    assert_eq!(influence.kind, InfluenceKind::Task);
+    assert!(review.steered(), "{review:?}");
+}
+
+#[tokio::test]
 async fn a_request_starts_a_reviewer_below_the_workspace_at_its_head() {
     let fixture = fixture().await;
     let manager = &fixture.manager;

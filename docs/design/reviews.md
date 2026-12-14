@@ -20,6 +20,8 @@ repository extends with `.shoal/rules/review.md`.
 When `shoal start --mode review` includes `--prompt`, the daemon puts the
 review request ahead of that text in the reviewer's prompt. The worker
 then appends the review mode's instructions as for any other start.
+Before launching the reviewer, the daemon records a prompt from another
+space as [influence](#influence) by that space.
 
 ### The reviewer reads the reviewed commit
 

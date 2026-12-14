@@ -62,7 +62,7 @@ use shoal_protocol::protocol::{
     Body, ConfigTarget, ItemContext, Operation, QueuedLaunches, RepoTarget,
 };
 use shoal_protocol::resources::ResourceLease;
-use shoal_protocol::reviews::{ReviewId, ReviewRequest, ReviewStatus};
+use shoal_protocol::reviews::{InfluenceKind, ReviewId, ReviewRequest, ReviewStatus};
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::sim::Simulator;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -1171,6 +1171,13 @@ pub trait Reviews: Send + Sync {
         request: ReviewRequest,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<ReviewerToStart>>;
+
+    fn record_influence_on<'a>(
+        &'a self,
+        caller: &'a Caller,
+        reviewer: &'a SpaceId,
+        kind: InfluenceKind,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// Cancel `review`, whose new reviewer's launch failed, so no pending
     /// review waits for an agent that never started.

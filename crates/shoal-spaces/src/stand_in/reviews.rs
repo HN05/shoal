@@ -8,7 +8,7 @@ use shoal_refs::CommitId;
 use crate::daemon::{ReviewGate, ReviewerToStart, Reviews};
 use crate::scope::Caller;
 use shoal_daemon_base::Absent;
-use shoal_protocol::reviews::{ReviewId, ReviewRequest};
+use shoal_protocol::reviews::{InfluenceKind, ReviewId, ReviewRequest};
 
 /// Workspaces that no review covers or requires.
 pub(crate) struct Unreviewed;
@@ -30,6 +30,15 @@ impl Reviews for Unreviewed {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<ReviewerToStart>> {
         Reviews::request_reviewer(&Absent, request, caller)
+    }
+
+    fn record_influence_on<'a>(
+        &'a self,
+        caller: &'a Caller,
+        reviewer: &'a SpaceId,
+        kind: InfluenceKind,
+    ) -> BoxFuture<'a, Result<()>> {
+        Reviews::record_influence_on(&Absent, caller, reviewer, kind)
     }
 
     fn drop_reviewer_request(&self, _: ReviewId) -> BoxFuture<'_, Result<()>> {
