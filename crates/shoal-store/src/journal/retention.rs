@@ -35,11 +35,11 @@ pub(super) fn clear(tx: &Write<'_>, id: &SpaceId) {
     tx.remove(&RetentionWriter::new(), &Key::new(id.as_str()));
 }
 
-pub fn deletions(state: &State) -> impl Iterator<Item = &Deletion> {
+pub(crate) fn deletions(state: &State) -> impl Iterator<Item = &Deletion> {
     state.all::<RetentionKind>()
 }
 
-pub(super) fn deletion<'a>(state: &'a State, id: &SpaceId) -> Option<&'a Deletion> {
+pub fn deletion<'a>(state: &'a State, id: &SpaceId) -> Option<&'a Deletion> {
     state.get::<RetentionKind>(&Key::new(id.as_str()))
 }
 

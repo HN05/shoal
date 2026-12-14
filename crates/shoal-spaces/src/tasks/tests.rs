@@ -1,5 +1,6 @@
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_store::journal::retention::deletion;
 
 use crate::{
     model::{CleanupReason, SpaceTask},
@@ -188,20 +189,16 @@ async fn a_pooled_job_s_space_claimed_again_journals_its_creation_once() {
                     &repository,
                     (&space, &name, number),
                 )?;
-                let retained = |state: &shoal_store::State| {
-                    shoal_store::journal::retention::deletions(state)
-                        .find(|d| d.space_id == space)
-                        .map(|d| (d.repository_id.clone(), d.removed_at))
-                };
-                assert_eq!(retained(&tx.state()), None);
+                assert!(deletion(&tx.state(), &space).is_none());
                 shoal_store::test_support::journal::retime_newest(
                     tx,
                     crate::time::UnixTime::from_seconds(1),
                 )?;
                 super::remove_job_space(tx, &space)?;
-                let (repo, removed_at) = retained(&tx.state()).unwrap();
-                assert_eq!(repo.as_ref(), Some(&repository));
-                assert!(removed_at.seconds() > 1, "{removed_at:?}");
+                let state = tx.state();
+                let removed = deletion(&state, &space).unwrap();
+                assert_eq!(removed.repository_id.as_ref(), Some(&repository));
+                assert!(removed.removed_at.seconds() > 1, "{removed:?}");
             }
             Ok(())
         })

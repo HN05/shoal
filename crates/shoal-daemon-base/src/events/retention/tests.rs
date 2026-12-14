@@ -4,7 +4,10 @@ use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::events::{ShoalEventDetails, ShoalEventKind, SpaceEvent};
 use shoal_protocol::test_support;
-use shoal_store::{journal, journal::retention::deletions, test_support::seeds};
+use shoal_store::{
+    journal,
+    test_support::{journal::record_deletion, seeds},
+};
 use std::path::Path;
 use std::time::Duration;
 
@@ -32,17 +35,6 @@ fn spaces(db: &Connection) -> Result<Vec<String>> {
     Ok(spaces)
 }
 
-fn removed(tx: &shoal_store::Write<'_>, id: &str, repo: Option<&str>, at: UnixTime) {
-    journal::retention::record(
-        tx,
-        journal::retention::Deletion {
-            space_id: id.into(),
-            repository_id: repo.map(RepositoryId::from),
-            removed_at: at,
-        },
-    );
-}
-
 fn event(tx: &shoal_store::Write<'_>, id: &str) -> Result<()> {
     let details = test_support::workspace_event(id, id, Path::new("/work"), SpaceEvent::Renamed);
     seeds::space_event(tx, &details)?;
@@ -67,10 +59,10 @@ async fn expiry_keeps_live_restorable_and_file_protected_spaces() -> Result<()> 
             seeds::removed_files(tx, &"filed".into(), UnixTime::MAX);
             seeds::removed_files(tx, &"expired".into(), UnixTime::EPOCH);
             for id in ["live", "restorable", "filed", "expired", "chat"] {
-                removed(tx, id, None, UnixTime::EPOCH);
+                record_deletion(tx, id, None, UnixTime::EPOCH);
                 event(tx, id)?;
             }
-            removed(tx, "recent", None, UnixTime::now());
+            record_deletion(tx, "recent", None, UnixTime::now());
             event(tx, "recent")
         })
         .await?;
@@ -109,10 +101,10 @@ async fn selection_uses_only_a_snapshot_and_current_settings_once_per_repository
         .write(|tx| {
             seeds::repository(tx, &test_support::repository("repo", Path::new("/repo")))?;
             for id in ["a", "b"] {
-                removed(tx, id, Some("repo"), UnixTime::EPOCH);
+                record_deletion(tx, id, Some("repo"), UnixTime::EPOCH);
             }
-            removed(tx, "chat", None, UnixTime::EPOCH);
-            removed(tx, "unregistered", Some("gone"), UnixTime::EPOCH);
+            record_deletion(tx, "chat", None, UnixTime::EPOCH);
+            record_deletion(tx, "unregistered", Some("gone"), UnixTime::EPOCH);
             Ok(())
         })
         .await?;
@@ -136,7 +128,7 @@ async fn expiry_resumes_after_a_snapshot_and_restart() -> Result<()> {
     let (temp, store) = store().await;
     store
         .write(|tx| {
-            removed(tx, "gone", None, UnixTime::EPOCH);
+            record_deletion(tx, "gone", None, UnixTime::EPOCH);
             super::super::started::mark(tx, &"gone".into());
             for _ in 0..=journal::BATCH {
                 event(tx, "gone")?;
@@ -165,7 +157,7 @@ async fn expiry_resumes_after_a_snapshot_and_restart() -> Result<()> {
         reopened.read_log(|db| spaces(db)).await?,
         Vec::<String>::new()
     );
-    assert_eq!(deletions(&reopened.state()).count(), 0);
+    assert!(journal::retention::deletion(&reopened.state(), &"gone".into()).is_none());
     assert!(!started());
     Ok(())
 }

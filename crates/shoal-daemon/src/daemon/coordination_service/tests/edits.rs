@@ -472,37 +472,13 @@ async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
     let id = fixture.workspace.id.clone();
     (manager.store)
         .write(move |db| {
-            shoal_store::test_support::seeds::expire_removal_record(
-                db,
-                &id,
-                crate::time::UnixTime::from_seconds(0),
-            );
-            Ok(())
+            let at = crate::time::UnixTime::EPOCH;
+            shoal_store::test_support::seeds::expire_removal_record(db, &id, at);
+            shoal_store::test_support::journal::retime_deletion(db, &id, at)
         })
         .await
         .unwrap();
     manager.spaces.expire_checkpoints(&**manager).await.unwrap();
-
-    let gone = fixture.workspace.id.clone();
-    manager
-        .store
-        .write(move |tx| {
-            let state = tx.state();
-            let deleted = shoal_store::journal::retention::deletions(&state)
-                .find(|deleted| deleted.space_id == gone)
-                .unwrap();
-            shoal_store::journal::retention::record(
-                tx,
-                shoal_store::journal::retention::Deletion {
-                    space_id: gone,
-                    repository_id: deleted.repository_id.clone(),
-                    removed_at: crate::time::UnixTime::EPOCH,
-                },
-            );
-            Ok(())
-        })
-        .await
-        .unwrap();
     manager.expire_events().await.unwrap();
 
     assert_eq!(edits_named().await, [None]);

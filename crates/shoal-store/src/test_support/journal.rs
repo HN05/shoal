@@ -6,6 +6,7 @@ use shoal_protocol::events::EventDetails;
 use shoal_protocol::time::UnixTime;
 
 use crate::journal::JournalRecord;
+use crate::journal::retention::{self, Deletion};
 use crate::log::{self, EntryClass, Sequence};
 
 /// A journal entry of the log.
@@ -77,6 +78,29 @@ pub fn kinds(db: &Connection, id: &SpaceId) -> Result<Vec<String>> {
         .filter(|entry| entry.space.as_ref() == Some(id))
         .map(|entry| entry.kind)
         .collect())
+}
+
+pub fn record_deletion(tx: &crate::Write<'_>, id: &str, repository: Option<&str>, at: UnixTime) {
+    retention::record(
+        tx,
+        Deletion {
+            space_id: id.into(),
+            repository_id: repository.map(Into::into),
+            removed_at: at,
+        },
+    );
+}
+
+pub fn retime_deletion(tx: &crate::Write<'_>, id: &SpaceId, at: UnixTime) -> Result<()> {
+    let state = tx.state();
+    let deleted = retention::deletion(&state, id).context("missing journal deletion")?;
+    record_deletion(
+        tx,
+        id.as_str(),
+        deleted.repository_id.as_ref().map(|repo| repo.as_str()),
+        at,
+    );
+    Ok(())
 }
 
 /// Give the log's newest entry, which a test just journaled, the time `at`,
