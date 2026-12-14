@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod image;
 mod release;
 #[cfg(test)]
 mod tests;
@@ -110,11 +112,15 @@ async fn stage(
     release: &Release,
     download: impl Future<Output = Result<Vec<u8>>>,
 ) -> Result<PathBuf> {
+    #[cfg(target_os = "macos")]
+    image::recover(cache.to_owned()).await?;
     let dest = cache.join(&release.binary);
     let binary = dest.join("rex");
     if usable(binary.clone(), release.binary.clone()).await? {
         return Ok(binary);
     }
+    #[cfg(target_os = "macos")]
+    let cache = cache.to_owned();
     let bytes = download.await?;
     let archive = release.archive.clone();
     let hash = release.binary.clone();
@@ -123,6 +129,9 @@ async fn stage(
         fs::create_dir_all(&dest)?;
         let work = tempfile::tempdir_in(&dest)?;
         fs::write(work.path().join(release::PACKAGE), bytes)?;
+        #[cfg(target_os = "macos")]
+        image::extract(&cache, work.path())?;
+        #[cfg(not(target_os = "macos"))]
         release::extract(work.path())?;
         publish(&work.path().join("rex"), &binary, &hash)?;
         Ok(binary)

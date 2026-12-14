@@ -206,3 +206,19 @@ async fn rejects_checksum(release: &Release, bytes: Vec<u8>, expected: &str) {
     let binary = cache.path().join(&release.binary).join("rex");
     assert!(!binary.try_exists().unwrap(), "{binary:?}");
 }
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn offline_retry_detaches_an_interrupted_install() {
+    let root = tempfile::tempdir().unwrap();
+    let cache = root.path().join("cache");
+    let (release, bytes) = fixture();
+    fs::write(root.path().join(release::PACKAGE), bytes).unwrap();
+    image::interrupt(&cache, root.path()).unwrap();
+    let mounted = cache.join("volume/Rex.app");
+    assert!(mounted.exists(), "{mounted:?}");
+    let error = stage(&cache, &release, offline()).await.unwrap_err();
+    assert_eq!(error.to_string(), "offline");
+    assert!(!mounted.exists(), "{mounted:?}");
+    assert!(!cache.join(release::PACKAGE).exists(), "{cache:?}");
+}

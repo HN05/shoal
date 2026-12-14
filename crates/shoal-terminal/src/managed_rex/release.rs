@@ -1,14 +1,15 @@
 use std::{
     env::consts::{ARCH, OS},
-    path::Path,
-    process::Command,
     time::Duration,
 };
 
 use anyhow::{Result, bail, ensure};
 use sha2::{Digest, Sha256};
 use shoal_http::{Client, Method, read_body};
+#[cfg(not(target_os = "macos"))]
 use shoal_subprocess::checked_output;
+#[cfg(not(target_os = "macos"))]
+use std::{path::Path, process::Command};
 
 pub(super) const PACKAGE: &str = if cfg!(target_os = "macos") {
     "release.dmg"
@@ -80,34 +81,5 @@ pub(super) fn extract(dir: &Path) -> Result<()> {
             .args(["-xzf", PACKAGE, "rex"])
             .output(),
     )?;
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-pub(super) fn extract(dir: &Path) -> Result<()> {
-    let mount = dir.canonicalize()?.join("volume");
-    std::fs::create_dir(&mount)?;
-    let hdiutil = |args: &[&str]| {
-        checked_output(
-            "hdiutil",
-            Command::new("/usr/bin/hdiutil")
-                .current_dir(dir)
-                .args(args)
-                .arg(&mount)
-                .output(),
-        )
-    };
-    hdiutil(&[
-        "attach",
-        PACKAGE,
-        "-readonly",
-        "-nobrowse",
-        "-noautoopen",
-        "-mountpoint",
-    ])?;
-    let server = mount.join("Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex");
-    let copied = std::fs::copy(server, dir.join("rex"));
-    hdiutil(&["detach"])?;
-    copied?;
     Ok(())
 }
