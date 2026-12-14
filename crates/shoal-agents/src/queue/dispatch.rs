@@ -800,9 +800,10 @@ impl Agents {
                     let Some(carrier) = carriers.of(started_here, &execution) else {
                         continue;
                     };
-                    let wake =
-                        (self.restore_wake(daemon, &workspace, &execution, automatic)).await?;
-                    if let Some(held) = self.backoff_hold(&workspace, wake) {
+                    let (wake, hold) = self
+                        .checked_wake(daemon, &workspace, &execution, automatic)
+                        .await?;
+                    if let Some(held @ HeldBy::OomBackoff { .. }) = hold {
                         held_out.push((id.clone(), held));
                     }
                     let restore = QueuedRestore {

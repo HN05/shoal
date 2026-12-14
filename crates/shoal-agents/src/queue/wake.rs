@@ -29,7 +29,18 @@ pub use blocked::{BlockedRestore, BlockedStop, StillBlocked};
 pub enum UpdateCheck {
     Ready,
     Waiting,
+    DiskRecovery,
     ItemsClaimed,
+}
+
+impl UpdateCheck {
+    fn hold(self) -> Option<HeldBy> {
+        match self {
+            Self::DiskRecovery => Some(HeldBy::DiskRecovery),
+            Self::ItemsClaimed => Some(HeldBy::ItemsClaimed),
+            Self::Ready | Self::Waiting => None,
+        }
+    }
 }
 
 /// What admitted a restore.
@@ -184,23 +195,34 @@ impl Agents {
         execution: &ExecutionId,
         automatic: bool,
     ) -> Result<Wake> {
+        Ok(self.checked_wake(daemon, id, execution, automatic).await?.0)
+    }
+
+    pub(super) async fn checked_wake(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        execution: &ExecutionId,
+        automatic: bool,
+    ) -> Result<(Wake, Option<HeldBy>)> {
         if !automatic {
-            return Ok(Wake::Slot);
+            return Ok((Wake::Slot, None));
         }
         let record = super::stopped::saved_record(&self.store.state(), execution);
         let stopped = Stopped::of(record.as_ref());
         if let Some(kills) = self.oom_kills(id, execution).await? {
-            return self
-                .oom_restore_wake(daemon, id, execution, stopped, kills)
-                .await;
+            return self.oom_restore_wake(daemon, id, stopped, kills).await;
         }
         match stopped {
-            Stopped::ForLoad => Ok(Wake::Recovery { keeps_slot: true }),
-            Stopped::MidTurn => Ok(Wake::Slot),
+            Stopped::ForLoad => Ok((Wake::Recovery { keeps_slot: true }, None)),
+            Stopped::MidTurn => Ok((Wake::Slot, None)),
             Stopped::Blocked | Stopped::BetweenTurns => {
-                let due = self.restore_due(daemon, id, execution).await?;
+                let check = self.check_restore_update(daemon, id, stopped).await?;
                 let cause = record.and_then(|record| record.cause);
-                self.update_wake(id, cause, due).await
+                let wake = self
+                    .update_wake(id, cause, check == UpdateCheck::Ready)
+                    .await?;
+                Ok((wake, check.hold()))
             }
         }
     }
@@ -221,17 +243,6 @@ impl Agents {
             .await
     }
 
-    /// What holds the restore in the space `id`, which waits for `wake`,
-    /// while the backoff after its agent's OOM kills lasts. Its
-    /// [`restore_wake`](Self::restore_wake) counted them.
-    pub fn backoff_hold(&self, id: &SpaceId, wake: Wake) -> Option<HeldBy> {
-        if wake != (Wake::Update { due: false }) {
-            return None;
-        }
-        let kills = self.counted_oom_kills(id)?;
-        kills.backoff_hold(UnixTime::now())
-    }
-
     /// Whether healthy readings admit the restore of `execution` in the
     /// space `id`: its agent stopped mid-turn for load or free disk space, or
     /// the OOM killer ended it while recovery is enabled.
@@ -247,33 +258,32 @@ impl Agents {
         Ok(readings && self.oom_kills(id, execution).await?.is_some())
     }
 
-    /// What the restore of an agent the OOM killer ended, `stopped` as its
-    /// record says, waits for: the end of its backoff and what its stop calls
-    /// for, then healthy readings, which bind its admission as a load stop's
-    /// do. Without recovery's healthy readings, only the rest.
     async fn oom_restore_wake(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        execution: &ExecutionId,
         stopped: Stopped,
         kills: OomKills,
-    ) -> Result<Wake> {
-        if UnixTime::now() < kills.restores_after() {
-            return Ok(Wake::Update { due: false });
+    ) -> Result<(Wake, Option<HeldBy>)> {
+        if let Some(backoff) = kills.backoff_hold(UnixTime::now()) {
+            return Ok((Wake::Update { due: false }, Some(backoff)));
         }
         let readings = self.config.current().machine.overload.recovery.enabled;
-        Ok(match stopped {
+        match stopped {
             Stopped::Blocked | Stopped::BetweenTurns => {
-                let due = self.restore_due(daemon, id, execution).await?;
-                match readings && due {
+                let check = self.check_restore_update(daemon, id, stopped).await?;
+                let due = check == UpdateCheck::Ready;
+                let wake = match readings && due {
                     true => Wake::Recovery { keeps_slot: false },
                     false => Wake::Update { due },
-                }
+                };
+                Ok((wake, check.hold()))
             }
-            Stopped::ForLoad | Stopped::MidTurn if readings => Wake::Recovery { keeps_slot: true },
-            Stopped::ForLoad | Stopped::MidTurn => Wake::Slot,
-        })
+            Stopped::ForLoad | Stopped::MidTurn if readings => {
+                Ok((Wake::Recovery { keeps_slot: true }, None))
+            }
+            Stopped::ForLoad | Stopped::MidTurn => Ok((Wake::Slot, None)),
+        }
     }
 
     /// Whether the restore of `execution`, stopped between turns in
@@ -286,17 +296,30 @@ impl Agents {
         workspace_id: &SpaceId,
         execution: &ExecutionId,
     ) -> Result<bool> {
-        if !self.restore_disk_ready() {
-            return Ok(false);
-        }
-        if self.restore_waits_for_unblock(execution).await? {
-            return Ok(self.restore_of_blocked(daemon, workspace_id).await?.due());
-        }
-        Ok(daemon
-            .links()
-            .check_updates(&SpaceSelector::id(workspace_id))
+        let stopped = self.stopped_as(execution).await?;
+        Ok(self
+            .check_restore_update(daemon, workspace_id, stopped)
             .await?
             == UpdateCheck::Ready)
+    }
+
+    async fn check_restore_update(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        stopped: Stopped,
+    ) -> Result<UpdateCheck> {
+        if !self.restore_disk_ready() {
+            return Ok(UpdateCheck::DiskRecovery);
+        }
+        if stopped == Stopped::Blocked {
+            return Ok(if self.restore_of_blocked(daemon, id).await?.due() {
+                UpdateCheck::Ready
+            } else {
+                UpdateCheck::Waiting
+            });
+        }
+        daemon.links().check_updates(&SpaceSelector::id(id)).await
     }
 
     /// What the restore of an agent stopped because the space `id` was
