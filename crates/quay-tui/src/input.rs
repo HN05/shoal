@@ -4,6 +4,7 @@ pub mod editing;
 mod help;
 mod items;
 mod panel;
+mod removal;
 mod settings;
 mod sidebar;
 mod thread;
@@ -15,7 +16,8 @@ use crossterm::event::{
 use quay_core::{
     Msg,
     views::{
-        Main, Screen, palette::Palette, panel::Panel, settings::SettingsView, thread::ApprovalCard,
+        Main, Screen, palette::Palette, panel::Panel, removal::RemovalView, settings::SettingsView,
+        thread::ApprovalCard,
     },
 };
 
@@ -61,6 +63,7 @@ pub fn handle(shell: &mut Shell, screen: &Screen, event: Event) -> Outcome {
 /// or else the pane that has the focus.
 enum Takes<'a> {
     Palette(&'a Palette),
+    Removal(&'a RemovalView),
     Settings(&'a SettingsView),
     /// A request no thread shows.
     Request(&'a ApprovalCard),
@@ -76,6 +79,9 @@ impl<'a> Takes<'a> {
     fn of(shell: &mut Shell, screen: &'a Screen) -> Self {
         if let Some(palette) = &screen.palette {
             return Self::Palette(palette);
+        }
+        if let Some(removal) = &screen.removal {
+            return Self::Removal(removal);
         }
         if let Some(settings) = &screen.settings {
             return Self::Settings(settings);
@@ -112,6 +118,7 @@ fn handle_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
     }
     match takes {
         Takes::Palette(palette) => palette_key(shell, palette, key),
+        Takes::Removal(asked) => removal::key(asked, key),
         Takes::Settings(settings) => settings::key(shell, settings, key),
         Takes::Request(request) => request_key(shell, request, key),
         Takes::Alerts => alerts::key(shell, screen, key),
@@ -135,9 +142,12 @@ fn handle_paste(shell: &mut Shell, screen: &Screen, text: &str) -> Outcome {
         }
         Takes::Sidebar => sidebar::paste(shell, &screen.sidebar, text),
         Takes::Main => typing::paste(shell, screen, text),
-        Takes::Settings(_) | Takes::Request(_) | Takes::Alerts | Takes::Help | Takes::Panel(_) => {
-            Outcome::none()
-        }
+        Takes::Removal(_)
+        | Takes::Settings(_)
+        | Takes::Request(_)
+        | Takes::Alerts
+        | Takes::Help
+        | Takes::Panel(_) => Outcome::none(),
     }
 }
 

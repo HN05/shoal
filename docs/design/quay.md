@@ -226,7 +226,9 @@ goes around them, and the keys that move left and right choose a mode or an
 agent.
 
 In a thread, `s` interrupts the agent's turn and `r` resumes a stopped
-agent, in normal mode only. The footer names the key while it applies.
+agent, in normal mode only. The footer names the key while it applies. `D`
+asks to remove the thread, there and on its row in the sidebar, and only `y`
+confirms the removal it then shows.
 
 The right panel shows in the thread's place, under the same title: the
 diff with each line's number, the files, the previews and the PRs, which
@@ -328,10 +330,10 @@ hide from every subscription:
   shows it;
 - an interrupt or a resume, whose agent can start its next turn or fail to
   start before any update shows it;
-- a decision whose approved work the daemon started, such as a push, whose
-  request stays pending while the work runs and again if it fails.
 - a removal, which goes on after the daemon accepts it and can fail without
   the space ever leaving;
+- a decision whose approved work the daemon started, such as a push, whose
+  request stays pending while the work runs and again if it fails.
 
 A later rename of a space replaces a pending one.
 

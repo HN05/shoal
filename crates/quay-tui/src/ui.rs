@@ -143,6 +143,8 @@ fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Option<usi
     let (area, colours) = (frame.area(), shell.palette);
     if let Some(palette) = &screen.palette {
         overlay::palette(frame, area, palette, colours);
+    } else if let Some(removal) = &screen.removal {
+        overlay::removal::draw(frame, area, removal, colours);
     } else if let Some(settings) = &screen.settings {
         overlay::settings::draw(frame, area, settings, shell.settings_cursor, colours);
     } else if shell.requests.open {

@@ -851,3 +851,37 @@ fn ctrl_n_shows_nothing_where_no_alert_is_unread() {
     press(&mut shell, &mut model, &[control('n')]);
     assert!(!shell.alerts.open);
 }
+
+#[test]
+fn capital_d_asks_before_a_thread_is_removed_and_only_y_confirms() {
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    let mut shell = Shell::default();
+    press(&mut shell, &mut model, &typed("jD"));
+    assert!(model.screen().removal.is_some(), "the thread's row asks");
+
+    press(&mut shell, &mut model, &typed("ky"));
+    assert_eq!(shell.sidebar.cursor, 1, "the keys go to the question");
+    assert!(model.writes().pending().next().is_none());
+
+    model.update(Msg::RemovalChecked {
+        space: "w1".into(),
+        result: Ok(Box::new(quay_core::fixtures::removal("w1"))),
+    });
+    press(&mut shell, &mut model, &[key(KeyCode::Enter)]);
+    assert!(model.writes().pending().next().is_none());
+    press(&mut shell, &mut model, &typed("y"));
+    let removes = (model.writes().pending())
+        .any(|pending| matches!(pending.write, quay_core::writes::Write::Remove { .. }));
+    assert!(removes, "y confirms the checked removal");
+    assert!(model.screen().removal.is_none());
+}
+
+#[test]
+fn escape_keeps_the_thread_a_removal_asked_about() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("D"));
+    assert!(model.screen().removal.is_some(), "an open thread asks");
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    assert!(model.screen().removal.is_none());
+    assert_eq!(shell.focus, Focus::Thread);
+}

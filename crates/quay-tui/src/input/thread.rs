@@ -133,6 +133,7 @@ fn normal_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
         KeyCode::Char('d') => return Outcome::one(Msg::OpenPanel(PanelTab::Diff)),
         KeyCode::Char('p') => return Outcome::one(Msg::OpenPanel(PanelTab::Pr)),
         KeyCode::Char('t') => return Outcome::one(Msg::OpenTerminal(agent_terminal(view))),
+        KeyCode::Char('D') => return Outcome::Send(removal(view).into_iter().collect()),
         KeyCode::Char('q') => return Outcome::Quit,
         _ => {}
     }
@@ -147,6 +148,13 @@ fn agent_control(view: &ThreadView, key: KeyEvent) -> Option<&Action> {
         return None;
     };
     (plain(key) && control.hint().0.chars().eq([pressed])).then_some(action)
+}
+
+/// What asks to remove the space `view` shows, where it offers that.
+fn removal(view: &ThreadView) -> Option<Msg> {
+    (view.header.actions.iter())
+        .find(|action| matches!(action.msg, Msg::RemoveSpace(_)))
+        .map(|action| action.msg.clone())
 }
 
 /// The terminal of the agent of the space `view` shows.

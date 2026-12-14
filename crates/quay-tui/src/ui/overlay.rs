@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod removal;
 pub mod requests;
 pub mod settings;
 
@@ -70,6 +71,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("l", "open the thread, or fold the project"),
             ("n", "draft a new thread in the project"),
             ("o", "show the project's open issues and PRs"),
+            ("D", "remove the thread, once confirmed, as in a thread"),
             ("/", "filter the threads"),
         ],
     ),

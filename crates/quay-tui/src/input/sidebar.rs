@@ -48,6 +48,7 @@ pub fn key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
         KeyCode::Char(':') => Outcome::one(Msg::OpenPalette),
         KeyCode::Char('n') => draft_thread(shell, project_of(&rows, cursor)),
         KeyCode::Char('o') => show_items(shell, project_of(&rows, cursor)),
+        KeyCode::Char('D') => remove(rows.get(cursor)),
         KeyCode::Char('/') => {
             shell.sidebar.filtering = true;
             Outcome::none()
@@ -76,6 +77,17 @@ fn open(shell: &mut Shell, row: Option<&Row<'_>>) -> Outcome {
             None => Outcome::none(),
         },
         None => Outcome::none(),
+    }
+}
+
+/// Ask to remove the thread of `row`, where it has one to remove.
+fn remove(row: Option<&Row<'_>>) -> Outcome {
+    match row {
+        Some(Row::Thread(thread)) => match &thread.remove {
+            Some(remove) => Outcome::one(remove.msg.clone()),
+            None => Outcome::none(),
+        },
+        _ => Outcome::none(),
     }
 }
 
