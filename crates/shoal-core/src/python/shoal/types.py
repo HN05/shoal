@@ -3818,6 +3818,7 @@ class Listed:
     approvals: Optional[List[ApprovalRequest]] = _runtime.field(absent=None)
     unsent_since: Optional[UnixTime] = _runtime.field(absent=None)
     items: Optional[List[OwnedItem]] = _runtime.field(absent=None)
+    planning: Optional[ItemRef] = _runtime.field(absent=None)
     unfinished: Optional[UnfinishedBranch] = _runtime.field(absent=None)
     pooled: Optional[bool] = _runtime.field(absent=None)
     reported_at: UnixTime
@@ -3995,6 +3996,7 @@ class ListedSpaceMachine:
     approvals: Optional[List[ApprovalRequest]] = _runtime.field(absent=None)
     unsent_since: Optional[UnixTime] = _runtime.field(absent=None)
     items: Optional[List[OwnedItem]] = _runtime.field(absent=None)
+    planning: Optional[ItemRef] = _runtime.field(absent=None)
     unfinished: Optional[UnfinishedBranch] = _runtime.field(absent=None)
     pooled: Optional[bool] = _runtime.field(absent=None)
     reported_at: UnixTime

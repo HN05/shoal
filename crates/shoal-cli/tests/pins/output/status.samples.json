@@ -6655,6 +6655,7 @@
           "value": "direct"
         }
       },
+      "planning": "https://git.example.com/team/repo/issues/42",
       "progress": {
         "current": 5,
         "status": "status 2",

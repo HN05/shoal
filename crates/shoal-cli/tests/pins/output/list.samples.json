@@ -397,6 +397,7 @@
           "value": "deny"
         }
       },
+      "planning": "https://git.example.com/team/repo/issues/42",
       "pooled": true,
       "progress": {
         "blockers": [

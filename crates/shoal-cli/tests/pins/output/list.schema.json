@@ -2877,6 +2877,16 @@
             }
           ]
         },
+        "planning": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "pooled": {
           "type": "boolean"
         },
