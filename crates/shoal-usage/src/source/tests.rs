@@ -10,7 +10,7 @@ fn source() -> Source {
         session: AgentSessionId::from("s1"),
         tool: Tool {
             name: "claude".to_owned(),
-            version: Some("2.3.1".to_owned()),
+            version: None,
         },
         mode: "worker".to_owned(),
         origin: Some("https://git.example.com/team/app.git".to_owned()),
@@ -30,6 +30,7 @@ fn response(at: Option<UnixTime>) -> Response {
         turn: Some(2),
         usage: TokenUsage {
             response: Some("msg_1".to_owned()),
+            tool_version: Some("2.3.1".to_owned()),
             model: Some("claude-opus-5-5".to_owned()),
             service_tier: Some("priority".to_owned()),
             input: 30,
@@ -53,7 +54,10 @@ fn a_record_takes_its_response_and_the_sessions_source() {
         },
         turn: Some(2),
         response: Some("msg_1".to_owned()),
-        tool: source().tool,
+        tool: Tool {
+            name: source().tool.name,
+            version: Some("2.3.1".to_owned()),
+        },
         model: Some("claude-opus-5-5".to_owned()),
         service_tier: Some("priority".to_owned()),
         mode: "worker".to_owned(),

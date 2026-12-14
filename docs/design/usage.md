@@ -33,7 +33,8 @@ Records come from the events the daemon's parser makes of an agent's session
 files, as [agent sessions](agent-sessions.md#usage) describes. A reading of a
 session, a pure function of its events, turns them into responses. Its caller
 parses the files and adds what a session's records share, such as the
-execution, the tool and the account.
+execution, the tool name and the account. Each response supplies its own
+tool version.
 
 - **One response, one record.** A tool may report a response's usage on each
   of its content blocks. The latest report of a response replaces the earlier
@@ -135,7 +136,7 @@ Claude Code's, Codex's and those it serves over ACP, whose files it keeps
 for their space. A session whose files cannot be looked for is left out,
 and the space's other sessions are read.
 An agent's session started outside Shoal has no execution and makes no
-record. A record leaves the tool's version and the account empty for now.
+record. A record leaves the account empty for now.
 
 ## Format drift
 

@@ -29,7 +29,10 @@ impl Source {
             turn: response.turn,
             tokens: Tokens::of(&response.usage),
             response: response.usage.response,
-            tool: self.tool.clone(),
+            tool: Tool {
+                name: self.tool.name.clone(),
+                version: response.usage.tool_version,
+            },
             model: response.usage.model,
             service_tier: response.usage.service_tier,
             mode: self.mode.clone(),

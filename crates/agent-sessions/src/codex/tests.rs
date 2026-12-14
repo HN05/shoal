@@ -231,3 +231,24 @@ fn usage_names_its_model_else_the_turns_and_the_threads_service_tier() {
         .map(|event| format!("r.jsonl: {event}"))
     );
 }
+
+#[test]
+fn usage_keeps_the_rollouts_version_across_reads_until_reset() {
+    let mut session = Session::new(Codex::default());
+    let file = Path::new("fork.jsonl");
+    let meta = br#"{"type":"session_meta","payload":{"id":"f","cli_version":"0.155.1"}}
+{"type":"session_meta","payload":{"id":"p","cli_version":"0.154.0"}}
+"#;
+    session.read(file, 0, meta);
+    let report = usage_record("r1", 5);
+    let mut version = |file, from| {
+        let events = session.read(file, from, report.as_bytes());
+        let EventKind::Usage(usage) = &events[0].kind else {
+            panic!("{events:?}");
+        };
+        usage.tool_version.clone()
+    };
+    assert_eq!(version(Path::new("child.jsonl"), 0), None);
+    assert_eq!(version(file, meta.len() as u64).as_deref(), Some("0.155.1"));
+    assert_eq!(version(file, 0), None);
+}

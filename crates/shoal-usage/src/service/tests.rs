@@ -564,3 +564,23 @@ async fn a_start_counts_the_records_the_summaries_do_not() {
     assert!(!kept.is_empty());
     assert_eq!(kept, recorded);
 }
+
+#[tokio::test]
+async fn each_response_keeps_the_claude_version_that_wrote_it() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    let transcript = fixture.transcript("c1");
+    for (id, version) in [("m1", "2.3.1"), ("m2", "2.3.2")] {
+        let mut record: Value = serde_json::from_str(&block(id, 1)).unwrap();
+        record["version"] = json!(version);
+        append(&transcript, &line(&record));
+    }
+    end_turn(&fixture, &mut Readings::default(), &space, "e1").await;
+    let records = recorded(&fixture).await;
+    let versions: Vec<_> = records
+        .iter()
+        .map(|(_, usage)| usage.tool.version.as_deref())
+        .collect();
+    assert_eq!(versions, [Some("2.3.1"), Some("2.3.2")]);
+}

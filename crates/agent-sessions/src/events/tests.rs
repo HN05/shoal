@@ -23,6 +23,7 @@ fn an_event_is_its_file_offset_and_time_beside_its_kind() {
         timestamp: None,
         kind: EventKind::Usage(TokenUsage {
             response: None,
+            tool_version: Some("2.3.1".to_owned()),
             model: Some("claude-opus-5-5".to_owned()),
             service_tier: Some("standard".to_owned()),
             input: 3,
@@ -41,7 +42,7 @@ fn an_event_is_its_file_offset_and_time_beside_its_kind() {
         [
             json!({"file": "s.jsonl", "offset": 0, "timestamp": "2026-11-30T12:00:00Z", "type": "tool_call",
                    "id": "c", "name": "Bash", "input": {"body": "inline", "value": {"command": "ls"}}}),
-            json!({"file": "s.jsonl", "offset": 120, "type": "usage",
+            json!({"file": "s.jsonl", "offset": 120, "type": "usage", "tool_version": "2.3.1",
                    "model": "claude-opus-5-5", "service_tier": "standard", "input": 3, "cache_read": 2,
                    "cache_write": 1, "cache_write_1h": 1, "output": 4, "reasoning": 0}),
         ]

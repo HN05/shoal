@@ -18,7 +18,6 @@ use crate::{
 const QUIET_RECORDS: &[&str] = &[
     "compacted",
     "inter_agent_communication_metadata",
-    "session_meta",
     "world_state",
 ];
 
@@ -85,6 +84,8 @@ pub struct Codex {
 
 #[derive(Debug, Default)]
 struct Settings {
+    rollout: Option<String>,
+    version: Option<String>,
     model: Option<String>,
     service_tier: Option<String>,
 }
@@ -110,6 +111,10 @@ impl Tool for Codex {
             ("token_usage_record", Some(payload)) => {
                 Some(self.usage(file, &payload).into_iter().collect())
             }
+            ("session_meta", Some(meta)) => {
+                self.session_meta(file, &meta);
+                Some(Vec::new())
+            }
             ("turn_context", Some(context)) => {
                 self.turn_context(file, &context);
                 Some(Vec::new())
@@ -133,6 +138,16 @@ impl Tool for Codex {
 impl Codex {
     fn settings(&mut self, file: &Path) -> &mut Settings {
         self.settings.entry(file.to_owned()).or_default()
+    }
+
+    fn session_meta(&mut self, file: &Path, meta: &Json) {
+        let settings = self.settings(file);
+        let id = meta.string("id");
+        // A legacy fork copies its parent's metadata after its own.
+        if settings.rollout.is_none() || settings.rollout == id {
+            settings.rollout = id;
+            settings.version = meta.string("cli_version");
+        }
     }
 
     fn turn_context(&mut self, file: &Path, context: &Json) {
@@ -168,6 +183,7 @@ impl Codex {
         let settings = self.settings(file);
         Some(EventKind::Usage(TokenUsage {
             response: record.string("response_id"),
+            tool_version: settings.version.clone(),
             model: record.string("model").or_else(|| settings.model.clone()),
             service_tier: settings.service_tier.clone(),
             input: usage.count("input_tokens"),

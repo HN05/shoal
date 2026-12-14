@@ -153,6 +153,12 @@ Codex forks a thread by its history mode:
 
 `shoal move` copies a session's files byte for byte.
 
+Each usage names the tool version where the file supplies it. Claude Code
+writes `version` on the assistant message. Codex writes `cli_version` in
+the rollout's `session_meta`. The parser keeps that version for the rollout
+and ignores metadata a legacy fork copied from another thread. A reader
+that starts past the metadata has no version.
+
 A usage names the model and the service tier as the tool records them, and
 splits the cache writes by lifetime where the tool does. Claude Code states
 all three on each response. Codex names the tier in the thread's settings. Its

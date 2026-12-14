@@ -225,6 +225,7 @@ fn result(output: Option<Output>, id: String, is_error: bool) -> Vec<EventKind> 
 fn session_totals(usage: &Json) -> TokenUsage {
     TokenUsage {
         response: None,
+        tool_version: None,
         model: None,
         service_tier: None,
         input: usage.count("inputTokens"),

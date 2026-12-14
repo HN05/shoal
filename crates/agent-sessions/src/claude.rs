@@ -165,12 +165,12 @@ impl ClaudeCode {
             .iter()
             .map(assistant_block)
             .collect();
-        events.extend(self.usage(file, &message));
+        events.extend(self.usage(file, record, &message));
         events
     }
 
-    fn usage(&mut self, file: &Path, message: &Json) -> Option<EventKind> {
-        let usage = token_usage(message)?;
+    fn usage(&mut self, file: &Path, record: &Json, message: &Json) -> Option<EventKind> {
+        let usage = token_usage(record, message)?;
         if self.usage.get(file) == Some(&usage) {
             return None;
         }
@@ -238,7 +238,7 @@ fn assistant_block(block: &Json) -> EventKind {
 
 /// The tokens `message`'s response used. Claude Code counts input read
 /// from and written to the cache apart from the rest.
-fn token_usage(message: &Json) -> Option<TokenUsage> {
+fn token_usage(record: &Json, message: &Json) -> Option<TokenUsage> {
     let usage = message.get("usage").filter(Json::is_object)?;
     let cache_read = usage.count("cache_read_input_tokens");
     let cache_write = usage.count("cache_creation_input_tokens");
@@ -250,6 +250,7 @@ fn token_usage(message: &Json) -> Option<TokenUsage> {
         .map_or(0, |details| details.count("thinking_tokens"));
     Some(TokenUsage {
         response: message.string("id"),
+        tool_version: record.string("version"),
         model: message.string("model"),
         service_tier: usage.string("service_tier"),
         input: usage.count("input_tokens") + cache_read + cache_write,
