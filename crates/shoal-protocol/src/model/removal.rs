@@ -73,6 +73,8 @@ pub struct RemovedSpace {
     pub session_files: Vec<crate::transcripts::SessionFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<KeptLaunch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<Box<crate::progress::KeptProgress>>,
     pub cause: EventCause,
     pub removed_at: crate::time::UnixTime,
     pub expires_at: crate::time::UnixTime,
@@ -96,10 +98,8 @@ pub struct RemovedSpace {
 pub struct KeptLaunch {
     #[serde(flatten)]
     pub start: super::QueuedStart,
-    /// The URLs of the issues, PRs and CI runs it waited for, which its
-    /// restore waits for again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub blockers: Vec<crate::forge::items::reference::ItemRef>,
+    pub blockers: Vec<LaunchBlocker>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<crate::priority::Priority>,
     /// Why it did not start: its start failed, or it waited for what the
@@ -108,6 +108,13 @@ pub struct KeptLaunch {
     /// resume of the space's agents queues the launch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum LaunchBlocker {
+    Item(crate::forge::items::reference::ItemRef),
+    Space { space: SpaceId },
 }
 
 impl KeptLaunch {

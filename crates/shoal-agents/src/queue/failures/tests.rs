@@ -60,15 +60,20 @@ fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
-    let carried = crate::queue::store::carried_launches(&db.state())
-        .unwrap()
-        .remove(&chat);
-    assert!(carried.is_some());
+    let kind = crate::state::BlockerKind::Space;
+    crate::queue::blockers::records::add(&db, &"a".into(), kind, "dependency");
+    let carried = kept_by_record(&db, &chat).unwrap();
+    assert_eq!(
+        carried.blockers,
+        [LaunchBlocker::Space {
+            space: "dependency".into()
+        }]
+    );
 
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
 
     assert_eq!(state(&db, "a"), None);
-    assert_eq!(kept_by_record(&db, &chat), carried.map(KeptLaunch::waiting));
+    assert_eq!(kept_by_record(&db, &chat), Some(carried));
 }
 
 /// A launch that failed goes with its space as failed, so the space shows
@@ -92,14 +97,11 @@ fn a_kept_failed_launch_stays_failed() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
-    let start = crate::queue::store::carried_launches(&db.state())
-        .unwrap()
-        .remove(&chat)
-        .unwrap();
+    let start = kept_by_record(&db, &chat).unwrap();
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
     let kept = KeptLaunch {
         failed: Some("never".to_owned()),
-        ..KeptLaunch::waiting(start)
+        ..start
     };
 
     keep_carried(&db, &chat, &kept, Default::default()).unwrap();
@@ -114,13 +116,8 @@ fn a_carried_launch_waiting_for_its_resume_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
-    let carried = crate::queue::store::carried_launches(&db.state())
-        .unwrap()
-        .remove(&chat)
-        .unwrap();
+    let kept = kept_by_record(&db, &chat).unwrap();
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
-
-    let kept = KeptLaunch::waiting(carried);
 
     keep_carried(&db, &chat, &kept, Default::default()).unwrap();
 

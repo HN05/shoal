@@ -2528,7 +2528,7 @@
       "properties": {
         "blockers": {
           "items": {
-            "$ref": "#/$defs/ItemRef"
+            "$ref": "#/$defs/LaunchBlocker"
           },
           "type": "array"
         },
@@ -2591,6 +2591,38 @@
       },
       "required": [
         "kind"
+      ],
+      "type": "object"
+    },
+    "KeptProgress": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/PlanBlocker"
+          },
+          "type": "array"
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/PlanStep"
+          },
+          "type": "array"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "status",
+        "steps",
+        "blockers",
+        "updated_at"
       ],
       "type": "object"
     },
@@ -2755,6 +2787,24 @@
         "mode"
       ],
       "type": "object"
+    },
+    "LaunchBlocker": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemRef"
+        },
+        {
+          "properties": {
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "LaunchIssue": {
       "properties": {
@@ -3391,6 +3441,49 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "PlanBlocker": {
+      "properties": {
+        "blocker": {
+          "$ref": "#/$defs/RecordedBlocker"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StepRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "blocker",
+        "step"
+      ],
+      "type": "object"
+    },
+    "PlanStep": {
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/StepState"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
       "type": "object"
     },
     "Policy": {
@@ -4438,6 +4531,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Priority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeptProgress"
             },
             {
               "type": "null"
@@ -5613,6 +5716,42 @@
       "format": "uint",
       "minimum": 1,
       "type": "integer"
+    },
+    "StepRef": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "key"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StepState": {
+      "enum": [
+        "pending",
+        "active",
+        "done"
+      ],
+      "type": "string"
     },
     "Stop": {
       "properties": {

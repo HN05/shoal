@@ -231,3 +231,15 @@ async fn a_space_removed_without_a_removal_record_takes_its_threads() {
         .unwrap();
     assert!(thread_numbers(&manager, &chat.id).await.is_empty());
 }
+
+#[test]
+fn an_ordinary_removal_keeps_a_space_wait_failed_for_manual_resume() {
+    let record = removed(
+        "waiting",
+        serde_json::json!({"launch": {
+            "launch": {"agent": "codex", "prompt": null}, "blockers": [{"space": "dependency"}]
+        }}),
+    );
+    let launch = super::for_removal(record).launch.unwrap();
+    assert!(launch.failed.is_some(), "{launch:?}");
+}

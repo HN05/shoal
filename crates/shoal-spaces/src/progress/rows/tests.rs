@@ -40,7 +40,7 @@ pub(super) fn progress() -> Vec<StoredProgress> {
     serde_json::from_value(samples).unwrap()
 }
 
-fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
+fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> PlanBlocker {
     let blocker = RecordedBlocker {
         kind,
         target: target.into(),
@@ -48,7 +48,7 @@ fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
         reason: "waits".into(),
         lookup_failed: (kind == BlockerKind::Pr).then(|| "503".into()),
     };
-    Stored { blocker, step }
+    PlanBlocker { blocker, step }
 }
 
 #[test]

@@ -1,10 +1,11 @@
 use crate::follow_ups::FollowUp;
 use crate::progress::Plan;
-use crate::progress::blockers::Stored;
 use crate::progress::replanning::*;
 use crate::state::BlockerKind;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::progress::{MAX_STEPS, PlanStep, ProgressChange, RecordedBlocker, StepState};
+use shoal_protocol::progress::{
+    MAX_STEPS, PlanBlocker, PlanStep, ProgressChange, RecordedBlocker, StepState,
+};
 use shoal_protocol::test_support::step_number;
 
 fn step(name: &str) -> PlanStep {
@@ -172,7 +173,7 @@ proptest::proptest! {
         proptest::prop_assert_eq!(kept, stayed || !followed.moved.is_empty());
         proptest::prop_assert_eq!(changes, usize::from(!stayed));
         proptest::prop_assert_eq!(told(&followed).is_some(), !stayed);
-        let on_a_step = |stored: &Stored| {
+        let on_a_step = |stored: &PlanBlocker| {
             (stored.step.as_ref()).is_some_and(|it| end.steps.iter().any(|step| it.names(step)))
         };
         proptest::prop_assert!(end.blockers.iter().all(on_a_step));

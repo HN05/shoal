@@ -91,7 +91,9 @@ async fn a_kept_launch_resumes_at_its_priority_waiting_for_its_blockers() {
     let pr = "https://forge.example/team/repo/pulls/4";
     let run = "https://forge.example/team/repo/actions/runs/6";
     let kept = crate::model::KeptLaunch {
-        blockers: vec![pr.parse().unwrap(), run.parse().unwrap()],
+        blockers: [pr, run]
+            .map(|url| crate::model::LaunchBlocker::Item(url.parse().unwrap()))
+            .into(),
         priority: Some(Priority::URGENT),
         ..crate::model::KeptLaunch::waiting(QueuedStart {
             launch: claude(),

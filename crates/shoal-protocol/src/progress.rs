@@ -27,6 +27,40 @@ pub struct Progress {
     pub updated_at: UnixTime,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptProgress {
+    pub status: Option<String>,
+    pub steps: Vec<PlanStep>,
+    pub blockers: Vec<PlanBlocker>,
+    pub updated_at: UnixTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PlanBlocker {
+    pub blocker: RecordedBlocker,
+    pub step: Option<StepRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StepRef {
+    Key(String),
+    Name(String),
+}
+
+impl StepRef {
+    pub fn of(step: &PlanStep) -> Self {
+        match &step.key {
+            Some(key) => Self::Key(key.clone()),
+            None => Self::Name(step.name.clone()),
+        }
+    }
+
+    pub fn names(&self, step: &PlanStep) -> bool {
+        *self == Self::of(step)
+    }
+}
+
 impl Progress {
     pub fn done(&self) -> usize {
         self.steps.iter().filter(|step| step.done).count()

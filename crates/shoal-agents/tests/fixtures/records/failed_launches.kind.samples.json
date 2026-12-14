@@ -78,7 +78,10 @@
   {
     "agent": "claude",
     "blockers": [
-      "https://forge.example/team/repo/pulls/4"
+      "https://forge.example/team/repo/pulls/4",
+      {
+        "space": "dependency"
+      }
     ],
     "created_at": 1795721037,
     "env": {},

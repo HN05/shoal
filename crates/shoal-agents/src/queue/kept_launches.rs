@@ -5,8 +5,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::priority::Priority;
 
-use crate::forge::items::reference::ItemRef;
-use crate::model::{KeptLaunch, QueuedStart};
+use crate::model::{KeptLaunch, LaunchBlocker, QueuedStart};
 use crate::state::BlockerKind;
 
 /// A launch that waits in the queue to start a space's agent.
@@ -31,42 +30,32 @@ pub struct Failed {
     /// It never failed: it waits there for a resume, as when its space left
     /// this machine or came here.
     pub set_aside: bool,
-    /// The URLs of the issues, PRs and CI runs its resume waits for.
-    pub blockers: Vec<ItemRef>,
+    pub blockers: Vec<LaunchBlocker>,
     pub priority: Option<Priority>,
 }
 
-/// Why a waiting launch is kept failed when it waits for a space or a
-/// queued agent, which only this machine's queue follows.
-pub const HELD: &str = "it waited for a space or a queued agent, which only the queue of the machine it was queued on follows";
+pub const HELD: &str = "the launch waited for work only its original queue can identify";
 /// Why a waiting launch is kept failed when its caller's terminal runs it.
 pub const HERE: &str = "it was to run in its caller's terminal";
 /// Why a waiting launch is kept failed when it forks a session.
 pub const FORK: &str = "it was to fork a session that only the machine it was queued on holds";
 
-/// The launch the record of a space keeps: its `waiting` launch, else its
-/// `failed` one, with its priority and the issues, PRs and CI runs it waits
-/// for. A launch that never failed waits for the resume of the space's
-/// agents, unless what it needs stays behind with the queue: a space or a
-/// queued agent it waits for, its caller's terminal or a session to fork.
-/// That one is kept failed, as one whose start failed is, so it still shows
-/// and its space's coordinator hears of it.
-pub fn kept(waiting: Option<Waiting>, failed: Option<Failed>) -> Option<KeptLaunch> {
-    if let Some(Waiting {
-        start,
-        blockers,
-        priority,
-    }) = waiting
-    {
-        let (blockers, held) = carried_blockers(blockers);
-        let failed = stays_behind(&start).or(held.then_some(HELD));
-        let failed = failed.map(str::to_owned);
-        return Some(KeptLaunch {
-            start,
+impl Waiting {
+    pub(super) fn kept(self) -> KeptLaunch {
+        let (blockers, held) = carried_blockers(self.blockers);
+        let failed = stays_behind(&self.start).or(held.then_some(HELD));
+        KeptLaunch {
+            start: self.start,
             blockers,
-            priority,
-            failed,
-        });
+            priority: self.priority,
+            failed: failed.map(str::to_owned),
+        }
+    }
+}
+
+pub fn kept(waiting: Option<Waiting>, failed: Option<Failed>) -> Option<KeptLaunch> {
+    if let Some(waiting) = waiting {
+        return Some(waiting.kept());
     }
     let Failed {
         start,
@@ -87,28 +76,31 @@ pub fn kept(waiting: Option<Waiting>, failed: Option<Failed>) -> Option<KeptLaun
     })
 }
 
-/// The URLs of the blockers of `waited` that another machine's queue can
-/// wait for, the issues, PRs and CI runs, and whether any stays behind: a
-/// space or a queued agent.
-fn carried_blockers(waited: Vec<Waited>) -> (Vec<ItemRef>, bool) {
+pub(super) fn saved_blockers(
+    state: &shoal_store::State,
+    entry: &shoal_ids::queue_entry_ids::QueueEntryId,
+) -> Vec<LaunchBlocker> {
+    let waited = super::store::waited_for(state, entry);
+    carried_blockers(waited).0
+}
+
+fn carried_blockers(waited: Vec<Waited>) -> (Vec<LaunchBlocker>, bool) {
     let mut carried = Vec::new();
     let mut held = false;
     for Waited { kind, target } in waited {
-        match carried_blocker(kind, &target) {
-            Some(blocker) => carried.push(blocker),
-            None => held |= kind != BlockerKind::Setup,
+        match kind {
+            BlockerKind::Space => carried.push(LaunchBlocker::Space {
+                space: target.into(),
+            }),
+            BlockerKind::Issue | BlockerKind::Pr | BlockerKind::CiRun => match target.parse() {
+                Ok(item) => carried.push(LaunchBlocker::Item(item)),
+                Err(_) => held = true,
+            },
+            BlockerKind::Launch => held = true,
+            BlockerKind::Setup => {}
         }
     }
     (carried, held)
-}
-
-/// The URL of the blocker `kind` and `target` record, where it can leave
-/// this queue.
-fn carried_blocker(kind: BlockerKind, target: &str) -> Option<ItemRef> {
-    match kind {
-        BlockerKind::Issue | BlockerKind::Pr | BlockerKind::CiRun => target.parse().ok(),
-        BlockerKind::Space | BlockerKind::Launch | BlockerKind::Setup => None,
-    }
 }
 
 /// What of `start` only this machine's queue holds, which another machine

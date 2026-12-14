@@ -437,7 +437,7 @@ pub fn waiting_launch(
 
 /// The blockers of the waiting launch `entry` besides its space's
 /// preparation, in the order they were recorded.
-fn waited_for(state: &State, entry: &QueueEntryId) -> Vec<super::kept_launches::Waited> {
+pub(super) fn waited_for(state: &State, entry: &QueueEntryId) -> Vec<super::kept_launches::Waited> {
     (super::blockers::records::of_entry(state, entry).into_iter())
         .filter(|blocker| blocker.kind != crate::state::BlockerKind::Setup)
         .map(|blocker| super::kept_launches::Waited {

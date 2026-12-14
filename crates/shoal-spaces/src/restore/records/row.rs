@@ -132,6 +132,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         last_sessions,
         session_files,
         launch,
+        progress,
         cause,
         removed_at,
         expires_at,
@@ -149,6 +150,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         last_sessions,
         session_files,
         launch,
+        progress,
         cause,
         removed_at,
         mode,
@@ -176,6 +178,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
         last_sessions,
         session_files,
         launch,
+        progress,
         cause,
         removed_at,
         mode,
@@ -194,6 +197,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
         last_sessions,
         session_files,
         launch,
+        progress,
         cause,
         removed_at,
         expires_at: core.expires_at,
@@ -219,6 +223,8 @@ pub(super) struct StoredRemoval {
     session_files: Vec<SessionFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launch: Option<KeptLaunch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    progress: Option<Box<shoal_protocol::progress::KeptProgress>>,
     cause: EventCause,
     removed_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]

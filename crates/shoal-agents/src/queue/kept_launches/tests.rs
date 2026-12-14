@@ -41,8 +41,8 @@ const ISSUE: &str = "https://forge.example/team/repo/issues/3";
 const PR: &str = "https://forge.example/team/repo/pulls/4";
 const RUN: &str = "https://forge.example/team/repo/actions/runs/6";
 
-fn item(url: &str) -> ItemRef {
-    url.parse().unwrap()
+fn item(url: &str) -> LaunchBlocker {
+    LaunchBlocker::Item(url.parse().unwrap())
 }
 
 fn failed(start: QueuedStart, error: &str, set_aside: bool) -> Option<Failed> {
@@ -99,7 +99,7 @@ fn a_waiting_launch_keeps_its_blockers_and_priority() {
 fn a_waiting_launch_whose_wait_stays_behind_is_kept_failed() {
     let issue = waited(BlockerKind::Issue, ISSUE);
     for stays in [
-        waited(BlockerKind::Space, "blocking-space"),
+        waited(BlockerKind::Issue, "invalid"),
         waited(BlockerKind::Launch, "queued-agent"),
     ] {
         let blockers = vec![stays, issue.clone()];

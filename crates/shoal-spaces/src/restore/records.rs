@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{LastSession, SavedValue, StoppedAgent};
-use crate::model::EventCause;
+use crate::model::{EventCause, LaunchBlocker};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -20,6 +20,21 @@ use crate::{
     time::UnixTime,
 };
 use shoal_protocol::space_names::SpaceSelector;
+
+// A removal record can leave the network. Only a hub package can
+// rely on the destination following the same space IDs.
+fn for_removal(mut removed: RemovedSpace) -> RemovedSpace {
+    if let Some(launch) = &mut removed.launch
+        && launch.failed.is_none()
+        && launch
+            .blockers
+            .iter()
+            .any(|wait| matches!(wait, LaunchBlocker::Space { .. }))
+    {
+        launch.failed = Some("the launch waited for a space on its original network".into());
+    }
+    removed
+}
 
 fn kept_worktree(worktree: &Worktree, checkpoint: Checkpoint) -> Box<KeptWorktree> {
     Box::new(KeptWorktree {
@@ -51,6 +66,7 @@ impl Spaces {
         carried_on: Option<&ExecutionId>,
     ) -> Result<RemovedSpace> {
         let removed = (self.removal_record(daemon, id, checkpoint, cause, carried_on)).await?;
+        let removed = for_removal(removed);
         let record = removed.clone();
         self.store
             .write(move |db| {
@@ -72,12 +88,14 @@ impl Spaces {
         checkpoint: Option<Checkpoint>,
         cause: EventCause,
     ) -> Result<RemovedSpace> {
-        (self.removal_record(daemon, id, checkpoint, cause, None)).await
+        (self.removal_record(daemon, id, checkpoint, cause, None))
+            .await
+            .map(for_removal)
     }
 
     /// [`Self::present_removal_record`], but for the agent `carried_on` ran
     /// as.
-    async fn removal_record(
+    pub(crate) async fn removal_record(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
@@ -127,6 +145,7 @@ impl Spaces {
             last_sessions,
             session_files,
             launch,
+            progress: None,
             cause,
             removed_at: UnixTime::now(),
             expires_at,

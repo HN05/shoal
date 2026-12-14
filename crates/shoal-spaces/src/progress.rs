@@ -17,7 +17,8 @@ use shoal_protocol::progress;
 use shoal_protocol::{
     events::{BlockerEvent, EventKind},
     progress::{
-        MAX_STEPS, PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber, StepState,
+        MAX_STEPS, PlanBlocker, PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber,
+        StepState,
     },
     space_names::SpaceSelector,
 };
@@ -46,7 +47,7 @@ pub struct Plan {
     pub steps: Vec<PlanStep>,
     /// The progress record keeps them, each beside its step.
     #[serde(skip)]
-    pub blockers: Vec<blockers::Stored>,
+    pub blockers: Vec<PlanBlocker>,
 }
 
 enum Change {
@@ -143,7 +144,7 @@ impl Plan {
 
     /// A key the plan already has starts a new plan, without the old plan's
     /// step blockers, which it returns.
-    fn create(&mut self, step: PlanStep) -> Vec<blockers::Stored> {
+    fn create(&mut self, step: PlanStep) -> Vec<PlanBlocker> {
         let known = |known: &PlanStep| step.key.is_some() && known.key == step.key;
         let mut dropped = Vec::new();
         if self.steps.iter().any(known) {

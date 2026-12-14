@@ -11,9 +11,8 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 use super::Plan;
-use super::blockers::{StepRef, Stored};
 use crate::{state::BlockerKind, time::UnixTime};
-use shoal_protocol::progress::RecordedBlocker;
+use shoal_protocol::progress::{PlanBlocker, RecordedBlocker, StepRef};
 
 shoal_store::stored_record! {
     /// A space's progress, which goes with the space.
@@ -111,15 +110,15 @@ impl From<StoredBlocker> for BlockerFields {
 }
 
 impl StoredBlocker {
-    fn of(stored: &Stored) -> Self {
+    fn of(stored: &PlanBlocker) -> Self {
         Self {
             blocker: Blocker::from(&stored.blocker),
             step: stored.step.clone(),
         }
     }
 
-    fn stored(&self) -> Stored {
-        Stored {
+    fn stored(&self) -> PlanBlocker {
+        PlanBlocker {
             blocker: RecordedBlocker::from(self.blocker.clone()),
             step: self.step.clone(),
         }

@@ -3545,7 +3545,7 @@ class KeptBranch:
 class KeptLaunch:
     launch: QueuedLaunch
     pr: Optional[ItemInput] = _runtime.field(absent=None)
-    blockers: Optional[List[ItemRef]] = _runtime.field(absent=None)
+    blockers: Optional[List[LaunchBlocker]] = _runtime.field(absent=None)
     priority: Optional[Priority] = _runtime.field(absent=None)
     failed: Optional[str] = _runtime.field(absent=None)
 
@@ -3555,6 +3555,14 @@ class KeptLease:
     kind: KeptKind
     name: Optional[str] = _runtime.field(absent=None)
     until: Optional[UnixTime] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class KeptProgress:
+    status: Optional[str]
+    steps: List[PlanStep]
+    blockers: List[PlanBlocker]
+    updated_at: UnixTime
 
 
 @dataclass(frozen=True)
@@ -3604,6 +3612,11 @@ class LastSession:
     effort: Optional[str] = _runtime.field(absent=None)
     mode: str
     narrowing: Optional[PermissionsConfig] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LaunchBlockerVariant1:
+    space: SpaceId
 
 
 @dataclass(frozen=True)
@@ -5362,6 +5375,19 @@ class PermissionsConfig:
 
 
 @dataclass(frozen=True)
+class PlanBlocker:
+    blocker: RecordedBlocker
+    step: Optional[StepRef]
+
+
+@dataclass(frozen=True)
+class PlanStep:
+    name: str
+    state: StepState
+    key: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class PoolStatus:
     name: str
     scope: Scope
@@ -6002,6 +6028,7 @@ class RemovedSpace:
     last_sessions: Optional[List[LastSession]] = _runtime.field(absent=None)
     session_files: Optional[List[SessionFile]] = _runtime.field(absent=None)
     launch: Optional[KeptLaunch] = _runtime.field(absent=None)
+    progress: Optional[KeptProgress] = _runtime.field(absent=None)
     cause: EventCause
     removed_at: UnixTime
     expires_at: UnixTime
@@ -7476,6 +7503,16 @@ class StepBlocker:
 
 
 @dataclass(frozen=True)
+class StepRefKey:
+    key: str
+
+
+@dataclass(frozen=True)
+class StepRefName:
+    name: str
+
+
+@dataclass(frozen=True)
 class Stop:
     cause: Optional[EndCause] = _runtime.field(absent=None)
     at: Optional[UnixTime] = _runtime.field(absent=None)
@@ -8645,6 +8682,7 @@ Kind3 = Literal[
     "approval",
 ]
 Last = Literal["seed_build"]
+LaunchBlocker = Union[ItemRef, LaunchBlockerVariant1]
 LaunchSource = Union[LaunchSourceManual, LaunchSourceTrigger]
 Lifetime = Literal["lease", "workspace"]
 Lifetime2 = Literal["lasting", "disposable"]
@@ -9017,6 +9055,8 @@ Started3 = Union[QueueEntry, Granted]
 StatusView = Union[StatusViewWorkspace, StatusViewChat]
 Statuses = Union[StatusView, List[FoundSpace], StatusLines, ReportedStatus, Status]
 StepNumber = int
+StepRef = Union[StepRefKey, StepRefName]
+StepState = Literal["pending", "active", "done"]
 Stop2 = Union[StoppedSpaces, StoppedProcesses, Interrupted, SpaceStopped, QueueEntry]
 SubmittedReviewState = Literal["approved", "changes_requested", "commented", "dismissed"]
 Summary = Union[SummaryCount, SummaryText, SummaryLatest, SummaryUnread]

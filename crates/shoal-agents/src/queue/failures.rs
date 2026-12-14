@@ -10,7 +10,6 @@ use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::SpaceName;
 
@@ -25,10 +24,7 @@ use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
 use crate::follow_ups::{Call, FollowUps};
-use crate::forge::items::reference::ItemRef;
-use crate::model::KeptLaunch;
-use crate::model::QueueEntry;
-use crate::model::QueuedStart;
+use crate::model::{KeptLaunch, LaunchBlocker, QueueEntry, QueuedStart};
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::time::UnixTime;
@@ -120,7 +116,10 @@ fn keep(tx: &Write<'_>, entry: Entry<'_>, space: &SpaceId, ended: Ended<'_>) -> 
         created_at: launch.entry.created_at,
         env: launch.env.clone(),
         priority: launch.priority,
-        blockers: Vec::new(),
+        blockers: match ended {
+            Ended::SetAside(_) => super::kept_launches::saved_blockers(&tx.state(), entry.id()),
+            Ended::Failed(_) => Vec::new(),
+        },
         ended,
     };
     insert(tx, failure, launch.clone().planned());
@@ -219,7 +218,7 @@ struct Failure<'a> {
     created_at: UnixTime,
     env: std::collections::BTreeMap<String, String>,
     priority: Option<shoal_protocol::priority::Priority>,
-    blockers: Vec<ItemRef>,
+    blockers: Vec<LaunchBlocker>,
     ended: Ended<'a>,
 }
 
@@ -323,10 +322,8 @@ pub struct StoredFailure {
     /// failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     set_aside: Option<SetAside>,
-    /// The URLs of the issues, PRs and CI runs a launch that never failed
-    /// waited for, which its resume waits for again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    blockers: Vec<ItemRef>,
+    blockers: Vec<LaunchBlocker>,
     failed_at: UnixTime,
 }
 
@@ -409,6 +406,7 @@ fn requeue(
         ..failed_launch(failed)?
     };
     let settlement = insert_launch(tx, records, removals, &launch)?;
+    super::blockers::restore(tx, &launch.id, &failed.failure.blockers);
     Ok((launch.id, settlement.and(FollowUps::wake_queue())))
 }
 
@@ -419,9 +417,7 @@ fn failed_launch(failed: &stored::StoredFailedLaunch) -> Result<Launch> {
         start,
         name: failed.failure.name.clone(),
         env: failed.env.clone(),
-        blockers: (failed.failure.blockers.iter().cloned())
-            .map(Blocker::from)
-            .collect(),
+        blockers: Vec::new(),
         elsewhere: Default::default(),
         priority: failed.priority,
     };

@@ -13,6 +13,27 @@ fn links() -> Value {
     json!({"issues": [], "prs": [], "opened": [], "related": []})
 }
 
+fn progress() -> Value {
+    let blockers = ["space", "issue", "pr", "ci_run", "launch", "setup"].map(|kind| {
+        let mut blocker =
+            json!({"kind":kind, "target":"dependency", "name":"base", "reason":"Wait for work"});
+        let step = match kind {
+            "issue" => {
+                blocker["lookup_failed"] = json!("503");
+                json!({"key": "fix"})
+            }
+            "pr" => json!({"name": "Test"}),
+            _ => Value::Null,
+        };
+        json!({"blocker": blocker, "step": step})
+    });
+    json!({"status":"Waiting", "steps":[
+        {"name":"Read","state":"done"},
+        {"name":"Fix","state":"active","key":"fix"},
+        {"name":"Test","state":"pending"}
+    ], "updated_at":23, "blockers": blockers})
+}
+
 /// A narrowing that sets every permission.
 fn every_permission() -> Value {
     json!({
@@ -130,9 +151,10 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         json!({
             "parent": {"id": "chat", "name": "talk"},
             "links": links(), "cause": "idle", "removed_at": 41,
+            "progress": progress(),
             "launch": {"launch": {"agent": "claude", "prompt": "Fix the login",
                 "mode": "worker", "model": {"model": "opus"}},
-                "blockers": ["https://forge.example/team/repo/issues/3"], "priority": 75},
+                "blockers": ["https://forge.example/team/repo/issues/3", {"space":"dependency"}], "priority": 75},
             "worktree": {
                 "checkpoint": {"worktree_id": "work", "repository_id": "repo", "number": 2,
                     "expires_at": 201, "name": "before", "cause": "manual", "branch": null,

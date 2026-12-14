@@ -1790,7 +1790,10 @@
           "expires_at": 1795900060,
           "launch": {
             "blockers": [
-              "https://forge.example/team/repo/issues/3"
+              "https://forge.example/team/repo/issues/3",
+              {
+                "space": "dependency"
+              }
             ],
             "failed": "it was to run in its caller's terminal",
             "launch": {
@@ -1840,6 +1843,86 @@
             "name": "user"
           },
           "priority": 75,
+          "progress": {
+            "blockers": [
+              {
+                "blocker": {
+                  "kind": "space",
+                  "name": "base",
+                  "reason": "Wait for work",
+                  "target": "dependency"
+                },
+                "step": null
+              },
+              {
+                "blocker": {
+                  "kind": "issue",
+                  "lookup_failed": "503",
+                  "name": "base",
+                  "reason": "Wait for work",
+                  "target": "dependency"
+                },
+                "step": {
+                  "key": "fix"
+                }
+              },
+              {
+                "blocker": {
+                  "kind": "pr",
+                  "name": "base",
+                  "reason": "Wait for work",
+                  "target": "dependency"
+                },
+                "step": {
+                  "name": "Test"
+                }
+              },
+              {
+                "blocker": {
+                  "kind": "ci_run",
+                  "name": "base",
+                  "reason": "Wait for work",
+                  "target": "dependency"
+                },
+                "step": null
+              },
+              {
+                "blocker": {
+                  "kind": "launch",
+                  "name": "base",
+                  "reason": "Wait for work",
+                  "target": "dependency"
+                },
+                "step": null
+              },
+              {
+                "blocker": {
+                  "kind": "setup",
+                  "name": "base",
+                  "reason": "Wait for work",
+                  "target": "dependency"
+                },
+                "step": null
+              }
+            ],
+            "status": "Waiting",
+            "steps": [
+              {
+                "name": "Read",
+                "state": "done"
+              },
+              {
+                "key": "fix",
+                "name": "Fix",
+                "state": "active"
+              },
+              {
+                "name": "Test",
+                "state": "pending"
+              }
+            ],
+            "updated_at": 23
+          },
           "removed_at": 1795900060,
           "repository_id": null,
           "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",

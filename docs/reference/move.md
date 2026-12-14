@@ -102,7 +102,9 @@ there for its space's preparation and those blockers, unless `--no-resume`
 leaves it for `shoal resume`.
 
 A launch that waits for a space or a queued agent goes as a `failed`
-entry, which `shoal resume` queues there without that wait.
+entry. When `shoal resume` queues the launch, it waits again for spaces
+the destination can still find. A queue entry without a space ID stays
+local to its machine.
 
 A move, other than a copy, is refused before it stops anything when an
 agent queued here waits for a space it takes or the agent queued there. The

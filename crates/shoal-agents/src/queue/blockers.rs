@@ -77,6 +77,35 @@ pub fn record(
     Ok(())
 }
 
+// Carried space IDs already identify their targets, even before this
+// machine can reach the hub to check them.
+pub(super) fn restore(
+    db: &Write<'_>,
+    entry: &QueueEntryId,
+    blockers: &[crate::model::LaunchBlocker],
+) {
+    for blocker in blockers {
+        let (kind, target) = carried_target(blocker);
+        records::add(db, entry, kind, &target);
+    }
+}
+
+fn carried_target(blocker: &crate::model::LaunchBlocker) -> Target {
+    use crate::forge::items::link::LinkKind;
+    use crate::model::LaunchBlocker;
+    match blocker {
+        LaunchBlocker::Space { space } => (BlockerKind::Space, space.to_string()),
+        LaunchBlocker::Item(item) => {
+            let kind = match item.kind() {
+                LinkKind::Issue => BlockerKind::Issue,
+                LinkKind::Pr => BlockerKind::Pr,
+                LinkKind::Ci => BlockerKind::CiRun,
+            };
+            (kind, item.to_string())
+        }
+    }
+}
+
 /// The space selectors of `blockers` that name no workspace or queued
 /// launch here that a launch in `repository`, or in none, could wait for,
 /// each with why.

@@ -4,10 +4,10 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     events::BlockerEvent,
-    progress::{PlanStep, RecordedBlocker, StepNumber},
+    progress::{PlanBlocker, PlanStep, RecordedBlocker, StepNumber},
 };
 
-use super::{Plan, blockers::Stored};
+use super::Plan;
 use crate::{follow_ups::FollowUp, notifications::AlertKind};
 
 /// The step blockers a change of the plan moved or dropped.
@@ -52,8 +52,8 @@ impl Followed {
     pub(super) fn new(
         before: &Plan,
         after: &Plan,
-        moved: Vec<(Stored, String)>,
-        dropped: &[Stored],
+        moved: Vec<(PlanBlocker, String)>,
+        dropped: &[PlanBlocker],
     ) -> Self {
         let moved = (moved.into_iter())
             .filter(|(stored, _)| after.blockers.contains(stored))

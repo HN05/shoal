@@ -98,7 +98,7 @@ pub(crate) fn samples() -> Vec<StoredFailedLaunch> {
             "name": "fix-login",
             "set_aside": "restored",
             "blockers": [
-                "https://forge.example/team/repo/pulls/4"
+                "https://forge.example/team/repo/pulls/4", {"space":"dependency"}
             ]
         },
         {

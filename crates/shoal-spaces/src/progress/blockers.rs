@@ -8,33 +8,8 @@ use crate::blockers::{Lookup, Lookups, Target};
 use crate::state::BlockerKind;
 use shoal_protocol::{
     events::BlockerEvent,
-    progress::{PlanStep, RecordedBlocker, Step, StepNumber},
+    progress::{PlanBlocker, PlanStep, RecordedBlocker, Step, StepNumber, StepRef},
 };
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stored {
-    pub blocker: RecordedBlocker,
-    pub step: Option<StepRef>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StepRef {
-    Key(String),
-    Name(String),
-}
-
-impl StepRef {
-    fn of(step: &PlanStep) -> Self {
-        match &step.key {
-            Some(key) => Self::Key(key.clone()),
-            None => Self::Name(step.name.clone()),
-        }
-    }
-
-    pub(super) fn names(&self, step: &PlanStep) -> bool {
-        *self == Self::of(step)
-    }
-}
 
 /// The blockers a removal names: those of `kind` whose target, a space's ID
 /// or an item's URL, is one of `names`.
@@ -58,15 +33,15 @@ impl Plan {
         mut self,
         blocker: RecordedBlocker,
         step: Option<StepNumber>,
-    ) -> Result<(Self, Stored)> {
+    ) -> Result<(Self, PlanBlocker)> {
         let step = self.step_ref(step)?;
-        let same = |stored: &Stored| {
+        let same = |stored: &PlanBlocker| {
             stored.step == step
                 && stored.blocker.kind == blocker.kind
                 && stored.blocker.target == blocker.target
         };
         self.blockers.retain(|stored| !same(stored));
-        let added = Stored { blocker, step };
+        let added = PlanBlocker { blocker, step };
         self.blockers.push(added.clone());
         Ok((self, added))
     }
@@ -76,7 +51,7 @@ impl Plan {
         mut self,
         named: &Named,
         step: Option<StepNumber>,
-    ) -> Result<(Self, Stored)> {
+    ) -> Result<(Self, PlanBlocker)> {
         let step = self.step_ref(step)?;
         let at = (self.blockers.iter())
             .position(|stored| stored.step == step && named.matches(&stored.blocker))
@@ -85,18 +60,18 @@ impl Plan {
         Ok((self, removed))
     }
 
-    pub(super) fn unblocked(mut self) -> (Self, Vec<Stored>) {
+    pub(super) fn unblocked(mut self) -> (Self, Vec<PlanBlocker>) {
         let removed = std::mem::take(&mut self.blockers);
         (self, removed)
     }
 
     /// Keeps the space's own blockers. Returns those it dropped.
-    pub(super) fn drop_step_blockers(&mut self) -> Vec<Stored> {
+    pub(super) fn drop_step_blockers(&mut self) -> Vec<PlanBlocker> {
         dropped(&mut self.blockers, |stored| stored.step.is_none())
     }
 
     /// Drops the blockers of steps the plan no longer has, and returns them.
-    pub(super) fn prune_blockers(&mut self) -> Vec<Stored> {
+    pub(super) fn prune_blockers(&mut self) -> Vec<PlanBlocker> {
         let steps = &self.steps;
         dropped(&mut self.blockers, |stored| {
             (stored.step.as_ref()).is_none_or(|step| steps.iter().any(|known| step.names(known)))
@@ -106,7 +81,10 @@ impl Plan {
     /// Moves the blockers of each step `renames` names, by its name, to
     /// that step's new name. Returns the blockers it moved, each with its
     /// step's old name.
-    pub(super) fn follow_renames(&mut self, renames: &[(String, String)]) -> Vec<(Stored, String)> {
+    pub(super) fn follow_renames(
+        &mut self,
+        renames: &[(String, String)],
+    ) -> Vec<(PlanBlocker, String)> {
         let mut moved = Vec::new();
         for stored in &mut self.blockers {
             let Some(StepRef::Name(name)) = &stored.step else {
@@ -176,7 +154,7 @@ impl Plan {
             .collect()
     }
 
-    pub(super) fn event(&self, stored: &Stored, cleared: Option<String>) -> BlockerEvent {
+    pub(super) fn event(&self, stored: &PlanBlocker, cleared: Option<String>) -> BlockerEvent {
         let step = (stored.step.as_ref())
             .and_then(|step| self.steps.iter().find(|known| step.names(known)))
             .map(|step| step.name.clone());
@@ -189,7 +167,10 @@ impl Plan {
 }
 
 /// Keeps the `blockers` that `keep` keeps, and returns the others.
-fn dropped(blockers: &mut Vec<Stored>, keep: impl Fn(&Stored) -> bool) -> Vec<Stored> {
+fn dropped(
+    blockers: &mut Vec<PlanBlocker>,
+    keep: impl Fn(&PlanBlocker) -> bool,
+) -> Vec<PlanBlocker> {
     let (kept, dropped) = (std::mem::take(blockers).into_iter()).partition(|stored| keep(stored));
     *blockers = kept;
     dropped
