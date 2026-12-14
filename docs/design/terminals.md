@@ -553,6 +553,33 @@ caller's session, or splits the caller's block with
 `terminal.rex.placement = "split"`. Rex keeps sessions running without a
 connected client, so agents run in place in their block.
 
+### Managed Rex binary
+
+The dedicated server planned in #5669 uses `shoal_terminal::managed_rex`.
+The existing Rex host still connects to the user's server. Only a request
+for the dedicated server calls `prepare`. The caller supplies a running
+server's API revision or a confirmed stop.
+
+Shoal pins Rex 1.0.1 (API revision 31) for Intel and ARM64 Macs and for
+x86-64 and ARM64 Linux. It downloads the publisher's stable disk image
+or Linux archive and checks its SHA-256 before extraction. On macOS,
+`hdiutil` mounts the image read-only while Shoal copies the universal
+server from the app's helper bundle. On Linux, `tar` extracts `rex`.
+
+Shoal checks the executable's SHA-256 before publishing it by atomic
+rename under `rex/releases/<sha256>/rex` in the state directory. Concurrent
+installers can publish only identical bytes. A retry ignores unfinished
+directories. Shoal checks the cached executable before each selection
+and needs no network on a cache hit.
+
+A compatible running server stays in use even when staging fails. A
+different API revision fails explicitly. Only a confirmed stop selects
+a binary for launch. Shoal retains prior releases because a running
+server may still use them. When changing the pin, list previously
+verified compatible executable hashes for that platform in preference
+order. A failed update can then select a verified older copy and report
+the staging error. The initial pin has no predecessors.
+
 ## tmux and Zellij
 
 ### Opt-in multiplexers

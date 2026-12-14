@@ -10,6 +10,7 @@ mod here;
 mod host;
 pub mod hosts;
 mod labelled;
+pub mod managed_rex;
 mod naming;
 mod opening;
 pub mod place_plan;

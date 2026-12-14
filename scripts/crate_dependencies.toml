@@ -467,7 +467,7 @@ dev-dependencies = ["shoal-core"]
 dependencies = []
 
 [shoal-terminal]
-dependencies = ["shoal-core", "shoal-ids", "shoal-protocol", "shoal-subprocess"]
+dependencies = ["shoal-core", "shoal-http", "shoal-ids", "shoal-protocol", "shoal-subprocess"]
 
 [shoal-text]
 dependencies = []

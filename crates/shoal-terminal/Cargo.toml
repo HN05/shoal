@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 shoal-core.workspace = true
+shoal-http.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
 shoal-subprocess.workspace = true
