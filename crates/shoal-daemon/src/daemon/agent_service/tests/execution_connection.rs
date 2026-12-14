@@ -183,6 +183,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     protocol::write(
         legacy.get_mut(),
         &ExecutionEvent::Started {
+            account: None,
             child: None,
             group_id: wrapper.pid,
             restored: false,
@@ -288,6 +289,7 @@ async fn registered_command(manager: &Arc<Manager>, root: &std::path::Path) -> R
     let response: Response = read(&mut wrapper_side).await;
     assert!(matches!(response.body, Body::Execution(_)));
     let started = ExecutionEvent::Started {
+        account: None,
         child: None,
         group_id: wrapper.pid,
         restored: false,
@@ -706,6 +708,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
     protocol::write(
         wrapper_side.get_mut(),
         &ExecutionEvent::Started {
+            account: None,
             child: None,
             group_id: wrapper.pid,
             restored: false,
@@ -833,6 +836,7 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
 /// An agent's execution in a new workspace, with the wrapper's side of its
 /// connection, once the daemon acknowledged its start.
 struct RunningAgent {
+    execution: shoal_ids::execution_ids::ExecutionId,
     workspace: crate::model::Workspace,
     wrapper_side: BufReader<UnixStream>,
     executing: tokio::task::JoinHandle<Result<()>>,
@@ -888,7 +892,9 @@ async fn running_agent_from(
     ));
     let mut wrapper_side = BufReader::new(client);
     let response: Response = read(&mut wrapper_side).await;
-    assert!(matches!(response.body, Body::Execution(_)));
+    let Body::Execution(plan) = response.body else {
+        panic!("agent execution was not registered");
+    };
     let mut restored_from = Vec::new();
     if let Some(record) = record {
         let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
@@ -904,6 +910,7 @@ async fn running_agent_from(
         restored_from.push(stopped);
     }
     let started = ExecutionEvent::Started {
+        account: shoal_protocol::usage::Account::new(shoal_protocol::usage::Login::ApiKey, "work"),
         child: None,
         group_id: wrapper.pid,
         restored: !restored_from.is_empty(),
@@ -915,6 +922,7 @@ async fn running_agent_from(
         .unwrap();
     assert!(matches!(read(&mut wrapper_side).await, Control::Started));
     RunningAgent {
+        execution: plan.id,
         workspace,
         wrapper_side,
         executing,
@@ -1203,4 +1211,64 @@ async fn a_paused_agent_the_store_refuses_keeps_its_execution() {
         .await
         .unwrap();
     assert_eq!(left.len(), 1, "{left:?}");
+}
+
+#[tokio::test]
+async fn the_session_records_the_account_the_wrapper_reported_at_start() {
+    use shoal_protocol::usage::{Account, Login};
+    use shoal_store::log::{self, EntryClass, Query, Sequence};
+
+    let (root, manager) = manager().await;
+    let run = running_agent(&manager, root.path()).await;
+    let space = run.workspace.id.clone();
+    let project = manager.paths.home.join(".claude/projects/app");
+    std::fs::create_dir_all(&project).unwrap();
+    let reply = serde_json::json!({
+        "type": "assistant", "version": "2.3.1",
+        "message": {"id": "msg_1", "usage": {"output_tokens": 10}}
+    });
+    std::fs::write(project.join("session.jsonl"), format!("{reply}\n")).unwrap();
+    manager
+        .agents
+        .report_agent_state(
+            &*manager,
+            &SpaceSelector::id(&space),
+            shoal_protocol::state::AgentState::Working,
+            Some(run.execution.clone()),
+            Some("session".into()),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    run.finish(&manager).await;
+    manager.usage.serve();
+    tokio::select! {
+        () = manager.usage.run(&*manager) => panic!("usage loop stopped"),
+        () = bounded(manager.usage.read_now(space)) => {}
+    }
+    let entries = manager
+        .store
+        .read_log(|db| {
+            log::entries(
+                db,
+                &Query {
+                    class: Some(EntryClass::Usage),
+                    ..Query::after(Sequence::START, 10)
+                },
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+    let usage: shoal_usage::Usage = entries
+        .into_iter()
+        .next()
+        .unwrap()
+        .body
+        .unwrap()
+        .decode()
+        .unwrap();
+    assert_eq!(usage.account, Account::new(Login::ApiKey, "work"));
+    assert_eq!(usage.tool.version.as_deref(), Some("2.3.1"));
 }

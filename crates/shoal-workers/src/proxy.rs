@@ -22,6 +22,7 @@ pub(crate) struct Running {
     /// The upstream and account of the key the proxy sends in place of the
     /// agent's own login, which its upstream limits belong to.
     account: Option<UpstreamAccount>,
+    pub(crate) usage_account: Option<shoal_protocol::usage::Account>,
     /// A directory only the user can read, for what the agent's launch
     /// must keep off its command line; gone with the proxy.
     private: tempfile::TempDir,
@@ -468,6 +469,9 @@ pub(crate) async fn start(upstream_url: &str, key: Option<&str>) -> Result<Runni
         upstream: upstream_url.to_owned(),
         account: shoal_core::accounts::fingerprint(key),
     });
+    let usage_account = key.and_then(|key| {
+        shoal_protocol::usage::Account::new(shoal_protocol::usage::Login::Gateway, key)
+    });
     let (sender, events) = tokio::sync::mpsc::unbounded_channel();
     let key = uuid::Uuid::new_v4().simple().to_string();
     let proxy = shoal_proxy::Proxy::bind(upstream, &key, sender)
@@ -482,6 +486,7 @@ pub(crate) async fn start(upstream_url: &str, key: Option<&str>) -> Result<Runni
         url,
         upstream: upstream_url.to_owned(),
         key,
+        usage_account,
         account,
         private,
         serving: tokio::spawn(proxy.serve()),

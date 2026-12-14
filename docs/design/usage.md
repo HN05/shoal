@@ -140,6 +140,12 @@ record.
 
 ## Accounts
 
+The wrapper asks the integration for the login at launch, before routing
+requests through a proxy. A proxy that replaces credentials supplies the
+gateway key instead. The wrapper sends only the login kind and the first
+128 bits of the SHA-256 digest of the identity. A login change inside a
+running agent takes effect in usage records at the next launch.
+
 The usage subsystem keeps each account a wrapper reports under the
 execution ID until the space goes away. A reading can then find the account
 after the execution ends or the daemon restarts. A new execution that

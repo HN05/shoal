@@ -403,6 +403,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
     let mut wrapper_side = BufReader::new(client);
     let _: Response = crate::protocol::read(&mut wrapper_side).await.unwrap();
     let started = ExecutionEvent::Started {
+        account: None,
         child: None,
         group_id: wrapper.pid,
         restored: false,

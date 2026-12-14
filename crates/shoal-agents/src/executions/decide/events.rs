@@ -100,12 +100,14 @@ impl From<ExecutionEvent> for Event {
     fn from(event: ExecutionEvent) -> Self {
         match event {
             ExecutionEvent::Started {
+                account,
                 child,
                 group_id,
                 restored,
                 restored_from,
                 reports_status,
             } => Self::Started(StartedChild {
+                account,
                 child,
                 group_id,
                 restored,
@@ -144,6 +146,7 @@ impl From<ExecutionEvent> for Event {
 /// The child a wrapper reported starting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartedChild {
+    pub account: Option<shoal_protocol::usage::Account>,
     pub child: Option<Identity>,
     pub group_id: u32,
     /// The child restores a saved agent.

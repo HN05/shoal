@@ -27,6 +27,15 @@ impl Usage for Recorded {
 }
 
 impl UsageRecords for Recorded {
+    fn account_reported(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &SpaceId,
+        _: &ExecutionId,
+        _: shoal_protocol::usage::Account,
+    ) {
+    }
+
     fn session_reported(
         &self,
         _: &shoal_store::Write<'_>,

@@ -70,6 +70,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         panic!("execution was not registered");
     };
     let started = ExecutionEvent::Started {
+        account: None,
         child: None,
         group_id: wrapper.pid,
         restored: false,

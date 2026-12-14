@@ -1401,6 +1401,7 @@ async fn connect_runner(
         .await
         .unwrap();
     let event = ExecutionEvent::Started {
+        account: None,
         child: None,
         group_id: wrapper.pid,
         restored: false,

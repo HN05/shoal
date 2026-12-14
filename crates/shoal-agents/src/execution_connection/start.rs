@@ -107,6 +107,7 @@ async fn record(
         // what permissions it runs with.
         unclaimed: restores_unclaimed && agent.is_some(),
         sessions: agent.is_some().then_some(child.restored),
+        account: agent.as_ref().and(child.account.clone()),
     };
     record_child(daemon, agents, execution_id, &space.id, &child, takes).await?;
     if let Some(agent) = agent {
@@ -129,6 +130,7 @@ struct Takes {
     /// For an agent: whether it restores, carrying the saved agent's
     /// session, rather than starting anew over the space's last sessions.
     sessions: Option<bool>,
+    account: Option<shoal_protocol::usage::Account>,
 }
 
 /// Record `child` as the child of `execution`, in the transaction that
@@ -150,6 +152,11 @@ async fn record_child(
     let (killed, follow_ups, after_reset) = (agents.store)
         .write(move |tx| {
             crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
+            if let Some(account) = takes.account {
+                records
+                    .usage()
+                    .account_reported(tx, &space, &execution, account);
+            }
             let named = restored_from.len();
             let restored_from = rows::restored_by_start(
                 &tx.state(),

@@ -926,6 +926,14 @@ pub trait Records: Send + Sync {
 /// The usage records of agents' sessions.
 #[interface]
 pub trait UsageRecords: Send + Sync {
+    fn account_reported(
+        &self,
+        tx: &Write<'_>,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        account: shoal_protocol::usage::Account,
+    );
+
     /// Record, in `tx`, that an agent reported the session it runs:
     /// `ran`, the agent and its execution, which runs `reported`, a space
     /// and its session. Usage then reads the session until its agent ends,

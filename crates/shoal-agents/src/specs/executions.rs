@@ -277,6 +277,7 @@ fn finished() -> Event {
 
 fn child(restored: bool) -> StartedChild {
     StartedChild {
+        account: None,
         child: None,
         group_id: 1,
         restored,

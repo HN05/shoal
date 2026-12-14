@@ -83,6 +83,7 @@ impl Running {
             "execution was not registered"
         );
         let started = ExecutionEvent::Started {
+            account: None,
             child: None,
             group_id: wrapper.pid,
             restored: false,

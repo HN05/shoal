@@ -12,6 +12,8 @@ use std::{
 use anyhow::{Context, Result};
 use tokio::process::{Child, Command};
 
+mod account;
+
 use super::Mode;
 use crate::{
     client::connection::CommandPaths,

@@ -33,6 +33,7 @@ use crate::{
 use shoal_core::execution::{DetachedLaunch, Terminal, exit_code, report_launch};
 use shoal_protocol::agent_ends::{EndCause, SignalTarget};
 use shoal_protocol::executions::Tier;
+use shoal_protocol::usage::Account;
 
 #[derive(Debug)]
 pub(super) enum Outcome {
@@ -165,6 +166,7 @@ pub(super) async fn supervise(
     let launcher = launcher(plan.tier, caller.env).await;
     // Before the launch, so a kill before its scope is found still shows.
     let baseline = (!launcher.is_empty()).then(scope_memory::Baseline::read);
+    let account = auth.and_then(|launch| launch.usage_account(command, plan));
     let launching = (command, launcher);
     let (mut child, group, terminal, _scope) = spawn_registered_child(
         (paths, caller.env),
@@ -175,7 +177,7 @@ pub(super) async fn supervise(
         link.status(),
     )?;
     let watch = MemoryWatch::start(baseline, mode, group.pid(), terminal.is_some());
-    register_child(link, plan, mode, &group, saving.restored_from).await?;
+    register_child(link, plan, mode, &group, saving.restored_from, account).await?;
     let client = serve_acp_agent(caller, plan, mode, &mut child)?;
     let mut running = Running {
         child: &mut child,
@@ -273,10 +275,11 @@ async fn register_child(
     mode: &Mode,
     group: &ProcessGroup,
     resumed: Option<&ExecutionId>,
+    account: Option<Account>,
 ) -> Result<()> {
     let restores = restored_executions(mode, resumed);
     let restored = matches!(mode, Mode::Recovery { .. }) || !restores.is_empty();
-    register_process(link, group, restored, restores).await?;
+    register_process(link, group, restored, restores, account).await?;
     report_detached_launch(plan, mode, group)
 }
 
@@ -328,9 +331,11 @@ async fn register_process(
     group: &ProcessGroup,
     restored: bool,
     restored_from: Vec<ExecutionId>,
+    account: Option<Account>,
 ) -> Result<()> {
     let identity = process::identity::capture(group.pid())?;
     link.send(&ExecutionEvent::Started {
+        account,
         child: identity.clone(),
         group_id: group.pid(),
         restored,

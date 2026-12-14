@@ -9,6 +9,16 @@ use shoal_store::Write;
 use super::records::AgentRecords;
 
 impl UsageRecords for AgentRecords {
+    fn account_reported(
+        &self,
+        tx: &Write<'_>,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        account: shoal_protocol::usage::Account,
+    ) {
+        shoal_usage::record_account(tx, space, execution, account);
+    }
+
     fn session_reported(
         &self,
         tx: &Write<'_>,

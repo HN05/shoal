@@ -291,6 +291,7 @@ fn an_exit_keeps_the_memory_its_pause_reported_unless_it_reports_its_own() {
 #[test]
 fn a_started_child_runs_and_takes_what_its_resume_claimed() {
     let child = StartedChild {
+        account: None,
         child: None,
         group_id: 7,
         restored: true,

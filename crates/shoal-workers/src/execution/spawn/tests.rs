@@ -457,3 +457,30 @@ async fn the_agents_environment_cannot_remove_its_push_gate() {
     let written = std::fs::read_to_string(system).unwrap();
     assert!(written.contains("shoal::https://forge.test/"), "{written}");
 }
+
+#[tokio::test]
+async fn only_a_proxy_that_supplies_a_key_replaces_the_agents_usage_account() {
+    use shoal_protocol::usage::{Account, Login};
+
+    let home = tempfile::tempdir().unwrap();
+    let mut launch = launch(home.path());
+    let mut plan = workspace_plan(home.path());
+    plan.environment = BTreeMap::from([
+        ("ANTHROPIC_API_KEY".to_owned(), "direct".into()),
+        ("PROXY_KEY".to_owned(), "work".into()),
+    ]);
+    for (key, login, identity) in [
+        (None, Login::ApiKey, "direct"),
+        (Some("PROXY_KEY"), Login::Gateway, "work"),
+    ] {
+        let routed = proxy("http://127.0.0.1:9", key);
+        launch
+            .restart_proxy(Some(routed), &claude(), home.path(), &plan.environment)
+            .await
+            .unwrap();
+        assert_eq!(
+            launch.usage_account(&claude(), &plan),
+            Account::new(login, identity)
+        );
+    }
+}

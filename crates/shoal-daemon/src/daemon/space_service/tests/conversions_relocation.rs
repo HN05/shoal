@@ -705,6 +705,7 @@ async fn exit_before_reporting(
     // The restore that starts it claimed it first.
     manager.agents.claim_saved_for_test(&saved).await.unwrap();
     let started = ExecutionEvent::Started {
+        account: None,
         child: None,
         group_id: wrapper.pid,
         restored: true,

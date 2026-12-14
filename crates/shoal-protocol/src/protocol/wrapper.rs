@@ -67,6 +67,8 @@ pub struct Reattach {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ExecutionEvent {
     Started {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<crate::usage::Account>,
         child: Option<Identity>,
         group_id: u32,
         /// The child restores a saved agent, which leaves the workspace's
