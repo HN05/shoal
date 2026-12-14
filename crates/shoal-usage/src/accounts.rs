@@ -39,7 +39,16 @@ fn space_key(record: &ExecutionAccount) -> Option<Key> {
     Some(Key::new(record.space.as_str()))
 }
 
-pub fn record_account(tx: &Write<'_>, space: &SpaceId, execution: &ExecutionId, account: Account) {
+pub fn record_account(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    execution: &ExecutionId,
+    account: Option<Account>,
+) {
+    let Some(account) = account else {
+        tx.remove(&AccountWriter::new(), &Key::new(execution.as_str()));
+        return;
+    };
     let record = ExecutionAccount {
         space: space.clone(),
         execution: execution.clone(),

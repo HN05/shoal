@@ -106,8 +106,10 @@ async fn record(
         // What no claim holds goes only to an agent's restore, which says
         // what permissions it runs with.
         unclaimed: restores_unclaimed && agent.is_some(),
-        sessions: agent.is_some().then_some(child.restored),
-        account: agent.as_ref().and(child.account.clone()),
+        session: agent.as_ref().map(|_| SessionStart {
+            restored: child.restored,
+            account: child.account.clone(),
+        }),
     };
     record_child(daemon, agents, execution_id, &space.id, &child, takes).await?;
     if let Some(agent) = agent {
@@ -127,9 +129,11 @@ struct Takes {
     /// It takes what it restores that no claim holds, which its caller may
     /// restore.
     unclaimed: bool,
-    /// For an agent: whether it restores, carrying the saved agent's
-    /// session, rather than starting anew over the space's last sessions.
-    sessions: Option<bool>,
+    session: Option<SessionStart>,
+}
+
+struct SessionStart {
+    restored: bool,
     account: Option<shoal_protocol::usage::Account>,
 }
 
@@ -152,11 +156,6 @@ async fn record_child(
     let (killed, follow_ups, after_reset) = (agents.store)
         .write(move |tx| {
             crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
-            if let Some(account) = takes.account {
-                records
-                    .usage()
-                    .account_reported(tx, &space, &execution, account);
-            }
             let named = restored_from.len();
             let restored_from = rows::restored_by_start(
                 &tx.state(),
@@ -178,10 +177,15 @@ async fn record_child(
             if takes.restored_record {
                 follow_ups = follow_ups.and(rows::forget_tracked(tx, &execution)?);
             }
-            match takes.sessions {
-                Some(true) => sessions::carry_restored(tx, (&space, &execution), &restored_from)?,
-                Some(false) => follow_ups = follow_ups.and(rows::forget_last_sessions(tx, &space)?),
-                None => {}
+            if let Some(session) = takes.session {
+                records
+                    .usage()
+                    .account_reported(tx, &space, &execution, session.account);
+                if session.restored {
+                    sessions::carry_restored(tx, (&space, &execution), &restored_from)?;
+                } else {
+                    follow_ups = follow_ups.and(rows::forget_last_sessions(tx, &space)?);
+                }
             }
             let after_reset = if takes.reopen {
                 FollowUps::call(crate::follow_ups::Call::Reopen(space.clone()))

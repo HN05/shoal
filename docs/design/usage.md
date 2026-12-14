@@ -148,9 +148,9 @@ running agent takes effect in usage records at the next launch.
 
 The usage subsystem keeps each account a wrapper reports under the
 execution ID until the space goes away. A reading can then find the account
-after the execution ends or the daemon restarts. A new execution that
-resumes a session supplies its own account. A launch that reports no account
-leaves the field empty.
+after the execution ends or the daemon restarts. Each launch replaces
+the account, including a restore in the same execution. A launch that
+reports no account clears the previous login for subsequent readings.
 
 Claude Code's integration checks its effective settings and environment.
 It hashes a gateway token or an API key when one supplies the login. A key

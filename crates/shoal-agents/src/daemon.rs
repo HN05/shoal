@@ -931,7 +931,7 @@ pub trait UsageRecords: Send + Sync {
         tx: &Write<'_>,
         space: &SpaceId,
         execution: &ExecutionId,
-        account: shoal_protocol::usage::Account,
+        account: Option<shoal_protocol::usage::Account>,
     );
 
     /// Record, in `tx`, that an agent reported the session it runs:

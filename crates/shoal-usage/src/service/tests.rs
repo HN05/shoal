@@ -1,6 +1,7 @@
 use std::{fs::OpenOptions, io::Write as _};
 
 use serde_json::{Value, json};
+use shoal_protocol::usage::{Account, Login};
 use shoal_store::log::{self, EntryClass, Query, Sequence};
 
 use super::*;
@@ -585,9 +586,26 @@ async fn each_response_keeps_the_claude_version_that_wrote_it() {
     assert_eq!(versions, [Some("2.3.1"), Some("2.3.2")]);
 }
 
+async fn launch_account(
+    fixture: &Fixture,
+    space: &SpaceId,
+    execution: &str,
+    account: Option<Account>,
+) {
+    let space = space.clone();
+    let id = ExecutionId::from(execution);
+    fixture
+        .store
+        .write(move |tx| {
+            crate::record_account(tx, &space, &id, account);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn startup_records_each_ended_executions_account_after_the_space_forgets_it() {
-    use shoal_protocol::usage::{Account, Login};
     use std::collections::BTreeMap;
 
     let fixture = Fixture::new().await;
@@ -595,18 +613,9 @@ async fn startup_records_each_ended_executions_account_after_the_space_forgets_i
     let mut expected = BTreeMap::new();
     for (execution, session, login) in [("e1", "c1", Login::ApiKey), ("e2", "c2", Login::Gateway)] {
         fixture.runs(&space, execution, session).await;
-        let account = Account::new(login, execution).unwrap();
-        let id = ExecutionId::from(execution);
-        expected.insert(id.clone(), Some(account.clone()));
-        let launched = space.clone();
-        fixture
-            .store
-            .write(move |tx| {
-                crate::record_account(tx, &launched, &id, account);
-                Ok(())
-            })
-            .await
-            .unwrap();
+        let account = Account::new(login, execution);
+        expected.insert(ExecutionId::from(execution), account.clone());
+        launch_account(&fixture, &space, execution, account).await;
         append(&fixture.transcript(session), &block(session, 1));
         fixture.end(&space, execution, session, true).await;
     }
@@ -622,4 +631,25 @@ async fn startup_records_each_ended_executions_account_after_the_space_forgets_i
         .map(|(_, usage)| (usage.execution, usage.account))
         .collect();
     assert_eq!(accounts, expected);
+}
+
+#[tokio::test]
+async fn an_in_place_restore_without_a_login_clears_the_previous_gateway_account() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    let transcript = fixture.transcript("c1");
+    let mut readings = Readings::default();
+    let gateway = Account::new(Login::Gateway, "work");
+    for (id, account) in [("m1", gateway.clone()), ("m2", None)] {
+        launch_account(&fixture, &space, "e1", account).await;
+        append(&transcript, &(prompt() + &block(id, 1)));
+        end_turn(&fixture, &mut readings, &space, "e1").await;
+    }
+    let accounts: Vec<_> = recorded(&fixture)
+        .await
+        .into_iter()
+        .map(|(_, usage)| usage.account)
+        .collect();
+    assert_eq!(accounts, [gateway, None]);
 }

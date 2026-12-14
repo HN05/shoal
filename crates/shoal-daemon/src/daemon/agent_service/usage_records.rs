@@ -14,7 +14,7 @@ impl UsageRecords for AgentRecords {
         tx: &Write<'_>,
         space: &SpaceId,
         execution: &ExecutionId,
-        account: shoal_protocol::usage::Account,
+        account: Option<shoal_protocol::usage::Account>,
     ) {
         shoal_usage::record_account(tx, space, execution, account);
     }

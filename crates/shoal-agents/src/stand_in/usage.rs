@@ -32,7 +32,7 @@ impl UsageRecords for Recorded {
         _: &shoal_store::Write<'_>,
         _: &SpaceId,
         _: &ExecutionId,
-        _: shoal_protocol::usage::Account,
+        _: Option<shoal_protocol::usage::Account>,
     ) {
     }
 
