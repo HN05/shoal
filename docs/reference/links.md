@@ -59,7 +59,16 @@ A space links each item under one relation:
 Linking an item again under its relation changes nothing but a newly known
 title.
 
-Opened and related issues and PRs have no watch, completion or cleanup effect.
+Link a PR as `related` to receive its full [activity](#what-a-watch-reports)
+in a workspace or chat without taking responsibility for it. Shoal logs
+the changes and delivers them to the agent automatically. If the space has
+no agent, its coordinator receives the activity. Unlinking ends the watch.
+
+Opened and related issues and PRs do not count toward completion or cleanup.
+Shoal watches neither opened PRs nor opened or related issues. Only a space
+assigned a PR or one that opened it can publish its review status, cancel CI
+on conflict or automatically link its [merge runs](#merge-runs).
+
 [`shoal status`](workspaces.md#find-the-spaces-of-an-item) finds the spaces
 that link an item under any relation.
 
@@ -340,14 +349,14 @@ cannot use it.
 ## Watch items
 
 ```sh
-shoal watch                     # assigned issues and PRs, linked runs
+shoal watch                     # all watched items
 shoal watch pr                  # only PRs
 shoal watch pr12                # one PR, without linking it
 shoal watch --timeout 600
 ```
 
-`shoal watch` waits for activity on the space's assigned issues and PRs and its
-linked runs, and returns it. `watch pr`, `watch i` and `watch ci` keep one
+`shoal watch` waits for activity on the space's assigned issues, assigned
+and related PRs and linked runs. `watch pr`, `watch i` and `watch ci` keep one
 kind.
 
 `watch <selector-or-url>`, such as `watch pr12`, watches an item
@@ -433,14 +442,14 @@ one. A new head commit drops the passes held for the previous one.
 A PR's conflict is reported once two polls in a row see it at the same head and
 base commits. It is reported again when it persists across new ones.
 
-An unfiltered watch without a linked PR also returns when the workspace's
+An unfiltered watch without an assigned PR also returns when the workspace's
 branch newly conflicts with the default target of
 [`shoal conflicts`](branches.md#conflicts). The update names the branch and the
 conflicting paths. It leaves out a target that already has HEAD's changes, as
 [removal](removal.md#branches) decides merges. With nothing linked, the watch
 waits for that alone.
 
-With a linked PR, the forge reports the conflicts. The watch and the agent's
+With an assigned PR, the forge reports the conflicts. The watch and the agent's
 deliveries then report only the
 [files changed on both sides](branches.md#files-changed-on-both-sides), such as
 `Changed on both sides with main: src/version.rs`.

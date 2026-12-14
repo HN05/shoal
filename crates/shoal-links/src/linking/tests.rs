@@ -241,6 +241,13 @@ async fn a_moved_worktree_takes_no_recorded_relations() {
 fn titled_items() -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(|request| {
         let path = request.line.strip_prefix("GET /api/v1/repos/team/repo/");
+        if path.is_some_and(|path| path.starts_with("commits/head/status")) {
+            return (
+                200,
+                Vec::new(),
+                br#"{"total_count":0,"statuses":[]}"#.to_vec(),
+            );
+        }
         let item = path.and_then(|path| {
             (path.strip_prefix("issues/").map(|rest| ("Issue", rest)))
                 .or_else(|| path.strip_prefix("pulls/").map(|rest| ("PR", rest)))
@@ -253,7 +260,7 @@ fn titled_items() -> shoal_forge::test_support::Server {
         };
         let item = serde_json::json!({"number": number,
             "title": format!("{kind} {number}"), "state": "open", "merged": false,
-            "head": {"ref": "topic"}, "base": {"ref": "main"}});
+            "head": {"ref": "topic", "sha": "head"}, "base": {"ref": "main"}});
         (200, Vec::new(), item.to_string().into())
     })
 }
@@ -314,4 +321,49 @@ async fn an_assigned_pr_keeps_its_title_until_it_is_unlinked() {
     let recorded = state.dump().unwrap();
     let titles = (recorded.iter()).filter(|(kind, ..)| *kind == "space_pr_titles");
     assert_eq!(titles.count(), 0);
+}
+
+#[tokio::test]
+async fn assigning_a_related_pr_keeps_pending_activity_and_unlinking_discards_it() {
+    use crate::wait::{cursor::cursor_record, followed::observed_item};
+    use shoal_forge_types::updates::SnapshotState;
+
+    let server = titled_items();
+    let fixture = Fixture::on_forgejo(&server.host).await;
+    let id = &fixture.id;
+    let link = |input, relation| fixture.link(LinkKind::Pr, input, relation, Some("Fix"));
+    for number in ["5", "6"] {
+        link(number, Relation::Related).await.unwrap();
+    }
+    let urls: Vec<_> = fixture
+        .links_of_space()
+        .related
+        .into_iter()
+        .map(|item| item.url.to_string())
+        .collect();
+    let closed = SnapshotState::Closed;
+    let read = || {
+        fixture::stored(
+            closed,
+            serde_json::json!({"kind":"pr", "comments":{}, "checks":{}, "errors":{}}),
+        )
+    };
+    let observations = urls.iter().map(|url| (url.clone(), read())).collect();
+    let pending = fixture
+        .fixture
+        .record_pr_activity(id, observations)
+        .await
+        .unwrap();
+    assert_eq!(pending.len(), 2, "{pending:?}");
+    link("5", Relation::Assigned).await.unwrap();
+    fixture
+        .unlink(Relation::Related, Some(LinkKind::Pr), Some("6"))
+        .await
+        .unwrap();
+    let state = fixture.fixture.store.state();
+    let promoted = cursor_record(&state, id, &urls[0]).unwrap();
+    assert_eq!(promoted.pending, pending[..1]);
+    assert!(observed_item(&state, id, &urls[0]).is_some());
+    assert!(cursor_record(&state, id, &urls[1]).is_none());
+    assert!(observed_item(&state, id, &urls[1]).is_none());
 }

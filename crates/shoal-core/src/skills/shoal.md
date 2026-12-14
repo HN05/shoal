@@ -691,6 +691,7 @@ Unscoped callers decide any request. Approving a resource reserves no capacity.
 
 ```sh
 shoal link pr12 assigned               # Or i42, ci2765, r12/pr7 or a URL
+shoal link pr23 related
 shoal link <run-url> related
 shoal unlink [pr | pr12] assigned
 shoal view [pr12 | <url>] [--no-comments] [--check '<name>']
@@ -730,9 +731,15 @@ selects one check's log.
 
 ### Activity of watched items
 
-Shoal reports the activity of watched items: comments and reviews, edits,
-dependencies added to or removed from an issue, CI results, merge
-conflicts, closing and merging. Shoal keeps reporting activity on a merged
+A workspace or chat automatically follows assigned issues, assigned and
+related PRs and linked runs. Both `shoal watch` and `shoal watch pr` include
+related PRs. Link a PR as `related` for updates without taking responsibility
+for its completion, CI or review status. Only an assigned PR supplies the
+default for `view --check`. Unlinking ends the watch.
+
+Shoal logs and delivers comments and reviews, edits, changes to issue
+dependencies, CI results, merge conflicts, closing, reopening, merging
+and lookup failures. Shoal keeps reporting activity on a merged
 PR until the space is done. A failed check comes with its failing step,
 and passed checks once none on the PR's head is pending. A dependency names
 the item that blocks the issue; it never becomes a blocker of the space on
@@ -759,7 +766,7 @@ Other agents run `shoal watch pr`, which returns `updates`. Without
 `updates` means no update. A newer wait supersedes a running one, which
 returns `superseded: true`. A wait for an item the space does not follow
 includes the item's existing activity, and waits share a cursor per
-workspace. A `lookup_failed` entry names a lookup that
+space. A `lookup_failed` entry names a lookup that
 failed. A `base_merged` update means the base workspace merged. It says
 whether Shoal retargeted the PR and gives the rebase command.
 
@@ -1189,7 +1196,7 @@ with it.
 the local default branch, or the branch named. It never touches the worktree.
 Exit 1 lists the conflicting paths. It also lists, under "Changed on both
 sides", a file both branches changed that the repository marks as holding a
-number each change picks, such as a migration. Without a watched PR, the
+number each change picks, such as a migration. Without an assigned PR, the
 watch reports a `merge_conflict` when the check newly fails, until the space
 is done.
 

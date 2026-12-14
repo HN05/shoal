@@ -20,6 +20,7 @@ use shoal_protocol::{
 use crate::{
     Links,
     daemon::Daemon,
+    follow_ups::{FollowUp, FollowUps},
     forges,
     issue::{Assignment, Sharing},
     space::LinkSpace,
@@ -186,7 +187,29 @@ impl Links {
         daemon.spaces().verify_space(&space).await?;
         let url = self.space_item(&space, kind, input).await?;
         let item = LinkedItem { url, title };
-        self.record_items(&space.id, vec![(relation, item)]).await
+        self.link_recorded(daemon, &space.id, vec![(relation, item)])
+            .await
+    }
+
+    pub(crate) async fn link_recorded(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        items: Vec<(Relation, LinkedItem)>,
+    ) -> Result<()> {
+        let prs: Vec<_> = items
+            .iter()
+            .filter(|(relation, item)| crate::wait::followed::related_pr(*relation, item.kind()))
+            .map(|(_, item)| item.url.clone())
+            .collect();
+        if prs.is_empty() {
+            return self.record_items(id, items).await;
+        }
+        let _claim = self.claims.space_items([id]).await?;
+        self.record_items(id, items).await?;
+        let start = FollowUp::StartWatches(id.clone(), prs);
+        self.follow_up(daemon, FollowUps::call(start)).await;
+        Ok(())
     }
 
     /// Forget a relation's recorded items of `kind`, or the one `input` names,

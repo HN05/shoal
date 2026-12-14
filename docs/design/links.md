@@ -12,9 +12,21 @@ commands do.
 ### Relations
 
 A space links an item under a relation. `assigned` items are the work the space
-exists for, and they drive completion and cleanup. `opened` and `related` items
-are records for integrations, without lifecycle effect. Shoal records `opened`
-itself for the issues, PRs and CI runs it creates.
+exists for, and they drive completion and cleanup. Shoal records `opened`
+for the issues, PRs and CI runs it creates.
+
+A workspace or chat follows assigned issues, assigned and related PRs and
+every linked run. Related PRs use the same cursor, background baseline and
+agent delivery as assigned PRs. An open PR of either relation counts when
+the agent waits for activity and when Shoal decides whether to keep the
+machine awake.
+
+Following a related PR gives the space no responsibility for it. Only an
+assigned PR supplies the default for `view --check`, changes local branch
+conflict reporting or sends a separate end notice to the coordinator.
+Only spaces that own a PR through assignment or creation can publish review
+status, cancel conflicting CI or follow its merge runs. A related PR
+affects neither completion nor cleanup.
 
 `link` and `unlink` always name a relation, so no link becomes an assignment by
 default.
@@ -96,7 +108,7 @@ workspace or a chat, by an ID from their shared namespace, and the links go with
 the space.
 
 A chat's assigned items neither complete it nor clean it up: only its own
-`done` records its completion. A watched PR keeps a chat from idle cleanup, but
+`done` records its completion. An assigned PR keeps a chat from idle cleanup, but
 not a done chat from completion cleanup. A chat has no branch whose work an
 unmerged PR would keep.
 
@@ -215,7 +227,7 @@ do not affect this stream.
 
 The watch's read of a newly linked item sets the baseline, or else the first
 observation does. A PR that merges or closes before the first background poll
-thus still appends its event and
+thus still appends its event. For an assigned PR, Shoal also
 [tells the coordinator](spaces.md#activity-of-the-spaces-below).
 
 The same poll queues each change on the space's watch cursor and wakes a
@@ -498,7 +510,7 @@ A forge's conflict is reported once two polls in a row see it at the same
 commits. Forgejo shows the previous result until it rechecks, and shows a PR it
 is still checking as not mergeable.
 
-An unfiltered watch without a linked PR runs the
+An unfiltered watch without an assigned PR runs the
 [`conflicts`](git.md#conflicts) check on each poll, as a cursor item named by
 the branch. Work without a PR thus still learns of conflicts. The check leaves
 out a target that already has HEAD's changes, as merged cleanup decides, since
@@ -510,7 +522,7 @@ target and the files, so a conflict that gains or loses files is reported
 again, as is one that comes back after a clean check. Each new commit on the
 default branch would otherwise wake the agent with nothing new to do.
 
-A linked PR leaves ordinary conflicts to the forge, which avoids duplicate
+An assigned PR leaves ordinary conflicts to the forge, which avoids duplicate
 reports. The watch and the background poll then check the branch only for
 [files changed on both sides](git.md#files-changed-on-both-sides), which no
 forge reports, and only where the repository lists such files.
@@ -587,7 +599,7 @@ with nothing to do.
 
 ### A cursor per item
 
-A watch keeps a persistent cursor per workspace and item, and reports what
+A watch keeps a persistent cursor per space and item, and reports what
 changed between its reads.
 
 Linking an item starts its cursor from a read made then. An agent that begins a

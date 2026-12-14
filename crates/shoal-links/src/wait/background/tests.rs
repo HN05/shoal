@@ -14,6 +14,7 @@ use crate::{
 
 mod changes;
 mod polled;
+mod related;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 

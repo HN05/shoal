@@ -40,16 +40,21 @@ pub(super) fn followed_links(
         .into_iter()
         .map(|url| (Relation::Assigned, url))
         .collect();
-    if matches!(kind, None | Some(LinkKind::Ci)) {
+    if kind != Some(LinkKind::Issue) {
         let recorded = crate::records::items::of_space(state, id)?;
         links.extend(
             recorded
                 .into_iter()
-                .filter(|item| item.kind == LinkKind::Ci)
+                .filter(|item| kind.is_none_or(|kind| kind == item.kind))
+                .filter(|item| item.kind == LinkKind::Ci || related_pr(item.relation, item.kind))
                 .map(|item| (item.relation, item.url)),
         );
     }
     Ok(links)
+}
+
+pub(crate) fn related_pr(relation: Relation, kind: LinkKind) -> bool {
+    relation == Relation::Related && kind == LinkKind::Pr
 }
 
 /// The items `shoal view` shows for `kind`, or every kind: every linked
