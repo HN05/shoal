@@ -157,8 +157,9 @@ itself. Every other worker counts, inside or outside the caller's scope.
 
 A plan chat reserves planning separately. Its related starting issue counts
 for [triggers](runner.md#an-issue-nobody-works-on-is-a-source) and a second
-plan start checks for other planners. The check runs in the transaction that
-records the subject. A move or restore carries the subject with the related
+plan start checks the hub directory for planners on other machines and in
+the pool. The transaction that records the subject checks local planners.
+A move or restore carries the subject with the related
 link and restarts its watch. A copy starts without a subject. A planner
 and a worker can start alongside each other.
 An ordinary discussion or a link added later reserves no planning work.

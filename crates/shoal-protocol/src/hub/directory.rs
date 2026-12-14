@@ -96,6 +96,8 @@ pub struct SpaceSummary {
     pub unsent_since: Option<UnixTime>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<OwnedItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planning: Option<ItemRef>,
     /// Its branch while it is a workspace whose work is not done, which
     /// other machines check their own workspaces' branches against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,6 +376,7 @@ impl Listed {
                 threads: Vec::new(),
                 approvals: Vec::new(),
                 unsent_since: space.unsent_since,
+                planning: space.planning.clone(),
                 items: space.items.clone(),
                 unfinished: space.unfinished.clone(),
                 pooled: space.pooled,

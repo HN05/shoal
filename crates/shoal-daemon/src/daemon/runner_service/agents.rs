@@ -52,22 +52,7 @@ impl Queue for Manager {
     }
 
     fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
-        Box::pin(async move {
-            let mut issues = self.agents.queued_issues().await?;
-            // A start that waits in the hub's pool works its issue too.
-            match self.hub.pool_entries(self).await {
-                Ok(entries) => {
-                    for entry in entries {
-                        issues.extend(entry.task.issues);
-                        issues.extend(entry.task.planning);
-                    }
-                }
-                Err(error) => {
-                    crate::daemon::log!("could not read the issues of the hub's pool: {error:#}")
-                }
-            }
-            Ok(issues)
-        })
+        Box::pin(self.agents.queued_issues())
     }
 
     fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {

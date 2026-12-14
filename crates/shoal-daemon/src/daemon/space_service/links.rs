@@ -264,7 +264,7 @@ impl shoal_spaces::daemon::Links for Manager {
         url: ItemRef,
         title: Option<String>,
         claim: Claim,
-    ) -> BoxFuture<'a, Result<()>> {
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
         Box::pin(self.links.relate_subject(self, id, url, title, claim))
     }
 
@@ -282,6 +282,15 @@ impl shoal_spaces::daemon::Links for Manager {
             sharing: Sharing::Asked(claim),
         };
         Box::pin(self.links.set_issue(self, selector, input, assignment))
+    }
+
+    fn check_new_plan<'a>(
+        &'a self,
+        url: &'a ItemRef,
+        parent: &'a SpaceId,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.links.check_new_plan(self, url, parent, claim))
     }
 
     fn check_new_issue_claim<'a>(

@@ -174,6 +174,12 @@ impl Spaces {
                 .check_new_issue_claim(&issue.url, &parent, named.claim)
                 .await?;
         }
+        if let Some(url) = &planning {
+            daemon
+                .links()
+                .check_new_plan(url, &parent, named.claim)
+                .await?;
+        }
         let work = AgentWork::on(Some(&repository.id), issue.as_ref());
         let blockers = self
             .launch_blockers(daemon, &launch, work, caller)

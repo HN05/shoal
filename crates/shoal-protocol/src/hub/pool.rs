@@ -142,6 +142,7 @@ impl PooledTask {
             threads: Vec::new(),
             approvals: Vec::new(),
             unsent_since: None,
+            planning: self.planning.clone(),
             items: (self.issues.iter())
                 .map(|url| crate::model::OwnedItem {
                     url: url.clone(),

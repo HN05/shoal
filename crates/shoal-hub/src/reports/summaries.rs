@@ -198,6 +198,13 @@ fn summary(
     let hidden = space.hidden;
     let space_state = Some(space.space_state.clone());
     let resumable = resumable(&space, around);
+    let planning = if mode == Some(shoal_protocol::config::modes::ModeName::PLAN)
+        && space.space_state.work.done.is_none()
+    {
+        space.links.subject.clone()
+    } else {
+        None
+    };
     let items = (space.links.owned().into_iter())
         .filter(|item| item.url.kind().item().is_some())
         .collect();
@@ -238,6 +245,7 @@ fn summary(
         threads,
         approvals,
         unsent_since: None,
+        planning,
         items,
         unfinished: None,
         pooled: false,

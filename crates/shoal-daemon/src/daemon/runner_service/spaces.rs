@@ -35,10 +35,28 @@ impl Spaces for Manager {
 
 impl Assignments for Manager {
     fn owned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
-        Box::pin(self.store.read(|db| {
-            let done = shoal_spaces::spaces::done::done_spaces(db.state());
-            shoal_links::linked::issues_in_work(db, &done)
-        }))
+        Box::pin(async move {
+            let mut issues = self
+                .store
+                .read(|db| {
+                    let done = shoal_spaces::spaces::done::done_spaces(db.state());
+                    shoal_links::linked::issues_in_work(db, &done)
+                })
+                .await?;
+            match shoal_links::daemon::Hub::other_machines(self).await {
+                Ok(Some(directory)) => {
+                    for listed in directory.spaces.iter().chain(&directory.pooled) {
+                        issues.extend(listed.space.worked_issues().cloned());
+                        issues.extend(listed.space.planning.iter().cloned());
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    crate::daemon::log!("cannot read issue ownership from the hub: {error:#}")
+                }
+            }
+            Ok(issues)
+        })
     }
 }
 

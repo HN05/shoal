@@ -105,7 +105,6 @@ impl Spaces {
                 .links()
                 .relate_subject(&space.id, url, title, claim)
                 .await
-                .map(|()| Vec::new())
         };
         if linked.is_err() && !recorded.reused {
             self.discard_new(daemon, space).await;

@@ -253,7 +253,7 @@ pub trait Links: Send + Sync {
         url: ItemRef,
         title: Option<String>,
         claim: Claim,
-    ) -> BoxFuture<'a, Result<()>>;
+    ) -> BoxFuture<'a, Result<Vec<String>>>;
 
     /// Assigns it on the forge where no assignee is recorded for it. A scoped
     /// `caller` assigns as an agent, else as the user. Other spaces that
@@ -266,8 +266,13 @@ pub trait Links: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>>;
 
-    /// Refuses where other spaces work the issue `url` that a new space
-    /// below `parent` would take on, unless `claim` shares it.
+    fn check_new_plan<'a>(
+        &'a self,
+        url: &'a ItemRef,
+        parent: &'a SpaceId,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>>;
+
     fn check_new_issue_claim<'a>(
         &'a self,
         url: &'a ItemRef,

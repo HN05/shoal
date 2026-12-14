@@ -71,6 +71,36 @@ async fn claim(
 }
 
 #[tokio::test]
+async fn remote_and_pooled_plans_refuse_duplicate_planning_but_allow_implementation() {
+    let mut fixture = crate::stand_in::fixture::Fixture::new("").await;
+    for pooled in [false, true] {
+        let mut hub = directory(&[("planner", None, false)]);
+        hub.spaces[0].space.planning = Some(issue());
+        if pooled {
+            hub.pooled = std::mem::take(&mut hub.spaces);
+        }
+        fixture.daemon.hub = Some(Ok(hub));
+        let parent = SpaceId::root();
+        let error = fixture
+            .links
+            .check_new_plan(&fixture.daemon, &issue(), &parent, Claim::Sole)
+            .await
+            .unwrap_err();
+        assert_eq!(Reason::of(&error), Some(Reason::IssueWorked));
+        fixture
+            .links
+            .check_new_plan(&fixture.daemon, &issue(), &parent, Claim::Shared)
+            .await
+            .unwrap();
+        fixture
+            .links
+            .check_new_claim(&fixture.daemon, &issue(), &parent, Claim::Sole)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn a_space_of_another_machine_refuses_a_sole_claim_naming_its_machine() {
     let hub = Some(Ok(directory(&[("remote", None, true)])));
 

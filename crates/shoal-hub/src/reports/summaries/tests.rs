@@ -164,6 +164,27 @@ fn a_done_space_reports_its_assigned_and_opened_issues_and_prs_but_works_none() 
 }
 
 #[test]
+fn only_an_unfinished_plan_reports_a_planning_reservation() {
+    for (mode, done, reserves) in [
+        ("plan", false, true),
+        ("plan", true, false),
+        ("chat", false, false),
+    ] {
+        let mut space = workspace("planner", done);
+        space.mode = Some(mode.into());
+        space.links = links();
+        let issue = space.links.related[0].url.clone();
+        space.links.subject = Some(issue.clone());
+        let reported = summary(Space::from(space), SpaceId::root(), None, &around());
+        assert_eq!(
+            reported.planning,
+            reserves.then_some(issue),
+            "{mode}, done={done}"
+        );
+    }
+}
+
+#[test]
 fn an_open_space_works_only_its_assigned_issues() {
     let mut open = workspace("open", false);
     open.links = links();

@@ -54,7 +54,7 @@ impl Links for NothingLinked {
         url: ItemRef,
         title: Option<String>,
         claim: Claim,
-    ) -> BoxFuture<'a, Result<()>> {
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
         Links::relate_subject(&Absent, id, url, title, claim)
     }
 
@@ -66,6 +66,15 @@ impl Links for NothingLinked {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         Links::set_issue(&Absent, selector, input, title_and_claim, caller)
+    }
+
+    fn check_new_plan<'a>(
+        &'a self,
+        url: &'a ItemRef,
+        parent: &'a SpaceId,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>> {
+        Links::check_new_plan(&Absent, url, parent, claim)
     }
 
     fn check_new_issue_claim<'a>(

@@ -135,6 +135,7 @@ fn listed(space: KnownSpace) -> Listed {
             threads: Vec::new(),
             approvals: Vec::new(),
             unsent_since: None,
+            planning: None,
             items: Vec::new(),
             unfinished: None,
             pooled: false,

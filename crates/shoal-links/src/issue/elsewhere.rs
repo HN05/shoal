@@ -60,6 +60,41 @@ impl Links {
         Err(workers::refusal(url, &all).into())
     }
 
+    pub(super) async fn check_plan_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        url: &ItemRef,
+        claimant: Claimant<'_>,
+    ) -> Result<Elsewhere> {
+        let directory = match directory(daemon, url).await {
+            Ok(Some(directory)) => directory,
+            Ok(None) => return Ok(Elsewhere::default()),
+            Err(warning) => {
+                return Ok(Elsewhere {
+                    warnings: vec![warning],
+                    ..Default::default()
+                });
+            }
+        };
+        let line = self.tree(&directory).await?.line(claimant);
+        let planners = directory
+            .spaces
+            .iter()
+            .chain(&directory.pooled)
+            .filter(|listed| {
+                listed.space.planning.as_ref() == Some(url) && !line.contains(&listed.space.id)
+            })
+            .map(|listed| worker(listed, &directory))
+            .collect::<Vec<_>>();
+        if !planners.is_empty() {
+            return Err(workers::refusal(url, &planners).into());
+        }
+        Ok(Elsewhere {
+            line,
+            warnings: Vec::new(),
+        })
+    }
+
     /// The spaces of `claimant`'s ancestor line that only the hub's
     /// directory shows, for a claim of `url` that goes ahead whoever else
     /// works it; none while the hub cannot be reached.

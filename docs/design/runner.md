@@ -93,8 +93,9 @@ space's blocker are conditions any repository can use.
 
 An unfinished space owns its assigned issues. A plan chat also owns its
 starting issue. These links count from the time the agent queues. A launch
-without a space counts until the space records its links. Shoal ignores forge
-assignees because it sets them for its own agents.
+without a space counts until the space records its links. The hub directory
+supplies the assignments and plans of other machines and pooled starts.
+Shoal ignores forge assignees because it sets them for its own agents.
 
 The source polls about once a minute. Blockers and links are the daemon's own
 records, and a blocker goes once its issue closes, so they cost no forge call.

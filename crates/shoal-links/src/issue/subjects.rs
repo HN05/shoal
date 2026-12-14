@@ -7,7 +7,10 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{links::issue::Claim, model::Relation};
 use shoal_store::{Read, State, spaces};
 
-use super::workers::{self, Claimant};
+use super::{
+    elsewhere::Elsewhere,
+    workers::{self, Claimant},
+};
 use crate::{
     Links,
     daemon::Daemon,
@@ -31,13 +34,21 @@ impl Links {
         url: ItemRef,
         title: Option<String>,
         claim: Claim,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
+        let elsewhere = if claim.is_sole() && planning(&self.store.state(), id) {
+            self.check_plan_elsewhere(daemon, &url, Claimant::Space(id))
+                .await?
+        } else {
+            Elsewhere::default()
+        };
         let _claim = self.claims.space_items([id]).await?;
         let (links, id) = (self.clone(), id.clone());
         let follow = self
             .store
             .write(move |tx| {
-                links.check_plan(&tx.read(), &id, &url, claim)?;
+                if claim.is_sole() && planning(&tx.state(), &id) {
+                    links.check_plan(&tx.read(), Claimant::Space(&id), &url, elsewhere.line)?;
+                }
                 links.record(
                     tx,
                     &id,
@@ -51,7 +62,7 @@ impl Links {
             })
             .await?;
         self.follow_up(daemon, follow).await;
-        Ok(())
+        Ok(elsewhere.warnings)
     }
 
     pub(crate) async fn restore_subject(
@@ -80,11 +91,35 @@ impl Links {
         Ok(())
     }
 
-    fn check_plan(&self, read: &Read, id: &SpaceId, url: &ItemRef, claim: Claim) -> Result<()> {
-        if !claim.is_sole() || !planning(read.state(), id) {
+    pub async fn check_new_plan(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        url: &ItemRef,
+        parent: &SpaceId,
+        claim: Claim,
+    ) -> Result<()> {
+        if !claim.is_sole() {
             return Ok(());
         }
-        let line = workers::ancestor_line(read, Claimant::Space(id));
+        let elsewhere = self
+            .check_plan_elsewhere(daemon, url, Claimant::Below(parent))
+            .await?;
+        let (links, url, parent) = (self.clone(), url.clone(), parent.clone());
+        self.store
+            .read(move |read| {
+                links.check_plan(read, Claimant::Below(&parent), &url, elsewhere.line)
+            })
+            .await
+    }
+
+    fn check_plan(
+        &self,
+        read: &Read,
+        claimant: Claimant<'_>,
+        url: &ItemRef,
+        mut line: std::collections::HashSet<SpaceId>,
+    ) -> Result<()> {
+        line.extend(workers::ancestor_line(read, claimant));
         let others = plans(read.state())
             .filter(|(space, issue)| {
                 *issue == url.url()

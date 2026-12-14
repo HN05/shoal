@@ -122,8 +122,7 @@ pub trait Queue: Send + Sync {
         entry: &'a QueueEntryId,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 
-    /// The issues of launches without a recorded space and those of the
-    /// starts that wait in the hub's pool.
+    /// The issues of local launches without a recorded space.
     fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>>;
 
     /// Whether some CI job could start now beside the agents and jobs in
