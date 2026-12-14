@@ -251,7 +251,11 @@ fn summary(progress: &Progress) -> String {
 fn blocker_lines(blockers: &[RecordedBlocker]) -> Vec<String> {
     (blockers.iter())
         .map(|blocker| {
-            let mut line = format!("Blocked by {}: {}", blocker.cause(), blocker.reason);
+            let mut cause = blocker.cause();
+            if blocker.target != blocker.name {
+                cause.push_str(&format!(" ({})", blocker.target));
+            }
+            let mut line = format!("Blocked by {cause}: {}", blocker.reason);
             if let Some(error) = &blocker.lookup_failed {
                 line += &format!(" (lookup failed: {error})");
             }

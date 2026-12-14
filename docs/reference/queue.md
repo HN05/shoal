@@ -537,11 +537,14 @@ restore. Resuming or forgetting the agent another way removes it.
 `--add-blocker` names what blocks a launch's agent, in a workspace or a chat.
 Repeat it for more. It takes:
 
-- a workspace or chat of the repository, or of any repository for a chat
-  without one, by ID,
-- a queued agent, by its entry's ID, or
-- an issue, by number or URL. A bare number is always an issue. A chat without
-  a repository takes an issue by URL only.
+- a workspace or chat in the repository by selector or ID, such as `s91`.
+  A chat without a repository can wait for a space in any repository,
+- a queued agent by its entry’s ID, or
+- an issue, PR or CI run by selector, such as `i41`, `pr7` or `ci3`, or URL.
+  A chat without a repository needs a URL for a forge item.
+
+Use [`shoal set`](progress.md#edit-space-blockers) to change those waits
+before or after launch.
 
 An implementing mode also waits for the open issues its forge records as
 blocking it: Forgejo and GitHub issue dependencies and GitLab "is blocked by"

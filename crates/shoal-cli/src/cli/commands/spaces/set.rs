@@ -51,19 +51,21 @@ pub(in crate::cli::commands) async fn set(
         return request::request_name(ctx, space).await;
     }
     let space = ui::select_any_space(ctx, target, &acting).await?;
-    if let Some(priority) = args.priority
+    let mut change = SpaceChange {
+        name: args.name,
+        priority: args.priority,
+        add_blocker: super::super::blockers::resolved_texts(ctx, args.add_blocker).await?,
+        remove_blocker: super::super::blockers::resolved_texts(ctx, args.remove_blocker).await?,
+        reason: args.reason,
+    };
+    if let Some(priority) = change.priority
         && args.recursive
     {
-        return recursive::set_below(ctx, space, args.name, priority).await;
+        return recursive::set_below(ctx, space, change, priority).await;
     }
-    let change = match (args.name, args.priority) {
-        (None, None) => SpaceChange::name(ask_name(ctx).await?),
-        (name, priority) => SpaceChange {
-            name,
-            priority,
-            ..Default::default()
-        },
-    };
+    if change.name.is_none() && change.priority.is_none() && !change.edits_blockers() {
+        change.name = Some(ask_name(ctx).await?);
+    }
     let edit = apply(ctx, space, change).await?;
     ctx.emit(&message(&edit), edit)?;
     Ok(0)
@@ -95,7 +97,7 @@ fn message(edit: &SpaceEdit) -> String {
         }
         (Some(previous), None) => format!("Renamed space {number} {previous} to {name}."),
         (None, Some(priority)) => format!("Set priority for {number} {name} to {priority}."),
-        (None, None) => format!("{number} {name}"),
+        (None, None) => format!("Updated blockers for {number} {name}."),
     }
 }
 

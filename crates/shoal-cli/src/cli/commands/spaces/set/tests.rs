@@ -82,3 +82,43 @@ fn confirmation_names_the_space_and_only_the_requested_edits() {
         "{priority}"
     );
 }
+
+#[test]
+fn a_replacement_takes_both_lists_and_one_reason_for_additions() -> Result<()> {
+    let args = parse(&[
+        "s119",
+        "--remove-blocker",
+        "i4626",
+        "--add-blocker",
+        "i4630",
+    ])?;
+    assert_eq!(args.remove_blocker, ["i4626"]);
+    assert_eq!(args.add_blocker, ["i4630"]);
+    let args = parse(&[
+        "s90",
+        "--add-blocker",
+        "s91",
+        "--reason",
+        "Wait for the new prerequisite",
+        "--add-blocker",
+        "pr21",
+        "--remove-blocker",
+        "ci3",
+        "--remove-blocker",
+        "s4",
+    ])?;
+    assert_eq!(args.add_blocker, ["s91", "pr21"]);
+    assert_eq!(args.remove_blocker, ["ci3", "s4"]);
+    assert_eq!(
+        args.reason.as_deref(),
+        Some("Wait for the new prerequisite")
+    );
+    for invalid in [
+        ["--reason", "alone"],
+        ["--request-name", "--add-blocker=s1"],
+        ["--request-name", "--remove-blocker=i1"],
+    ] {
+        assert!(parse(&invalid).is_err(), "{invalid:?}");
+    }
+    Ok(())
+}

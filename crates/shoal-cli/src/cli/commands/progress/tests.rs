@@ -79,3 +79,18 @@ fn blocked_steps_list_their_blockers_below_them() {
     );
     assert_eq!(summary(&progress), "0/1 steps, blocked");
 }
+
+#[test]
+fn a_named_blocker_shows_its_stable_removal_target() {
+    let blocker = RecordedBlocker {
+        kind: crate::state::BlockerKind::Space,
+        target: "space-id".into(),
+        name: "API".into(),
+        reason: "Wait for tests".into(),
+        lookup_failed: None,
+    };
+    assert_eq!(
+        blocker_lines(&[blocker]),
+        ["Blocked by space API (space-id): Wait for tests"]
+    );
+}

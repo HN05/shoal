@@ -252,9 +252,9 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("member" | "target", "network", _) => Some(Target::Machines),
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
         ("ids", "files", "add" | "cp") => Some(Target::AttachedFileIds),
-        ("remove_blocker", "", "progress") => Some(Target::Blockers),
+        ("remove_blocker", "", "progress" | "set") => Some(Target::Blockers),
         ("add_blocker", "", "progress") => Some(Target::BlockingSpaces),
-        ("add_blocker", "", "start") => Some(Target::BlockingWork),
+        ("add_blocker", "", "start" | "set") => Some(Target::BlockingWork),
         ("names", "cleanup", "branches") => Some(Target::KeptBranches),
         _ => None,
     }

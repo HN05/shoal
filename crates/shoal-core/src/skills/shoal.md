@@ -219,6 +219,21 @@ issue has an open blocker. Shoal checks forge dependencies and the issue's
 `preparation blocked`. A blocker only holds the agent: the new branch starts from the default branch, or from
 `--base`. `blockers` lists what still blocks the agent.
 
+Use `shoal set [space]` to change the blockers of a workspace or chat you
+control, even before launch. Use the same targets as `start`. Repeat either
+flag and give one optional one-line `--reason` for the additions. For example,
+
+```sh
+shoal set s119 --remove-blocker i4626 --add-blocker i4630
+shoal set s90 --add-blocker s91 --reason "Wait for the new prerequisite"
+```
+
+`shoal progress --space s119` shows the targets for removal. Removing an issue
+dependency here affects only this space. A replacement holds the launch
+throughout. Preparation already running and a working turn can finish.
+A stopped agent stays stopped. A start still in the pool needs a machine
+to claim it first.
+
 ## Child workspaces
 
 ```sh

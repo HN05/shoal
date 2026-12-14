@@ -37,7 +37,7 @@ pub enum SpaceCommand {
     /// shows events from all spaces and the daemon. Use a removed space's ID to read
     /// its log while available. Events appear oldest first in local time.
     Log(LogArgs),
-    /// Set a workspace or chat's name, priority or both.
+    /// Set a workspace or chat's name, priority or blockers.
     ///
     /// Use the current space or pick one on a terminal. Without an edit,
     /// prompt for a name. A name changes lists and tabs. The branch,
@@ -150,12 +150,21 @@ pub struct SetArgs {
     #[arg(long)]
     pub name: Option<shoal_protocol::space_names::SpaceName>,
     /// Ask the running agent to choose and set a name.
-    #[arg(long, conflicts_with_all = ["name", "priority"])]
+    #[arg(long, conflicts_with_all = ["name", "priority", "add_blocker", "remove_blocker"])]
     pub request_name: bool,
     /// Set queue priority to low (25), normal (50), urgent (75) or 0 to 100.
     /// A scoped agent can give at most its own priority.
     #[arg(long)]
     pub priority: Option<shoal_protocol::priority::Priority>,
+    /// Wait for a space, queued agent, issue, PR or CI run. Repeat for more.
+    #[arg(long, value_name = "TARGET")]
+    pub add_blocker: Vec<String>,
+    /// Stop waiting for this target. Repeat for more.
+    #[arg(long, value_name = "TARGET")]
+    pub remove_blocker: Vec<String>,
+    /// Explain all additions in one line.
+    #[arg(long, requires = "add_blocker")]
+    pub reason: Option<String>,
     /// Apply only the priority to spaces below this one on every machine.
     #[arg(long, requires = "priority")]
     pub recursive: bool,

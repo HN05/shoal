@@ -229,8 +229,8 @@ Only `shoal set --name` changes it later. A branch rename leaves it as it is, an
 ### Edit a space
 
 `shoal set [SPACE]` changes the display name, [queue priority](queue.md#priority)
-or both for a workspace or chat you control. The space can have an agent in
-any state or no agent at all. Without a target, Shoal uses the current space
+and [blockers](progress.md#edit-space-blockers) for a workspace or chat you
+control. The space can have an agent in any state or no agent at all. Without a target, Shoal uses the current space
 or opens a picker on a terminal. Without an edit, Shoal prompts for a name.
 
 ```sh
@@ -239,7 +239,7 @@ shoal set s119 --name "Fix admission" --priority urgent
 shoal set s119 --priority 70 --recursive
 ```
 
-Shoal checks both fields before changing either. Omit a field to leave it
+Shoal checks the whole edit before changing the space. Omit a field to leave it
 alone. With `--recursive`, only the priority reaches the spaces below the
 target.
 

@@ -1,10 +1,7 @@
 use anyhow::Result;
 use futures_util::future::join_all;
 use shoal_protocol::{
-    model::Located,
-    priority::Priority,
-    protocol::SpaceChange,
-    space_names::{SpaceName, SpaceSelector},
+    model::Located, priority::Priority, protocol::SpaceChange, space_names::SpaceSelector,
 };
 
 use crate::{
@@ -15,17 +12,15 @@ use crate::{
 pub(super) async fn set_below(
     ctx: &CommandContext<SetArgs>,
     space: SpaceSelector,
-    name: Option<SpaceName>,
+    change: SpaceChange,
     priority: Priority,
 ) -> Result<i32> {
     let located = crate::client::spaces::select(&ctx.paths, vec![space], Vec::new(), true).await?;
-    let mut root_name = name;
+    let mut root = Some(change);
     let sets = located.iter().map(|target| {
-        let change = SpaceChange {
-            name: root_name.take(),
-            priority: Some(priority),
-            ..Default::default()
-        };
+        let change = root
+            .take()
+            .unwrap_or_else(|| SpaceChange::priority(priority));
         super::apply(ctx, SpaceSelector::id(target.id()), change)
     });
     let results = join_all(sets).await;

@@ -1111,6 +1111,8 @@ fn space_record_arguments_complete_the_spaces_records() {
         (&["files", "add"], "id", Target::AttachedFileIds),
         (&["files", "cp"], "id", Target::AttachedFileIds),
         (&["progress"], "remove-blocker", Target::Blockers),
+        (&["set"], "remove-blocker", Target::Blockers),
+        (&["set"], "add-blocker", Target::BlockingWork),
     ] {
         assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
     }

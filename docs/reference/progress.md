@@ -79,8 +79,31 @@ is not done has one.
 `blocker_removed` event. When a space becomes blocked, Shoal sends its
 coordinator a `space_blocked` alert. The alert names the
 space and what blocks it, and goes the way `shoal done`'s notice goes. A space
-alerts again only after it clears and becomes blocked again. Nothing else about
-blockers notifies.
+alerts again only after it clears and becomes blocked again.
+
+### Edit space blockers
+
+Use `shoal set [SPACE]` for a workspace or chat you control. Repeat
+`--add-blocker` and `--remove-blocker` to change several waits at once.
+An optional one-line `--reason` applies to all additions. For example,
+
+```sh
+shoal set s119 --remove-blocker i4626 --add-blocker i4630
+shoal set s90 --add-blocker s91 --reason "Wait for the new prerequisite"
+shoal progress --space s90
+```
+
+Use [the same targets as start](queue.md#blockers). Numbers refer to the
+target space's repository. `shoal status` and `shoal progress --space` show
+the blockers, including waits from the launch. Use a blocker's `target` in
+JSON to remove it. Removing an inherited issue dependency tells only this
+space to ignore it. The edit leaves plan steps and their blockers alone.
+
+A swap never releases work between changes. A blocked space waits before
+preparing or launching. Preparation already running continues. A running
+agent hears about an external edit and finishes its turn. The usual
+[blocked sleep rules](#a-blocked-agent) apply. Editing a stopped space leaves
+it stopped. A start in the hub's pool needs a machine to claim it first.
 
 ### Blockers stay in Shoal
 
