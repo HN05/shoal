@@ -9,7 +9,7 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::refusal::{Reason, Refusal};
 use shoal_selectors::{Reader, RepositoryItem, Selector, SpaceItem};
 
-use crate::daemon::{Daemon, FoundSpace};
+use crate::daemon::{Daemon, FoundSpace, Reported};
 
 pub async fn resolve(
     daemon: &dyn Daemon,
@@ -218,16 +218,29 @@ async fn numbered(
     Ok((entity, whole))
 }
 
-/// This machine's coordination knows only its own spaces' threads, so
-/// another machine's come as that machine reported them to the hub.
+/// The canonical number of the thread `number` names, which every space's
+/// number for that thread shares; `number` itself for a thread neither this
+/// machine nor a report of another knows.
+pub(crate) async fn canonical_thread(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    number: ItemNumber,
+) -> Result<ItemNumber> {
+    let items = daemon.numbered_items();
+    let thread = match items.readable_kind(caller, number).await? {
+        Some(_) => Some(items.thread(caller, number).await?),
+        None => (reported(daemon, caller, number.space).await?)
+            .and_then(|reported| reported.threads.into_iter().find(|t| t.number == number)),
+    };
+    Ok(thread.map_or(number, |thread| thread.canonical()))
+}
+
 async fn reported_kind(
     daemon: &dyn Daemon,
     caller: &Caller,
     number: ItemNumber,
 ) -> Result<Option<ItemKind>> {
-    let spaces = daemon.spaces().readable(caller).await?.members;
-    let space = spaces.iter().find(|space| space.number == number.space);
-    let Some(reported) = space.and_then(|space| space.reported.as_ref()) else {
+    let Some(reported) = reported(daemon, caller, number.space).await? else {
         return Ok(None);
     };
     let thread = reported
@@ -240,6 +253,18 @@ async fn reported_kind(
         (false, true) => Some(ItemKind::Approval),
         (false, false) => None,
     })
+}
+
+/// This machine's coordination knows only its own spaces' threads, so
+/// another machine's come as that machine reported them to the hub.
+async fn reported(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    space: SpaceNumber,
+) -> Result<Option<Reported>> {
+    let spaces = daemon.spaces().readable(caller).await?.members;
+    let found = spaces.into_iter().find(|found| found.number == space);
+    Ok(found.and_then(|found| found.reported))
 }
 
 pub(crate) fn absent(selector: Selector) -> anyhow::Error {

@@ -7,7 +7,7 @@ use shoal_protocol::entities::{Entity, Members, Page, Resolved};
 use shoal_selectors::{Kind, Query, Relation, Selector, Set};
 
 use crate::daemon::Daemon;
-use crate::resolution::{Context, one};
+use crate::resolution::{Context, canonical_thread, one};
 use shoal_protocol::refusal::{Reason, Refusal};
 
 pub(crate) mod graph;
@@ -67,9 +67,15 @@ pub(crate) async fn paged(
         match query {
             Query::One(selector) => {
                 let (entity, selector) = one(daemon, caller, &context, *selector).await?;
+                let thread = match entity {
+                    Entity::Thread { number } => {
+                        Some(canonical_thread(daemon, caller, number).await?)
+                    }
+                    _ => None,
+                };
                 let holds = Vec::new();
                 found.push(Candidate {
-                    thread: None,
+                    thread,
                     selector,
                     entity,
                     holds,
