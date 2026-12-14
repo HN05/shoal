@@ -1,12 +1,13 @@
-//! Removal requests from a scoped caller.
 use super::*;
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Scoped;
 use crate::{
     daemon::test_support::{chat, manager, repository, vouched_admin, workspace_below},
     model::HoldPlacer,
     removal::UnsavedWork,
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceSelector;
 
 fn caller(space: &SpaceId) -> Caller {
     Caller {
