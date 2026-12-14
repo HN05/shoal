@@ -63,9 +63,16 @@ pub(super) async fn handle(
             blockers,
             pr,
         } => {
-            let entry = manager
-                .agents
-                .queue_agent(&**manager, &workspace, *launch, blockers, pr);
+            let entry = manager.agents.queue_agent(
+                &**manager,
+                &workspace,
+                *launch,
+                shoal_daemon_base::blockers::WorkerBlockers {
+                    named: blockers,
+                    ..Default::default()
+                },
+                pr,
+            );
             Body::QueueEntry(entry.await?)
         }
         QueueMethod::ListQueue => {

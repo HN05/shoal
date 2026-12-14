@@ -417,6 +417,7 @@ fn failed_launch(failed: &stored::StoredFailedLaunch) -> Result<Launch> {
         start,
         name: failed.failure.name.clone(),
         env: failed.env.clone(),
+        assignment_blockers: Vec::new(),
         blockers: Vec::new(),
         elsewhere: Default::default(),
         priority: failed.priority,

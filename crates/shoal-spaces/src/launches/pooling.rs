@@ -175,7 +175,10 @@ impl Spaces {
                 .await?;
         }
         let work = AgentWork::on(Some(&repository.id), issue.as_ref());
-        let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
+        let blockers = self
+            .launch_blockers(daemon, &launch, work, caller)
+            .await?
+            .all();
         launch.blockers = self.blockers_by_id(daemon, blockers).await?;
         let title = issue.as_ref().and_then(|issue| issue.title.as_deref());
         let name = pooled_name(named, title)?;

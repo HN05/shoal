@@ -118,7 +118,9 @@ impl Spaces {
         let work = AgentWork::on(placement.repository.as_ref(), placement.issue.as_ref());
         Ok(Follows {
             agent: Some(agent_request(launch, &shape.mode, source)),
-            blockers: (self.launch_blockers(daemon, launch, work, caller)).await?,
+            blockers: (self.launch_blockers(daemon, launch, work, caller))
+                .await?
+                .all(),
             unfollowed: true,
         })
     }

@@ -89,6 +89,11 @@
   {
     "entry_id": "entry-4",
     "queued": {
+      "assignment_blockers": [
+        [
+          "https://forge.example/team/repo/issues/7"
+        ]
+      ],
       "entry": {
         "agent": "claude",
         "between_turns": true,

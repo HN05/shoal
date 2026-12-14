@@ -7,6 +7,31 @@ use shoal_protocol::state::BlockerKind;
 /// A blocker by its kind and target: a space's ID or an item's URL.
 pub type Target = (BlockerKind, String);
 
+#[derive(Default)]
+pub struct WorkerBlockers {
+    pub named: Vec<shoal_protocol::progress::Blocker>,
+    pub assignments: Vec<Vec<shoal_protocol::progress::Blocker>>,
+}
+
+impl WorkerBlockers {
+    pub fn assignment_targets(&self) -> Vec<Vec<String>> {
+        self.assignments
+            .iter()
+            .map(|group| group.iter().map(ToString::to_string).collect())
+            .collect()
+    }
+
+    pub fn all(self) -> Vec<shoal_protocol::progress::Blocker> {
+        let mut targets = self.named;
+        for blocker in self.assignments.into_iter().flatten() {
+            if !targets.contains(&blocker) {
+                targets.push(blocker);
+            }
+        }
+        targets
+    }
+}
+
 /// What a lookup of a blocker found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lookup {

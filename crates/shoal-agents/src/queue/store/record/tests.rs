@@ -31,6 +31,7 @@ fn queued() -> Vec<StoredQueued> {
                 plan,
                 env: BTreeMap::new(),
                 narrowing: BTreeMap::new(),
+                assignment_blockers: Vec::new(),
                 issue_labels: Vec::new(),
                 source: None,
                 priority: None,
@@ -46,6 +47,7 @@ fn queued() -> Vec<StoredQueued> {
             ("merge".to_owned(), "direct".to_owned()),
         ]
         .into(),
+        assignment_blockers: vec![vec!["https://forge.example/team/repo/issues/7".into()]],
         issue_labels: vec!["bug".into()],
         source: Some(StoredSource::Trigger {
             name: "nightly".into(),
@@ -58,6 +60,7 @@ fn queued() -> Vec<StoredQueued> {
         plan: super::super::plans::tests::plans().remove(0),
         env: BTreeMap::new(),
         narrowing: BTreeMap::new(),
+        assignment_blockers: Vec::new(),
         issue_labels: Vec::new(),
         source: Some(StoredSource::Manual),
         priority: None,

@@ -51,7 +51,7 @@ impl Agents {
         daemon: &dyn Daemon,
         request: QueueRequest,
     ) -> Result<QueueAdmission> {
-        (self.queue_add_awaiting(daemon, request, Awaits::FailedSetup)).await
+        (self.queue_add_awaiting(daemon, request, Awaits::FailedSetup, Vec::new())).await
     }
 
     /// [`Self::queue_add`] for a launch that `awaits` what it says in its
@@ -61,6 +61,7 @@ impl Agents {
         daemon: &dyn Daemon,
         request: QueueRequest,
         awaits: Awaits,
+        assignment_blockers: Vec<Vec<String>>,
     ) -> Result<QueueAdmission> {
         let planned = &request.start.launch;
         let (now, caller_starts, replace) = (planned.now, planned.here, planned.replace);
@@ -98,6 +99,7 @@ impl Agents {
             request: LaunchRequest {
                 priority,
                 elsewhere,
+                assignment_blockers,
                 ..request.into()
             },
             state,

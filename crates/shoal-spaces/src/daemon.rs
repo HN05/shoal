@@ -648,7 +648,7 @@ pub trait Queue: Send + Sync {
         &'a self,
         workspace: &'a SpaceSelector,
         launch: LaunchRequest,
-        blockers: Vec<Blocker>,
+        blockers: shoal_daemon_base::blockers::WorkerBlockers,
         pr: Option<ItemInput>,
     ) -> BoxFuture<'a, Result<QueueEntry>>;
 

@@ -297,10 +297,14 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
-        let recorded = waiting_blockers(&self.store.state());
+        let state = self.store.state();
+        let recorded = waiting_blockers(&state);
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
-            readiness.insert(entry, readiness_of(progress));
+            let groups = super::store::record::get(&state, &entry)
+                .and_then(|queued| queued.launch())
+                .map_or(&[][..], |launch| launch.assignment_blockers.as_slice());
+            readiness.insert(entry, launch_readiness(groups, progress));
         }
         Ok(readiness)
     }
@@ -348,11 +352,12 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         recorded: Vec<(QueueEntryId, Recorded)>,
-    ) -> Result<HashMap<QueueEntryId, Vec<Progress>>> {
+    ) -> Result<HashMap<QueueEntryId, Vec<CheckedBlocker>>> {
         let directory = Directory::new(daemon);
         let mut known = HashMap::new();
-        let mut entries: HashMap<QueueEntryId, Vec<Progress>> = HashMap::new();
+        let mut entries: HashMap<QueueEntryId, Vec<CheckedBlocker>> = HashMap::new();
         for (entry, blocker) in recorded {
+            let target = blocker.target.clone();
             let progress = match known.get(&blocker) {
                 Some(progress) => progress,
                 None => {
@@ -360,7 +365,10 @@ impl Agents {
                     known.entry(blocker).or_insert(found)
                 }
             };
-            entries.entry(entry).or_default().push(progress.clone());
+            entries.entry(entry).or_default().push(CheckedBlocker {
+                target,
+                progress: progress.clone(),
+            });
         }
         Ok(entries)
     }
@@ -766,6 +774,23 @@ fn forget_blockers(db: &Write<'_>, cleared: &[Target]) {
     }
 }
 
+struct CheckedBlocker {
+    target: String,
+    progress: Progress,
+}
+
+fn launch_readiness(groups: &[Vec<String>], blockers: Vec<CheckedBlocker>) -> Readiness {
+    let free = groups.iter().any(|group| {
+        !blockers.iter().any(|blocker| {
+            matches!(blocker.progress, Progress::Waiting(_)) && group.contains(&blocker.target)
+        })
+    });
+    let required = blockers
+        .into_iter()
+        .filter(|blocker| !free || !groups.iter().any(|group| group.contains(&blocker.target)));
+    readiness_of(required.map(|blocker| blocker.progress).collect())
+}
+
 /// Ready once nothing blocks it.
 fn readiness_of(progress: Vec<Progress>) -> Readiness {
     let waiting: Vec<String> = (progress.into_iter())
@@ -779,3 +804,6 @@ fn readiness_of(progress: Vec<Progress>) -> Readiness {
         false => Readiness::Waiting(waiting),
     }
 }
+
+#[cfg(test)]
+mod tests;

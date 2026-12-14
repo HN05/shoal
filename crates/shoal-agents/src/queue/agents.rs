@@ -32,7 +32,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &SpaceSelector,
         launch: LaunchRequest,
-        blockers: Vec<Blocker>,
+        blockers: shoal_daemon_base::blockers::WorkerBlockers,
         pr: Option<ItemInput>,
     ) -> Result<QueueEntry> {
         let workspace = daemon.spaces().workspace(workspace).await?;
@@ -46,8 +46,9 @@ impl Agents {
             launch.default_issue(issue);
         }
         let mut request = queued_agent_request(&workspace, launch, pr, self.config.inherited());
-        request.blockers = blockers;
-        self.queue_add(daemon, request)
+        let groups = blockers.assignment_targets();
+        request.blockers = blockers.all();
+        self.queue_add_awaiting(daemon, request, Awaits::FailedSetup, groups)
             .await?
             .entry
             .context("the daemon queued the agent without an entry")
@@ -80,7 +81,8 @@ impl Agents {
         };
         let mut request = queued_agent_request(space, launch, pr, self.config.inherited());
         request.blockers = blockers;
-        self.queue_add_awaiting(daemon, request, awaits).await
+        self.queue_add_awaiting(daemon, request, awaits, Vec::new())
+            .await
     }
 }
 

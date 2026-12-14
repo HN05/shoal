@@ -73,6 +73,7 @@ fn queued(entry: &QueueEntry) -> Result<StoredQueued> {
             plan: serde_json::from_value(serde_json::json!({"launch": {}}))?,
             env: BTreeMap::new(),
             narrowing: BTreeMap::new(),
+            assignment_blockers: Vec::new(),
             issue_labels: Vec::new(),
             source: None,
             priority: None,

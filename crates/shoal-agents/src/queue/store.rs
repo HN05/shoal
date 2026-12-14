@@ -294,6 +294,7 @@ pub struct LaunchRequest {
     pub name: shoal_protocol::space_names::SpaceName,
     pub start: QueuedStart,
     pub env: std::collections::BTreeMap<String, String>,
+    pub assignment_blockers: Vec<Vec<String>>,
     pub blockers: Vec<shoal_protocol::progress::Blocker>,
     /// The spaces of other machines that `blockers` name.
     pub elsewhere: blockers::SpacesElsewhere,
@@ -306,6 +307,7 @@ impl From<QueueRequest> for LaunchRequest {
             name: request.name,
             start: request.start,
             env: request.env,
+            assignment_blockers: Vec::new(),
             blockers: request.blockers,
             elsewhere: blockers::SpacesElsewhere::default(),
             priority: None,
@@ -579,6 +581,7 @@ pub fn insert_launch(
     let queued = StoredQueued::Launch(Box::new(LaunchEntry {
         entry,
         plan,
+        assignment_blockers: request.assignment_blockers.clone(),
         env: request.env.clone(),
         narrowing,
         issue_labels,

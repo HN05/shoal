@@ -1,6 +1,3 @@
-//! A chat's agent waits for its blockers as a workspace's does: what the
-//! launch names, and the open issues its forge records as blocking the
-//! issue it starts on.
 use crate::daemon::scope::Caller;
 use shoal_protocol::protocol::LaunchAnswer;
 use std::sync::Arc;
@@ -111,6 +108,9 @@ fn server() -> shoal_forge::test_support::Server {
         let body = match path.strip_prefix("/api/v1/repos/team/repo/") {
             Some("issues/41") => issue(41),
             Some("issues/42") => issue(42),
+            Some("issues/43") => issue(43),
+            Some("issues/44") => issue(44),
+            Some("issues/43/dependencies") => serde_json::json!([issue(44)]),
             Some("issues/42/dependencies") => serde_json::json!([issue(41)]),
             Some("pulls/7") => serde_json::json!({
                 "number": 7, "title": "Fix", "state": "open", "merged": false, "draft": false,
@@ -233,6 +233,57 @@ async fn a_pr_named_by_number_blocks_in_the_launchs_repository() {
 
     let entry = forge.entry(&planned.await.unwrap()).await;
     assert_eq!(entry.blockers, [format!("{}/pulls/7", forge.url)]);
+}
+
+#[tokio::test]
+async fn a_queued_worker_starts_when_one_assignment_clears() {
+    use shoal_protocol::launches::SpaceChoice;
+    let forge = Forge::new().await;
+    let manager = &*forge.manager;
+    let workspace = manager
+        .create_workspace(
+            &forge.repo.id,
+            "worker".into(),
+            Some("main".into()),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let id = workspace.id.clone();
+    let issues = [forge.issue(42), forge.issue(43)];
+    manager
+        .store
+        .write(move |tx| {
+            for issue in issues {
+                shoal_links::issue::details::link(tx, &id, &issue);
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let worker = forge
+        .start(|launch| {
+            launch.target = None;
+            launch.in_workspace = Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id)));
+            launch.mode = Some(crate::config::modes::ModeName::DEFAULT);
+        })
+        .await
+        .unwrap();
+    let entry = worker.entry.unwrap();
+    let mut blockers = entry.blockers;
+    blockers.sort();
+    assert_eq!(blockers, [forge.issue(41), forge.issue(44)]);
+    let cleared = shoal_daemon_base::blockers::Lookup::Cleared("it closed".into());
+    let lookups = [((BlockerKind::Issue, forge.issue(41)), cleared)].into();
+    manager
+        .agents
+        .forget_cleared_launch_blockers(&lookups)
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(manager).await.unwrap();
+    let started = STARTED.lock().unwrap().clone();
+    assert!(started.iter().any(|(id, _)| *id == entry.id), "{started:?}");
 }
 
 #[tokio::test]

@@ -77,6 +77,8 @@ pub struct LaunchEntry {
     /// Each key its `--permission` narrowing sets, with its value.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub narrowing: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assignment_blockers: Vec<Vec<String>>,
     /// The labels of the issue it works on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub issue_labels: Vec<String>,

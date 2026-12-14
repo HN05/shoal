@@ -541,6 +541,15 @@
     },
     "LaunchEntry": {
       "properties": {
+        "assignment_blockers": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
         "entry": {
           "$ref": "#/$defs/StoredEntry"
         },

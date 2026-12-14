@@ -1,6 +1,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
+use shoal_daemon_base::blockers::WorkerBlockers;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::progress::{Blocker, NamedBlocker};
@@ -77,39 +78,31 @@ impl Spaces {
         launch: &Launch,
         work: AgentWork<'_>,
         caller: &Caller,
-    ) -> Result<Vec<Blocker>> {
+    ) -> Result<WorkerBlockers> {
         let (given, named) = self
             .check_named_blockers(daemon, launch, work.repository, caller)
             .await?;
         if launch.now {
-            return Ok(Vec::new());
+            return Ok(WorkerBlockers::default());
         }
-        let forge = self.issue_blockers(daemon, &work, caller).await?;
-        let forge = added_blockers(&given, forge);
-        let forge = (self.claim_left(daemon, launch, work.repository, forge)).await?;
-        Ok([named, forge].concat())
-    }
-
-    async fn issue_blockers(
-        &self,
-        daemon: &dyn Daemon,
-        work: &AgentWork<'_>,
-        caller: &Caller,
-    ) -> Result<Vec<Blocker>> {
-        let Some(repository) = work.repository else {
-            return Ok(Vec::new());
-        };
-        let mut all = Vec::new();
-        for issue in &work.issues {
-            let blockers = self
-                .open_blockers(daemon, repository, issue, caller)
-                .await?;
-            if blockers.is_empty() {
-                return Ok(Vec::new());
+        let mut assignments = Vec::new();
+        if let Some(repository) = work.repository {
+            for issue in work.issues {
+                let blockers = self
+                    .open_blockers(daemon, repository, issue, caller)
+                    .await?;
+                let extra = added_blockers(&given, blockers);
+                let remaining = self
+                    .claim_left(daemon, launch, Some(repository), extra)
+                    .await?;
+                if remaining.is_empty() {
+                    assignments.clear();
+                    break;
+                }
+                assignments.push(remaining);
             }
-            all.extend(added_blockers(&all, blockers));
         }
-        Ok(all)
+        Ok(WorkerBlockers { named, assignments })
     }
 
     async fn open_blockers(
