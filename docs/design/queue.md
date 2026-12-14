@@ -864,6 +864,14 @@ stopped for `shoal restore`.
 Woken, the restore is admitted as a launch is, once free disk space has
 recovered. Later stops do not take back an update's admission.
 
+The pass distinguishes an update that Shoal recorded from one it can
+deliver. If a wrapper has yet to wait, disk space has yet to recover or
+an item claim prevents delivery, the pass checks for recorded updates
+without taking the claim. This check only explains the wait. The queue
+keeps the result with the entry's hold so status and the daemon log
+report the same pass. The daemon logs the space and reason when a hold
+starts or changes. A new memory reading alone does not repeat the line.
+
 ### Restores that wait for healthy readings
 
 A restore of an agent stopped mid-turn that waits in its wrapper for healthy

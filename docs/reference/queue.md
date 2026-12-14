@@ -471,6 +471,13 @@ arrives. It then needs a free slot, or room for its load, as a launch does.
 With disk protection on, it also needs `disk.cleanup_free_gib` available, but
 does not wait for healthy readings.
 
+Once an update arrives, `shoal queue` and the
+[`Asleep` line in status](sleep.md#asleep-in-lists-and-status) show what
+still holds the restore back. Besides admission limits, the queue names
+disk space below the cleanup threshold, changes to linked items that
+prevent delivery and a wrapper that has yet to start waiting. The daemon
+logs the hold once and again if the reason changes.
+
 ### Restores that wait for healthy readings
 
 A restore that waits for healthy readings keeps its place without holding back

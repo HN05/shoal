@@ -1232,11 +1232,10 @@ async fn a_warm_prompt_cache_keeps_no_idle_agent_from_sleeping() {
     assert!(*execution.stop.borrow());
 }
 
-/// An agent asleep while the user is away whose update came, on a machine
-/// with no free slot, names the limit that holds back its restore; before
-/// the update, nothing does.
 #[tokio::test]
-async fn an_asleep_agent_due_to_wake_names_what_holds_its_restore() {
+async fn an_asleep_agent_names_each_hold_once_after_its_update() {
+    use crate::model::HeldBy;
+
     let (root, manager) = manager().await;
     let repo = repository(root.path(), "repo");
     let repo = manager
@@ -1246,23 +1245,67 @@ async fn an_asleep_agent_due_to_wake_names_what_holds_its_restore() {
         .unwrap();
     let (workspace, execution) = asleep_while_away(&manager, &repo.id, "away").await;
     manager.publish_config(crate::daemon::test_support::global_config(
-        "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false",
+        "[machine]\nmax_heavy_agents = 0",
     ));
+    manager.agents.free_space().fix(u64::MAX);
+    manager.config_state.publish_disk_reading(None);
+    let log = root.path().join("restore.log");
+    let _capture = shoal_daemon_base::log::capture(std::fs::File::create(&log).unwrap());
+    let check = async |hold| check_restore_hold(&manager, &workspace, &log, hold).await;
+    check(None).await;
+
+    crate::daemon::links::wait::test_support::comment_on_watched_pr(&manager, &workspace.id).await;
+    check(Some(HeldBy::NoWaitingWrapper)).await;
+
     let _link = manager
         .agents
         .agent_queue()
         .link_restore(&execution.plan.id);
-    let hold = async || {
-        manager.agents.dispatch_queue(&*manager).await.unwrap();
-        manager
-            .agents
-            .asleep_hold(&*manager, &workspace.id)
-            .await
-            .unwrap()
-    };
-    assert_eq!(hold().await, None, "before its update");
+    check(Some(HeldBy::DiskRecovery)).await;
 
-    crate::daemon::links::wait::test_support::comment_on_watched_pr(&manager, &workspace.id).await;
+    manager
+        .config_state
+        .publish_disk_reading(Some(manager.config_state.generation()));
+    let claim = manager.claims.space_items([&workspace.id]).await.unwrap();
+    check(Some(HeldBy::ItemsClaimed)).await;
+    drop(claim);
+    check(Some(HeldBy::MaxHeavyAgents)).await;
+}
 
-    assert_eq!(hold().await, Some(crate::model::HeldBy::MaxHeavyAgents));
+async fn check_restore_hold(
+    manager: &Manager,
+    workspace: &Workspace,
+    log: &std::path::Path,
+    expected: Option<crate::model::HeldBy>,
+) {
+    for _ in 0..2 {
+        manager.agents.dispatch_queue(manager).await.unwrap();
+    }
+    let entry = manager
+        .agents
+        .agent_queue_entry(manager, &workspace.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(entry.held_by(), expected.as_ref());
+    let held = manager
+        .agents
+        .asleep_hold(manager, &workspace.id)
+        .await
+        .unwrap();
+    assert_eq!(held, expected);
+
+    let text = std::fs::read_to_string(log).unwrap();
+    let prefix = format!("Restore of space {} held back", workspace.id);
+    let lines = text.lines().filter(|line| line.contains(&prefix));
+    if let Some(held) = expected {
+        let reason = shoal_protocol::queue::holds::held_by_label(&held);
+        assert_eq!(
+            lines.filter(|line| line.contains(&reason)).count(),
+            1,
+            "{text}"
+        );
+    } else {
+        assert_eq!(lines.count(), 0, "{text}");
+    }
 }

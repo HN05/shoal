@@ -12,12 +12,14 @@ use std::{
 
 use tokio::sync::{Notify, futures::Notified, watch};
 
+mod entry_waits;
+use entry_waits::EntryWaits;
+
 use super::Grant;
 use super::concurrency::PerJob;
 use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::MachineCap;
-use crate::model::{EntryWait, HeldBy};
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate};
@@ -44,7 +46,7 @@ pub struct AgentQueue {
     /// One-shot runs by request number, so the oldest comes first.
     oneshots: StdMutex<OneShots>,
     /// What each waiting entry waited for at the last admission pass.
-    entry_waits: StdMutex<HashMap<QueueEntryId, EntryWait>>,
+    entry_waits: StdMutex<EntryWaits>,
     /// What held back each waiting entry over the passes it waited
     /// through, which its record keeps once it starts.
     waits: StdMutex<HashMap<QueueEntryId, Tally>>,
@@ -546,18 +548,6 @@ impl AgentQueue {
         self.attach_keeps.lock().unwrap().remove(id);
     }
 
-    /// Replace what the waiting entries waited for with the pass's
-    /// `waits`.
-    pub fn record_entry_waits(&self, waits: HashMap<QueueEntryId, EntryWait>) {
-        *self.entry_waits.lock().unwrap() = waits;
-    }
-
-    /// Forget what each entry waited for, once the queue holds no work and
-    /// no pass runs to replace it.
-    pub fn forget_entry_waits(&self) {
-        self.entry_waits.lock().unwrap().clear();
-    }
-
     /// Record what held back the waiting entries at a pass at `now`, which
     /// `reasons` names, beside the entries it `admitted`.
     pub fn observe_waits(
@@ -652,26 +642,6 @@ impl AgentQueue {
             return false;
         };
         self.oneshots.lock().unwrap().runs.contains_key(&number)
-    }
-
-    /// What the entry `id` waited for at the last admission pass, none for
-    /// an entry it did not see wait.
-    pub fn entry_wait(&self, id: &QueueEntryId) -> Option<EntryWait> {
-        self.entry_waits.lock().unwrap().get(id).cloned()
-    }
-
-    /// How many waiting entries the machine's memory held at the last
-    /// admission pass.
-    pub fn held_for_memory(&self) -> usize {
-        super::entry_waits::held_for_memory(self.entry_waits.lock().unwrap().values())
-    }
-
-    /// What held back the entry `id` at the last admission pass.
-    pub fn held_back(&self, id: &QueueEntryId) -> Option<HeldBy> {
-        match self.entry_wait(id)? {
-            EntryWait::Held { held_by, .. } => Some(held_by),
-            _ => None,
-        }
     }
 
     /// Mark the wrapper of `execution` as waiting over its link to restore its

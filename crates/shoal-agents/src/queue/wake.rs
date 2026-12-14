@@ -170,11 +170,14 @@ impl Agents {
     /// What held back the restore of the asleep agent of the space `id` at
     /// the last admission pass, once what wakes it has come.
     pub async fn asleep_hold(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<HeldBy>> {
-        let space = id.to_owned();
-        let restore = asleep::restore(&self.store.state(), &space);
+        let state = self.store.state();
+        let restore = asleep::restore(&state, id);
         let Some((entry, execution)) = restore else {
             return Ok(None);
         };
+        if stopped_in(&state, &execution) == Stopped::BetweenTurns {
+            return Ok(self.agent_queue.update_hold(&entry));
+        }
         let wake = self.restore_wake(daemon, id, &execution, true).await?;
         let recovered = self.overload_recovery.published().is_some();
         Ok(wake

@@ -53,5 +53,12 @@ pub fn elapsed(duration: Duration) -> String {
     }
 }
 
+#[cfg(feature = "test-support")]
+pub fn capture(file: std::fs::File) -> tracing::subscriber::DefaultGuard {
+    let (subscriber, _) =
+        subscriber::subscriber(Default::default(), move || file.try_clone().unwrap());
+    tracing::subscriber::set_default(subscriber)
+}
+
 #[cfg(test)]
 mod tests;

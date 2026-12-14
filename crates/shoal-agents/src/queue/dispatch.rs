@@ -39,7 +39,7 @@ use crate::Agents;
 use crate::capacity::MachineCap;
 use crate::daemon::Daemon;
 use crate::follow_ups::{Call, FollowUps};
-use crate::model::{HeldBy, QueueEntry};
+use crate::model::{EntryWait, HeldBy, QueueEntry};
 use crate::state::QueueKind;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -49,6 +49,9 @@ use shoal_protocol::runs::{CommandStop, Displacer};
 use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
+
+mod updates;
+use updates::Updates;
 
 /// How long a command stays paused before it stops instead.
 pub(crate) const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -112,6 +115,7 @@ struct WaitingWork {
     entries: Vec<Waiting>,
     /// Each restore that something can carry out, by entry ID.
     restores: HashMap<QueueEntryId, QueuedRestore>,
+    updates: Updates,
     /// The entries left out of `entries`, which wait before admission
     /// weighs them, with what holds each back: jobs, the entries of a space
     /// that moves, and restores that wait for the hub.
@@ -380,7 +384,8 @@ impl Agents {
         self.agent_queue.grant_jobs(&admission.grants);
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
-        self.record_waits(&work, &admission, published.is_some());
+        self.record_waits(daemon, &work, &admission, published.is_some())
+            .await;
         self.give_memory_back(daemon, &work, &admission);
         // The hub granted them, so what they displaced stands as for a
         // granted entry.
@@ -471,10 +476,17 @@ impl Agents {
     /// Record what the entries of `work` that `admission` passed over
     /// waited for, at this pass and over the passes they wait through,
     /// which healthy readings published or not, `recovered`, decides too.
-    fn record_waits(&self, work: &WaitingWork, admission: &Admission, recovered: bool) {
+    async fn record_waits(
+        &self,
+        daemon: &dyn Daemon,
+        work: &WaitingWork,
+        admission: &Admission,
+        recovered: bool,
+    ) {
         let reasons = work.wait_reasons(admission, recovered);
-        let waits = seen_waits(&reasons, &admission.held, admission.held_machine.as_ref());
-        self.agent_queue.record_entry_waits(waits);
+        let mut waits = seen_waits(&reasons, &admission.held, admission.held_machine.as_ref());
+        let updated = work.held_updates(daemon, &mut waits).await;
+        self.agent_queue.record_entry_waits(waits, updated);
         (self.agent_queue).observe_waits(UnixTime::now(), reasons, &admission.admitted);
     }
 
@@ -743,6 +755,7 @@ impl Agents {
         let hub_waits = (self.agent_queue).hub_waits(daemon.elsewhere().reaches_other_machines());
         let carriers = self.carriers();
         let mut restores = HashMap::new();
+        let mut updates = Updates::waiting(&state, &queued);
         let mut held_out = Vec::new();
         let mut hub_held = HashSet::new();
         let waiters = waiters(&queued, &oneshots, &light);
@@ -798,13 +811,16 @@ impl Agents {
                         continue;
                     }
                     let Some(carrier) = carriers.of(started_here, &execution) else {
+                        updates.skipped(&id, HeldBy::NoWaitingWrapper);
                         continue;
                     };
                     let (wake, hold) = self
                         .checked_wake(daemon, &workspace, &execution, automatic)
                         .await?;
-                    if let Some(held @ HeldBy::OomBackoff { .. }) = hold {
-                        held_out.push((id.clone(), held));
+                    match hold {
+                        Some(held @ HeldBy::OomBackoff { .. }) => held_out.push((id.clone(), held)),
+                        Some(held) => updates.skipped(&id, held),
+                        None => {}
                     }
                     let restore = QueuedRestore {
                         execution,
@@ -848,6 +864,7 @@ impl Agents {
         Ok(WaitingWork {
             entries: waiting,
             restores,
+            updates,
             held_out,
             hub_held,
             upstream_limited,
