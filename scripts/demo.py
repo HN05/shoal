@@ -40,17 +40,21 @@ def repository(env):
     return repo
 
 
-def fill(sandbox):
-    repo = repository(sandbox.env)
-    sandbox.run(["repo", "add", str(repo)])
-    login, onboarding, api = (create(sandbox, repo, branch) for branch in WORKSPACES)
+def ask_about_session_cache(sandbox, login):
     opened = in_workspace(sandbox, login,
                           ["--json", "thread", "open", "Session cache database"])
-    thread = json.loads(opened.stdout)["number"]
+    thread = json.loads(opened.stdout)["selector"]
     in_workspace(sandbox, login,
                  ["send", thread, "Which database should the session cache use?",
                   "--recommend", "SQLite", "--reason", "No server to run",
                   "--choice", "SQLite", "--choice", "Postgres"])
+
+
+def fill(sandbox):
+    repo = repository(sandbox.env)
+    sandbox.run(["repo", "add", str(repo)])
+    login, onboarding, api = (create(sandbox, repo, branch) for branch in WORKSPACES)
+    ask_about_session_cache(sandbox, login)
     in_workspace(sandbox, login, ["send", "Login fix pushed; checks are running"])
     # Pending approval exits 2 by design.
     in_workspace(sandbox, onboarding,
