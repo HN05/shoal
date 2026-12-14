@@ -753,3 +753,111 @@ async fn a_start_on_an_existing_branch_waits_for_its_base_space_s_branch() {
     });
     assert_eq!(started.workspace.preparation_waits, waits);
 }
+
+#[tokio::test]
+async fn swapping_a_pending_prerequisite_keeps_the_queue_and_downstream_wait() {
+    use shoal_protocol::protocol::SpaceChange;
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let api = create(&manager, &repo, "api").await;
+    let first = start(
+        &manager,
+        &repo,
+        "first",
+        vec![Blocker::Space(api.id.to_string())],
+    )
+    .await;
+    let ui = start(
+        &manager,
+        &repo,
+        "ui",
+        vec![Blocker::Space(api.id.to_string())],
+    )
+    .await;
+    let id = &ui.workspace.id;
+    let entry = ui.entry.unwrap().id;
+    let later = start(
+        &manager,
+        &repo,
+        "later",
+        vec![Blocker::Space(id.to_string())],
+    )
+    .await;
+    let selector = SpaceSelector::id(id);
+    let swap = |target: String| SpaceChange {
+        name: Some("new name".into()),
+        remove_blocker: vec![api.id.to_string()],
+        add_blocker: vec![target],
+        reason: Some("Wait for the new prerequisite".into()),
+        ..Default::default()
+    };
+    let caller = vouched_admin(&manager, &api.id, Acting::Direct).await;
+    let set = async |change| {
+        manager
+            .spaces
+            .set_space(&*manager, &caller, &selector, change)
+            .await
+    };
+    for invalid in [id.to_string(), entry.to_string(), "absent".into()] {
+        assert!(set(swap(invalid)).await.is_err());
+        let unchanged = read(&manager, &ui.workspace).await;
+        assert_eq!(unchanged.name, ui.workspace.name);
+        assert_eq!(
+            unchanged.progress.unwrap().blockers[0].target,
+            api.id.as_str()
+        );
+    }
+    let gate = manager.agents.claim_admission().await.unwrap();
+    let edit = set(swap(first.entry.unwrap().id.to_string()));
+    tokio::pin!(edit);
+    tokio::select! {
+        result = &mut edit => panic!("edited during admission: {result:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    let unchanged = read(&manager, &ui.workspace).await;
+    assert_eq!(
+        unchanged.progress.unwrap().blockers[0].target,
+        api.id.as_str()
+    );
+    gate.release().await.unwrap();
+    let updated = edit.await.unwrap();
+    let blockers = updated.space.progress.unwrap().blockers;
+    assert_eq!(blockers.len(), 1);
+    assert_eq!(blockers[0].target, first.workspace.id.as_str());
+    assert_eq!(blockers[0].reason, "Wait for the new prerequisite");
+    manager.spaces.interrupted_operations().await.unwrap();
+    manager
+        .spaces
+        .release_preparation(&manager.daemon(), id)
+        .await;
+    assert!(!manager.operations.runs_in(id));
+    let entries = manager.agents.queue_entries(&*manager).await.unwrap();
+    let held = entries.iter().find(|item| item.id == entry).unwrap();
+    assert!(
+        held.blockers.contains(&first.workspace.id.to_string()),
+        "{held:?}"
+    );
+    let downstream = read(&manager, &later.workspace).await;
+    assert_eq!(downstream.progress.unwrap().blockers[0].target, id.as_str());
+    set(SpaceChange {
+        remove_blocker: vec![Selector::from(first.workspace.number).to_string()],
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    manager
+        .spaces
+        .start_waiting_preparations(&manager.daemon())
+        .await
+        .unwrap();
+    assert!(manager.operations.runs_in(id));
+    assert!(!manager.operations.runs_in(&later.workspace.id));
+    set(SpaceChange {
+        add_blocker: vec![api.id.to_string()],
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    assert!(manager.operations.runs_in(id));
+    assert!(manager.spaces.space_blocked(id).await.unwrap());
+}

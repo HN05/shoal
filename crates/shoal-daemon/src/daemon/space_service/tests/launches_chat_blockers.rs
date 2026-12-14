@@ -616,3 +616,74 @@ async fn a_coordinator_sleeps_until_one_assignment_can_proceed() {
     forge.observe(id, 42, String::new(), Some(Vec::new())).await;
     assert!(due().await);
 }
+
+#[tokio::test]
+async fn a_chat_can_replace_an_inherited_dependency_without_changing_the_issue() {
+    use shoal_protocol::protocol::SpaceChange;
+    let forge = Forge::new().await;
+    let manager = &*forge.manager;
+    let start = forge
+        .start(|launch| {
+            launch.mode = Some("coordinate".into());
+            launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+            launch.blockers = vec!["pr7".into()];
+        })
+        .await
+        .unwrap();
+    let id = &start.space.id;
+    let selector = SpaceSelector::id(id);
+    let set = async |change| {
+        manager
+            .spaces
+            .set_space(manager, Caller::root(), &selector, change)
+            .await
+    };
+    let mut change = SpaceChange {
+        remove_blocker: vec!["i41".into(), "i44".into()],
+        add_blocker: vec!["i43".into()],
+        ..Default::default()
+    };
+    let original = forge.entry(&start).await;
+    assert!(set(change.clone()).await.is_err());
+    assert_eq!(forge.entry(&start).await.blockers, original.blockers);
+    change.remove_blocker.pop();
+    set(change).await.unwrap();
+    forge
+        .observe(id, 42, String::new(), Some(vec![forge.issue(41)]))
+        .await;
+    let mut blockers = forge.entry(&start).await.blockers;
+    blockers.sort();
+    assert_eq!(
+        blockers,
+        [forge.issue(43), format!("{}/pulls/7", forge.url)]
+    );
+    assert!(forge.blocked.load(Ordering::SeqCst));
+    let progress = manager
+        .spaces
+        .space_progress(&selector)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(progress.blockers.len(), 2);
+    let remove = shoal_protocol::progress::ProgressChange::RemoveBlocker {
+        blocker: shoal_protocol::progress::Blocker::Pr(
+            format!("{}/pulls/7", forge.url).parse().unwrap(),
+        ),
+        step: None,
+    };
+    manager
+        .spaces
+        .set_progress(manager, &selector, remove)
+        .await
+        .unwrap();
+    let held = forge.entry(&start).await;
+    assert_eq!(held.blockers, [forge.issue(43)]);
+    assert_eq!(held.id, original.id);
+    set(SpaceChange {
+        remove_blocker: vec!["i43".into()],
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    assert!(forge.entry(&start).await.blockers.is_empty());
+}

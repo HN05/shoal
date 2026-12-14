@@ -425,3 +425,43 @@ async fn a_discard_leaves_an_agent_its_wrapper_waits_to_restore() {
     let asleep = ExecutionId::from("asleep-agent");
     assert!(manager.agents.saved_record(&asleep).await.is_some());
 }
+
+#[tokio::test]
+async fn editing_a_stopped_space_leaves_its_agent_down_and_keeps_the_wait_on_resume() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "fix").await;
+    stop(&manager, &workspace, "agent").await;
+    let space = SpaceSelector::id(&workspace.id);
+    let run = "https://github.com/team/app/actions/runs/9";
+    let change = shoal_protocol::protocol::SpaceChange {
+        add_blocker: vec![run.to_owned()],
+        ..Default::default()
+    };
+    manager
+        .spaces
+        .set_space(&*manager, Caller::root(), &space, change)
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert!(
+        manager
+            .agents
+            .queue_entries(&*manager)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let entries = queued(
+        resume(&manager, &workspace, AgentResume::default())
+            .await
+            .unwrap(),
+    );
+    assert_eq!(entries.len(), 1);
+    let progress = manager
+        .spaces
+        .space_progress(&space)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(progress.blockers[0].target, run);
+}

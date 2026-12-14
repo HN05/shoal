@@ -181,7 +181,7 @@ impl Edit {
             .and(FollowUps::wake(Wake::Agents));
         if external && !records.executions().running_agents(&state, id)?.is_empty() {
             let message = change_message(&progress);
-            return Ok(follow.then(FollowUp::WakeAgent(
+            return Ok(follow.then(FollowUp::TellAgent(
                 id.clone(),
                 AlertKind::BlockersChanged,
                 message,

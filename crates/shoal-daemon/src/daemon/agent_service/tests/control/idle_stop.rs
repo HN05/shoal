@@ -427,16 +427,32 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
     let blocker = shoal_protocol::progress::Blocker::Pr(
         "https://github.com/team/app/pull/8".parse().unwrap(),
     );
-    let change = ProgressChange::AddBlocker {
-        blocker: blocker.clone(),
-        step: None,
-        reason: "Needs the API".into(),
+    let change = shoal_protocol::protocol::SpaceChange {
+        add_blocker: vec![blocker.to_string()],
+        reason: Some("Needs the API".into()),
+        ..Default::default()
     };
     manager
         .spaces
-        .set_progress(&*manager, &selector, change)
+        .set_space(
+            &*manager,
+            crate::daemon::scope::Caller::root(),
+            &selector,
+            change,
+        )
         .await
         .unwrap();
+    let messages = manager
+        .agents
+        .agent_messages(&*manager, &selector)
+        .await
+        .unwrap();
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.message.contains("Needs the API")),
+        "{messages:?}"
+    );
     manager
         .agents
         .stop_idle_agents(&*manager, UnixTime::now())

@@ -413,3 +413,40 @@ async fn the_view_shows_a_sleeping_agent_under_the_recovery_config_it_takes() {
         .await
         .expect("the view derives the sleeping agent again");
 }
+
+#[tokio::test]
+async fn a_new_space_blocker_holds_an_automatic_restore_until_removal() {
+    use shoal_protocol::protocol::SpaceChange;
+    let (root, manager) = manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    manager.publish_config(global_config(
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n[machine.overload.memory]\nenabled = false",
+    ));
+    let workspace = create(&manager, &repo, "waiting").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    signal_stop(&manager, &workspace.id, "worker").await;
+    let url = "https://github.com/team/app/pull/7";
+    let set = async |change| {
+        manager
+            .spaces
+            .set_space(&*manager, Caller::root(), &selector, change)
+            .await
+            .unwrap()
+    };
+    set(SpaceChange {
+        add_blocker: vec![url.into()],
+        ..Default::default()
+    })
+    .await;
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    let restore = entry(&manager, "worker").await;
+    assert_eq!(restore.state, Queued);
+    assert_eq!(restore.blockers, [url]);
+    set(SpaceChange {
+        remove_blocker: vec![url.into()],
+        ..Default::default()
+    })
+    .await;
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert!(started(&restore.id), "{restore:?}");
+}
