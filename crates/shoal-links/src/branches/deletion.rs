@@ -33,7 +33,7 @@ impl Links {
         let Some(checkout) = &read.checkout else {
             return Ok(Vec::new());
         };
-        Ok(merged_plan(&read, checkout).await?.targets)
+        Ok(merged_plan(daemon, &read, checkout).await?.targets)
     }
 
     pub async fn delete_branches(
@@ -52,10 +52,17 @@ impl Links {
 }
 
 async fn merged_plan<'a>(
+    daemon: &dyn Daemon,
     read: &'a ReadBranches,
     checkout: &Repository,
 ) -> Result<merged::Plan<'a>> {
-    let used = remote_branches::in_use(checkout, &read.forge, &read.workspaces).await?;
+    let candidates = read
+        .listed
+        .iter()
+        .filter(|row| merged::eligible(row, &read.pulls))
+        .map(|row| &row.branch.name)
+        .collect();
+    let used = remote_branches::in_use(daemon, &read.forge, &candidates).await?;
     Ok(merged::plan(&checkout.id, &read.listed, &read.pulls, &used))
 }
 
@@ -74,7 +81,7 @@ async fn deletable<'a>(
                 .checkout
                 .as_ref()
                 .context("the repository is no longer registered")?;
-            merged_plan(read, checkout).await?.confirmed(digest)
+            merged_plan(daemon, read, checkout).await?.confirmed(digest)
         }
     }
 }

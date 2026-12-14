@@ -482,7 +482,8 @@ branch has, as [branch ls](#list-branches) checks. It skips branches with
 unknown merge status, the default branch, protected branches and the head
 or base of any open PR, including a PR from a fork. Until you remove a
 workspace, Shoal keeps its branch, its upstream and all branches it pushes
-to in this repository, even after you mark it done. Give no branch names
+to in this repository, even after you mark it done. This includes pushes
+from a workspace in another registered repository. Give no branch names
 or `--force` with `--merged`.
 
 Shoal lists the selected branches and asks for confirmation. With `--yes`,

@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::PathBuf, process::Output};
 use serde_json::{Value, json};
 
 use super::{Fixture, Forge};
-use crate::support::{git, git_with_identity, printed};
+use crate::support::{git, git_with_identity, printed, repository_with};
 
 const UNFETCHED: &str = "f00df00df00df00df00df00df00df00df00df00d";
 
@@ -327,6 +327,39 @@ fn merged_deletion_keeps_workspace_push_destinations_and_upstreams_in_this_repos
     let deleted = branches.delete(&["--merged", "--yes"]);
     assert!(deleted.status.success(), "{}", printed(&deleted));
     assert_eq!(branches.deleted(), ["rebased"]);
+}
+
+#[test]
+fn merged_deletion_keeps_branches_published_from_another_registered_repository() {
+    let branches = Branches::new("");
+    let fixture = &branches.fixture;
+    let other = repository_with(fixture.root.path(), "upstream", &[("tracked", "base\n")]);
+    fixture.ok(&["create", other.to_str().unwrap(), "--branch", "squashed"]);
+    git(&other, &["remote", "add", "origin", &fixture.web]);
+    git(&other, &["remote", "add", "fork", &fixture.web]);
+    git(&other, &["config", "remote.fork.push", "squashed:rebased"]);
+    git(&other, &["config", "branch.squashed.remote", "origin"]);
+    git(
+        &other,
+        &["config", "branch.squashed.merge", "refs/heads/squashed"],
+    );
+    git(&other, &["config", "branch.squashed.pushRemote", "fork"]);
+    let kept = branches.delete(&["--merged", "--yes"]);
+    assert!(kept.status.success(), "{}", printed(&kept));
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+
+    let unrelated = fixture.web.replace("/team/", "/someone/");
+    git(&other, &["remote", "set-url", "origin", &unrelated]);
+    git(&other, &["config", "--unset", "remote.fork.push"]);
+    branches.respond(&[], &[(1, "rebased", "team/project", "main")]);
+    let same_name = branches.delete(&["--merged", "--yes"]);
+    assert!(same_name.status.success(), "{}", printed(&same_name));
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+
+    git(&other, &["remote", "set-url", "fork", &unrelated]);
+    let deleted = branches.delete(&["--merged", "--yes"]);
+    assert!(deleted.status.success(), "{}", printed(&deleted));
+    assert_eq!(branches.deleted(), ["squashed"]);
 }
 
 #[test]

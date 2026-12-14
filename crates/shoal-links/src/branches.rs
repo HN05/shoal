@@ -38,7 +38,6 @@ pub struct ReadBranches {
     pub checkout: Option<Repository>,
     pub listed: Vec<ListedBranch>,
     pub pulls: Vec<OpenPull>,
-    workspaces: Vec<Workspace>,
 }
 
 /// What describing a branch reads besides the branch.
@@ -95,7 +94,6 @@ impl Links {
             checkout,
             listed,
             pulls,
-            workspaces,
         })
     }
 }

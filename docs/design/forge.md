@@ -507,8 +507,10 @@ For `--merged`, the daemon selects branches from the same rows as
 branch until removal because deleting its upstream would make its commits
 count as unpushed. It checks the upstream and every mapped
 [push destination](git.md#pushes) in this repository even when their names
-differ from the local branch name. It reads each workspace's Git config,
-using the registered checkout while the worktree is pending.
+differ from the local branch name. A workspace in another registered
+repository can publish to this one, for example when it pushes to a fork.
+The daemon reads each local workspace's Git config, using its registered
+checkout while the worktree is pending.
 The daemon matches the upstream by its fetch URL and checks every effective
 push URL for mapped branches.
 

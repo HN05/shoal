@@ -24,7 +24,7 @@ impl<'a> Plan<'a> {
     }
 }
 
-fn eligible(branch: &ListedBranch, pulls: &[OpenPull]) -> bool {
+pub(super) fn eligible(branch: &ListedBranch, pulls: &[OpenPull]) -> bool {
     branch.merged == Some(true)
         && branch.space.is_none()
         && super::protection(branch, pulls).is_none()
