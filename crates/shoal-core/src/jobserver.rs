@@ -6,7 +6,7 @@ use std::{
     io::ErrorKind,
     os::fd::{AsRawFd, BorrowedFd, OwnedFd},
     os::unix::process::CommandExt,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 
@@ -24,12 +24,29 @@ const FIFO_PARENT: &str = "/tmp";
 
 #[derive(Debug)]
 struct Fifo {
-    _removed_with_the_fifo: tempfile::TempDir,
+    _place: Place,
     /// Non-blocking, so taking tokens back never waits for one.
     own: OwnedFd,
     /// Blocking, as clients read it, and passed to the command alone. Make
     /// before 4.4 knows no `fifo:` jobserver, so clients get a descriptor.
     for_clients: OwnedFd,
+}
+
+/// Where a fifo lives, which goes with it.
+#[derive(Debug)]
+enum Place {
+    /// A directory of its own, which goes with the fifo in it.
+    Directory { _removed: tempfile::TempDir },
+    /// A path its clients name.
+    Path(PathBuf),
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        if let Self::Path(path) = self {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 impl Fifo {
@@ -40,14 +57,33 @@ impl Fifo {
             .tempdir_in(parent)
             .with_context(|| format!("create a directory in {}", parent.display()))?;
         let path = dir.path().join("fifo");
-        make_fifo(&path).with_context(|| format!("create the fifo {}", path.display()))?;
+        Self::create(&path, Place::Directory { _removed: dir })
+    }
+
+    /// A fifo at `path`, in place of whatever a wrapper that died left there.
+    fn create_at(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("create {}", parent.display()))?;
+        }
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                return Err(error).with_context(|| format!("remove {}", path.display()));
+            }
+            _ => {}
+        }
+        Self::create(path, Place::Path(path.to_owned()))
+    }
+
+    fn create(path: &Path, place: Place) -> Result<Self> {
+        make_fifo(path).with_context(|| format!("create the fifo {}", path.display()))?;
         // Read-write, so no open blocks and no read sees the fifo's end.
         let open = |flags: OFlags| {
-            rustix::fs::open(&path, OFlags::RDWR | OFlags::CLOEXEC | flags, Mode::empty())
+            rustix::fs::open(path, OFlags::RDWR | OFlags::CLOEXEC | flags, Mode::empty())
                 .with_context(|| format!("open the fifo {}", path.display()))
         };
         Ok(Self {
-            _removed_with_the_fifo: dir,
+            _place: place,
             own: open(OFlags::NONBLOCK)?,
             for_clients: open(OFlags::empty())?,
         })
@@ -156,6 +192,16 @@ fn sets_jobs(word: &str) -> bool {
         || word.starts_with("--jobserver-fds=")
 }
 
+/// The flags that name the fifo at `path` to a client that inherits no
+/// descriptor on it, none where clients cannot read the path: they split
+/// the flags at whitespace. Cargo, rustc, make 4.4 and ninja 1.13 read
+/// them; make 4.3 fails on them.
+pub fn fifo_flags(path: &Path) -> Option<String> {
+    let path = path.to_str()?;
+    let readable = !path.is_empty() && !path.contains(char::is_whitespace);
+    readable.then(|| format!("-j --jobserver-auth=fifo:{path}"))
+}
+
 #[derive(Debug)]
 pub struct Jobserver {
     fifo: Fifo,
@@ -176,6 +222,15 @@ impl Jobserver {
     fn create_in(parent: &Path) -> Result<Self> {
         Ok(Self {
             fifo: Fifo::create_in(parent)?,
+            state: Mutex::default(),
+        })
+    }
+
+    /// A jobserver whose clients reach its fifo at `path` alone, as
+    /// [`fifo_flags`] names it. The fifo goes with the jobserver.
+    pub fn at(path: &Path) -> Result<Self> {
+        Ok(Self {
+            fifo: Fifo::create_at(path)?,
             state: Mutex::default(),
         })
     }

@@ -5,6 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use std::os::unix::fs::FileTypeExt;
+
 use super::*;
 
 #[test]
@@ -95,6 +97,31 @@ fn the_fifo_goes_with_its_jobserver() {
     assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 0);
 }
 
+#[test]
+fn a_fifo_at_a_path_replaces_what_is_there_and_goes_with_its_jobserver() {
+    let parent = tempfile::tempdir().unwrap();
+    let path = parent.path().join("job").join("jobserver");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "left by a wrapper that died").unwrap();
+    let jobserver = Jobserver::at(&path).unwrap();
+    assert!(fs::metadata(&path).unwrap().file_type().is_fifo());
+    drop(jobserver);
+    assert!(!path.exists());
+}
+
+#[test]
+fn fifo_flags_name_only_a_path_clients_can_read() {
+    let flags = fifo_flags(Path::new("/tmp/job/jobserver"));
+    assert_eq!(
+        flags.as_deref(),
+        Some("-j --jobserver-auth=fifo:/tmp/job/jobserver")
+    );
+    assert_eq!(
+        fifo_flags(Path::new("/Application Support/jobserver")),
+        None
+    );
+}
+
 /// The packages of the cargo workspace [`cargo_workspace`] writes, each a
 /// build script that waits for the test.
 const PACKAGES: [&str; 4] = ["first", "second", "third", "fourth"];
@@ -140,6 +167,13 @@ fn cargo_workspace(root: &Path) {
 /// Start `cargo build` of the workspace at `root` under `jobserver`, asked
 /// for more jobs than it may run, with its build scripts marking `marks`.
 fn cargo_build(root: &Path, marks: &Path, jobserver: &Jobserver) -> Child {
+    let mut command = cargo_command(root, marks);
+    command.envs(jobserver.environment(|_| None));
+    jobserver.pass_to(&mut command);
+    command.spawn().unwrap()
+}
+
+fn cargo_command(root: &Path, marks: &Path) -> Command {
     let mut command = Command::new("cargo");
     for variable in [
         "MFLAGS",
@@ -149,15 +183,16 @@ fn cargo_build(root: &Path, marks: &Path, jobserver: &Jobserver) -> Child {
     ] {
         command.env_remove(variable);
     }
+    for variable in super::VARIABLES {
+        command.env_remove(variable);
+    }
     command
         .args(["build", "--offline", "--quiet", "--workspace", "-j", "8"])
         .current_dir(root)
-        .envs(jobserver.environment(|_| None))
         .env("CARGO_TARGET_DIR", root.join("target"))
         .env("SHOAL_TEST_MARKS", marks)
         .stdin(Stdio::null());
-    jobserver.pass_to(&mut command);
-    command.spawn().unwrap()
+    command
 }
 
 /// A job writes its observation after it reads whether it was released,
@@ -201,9 +236,17 @@ fn seen(marks: &Path) -> Vec<(PathBuf, usize, bool)> {
 /// Start `build` with one job, grant two tokens once it runs, and check
 /// that it then ran three jobs at once and no more.
 fn runs_as_many_jobs_as_tokens_allow(root: &Path, build: impl FnOnce(&Path, &Jobserver) -> Child) {
+    let jobserver = Jobserver::create_in(&root.join("jobservers")).unwrap();
+    runs_as_many_jobs_as_granted(root, jobserver, build);
+}
+
+fn runs_as_many_jobs_as_granted(
+    root: &Path,
+    jobserver: Jobserver,
+    build: impl FnOnce(&Path, &Jobserver) -> Child,
+) {
     let marks = root.join("marks");
     fs::create_dir(&marks).unwrap();
-    let jobserver = Jobserver::create_in(&root.join("jobservers")).unwrap();
     let mut child = build(&marks, &jobserver);
     wait_for_observations(&marks, 1);
     jobserver.grant(2).unwrap();
@@ -223,6 +266,19 @@ fn cargo_runs_as_many_jobs_as_tokens_added_mid_run_allow() {
     cargo_workspace(root.path());
     runs_as_many_jobs_as_tokens_allow(root.path(), |marks, jobserver| {
         cargo_build(root.path(), marks, jobserver)
+    });
+}
+
+#[test]
+fn cargo_follows_a_fifo_that_cargo_makeflags_alone_names() {
+    let root = tempfile::tempdir().unwrap();
+    cargo_workspace(root.path());
+    let fifo = root.path().join("tmp").join("jobserver");
+    let jobserver = Jobserver::at(&fifo).unwrap();
+    runs_as_many_jobs_as_granted(root.path(), jobserver, |marks, _| {
+        let mut command = cargo_command(root.path(), marks);
+        command.env("CARGO_MAKEFLAGS", fifo_flags(&fifo).unwrap());
+        command.spawn().unwrap()
     });
 }
 
