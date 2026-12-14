@@ -145,19 +145,19 @@ async fn an_operation_whose_finish_rolls_back_fails_its_workspace() {
 #[tokio::test]
 async fn a_hold_that_rolled_back_leaves_the_hold_queued_before_its_end() {
     let (manager, workspace) = fixture().await;
-    let (store, id) = (manager.store.clone(), workspace.id.clone());
+    let store = manager.store.clone();
+    let worktree = workspace.repository.worktree.id.clone();
     let (first, next) = (manager.spaces.abandoned(), manager.spaces.abandoned());
     let (send, receive) = std::sync::mpsc::channel();
     // The next hold queues while the first one's transaction runs, so it
     // runs before anything the first one's end queues, and takes the
     // generation its rollback gives back.
     let rolled_back = manager.store.write(move |tx| -> anyhow::Result<()> {
-        let held = hold(tx, &id, &[WorkspaceState::Ready], Updating, first)?;
+        let held = hold(tx, &worktree, &[WorkspaceState::Ready], Updating, first)?;
         assert!(matches!(held, Hold::Held(_)), "{held:?}");
-        send.send(
-            store
-                .try_queue_write(move |tx| hold(tx, &id, &[WorkspaceState::Ready], Updating, next)),
-        )
+        send.send(store.try_queue_write(move |tx| {
+            hold(tx, &worktree, &[WorkspaceState::Ready], Updating, next)
+        }))
         .unwrap();
         anyhow::bail!("the first hold's commit failed")
     });
@@ -196,7 +196,7 @@ fn stopping() -> (Connection, SpaceId, Reservation) {
     let workspace = seeds::ready_workspace(&tx, "repo", "work", "fix").unwrap();
     let held = hold(
         &tx,
-        &workspace.id,
+        &worktree(&tx, &workspace.id),
         &[WorkspaceState::Ready],
         Stopping,
         kept(),
@@ -206,6 +206,10 @@ fn stopping() -> (Connection, SpaceId, Reservation) {
     };
     tx.commit().unwrap();
     (db, workspace.id, reservation)
+}
+
+fn worktree(tx: &shoal_store::Write<'_>, id: &SpaceId) -> shoal_ids::worktree_ids::WorktreeId {
+    shoal_store::spaces::worktree_of(&tx.state(), id).unwrap()
 }
 
 fn state(tx: &shoal_store::Write<'_>, id: &SpaceId) -> WorkspaceState {
@@ -218,7 +222,7 @@ fn an_operation_that_ended_early_leaves_a_workspace_another_path_moved_on() {
     let tx = write(&mut db).unwrap();
     finish(&tx, &reservation, WorkspaceState::Ready, None).unwrap();
     let generation = reservation.generation();
-    super::fail_abandoned(&tx, &id, Stopping, generation).unwrap();
+    super::fail_abandoned(&tx, &worktree(&tx, &id), Stopping, generation).unwrap();
     assert_eq!(state(&tx, &id), WorkspaceState::Ready);
 }
 
@@ -227,10 +231,17 @@ fn an_operation_that_ended_early_leaves_the_hold_of_the_next() {
     let (mut db, id, first) = stopping();
     let tx = write(&mut db).unwrap();
     finish(&tx, &first, WorkspaceState::Ready, None).unwrap();
-    let next = hold(&tx, &id, &[WorkspaceState::Ready], Stopping, kept()).unwrap();
+    let next = hold(
+        &tx,
+        &worktree(&tx, &id),
+        &[WorkspaceState::Ready],
+        Stopping,
+        kept(),
+    )
+    .unwrap();
     assert!(matches!(next, Hold::Held(_)), "{next:?}");
 
-    super::fail_abandoned(&tx, &id, Stopping, first.generation()).unwrap();
+    super::fail_abandoned(&tx, &worktree(&tx, &id), Stopping, first.generation()).unwrap();
     assert_eq!(state(&tx, &id), Stopping);
 }
 

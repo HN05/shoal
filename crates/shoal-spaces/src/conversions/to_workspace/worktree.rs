@@ -298,7 +298,7 @@ impl Spaces {
                     ),
                 }
                 let setting_up = [WorkspaceState::Preparing, WorkspaceState::Failed];
-                match lifecycle::hold(tx, &id, &setting_up, WorkspaceState::Removing, abandon)? {
+                match lifecycle::hold_space(tx, &id, &setting_up, WorkspaceState::Removing, abandon)? {
                     Hold::Held(reservation) => Ok(GivingBack::Held(reservation)),
                     Hold::Gone => Ok(GivingBack::WorkspaceGone),
                     Hold::Stale(state) => {

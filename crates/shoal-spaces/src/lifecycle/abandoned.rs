@@ -8,7 +8,7 @@ use crate::Spaces;
 use crate::model::EventCause;
 use shoal_retry::Delays;
 use shoal_store::Write;
-use shoal_store::lifecycle::{Abandon, Generation, Reservation, lifecycle};
+use shoal_store::lifecycle::{Abandon, Generation, Reservation, worktree_lifecycle};
 use shoal_store::transitions::Transition;
 use std::time::Duration;
 
@@ -25,6 +25,7 @@ use crate::{
     },
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 
 /// How the error of a workspace begins that a stopped removal left failed.
 /// A later removal looks for it to tell that what the worktree misses is
@@ -51,7 +52,7 @@ impl Abandon for Abandoned {
     fn abandoned(&self, reservation: &Reservation) {
         let failing = Failing {
             store: self.store.clone(),
-            id: reservation.id().clone(),
+            worktree: reservation.worktree().clone(),
             held: reservation.held(),
             generation: reservation.generation(),
         };
@@ -60,7 +61,11 @@ impl Abandon for Abandoned {
         let queued = self.store.try_queue_write(failing.write());
         let Some(runtime) = &self.runtime else {
             if queued.is_none() {
-                log!("{} left {} for startup to fail", failing.id, failing.held);
+                log!(
+                    "{} left {} for startup to fail",
+                    failing.worktree,
+                    failing.held
+                );
             }
             return;
         };
@@ -71,15 +76,15 @@ impl Abandon for Abandoned {
 /// The failure of a workspace whose operation ended early.
 struct Failing {
     store: Store,
-    id: SpaceId,
+    worktree: WorktreeId,
     held: WorkspaceState,
     generation: Generation,
 }
 
 impl Failing {
     fn write(&self) -> impl FnOnce(&Write<'_>) -> Result<()> + Send + 'static {
-        let (id, held, generation) = (self.id.clone(), self.held, self.generation);
-        move |tx| fail_abandoned(tx, &id, held, generation)
+        let (worktree, held, generation) = (self.worktree.clone(), self.held, self.generation);
+        move |tx| fail_abandoned(tx, &worktree, held, generation)
     }
 
     /// Wait for the failure `queued`, or write it where the queue had no
@@ -93,7 +98,7 @@ impl Failing {
         let Err(error) = failed else {
             return;
         };
-        let (id, held) = (&self.id, self.held);
+        let (id, held) = (&self.worktree, self.held);
         log!("an operation that ended early left {id} {held}, trying again: {error:#}");
         let stored = retried(
             || self.store.is_shut_down(),
@@ -127,23 +132,23 @@ fn retries() -> ExponentialBuilder {
         .with_max_delay(Duration::from_secs(30))
 }
 
-/// Fail the workspace `id` that an operation which ended early held in
+/// Fail the worktree `id` that an operation which ended early held in
 /// `held` at `generation`. One another path moved on since, or held again,
 /// stays as it is.
 pub(crate) fn fail_abandoned(
     tx: &Write<'_>,
-    id: &SpaceId,
+    id: &WorktreeId,
     held: WorkspaceState,
     generation: Generation,
 ) -> Result<()> {
-    let Some(lifecycle) = lifecycle(&tx.state(), id) else {
+    let Some(lifecycle) = worktree_lifecycle(&tx.state(), id) else {
         return Ok(());
     };
     if lifecycle.state != held || lifecycle.generation != generation {
         return Ok(());
     }
     if held == WorkspaceState::Removing {
-        return fail_stopped_removal(tx, id, "its work ended early");
+        return fail_stopped_worktree_removal(tx, id, "its work ended early");
     }
     let error = format!("{held} ended early; inspect before cleanup");
     let failed = WorkspaceState::Failed;
@@ -173,12 +178,24 @@ impl Spaces {
 /// operations at startup.
 pub fn fail_interrupted_removals(tx: &Write<'_>) -> Result<()> {
     let state = tx.state();
-    let ids: Vec<SpaceId> = (shoal_store::spaces::workspace_rows(&state))
+    let ids: Vec<WorktreeId> = (shoal_store::spaces::workspace_rows(&state))
         .filter(|workspace| workspace.state == WorkspaceState::Removing)
-        .filter_map(|workspace| Some(shoal_store::spaces::worker(&state, workspace)?.id.clone()))
+        .map(|workspace| workspace.id.clone())
         .collect();
     for id in ids {
-        fail_stopped_removal(tx, &id, "the daemon stopped")?;
+        fail_stopped_worktree_removal(tx, &id, "the daemon stopped")?;
+    }
+    Ok(())
+}
+
+/// Fail the worktree `id` whose removal stopped because `why`, retaining
+/// each space that works there.
+fn fail_stopped_worktree_removal(tx: &Write<'_>, id: &WorktreeId, why: &str) -> Result<()> {
+    let workers: Vec<SpaceId> = (shoal_store::spaces::working_in(&tx.state(), id))
+        .map(|space| space.id.clone())
+        .collect();
+    for worker in &workers {
+        fail_stopped_removal(tx, worker, why)?;
     }
     Ok(())
 }

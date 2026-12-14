@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
@@ -40,13 +40,13 @@ fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
     const INTERRUPTED: &str = "daemon stopped during workspace operation; inspect before cleanup";
     let transient: Vec<WorkspaceState> = WorkspaceState::transient().collect();
     let state = tx.state();
-    let held: Vec<(SpaceId, WorkspaceState)> = (shoal_store::spaces::workspace_rows(&state))
+    let held: Vec<(WorktreeId, WorkspaceState)> = (shoal_store::spaces::workspace_rows(&state))
         .filter(|workspace| transient.contains(&workspace.state))
-        .filter_map(|workspace| {
-            let space = shoal_store::spaces::worker(&state, workspace)?;
-            Some((space.id.clone(), workspace.state))
+        .filter(|workspace| {
+            !(shoal_store::spaces::working_in(&state, &workspace.id))
+                .any(|space| crate::starts::waiting::records::waiting(&state, &space.id))
         })
-        .filter(|(id, _)| !crate::starts::waiting::records::waiting(&state, id))
+        .map(|workspace| (workspace.id.clone(), workspace.state))
         .collect();
     for (id, state) in &held {
         let failed = WorkspaceState::Failed;

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::state::WorkspaceState;
 
 use crate::State;
@@ -19,14 +20,20 @@ pub struct Lifecycle {
     pub generation: Generation,
 }
 
-/// Whether the workspace `id` is recorded in `state`.
+/// Whether the worktree the space `id` works in is recorded in `state`.
 pub fn in_state(db: &State, id: &SpaceId, state: WorkspaceState) -> bool {
     crate::spaces::workspace_state(db, id) == Some(state)
 }
 
-/// Where the lifecycle of the workspace `id` stands, while it exists.
+/// Where the lifecycle of the worktree the space `id` works in stands,
+/// while it has one.
 pub fn lifecycle(state: &State, id: &SpaceId) -> Option<Lifecycle> {
-    let workspace = crate::spaces::workspace_row(state, id)?;
+    worktree_lifecycle(state, &crate::spaces::worktree_of(state, id)?)
+}
+
+/// Where the lifecycle of the worktree `id` stands, while it exists.
+pub fn worktree_lifecycle(state: &State, id: &WorktreeId) -> Option<Lifecycle> {
+    let workspace = crate::spaces::worktree_row(state, id)?;
     Some(Lifecycle {
         state: workspace.state,
         generation: Generation(workspace.record.lifecycle_generation),
@@ -49,7 +56,7 @@ pub trait Abandon: Send + Sync {
 /// [`Abandon`], so that none stays held with no operation running.
 #[must_use = "dropped before it ends, the reservation fails its workspace"]
 pub struct Reservation {
-    id: SpaceId,
+    worktree: WorktreeId,
     held: WorkspaceState,
     previous: WorkspaceState,
     generation: Generation,
@@ -60,19 +67,19 @@ pub struct Reservation {
 }
 
 impl Reservation {
-    /// The reservation of the workspace `id`, which a move in `tx` just
-    /// took from `previous` to `held` at `generation`. Only the crate that
-    /// writes the lifecycle makes one, as it makes that move.
+    /// The reservation of the worktree `worktree`, which a move in `tx`
+    /// just took from `previous` to `held` at `generation`. Only the crate
+    /// that writes the lifecycle makes one, as it makes that move.
     pub fn new(
         tx: &Write<'_>,
-        id: SpaceId,
+        worktree: WorktreeId,
         held: WorkspaceState,
         previous: WorkspaceState,
         generation: Generation,
         abandon: Arc<dyn Abandon>,
     ) -> Self {
         Self {
-            id,
+            worktree,
             held,
             previous,
             generation,
@@ -81,8 +88,8 @@ impl Reservation {
         }
     }
 
-    pub fn id(&self) -> &SpaceId {
-        &self.id
+    pub fn worktree(&self) -> &WorktreeId {
+        &self.worktree
     }
 
     /// The state the workspace is held in.
@@ -121,7 +128,7 @@ impl Drop for Reservation {
 impl std::fmt::Debug for Reservation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Reservation")
-            .field("id", &self.id)
+            .field("worktree", &self.worktree)
             .field("held", &self.held)
             .field("previous", &self.previous)
             .field("generation", &self.generation)

@@ -715,7 +715,8 @@ impl Spaces {
         self.store
             .write(move |db| {
                 let preparing = [WorkspaceState::Preparing];
-                match crate::workspace::lifecycle::move_to(db, &id, &preparing, state, None)? {
+                match crate::workspace::lifecycle::move_space_to(db, &id, &preparing, state, None)?
+                {
                     Transition::Moved => {}
                     Transition::Stale(current) => bail!("workspace is {current}"),
                     Transition::Gone => bail!("workspace no longer exists"),
@@ -742,8 +743,13 @@ impl Spaces {
             .write(move |tx| {
                 let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
                 let failed = WorkspaceState::Failed;
-                let moved =
-                    crate::workspace::lifecycle::move_to(tx, &id, &from, failed, Some(&error))?;
+                let moved = crate::workspace::lifecycle::move_space_to(
+                    tx,
+                    &id,
+                    &from,
+                    failed,
+                    Some(&error),
+                )?;
                 if moved == Transition::Moved {
                     let failed = crate::conversions::decide::Event::WorktreeFailed;
                     crate::conversions::pending::change(tx, &id, &failed)?;

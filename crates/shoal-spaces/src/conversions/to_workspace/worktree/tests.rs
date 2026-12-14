@@ -522,7 +522,7 @@ async fn a_retried_setup_takes_over_from_an_undo_a_restart_left() {
     // A retried setup takes the workspace, then fails.
     let moves = (manager.store)
         .write(move |tx| {
-            use crate::workspace::lifecycle::move_to;
+            use crate::workspace::lifecycle::move_space_to as move_to;
             let (failed, preparing) = ([WorkspaceState::Failed], [WorkspaceState::Preparing]);
             let retried = move_to(tx, &space, &failed, WorkspaceState::Preparing, None)?;
             let ended = move_to(tx, &space, &preparing, WorkspaceState::Failed, None)?;
@@ -563,7 +563,7 @@ async fn an_undo_a_retried_setup_took_over_from_meanwhile_removes_nothing() {
     let space = id.clone();
     let moves = (manager.store)
         .write(move |tx| {
-            use crate::workspace::lifecycle::move_to;
+            use crate::workspace::lifecycle::move_space_to as move_to;
             let (failed, preparing) = ([WorkspaceState::Failed], [WorkspaceState::Preparing]);
             let retried = move_to(tx, &space, &failed, WorkspaceState::Preparing, None)?;
             let ended = move_to(tx, &space, &preparing, WorkspaceState::Failed, None)?;
@@ -622,7 +622,7 @@ async fn a_failed_creation_s_undo_a_retry_took_over_from_removes_nothing() {
     // A retried setup took the workspace over and failed.
     let moves = (manager.store)
         .write(move |tx| {
-            use crate::workspace::lifecycle::move_to;
+            use crate::workspace::lifecycle::move_space_to as move_to;
             let (failed, preparing) = ([WorkspaceState::Failed], [WorkspaceState::Preparing]);
             let retried = move_to(tx, &space, &failed, WorkspaceState::Preparing, None)?;
             let ended = move_to(tx, &space, &preparing, WorkspaceState::Failed, None)?;
@@ -656,7 +656,7 @@ async fn a_retried_creation_that_fails_once_a_retry_took_over_removes_nothing() 
     // original did.
     (manager.store)
         .write(move |tx| {
-            use crate::workspace::lifecycle::move_to;
+            use crate::workspace::lifecycle::move_space_to as move_to;
             let (failed, preparing) = ([WorkspaceState::Failed], [WorkspaceState::Preparing]);
             let retried = move_to(tx, &space, &failed, WorkspaceState::Preparing, None)?;
             let ended = move_to(tx, &space, &preparing, WorkspaceState::Failed, None)?;

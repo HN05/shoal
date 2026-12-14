@@ -263,7 +263,7 @@ impl Spaces {
         } else {
             lifecycle.previous()
         };
-        super::retained::retain_workspace(&self.store, lifecycle, state, cause, error).await
+        super::retained::retain_workspace(&self.store, id, lifecycle, state, cause, error).await
     }
 
     /// Records the space for `shoal restore` before its worktree's files go,

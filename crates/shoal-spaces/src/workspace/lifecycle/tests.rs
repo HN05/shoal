@@ -22,6 +22,10 @@ fn recorded(tx: &shoal_store::Write<'_>, id: &SpaceId) -> (WorkspaceState, Optio
     (workspace.state, workspace.record.error)
 }
 
+fn worktree(tx: &shoal_store::Write<'_>, id: &SpaceId) -> WorktreeId {
+    shoal_store::spaces::worktree_of(&tx.state(), id).unwrap()
+}
+
 fn held(hold: Hold) -> Reservation {
     match hold {
         Hold::Held(reservation) => reservation,
@@ -33,7 +37,8 @@ fn held(hold: Hold) -> Reservation {
 fn a_held_workspace_keeps_the_state_it_had_for_its_finish() {
     let (mut db, id) = database(Failed);
     let tx = write(&mut db).unwrap();
-    let reservation = held(hold(&tx, &id, &[Ready, Failed], Stopping, kept()).unwrap());
+    let reservation =
+        held(hold(&tx, &worktree(&tx, &id), &[Ready, Failed], Stopping, kept()).unwrap());
     assert_eq!(reservation.previous(), Failed);
     assert_eq!(recorded(&tx, &id).0, Stopping);
     finish(&tx, &reservation, Failed, Some("stop failed")).unwrap();
@@ -44,7 +49,7 @@ fn a_held_workspace_keeps_the_state_it_had_for_its_finish() {
 fn a_workspace_in_another_state_is_not_held() {
     let (mut db, id) = database(Removing);
     let tx = write(&mut db).unwrap();
-    let hold = hold(&tx, &id, &[Ready, Failed], Stopping, kept()).unwrap();
+    let hold = hold(&tx, &worktree(&tx, &id), &[Ready, Failed], Stopping, kept()).unwrap();
     assert!(matches!(hold, Hold::Stale(Removing)), "{hold:?}");
     assert_eq!(recorded(&tx, &id).0, Removing);
 }
@@ -53,7 +58,7 @@ fn a_workspace_in_another_state_is_not_held() {
 fn finishing_refuses_a_workspace_another_operation_moved_elsewhere() {
     let (mut db, id) = database(Ready);
     let tx = write(&mut db).unwrap();
-    let reservation = held(hold(&tx, &id, &[Ready], Stopping, kept()).unwrap());
+    let reservation = held(hold(&tx, &worktree(&tx, &id), &[Ready], Stopping, kept()).unwrap());
     put_workspace(&tx, &id, Failed).unwrap();
     let error = finish(&tx, &reservation, Ready, None).unwrap_err();
     assert!(
@@ -67,7 +72,7 @@ fn finishing_refuses_a_workspace_another_operation_moved_elsewhere() {
 fn finishing_accepts_a_workspace_another_operation_moved_where_it_goes() {
     let (mut db, id) = database(Ready);
     let tx = write(&mut db).unwrap();
-    let reservation = held(hold(&tx, &id, &[Ready], Stopping, kept()).unwrap());
+    let reservation = held(hold(&tx, &worktree(&tx, &id), &[Ready], Stopping, kept()).unwrap());
     put_workspace(&tx, &id, Ready).unwrap();
     finish(&tx, &reservation, Ready, None).unwrap();
     assert_eq!(recorded(&tx, &id).0, Ready);
@@ -77,7 +82,7 @@ fn finishing_accepts_a_workspace_another_operation_moved_where_it_goes() {
 fn finishing_a_workspace_that_went_does_nothing() {
     let (mut db, id) = database(Ready);
     let tx = write(&mut db).unwrap();
-    let reservation = held(hold(&tx, &id, &[Ready], Removing, kept()).unwrap());
+    let reservation = held(hold(&tx, &worktree(&tx, &id), &[Ready], Removing, kept()).unwrap());
     let key = shoal_store::Key::new(id.as_str());
     tx.remove(
         &shoal_store::workspace_records::WorkspaceWriter::new(),
@@ -90,7 +95,14 @@ fn finishing_a_workspace_that_went_does_nothing() {
 fn a_stale_move_keeps_the_error_the_workspace_had() {
     let (mut db, id) = database(Ready);
     let tx = write(&mut db).unwrap();
-    let moved = move_to(&tx, &id, &[Preparing], Failed, Some("setup failed")).unwrap();
+    let moved = move_to(
+        &tx,
+        &worktree(&tx, &id),
+        &[Preparing],
+        Failed,
+        Some("setup failed"),
+    )
+    .unwrap();
     assert_eq!(moved, Transition::Stale(Ready));
     assert_eq!(recorded(&tx, &id), (Ready, None));
 }

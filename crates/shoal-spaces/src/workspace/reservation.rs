@@ -10,7 +10,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
 
-use super::lifecycle::{Hold, finish, move_to};
+use super::lifecycle::{Hold, finish, move_space_to};
 use shoal_store::lifecycle::{Abandon, Lifecycle, lifecycle};
 pub use shoal_store::lifecycle::{Generation, Reservation};
 use std::sync::Arc;
@@ -27,7 +27,7 @@ impl Spaces {
     ) -> Result<Transition<WorkspaceState>> {
         let (id, from) = (id.to_owned(), from.to_vec());
         self.store
-            .write(move |tx| move_to(tx, &id, &from, to, error.as_deref()))
+            .write(move |tx| move_space_to(tx, &id, &from, to, error.as_deref()))
             .await
     }
 
@@ -73,7 +73,7 @@ impl Spaces {
                 let Some(Lifecycle { state: from, .. }) = lifecycle(&tx.state(), &id) else {
                     bail!("{id} went");
                 };
-                let moved = move_to(tx, &id, &[from], state, error.as_deref());
+                let moved = move_space_to(tx, &id, &[from], state, error.as_deref());
                 anyhow::ensure!(moved? == Transition::Moved, "{id} went");
                 Ok(())
             })
@@ -206,7 +206,7 @@ fn hold(
     abandon: Arc<dyn Abandon>,
 ) -> Result<Reservation> {
     let from = reservable_from(&tx.read(), id, Some(state), rules)?;
-    held(super::lifecycle::hold(tx, id, &from, state, abandon)?)
+    held(super::lifecycle::hold_space(tx, id, &from, state, abandon)?)
 }
 
 /// The reservation `hold` made, refusing a workspace another operation

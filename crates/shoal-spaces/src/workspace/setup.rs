@@ -5,7 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
-use super::lifecycle::move_to;
+use super::lifecycle::move_space_to as move_to;
 use crate::state::WorkspaceState::{Failed, Preparing, Ready};
 
 /// Reserve the workspace `id`, ready, failed or preparing, for its setup,

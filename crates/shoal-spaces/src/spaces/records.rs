@@ -275,7 +275,20 @@ pub(crate) fn update_workspace(
     id: &SpaceId,
     change: impl FnOnce(&mut WorkspaceRow),
 ) -> bool {
-    let Some(mut row) = shoal_store::spaces::workspace_row(&tx.state(), id).cloned() else {
+    let Some(worktree) = shoal_store::spaces::worktree_of(&tx.state(), id) else {
+        return false;
+    };
+    update_worktree(tx, &worktree, change)
+}
+
+/// Change the record of the worktree `id` as `change` does. Returns
+/// whether it has one.
+pub(crate) fn update_worktree(
+    tx: &Write<'_>,
+    id: &WorktreeId,
+    change: impl FnOnce(&mut WorkspaceRow),
+) -> bool {
+    let Some(mut row) = shoal_store::spaces::worktree_row(&tx.state(), id).cloned() else {
         return false;
     };
     change(&mut row);

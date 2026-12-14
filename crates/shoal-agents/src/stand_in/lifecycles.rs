@@ -59,9 +59,10 @@ impl Lifecycles for Recorded {
                             put_workspace(tx, &id, state)?;
                             let moved = shoal_store::lifecycle::lifecycle(&tx.state(), &id);
                             let generation = moved.context(NOT_HERE)?.generation;
+                            let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id);
                             Ok(Reservation::new(
                                 tx,
-                                id,
+                                worktree.context(NOT_HERE)?,
                                 state,
                                 previous,
                                 generation,
@@ -85,10 +86,15 @@ impl Lifecycles for Recorded {
         Box::pin(async move {
             store
                 .write(move |tx| {
-                    let id = reservation.id();
-                    match shoal_store::lifecycle::lifecycle(&tx.state(), id) {
+                    let worktree = reservation.worktree();
+                    let state = tx.state();
+                    let worker = shoal_store::spaces::working_in(&state, worktree).next();
+                    let id = worker.map(|space| space.id.clone());
+                    drop(state);
+                    match shoal_store::lifecycle::worktree_lifecycle(&tx.state(), worktree) {
                         Some(Lifecycle { state, .. }) if state == reservation.held() => {
-                            put_workspace_with(tx, id, reservation.previous(), error.as_deref())?;
+                            let id = id.context(NOT_HERE)?;
+                            put_workspace_with(tx, &id, reservation.previous(), error.as_deref())?;
                         }
                         _ => {}
                     }
