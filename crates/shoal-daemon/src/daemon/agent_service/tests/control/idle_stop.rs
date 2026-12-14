@@ -1288,6 +1288,16 @@ async fn check_restore_hold(
         .unwrap()
         .unwrap();
     assert_eq!(entry.held_by(), expected.as_ref());
+    if expected == Some(crate::model::HeldBy::DiskRecovery) {
+        let later = UnixTime::now() + Duration::from_secs(1);
+        let holds = manager.agents.agent_queue().holds(&entry.id, later);
+        assert!(
+            holds
+                .iter()
+                .any(|hold| hold.reason == shoal_agents::queue::waits::WaitReason::Disk),
+            "{holds:?}"
+        );
+    }
     let held = manager
         .agents
         .asleep_hold(manager, &workspace.id)

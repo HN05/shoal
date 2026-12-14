@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use super::{Daemon, EntryWait, HeldBy, QueueEntryId, SpaceId, WaitingWork, Wake};
 use crate::queue::{
     store::QueuedRow,
+    waits::WaitReason,
     wake::{Stopped, stopped_in},
 };
 use shoal_store::State;
@@ -43,6 +44,7 @@ impl WaitingWork {
         &self,
         daemon: &dyn Daemon,
         waits: &mut HashMap<QueueEntryId, EntryWait>,
+        reasons: &mut HashMap<QueueEntryId, WaitReason>,
     ) -> HashMap<QueueEntryId, SpaceId> {
         let mut updated = HashMap::new();
         for (id, space) in &self.updates.waiting {
@@ -57,6 +59,7 @@ impl WaitingWork {
                 continue;
             }
             if let Some(held) = skipped {
+                reasons.insert(id.clone(), WaitReason::of(held));
                 *wait = EntryWait::Held {
                     held_by: held.clone(),
                     machine: None,

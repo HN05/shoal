@@ -483,9 +483,9 @@ impl Agents {
         admission: &Admission,
         recovered: bool,
     ) {
-        let reasons = work.wait_reasons(admission, recovered);
+        let mut reasons = work.wait_reasons(admission, recovered);
         let mut waits = seen_waits(&reasons, &admission.held, admission.held_machine.as_ref());
-        let updated = work.held_updates(daemon, &mut waits).await;
+        let updated = work.held_updates(daemon, &mut waits, &mut reasons).await;
         self.agent_queue.record_entry_waits(waits, updated);
         (self.agent_queue).observe_waits(UnixTime::now(), reasons, &admission.admitted);
     }
