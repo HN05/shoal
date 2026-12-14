@@ -483,6 +483,45 @@
     }
   },
   {
+    "blockers": [
+      {
+        "kind": "issue",
+        "name": "issue",
+        "reason": "Waiting for a fix",
+        "target": "https://example.com/owner/repo/issues/3"
+      },
+      {
+        "kind": "pr",
+        "lookup_failed": "offline",
+        "name": "pr",
+        "reason": "Waiting for a fix",
+        "target": "https://example.com/owner/repo/pulls/4"
+      },
+      {
+        "kind": "ci_run",
+        "name": "ci_run",
+        "reason": "Waiting for a fix",
+        "target": "https://example.com/owner/repo/actions/runs/5"
+      },
+      {
+        "kind": "space",
+        "name": "space",
+        "reason": "Waiting for a fix",
+        "target": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90"
+      },
+      {
+        "kind": "launch",
+        "name": "launch",
+        "reason": "Waiting for a fix",
+        "target": "00000000-0000-0000-0000-000050130001"
+      },
+      {
+        "kind": "setup",
+        "name": "setup",
+        "reason": "Waiting for a fix",
+        "target": "setup"
+      }
+    ],
     "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
     "name": "Fix login retries",
     "number": 7,
