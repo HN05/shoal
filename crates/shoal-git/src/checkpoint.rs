@@ -8,6 +8,7 @@ use super::{
     temporary_index::TemporaryIndex,
 };
 
+pub mod prune;
 mod snapshot;
 pub use snapshot::{Files, Snapshot, files_state, snapshot};
 mod unsaved;
