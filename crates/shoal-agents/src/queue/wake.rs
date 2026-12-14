@@ -25,6 +25,13 @@ use shoal_protocol::space_names::SpaceSelector;
 mod blocked;
 pub use blocked::{BlockedRestore, BlockedStop, StillBlocked};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateCheck {
+    Ready,
+    Waiting,
+    ItemsClaimed,
+}
+
 /// What admitted a restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grant {
@@ -285,10 +292,11 @@ impl Agents {
         if self.restore_waits_for_unblock(execution).await? {
             return Ok(self.restore_of_blocked(daemon, workspace_id).await?.due());
         }
-        daemon
+        Ok(daemon
             .links()
-            .updates_waiting(&SpaceSelector::id(workspace_id))
-            .await
+            .check_updates(&SpaceSelector::id(workspace_id))
+            .await?
+            == UpdateCheck::Ready)
     }
 
     /// What the restore of an agent stopped because the space `id` was

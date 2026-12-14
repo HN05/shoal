@@ -8,6 +8,7 @@ use crate::model::Workspace;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Links;
+use shoal_agents::queue::wake::UpdateCheck;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::links::issue::Claim;
 use shoal_protocol::space_names::SpaceSelector;
@@ -33,8 +34,11 @@ impl Links for Manager {
         Box::pin(self.agent_updates_recorded(id))
     }
 
-    fn updates_waiting<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.updates_waiting(selector))
+    fn check_updates<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<UpdateCheck>> {
+        Box::pin(self.check_updates(selector))
     }
 
     fn restart_watches<'a>(

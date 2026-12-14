@@ -1,6 +1,7 @@
 //! What the agents need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use crate::queue::wake::StillBlocked;
+use crate::queue::wake::UpdateCheck;
 use shoal_store::{Read, State, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
@@ -668,7 +669,10 @@ pub trait Links: Send + Sync {
     fn agent_updates_recorded<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Whether updates wait for the agent of the space `selector` names.
-    fn updates_waiting<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<bool>>;
+    fn check_updates<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<UpdateCheck>>;
 
     /// Restart the watches of the space `id` until `stop`.
     fn restart_watches<'a>(

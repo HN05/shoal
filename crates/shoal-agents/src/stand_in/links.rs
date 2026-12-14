@@ -1,4 +1,5 @@
 //! The updates a test makes wait for the agents of spaces.
+use crate::queue::wake::UpdateCheck;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{Absent, callers::Caller};
@@ -13,9 +14,15 @@ use super::Recorded;
 use crate::daemon::Links;
 
 impl Links for Recorded {
-    fn updates_waiting<'a>(&'a self, space: &'a SpaceSelector) -> BoxFuture<'a, Result<bool>> {
+    fn check_updates<'a>(&'a self, space: &'a SpaceSelector) -> BoxFuture<'a, Result<UpdateCheck>> {
         let updated = (self.updated.lock().unwrap().iter()).any(|id| space.given_id() == Some(id));
-        Box::pin(async move { Ok(updated) })
+        Box::pin(async move {
+            Ok(if updated {
+                UpdateCheck::Ready
+            } else {
+                UpdateCheck::Waiting
+            })
+        })
     }
 
     fn settle_agent(&self, id: &SpaceId) {
@@ -32,7 +39,8 @@ impl Links for Recorded {
     }
 
     fn agent_updates_recorded<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Absent.agent_updates_recorded(id)
+        let updated = self.updated.lock().unwrap().contains(id);
+        Box::pin(async move { Ok(updated) })
     }
 
     fn restart_watches<'a>(

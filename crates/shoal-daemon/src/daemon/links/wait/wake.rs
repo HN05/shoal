@@ -9,6 +9,7 @@ use crate::{
     model::{AgentStatus, Space},
     time::UnixTime,
 };
+use shoal_agents::queue::wake::UpdateCheck;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_links::wait::poll::POLL_INTERVAL;
 use shoal_protocol::space_names::SpaceSelector;
@@ -92,14 +93,22 @@ impl Manager {
     ///
     /// [`Agents::wakes_held`]: shoal_agents::Agents::wakes_held
     pub(crate) async fn updates_waiting(&self, selector: &SpaceSelector) -> Result<bool> {
+        Ok(self.check_updates(selector).await? == UpdateCheck::Ready)
+    }
+
+    pub(crate) async fn check_updates(&self, selector: &SpaceSelector) -> Result<UpdateCheck> {
         let space = self.spaces.space(selector).await?;
         if self.agents.wakes_held(&space.id).await? {
-            return Ok(false);
+            return Ok(UpdateCheck::Waiting);
         }
         if self.agents.unread_messages(&space.id).await?.wakes {
-            return Ok(true);
+            return Ok(UpdateCheck::Ready);
         }
-        self.links.updates_deliverable(self, &space).await
+        Ok(match self.links.deliverable_updates(self, &space).await? {
+            None => UpdateCheck::ItemsClaimed,
+            Some(updates) if updates.is_empty() => UpdateCheck::Waiting,
+            Some(_) => UpdateCheck::Ready,
+        })
     }
 
     /// Whether messages that wake an idle agent or queued updates are
@@ -120,7 +129,11 @@ impl Manager {
     /// meanwhile cannot end that wait and prompt it again.
     pub(super) async fn wake_updates_due(&self, space: &Space, phase: WakePhase) -> Result<bool> {
         match phase {
-            WakePhase::Arming => self.links.updates_deliverable(self, space).await,
+            WakePhase::Arming => Ok(self
+                .links
+                .deliverable_updates(self, space)
+                .await?
+                .is_some_and(|updates| !updates.is_empty())),
             WakePhase::Prompted => self.links.updates_recorded(self, space).await,
         }
     }

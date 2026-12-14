@@ -1745,11 +1745,12 @@ async fn recorded_updates_count_while_the_pr_gate_is_held() {
         .unwrap();
     // Cleanup holds the gate while it decides whether updates wait.
     let _claim = manager.claims.space_items([&workspace.id]).await.unwrap();
-    assert!(
-        !manager
-            .updates_waiting(&SpaceSelector::id(&workspace.id))
+    assert_eq!(
+        manager
+            .check_updates(&SpaceSelector::id(&workspace.id))
             .await
-            .unwrap()
+            .unwrap(),
+        shoal_agents::queue::wake::UpdateCheck::ItemsClaimed
     );
     assert!(manager.agent_updates_recorded(&workspace.id).await.unwrap());
 }

@@ -163,7 +163,10 @@ impl Links {
             .undelivered_leftovers(&id, RESPONSE_LIMIT.saturating_sub(messages_size))?;
         let reserved = messages_size + serde_json::to_vec(&leftovers)?.len();
         let children = self.delegated_spaces(daemon, &id).await?;
-        let updates = (self.unclaimed_agent_updates(&space, &children, reserved)).await?;
+        let updates = self
+            .unclaimed_agent_updates(&space, &children, reserved)
+            .await?
+            .unwrap_or_default();
         if !delivery.is_current() {
             return Ok(Updates::superseded());
         }
@@ -177,14 +180,14 @@ impl Links {
         })
     }
 
-    /// Whether updates a hook would deliver are queued for the agent of
-    /// `space`. None count while cleanup or an item change claims the items
-    /// of the spaces whose activity it receives, rather than waiting for
-    /// them for minutes.
-    pub async fn updates_deliverable(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
+    /// The updates a hook could deliver, or `None` while a claim prevents the read.
+    pub async fn deliverable_updates(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+    ) -> Result<Option<Vec<Update>>> {
         let children = self.delegated_spaces(daemon, &space.id).await?;
-        let updates = self.unclaimed_agent_updates(space, &children, 0).await?;
-        Ok(!updates.is_empty())
+        self.unclaimed_agent_updates(space, &children, 0).await
     }
 
     /// [`Self::gated_agent_updates`], or none while a claim holds the items
@@ -200,25 +203,29 @@ impl Links {
         space: &Space,
         children: &[SpaceRef],
         reserved: usize,
-    ) -> Result<Vec<Update>> {
+    ) -> Result<Option<Vec<Update>>> {
         let receives = Wanted::exclusive(ClaimKind::SpaceItems, receiving(&space.id, children));
         if self.claims.conflicts(&receives).await? {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let batch = self.queued_batch(space, children, None).await?;
         let limit = RESPONSE_LIMIT.saturating_sub(reserved);
         let Cut::Between(fitting) = frame_cut(&batch, limit) else {
             let Some(_claim) = self.claims.try_take(receives).await? else {
-                return Ok(Vec::new());
+                return Ok(None);
             };
-            return (self.gated_agent_updates(space, children, None, reserved)).await;
+            return (self.gated_agent_updates(space, children, None, reserved))
+                .await
+                .map(Some);
         };
         if self.claims.conflicts(&receives).await? {
-            return Ok(Vec::new());
+            return Ok(None);
         }
-        Ok((batch.into_iter().take(fitting))
-            .map(|(_, update)| update)
-            .collect())
+        Ok(Some(
+            (batch.into_iter().take(fitting))
+                .map(|(_, update)| update)
+                .collect(),
+        ))
     }
 
     /// Whether updates are queued for the agent of `space`, read without
