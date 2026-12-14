@@ -62,27 +62,17 @@ impl Run {
     }
 
     pub async fn capture(self) -> io::Result<Output> {
-        Ok(self
-            .capture_until(std::future::pending())
-            .await?
-            .expect("no interruption"))
-    }
-
-    async fn capture_until(
-        self,
-        interrupt: impl Future<Output = ()>,
-    ) -> io::Result<Option<Output>> {
         let Some(observer) = OBSERVER.get() else {
-            return self.run(interrupt).await;
+            return self.run().await;
         };
         let command = summary(self.command.as_std());
         let started = Instant::now();
-        let output = self.run(interrupt).await;
+        let output = self.run().await;
         observer(&command, started.elapsed());
         output
     }
 
-    async fn run(mut self, interrupt: impl Future<Output = ()>) -> io::Result<Option<Output>> {
+    async fn run(mut self) -> io::Result<Output> {
         let described = describe(self.command.as_std());
         let capture = async {
             let stdin = match (self.input_file, &self.input) {
@@ -97,13 +87,21 @@ impl Run {
                 .stderr(Stdio::piped())
                 .kill_on_drop(true)
                 .spawn()?;
-            tokio::select! {
-                result = exchange(&mut child, self.input, self.output_limit) => result.map(Some),
-                () = interrupt => {
-                    child.kill().await?;
-                    Ok(None)
+            let stdin = child.stdin.take();
+            // Drain output while writing input: either pipe may exceed its buffer.
+            let write = async move {
+                if let (Some(mut stdin), Some(input)) = (stdin, self.input)
+                    && let Err(error) = stdin.write_all(&input).await
+                {
+                    // A child may reject input early; retain its status and stderr.
+                    if error.kind() != io::ErrorKind::BrokenPipe {
+                        return Err(error);
+                    }
                 }
-            }
+                Ok::<_, io::Error>(())
+            };
+            let (output, ()) = tokio::try_join!(capture_output(child, self.output_limit), write)?;
+            Ok(output)
         };
         match self.timeout {
             Some(duration) => tokio::time::timeout(duration, capture).await.map_err(|_| {
@@ -119,28 +117,14 @@ impl Run {
         }
     }
 
-    pub async fn checked_until(
-        self,
-        interrupt: impl Future<Output = ()>,
-    ) -> Result<Option<Output>> {
+    pub async fn checked(self) -> Result<Output> {
         let program = self
             .command
             .as_std()
             .get_program()
             .to_string_lossy()
             .into_owned();
-        self.capture_until(interrupt)
-            .await
-            .transpose()
-            .map(|output| check(&program, output))
-            .transpose()
-    }
-
-    pub async fn checked(self) -> Result<Output> {
-        Ok(self
-            .checked_until(std::future::pending())
-            .await?
-            .expect("no interruption"))
+        check(&program, self.capture().await)
     }
 
     pub async fn output(self) -> Result<String> {
@@ -177,29 +161,7 @@ fn summary(command: &std::process::Command) -> String {
         .join(" ")
 }
 
-async fn exchange(
-    child: &mut Child,
-    input: Option<Vec<u8>>,
-    limit: Option<usize>,
-) -> io::Result<Output> {
-    let stdin = child.stdin.take();
-    // Drain output while writing input: either pipe may exceed its buffer.
-    let write = async move {
-        if let (Some(mut stdin), Some(input)) = (stdin, input)
-            && let Err(error) = stdin.write_all(&input).await
-        {
-            // A child may reject input early; retain its status and stderr.
-            if error.kind() != io::ErrorKind::BrokenPipe {
-                return Err(error);
-            }
-        }
-        Ok::<_, io::Error>(())
-    };
-    let (output, ()) = tokio::try_join!(capture_output(child, limit), write)?;
-    Ok(output)
-}
-
-async fn capture_output(child: &mut Child, limit: Option<usize>) -> io::Result<Output> {
+async fn capture_output(mut child: Child, limit: Option<usize>) -> io::Result<Output> {
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
     let (status, stdout, stderr) = tokio::try_join!(

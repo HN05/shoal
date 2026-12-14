@@ -151,9 +151,18 @@ async fn deadline_kills_child_even_when_stdin_is_blocked() {
             .timeout(Duration::from_secs(60))
             .capture(),
     );
-    let pid = tokio::time::timeout(Duration::from_secs(60), child_pid(&pid_file))
-        .await
-        .expect("child did not publish readiness");
+    let pid = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&pid_file)
+                && let Some(pid) = text.trim().parse().ok().and_then(Pid::from_raw)
+            {
+                break pid;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("child did not publish readiness");
     // Advance the deadline only once the nonterminating child has started.
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(60)).await;
@@ -189,37 +198,4 @@ async fn observer_receives_each_run_with_long_arguments_cut_to_their_end() {
     let expected = format!("/bin/sh -c exit 0 observed-run {cut}");
     let observed = OBSERVED.lock().unwrap();
     assert!(observed.contains(&expected), "{observed:?}");
-}
-
-#[tokio::test]
-async fn interruption_reaps_the_child_before_returning() {
-    let root = tempfile::tempdir().unwrap();
-    let pid = root.path().join("pid");
-    let mut command = shell("echo $$ > \"$1\"; exec tail -f /dev/null");
-    command.arg("--").arg(&pid);
-    let mut started = None;
-    let interrupt = async {
-        started = Some(child_pid(&pid).await);
-    };
-    let output = Run::new(command)
-        .timeout(Duration::from_secs(60))
-        .checked_until(interrupt)
-        .await
-        .unwrap();
-    assert!(output.is_none(), "{output:?}");
-    assert_eq!(
-        test_kill_process(started.unwrap()),
-        Err(rustix::io::Errno::SRCH)
-    );
-}
-
-async fn child_pid(pid_file: &std::path::Path) -> Pid {
-    loop {
-        if let Ok(text) = std::fs::read_to_string(pid_file)
-            && let Some(pid) = text.trim().parse().ok().and_then(Pid::from_raw)
-        {
-            break pid;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
 }
