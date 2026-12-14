@@ -2893,6 +2893,16 @@
             "$ref": "#/$defs/LinkedItem"
           },
           "type": "array"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

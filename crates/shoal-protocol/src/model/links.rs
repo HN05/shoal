@@ -11,6 +11,8 @@ pub struct SpaceLinks {
     pub prs: Vec<LinkedItem>,
     pub opened: Vec<LinkedItem>,
     pub related: Vec<LinkedItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<ItemRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assignees: Vec<IssueAssignee>,
 }
@@ -43,6 +45,7 @@ impl SpaceLinks {
         Self {
             prs: Vec::new(),
             opened: issues(self.opened),
+            subject: None,
             related: issues(self.related),
             assignees: Vec::new(),
             ..self

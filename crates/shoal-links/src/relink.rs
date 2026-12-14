@@ -55,6 +55,11 @@ impl Links {
             warnings.push(format!("cannot record the issues' assignees: {error:#}"));
         }
         warnings.extend(self.relink_recorded(daemon, id, links, caller).await);
+        if let Some(issue) = &links.subject
+            && let Err(error) = self.restore_subject(daemon, id, issue).await
+        {
+            warnings.push(format!("cannot restore the watch on {issue}: {error:#}"));
+        }
         warnings
     }
 

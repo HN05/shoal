@@ -32,6 +32,9 @@ pub fn space_links(state: &State, space_id: &SpaceId) -> Result<SpaceLinks> {
         issues,
         prs,
         opened: recorded_items(state, space_id, Relation::Opened)?,
+        subject: crate::records::items::subject(state, space_id)
+            .map(str::parse)
+            .transpose()?,
         related: recorded_items(state, space_id, Relation::Related)?,
         assignees: assignees_of(state, space_id)?,
     })

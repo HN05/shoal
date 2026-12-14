@@ -54,6 +54,32 @@ impl Links {
         Ok(())
     }
 
+    pub(crate) async fn restore_subject(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        issue: &ItemRef,
+    ) -> Result<()> {
+        let _claim = self.claims.space_items([id]).await?;
+        let (id, issue) = (id.clone(), issue.clone());
+        let follow = self
+            .store
+            .write(move |tx| {
+                let related = crate::linked::recorded_items(&tx.state(), &id, Relation::Related)?;
+                if !related.iter().any(|item| {
+                    item.url == issue
+                        && item.kind() == shoal_forge_types::items::link::LinkKind::Issue
+                }) {
+                    return Ok(FollowUps::default());
+                }
+                items::mark_subject(tx, &id, issue.url());
+                Ok(FollowUps::call(FollowUp::StartWatches(id, vec![issue])))
+            })
+            .await?;
+        self.follow_up(daemon, follow).await;
+        Ok(())
+    }
+
     fn check_plan(&self, read: &Read, id: &SpaceId, url: &ItemRef, claim: Claim) -> Result<()> {
         if !claim.is_sole() || !planning(read.state(), id) {
             return Ok(());
