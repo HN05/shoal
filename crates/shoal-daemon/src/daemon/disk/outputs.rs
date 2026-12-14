@@ -27,6 +27,7 @@ impl<'a> Resets<'a> {
         target: u64,
         available: impl Fn(&Path) -> io::Result<u64>,
     ) -> io::Result<()> {
+        purge_leftovers(manager, filesystem, target, &available).await?;
         if filesystem.free >= target {
             return Ok(());
         }
@@ -46,7 +47,7 @@ impl<'a> Resets<'a> {
                     self.bytes = self.bytes.saturating_add(bytes);
                 }
                 OutputOutcome::Failed(error) => log!(
-                    "disk space cleanup could not reset {}: {error}",
+                    "disk space output cleanup for {} failed: {error}",
                     report.space
                 ),
                 OutputOutcome::Skipped(_) => continue,
@@ -70,6 +71,24 @@ impl<'a> Resets<'a> {
             .notify(manager, None, AlertKind::DiskOutputsReset, message)
             .await;
     }
+}
+
+async fn purge_leftovers(
+    manager: &Manager,
+    filesystem: &mut Filesystem,
+    target: u64,
+    available: impl Fn(&Path) -> io::Result<u64>,
+) -> io::Result<()> {
+    let repositories = &manager.repositories;
+    for repo in repositories.list() {
+        if filesystem.free >= target {
+            break;
+        }
+        if repositories.purge_reset_on(&repo, filesystem.device).await {
+            filesystem.free = available(&filesystem.path)?;
+        }
+    }
+    Ok(())
 }
 
 async fn reset_targets(manager: &Manager, workspaces: &[Workspace], device: u64) -> Vec<Space> {

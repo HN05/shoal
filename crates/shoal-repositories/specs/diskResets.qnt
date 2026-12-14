@@ -1,5 +1,6 @@
 module diskResets {
   type Agent = Running | Stopping | Waiting | Admitted
+  type Staging = Empty | InUse | Leftover
   type State = {
     agent: Agent,
     command: bool,
@@ -8,6 +9,7 @@ module diskResets {
     linked: bool,
     planned: bool,
     updating: bool,
+    staging: Staging,
     unsafeSwap: bool,
     reset: bool,
   }
@@ -16,7 +18,7 @@ module diskResets {
 
   action init = st' = {
     agent: Running, command: false, queued: false, child: true, linked: false,
-    planned: false, updating: false, unsafeSwap: false, reset: false,
+    planned: false, updating: false, staging: Empty, unsafeSwap: false, reset: false,
   }
 
   action diskStop = all {
@@ -59,8 +61,8 @@ module diskResets {
   }
 
   action reserve = all {
-    st.planned, not(st.updating),
-    st' = { ...st, updating: true },
+    st.planned, st.staging == Empty,
+    st' = { ...st, updating: true, staging: InUse },
   }
 
   action install = all {
@@ -69,16 +71,27 @@ module diskResets {
       ...st,
       planned: false,
       updating: false,
+      staging: Leftover,
       reset: idle,
       unsafeSwap: st.unsafeSwap or (idle and (st.agent != Waiting or st.command)),
     },
   }
 
-  action step = any {
-    diskStop, provedStopped, admit, resume, commandStarts, commandEnds, plan, reserve, install,
+  action purge = all {
+    st.staging != Empty, not(st.updating),
+    st' = { ...st, staging: Empty },
   }
 
-  val invariants = not(st.unsafeSwap)
+  action step = any {
+    diskStop, provedStopped, admit, resume, commandStarts, commandEnds, plan, reserve, install, purge,
+  }
+
+  val invariants = not(st.unsafeSwap) and (st.updating == (st.staging == InUse))
+
+  run retryWithoutAnotherPlanTest =
+    init.then(diskStop).then(provedStopped).then(plan).then(reserve).then(install)
+      .then(admit).then(resume).expect(st.staging == Leftover and not(st.planned))
+      .then(purge).expect(st.reset and st.staging == Empty)
 
   run stopAllowsResetTest =
     init.then(diskStop).expect(not(idle)).then(provedStopped)

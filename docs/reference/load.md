@@ -369,7 +369,9 @@ it runs the full sequence in order.
 2. It deletes the Xcode data that removing a workspace of a repository using
    the [`xcode` preset](setup.md#build-tool-presets) deletes, for every
    worktree in the repository's directory that no longer exists.
-3. It [resets idle workspaces’ build outputs](removal.md#build-outputs) to
+3. It retries deleting old outputs from previous resets and checks free
+   space again. If space remains low, it
+   [resets idle workspaces’ build outputs](removal.md#build-outputs) to
    the seed, largest estimated gain first. Each reset must offer at least
    1 GiB. The daemon waits for deletion and checks free space after each
    reset. It stops resetting at `disk.reset_free_gib`.
@@ -384,7 +386,8 @@ it runs the full sequence in order.
 Steps 4 to 6 stop at `disk.cleanup_free_gib`. Each reset records the
 `disk_space` cause in the space log and alerts the agent without waking it.
 One `disk_outputs_reset` alert per pass lists the workspaces and the total
-estimated savings. Removals record `workspace_removed` alerts and the
+estimated savings for resets whose deletion finished. The daemon logs
+failed deletions separately. Removals record `workspace_removed` alerts and the
 `disk_space` event cause. A pass that cannot free enough space retries
 after 30 seconds. A drop from the reset level into full cleanup starts
 full cleanup immediately.

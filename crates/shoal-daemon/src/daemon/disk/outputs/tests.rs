@@ -337,3 +337,71 @@ async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Res
     assert!(!reset.wakes, "{}", reset.message());
     Ok(())
 }
+
+#[tokio::test]
+async fn a_failed_purge_retries_without_another_eligible_reset() -> anyhow::Result<()> {
+    use shoal_repositories::seed::Layout;
+    use std::{fs, sync::atomic::Ordering};
+
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["feature"]).await;
+    let ws = &spaces[0];
+    let extra = output(ws, 1);
+    let layout = Layout::of(&manager.repositories.list()[0]);
+    let staging = layout.root().join("reset");
+    let slot = manager.repositories.seeds().slot(&ws.repository.id);
+    slot.fail_next_reset_purge.store(true, Ordering::Relaxed);
+    let log = root.path().join("disk.log");
+    let _capture = shoal_daemon_base::log::capture(fs::File::create(&log)?);
+    let mut monitor = Monitor::default();
+    let start = Instant::now();
+    let disk = &manager.config().machine.overload.disk;
+    monitor
+        .check(&manager, start, |_| Ok(disk.reset_free_bytes() - 1))
+        .await?;
+
+    assert!(!extra.exists(), "{}", extra.display());
+    assert!(
+        staging.join("old/out/extra").exists(),
+        "{}",
+        staging.display()
+    );
+    let message = fs::read_to_string(log)?;
+    assert!(
+        message.contains("reset the outputs but could not delete"),
+        "{message}"
+    );
+    let alerts = manager.notifications.list(true, 10).await?;
+    assert!(
+        !alerts.iter().any(|a| a.kind == AlertKind::DiskOutputsReset),
+        "{alerts:?}"
+    );
+    let mut plans = plan_reset(&manager, ws).await;
+    let next = manager
+        .repositories
+        .reset_next_output(&*manager, &mut plans, 0, disk.reset_free_bytes())
+        .await;
+    assert!(next.is_none(), "{next:?}");
+
+    let marker = ws.path.join("out/keep");
+    fs::write(&marker, "live")?;
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, |_| {
+            Ok(if staging.exists() {
+                0
+            } else {
+                disk.reset_free_bytes()
+            })
+        })
+        .await?;
+    assert!(!staging.exists(), "{}", staging.display());
+    assert!(manager.config_state.disk_space_recovered());
+    assert_eq!(fs::read_to_string(marker)?, "live");
+    assert!(ws.path.join("out/seed").is_dir(), "{}", ws.path.display());
+    assert!(
+        layout.root().join("snapshot/outputs/out/seed").is_dir(),
+        "{}",
+        layout.root().display()
+    );
+    Ok(())
+}

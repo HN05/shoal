@@ -6,7 +6,7 @@ use anyhow::Result;
 use eligibility::check_outputs;
 use measure::Listing;
 use shoal_core::{fsutil::off_runtime, process::DirectoryUsers};
-use shoal_daemon_base::{callers::Caller, log};
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     cleanup::{OutputCleanup, OutputOutcome, OutputSkip as Skip},
@@ -21,6 +21,7 @@ mod eligibility;
 mod install;
 mod measure;
 mod measurements;
+mod purge;
 mod times;
 
 pub use disk::DiskResets;
@@ -46,23 +47,6 @@ struct SnapshotFiles {
 }
 
 impl Repositories {
-    pub(super) async fn purge_resets(&self) {
-        for repo in self.list() {
-            let layout = Layout::of(&repo);
-            let slot = self.seeds.slot(&repo.id);
-            let _reset = slot.reset.lock().await;
-            let _reading = slot.snapshot().read().await;
-            if layout.ensure_owned().is_ok()
-                && let Err(error) = Staging::of(&layout).purge().await
-            {
-                log!(
-                    "could not purge reset outputs for {}: {error:#}",
-                    repo.display_name()
-                );
-            }
-        }
-    }
-
     pub async fn cleanup_outputs(
         &self,
         daemon: &dyn Daemon,

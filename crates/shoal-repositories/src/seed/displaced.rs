@@ -17,6 +17,20 @@ impl Staging {
         Self(layout.root().join("reset"))
     }
 
+    pub fn leftover(layout: &Layout, device: u64) -> Result<Option<Self>> {
+        use std::os::unix::fs::MetadataExt;
+
+        let staging = Self::of(layout);
+        match staging.0.symlink_metadata() {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Ok(metadata) if metadata.dev() != device => return Ok(None),
+            Err(error) => return Err(error.into()),
+            Ok(_) => {}
+        }
+        layout.ensure_owned()?;
+        Ok(Some(staging))
+    }
+
     pub async fn purge(&self) -> Result<()> {
         let staging = self.clone();
         off_runtime::run(move || staging.remove(&Btrfs)).await

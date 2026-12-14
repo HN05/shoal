@@ -502,8 +502,11 @@ protect them.
 Below `reset_free_gib` (20 GiB by default), disk protection
 [resets build outputs](repositories.md#resetting-outputs) on that filesystem.
 The default leaves room to reclaim space before the 10 GiB warning wakes
-agents. The monitor takes the largest estimated gain first and reads free
-space after deleting the displaced output. A failed reset leaves the next
+agents. Before planning resets, the monitor retries deletion of leftover reset
+staging on that filesystem, even when no workspace qualifies. It reads free
+space after each attempt because a failed deletion can still free some space.
+If space remains low, the monitor takes the largest estimated gain first and
+reads free space again after each reset. A failed reset leaves the next
 candidate eligible.
 
 The monitor keeps each estimate across passes to avoid walking the output

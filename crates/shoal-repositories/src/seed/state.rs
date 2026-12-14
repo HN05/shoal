@@ -89,7 +89,8 @@ pub struct SeedSlot {
     /// the snapshot is swapped, which a build does only once it has built,
     /// or deleted.
     snapshot: Arc<RwLock<()>>,
-    /// Held while a new worktree takes the spare, which has one taker.
+    #[cfg(feature = "test-support")]
+    pub fail_next_reset_purge: std::sync::atomic::AtomicBool,
     pub(super) reset: tokio::sync::Mutex<()>,
     spare: tokio::sync::Mutex<()>,
 }
@@ -100,6 +101,8 @@ impl Default for SeedSlot {
             gate: Default::default(),
             cancel: watch::channel(false).0,
             snapshot: Default::default(),
+            #[cfg(feature = "test-support")]
+            fail_next_reset_purge: Default::default(),
             reset: Default::default(),
             spare: Default::default(),
         }

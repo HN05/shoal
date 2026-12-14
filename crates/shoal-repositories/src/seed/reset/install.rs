@@ -2,6 +2,7 @@ use super::{
     Activity, Daemon, OutputOutcome, Planned, Repositories, Skip, Snapshot, SnapshotFiles, Staging,
     Workspace, WorkspaceState, activity, check_outputs, eligibility,
 };
+use crate::seed::state::SeedSlot;
 use anyhow::{Context as _, Result, ensure};
 use shoal_core::process::DirectoryUsers;
 use shoal_ids::repository_ids::RepositoryId;
@@ -27,7 +28,10 @@ impl Repositories {
         let layout = &seed.layout;
         layout.ensure_owned()?;
         let staging = Staging::of(layout);
-        staging.purge().await?;
+        staging
+            .purge()
+            .await
+            .context("could not purge staging before the reset")?;
         ensure!(
             Snapshot::open(layout)?.as_ref() == Some(seed.snapshot.as_ref()),
             "seed changed during cleanup, retry the reset"
@@ -35,8 +39,8 @@ impl Repositories {
         let result = self
             .install_outputs(daemon, seed, ws, activity, &staging, bytes)
             .await;
-        staging.purge().await?;
-        result
+        let purge = slot.purge_after_reset(&staging).await;
+        finish_reset(result, purge)
     }
 
     async fn install_outputs(
@@ -115,4 +119,28 @@ impl Repositories {
             })
             .await
     }
+}
+
+impl SeedSlot {
+    async fn purge_after_reset(&self, staging: &Staging) -> Result<()> {
+        #[cfg(feature = "test-support")]
+        if self
+            .fail_next_reset_purge
+            .swap(false, std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(std::io::Error::from(rustix::io::Errno::NOTEMPTY).into());
+        }
+        staging.purge().await
+    }
+}
+
+fn finish_reset(result: Result<OutputOutcome>, purge: Result<()>) -> Result<OutputOutcome> {
+    purge.with_context(|| match &result {
+        Ok(OutputOutcome::Reset { .. }) => {
+            "Shoal reset the outputs but could not delete the old outputs. The log records only an estimate".to_owned()
+        }
+        Ok(_) => "could not purge staging after skipping the reset".to_owned(),
+        Err(reset) => format!("reset failed ({reset:#}) and Shoal could not purge staging"),
+    })?;
+    result
 }
