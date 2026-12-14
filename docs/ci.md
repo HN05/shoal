@@ -52,6 +52,8 @@ whose corpus of traces it changes, and those that import them, in parallel;
 pushes to `main` and dispatches check every spec. The
 `spec (fresh traces)` job, also not required, replays traces of new random
 seeds on pushes to `main`, as [replay](design/states.md#replay) describes.
+It limits Cargo to one build job to reduce peak memory use when other
+builds share the Docker runner.
 
 The `scripts` job runs `scripts/check_stored_json.py`. It refuses the SQL that
 [stored JSON](design/daemon.md#stored-json) rules out, in the SQL files and

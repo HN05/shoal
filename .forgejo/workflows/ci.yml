@@ -374,7 +374,7 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
-      # The crates job's settings, so the /ci-target slots serve both.
+      CARGO_BUILD_JOBS: "1"
       CARGO_TARGET_DIR: /ci-target
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
