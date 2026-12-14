@@ -207,3 +207,41 @@ async fn a_paused_machine_lets_an_at_once_start_lapse_rather_than_hold_its_slot(
     assert!(!at_once, "the pause let its at-once admission lapse");
     assert_eq!(listed(&fixture, &entry.id).await.state, QueueState::Queued);
 }
+
+#[tokio::test]
+async fn a_blocker_added_during_setup_returns_an_immediate_start_to_normal_admission() {
+    use shoal_protocol::progress::{Progress, RecordedBlocker};
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    add(&fixture, "first").await;
+    let workspace = preparing(&fixture).await;
+    let entry = awaiting_preparation(&fixture, &workspace, true).await;
+    fixture.update_space(&workspace.id, |space| {
+        space.progress = Some(Progress {
+            status: None,
+            steps: Vec::new(),
+            current: None,
+            blockers: vec![RecordedBlocker {
+                kind: shoal_protocol::state::BlockerKind::Space,
+                name: "API".into(),
+                target: "api-id".into(),
+                reason: "Wait for the API".into(),
+                lookup_failed: None,
+            }],
+            updated_at: shoal_protocol::time::UnixTime::EPOCH,
+        });
+    });
+    release(&fixture, &workspace).await;
+    let waiting = listed(&fixture, &entry.id).await;
+    assert_eq!(waiting.state, QueueState::Queued);
+    assert_eq!(waiting.blockers, ["api-id"]);
+    fixture.update_space(&workspace.id, |space| space.progress = None);
+    dispatch(&fixture).await;
+    assert_eq!(listed(&fixture, &entry.id).await.state, QueueState::Queued);
+    limit_globally(&fixture, 2);
+    dispatch(&fixture).await;
+    assert_eq!(
+        listed(&fixture, &entry.id).await.state,
+        QueueState::Starting
+    );
+}
