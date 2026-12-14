@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "item": {
+      "$ref": "#/$defs/ItemRef"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "item"
+  ],
+  "title": "PendingAssignment",
+  "type": "object"
+}

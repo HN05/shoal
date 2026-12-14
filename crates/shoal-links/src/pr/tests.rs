@@ -53,7 +53,8 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
                 error: None,
             };
             let change = RegistrationChange::new(Origin::Existing, None, Some(watch), None);
-            let follow_ups = service.record_change(tx, &id, change)?;
+            let follow_ups =
+                service.record_change(tx, &id, change, &OwnAgents::new([id.clone()], []))?;
             let state = tx.state();
             let items = crate::records::items::of_space(&state, &id)?.len();
             let cursor = crate::wait::cursor::cursor_record(&state, &id, url);
@@ -90,9 +91,11 @@ async fn relating_assigned_prs_keeps_their_titles_and_cursors() {
             };
             let titled = Some((url.parse()?, "Fork's fix".to_owned()));
             let change = RegistrationChange::new(Origin::Existing, None, Some(watch), titled);
-            drop(service.record_change(tx, &id, change)?);
+            drop(service.record_change(tx, &id, change, &OwnAgents::new([id.clone()], []))?);
 
             relate_assigned(&*service.records, tx, &id)?;
+            let pending = crate::assignment::pending::items(&tx.state(), &id);
+            assert!(pending.is_empty(), "{pending:?}");
 
             let state = tx.state();
             let related = crate::linked::recorded_items(&state, &id, Relation::Related)?;
@@ -165,7 +168,7 @@ async fn a_chat_removed_before_its_pr_link_is_written_keeps_none() {
     let removed = SpaceId::from("removed-chat");
     let (service, id) = (links.clone(), removed.clone());
     let refused = (links.store)
-        .write(move |tx| service.record_change(tx, &id, change))
+        .write(move |tx| service.record_change(tx, &id, change, &OwnAgents::new([id.clone()], [])))
         .await;
     assert!(refused.is_err());
     assert!(links.pr_registration(&removed).unwrap().is_none());

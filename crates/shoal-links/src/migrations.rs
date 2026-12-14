@@ -35,6 +35,7 @@ pub static SCHEMA: Schema = Schema {
         RecordedKind::INFO,
         CursorKind::INFO,
         PendingKind::INFO,
+        crate::assignment::pending::PendingAssignments::INFO,
         ObservedKind::INFO,
         LookupKind::INFO,
         LinkOperations::INFO,

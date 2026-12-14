@@ -2,26 +2,10 @@ use super::*;
 
 #[test]
 fn only_a_new_assignment_of_an_existing_item_delivers_the_item() {
-    let id = SpaceId::from("worker");
-    let issue: ItemRef = "https://github.com/team/repo/issues/1".parse().unwrap();
-    let items = vec![issue.clone()];
-    let started = FollowUps::call(FollowUp::StartWatches(id.clone(), items.clone()));
-    assert_eq!(
-        Origin::Created.follow_ups(&id, items.clone(), true),
-        started
-    );
-    assert_eq!(
-        Origin::Existing.follow_ups(&id, items.clone(), false),
-        started
-    );
-    assert_eq!(
-        Origin::Existing.follow_ups(&id, vec![], true),
-        FollowUps::default()
-    );
-    assert_eq!(
-        Origin::Existing.follow_ups(&id, items, true),
-        started.then(FollowUp::DeliverAssignment(id, issue)),
-    );
+    assert!(Origin::Existing.delivers(true, true));
+    assert!(!Origin::Created.delivers(true, true));
+    assert!(!Origin::Existing.delivers(false, true));
+    assert!(!Origin::Existing.delivers(true, false));
 }
 
 #[test]

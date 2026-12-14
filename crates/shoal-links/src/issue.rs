@@ -9,7 +9,7 @@ mod overlaps;
 pub mod pooled;
 pub mod workers;
 
-use shoal_store::Write;
+use shoal_store::{Write, tree::OwnAgents};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -125,7 +125,7 @@ impl Links {
         let elsewhere = (self.claim_elsewhere(daemon, &space.id, &url, &assignment)).await?;
         let mut warnings = elsewhere.warnings;
         let (fresh, follow_ups) = self
-            .persist_issue_assignment(&space.id, &url, assignment, elsewhere.line)
+            .persist_issue_assignment(daemon, &space.id, &url, assignment, elsewhere.line)
             .await?;
         self.follow_up(daemon, follow_ups).await;
         warnings.extend(
@@ -222,14 +222,16 @@ impl Links {
     /// `assignment` says.
     async fn persist_issue_assignment(
         self: &Arc<Self>,
+        daemon: &dyn Daemon,
         id: &SpaceId,
         url: &ItemRef,
         assignment: Assignment,
         line: HashSet<SpaceId>,
     ) -> Result<(bool, FollowUps)> {
+        let agents = daemon.agents().own_agents().await?;
         let (id, url, links) = (id.to_owned(), url.clone(), self.clone());
         self.store
-            .write(move |tx| links.assign(tx, &id, &url, (&assignment, &line)))
+            .write(move |tx| links.assign(tx, &id, &url, (&assignment, &line), &agents))
             .await
     }
 
@@ -299,6 +301,7 @@ impl Links {
         id: &SpaceId,
         issue: &ItemRef,
         (assignment, line): (&Assignment, &HashSet<SpaceId>),
+        agents: &OwnAgents,
     ) -> Result<(bool, FollowUps)> {
         self.records.spaces().ensure_accepts_links(&db.read(), id)?;
         let new = !crate::linked::assigned_urls(&db.state(), id)?.contains(issue);
@@ -311,7 +314,9 @@ impl Links {
             false => Vec::new(),
         };
         let fresh = self.record_assignment(db, id, issue.url(), assignment, new)?;
-        let follow_ups = assignment.origin.follow_ups(id, vec![issue.clone()], new);
+        let follow_ups = assignment
+            .origin
+            .record(db, id, vec![issue.clone()], new, agents);
         if shared.is_empty() {
             return Ok((fresh, follow_ups));
         }

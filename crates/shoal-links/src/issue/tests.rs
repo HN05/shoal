@@ -38,8 +38,16 @@ async fn unlinking_an_issue_wakes_cleanup() {
     let follow_ups = store
         .write(move |tx| {
             let assignment = Assignment::sole(Actor::User);
-            drop(links.assign(tx, &id, &issue(), (&assignment, &HashSet::new()))?);
+            drop(links.assign(
+                tx,
+                &id,
+                &issue(),
+                (&assignment, &HashSet::new()),
+                &OwnAgents::new([id.clone()], []),
+            )?);
             let (_, follow_ups) = links.unlink(tx, &id, None)?;
+            let pending = crate::assignment::pending::items(&tx.state(), &id);
+            assert!(pending.is_empty(), "{pending:?}");
             Ok(follow_ups)
         })
         .await
@@ -55,8 +63,13 @@ async fn assigning_an_issue_starts_its_watch() {
     let follow_ups = store
         .write(move |tx| {
             let assignment = Assignment::sole(Actor::User);
-            let (_, follow_ups) =
-                links.assign(tx, &owned, &issue(), (&assignment, &HashSet::new()))?;
+            let (_, follow_ups) = links.assign(
+                tx,
+                &owned,
+                &issue(),
+                (&assignment, &HashSet::new()),
+                &OwnAgents::new([owned.clone()], []),
+            )?;
             Ok(follow_ups)
         })
         .await
@@ -76,13 +89,24 @@ async fn sharing_an_issue_another_space_works_tells_both_sides() {
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", claimer.as_str(), "second")?;
             let sole = Assignment::sole(Actor::User);
-            drop(links.assign(tx, &other, &issue(), (&sole, &HashSet::new()))?);
+            drop(links.assign(
+                tx,
+                &other,
+                &issue(),
+                (&sole, &HashSet::new()),
+                &OwnAgents::default(),
+            )?);
             let shared = Assignment {
                 sharing: Sharing::Asked(Claim::Shared),
                 ..Assignment::sole(Actor::User)
             };
-            let (_, follow_ups) =
-                links.assign(tx, &claimer, &issue(), (&shared, &HashSet::new()))?;
+            let (_, follow_ups) = links.assign(
+                tx,
+                &claimer,
+                &issue(),
+                (&shared, &HashSet::new()),
+                &OwnAgents::new([claimer.clone()], []),
+            )?;
             Ok((follow_ups, workers::space_worker(&tx.read(), &other)?))
         })
         .await

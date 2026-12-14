@@ -138,6 +138,7 @@ impl Links {
             .ready_marks()
             .forget_ready_marks(db, id, &urls)?;
         for url in &urls {
+            crate::assignment::pending::forget(db, id, url);
             events::record_link(db, id, EventKind::Unlinked, Relation::Assigned, kind, url)?;
         }
         Ok(())

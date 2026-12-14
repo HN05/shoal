@@ -49,12 +49,18 @@ Creating and assigning an item in one command skips the update because the
 agent already knows what it wrote. Repeating an assignment or linking an
 item as opened or related sends no assignment update.
 
-After the link commits, its writer's follow-ups start the watch, then read
+The link writer records a pending assignment in the same transaction as
+the link. After commit, its follow-ups start the watch, then read
 the item with the agent account while the caller still holds the space's
 item claim. The update uses the [first message](modes.md#when-an-agent-learns-what)
 renderer and its limits. A failed read leaves the assignment in place and
 queues a `lookup_failed` update. Hooks and watches share the pending
 delivery and its acknowledgement.
+
+Queuing the update clears the pending assignment in the same transaction.
+After a restart, the background poll takes the space's item claim and
+rechecks pending assignments before resuming their reads. Unlinking or
+demoting an assignment cancels an unfinished read.
 
 ### Link events
 

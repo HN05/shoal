@@ -343,3 +343,50 @@ async fn promoting_a_related_pr_delivers_its_discussion_once_to_workspaces_and_c
         assert!(pending.is_empty(), "{pending:?}");
     }
 }
+
+#[tokio::test]
+async fn a_poll_after_restart_delivers_an_interrupted_assignment_once() {
+    use shoal_protocol::links::pr::{Registration, RegistrationKind};
+    use shoal_store::tree::OwnAgents;
+
+    use crate::{assignment::Origin, pr::RegistrationChange};
+
+    let server = serve(Arc::new(Mutex::new(Pull {
+        state: SnapshotState::Open,
+        comments: Some(1),
+    })));
+    let (mut fixture, [_, chat]) = related(&server.host).await;
+    let watch = Registration {
+        kind: RegistrationKind::Watch {
+            urls: vec![format!("http://{}/team/repo/pulls/1", server.host)
+                .parse()
+                .unwrap()],
+            merged_head: None,
+        },
+        error: None,
+    };
+    let change = RegistrationChange::new(Origin::Existing, None, Some(watch), None);
+    let (links, id) = (fixture.links.clone(), chat.clone());
+    let committed = fixture.store.write(move |tx| {
+        let agents = OwnAgents::new([id.clone()], []);
+        links.record_change(tx, &id, change, &agents)
+    });
+    drop(committed.await.unwrap());
+
+    let records = StandInRecords {
+        tree: Box::new(Apart),
+        ..StandInRecords::default()
+    };
+    fixture.restart(records).await;
+    let poll = || fixture.links.poll_linked_item_activity(&fixture.daemon);
+    poll().await.unwrap();
+    let updates = fixture.pending_pr_activity(&chat).await.unwrap();
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::Assigned);
+    let text = &updates[0].message;
+    assert!(text.contains("Please rebase"), "{text}");
+    fixture.acknowledge(&chat, &updates).await;
+    poll().await.unwrap();
+    let later = fixture.pending_pr_activity(&chat).await.unwrap();
+    assert!(later.is_empty(), "{later:?}");
+}

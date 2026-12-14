@@ -228,6 +228,10 @@ are resolved and whose reviewer heard nothing the user did not vouch for, a
 disputed blocker settled only as its reviewer or the user agreed, and a
 cancelled review without findings.
 
+`crates/shoal-links/specs/assignment.qnt` models
+[assignment delivery](links.md#assignment-delivery) across restarts. Each
+eligible assignment has either one pending read or one queued delivery.
+
 `crates/shoal-links/specs/cursor.qnt` models the order in which a watch's
 cursor takes reads of an item, as [links](links.md#a-cursor-per-item) says.
 

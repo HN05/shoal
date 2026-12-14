@@ -101,10 +101,11 @@ impl Links {
         space: &LinkSpace,
         pass: &Pass,
     ) -> SpacePoll {
+        let recovered = self.recover_assignments(daemon, &space.id).await;
         let followed = self.follow_merge_runs(daemon, space).await;
         let retained = self.follow_retained_merges(daemon, &space.id).await;
         let mut polled = self.poll_space_items(daemon, space, pass).await;
-        polled.outcome = polled.outcome.and(followed).and(retained);
+        polled.outcome = polled.outcome.and(followed).and(retained).and(recovered);
         polled
     }
 

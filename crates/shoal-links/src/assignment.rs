@@ -1,3 +1,5 @@
+pub(crate) mod pending;
+
 use anyhow::{Context, Result};
 use shoal_core::subject::Subject;
 use shoal_daemon_base::log;
@@ -8,6 +10,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{
+    Write,
     agent_queue::{self, Starts},
     tree::OwnAgents,
 };
@@ -26,22 +29,61 @@ pub enum Origin {
 }
 
 impl Origin {
-    pub(crate) fn follow_ups(self, id: &SpaceId, items: Vec<ItemRef>, new: bool) -> FollowUps {
-        if items.is_empty() {
-            return FollowUps::default();
-        }
-        let start = FollowUp::StartWatches(id.clone(), items.clone());
-        let mut calls = FollowUps::call(start);
-        if new && self == Self::Existing {
-            for item in items {
-                calls = calls.then(FollowUp::DeliverAssignment(id.clone(), item));
+    pub(crate) fn record(
+        self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        items: Vec<ItemRef>,
+        new: bool,
+        agents: &OwnAgents,
+    ) -> FollowUps {
+        let launching = agent_queue::of_space(&tx.state(), id)
+            .iter()
+            .any(|entry| matches!(entry.starts, Starts::Launch));
+        let deliver = self.delivers(new, needs_assignment(agents, id, launching));
+        if deliver {
+            for item in &items {
+                pending::record(tx, id, item);
             }
         }
-        calls
+        watch_and_deliver(id, items, deliver)
+    }
+
+    fn delivers(self, new: bool, started: bool) -> bool {
+        new && started && self == Self::Existing
     }
 }
 
+fn watch_and_deliver(id: &SpaceId, items: Vec<ItemRef>, deliver: bool) -> FollowUps {
+    if items.is_empty() {
+        return FollowUps::default();
+    }
+    let start = FollowUp::StartWatches(id.clone(), items.clone());
+    let mut calls = FollowUps::call(start);
+    if deliver {
+        for item in items {
+            calls = calls.then(FollowUp::DeliverAssignment(id.clone(), item));
+        }
+    }
+    calls
+}
+
 impl Links {
+    pub(crate) async fn recover_assignments(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<()> {
+        if pending::items(&self.store.state(), id).is_empty() {
+            return Ok(());
+        }
+        let _claim = self.claims.space_items([id]).await?;
+        let items = pending::items(&self.store.state(), id);
+        self.follow_up(daemon, watch_and_deliver(id, items, true))
+            .await;
+        Ok(())
+    }
+
     pub(crate) async fn deliver_assignment(
         &self,
         daemon: &dyn Daemon,
@@ -59,26 +101,21 @@ impl Links {
         id: &SpaceId,
         item: &ItemRef,
     ) -> Result<()> {
-        if !self.agent_started(daemon, id).await? {
-            return Ok(());
-        }
         let subject = self.assigned_subject(item).await;
         let update = assignment_update(item, subject, uuid::Uuid::new_v4().to_string());
         let id = id.clone();
         let follow_ups = self
             .store
-            .write(move |tx| queue_update(tx, &id, update))
+            .write(move |tx| {
+                if pending::forget(tx, &id, &update.url) {
+                    queue_update(tx, &id, update)
+                } else {
+                    Ok(FollowUps::default())
+                }
+            })
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())
-    }
-
-    async fn agent_started(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        let agents = daemon.agents().own_agents().await?;
-        let launching = agent_queue::of_space(&self.store.state(), id)
-            .iter()
-            .any(|entry| matches!(entry.starts, Starts::Launch));
-        Ok(needs_assignment(&agents, id, launching))
     }
 
     async fn assigned_subject(&self, item: &ItemRef) -> Result<Subject> {

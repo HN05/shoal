@@ -1,6 +1,6 @@
 //! The PRs a space assigns, as its PR watch record names them.
 use shoal_store::among::Among;
-use shoal_store::{Key, State, Write};
+use shoal_store::{Key, State, Write, tree::OwnAgents};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -180,6 +180,7 @@ pub fn relate_assigned(
     let strings: Vec<String> = urls.iter().map(ToString::to_string).collect();
     records.ready_marks().forget_ready_marks(db, id, &strings)?;
     for url in &urls {
+        crate::assignment::pending::forget(db, id, url.url());
         let kind = ItemKind::Pr;
         events::record_link(
             db,
@@ -255,9 +256,14 @@ impl Links {
             kind.map(|kind| Registration { kind, error: None }),
             titled,
         );
+        let agents = if change.added.is_empty() || change.origin == Origin::Created {
+            OwnAgents::default()
+        } else {
+            daemon.agents().own_agents().await?
+        };
         let (id, links) = (space.id.to_owned(), self.clone());
         let follow_ups = (self.store)
-            .write(move |tx| links.record_change(tx, &id, change))
+            .write(move |tx| links.record_change(tx, &id, change, &agents))
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())
@@ -367,10 +373,11 @@ impl Links {
         tx: &Write<'_>,
         id: &SpaceId,
         change: RegistrationChange,
+        agents: &OwnAgents,
     ) -> anyhow::Result<FollowUps> {
         shoal_store::require_ready_space(&tx.state(), id)?;
         change.apply(self, tx, id)?;
-        let assignments = change.origin.follow_ups(id, change.added, true);
+        let assignments = change.origin.record(tx, id, change.added, true, agents);
         Ok(FollowUps::wake(Wake::Cleanup).and(assignments))
     }
 }
