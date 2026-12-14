@@ -1,4 +1,4 @@
-use std::{collections::HashSet, path::Path};
+use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_forge_types::ForgeRepo;
@@ -38,10 +38,14 @@ async fn push_destination(
         &workspace.path
     };
     let push = git::push_target(path, local).await?;
-    if &push.branch != local && points_to(path, &push.remote, forge).await? {
-        return Ok(Some(push.branch));
+    if &push.branch == local {
+        return Ok(None);
     }
-    Ok(None)
+    let urls = git::remote_push_urls(path, &push.remote).await?;
+    Ok(urls
+        .iter()
+        .any(|url| points_to(url, forge))
+        .then_some(push.branch))
 }
 
 async fn upstream(
@@ -54,16 +58,14 @@ async fn upstream(
         && let Some((remote, reference)) = git::upstream::branch(checkout, &reference).await?
         && let Some(name) = git::strip_local(&reference)
         && name != local.as_str()
-        && points_to(&checkout.path, &remote, forge).await?
+        && let Some(url) = git::configured_remote_url(&checkout.path, &remote).await?
+        && points_to(&url, forge)
     {
         return Ok(Some(name.into()));
     }
     Ok(None)
 }
 
-async fn points_to(path: &Path, remote: &str, forge: &ForgeRepo) -> Result<bool> {
-    let Some(url) = git::configured_remote_url(path, remote).await? else {
-        return Ok(false);
-    };
-    Ok(ForgeRepo::parse_linked(&url, &[forge.kind()]).is_ok_and(|repo| &repo == forge))
+fn points_to(url: &str, forge: &ForgeRepo) -> bool {
+    ForgeRepo::parse_linked(url, &[forge.kind()]).is_ok_and(|repo| &repo == forge)
 }

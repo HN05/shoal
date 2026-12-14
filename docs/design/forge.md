@@ -507,7 +507,8 @@ For `--merged`, the daemon selects branches from the same rows as
 branch until removal because deleting its upstream would make its commits
 count as unpushed. It checks the upstream and the
 [push destination](git.md#pushes) in this repository even when their names
-differ from the local branch name.
+differ from the local branch name. The daemon matches the upstream by its
+fetch URL and the push destination by every effective push URL.
 
 The CLI confirms a plan of repository IDs, branch names and heads in branch
 name order. A plan can span several response frames, but the confirmation

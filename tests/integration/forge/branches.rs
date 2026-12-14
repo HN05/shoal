@@ -308,6 +308,14 @@ fn merged_deletion_keeps_workspace_push_destinations_and_upstreams_in_this_repos
     git(&topic, &["remote", "add", "fork", &fork]);
     git(&topic, &["config", "branch.topic.pushRemote", "fork"]);
     git(&topic, &["config", "remote.fork.push", "topic:rebased"]);
+    for url in [&fork, &branches.fixture.web] {
+        git(&topic, &["config", "--add", "remote.fork.pushurl", url]);
+    }
+    let mirrored = branches.delete(&["--merged", "--yes"]);
+    assert!(mirrored.status.success(), "{}", printed(&mirrored));
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+
+    git(&topic, &["config", "--unset-all", "remote.fork.pushurl"]);
     let deleted = branches.delete(&["--merged", "--yes"]);
     assert!(deleted.status.success(), "{}", printed(&deleted));
     assert_eq!(branches.deleted(), ["rebased"]);
