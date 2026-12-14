@@ -855,12 +855,15 @@ only record: no machine records the space until one claims it. `shoal start`
 reports that it waits, with the space's number, and returns, as a queued
 background start does. `--json` gives the space and its `placement`.
 
-`shoal list` lists a pooled space with `pool` as its machine. `shoal status`,
-`set`, `stop`, `resume` and `rm` act on it through the hub,
-which answers from its record. While the hub cannot be reached, they fail for
-it, as for an offline machine's spaces. Other commands refuse it until a
-machine claims it. `shoal stop` keeps the start in the pool, where no machine
-claims it, until `shoal resume` offers it to the machines again.
+`shoal list` shows `pool` as the machine of a pooled space. The hub
+answers `shoal status` and `shoal progress --space` from its record.
+Use `shoal set` to [edit its blockers](progress.md#edit-space-blockers)
+together with its name and priority. The hub also handles `stop`, `resume`
+and `rm`. These commands need a connection to the hub. Other commands
+require a machine to claim the start first.
+
+`shoal stop` keeps the start in the pool, where no machine claims it, until
+`shoal resume` offers it to the machines again.
 A pooled space works its issue: another start of the issue is refused as for
 any space that works it, and an `unowned_issue` trigger leaves it alone.
 

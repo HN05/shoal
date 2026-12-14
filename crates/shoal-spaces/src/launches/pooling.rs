@@ -124,6 +124,7 @@ impl Spaces {
                 task.number = number;
                 Ok(Pooling::Pooled(Box::new(PooledLaunch {
                     space: shoal_protocol::model::PooledEntry {
+                        blockers: task.blockers(),
                         id: task.space,
                         number: task.number,
                         name: task.name,

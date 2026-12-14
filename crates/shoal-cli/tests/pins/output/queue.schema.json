@@ -18,6 +18,17 @@
       ],
       "type": "string"
     },
+    "BlockerKind": {
+      "enum": [
+        "space",
+        "launch",
+        "issue",
+        "pr",
+        "ci_run",
+        "setup"
+      ],
+      "type": "string"
+    },
     "CommitId": {
       "type": "string"
     },
@@ -1110,6 +1121,12 @@
     },
     "PooledEntry": {
       "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -1451,6 +1468,35 @@
       },
       "required": [
         "entries"
+      ],
+      "type": "object"
+    },
+    "RecordedBlocker": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BlockerKind"
+        },
+        "lookup_failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "name",
+        "reason"
       ],
       "type": "object"
     },

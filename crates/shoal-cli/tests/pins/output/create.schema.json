@@ -3000,6 +3000,12 @@
     },
     "PooledEntry": {
       "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },

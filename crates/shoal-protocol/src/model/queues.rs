@@ -45,6 +45,8 @@ pub struct PooledEntry {
     pub repository: Option<RepositoryOrigin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<crate::model::SpaceTask>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<crate::progress::RecordedBlocker>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

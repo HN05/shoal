@@ -26,6 +26,7 @@ pub(super) use request::{command, ensure_reached};
 
 pub(super) enum Command {
     Status,
+    Progress,
     Set(SpaceChange),
     CheckRemoval,
     CheckStop,
@@ -66,6 +67,7 @@ pub(super) fn answer(
             machine: hub.clone(),
             pooled: true,
         })),
+        Command::Progress => Body::Progress(entry.task.progress()),
         Command::CheckRemoval => {
             ensure_nothing_below(&tx.state(), space, Checked::Everywhere)?;
             Body::PooledSpace(Box::new(PoolAnswer {
@@ -151,9 +153,11 @@ fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumb
         | Command::CheckRemoval
         | Command::Remove { .. }
         | Command::StartNow { .. } => Ok(()),
-        Command::Set(_) | Command::CheckStop | Command::Stop | Command::Resume => {
-            Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number))
-        }
+        Command::Progress
+        | Command::Set(_)
+        | Command::CheckStop
+        | Command::Stop
+        | Command::Resume => Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number)),
     }
 }
 

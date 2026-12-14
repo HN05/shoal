@@ -5410,6 +5410,7 @@ class PooledEntry:
     name: SpaceName
     repository: Optional[RepositoryOrigin] = _runtime.field(absent=None)
     task: Optional[SpaceTask] = _runtime.field(absent=None)
+    blockers: Optional[List[RecordedBlocker]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)

@@ -56,6 +56,16 @@ fn text(reported: &ReportedStatus, palette: Palette) -> String {
         writeln!(out, "Approval {}:  {about}", request.number.approval());
     }
     let note = match reported.pooled {
+        true if space.status == shoal_protocol::list_status::ListStatus::Stopped => {
+            "Resume this start before a machine can claim it".to_owned()
+        }
+        true if space
+            .progress
+            .as_ref()
+            .is_some_and(|progress| progress.blocked()) =>
+        {
+            "A machine can bid once these blockers clear".to_owned()
+        }
         true => POOLED.to_owned(),
         false => format!(
             "{}; this is what it last reported",

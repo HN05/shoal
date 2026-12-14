@@ -1692,7 +1692,7 @@ leaves the entire record alone. Dependents keep waiting on the same space
 ID. Clearing the last blocker leaves a manual stop in force.
 
 A command on a pooled space goes to the hub, as one on another machine's
-space goes through it. The hub answers `status`, `set`,
+space goes through it. The hub answers `status`, progress reads, `set`,
 `stop`, `resume`, `rm` and `queue cancel` from the record, once the scope the
 caller's machine vouches for reaches the space through the space above it. It
 refuses other commands until a machine records the space. While the hub

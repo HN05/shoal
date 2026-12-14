@@ -10,6 +10,7 @@ use super::Entries;
 
 mod found;
 mod machines;
+mod pooled;
 mod queue_groups;
 mod remote;
 mod statuses;
@@ -18,6 +19,7 @@ mod tree;
 pub use found::found_lines;
 pub(in crate::cli::ui) use found::judged_found_lines;
 pub use machines::Machines;
+use pooled::{pooled_cells, pooled_repository};
 pub use queue_groups::{group_queue, queue_lines};
 pub use remote::{judged_remote_rows, remote_rows};
 pub use statuses::Statuses;
@@ -535,26 +537,6 @@ pub fn queue_rows(
         .zip(aligned(cells, palette))
         .map(|(status, row)| format!("{} {row}", status.marker(palette)))
         .collect()
-}
-
-fn pooled_cells(space: &PooledEntry, repository: String) -> [Cell; 7] {
-    let task = space.task.map(|task| task.label().to_owned());
-    [
-        number_cell(space.number),
-        (space.name.to_string(), Some(Style::Heading)),
-        (repository, None),
-        ("pool".into(), None),
-        (String::new(), None),
-        (
-            "queued, waits for a machine with room".into(),
-            Some(ListStatus::Queued.style()),
-        ),
-        (task.unwrap_or_default(), None),
-    ]
-}
-
-fn pooled_repository(space: &PooledEntry) -> &str {
-    (space.repository.as_ref()).map_or("unknown repository", |repository| repository.name.as_str())
 }
 
 /// The name of the repository `listed` starts in: one of this machine's

@@ -88,6 +88,11 @@ fn pooled_entries(pooled: Vec<Listed>) -> Vec<PooledEntry> {
     (pooled.into_iter())
         .filter(|listed| listed.space.status != ListStatus::Stopped)
         .map(|listed| PooledEntry {
+            blockers: listed
+                .space
+                .progress
+                .map(|progress| progress.blockers)
+                .unwrap_or_default(),
             id: listed.space.id,
             number: listed.space.number,
             name: listed.space.name,

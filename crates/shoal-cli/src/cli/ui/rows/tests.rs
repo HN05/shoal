@@ -297,6 +297,7 @@ fn a_waiting_ci_job_s_row_leads_with_its_space_s_number() {
 #[test]
 fn a_pooled_ci_job_lists_with_its_space_number_and_task() {
     let job = shoal_protocol::model::PooledEntry {
+        blockers: Vec::new(),
         id: "job".to_owned().into(),
         number: 7.into(),
         name: "rust".parse().unwrap(),
@@ -343,6 +344,7 @@ fn unreachable_queues_name_their_machine_and_why() {
 fn a_pooled_start_lists_in_the_queue_s_table_with_the_pool_as_its_machine() {
     let plain = Palette::stdout(true);
     let pooled = shoal_protocol::model::PooledEntry {
+        blockers: Vec::new(),
         id: "pooled".to_owned().into(),
         number: 7.into(),
         name: "docs".parse().unwrap(),
@@ -982,4 +984,38 @@ fn held(held_by: HeldBy) -> EntryWait {
         held_by,
         machine: None,
     }
+}
+
+#[test]
+fn a_pooled_queue_row_names_all_removal_targets_and_reasons() {
+    let mut task = shoal_protocol::test_support::pooled_task("waiting", 119, "desk", (None, 0));
+    let shoal_protocol::hub::pool::PooledWork::Start { launch, edits, .. } = &mut task.work else {
+        unreachable!()
+    };
+    let issue = "https://forge.example/team/app/issues/4630";
+    let space = shoal_ids::space_ids::SpaceId::generate();
+    launch.blockers = vec![issue.into(), space.to_string(), issue.into()];
+    edits
+        .reasons
+        .insert(issue.into(), "Wait for the API".into());
+    let pooled = PooledEntry {
+        blockers: task.blockers(),
+        id: task.space,
+        number: task.number,
+        name: task.name,
+        repository: None,
+        task: None,
+    };
+    let rows = queue_rows(
+        &[],
+        &[pooled],
+        &[],
+        &SpaceNumbers::default(),
+        Palette::stdout(true),
+        false,
+    );
+    let row = &rows[0];
+    assert_eq!(row.matches(issue).count(), 1, "{row}");
+    assert!(row.contains("Wait for the API"), "{row}");
+    assert!(row.contains(space.as_str()), "{row}");
 }

@@ -1419,6 +1419,10 @@ and the claimer read only clearances for their offer's revision. Even if a
 machine misses both the removal and the return of an issue, a late result
 from the earlier poll cannot clear that issue again.
 
+The queue lists the hub's recorded targets and reasons, as status and
+progress do. A machine's own clearances affect only that machine's bid.
+The hub does not remove targets based on one machine's observations.
+
 A claim records the start's launch with the blockers that still hold it as
 admission judges them: without the forge items found cleared for it, and
 the spaces done or removed, since removed work clears. Its agent starts at

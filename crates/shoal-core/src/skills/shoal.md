@@ -231,8 +231,9 @@ shoal set s90 --add-blocker s91 --reason "Wait for the new prerequisite"
 `shoal progress --space s119` shows the targets for removal. Removing an issue
 dependency here affects only this space. A replacement holds the launch
 throughout. Preparation already running and a working turn can finish.
-A stopped agent stays stopped. A start still in the pool needs a machine
-to claim it first.
+Use the same command while a start waits in the hub's pool. Machines check
+the new blockers before bidding. A stopped start stays stopped. Use
+`shoal resume` to offer it again.
 
 ## Child workspaces
 

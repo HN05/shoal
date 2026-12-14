@@ -585,6 +585,10 @@ such spaces stand every 30 seconds, and they block while the hub cannot be
 reached. A start that goes to another machine waits for a queued agent of this
 one as the space the agent's entry starts in.
 
+For a pooled start, `shoal queue --print` shows each blocker by space ID
+or item URL with its reason. Pass that ID or URL to
+[`shoal set --remove-blocker`](progress.md#edit-space-blockers).
+
 ## List the queue
 
 `shoal queue` lists the entries of every repository, or of one with `--repo`.
@@ -691,7 +695,8 @@ cancels it.
 machine reports, and the `entry` itself. `unreachable` lists the machines
 without a listing, each with its `error`, and `hub_unreachable` says why the
 hub could not be asked. `pooled` lists the spaces of the starts that wait in
-the hub's pool for a machine, and leaves out the stopped ones. `entries`
+the hub's pool for a machine, and leaves out the stopped ones. A blocked
+start includes `blockers` with each `target` and `reason`. `entries`
 come in the order of the listing's groups.
 
 Each `entry` gives:

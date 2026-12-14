@@ -27,6 +27,7 @@ pub(in crate::pool) fn command(
 
 fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
     Ok(match operation {
+        Operation::Agent(AgentMethod::Progress { .. }) => Command::Progress,
         Operation::Space(SpaceMethod::SpaceStatus { .. }) => Command::Status,
         Operation::Space(SpaceMethod::SetSpace { change, .. }) => Command::Set(change.checked()?),
         Operation::Removal(RemovalMethod::CheckRemoval { .. }) => Command::CheckRemoval,
@@ -72,7 +73,7 @@ fn ensure_offers_only(resume: &AgentResume, space: &SpaceSelector) -> Result<()>
 fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
     if let Vouched::Space(vouched) = caller {
         ensure!(
-            !vouched.read_only || matches!(command, Command::Status),
+            !vouched.read_only || matches!(command, Command::Status | Command::Progress),
             "a read-only scope only reads; this request would change something"
         );
     }
@@ -82,6 +83,7 @@ fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
             .map_or(Ok(()), |priority| ensure_gives(caller, priority)),
         Command::StartNow { .. } => ensure_ahead_of_queue(caller),
         Command::Status
+        | Command::Progress
         | Command::CheckRemoval
         | Command::CheckStop
         | Command::Stop

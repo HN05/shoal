@@ -103,7 +103,14 @@ A swap never releases work between changes. A blocked space waits before
 preparing or launching. Preparation already running continues. A running
 agent hears about an external edit and finishes its turn. The usual
 [blocked sleep rules](#a-blocked-agent) apply. Editing a stopped space leaves
-it stopped. A start in the hub's pool needs a machine to claim it first.
+it stopped.
+
+You can also edit a start in the [hub's pool](network.md#the-pool).
+The hub saves the whole change before a machine can claim the start.
+Machines check the new blockers before bidding. Removing the last blocker
+lets an unstopped start compete for a slot. Once a machine claims the
+start, Shoal sends edits to that machine. If the machine is offline or
+still recording the start, retry the edit when the machine is ready.
 
 ### Blockers stay in Shoal
 

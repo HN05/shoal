@@ -418,6 +418,13 @@ fn a_read_only_scope_reads_a_pooled_space_and_changes_nothing() {
         command(&status, &space, &reader),
         Ok(Command::Status)
     ));
+    let progress = Operation::Agent(AgentMethod::Progress {
+        space: space.clone(),
+    });
+    assert!(matches!(
+        command(&progress, &space, &reader),
+        Ok(Command::Progress)
+    ));
     let changes = [
         Operation::Space(SpaceMethod::SetSpace {
             space: space.clone(),

@@ -49,6 +49,7 @@ fn a_repository_filter_keeps_another_machine_s_entries_by_origin() {
 #[test]
 fn a_repository_filter_keeps_pooled_starts_of_its_origin_alone() {
     let pooled = |origin: &str| shoal_protocol::model::PooledEntry {
+        blockers: Vec::new(),
         id: "pooled".to_owned().into(),
         number: 7.into(),
         name: "pooled".parse().unwrap(),

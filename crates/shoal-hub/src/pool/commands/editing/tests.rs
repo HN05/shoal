@@ -198,6 +198,51 @@ fn repeated_additions_change_the_reason_without_duplicating_pr_or_ci_waits() {
     };
     assert_eq!(launch.blockers.len(), 3, "{:?}", launch.blockers);
     assert_eq!(launch.blockers[0], FIRST);
-    assert_eq!(edits.reasons["https://forge.example/team/app/pulls/17"], "New reason");
-    assert_eq!(edits.reasons["https://forge.example/team/app/actions/runs/42"], "New reason");
+    assert_eq!(
+        edits.reasons["https://forge.example/team/app/pulls/17"],
+        "New reason"
+    );
+    assert_eq!(
+        edits.reasons["https://forge.example/team/app/actions/runs/42"],
+        "New reason"
+    );
+}
+
+#[test]
+fn status_and_progress_show_the_replacement_while_dependents_wait_on_the_same_space() {
+    let mut db = crate::test_support::with_machines(&["desk"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let mut task = start();
+    task.space = SpaceId::generate();
+    let mut dependent = pooled_task("dependent", 120, "desk", (None, 20));
+    let PooledWork::Start { launch, .. } = &mut dependent.work else {
+        unreachable!()
+    };
+    launch.blockers.push(task.space.to_string());
+    for start in [&task, &dependent] {
+        records::put(&tx, &hub().id, start, UnixTime::EPOCH).unwrap();
+    }
+    let read = |space| {
+        let Body::Progress(progress) = answer(&tx, &hub(), space, Command::Progress).unwrap()
+        else {
+            unreachable!()
+        };
+        progress.unwrap()
+    };
+    let before = read(&task.space);
+    assert_eq!(before.blockers[0].target, FIRST);
+    answer(&tx, &hub(), &task.space, Command::Set(replacement())).unwrap();
+    let after = read(&task.space);
+    assert_eq!(after.blockers.len(), 1, "{after:?}");
+    assert_eq!(after.blockers[0].target, NEXT);
+    assert_eq!(after.blockers[0].reason, "Waiting for the API");
+    let Body::ReportedStatus(status) = answer(&tx, &hub(), &task.space, Command::Status).unwrap()
+    else {
+        unreachable!()
+    };
+    assert_eq!(status.space.space.progress, Some(after));
+    assert_eq!(
+        read(&dependent.space).blockers[0].target,
+        task.space.as_str()
+    );
 }

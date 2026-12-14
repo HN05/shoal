@@ -20,7 +20,7 @@ use crate::{
     launches::Launch,
     list_status::ListStatus,
     model::{QueuedJob, SpaceTask},
-    progress::{Blocker, RecordedBlocker},
+    progress::{Blocker, Progress, RecordedBlocker},
     space_names::{SpaceName, SpaceSelector},
     time::UnixTime,
 };
@@ -56,6 +56,31 @@ pub struct CarriedLogin {
 }
 
 impl PooledTask {
+    pub fn blockers(&self) -> Vec<RecordedBlocker> {
+        let PooledWork::Start { launch, edits, .. } = &self.work else {
+            return Vec::new();
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        launch
+            .blockers
+            .iter()
+            .filter(|target| seen.insert(*target))
+            .filter_map(|target| target.parse::<Blocker>().ok())
+            .map(|blocker| edits.recorded(&blocker))
+            .collect()
+    }
+
+    pub fn progress(&self) -> Option<Progress> {
+        let blockers = self.blockers();
+        (!blockers.is_empty()).then_some(Progress {
+            status: None,
+            steps: Vec::new(),
+            current: None,
+            blockers,
+            updated_at: self.queued_at,
+        })
+    }
+
     pub fn blocker_revision(&self) -> u64 {
         match &self.work {
             PooledWork::Start { edits, .. } => edits.revision,
@@ -146,7 +171,7 @@ impl PooledTask {
             resumable: None,
             permissions: None,
             chat_modes: Vec::new(),
-            progress: None,
+            progress: self.progress(),
             threads: Vec::new(),
             approvals: Vec::new(),
             unsent_since: None,
