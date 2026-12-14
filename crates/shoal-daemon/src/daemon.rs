@@ -570,6 +570,11 @@ async fn start(
     {
         log!("{error:#}");
     }
+    // Before a repository move or the audit verifies the markers.
+    let markers = manager.spaces.mark_worktrees_by_their_ids();
+    startup
+        .step("marking worktrees by their IDs", markers)
+        .await?;
     // Finishing a move restores the states quarantine failed.
     let moves = manager.repositories.finish_moves(&*manager);
     if let Err(error) = startup.step("finishing repository moves", moves).await {
@@ -583,10 +588,6 @@ async fn start(
     };
     startup
         .step("removing earlier tasks' spaces", tasks)
-        .await?;
-    let markers = manager.spaces.mark_worktrees_by_their_ids();
-    startup
-        .step("marking worktrees by their IDs", markers)
         .await?;
     let audit = manager.spaces.audit_worktrees(&*manager);
     startup.step("auditing worktrees", audit).await?;

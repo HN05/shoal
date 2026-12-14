@@ -13,7 +13,6 @@ use shoal_daemon_base::ownership::{
     clear_owner, mark_owner, marked_owner, paths::matches_recorded_worktree_path, verify_owner,
 };
 use shoal_daemon_base::workspace_heads::current_head;
-use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
@@ -340,6 +339,12 @@ impl Spaces {
         workspace: &Workspace,
         record: bool,
     ) -> Result<VerifiedWorktree> {
+        // A repository move that a restart cut off finishes here, after its
+        // worktrees moved away from the admin directories the startup step
+        // rewrote.
+        if record && let Some(git_dir) = self.linked_admin_dir(daemon, workspace).await {
+            remark_space_marker(workspace, git_dir).await?;
+        }
         let git_dir = self.verified_git_dir(daemon, workspace).await?;
         let identity = if record {
             self.record_git_dir(workspace, git_dir).await
@@ -347,6 +352,20 @@ impl Spaces {
             Ok(false)
         };
         Ok(VerifiedWorktree { identity })
+    }
+
+    /// The admin directory Git links the worktree of `workspace` to; none
+    /// for one Git cannot find, which verification then reports.
+    async fn linked_admin_dir(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Option<PathBuf> {
+        if workspace.checkout.unborn() {
+            return None;
+        }
+        let common_dir = self.common_dir(daemon, workspace).await.ok()?;
+        self.linked_git_dir(workspace, &common_dir).await.ok()
     }
 
     /// Re-establishes ownership after a person confirmed the worktree is
@@ -465,17 +484,18 @@ impl Spaces {
 
     /// Rewrites each admin directory marker that names the space working
     /// in the worktree, as releases before worktrees had IDs of their own
-    /// wrote it, to name the worktree. Runs at startup, before the audit
-    /// verifies the markers.
+    /// wrote it, to name the worktree, under the file access time limit.
+    /// Runs at startup, before anything verifies the markers.
     pub async fn mark_worktrees_by_their_ids(&self) -> Result<()> {
         for workspace in self.list_workspaces().await? {
             let Some(git_dir) = workspace.checkout.git_dir().map(Path::to_owned) else {
                 continue;
             };
-            let (space, worktree) = (workspace.id.clone(), worktree_id(&workspace).clone());
-            let remarked =
-                off_runtime::run(move || remark_space_marker(&git_dir, &space, &worktree)).await;
-            if let Err(error) = remarked {
+            let remarked = remark_space_marker(&workspace, git_dir);
+            let checked = self
+                .file_access
+                .checked(&self.notifications, &workspace.path, remarked);
+            if let Err(error) = checked.await {
                 crate::log!(
                     "owner marker of {} not rewritten: {error:#}",
                     workspace.name
@@ -561,12 +581,17 @@ fn release_stale_marker(
     Ok(())
 }
 
-/// Marks `git_dir` as `worktree`'s where its marker names `space`.
-fn remark_space_marker(git_dir: &Path, space: &SpaceId, worktree: &WorktreeId) -> Result<()> {
-    if marked_owner(git_dir)?.as_deref() == Some(space.as_str()) {
-        mark_owner(git_dir, worktree.as_str())?;
-    }
-    Ok(())
+/// Marks `git_dir` as the worktree's of `workspace` where its marker names
+/// the space working there.
+async fn remark_space_marker(workspace: &Workspace, git_dir: PathBuf) -> Result<()> {
+    let (space, worktree) = (workspace.id.clone(), worktree_id(workspace).clone());
+    off_runtime::run(move || {
+        if marked_owner(&git_dir)?.as_deref() == Some(space.as_str()) {
+            mark_owner(&git_dir, worktree.as_str())?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Returns whether it already was.

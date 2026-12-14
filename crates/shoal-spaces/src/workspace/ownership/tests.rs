@@ -257,3 +257,24 @@ async fn startup_remarks_a_marker_naming_the_space_with_the_worktree() -> Result
     assert_eq!(marked_owner(&admin_dir)?.as_deref(), Some(worktree));
     Ok(())
 }
+
+#[tokio::test]
+async fn recording_a_worktree_s_identity_remarks_a_marker_naming_the_space() -> Result<()> {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = manager
+        .create_workspace(&repo.id, "moved".into(), None, None, None)
+        .await?;
+    let admin_dir = git::git_dir(&workspace.path).await?;
+    fs::write(admin_dir.join(OWNER_MARKER), format!("{}\n", workspace.id))?;
+
+    (manager.spaces)
+        .verify_and_record_worktree(&*manager.daemon, &workspace, true)
+        .await?;
+    let worktree = workspace.repository.worktree.id.as_str();
+    assert_eq!(marked_owner(&admin_dir)?.as_deref(), Some(worktree));
+    Ok(())
+}
