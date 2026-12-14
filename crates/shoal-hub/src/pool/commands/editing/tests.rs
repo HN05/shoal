@@ -91,7 +91,7 @@ fn a_replacement_survives_a_lost_grant_reply_and_excludes_a_racing_edit() {
     assert_eq!(launch.blockers, [NEXT]);
     assert_eq!(launch.base.as_deref(), Some("next"));
     assert_eq!(edits.reasons[NEXT], "Waiting for the API");
-    assert!(edits.ignored_dependencies.contains(FIRST));
+    assert_eq!(edits.ignored_dependencies, [FIRST.to_owned()].into());
 }
 
 #[test]
