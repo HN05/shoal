@@ -226,7 +226,7 @@ fn trust_key(path: &Path) -> PathBuf {
         .unwrap_or_else(|_| path.to_owned())
 }
 
-fn claude_config(environment: &AgentEnvironment) -> Result<std::path::PathBuf> {
+pub(super) fn claude_config(environment: &AgentEnvironment) -> Result<std::path::PathBuf> {
     env::claude_config_dir_from(|name| environment.variable(name)).map(|dir| {
         dir.unwrap_or_else(|| environment.home.to_owned())
             .join(".claude.json")

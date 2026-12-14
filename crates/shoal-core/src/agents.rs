@@ -44,6 +44,15 @@ use shoal_protocol::transcripts::AgentEnvironment;
 /// What an agent needs beyond its configured command and described
 /// arguments. Each default adds nothing.
 pub trait Integration: Sync {
+    fn usage_account(
+        &self,
+        _command: &[OsString],
+        _directory: &Path,
+        _environment: &AgentEnvironment,
+    ) -> Option<shoal_protocol::usage::Account> {
+        None
+    }
+
     fn take_positional_prompt(&self, _args: &mut Vec<String>) -> Option<String> {
         None
     }

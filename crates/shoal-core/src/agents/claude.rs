@@ -15,6 +15,15 @@ use crate::{
 pub(super) struct Claude;
 
 impl Integration for Claude {
+    fn usage_account(
+        &self,
+        command: &[OsString],
+        directory: &Path,
+        environment: &AgentEnvironment,
+    ) -> Option<shoal_protocol::usage::Account> {
+        account::of(command, directory, environment)
+    }
+
     /// Its settings carry the proxy's URL once the wrapper merges them, so
     /// a proxied launch's hooks are its plain ones.
     fn hook_args(&self, space: AgentSpace, _proxied: bool) -> std::io::Result<Vec<OsString>> {
@@ -363,6 +372,7 @@ const CUSTOM_HEADERS: &str = "ANTHROPIC_CUSTOM_HEADERS";
 /// lifetime is set elsewhere.
 const PROMPT_CACHE_1H: &str = "ENABLE_PROMPT_CACHING_1H";
 
+mod account;
 mod edits;
 mod plan;
 mod prompt_cache;

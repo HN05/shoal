@@ -10,6 +10,20 @@ use serde_json::{Map, Value};
 
 use super::AgentEnvironment;
 
+/// Variables with which Claude Code uses another provider than a claude.ai
+/// login, where it keeps the 5-minute cache unless told otherwise.
+pub(super) const OTHER_PROVIDERS: [&str; 3] = [
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+];
+
+/// Whether a flag variable is on: set to anything but a false value.
+pub(super) fn enabled(value: &std::ffi::OsStr) -> bool {
+    let value = value.to_string_lossy().to_ascii_lowercase();
+    !matches!(value.as_str(), "" | "0" | "false" | "no" | "off")
+}
+
 /// Merge every `--settings` before a `--` in `args` into the first one's
 /// place, in order, with the proxy's URL as its `ANTHROPIC_BASE_URL`. A value
 /// that is not a JSON object names a settings file, relative to the
@@ -53,7 +67,7 @@ fn has_credential(
 
 /// The value Claude Code takes for the variable `name`: the `env` of the
 /// first of `ranked` that sets it, else what `variable` reads.
-fn effective(
+pub(super) fn effective(
     name: &str,
     ranked: &[Value],
     variable: &dyn Fn(&str) -> Option<OsString>,
@@ -141,7 +155,7 @@ fn project(directory: &Path) -> [Value; 2] {
     ["settings.local.json", "settings.json"].map(|name| read_file(&settings.join(name)))
 }
 
-fn read_file(path: &Path) -> Value {
+pub(super) fn read_file(path: &Path) -> Value {
     std::fs::read(path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())

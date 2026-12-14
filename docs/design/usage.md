@@ -146,6 +146,12 @@ after the execution ends or the daemon restarts. A new execution that
 resumes a session supplies its own account. A launch that reports no account
 leaves the field empty.
 
+Claude Code's integration checks its effective settings and environment.
+It hashes a gateway token or an API key when one supplies the login. A key
+for a custom API endpoint counts as a gateway key. For a subscription it
+hashes the account UUID from `.claude.json`, or the email when the UUID
+is absent. Shoal runs no credential helper to discover an account.
+
 ## Format drift
 
 A change in a tool's session format never quietly stops the records. A
