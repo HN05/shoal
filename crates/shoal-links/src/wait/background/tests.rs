@@ -5,7 +5,12 @@ use shoal_protocol::model::Relation;
 use shoal_store::test_support::seeds;
 
 use super::*;
-use crate::{follow_ups::FollowUp, stand_in::service};
+use crate::{
+    follow_ups::FollowUp,
+    head_statuses::PolledHead,
+    stand_in::service,
+    wait::{conflict_cancels::Conflict, pr_ends::PrEnd},
+};
 
 mod changes;
 mod polled;
@@ -134,6 +139,10 @@ async fn a_new_conflict_of_an_owned_pr_cancels_its_runs() {
         at_base('c', true),
     ])
     .await;
+    assert_eq!(follow_ups, conflict_actions());
+}
+
+fn conflict_actions() -> FollowUps {
     let conflict = Conflict {
         pr: PR.parse().unwrap(),
         head: "a".repeat(40).parse().unwrap(),
@@ -146,7 +155,7 @@ async fn a_new_conflict_of_an_owned_pr_cancels_its_runs() {
     };
     let cancel = FollowUp::CancelConflictingRuns(fix(), vec![conflict]);
     let post = FollowUp::PostHeadStatuses(fix(), vec![head]);
-    assert_eq!(follow_ups, FollowUps::call(cancel).then(post));
+    FollowUps::call(cancel).then(post)
 }
 
 #[tokio::test]
@@ -238,4 +247,38 @@ async fn a_taken_read_older_than_a_baseline_a_watch_start_set_up_leaves_it() {
     assert_eq!(recorded.await.unwrap(), FollowUps::default());
     let after = observed_item(&store.state(), &fix(), PR);
     assert_eq!(serde_json::to_value(after).unwrap(), baseline);
+}
+
+#[tokio::test]
+async fn a_space_acts_only_on_the_assigned_pr_when_it_also_follows_a_related_pr() {
+    let mut fixture = crate::stand_in::fixture::Fixture::new("").await;
+    let id = fixture.workspace("fix", "fix").await.id;
+    fixture.watch(&id, PR).await;
+    let related = "https://forge.example/team/repo/pulls/2";
+    let item = shoal_protocol::model::LinkedItem {
+        url: related.parse().unwrap(),
+        title: None,
+    };
+    fixture
+        .links
+        .record_items(&id, vec![(Relation::Related, item)])
+        .await
+        .unwrap();
+    let actions = fixture.store.write(move |tx| {
+        let agents = OwnAgents::new([id.clone()], []);
+        let poll = |read: Snapshot| {
+            let observations = vec![(PR.to_owned(), read.clone()), (related.to_owned(), read)];
+            record_baseline(tx, &id, observations, None, &agents)
+        };
+        drop(poll(at_base('b', false))?);
+        drop(poll(at_base('c', true))?);
+        let conflict = poll(at_base('c', true))?;
+        let merge = poll(pr().with_state(Some(SnapshotState::Merged)))?;
+        Ok((conflict, merge))
+    });
+    let (conflict, merge) = actions.await.unwrap();
+    assert_eq!(conflict, conflict_actions());
+    let sync = FollowUp::SyncRepository(RepositoryId::from("repo"));
+    let told = FollowUp::TellPrEnded(fix_ended(PrEnd::Merged));
+    assert_eq!(merge, FollowUps::call(sync).then(told));
 }

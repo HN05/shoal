@@ -293,10 +293,10 @@ fn recorded_urls(
     let Some(items) = selected_items(records, &db.read(), id, selection, agents)? else {
         return Ok(None);
     };
-    // A PR linked or unlinked since the poll changes what the branch
+    // A PR assigned or unassigned since the poll changes what the branch
     // reports, and a completion recorded since ends its check; a chat works
     // on none.
-    let branch = if watches_branch(selection) && branch_report(&items) == poll.report {
+    let branch = if watches_branch(selection) && branch_report(&db.state(), id) == poll.report {
         checked_branch(db, records, id)?
     } else {
         None

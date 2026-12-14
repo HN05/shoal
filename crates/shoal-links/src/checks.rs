@@ -7,7 +7,7 @@ use shoal_forge_types::{
     capability::Capability,
     ci::checks::CheckLog,
     items::{
-        link::{LinkKind, Selection},
+        link::{ItemKind, LinkKind, Selection},
         reference::ItemRef,
     },
     updates::Update,
@@ -23,7 +23,6 @@ use crate::{
     place::{Access, Place},
     space::LinkSpace,
     target::NOTHING_LINKED,
-    wait::followed::followed_items,
 };
 
 impl Links {
@@ -82,7 +81,7 @@ impl Links {
     }
 
     /// The log of the failed check `name` of the PR `selection` names in
-    /// the `target` repository, or of the space's linked PR, read as the
+    /// the `target` repository, or of the space's assigned PR, read as the
     /// agent account in the request's own repository and as `caller`
     /// elsewhere.
     pub async fn check_log(
@@ -106,7 +105,7 @@ impl Links {
     }
 
     /// The URL of the one PR `selection` names on `forge`, which in a
-    /// space may be its linked PR.
+    /// space may be its assigned PR.
     async fn check_log_pr(
         &self,
         space: Option<&LinkSpace>,
@@ -124,8 +123,11 @@ impl Links {
             kind: Some(LinkKind::Pr),
             input: selection.input.clone(),
         };
-        // Of the linked PRs, only an assigned one is read without a number.
-        let prs = (self.selection_items(space, &selection, followed_items)).await?;
+        let prs = self
+            .selection_items(space, &selection, |state, id, _| {
+                crate::linked::assigned_items(state, id, Some(ItemKind::Pr))
+            })
+            .await?;
         match prs.as_slice() {
             [pull] if pull.kind() == LinkKind::Pr => Ok(pull.clone()),
             _ => bail!(ONE_PR),

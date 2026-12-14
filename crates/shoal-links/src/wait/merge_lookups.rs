@@ -238,8 +238,7 @@ impl Links {
         id: &SpaceId,
         observations: &[(String, Snapshot)],
     ) -> Result<Option<MergeTarget>> {
-        let merged = |snapshot: &Snapshot| snapshot.state() == Some(SnapshotState::Merged);
-        if !observations.iter().any(|(_, snapshot)| merged(snapshot)) {
+        if !has_owned_merge(&self.store.state(), id, observations)? {
             return Ok(None);
         }
         (self.configured_merge_target(daemon, id).await)
@@ -299,7 +298,7 @@ pub struct UnseenPrs {
 /// How a space follows the merge of a PR.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Following {
-    /// It does not: the space neither watches the PR nor links it as
+    /// It does not: the space neither has the PR assigned nor links it as
     /// opened, or it merged into another branch.
     Not,
     /// It looks up the runs of the merge commit.
@@ -309,7 +308,7 @@ pub enum Following {
 }
 
 /// Look up the runs of the merge commit `snapshot` shows for the PR at
-/// `url` from `now`, when the space `id` follows the PR, it merged into
+/// `url` from `now`, when the space `id` owns the PR, it merged into
 /// `target`'s branch and no lookup already does.
 pub fn follow_merge(
     db: &Write<'_>,
@@ -322,7 +321,7 @@ pub fn follow_merge(
     if snapshot.base_branch() != Some(&target.default_branch) {
         return Ok(Following::Not);
     }
-    let Some(pr) = followed_pr(&db.state(), id, url)? else {
+    let Some(pr) = owned_pr(&db.state(), id, url)? else {
         return Ok(Following::Not);
     };
     let Some(commit) = snapshot.merge_commit() else {
@@ -333,15 +332,28 @@ pub fn follow_merge(
     Ok(Following::Runs)
 }
 
-/// The PR at `url`, when the space `id` watches it or links it as opened.
-pub(crate) fn followed_pr(state: &State, id: &SpaceId, url: &str) -> Result<Option<ItemRef>> {
-    let watched = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
+fn has_owned_merge(
+    state: &State,
+    id: &SpaceId,
+    observations: &[(String, Snapshot)],
+) -> Result<bool> {
+    for (url, read) in observations {
+        if read.state() == Some(SnapshotState::Merged) && owned_pr(state, id, url)?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The PR at `url`, when the space `id` is assigned it or opened it.
+fn owned_pr(state: &State, id: &SpaceId, url: &str) -> Result<Option<ItemRef>> {
+    let assigned = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
     let opened = crate::linked::recorded_items(state, id, Relation::Opened)?;
     let opened = opened.into_iter().map(|item| item.url);
-    Ok(watched
+    Ok(assigned
         .into_iter()
         .chain(opened)
-        .find(|pull| pull.url() == url))
+        .find(|pull| pull.kind() == LinkKind::Pr && pull.url() == url))
 }
 
 /// Look up the runs of `commit` on `branch`, which `merged` left there at
@@ -409,7 +421,7 @@ pub(crate) fn looking_spaces(state: &State) -> impl Iterator<Item = SpaceId> {
         .map(|lookup| lookup.space_id.clone())
 }
 
-/// The PRs the space `id` watches that neither the background poll's
+/// The assigned PRs of the space `id` that neither the background poll's
 /// baseline nor its watch cursor shows merged or closed.
 pub fn unseen_prs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let mut unseen = Vec::new();

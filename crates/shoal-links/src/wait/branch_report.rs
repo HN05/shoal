@@ -3,15 +3,13 @@ use anyhow::Result;
 use shoal_daemon_base::file_access::stalled_check;
 use shoal_forge::updates::{MergeCheck, Snapshot};
 use shoal_forge_types::{
-    items::{
-        link::{LinkKind, Selection},
-        reference::ItemRef,
-    },
+    items::link::Selection,
     updates::{Update, UpdateKind},
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::ConflictCheck;
 use shoal_refs::BranchName;
+use shoal_store::State;
 
 use super::changes::queue_update;
 use crate::{Links, daemon::Daemon};
@@ -21,7 +19,7 @@ use crate::{Links, daemon::Daemon};
 const MAX_LISTED_FILES: usize = 10;
 
 /// What a workspace branch's local check reports: every conflict, or only
-/// sensitive files changed on both sides while a linked PR's forge reports
+/// sensitive files changed on both sides while an assigned PR's forge reports
 /// its conflicts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BranchReport {
@@ -29,12 +27,11 @@ pub enum BranchReport {
     ChangedOnBothSides,
 }
 
-/// What the branch of a space following `items` reports.
-pub fn branch_report(items: &[ItemRef]) -> BranchReport {
-    if items.iter().any(|item| item.kind() == LinkKind::Pr) {
-        BranchReport::ChangedOnBothSides
-    } else {
+pub(super) fn branch_report(state: &State, id: &SpaceId) -> BranchReport {
+    if crate::pr::watched_prs(state, id).is_empty() {
         BranchReport::Conflicts
+    } else {
+        BranchReport::ChangedOnBothSides
     }
 }
 

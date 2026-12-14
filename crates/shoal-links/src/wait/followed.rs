@@ -22,23 +22,34 @@ use shoal_store::State;
 /// links covers.
 pub type LinkedItems = fn(&State, &SpaceId, Option<LinkKind>) -> Result<Vec<ItemRef>>;
 
-/// The items a watch of `kind`, or of every kind, and the background poll
-/// follow: the assigned issue and PRs, and every linked run, finished or
-/// not, since a rerun starts a new attempt of the same run. Lookups of an
-/// item whose activity ended stop apart from this, as
-/// [`Snapshot::activity_ended`] decides.
 pub fn followed_items(state: &State, id: &SpaceId, kind: Option<LinkKind>) -> Result<Vec<ItemRef>> {
-    let mut items = match kind {
-        None => crate::linked::assigned_items(state, id, None)?,
-        Some(kind) => match kind.item() {
-            Some(kind) => crate::linked::assigned_items(state, id, Some(kind))?,
-            None => Vec::new(),
-        },
+    let followed = followed_links(state, id, kind)?;
+    Ok(followed.into_iter().map(|(_, url)| url).collect())
+}
+
+pub(super) fn followed_links(
+    state: &State,
+    id: &SpaceId,
+    kind: Option<LinkKind>,
+) -> Result<Vec<(Relation, ItemRef)>> {
+    let assigned = match kind {
+        Some(LinkKind::Ci) => Vec::new(),
+        _ => crate::linked::assigned_items(state, id, kind.and_then(LinkKind::item))?,
     };
+    let mut links: Vec<_> = assigned
+        .into_iter()
+        .map(|url| (Relation::Assigned, url))
+        .collect();
     if matches!(kind, None | Some(LinkKind::Ci)) {
-        items.extend(linked_runs(state, id)?);
+        let recorded = crate::records::items::of_space(state, id)?;
+        links.extend(
+            recorded
+                .into_iter()
+                .filter(|item| item.kind == LinkKind::Ci)
+                .map(|item| (item.relation, item.url)),
+        );
     }
-    Ok(items)
+    Ok(links)
 }
 
 /// The items `shoal view` shows for `kind`, or every kind: every linked
@@ -51,22 +62,17 @@ pub fn shown_items(state: &State, id: &SpaceId, kind: Option<LinkKind>) -> Resul
         .collect())
 }
 
-/// Every run the workspace links, oldest first.
-fn linked_runs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    let items = crate::records::items::of_space(state, id)?.into_iter();
-    Ok((items.filter(|item| item.kind == LinkKind::Ci))
-        .map(|item| item.url)
-        .collect())
-}
-
 pub fn watches_open_pr(state: &State, id: &SpaceId) -> Result<bool> {
-    Ok(!open_prs(state, id)?.is_empty())
+    let prs = followed_items(state, id, Some(LinkKind::Pr))?;
+    Ok(prs
+        .iter()
+        .any(|pr| observed_item(state, id, pr.url()).is_none_or(|read| !read.concluded())))
 }
 
 /// Whether the space links a CI run that no poll has seen finish, so its
 /// result is still to come.
 pub fn watches_unfinished_run(state: &State, id: &SpaceId) -> Result<bool> {
-    for url in linked_runs(state, id)? {
+    for url in followed_items(state, id, Some(LinkKind::Ci))? {
         if observed_item(state, id, url.url()).is_none_or(|snapshot| !snapshot.run_finished()) {
             return Ok(true);
         }
@@ -102,17 +108,6 @@ fn following(state: &State) -> HashSet<SpaceId> {
     let linking = crate::records::items::spaces(state);
     let merging = super::merge_lookups::looking_spaces(state);
     watching.chain(linking).chain(merging).collect()
-}
-
-/// The PRs the workspace watches that no poll has seen merged or closed.
-fn open_prs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    let mut open = Vec::new();
-    for url in crate::linked::assigned_items(state, id, Some(ItemKind::Pr))? {
-        if observed_item(state, id, url.url()).is_none_or(|snapshot| !snapshot.concluded()) {
-            open.push(url);
-        }
-    }
-    Ok(open)
 }
 
 /// The PRs the space `id` links as opened, and does not watch, that no

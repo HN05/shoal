@@ -86,7 +86,7 @@ impl Links {
         let space = (self.find_link_space(daemon, id, repository).await?)
             .with_context(|| format!("space {id} no longer exists"))?;
         let items = self.watched_items(daemon, &space, selection).await?;
-        let report = branch_report(&items);
+        let report = branch_report(&self.store.state(), id);
         let branch = watches_branch(selection).then(|| space.branch().map(str::to_owned));
         let branch = branch.flatten();
         let mut keys = items.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -179,8 +179,8 @@ impl Links {
 
     /// The local check of the workspace `space`'s `branch` as `report` keeps
     /// it, or none when it could report nothing: its assignment is done, so
-    /// its work is finished and a failed check must not wake its agent, or a
-    /// linked PR leaves conflicts to the forge and the repository lists no
+    /// its work is finished and a failed check must not wake its agent, or an
+    /// assigned PR leaves conflicts to the forge and the repository lists no
     /// sensitive files. A check of a head an assigned PR merged at finds
     /// nothing.
     pub async fn branch_observation(

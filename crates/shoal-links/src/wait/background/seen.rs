@@ -1,7 +1,12 @@
 //! What a space does about the changes a background poll saw, decided from
 //! what the poll's transaction read.
+use shoal_forge::updates::Snapshot;
+use shoal_forge_types::{
+    items::{link::LinkKind, reference::ItemRef},
+    updates::{Update, UpdateKind},
+};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::{model::Relation, space_names::SpaceName};
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
@@ -42,6 +47,52 @@ pub(super) struct PolledSpace {
 }
 
 impl Seen {
+    pub fn activity(
+        &mut self,
+        relation: Relation,
+        item: &ItemRef,
+        previous: Option<&Snapshot>,
+        current: &Snapshot,
+    ) -> Vec<Update> {
+        let changes = previous
+            .map(|read| read.changes(current, item.url()))
+            .unwrap_or_default();
+        if relation == Relation::Related || item.kind() == LinkKind::Ci {
+            return changes;
+        }
+        self.heads.extend(PolledHead::of(item, current));
+        if let Some(previous) = previous {
+            self.changed_draft |= previous.draft_changed(current);
+            self.lost_assignee |= previous.assignee_removed(current);
+        }
+        for update in &changes {
+            self.owned_change(item, current, update.kind);
+            if relation == Relation::Assigned
+                && let Some(end) = PrEnd::of(item.kind(), update.kind)
+            {
+                self.ended.push((item.to_string(), end));
+            }
+        }
+        match relation {
+            Relation::Opened => Vec::new(),
+            _ => changes,
+        }
+    }
+
+    fn owned_change(&mut self, item: &ItemRef, current: &Snapshot, kind: UpdateKind) {
+        self.merged |= kind == UpdateKind::Merged;
+        if kind == UpdateKind::MergeConflict
+            && let Some(head) = current
+                .head()
+                .filter(|head| current.conflict_reported_at(head))
+        {
+            self.conflicts.push(Conflict {
+                pr: item.clone(),
+                head: head.clone(),
+            });
+        }
+    }
+
     /// What `space` does about what the poll saw: sync its repository once
     /// one of its items merged, publish its progress once a PR moved into
     /// or out of draft, settle the agent account on its issues again once

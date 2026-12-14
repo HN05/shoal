@@ -136,7 +136,7 @@ impl Links {
         let followed = followed_items(&state, &space.id, None)?;
         let opened = opened_open_prs(&state, &space.id)?;
         let any = !followed.is_empty() || !opened.is_empty();
-        let report = branch_report(&followed);
+        let report = branch_report(&state, &space.id);
         let mut items = self.items_to_look_up(space, followed, Follower::Background);
         items.extend(opened.into_iter().map(Lookup::from));
         Ok(SpaceLookups { items, report, any })
@@ -172,8 +172,8 @@ impl Links {
         looked_up
     }
 
-    /// The background poll's check of `space`'s branch, made only beside a
-    /// linked PR: without one, a watch checks the branch.
+    /// The background poll's check of `space`'s branch, made only beside an
+    /// assigned PR: without one, a watch checks the branch.
     async fn background_branch_observation(
         &self,
         daemon: &dyn Daemon,

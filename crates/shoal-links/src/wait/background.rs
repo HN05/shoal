@@ -15,24 +15,22 @@ use shoal_daemon_base::events;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
     items::{link::Selection, reference::ItemRef},
-    updates::{SnapshotState, UpdateKind},
+    updates::SnapshotState,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{space_names::SpaceName, time::UnixTime};
+use shoal_protocol::{model::Relation, space_names::SpaceName, time::UnixTime};
 use shoal_store::tree::OwnAgents;
 
 use super::{
     activity::{Delivery, Polled},
     branch_report::BranchReport,
-    conflict_cancels::Conflict,
-    followed::{followed_items, observed_item, opened_open_prs},
-    merge_lookups::{MergeTarget, follow_merge, followed_pr},
-    pr_ends::PrEnd,
+    followed::{followed_links, observed_item, opened_open_prs},
+    merge_lookups::{MergeTarget, follow_merge},
     records::{ObservedWriter, StoredObserved},
     sharing::Record,
     starts::PollStart,
 };
-use crate::{Links, daemon::Daemon, follow_ups::FollowUps, head_statuses::PolledHead};
+use crate::{Links, daemon::Daemon, follow_ups::FollowUps};
 use seen::{PolledSpace, Seen};
 
 impl Links {
@@ -63,7 +61,7 @@ impl Links {
     ) -> Result<()> {
         let polled = Polled {
             selection: &Selection::default(),
-            // A background poll checks the branch only beside a linked PR.
+            // A background poll checks the branch only beside an assigned PR.
             report: BranchReport::ChangedOnBothSides,
             start,
             taken,
@@ -127,17 +125,17 @@ fn record_baseline(
 ) -> Result<FollowUps> {
     shoal_store::require_ready_space(&tx.state(), id)?;
     let state = tx.state();
-    let linked = followed_items(&state, id, None)?;
+    let mut polled = followed_links(&state, id, None)?;
     let opened = opened_open_prs(&state, id)?;
+    polled.extend(opened.into_iter().map(|pr| (Relation::Opened, pr)));
     let mut seen = Seen::default();
     for (url, snapshot) in observations {
-        let Some((item, followed)) = polled_item(&linked, &opened, &url) else {
+        let Some((relation, item)) = polled.iter().find(|(_, item)| item.url() == url) else {
             continue;
         };
         let observed = Observed {
-            url: &url,
             item,
-            followed,
+            relation: *relation,
             snapshot,
         };
         record_baseline_item(tx, id, observed, merges, &mut seen)?;
@@ -158,24 +156,9 @@ fn polled_space(db: &Read<'_>, id: &SpaceId, agents: &OwnAgents) -> Result<Polle
     })
 }
 
-/// The polled item at `url`, among the `linked` items the space follows
-/// and the `opened` PRs read only for their merges, and whether the space
-/// follows it.
-fn polled_item<'a>(
-    linked: &'a [ItemRef],
-    opened: &'a [ItemRef],
-    url: &str,
-) -> Option<(&'a ItemRef, bool)> {
-    let find = |items: &'a [ItemRef]| items.iter().find(|item| item.url() == url);
-    (find(linked).map(|item| (item, true))).or_else(|| find(opened).map(|item| (item, false)))
-}
-
 struct Observed<'a> {
-    url: &'a str,
     item: &'a ItemRef,
-    /// Whether the space follows the item's activity, which the space's log
-    /// records, rather than only its merge.
-    followed: bool,
+    relation: Relation,
     snapshot: Snapshot,
 }
 
@@ -189,7 +172,12 @@ fn record_baseline_item(
     merges: Option<&MergeTarget>,
     seen: &mut Seen,
 ) -> Result<()> {
-    let (url, mut snapshot) = (observed.url, observed.snapshot);
+    let Observed {
+        item,
+        relation,
+        mut snapshot,
+    } = observed;
+    let url = item.url();
     let previous = observed_item(&tx.state(), id, url);
     if previous.is_none() && snapshot.unread() {
         return Ok(());
@@ -203,46 +191,10 @@ fn record_baseline_item(
     {
         follow_merge(tx, id, url, &snapshot, target, now)?;
     }
-    if let Some(previous) = previous {
-        seen.changed_draft |= previous.draft_changed(&snapshot);
-        seen.lost_assignee |= previous.assignee_removed(&snapshot);
-        for update in previous.changes(&snapshot, url) {
-            seen.merged |= update.kind == UpdateKind::Merged;
-            if update.kind == UpdateKind::MergeConflict {
-                seen.conflicts
-                    .extend(owned_conflict(&tx.state(), id, url, &snapshot)?);
-            }
-            if observed.followed {
-                let kind = observed.item.kind();
-                events::record_item_activity(tx, id, kind, url, &update)?;
-                let ended = PrEnd::of(kind, update.kind);
-                seen.ended.extend(ended.map(|end| (url.to_owned(), end)));
-            }
-        }
+    for update in seen.activity(relation, item, previous.as_ref(), &snapshot) {
+        events::record_item_activity(tx, id, item.kind(), url, &update)?;
     }
-    seen.heads.extend(PolledHead::of(observed.item, &snapshot));
     save_observation(tx, id, url, &snapshot)
-}
-
-/// The conflict of the PR at `url` at the head `snapshot` shows, when the
-/// space `id` is assigned the PR or opened it, and so owns it.
-fn owned_conflict(
-    state: &shoal_store::State,
-    id: &SpaceId,
-    url: &str,
-    snapshot: &Snapshot,
-) -> Result<Option<Conflict>> {
-    let Some(head) = snapshot
-        .head()
-        .filter(|head| snapshot.conflict_reported_at(head))
-    else {
-        return Ok(None);
-    };
-    let pr = followed_pr(state, id, url)?;
-    Ok(pr.map(|pr| Conflict {
-        pr,
-        head: head.clone(),
-    }))
 }
 
 /// Establish the background baseline of the item at `url` for the space
