@@ -1309,7 +1309,7 @@ async fn tracked_agent_dying_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    run_tracked_agent("touch started; while :; do sleep 1; done", None).await;
+    run_tracked_agent("touch started; exec sleep 300", None).await;
 }
 
 /// Launch the agent of `workspace` that a signal ends, idle once it runs,
@@ -1353,8 +1353,6 @@ async fn only_execution_record(
         .remove(0)
 }
 
-/// Send `signal` to the agent's own process group, which a wrapper signalled
-/// first may already have stopped.
 fn signal_agent(execution: &crate::model::Execution, signal: Signal) {
     let group = Pid::from_raw(execution.group_id.unwrap().cast_signed()).unwrap();
     match rustix::process::kill_process_group(group, signal) {
@@ -1411,9 +1409,10 @@ async fn an_idle_agent_a_signal_to_it_alone_ends_sleeps_until_an_update() {
 async fn an_idle_agent_a_signal_to_it_and_its_wrapper_ends_sleeps_until_an_update() {
     let (_root, manager, workspace, serving) = fixture().await;
     let (agent, execution) = idle_dying_agent(&manager, &workspace).await;
-    let wrapper = execution.wrapper.clone().unwrap();
-    crate::process::identity::signal(&wrapper, Signal::TERM).unwrap();
-    signal_agent(&execution, Signal::TERM);
+    let wrapper = execution.wrapper.as_ref().unwrap();
+    let child = execution.child.as_ref().unwrap();
+    crate::process::identity::signal(wrapper, Signal::TERM).unwrap();
+    crate::process::identity::signal(child, Signal::TERM).unwrap();
     bounded(agent).await.unwrap().unwrap();
     sleeps_until_an_update(&manager, &workspace, &execution).await;
     serving.abort();
