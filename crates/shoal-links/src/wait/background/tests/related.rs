@@ -358,9 +358,11 @@ async fn a_poll_after_restart_delivers_an_interrupted_assignment_once() {
     let (mut fixture, [_, chat]) = related(&server.host).await;
     let watch = Registration {
         kind: RegistrationKind::Watch {
-            urls: vec![format!("http://{}/team/repo/pulls/1", server.host)
-                .parse()
-                .unwrap()],
+            urls: vec![
+                format!("http://{}/team/repo/pulls/1", server.host)
+                    .parse()
+                    .unwrap(),
+            ],
             merged_head: None,
         },
         error: None,
