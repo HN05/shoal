@@ -383,8 +383,6 @@ impl Agents {
             .fitting_entries(daemon, &work, published.is_some())
             .await?;
         self.agent_queue.grant_jobs(&admission.grants.tokens);
-        // Before the admitted runs hear of their admission, which names it.
-        self.agent_queue.grant_at_start(&admission.grants.at_start);
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_waits(daemon, &work, &admission, published.is_some())
@@ -399,8 +397,9 @@ impl Agents {
         }
         self.tell_alerted_restores(daemon, &work, &admitted).await?;
         let agent_memory = admission.agent_memory;
+        let at_start = &admission.grants.at_start;
         let Some(granted) = self
-            .grant_admission(daemon, &work, admitted, published)
+            .grant_admission(daemon, &work, (admitted, at_start), published)
             .await
         else {
             return Ok(false);
@@ -688,8 +687,8 @@ impl Agents {
     }
 
     /// Grant the `admitted` entries of `work` their start: wake the runners for
-    /// a CI job, let each restore's waiting wrapper go and admit one-shot runs,
-    /// and record each grant for the displacements it holds. Those that waited for healthy readings use up the recovery epoch
+    /// a CI job, let each restore's waiting wrapper go and admit one-shot runs
+    /// with the jobs `at_start` grants them, and record each grant for the displacements it holds. Those that waited for healthy readings use up the recovery epoch
     /// `published`, which a restore the daemon starts keeps for its agent to
     /// check. Returns what it granted, or none when a stop, reload or unsafe
     /// reading withdrew the readings since; the pass it wakes decides again.
@@ -697,7 +696,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         work: &WaitingWork,
-        admitted: Vec<QueueEntryId>,
+        (admitted, at_start): (Vec<QueueEntryId>, &[(QueueEntryId, u32)]),
         published: Option<u64>,
     ) -> Option<Granted> {
         if work.admits(&admitted, |work| matches!(work, Work::Job { .. })) {
@@ -721,6 +720,8 @@ impl Agents {
         }
         // Before the one-shot runs leave: each is granted too.
         self.agent_queue.claims_admitted(&admitted);
+        // Before the runs hear of their admission, which names their jobs.
+        self.agent_queue.grant_at_start(at_start);
         let mut granted = Granted::default();
         for id in admitted {
             match self.agent_queue.admit_oneshot(&id) {
