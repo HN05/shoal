@@ -242,12 +242,7 @@ pub fn drop_pending_of_removed(
     let mut pending = store::pending_by(&state, &Writer::Space(space.clone()));
     pending.extend(crate::store::reviewing(&state, space));
     pending.extend(store::pending_of_workspace(&state, space));
-    let now = UnixTime::now();
-    for id in pending {
-        // One that ended keeps what its end left of its threads.
-        let _ended = crate::store::cancel(tx, records, id, None, now)?;
-    }
-    Ok(())
+    cancel_all(tx, records, pending)
 }
 
 /// The worktree goes while the space stays, as a conversion into a chat
@@ -258,8 +253,13 @@ pub fn cancel_pending_of_target(
     space: &SpaceId,
 ) -> Result<()> {
     let pending = store::pending_of_workspace(&tx.state(), space);
+    cancel_all(tx, records, pending)
+}
+
+fn cancel_all(tx: &Write<'_>, records: &dyn Records, ids: Vec<ReviewId>) -> Result<()> {
     let now = UnixTime::now();
-    for id in pending {
+    for id in ids {
+        // One that ended keeps what its end left of its threads.
         let _ended = crate::store::cancel(tx, records, id, None, now)?;
     }
     Ok(())
