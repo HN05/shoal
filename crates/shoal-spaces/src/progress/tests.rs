@@ -496,6 +496,39 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
 }
 
 #[tokio::test]
+async fn issue_waits_alone_count_for_triggers_and_subscriptions() {
+    use shoal_protocol::state::BlockerKind;
+    let manager = Fixture::new().await;
+    let [blocked] = workspaces(&manager, &manager.root, ["blocked"]).await;
+    let issue = "https://github.com/team/app/issues/7";
+    let pr = "https://github.com/team/app/pull/8";
+    let targets = vec![
+        (BlockerKind::Issue, issue.into()),
+        (BlockerKind::Pr, pr.into()),
+    ];
+    let waits = assignments::Waits::from([("i9".into(), targets)]);
+    let id = blocked.id.clone();
+    let follow = manager
+        .store
+        .write(move |tx| assignments::record(tx, &id, waits, UnixTime::EPOCH))
+        .await
+        .unwrap();
+    manager.spaces.follow_up(&*manager, follow).await.unwrap();
+    let spaces = vec![blocked.id.clone()];
+    let issues = manager.spaces.blocking_issues().await.unwrap();
+    let items = manager.spaces.blocking_items().await.unwrap();
+    assert_eq!(issues, [(issue.parse().unwrap(), spaces.clone())].into());
+    assert_eq!(
+        items,
+        [
+            (issue.parse().unwrap(), spaces.clone()),
+            (pr.parse().unwrap(), spaces)
+        ]
+        .into()
+    );
+}
+
+#[tokio::test]
 async fn blocking_items_name_the_issues_and_prs_spaces_wait_for() {
     use shoal_forge_types::items::reference::{ItemInput, ItemRef};
     use shoal_protocol::progress::Blocker;

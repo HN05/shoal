@@ -61,17 +61,18 @@ impl Spaces {
     /// The items of `kinds` that spaces' blockers name, each with those
     /// spaces.
     async fn blocking(&self, kinds: &[BlockerKind]) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
-        let blocked = blocked_plans(&self.store.state());
         let mut items: HashMap<ItemRef, Vec<SpaceId>> = HashMap::new();
-        for blocked in blocked {
-            let targets = (blocked.plan.targets()).filter(|(kind, _)| kinds.contains(kind));
-            for (_, target) in targets {
-                let Ok(url) = target.parse::<ItemRef>() else {
+        for (space, progress) in super::of_every_space(&self.store.state()) {
+            for (_, blocker) in progress.all_blockers() {
+                if !kinds.contains(&blocker.kind) {
+                    continue;
+                }
+                let Ok(url) = blocker.target.parse::<ItemRef>() else {
                     continue;
                 };
                 let spaces = items.entry(url).or_default();
-                if !spaces.contains(&blocked.space) {
-                    spaces.push(blocked.space.clone());
+                if !spaces.contains(&space) {
+                    spaces.push(space.clone());
                 }
             }
         }
