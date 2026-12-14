@@ -122,7 +122,7 @@ pub trait Queue: Send + Sync {
         entry: &'a QueueEntryId,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 
-    /// The issues the agent queue's launches start on, and those of the
+    /// The issues of launches without a recorded space and those of the
     /// starts that wait in the hub's pool.
     fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>>;
 
@@ -200,12 +200,11 @@ pub trait Spaces: Send + Sync {
     -> BoxFuture<'a, Result<SpaceId>>;
 }
 
-/// The issues spaces are assigned.
+/// The issues spaces own.
 #[interface]
 pub trait Assignments: Send + Sync {
-    /// The issues a space that is not done, a workspace or a chat, links
-    /// as assigned.
-    fn assigned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>>;
+    /// The issues unfinished spaces implement or plan.
+    fn owned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>>;
 }
 
 /// What blocks spaces.

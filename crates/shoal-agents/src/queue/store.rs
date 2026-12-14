@@ -179,10 +179,12 @@ fn launches(state: &State) -> Vec<QueuedLaunchRecord<'_>> {
         .collect()
 }
 
-/// The issues the queue's launches start on, waiting or starting.
+/// Once the space exists its links decide ownership, even while queued.
 pub fn queued_issues(state: &State) -> HashSet<ItemRef> {
-    (launches(state).into_iter())
-        .filter_map(|queued| queued.launch.plan.issue().cloned())
+    record::entries(state)
+        .into_iter()
+        .filter(|entry| entry.space().is_none())
+        .filter_map(|entry| entry.queued.launch()?.plan.issue().cloned())
         .collect()
 }
 

@@ -92,11 +92,12 @@ pub fn refresh_titles(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> R
     Ok(())
 }
 
-/// The issues that a space not done, a workspace or a chat, links as
-/// assigned.
+/// Issues unfinished spaces implement or plan.
 pub fn issues_in_work(read: &Read, done: &HashSet<SpaceId>) -> Result<HashSet<ItemRef>> {
     let mut worked = HashSet::new();
-    for (space, url) in details::all(read.state()) {
+    for (space, url) in
+        details::all(read.state()).chain(crate::issue::subjects::plans(read.state()))
+    {
         if !worked.contains(url)
             && !done.contains(space)
             && shoal_store::spaces::exists(read.state(), space)

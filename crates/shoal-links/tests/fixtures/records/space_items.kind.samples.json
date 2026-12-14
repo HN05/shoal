@@ -25,5 +25,14 @@
     "space_id": "work",
     "title": "Fix",
     "url": "https://forge.example/team/repo/pulls/4"
+  },
+  {
+    "created_at": 1700000300,
+    "kind": "issue",
+    "position": 1,
+    "relation": "subject",
+    "space_id": "plan",
+    "title": "Plan",
+    "url": "https://forge.example/team/repo/issues/5"
   }
 ]

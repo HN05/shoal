@@ -7,6 +7,7 @@ pub mod details;
 mod elsewhere;
 mod overlaps;
 pub mod pooled;
+pub mod subjects;
 pub mod workers;
 
 use shoal_store::{Write, tree::OwnAgents};

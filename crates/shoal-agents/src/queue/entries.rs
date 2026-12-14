@@ -529,7 +529,7 @@ impl Agents {
         Some(source.source())
     }
 
-    /// The issues the queue's launches start on.
+    /// The issues queued launches without a space start on.
     pub async fn queued_issues(&self) -> Result<HashSet<ItemRef>> {
         Ok(super::store::queued_issues(&self.store.state()))
     }

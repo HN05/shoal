@@ -91,10 +91,10 @@ it. The `unowned_issue` source starts an agent on such an issue, by a
 condition the config names, rather than by knowing about `main`. A label or a
 space's blocker are conditions any repository can use.
 
-An issue is owned while a space that is not done links it as assigned, or a
-queued launch starts on it. These are what Shoal records of who works on an
-issue, so a chat counts as a workspace does. Forge assignees do not count:
-Shoal sets them for its own agents.
+An unfinished space owns its assigned issues. A plan chat also owns its
+starting issue. These links count from the time the agent queues. A launch
+without a space counts until the space records its links. Shoal ignores forge
+assignees because it sets them for its own agents.
 
 The source polls about once a minute. Blockers and links are the daemon's own
 records, and a blocker goes once its issue closes, so they cost no forge call.

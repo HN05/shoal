@@ -59,6 +59,7 @@ pub(crate) struct StoredItem {
 enum StoredRelation {
     Opened,
     Related,
+    Subject,
 }
 
 impl StoredRelation {
@@ -75,7 +76,7 @@ impl From<StoredRelation> for Relation {
     fn from(relation: StoredRelation) -> Self {
         match relation {
             StoredRelation::Opened => Self::Opened,
-            StoredRelation::Related => Self::Related,
+            StoredRelation::Related | StoredRelation::Subject => Self::Related,
         }
     }
 }
@@ -113,6 +114,34 @@ pub fn of_space(state: &State, id: &SpaceId) -> Result<Vec<Recorded>> {
             })
         })
         .collect()
+}
+
+pub(crate) fn subjects(state: &State) -> impl Iterator<Item = (&SpaceId, &str)> {
+    state
+        .all::<RecordedKind>()
+        .filter(|item| item.relation == StoredRelation::Subject)
+        .map(|item| (&item.space_id, item.url.as_str()))
+}
+
+pub(crate) fn subject<'s>(state: &'s State, id: &SpaceId) -> Option<&'s str> {
+    stored_of(state, id)
+        .find(|item| item.relation == StoredRelation::Subject)
+        .map(|item| item.url.as_str())
+}
+
+pub(crate) fn mark_subject(tx: &Write<'_>, id: &SpaceId, url: &str) {
+    let state = tx.state();
+    for kept in stored_of(&state, id)
+        .filter(|item| item.relation == StoredRelation::Subject || item.url == url)
+    {
+        let mut item = kept.clone();
+        item.relation = if item.url == url {
+            StoredRelation::Subject
+        } else {
+            StoredRelation::Related
+        };
+        tx.put(&RecordedWriter::new(), item);
+    }
 }
 
 /// The records of the space `id`'s items, in no order.

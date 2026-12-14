@@ -10,7 +10,7 @@ use super::Recorded;
 use crate::daemon::{Assignments, Blockers};
 
 impl Assignments for Recorded {
-    fn assigned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
+    fn owned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
         let issues = self.assigned.lock().unwrap().clone();
         Box::pin(async move { Ok(issues) })
     }

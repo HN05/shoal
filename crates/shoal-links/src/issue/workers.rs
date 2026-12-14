@@ -69,7 +69,7 @@ pub(super) fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
 
 /// The spaces of `claimant`'s line: an existing space, those above it and
 /// those below it; for a new space, its parent and those above.
-fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> HashSet<SpaceId> {
+pub(super) fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> HashSet<SpaceId> {
     let (top, below) = match claimant {
         Claimant::Space(id) => (id, true),
         Claimant::Below(parent) => (parent, false),

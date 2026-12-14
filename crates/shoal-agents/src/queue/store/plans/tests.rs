@@ -94,7 +94,7 @@ pub(crate) fn plans() -> Vec<super::StoredStart> {
 }
 
 #[tokio::test]
-async fn the_queue_names_the_issues_its_launches_start_on() {
+async fn a_queued_launch_in_a_recorded_space_leaves_ownership_to_its_links() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("work").await;
     let mut request = queued_in(&workspace, claude());
@@ -110,8 +110,7 @@ async fn the_queue_names_the_issues_its_launches_start_on() {
 
     let issues = fixture.agents.queued_issues().await.unwrap();
 
-    let issue = "https://forge.example/team/repo/issues/7".parse().unwrap();
-    assert_eq!(issues, [issue].into());
+    assert!(issues.is_empty(), "{issues:?}");
 }
 
 #[tokio::test]

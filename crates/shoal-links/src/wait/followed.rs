@@ -40,6 +40,11 @@ pub(super) fn followed_links(
         .into_iter()
         .map(|url| (Relation::Assigned, url))
         .collect();
+    if kind.is_none_or(|kind| kind == LinkKind::Issue)
+        && let Some(subject) = crate::records::items::subject(state, id)
+    {
+        links.push((Relation::Related, subject.parse()?));
+    }
     if kind != Some(LinkKind::Issue) {
         let recorded = crate::records::items::of_space(state, id)?;
         links.extend(

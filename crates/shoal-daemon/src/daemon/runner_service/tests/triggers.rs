@@ -139,7 +139,7 @@ async fn an_issue_is_worked_on_until_its_space_is_done_and_waited_for_by_blocker
         .await
         .unwrap();
 
-    let in_work = Assignments::assigned_issues(&*manager).await.unwrap();
+    let in_work = Assignments::owned_issues(&*manager).await.unwrap();
     let blocking = Blockers::blocking_issues(&*manager).await.unwrap();
 
     let url = |number| issue(number).parse::<ItemRef>().unwrap();

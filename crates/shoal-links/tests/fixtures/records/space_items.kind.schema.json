@@ -14,7 +14,8 @@
     "StoredRelation": {
       "enum": [
         "opened",
-        "related"
+        "related",
+        "subject"
       ],
       "type": "string"
     },

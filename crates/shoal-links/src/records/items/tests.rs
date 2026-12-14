@@ -35,6 +35,17 @@ pub(super) fn items() -> Vec<StoredItem> {
                 created_at: UnixTime::from_seconds(1_700_000_200),
             },
         },
+        StoredItem {
+            space_id: SpaceId::from("plan"),
+            relation: StoredRelation::Subject,
+            kind: LinkKind::Issue,
+            url: "https://forge.example/team/repo/issues/5".to_owned(),
+            position: 1,
+            details: Details {
+                title: Some("Plan".to_owned()),
+                created_at: UnixTime::from_seconds(1_700_000_300),
+            },
+        },
     ]
 }
 

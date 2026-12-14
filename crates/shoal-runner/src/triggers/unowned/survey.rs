@@ -97,10 +97,9 @@ impl Survey {
     }
 }
 
-/// The issues a space that is not done links as assigned, or a queued
-/// launch starts on.
+/// Issues that spaces and unplaced launches own.
 async fn owned(daemon: &dyn Daemon) -> Result<HashSet<ItemRef>> {
-    let mut owned = daemon.assignments().assigned_issues().await?;
+    let mut owned = daemon.assignments().owned_issues().await?;
     owned.extend(daemon.queue().queued_issues().await?);
     Ok(owned)
 }

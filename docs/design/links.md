@@ -15,8 +15,9 @@ A space links an item under a relation. `assigned` items are the work the space
 exists for, and they drive completion and cleanup. Shoal records `opened`
 for the issues, PRs and CI runs it creates.
 
-A workspace or chat follows assigned issues, assigned and related PRs and
-every linked run. Related PRs use the same cursor, background baseline and
+A workspace or chat follows assigned issues, the related issue it started
+on, assigned and related PRs and every linked run.
+Related PRs use the same cursor, background baseline and
 agent delivery as assigned PRs. An open PR of either relation counts when
 the agent waits for activity and when Shoal decides whether to keep the
 machine awake.
@@ -153,6 +154,12 @@ every space may act as one forge account.
 Spaces on one ancestor line are one effort, so none of them counts against
 another. A coordinator that holds an issue thus starts a worker on it below
 itself. Every other worker counts, inside or outside the caller's scope.
+
+A plan chat reserves planning separately. Its related starting issue counts
+for [triggers](runner.md#an-issue-nobody-works-on-is-a-source) and a second
+plan start checks for other planners. The check runs in the transaction that
+records the subject. A planner and a worker can start alongside each other.
+An ordinary discussion or a link added later reserves no planning work.
 
 ### The claim
 
