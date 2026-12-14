@@ -131,10 +131,7 @@ impl Forge {
         manager.poll_blockers().await.unwrap();
     }
 
-    /// The queue entry of the chat `launched` started, as the queue reads it
-    /// now.
     async fn entry(&self, launched: &Launched) -> QueueEntry {
-        assert!(launched.space.worktree().is_none());
         let id = &launched.entry.as_ref().unwrap().id;
         let entries = self.manager.agents.queue_entries(&*self.manager).await;
         (entries.unwrap().into_iter())
@@ -285,6 +282,34 @@ async fn a_pr_named_by_number_blocks_in_the_launchs_repository() {
 
     let entry = forge.entry(&planned.await.unwrap()).await;
     assert_eq!(entry.blockers, [format!("{}/pulls/7", forge.url)]);
+}
+
+#[tokio::test]
+async fn a_pending_worktree_keeps_the_checkout_modes_issue_blockers() {
+    let forge = Forge::new().await;
+    std::fs::write(
+        forge.repo.path.join(".shoal.toml"),
+        "[modes.fix]\nworktree = true\nimplements = true\n",
+    )
+    .unwrap();
+    let start = forge
+        .start(|launch| {
+            launch.mode = Some("fix".into());
+            launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+        })
+        .await
+        .unwrap();
+    assert!(start.space.worktree().unwrap().checkout.is_pending());
+    let issue = forge.issue(41);
+    let id = &start.space.id;
+    forge
+        .observe(id, 42, String::new(), Some(vec![issue.clone()]))
+        .await;
+    let entry = forge.entry(&start).await;
+    assert!(entry.blockers.contains(&issue), "{entry:?}");
+    forge.observe(id, 42, String::new(), Some(vec![])).await;
+    let entry = forge.entry(&start).await;
+    assert!(!entry.blockers.contains(&issue), "{entry:?}");
 }
 
 #[tokio::test]

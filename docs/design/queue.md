@@ -952,8 +952,10 @@ under a new entry ID. Nothing an earlier start's worker sends reaches it.
 
 Admission passes over a launch until its
 [blockers](../reference/queue.md#blockers) clear. An implementing agent
-groups automatic blockers by assigned issue. The blocker poll updates the
-groups from the watched dependencies while a launch waits in the queue.
+groups automatic blockers by assigned issue. Until a workspace has a
+worktree, the registered checkout supplies its mode settings.
+The blocker poll updates the groups from the watched dependencies while
+a launch waits in the queue.
 Until the first successful dependency read, the launch keeps its initial
 groups. When one group clears, the worker can start once its explicit
 blockers clear.
