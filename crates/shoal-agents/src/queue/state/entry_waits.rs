@@ -30,12 +30,20 @@ impl EntryWaits {
             .iter()
             .filter_map(|(id, space)| {
                 let held = self.held(id)?;
-                let changed = previous.update_hold(id).is_none_or(|before| {
-                    std::mem::discriminant(before) != std::mem::discriminant(held)
-                });
+                let changed = previous
+                    .update_hold(id)
+                    .is_none_or(|before| !same_reason(before, held));
                 changed.then(|| (space.clone(), held.clone()))
             })
             .collect()
+    }
+}
+
+fn same_reason(before: &HeldBy, now: &HeldBy) -> bool {
+    match (before, now) {
+        (HeldBy::Reading { reading: a }, HeldBy::Reading { reading: b }) => a == b,
+        (HeldBy::UpstreamLimit { limit: a, .. }, HeldBy::UpstreamLimit { limit: b, .. }) => a == b,
+        _ => std::mem::discriminant(before) == std::mem::discriminant(now),
     }
 }
 

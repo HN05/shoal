@@ -37,3 +37,17 @@ fn a_hold_is_reported_again_after_the_update_clears() {
     assert_eq!(cleared.update_hold(&"restore".into()), None);
     assert_eq!(held.changes(&cleared).len(), 1);
 }
+
+#[test]
+fn a_different_missing_reading_changes_the_reason() {
+    use crate::model::MissingReading;
+
+    let memory = HeldBy::Reading {
+        reading: MissingReading::Memory,
+    };
+    let work = HeldBy::Reading {
+        reading: MissingReading::WorkMemory,
+    };
+    assert!(!same_reason(&memory, &work));
+    assert!(same_reason(&work, &work));
+}
