@@ -100,6 +100,8 @@ pub struct KeptLaunch {
     pub start: super::QueuedStart,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<LaunchBlocker>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assignment_blockers: Vec<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<crate::priority::Priority>,
     /// Why it did not start: its start failed, or it waited for what the
@@ -121,6 +123,7 @@ impl KeptLaunch {
     pub fn waiting(start: super::QueuedStart) -> Self {
         Self {
             start,
+            assignment_blockers: Vec::new(),
             blockers: Vec::new(),
             priority: None,
             failed: None,

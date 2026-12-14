@@ -3546,6 +3546,7 @@ class KeptLaunch:
     launch: QueuedLaunch
     pr: Optional[ItemInput] = _runtime.field(absent=None)
     blockers: Optional[List[LaunchBlocker]] = _runtime.field(absent=None)
+    assignment_blockers: Optional[List[List[str]]] = _runtime.field(absent=None)
     priority: Optional[Priority] = _runtime.field(absent=None)
     failed: Optional[str] = _runtime.field(absent=None)
 

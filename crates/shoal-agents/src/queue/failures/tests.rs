@@ -119,7 +119,24 @@ fn a_carried_launch_waiting_for_its_resume_stays_carried() {
     let kept = kept_by_record(&db, &chat).unwrap();
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
 
-    keep_carried(&db, &chat, &kept, Default::default()).unwrap();
+    let targets = [
+        "https://forge.example/team/repo/issues/3",
+        "https://forge.example/team/repo/issues/4",
+    ];
+    let kept = KeptLaunch {
+        blockers: targets
+            .map(|url| LaunchBlocker::Item(url.parse().unwrap()))
+            .into(),
+        assignment_blockers: targets.iter().map(|url| vec![url.to_string()]).collect(),
+        ..kept
+    };
+    let encoded = serde_json::to_vec(&kept).unwrap();
+    let decoded = serde_json::from_slice(&encoded).unwrap();
+    keep_carried(&db, &chat, &decoded, Default::default()).unwrap();
+    let state = db.state();
+    let failed = stored::of_space(&state, &chat).unwrap();
+    let launch = failed_launch(failed).unwrap();
+    assert_eq!(launch.request.assignment_blockers, kept.assignment_blockers);
 
     assert_eq!(kept_by_record(&db, &chat), Some(kept));
 }

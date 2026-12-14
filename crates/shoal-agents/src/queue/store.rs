@@ -435,6 +435,12 @@ pub fn waiting_launch(
 fn waiting_entry(state: &State, entry: Entry<'_>) -> Result<super::kept_launches::Waiting> {
     Ok(super::kept_launches::Waiting {
         start: queued_start(entry.queued)?,
+        assignment_blockers: entry
+            .queued
+            .launch()
+            .context("missing queued launch")?
+            .assignment_blockers
+            .clone(),
         blockers: waited_for(state, entry.id()),
         priority: entry.queued.priority(),
     })

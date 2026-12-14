@@ -954,7 +954,8 @@ Admission passes over a launch until its
 [blockers](../reference/queue.md#blockers) clear. An implementing worker
 in an existing workspace groups automatic blockers by assigned issue. When
 one group clears, the worker can start once its explicit blockers clear.
-A target the caller also named stays explicit.
+A target the caller also named stays explicit. A move, removal or failed
+start keeps the groups alongside the remaining forge blockers for resume.
 
 A space clears once it is done at its current HEAD, not once it merges.
 Blocked agents thus start before review. A commit after `shoal done` is new

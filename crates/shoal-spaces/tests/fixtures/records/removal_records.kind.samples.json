@@ -246,6 +246,11 @@
   {
     "cause": "idle",
     "launch": {
+      "assignment_blockers": [
+        [
+          "https://forge.example/team/repo/issues/3"
+        ]
+      ],
       "blockers": [
         "https://forge.example/team/repo/issues/3",
         {

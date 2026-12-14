@@ -77,6 +77,11 @@
   },
   {
     "agent": "claude",
+    "assignment_blockers": [
+      [
+        "https://forge.example/team/repo/pulls/4"
+      ]
+    ],
     "blockers": [
       "https://forge.example/team/repo/pulls/4",
       {

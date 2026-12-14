@@ -26,6 +26,7 @@ fn waiting(start: QueuedStart, blockers: Vec<Waited>) -> Option<Waiting> {
     Some(Waiting {
         start,
         blockers,
+        assignment_blockers: Vec::new(),
         priority: None,
     })
 }
@@ -51,6 +52,7 @@ fn failed(start: QueuedStart, error: &str, set_aside: bool) -> Option<Failed> {
         error: error.to_owned(),
         set_aside,
         blockers: Vec::new(),
+        assignment_blockers: Vec::new(),
         priority: None,
     })
 }
@@ -84,10 +86,12 @@ fn a_waiting_launch_keeps_its_blockers_and_priority() {
     let waiting = Waiting {
         start: start(),
         blockers,
+        assignment_blockers: vec![vec![ISSUE.into()], vec![PR.into()]],
         priority: Some(Priority::URGENT),
     };
     let kept = kept(Some(waiting), None).unwrap();
     let expected = vec![item(ISSUE), item(PR), item(RUN)];
+    assert_eq!(kept.assignment_blockers, [vec![ISSUE], vec![PR]]);
     assert_eq!(kept.blockers, expected);
     assert_eq!(kept.priority, Some(Priority::URGENT));
     assert_eq!(kept.failed, None);

@@ -97,6 +97,7 @@ pub(crate) fn samples() -> Vec<StoredFailedLaunch> {
             "failed_at": 1795721040,
             "name": "fix-login",
             "set_aside": "restored",
+            "assignment_blockers": [["https://forge.example/team/repo/pulls/4"]],
             "blockers": [
                 "https://forge.example/team/repo/pulls/4", {"space":"dependency"}
             ]

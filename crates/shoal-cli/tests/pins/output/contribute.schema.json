@@ -2457,6 +2457,15 @@
     },
     "KeptLaunch": {
       "properties": {
+        "assignment_blockers": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
         "blockers": {
           "items": {
             "$ref": "#/$defs/LaunchBlocker"

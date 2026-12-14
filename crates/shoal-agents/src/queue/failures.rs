@@ -116,10 +116,8 @@ fn keep(tx: &Write<'_>, entry: Entry<'_>, space: &SpaceId, ended: Ended<'_>) -> 
         created_at: launch.entry.created_at,
         env: launch.env.clone(),
         priority: launch.priority,
-        blockers: match ended {
-            Ended::SetAside(_) => super::kept_launches::saved_blockers(&tx.state(), entry.id()),
-            Ended::Failed(_) => Vec::new(),
-        },
+        assignment_blockers: launch.assignment_blockers.clone(),
+        blockers: super::kept_launches::saved_blockers(&tx.state(), entry.id()),
         ended,
     };
     insert(tx, failure, launch.clone().planned());
@@ -154,6 +152,7 @@ pub fn keep_carried(
         created_at: UnixTime::now(),
         env,
         priority: kept.priority,
+        assignment_blockers: kept.assignment_blockers.clone(),
         blockers: kept.blockers.clone(),
         ended,
     };
@@ -218,6 +217,7 @@ struct Failure<'a> {
     created_at: UnixTime,
     env: std::collections::BTreeMap<String, String>,
     priority: Option<shoal_protocol::priority::Priority>,
+    assignment_blockers: Vec<Vec<String>>,
     blockers: Vec<LaunchBlocker>,
     ended: Ended<'a>,
 }
@@ -241,6 +241,7 @@ fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) {
         scope: failure.scope,
         error: failure.ended.error().to_owned(),
         set_aside: failure.ended.set_aside(),
+        assignment_blockers: failure.assignment_blockers,
         blockers: failure.blockers,
         failed_at: UnixTime::now(),
     };
@@ -324,6 +325,8 @@ pub struct StoredFailure {
     set_aside: Option<SetAside>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     blockers: Vec<LaunchBlocker>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    assignment_blockers: Vec<Vec<String>>,
     failed_at: UnixTime,
 }
 
@@ -417,7 +420,7 @@ fn failed_launch(failed: &stored::StoredFailedLaunch) -> Result<Launch> {
         start,
         name: failed.failure.name.clone(),
         env: failed.env.clone(),
-        assignment_blockers: Vec::new(),
+        assignment_blockers: failed.failure.assignment_blockers.clone(),
         blockers: Vec::new(),
         elsewhere: Default::default(),
         priority: failed.priority,
@@ -445,6 +448,7 @@ pub fn failed_launch_of_space(
         start: failed_start(failed)?,
         error: failed.failure.error.clone(),
         set_aside: failed.failure.set_aside.is_some(),
+        assignment_blockers: failed.failure.assignment_blockers.clone(),
         blockers: failed.failure.blockers.clone(),
         priority: failed.priority,
     }))

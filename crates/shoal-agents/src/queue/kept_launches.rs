@@ -13,6 +13,7 @@ pub struct Waiting {
     pub start: QueuedStart,
     /// What it waits for besides its space's preparation.
     pub blockers: Vec<Waited>,
+    pub assignment_blockers: Vec<Vec<String>>,
     pub priority: Option<Priority>,
 }
 
@@ -31,6 +32,7 @@ pub struct Failed {
     /// this machine or came here.
     pub set_aside: bool,
     pub blockers: Vec<LaunchBlocker>,
+    pub assignment_blockers: Vec<Vec<String>>,
     pub priority: Option<Priority>,
 }
 
@@ -47,6 +49,7 @@ impl Waiting {
         KeptLaunch {
             start: self.start,
             blockers,
+            assignment_blockers: self.assignment_blockers,
             priority: self.priority,
             failed: failed.map(str::to_owned),
         }
@@ -62,6 +65,7 @@ pub fn kept(waiting: Option<Waiting>, failed: Option<Failed>) -> Option<KeptLaun
         error,
         set_aside,
         blockers,
+        assignment_blockers,
         priority,
     } = failed?;
     let failed = match set_aside {
@@ -71,6 +75,7 @@ pub fn kept(waiting: Option<Waiting>, failed: Option<Failed>) -> Option<KeptLaun
     Some(KeptLaunch {
         start,
         blockers,
+        assignment_blockers,
         priority,
         failed,
     })

@@ -156,6 +156,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
             "progress": progress(),
             "launch": {"launch": {"agent": "claude", "prompt": "Fix the login",
                 "mode": "worker", "model": {"model": "opus"}},
+                "assignment_blockers": [["https://forge.example/team/repo/issues/3"]],
                 "blockers": ["https://forge.example/team/repo/issues/3", {"space":"dependency"}], "priority": 75},
             "worktree": {
                 "checkpoint": {"worktree_id": "work", "repository_id": "repo", "number": 2,
