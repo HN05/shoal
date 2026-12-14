@@ -66,6 +66,11 @@ deletions hold the gates, so a large change during the scan or a large
 number of candidates can still delay writers. External Git commands do
 not take Shoal's gates.
 
+[The pruning spec](../../crates/shoal-spaces/specs/pruning.qnt) models
+writers publishing objects during the scan, path changes and cancellation.
+Once cleanup dispatches deletion, the blocking task keeps all four gates
+until deletion ends even if the caller stops waiting.
+
 ## Reads in process
 
 Shoal reads a repository's location, HEAD, refs, remotes, config and
