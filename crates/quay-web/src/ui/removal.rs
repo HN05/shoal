@@ -1,8 +1,8 @@
 //! The removal the user is asked to confirm, over everything else.
-use leptos::{ev, prelude::*};
+use leptos::{html, prelude::*};
 use quay_core::views::removal::RemovalView;
 
-use super::shell::{ActionButton, Shell};
+use super::shell::{ActionButton, Shell, role_class};
 
 #[component]
 pub fn Removal() -> impl IntoView {
@@ -11,30 +11,33 @@ pub fn Removal() -> impl IntoView {
     view! { {move || removal.get().value.map(|removal| view! { <Dialog removal /> })} }
 }
 
-/// The question while it shows. Escape keeps the thread from anywhere in
-/// the page, since no field of the dialog holds the focus.
+/// The question while it shows, as a modal dialog: the browser keeps the
+/// keyboard within it, starting on the button that keeps the thread, and
+/// Escape keeps the thread too.
 #[component]
 fn Dialog(removal: RemovalView) -> impl IntoView {
     let shell = Shell::expect();
-    let cancel = removal.cancel.msg.clone();
-    let escape = window_event_listener(ev::keydown, move |event| {
-        if event.key() == "Escape" && !event.is_composing() && !event.default_prevented() {
-            shell.send(cancel.clone());
+    let modal = NodeRef::<html::Dialog>::new();
+    Effect::new(move |_| {
+        if let Some(modal) = modal.get() {
+            // A dialog the browser refuses to make modal still takes clicks.
+            let _ = modal.show_modal();
         }
     });
-    on_cleanup(move || escape.remove());
+    let keeps = removal.cancel.msg.clone();
+    let escape = move |event: web_sys::Event| {
+        event.prevent_default();
+        shell.send(keeps.clone());
+    };
     let checking = removal.confirm.is_none();
     let keep = shell.on(&removal.cancel);
+    let cancel = shell.on(&removal.cancel);
     let label = removal.title.clone();
     let files = removal.changed_files.join("\n");
     view! {
-        <div class="overlay" on:click=keep>
-            <section
-                class="dialog removal"
-                role="alertdialog"
-                aria-label=label
-                on:click=|event| event.stop_propagation()
-            >
+        <dialog class="modal" role="alertdialog" aria-label=label node_ref=modal on:cancel=escape>
+            <div class="overlay" on:click=keep>
+            <section class="dialog removal" on:click=|event| event.stop_propagation()>
                 <header class="dialog-head">
                     <h2>{removal.title}</h2>
                 </header>
@@ -44,11 +47,14 @@ fn Dialog(removal: RemovalView) -> impl IntoView {
                 </ul>
                 {(!files.is_empty()).then(|| view! { <pre class="removal-files">{files}</pre> })}
                 <footer class="dialog-actions">
-                    <ActionButton action=removal.cancel />
+                    <button class=role_class(removal.cancel.role) autofocus on:click=cancel>
+                        {removal.cancel.label}
+                    </button>
                     {removal.confirm.map(|confirm| view! { <ActionButton action=confirm /> })}
                 </footer>
             </section>
-        </div>
+            </div>
+        </dialog>
     }
 }
 

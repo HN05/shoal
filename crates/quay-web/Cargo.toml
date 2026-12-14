@@ -22,7 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
-web-sys = { version = "0.3", features = ["Document", "Element", "HtmlDivElement", "HtmlElement", "KeyboardEvent", "MediaQueryList", "ResizeObserver", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlDialogElement", "HtmlDivElement", "HtmlElement", "KeyboardEvent", "MediaQueryList", "ResizeObserver", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Storage", "Window"] }
 
 [dev-dependencies]
 quay-core = { workspace = true, features = ["test-support"] }

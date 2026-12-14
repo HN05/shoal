@@ -273,7 +273,9 @@ The timeline stays at its end while the user reads there: when something
 arrives, and when the window or what shows below the timeline resizes it. A
 session with nothing in it says what it waits for. A notice shows below the
 top bar, clear of the field the user types in. Escape closes what lies over
-the page, the palette or the settings.
+the page, the palette or the settings. The question before a removal is a
+modal dialog: the keyboard stays within it, starting on the button that
+keeps the thread, and Escape keeps the thread too.
 
 Leptos draws from the core's screen, which the client reads again after each
 message. A part of the page redraws only when what it shows changed, so a

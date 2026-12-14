@@ -17,6 +17,24 @@
   }
 }
 
+.modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.modal::backdrop {
+  background: transparent;
+}
+
 .palette,
 .dialog {
   width: min(36rem, 100%);
