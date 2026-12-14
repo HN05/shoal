@@ -25,7 +25,8 @@ pub(super) enum Mode {
     },
     /// A caller-chosen command without a terminal: no stdin, output appended
     /// to `log`, and the launch reported on stdout for the spawning CLI.
-    /// `job` says it runs a CI job the daemon's runner claimed. An app that
+    /// `job` says it runs a CI job the daemon's runner claimed, whose steps
+    /// reach `jobserver` where it runs under one. An app that
     /// restores an agent takes the saved agents and commands of the
     /// executions it `restores` once it starts. An agent that speaks ACP
     /// runs with the wrapper as its client, which starts its session as
@@ -33,6 +34,7 @@ pub(super) enum Mode {
     Detached {
         log: PathBuf,
         job: bool,
+        jobserver: Option<super::jobs::Jobs>,
         restores: Vec<shoal_ids::execution_ids::ExecutionId>,
         acp: Option<Box<super::acp::Opening>>,
     },
@@ -122,6 +124,14 @@ impl Mode {
     /// Whether it runs a CI job the daemon's runner claimed.
     pub(super) fn runs_job(&self) -> bool {
         matches!(self, Self::Detached { job: true, .. })
+    }
+
+    /// The jobserver of the CI job it runs, where the job runs under one.
+    pub(super) fn job_jobserver(&self) -> Option<&super::jobs::Jobs> {
+        match self {
+            Self::Detached { jobserver, .. } => jobserver.as_ref(),
+            _ => None,
+        }
     }
 
     /// Whether its own admission counts the `shoal run` commands inside it,

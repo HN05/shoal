@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::SessionEnd;
 use shoal_protocol::executions::Restorer;
+use shoal_protocol::runs::Tokens;
 
 use crate::config::permissions::{PermissionChange, PermissionsConfig};
 use crate::control::Pause;
@@ -49,6 +50,8 @@ pub enum Event {
     },
     /// Its connection ended, for `error`.
     Disconnected { error: String },
+    /// Its CI job's jobserver holds `tokens`.
+    Tokens(Tokens),
 
     // The daemon's.
     /// The daemon asks the execution to stop, for what its records say.
@@ -58,6 +61,8 @@ pub enum Event {
     /// The wrapper reattached waiting for its agent's restore, whose pause
     /// the previous daemon saved.
     ReattachedWaiting,
+    /// Admission granted its CI job `tokens`.
+    Granted { tokens: u32 },
 
     // The results of effects.
     /// The start of the child was recorded and acknowledged, or not.
@@ -139,6 +144,7 @@ impl From<ExecutionEvent> for Event {
             ExecutionEvent::Wake => Self::Wake,
             ExecutionEvent::ChildExited => Self::ChildExited,
             ExecutionEvent::Register { origin } => Self::Register { origin },
+            ExecutionEvent::Tokens(tokens) => Self::Tokens(tokens),
         }
     }
 }

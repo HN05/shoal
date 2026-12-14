@@ -44,6 +44,10 @@ pub enum ExecutionMethod {
         /// reports the signals that stop it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         job: bool,
+        /// The job runs under a jobserver its wrapper holds, whose tokens
+        /// the daemon grants with [`Control::Grant`](super::Control::Grant).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        jobserver: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         publish: bool,
         /// The wrapper keeps its command running when the daemon goes away

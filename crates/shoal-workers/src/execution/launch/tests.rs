@@ -12,6 +12,7 @@ fn a_job_and_a_scoped_process_s_command_push_through_their_space_s_gate() {
     let job = Mode::Detached {
         log: PathBuf::from("log"),
         job: true,
+        jobserver: None,
         restores: Vec::new(),
         acp: None,
     };

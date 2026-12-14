@@ -1369,6 +1369,7 @@ async fn connect_runner(
             recover: false,
             reattach,
             job: true,
+            jobserver: false,
             publish: false,
             queue_entry: None,
             demo: None,

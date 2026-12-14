@@ -93,6 +93,8 @@ pub enum Step {
     Resume(Resumed),
     /// The wrapper's terminal reads the space's status reports.
     ReportStatus,
+    /// Tell admission what the CI job's jobserver holds.
+    ReportTokens(shoal_protocol::runs::Tokens),
     /// Change what holds back a daemon update.
     Hold(Hold),
     /// Record the started `child` and acknowledge it, letting go of the

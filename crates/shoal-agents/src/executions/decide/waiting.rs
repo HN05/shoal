@@ -88,6 +88,8 @@ pub(super) fn decide(
             cancelled(execution, stay(connection), records, cancel)
         }
         Event::WaitEnded { .. }
+        | Event::Tokens(_)
+        | Event::Granted { .. }
         | Event::RestoreLeft(_)
         | Event::Disconnected { .. }
         | Event::Acknowledged(_)

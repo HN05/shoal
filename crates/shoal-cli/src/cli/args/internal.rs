@@ -364,6 +364,9 @@ pub struct DetachedArgs {
     /// It runs a CI job the daemon's runner claimed.
     #[arg(long)]
     pub job: bool,
+    /// The fifo of the CI job's jobserver, which the wrapper makes.
+    #[arg(long, requires = "job")]
+    pub jobserver: Option<PathBuf>,
     /// The executions whose saved agents and commands its agent takes once
     /// it starts.
     #[arg(long)]

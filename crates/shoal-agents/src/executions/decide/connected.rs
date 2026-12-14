@@ -56,6 +56,8 @@ pub(super) fn decide(
             stay(connection).then(Step::LeaveRestoreToQueue { environment })
         }
         Event::Disconnected { error } => stay(connection).ending(End::Failed(error)),
+        Event::Tokens(tokens) => stay(connection).then(Step::ReportTokens(tokens)),
+        Event::Granted { tokens } => stay(connection).then(Step::Tell(Control::Grant { tokens })),
         Event::Acknowledged(Ok(())) => stay(connection),
         Event::Acknowledged(Err(error)) | Event::AgentSaved(Err(error)) => {
             stay(connection).ending(End::Failed(error))

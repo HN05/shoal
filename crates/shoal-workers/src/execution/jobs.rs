@@ -1,5 +1,6 @@
-//! A `shoal run` command's jobserver, whose tokens the daemon grants.
-use std::{ffi::OsString, sync::Arc};
+//! The jobserver of a `shoal run` command or a CI job, whose tokens the
+//! daemon grants.
+use std::{ffi::OsString, path::Path, sync::Arc};
 
 use anyhow::{Context, Result};
 use shoal_core::jobserver::Jobserver;
@@ -18,10 +19,23 @@ impl Jobs {
     pub(super) fn create() -> Result<Self> {
         let jobserver =
             Jobserver::create().context("the daemon runs the command under a jobserver")?;
-        Ok(Self {
+        Ok(Self::of(jobserver))
+    }
+
+    /// A CI job's, at `fifo`, which its steps name through
+    /// `CARGO_MAKEFLAGS`. Fails rather than run the job uncontrolled, which
+    /// the daemon counts at one job.
+    pub(super) fn at(fifo: &Path) -> Result<Self> {
+        let jobserver =
+            Jobserver::at(fifo).context("the daemon runs the CI job under a jobserver")?;
+        Ok(Self::of(jobserver))
+    }
+
+    fn of(jobserver: Jobserver) -> Self {
+        Self {
             jobserver: Arc::new(jobserver),
             last_read: watch::channel(Tokens::default()).0,
-        })
+        }
     }
 
     pub(super) fn environment(

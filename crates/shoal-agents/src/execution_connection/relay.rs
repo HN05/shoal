@@ -175,6 +175,7 @@ impl<'a> Sources<'a> {
         }
         let listen = execution.connection.phase.listens();
         let stop = &mut execution.stop;
+        let grants = &mut execution.job_grants;
         loop {
             tokio::select! {
                 biased;
@@ -193,6 +194,9 @@ impl<'a> Sources<'a> {
                 }
                 () = execution_recovery::recovery_disabled(self.agents), if listen.recovery_policy => {
                     return Ok(Event::RecoveryDisabled);
+                }
+                Some(tokens) = super::job_tokens::next_grant(grants) => {
+                    return Ok(Event::Granted { tokens });
                 }
                 () = pending(&mut self.wake) => {
                     self.wake = None;
@@ -280,6 +284,8 @@ fn name(event: &Event) -> &'static str {
         Event::CommandStopped { .. } => "command_stopped",
         Event::WaitEnded { .. } => "wait_ended",
         Event::Disconnected { .. } => "disconnected",
+        Event::Tokens(_) => "tokens",
+        Event::Granted { .. } => "granted",
         Event::StopAsked => "stop_asked",
         Event::RecoveryDisabled => "recovery_disabled",
         Event::ReattachedWaiting => "reattached_waiting",

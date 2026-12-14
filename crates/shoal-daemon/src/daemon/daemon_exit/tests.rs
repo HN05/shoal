@@ -67,6 +67,7 @@ impl Running {
                 recover: false,
                 reattach: false,
                 job: false,
+                jobserver: false,
                 publish: false,
                 queue_entry: None,
                 demo: None,

@@ -145,6 +145,9 @@ pub enum ExecutionEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         origin: Option<Box<crate::sessions::Origin>>,
     },
+    /// The tokens of the CI job's jobserver changed, or the wrapper
+    /// reattached. A restarted daemon takes up the grant it names.
+    Tokens(crate::runs::Tokens),
 }
 
 /// What the scope a tracked command ran in recorded of its memory, over
@@ -271,4 +274,9 @@ pub enum Control {
     /// Cancel the running turn of the agent the wrapper serves as its ACP
     /// client, which keeps running. Only such wrappers receive it.
     CancelTurn,
+    /// Take the CI job's jobserver to `tokens`. Only the wrapper of a job
+    /// that runs one receives it.
+    Grant {
+        tokens: u32,
+    },
 }

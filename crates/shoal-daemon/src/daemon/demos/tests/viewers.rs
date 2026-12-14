@@ -384,6 +384,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
         recover: false,
         reattach: true,
         job: false,
+        jobserver: false,
         publish: false,
         caller: Caller::root().clone(),
         queue_entry: None,

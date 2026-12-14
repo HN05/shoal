@@ -129,6 +129,7 @@ async fn launch_session(
         env: &env,
         queue_entry: caller.launch.queue_entry.as_ref(),
         job: false,
+        jobserver: None,
         restores,
         acp: None,
     };

@@ -129,6 +129,7 @@ pub(in crate::cli::commands) async fn run(
             narrowing,
             new_session,
             job,
+            jobserver,
             restores,
             acp,
             command,
@@ -147,6 +148,7 @@ pub(in crate::cli::commands) async fn run(
                 command,
                 agent,
                 (job, restores, acp),
+                jobserver,
             )
             .await
         }

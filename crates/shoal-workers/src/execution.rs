@@ -9,6 +9,7 @@ mod containers;
 mod curve_reads;
 mod demo;
 mod input;
+mod job_tokens;
 mod jobs;
 mod launch;
 mod link;
@@ -153,8 +154,9 @@ async fn release_unstarted(
 /// The background half of a detached launch: an ordinary tracked wrapper whose
 /// child reads `/dev/null` and writes `log`, or, for an agent that speaks
 /// ACP, talks to the wrapper, which starts its session as the file `acp`
-/// says. It stays alive as the execution's wrapper, so stop requests,
-/// removal, and recovery see a connected command.
+/// says. A CI job runs under a jobserver at `jobserver` where one is named.
+/// It stays alive as the execution's wrapper, so stop requests, removal,
+/// and recovery see a connected command.
 pub async fn run_detached_wrapper(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -162,12 +164,15 @@ pub async fn run_detached_wrapper(
     command: Vec<OsString>,
     agent: Option<TrackedAgent>,
     (job, restores, acp): (bool, Vec<ExecutionId>, Option<PathBuf>),
+    jobserver: Option<PathBuf>,
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
     let acp = acp.as_deref().map(acp::Opening::take).transpose()?;
+    let jobserver = jobserver.as_deref().map(jobs::Jobs::at).transpose()?;
     let mode = Mode::Detached {
         log,
         job,
+        jobserver,
         restores,
         acp: acp.map(Box::new),
     };

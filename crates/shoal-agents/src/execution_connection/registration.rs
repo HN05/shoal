@@ -18,6 +18,7 @@ use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
 use crate::protocol::Body;
 use crate::protocol::ErrorCode;
+use crate::queue::state::JobserverKnown;
 use shoal_core::ai::SkillDirectory;
 use shoal_daemon_base::gates::Gate;
 use shoal_protocol::approvals::Undecided;
@@ -66,6 +67,7 @@ pub async fn register(
         recover,
         reattach,
         job,
+        jobserver,
         publish,
         queue_entry,
         demo,
@@ -190,6 +192,8 @@ pub async fn register(
         restart_watches(daemon, &space, stop.clone()).await;
     }
     let restores_unclaimed = caller.restores_in(&space.id);
+    let job_grants = (job && jobserver)
+        .then(|| super::job_tokens::run_job(agents, &space.id, JobserverKnown::Offered));
     let execution = Connected {
         id: plan.id.clone(),
         kind,
@@ -212,6 +216,7 @@ pub async fn register(
         records: RecordChange::of(&plan),
         source,
         skills,
+        job_grants,
     };
     Ok(Registered {
         execution,

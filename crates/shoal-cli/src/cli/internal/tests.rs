@@ -291,10 +291,12 @@ fn detached_round_trips_literal_arguments_and_globals() {
         // A CI job's runner runs no agent; an ACP agent's wrapper starts its
         // session from a file.
         let opening = Path::new("/state/agent opening.json");
-        for (agent, job, acp) in [
-            (None, true, None),
-            (Some(&happy), false, None),
-            (Some(&happy), false, Some(opening)),
+        let fifo = Path::new("/tmp/job dir/jobserver");
+        for (agent, (job, jobserver), acp) in [
+            (None, (true, Some(fifo)), None),
+            (None, (true, None), None),
+            (Some(&happy), (false, None), None),
+            (Some(&happy), (false, None), Some(opening)),
         ] {
             let InternalCommand::Detached(DetachedArgs {
                 workspace,
@@ -305,6 +307,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                 narrowing,
                 new_session,
                 job: parsed_job,
+                jobserver: parsed_jobserver,
                 restores: parsed_restores,
                 acp: parsed_acp,
                 command: parsed_command,
@@ -314,6 +317,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                     log,
                     agent,
                     job,
+                    jobserver,
                     restores: &restores,
                     acp,
                     command: &command,
@@ -326,6 +330,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
             assert_eq!(workspace, "workspace-id");
             assert_eq!(parsed_log, log);
             assert_eq!(parsed_job, job);
+            assert_eq!(parsed_jobserver.as_deref(), jobserver);
             assert_eq!(parsed_restores, restores);
             assert_eq!(parsed_acp.as_deref(), acp);
             assert_eq!(

@@ -392,6 +392,7 @@ async fn detached_admitted_run(job: bool) -> String {
     let mode = Mode::Detached {
         log: log.clone(),
         job,
+        jobserver: None,
         restores: Vec::new(),
         acp: None,
     };

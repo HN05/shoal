@@ -14,6 +14,7 @@ use tokio::{
 use super::{
     Mode, acp, admission,
     curve_reads::Measured,
+    job_tokens::{self, JobTokens},
     link::{Link, Received, Refused},
     pause::Halt,
     program_status::Reporter,
@@ -185,7 +186,8 @@ pub(super) async fn supervise(
         client: client.as_ref(),
     };
     let report = SignalReport { paths, plan };
-    let outcome = wait_for_child(link, &mut running, signals, report).await?;
+    let tokens = JobTokens::of(mode);
+    let outcome = wait_for_child(link, &mut running, (signals, tokens), report).await?;
     if let (Outcome::Exited(_), Some(admission)) = (&outcome, mode.admission()) {
         admission.exited();
     }
@@ -452,11 +454,12 @@ impl Running<'_> {
 }
 
 /// Wait for the child, daemon controls, or a signal and classify the stop;
-/// `report` tells the daemon of a signal ending the session.
+/// `report` tells the daemon of a signal ending the session. A CI job's
+/// `tokens` go to the daemon as they change, and its grants come back.
 async fn wait_for_child(
     link: &mut Link,
     running: &mut Running<'_>,
-    mut signals: ExecutionSignals,
+    (mut signals, mut tokens): (ExecutionSignals, Option<JobTokens<'_>>),
     report: SignalReport<'_>,
 ) -> Result<Outcome> {
     // While the daemon is away the link reattaches in the background and the
@@ -484,9 +487,25 @@ async fn wait_for_child(
                     .and_then(|signal| Halt::ended_by(signal, SignalTarget::Agent));
                 return Ok(Outcome::ended(status, halt));
             }
+            read = job_tokens::next(&mut tokens) => {
+                // A failed send shows as a disconnect at the next receive.
+                let _ = link.send(&ExecutionEvent::Tokens(read)).await;
+            }
             received = link.recv() => {
                 let control = match received {
-                    Ok(Received::Detached | Received::Reattached) => continue,
+                    Ok(Received::Detached) => continue,
+                    Ok(Received::Reattached) => {
+                        if let Some(tokens) = &mut tokens {
+                            tokens.report_again();
+                        }
+                        continue;
+                    }
+                    Ok(Received::Control(Control::Grant { tokens: granted })) => {
+                        if let Some(tokens) = &tokens {
+                            tokens.grant(granted);
+                        }
+                        continue;
+                    }
                     Ok(Received::Control(control)) => Ok(control),
                     Err(error) => Err(error),
                 };

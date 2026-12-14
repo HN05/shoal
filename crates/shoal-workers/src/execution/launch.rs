@@ -111,6 +111,7 @@ pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) 
         Some(log) => Mode::Detached {
             log,
             job: false,
+            jobserver: None,
             restores: Vec::new(),
             acp: None,
         },
@@ -714,6 +715,7 @@ async fn open_execution(
         origin: place.map(Box::new),
         source: mode.source(),
         job: mode.runs_job(),
+        jobserver: mode.job_jobserver().is_some(),
         publish: mode.publishes(),
         merge: match mode {
             Mode::Merge { options, .. } => Some(Box::new(options.clone())),

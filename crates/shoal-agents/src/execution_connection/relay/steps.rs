@@ -36,6 +36,12 @@ impl Steps<'_, '_> {
                 self.wants_reports.send_replace(true);
                 None
             }
+            Step::ReportTokens(tokens) => {
+                let execution = &mut *self.execution;
+                let grants = &mut execution.job_grants;
+                super::super::job_tokens::report(self.agents, &execution.space.id, grants, tokens);
+                None
+            }
             Step::Hold(change) => {
                 self.change_hold(change).await;
                 None

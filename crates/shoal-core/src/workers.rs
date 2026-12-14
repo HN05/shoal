@@ -72,6 +72,8 @@ pub enum Worker<'a> {
         log: &'a Path,
         agent: Option<&'a TrackedAgent>,
         job: bool,
+        /// The fifo of the CI job's jobserver, which the wrapper makes.
+        jobserver: Option<&'a Path>,
         restores: &'a [ExecutionId],
         /// The file that says how the wrapper starts the session of the
         /// agent it serves as ACP client, for an agent that speaks ACP.
@@ -311,6 +313,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             log,
             agent,
             job,
+            jobserver,
             restores,
             acp,
             command,
@@ -330,6 +333,9 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             }
             if job {
                 args.push("--job".into());
+            }
+            if let Some(fifo) = jobserver {
+                args.extend(["--jobserver".into(), fifo.as_os_str().to_owned()]);
             }
             for restored in restores {
                 args.extend(["--restores".into(), restored.as_str().into()]);

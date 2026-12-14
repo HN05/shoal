@@ -41,6 +41,8 @@ pub struct Wrapper<'a> {
     pub env: &'a [(&'a str, String)],
     pub queue_entry: Option<&'a QueueEntryId>,
     pub job: bool,
+    /// As [`Worker::Detached`]'s `jobserver`.
+    pub jobserver: Option<&'a Path>,
     pub restores: &'a [ExecutionId],
     /// As [`Worker::Detached`]'s `acp`.
     pub acp: Option<&'a Path>,
@@ -124,6 +126,7 @@ impl DetachedCommand {
                 log: &log,
                 agent,
                 job: wrapper.job,
+                jobserver: wrapper.jobserver,
                 restores: wrapper.restores,
                 acp: wrapper.acp,
                 command: &command,

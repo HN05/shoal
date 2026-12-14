@@ -58,6 +58,8 @@ pub struct ExecutionContext {
     pub reattach: bool,
     /// It runs a CI job the daemon's runner claimed.
     pub job: bool,
+    /// The job runs under a jobserver its wrapper holds.
+    pub jobserver: bool,
     /// It pushes for the workspace, as Shoal's own Git operation.
     pub publish: bool,
     /// The starting queue entry whose slot this agent takes over.
@@ -116,6 +118,8 @@ pub struct Connected {
     /// plan, which a resume starts it with again; none for a wrapper that
     /// reattached, whose plan an earlier daemon gave.
     skills: Option<SkillDirectory>,
+    /// The grants admission makes the jobserver of its CI job.
+    job_grants: Option<job_tokens::Grants>,
 }
 
 /// How the wrapper's connection ended.
@@ -236,6 +240,8 @@ pub async fn reattach(
         records: None,
         source: None,
         skills: None,
+        // Its first report of its tokens says it runs a jobserver.
+        job_grants: None,
     };
     serve(
         stream,
@@ -288,6 +294,9 @@ async fn serve(
         Err(error) => Err(error),
     };
     readers.abort_all();
+    if execution.job_grants.is_some() {
+        agents.agent_queue.job_ended(&execution.space.id);
+    }
     end_connection(agents, daemon, execution, controls, last, unattachable).await
 }
 
@@ -493,6 +502,7 @@ async fn read_execution_events(
 
 pub mod controls;
 mod finish;
+mod job_tokens;
 mod keepalive;
 mod records;
 pub mod registration;
