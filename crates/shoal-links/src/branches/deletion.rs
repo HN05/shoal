@@ -1,6 +1,7 @@
 //! Deleting branches on the forge, each only at the commit it was read at.
 //! `docs/design/forge.md` says which branches go.
 mod merged;
+mod remote_branches;
 
 use anyhow::{Context, Result, bail};
 use shoal_daemon_base::{callers::Caller, permitted_actions::Action};
@@ -10,7 +11,7 @@ use shoal_git as git;
 use shoal_protocol::{
     branches::{BranchDeletion, DeletedBranch, ListedBranch, SpaceWork},
     config::permissions::PermissionKey,
-    model::BranchTarget,
+    model::{BranchTarget, Repository},
     protocol::RepoTarget,
 };
 use shoal_refs::BranchName;
@@ -32,7 +33,7 @@ impl Links {
         let Some(checkout) = &read.checkout else {
             return Ok(Vec::new());
         };
-        Ok(merged::plan(&checkout.id, &read.listed, &read.pulls).targets)
+        Ok(merged_plan(&read, checkout).await?.targets)
     }
 
     pub async fn delete_branches(
@@ -50,6 +51,14 @@ impl Links {
     }
 }
 
+async fn merged_plan<'a>(
+    read: &'a ReadBranches,
+    checkout: &Repository,
+) -> Result<merged::Plan<'a>> {
+    let used = remote_branches::in_use(checkout, &read.forge, &read.workspaces).await?;
+    Ok(merged::plan(&checkout.id, &read.listed, &read.pulls, &used))
+}
+
 async fn deletable<'a>(
     daemon: &dyn Daemon,
     read: &'a ReadBranches,
@@ -65,7 +74,7 @@ async fn deletable<'a>(
                 .checkout
                 .as_ref()
                 .context("the repository is no longer registered")?;
-            merged::plan(&checkout.id, &read.listed, &read.pulls).confirmed(digest)
+            merged_plan(read, checkout).await?.confirmed(digest)
         }
     }
 }

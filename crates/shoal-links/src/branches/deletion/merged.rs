@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use anyhow::{Result, ensure};
 use shoal_forge_types::branches::OpenPull;
 use shoal_ids::repository_ids::RepositoryId;
@@ -5,6 +7,7 @@ use shoal_protocol::{
     branches::{BranchPlanDigest, ListedBranch},
     model::BranchTarget,
 };
+use shoal_refs::BranchName;
 
 pub(super) struct Plan<'a> {
     pub(super) targets: Vec<BranchTarget>,
@@ -31,10 +34,11 @@ pub(super) fn plan<'a>(
     repository: &RepositoryId,
     listed: &'a [ListedBranch],
     pulls: &[OpenPull],
+    used: &HashSet<BranchName>,
 ) -> Plan<'a> {
     let mut branches: Vec<_> = listed
         .iter()
-        .filter(|branch| eligible(branch, pulls))
+        .filter(|row| eligible(row, pulls) && !used.contains(&row.branch.name))
         .collect();
     branches.sort_unstable_by_key(|row| &row.branch.name);
     let targets = branches

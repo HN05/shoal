@@ -291,6 +291,29 @@ fn merged_deletion_needs_confirmation_only_for_a_nonempty_plan() {
 }
 
 #[test]
+fn merged_deletion_keeps_workspace_push_destinations_and_upstreams_in_this_repository() {
+    let branches = Branches::new("");
+    let topic = branches.fixture.topic();
+    git(&topic, &["config", "remote.origin.push", "topic:rebased"]);
+    git(&topic, &["config", "branch.topic.remote", "origin"]);
+    git(
+        &topic,
+        &["config", "branch.topic.merge", "refs/heads/squashed"],
+    );
+    let kept = branches.delete(&["--merged", "--yes"]);
+    assert!(kept.status.success(), "{}", printed(&kept));
+    assert_eq!(branches.deleted(), Vec::<String>::new());
+
+    let fork = branches.fixture.web.replace("/team/", "/someone/");
+    git(&topic, &["remote", "add", "fork", &fork]);
+    git(&topic, &["config", "branch.topic.pushRemote", "fork"]);
+    git(&topic, &["config", "remote.fork.push", "topic:rebased"]);
+    let deleted = branches.delete(&["--merged", "--yes"]);
+    assert!(deleted.status.success(), "{}", printed(&deleted));
+    assert_eq!(branches.deleted(), ["rebased"]);
+}
+
+#[test]
 fn branch_delete_deletes_none_while_one_cannot_go() {
     let branches = Branches::new("");
     branches.respond(

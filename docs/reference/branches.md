@@ -480,8 +480,9 @@ repository. A chat without a repository can select any registered one.
 `shoal branch delete --merged` selects branches whose changes the default
 branch has, as [branch ls](#list-branches) checks. It skips branches with
 unknown merge status, the default branch, protected branches and the head
-or base of any open PR, including a PR from a fork. A workspace keeps its
-branch until removal, even after you mark it done. Give no branch names
+or base of any open PR, including a PR from a fork. Until you remove a
+workspace, Shoal keeps its branch, its upstream and the branch it pushes
+to in this repository, even after you mark it done. Give no branch names
 or `--force` with `--merged`.
 
 Shoal lists the selected branches and asks for confirmation. With `--yes`,

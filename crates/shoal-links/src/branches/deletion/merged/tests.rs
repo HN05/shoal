@@ -3,6 +3,14 @@ use proptest::prelude::*;
 use shoal_forge_types::{branches::ForgeBranch, numbers::PullNumber};
 use shoal_protocol::branches::{BranchSpace, SpaceWork};
 
+fn plan_without_mappings<'a>(
+    repository: &RepositoryId,
+    listed: &'a [ListedBranch],
+    pulls: &[OpenPull],
+) -> Plan<'a> {
+    super::plan(repository, listed, pulls, &HashSet::new())
+}
+
 fn merged(name: &str) -> ListedBranch {
     ListedBranch {
         branch: ForgeBranch {
@@ -50,7 +58,7 @@ fn open_pulls_keep_both_local_branches_and_only_the_base_for_forks() {
         pull("other", "fork-base", true),
     ];
     assert_eq!(
-        plan(&repo, &rows, &pulls).targets,
+        plan_without_mappings(&repo, &rows, &pulls).targets,
         [BranchTarget {
             repository_id: repo,
             branch: "other".into(),
@@ -72,30 +80,50 @@ fn every_workspace_keeps_its_branch_until_removal() {
 fn confirmation_covers_only_the_planned_repository_names_and_heads() {
     let repo = RepositoryId::from("repo");
     let rows = [merged("one"), merged("two")];
-    let digest = BranchPlanDigest::of(&plan(&repo, &rows, &[]).targets).unwrap();
+    let digest = BranchPlanDigest::of(&plan_without_mappings(&repo, &rows, &[]).targets).unwrap();
     let mut reordered = rows.clone();
     reordered.reverse();
     assert_eq!(
-        plan(&repo, &reordered, &[]).confirmed(&digest).unwrap(),
+        plan_without_mappings(&repo, &reordered, &[])
+            .confirmed(&digest)
+            .unwrap(),
         [&rows[0], &rows[1]]
     );
     assert!(
-        plan(&"other".into(), &rows, &[])
+        plan_without_mappings(&"other".into(), &rows, &[])
             .confirmed(&digest)
             .is_err()
     );
-    assert!(plan(&repo, &rows[..1], &[]).confirmed(&digest).is_err());
     assert!(
-        plan(&repo, &rows, &[pull("two", "main", false)])
+        plan_without_mappings(&repo, &rows[..1], &[])
+            .confirmed(&digest)
+            .is_err()
+    );
+    assert!(
+        plan_without_mappings(&repo, &rows, &[pull("two", "main", false)])
+            .confirmed(&digest)
+            .is_err()
+    );
+    let used = HashSet::from(["two".into()]);
+    assert!(
+        super::plan(&repo, &rows, &[], &used)
             .confirmed(&digest)
             .is_err()
     );
     let mut current = rows.clone();
     current[1].branch.head = "new".into();
-    assert!(plan(&repo, &current, &[]).confirmed(&digest).is_err());
+    assert!(
+        plan_without_mappings(&repo, &current, &[])
+            .confirmed(&digest)
+            .is_err()
+    );
     let mut claimed = rows;
     claimed[0].space = Some(owner(SpaceWork::Done));
-    assert!(plan(&repo, &claimed, &[]).confirmed(&digest).is_err());
+    assert!(
+        plan_without_mappings(&repo, &claimed, &[])
+            .confirmed(&digest)
+            .is_err()
+    );
 }
 
 #[test]
@@ -132,7 +160,7 @@ proptest! {
             rows.push(row);
         }
         expected.sort_by(|a, b| a.branch.name.cmp(&b.branch.name));
-        let selected = plan(&repo, &rows, &[]).branches;
+        let selected = plan_without_mappings(&repo, &rows, &[]).branches;
         prop_assert_eq!(selected, expected.iter().collect::<Vec<_>>());
     }
 }
