@@ -131,9 +131,10 @@ fn event_line(details: &EventDetails) -> (String, String) {
         ),
         SpaceEvent::GateDecided { gate: verdict } => fixed("Gate decided", gate(verdict)),
         SpaceEvent::AlertSent { alert: sent } => fixed("Alert sent", alert(sent)),
-        SpaceEvent::OutputsReset { bytes } => {
-            fixed("Reset build outputs", format!("{bytes} bytes"))
-        }
+        SpaceEvent::OutputsReset { bytes } => fixed(
+            "Reset build outputs",
+            format!("estimated savings of {bytes} bytes"),
+        ),
         SpaceEvent::ProgressChanged { progress: changed } => fixed("Progress", progress(changed)),
         SpaceEvent::ChildCreated { child: created } => fixed("Child created", child(created)),
         SpaceEvent::ChildRemoved { child: removed } => fixed("Child removed", child(removed)),

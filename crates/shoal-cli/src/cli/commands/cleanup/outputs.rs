@@ -7,7 +7,10 @@ pub(super) fn choices(cleanup: &ManualCleanup) -> impl Iterator<Item = (String, 
         };
         Some((
             format!("{}{}", super::OUTPUTS, row.id),
-            format!("outputs    {} ({})  {bytes} bytes", row.space, row.id),
+            format!(
+                "outputs    {} ({})  estimated savings of {bytes} bytes",
+                row.space, row.id
+            ),
         ))
     })
 }
@@ -30,9 +33,13 @@ pub(super) fn show(cleanup: &ManualCleanup) {
 
 fn line(outcome: &OutputOutcome, dry_run: bool) -> String {
     match outcome {
-        OutputOutcome::Reset { bytes } if dry_run => format!("Would reset outputs ({bytes} bytes)"),
-        OutputOutcome::Reset { bytes } => format!("Reset outputs ({bytes} bytes)"),
-        OutputOutcome::Failed(error) => format!("Could not reset outputs: {error}"),
+        OutputOutcome::Reset { bytes } if dry_run => {
+            format!("Would reset outputs (estimated savings of {bytes} bytes)")
+        }
+        OutputOutcome::Reset { bytes } => {
+            format!("Reset outputs (estimated savings of {bytes} bytes)")
+        }
+        OutputOutcome::Failed(error) => format!("Output cleanup failed ({error})"),
         OutputOutcome::Skipped(reason) => format!("Skipped outputs: {}", skip(reason)),
     }
 }

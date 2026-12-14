@@ -39,6 +39,10 @@ fn a_failed_wake_names_the_failure() {
 #[test]
 fn details_name_what_each_entry_is_about() {
     assert_eq!(
+        details(serde_json::json!({"kind": "outputs_reset", "bytes": 123})),
+        "estimated savings of 123 bytes"
+    );
+    assert_eq!(
         details(
             serde_json::json!({"kind": "created", "base_ref": "refs/heads/main",
             "parent": {"id": "p", "name": "plan-auth", "worktree": {}}})

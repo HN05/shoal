@@ -1,13 +1,19 @@
 use super::*;
 
 #[test]
-fn plans_and_results_report_the_measured_bytes() {
+fn plans_and_results_label_the_estimated_savings() {
     let reset = OutputOutcome::Reset { bytes: 123 };
-    assert_eq!(line(&reset, true), "Would reset outputs (123 bytes)");
-    assert_eq!(line(&reset, false), "Reset outputs (123 bytes)");
+    assert_eq!(
+        line(&reset, true),
+        "Would reset outputs (estimated savings of 123 bytes)"
+    );
+    assert_eq!(
+        line(&reset, false),
+        "Reset outputs (estimated savings of 123 bytes)"
+    );
     assert_eq!(
         line(&OutputOutcome::Failed("disk full".into()), false),
-        "Could not reset outputs: disk full"
+        "Output cleanup failed (disk full)"
     );
 }
 

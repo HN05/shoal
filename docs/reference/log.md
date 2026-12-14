@@ -33,8 +33,10 @@ response of the main agent.
 
 A space's log shows these events of the space:
 
-- an `outputs_reset` event with the estimated `bytes` returned and cause
-  `requested` for [manual resets](removal.md#build-outputs).
+- an `outputs_reset` event when Shoal swaps the outputs. The `bytes` field
+  estimates potential savings before deletion. The cause is `requested` for
+  [manual resets](removal.md#build-outputs) and `disk_space` for
+  [disk cleanup](load.md#disk-cleanup).
 - its creation, with its base and parent, and its renames;
 - the start of its removal, the removal with its cause, a removal that failed
   or stopped with the reason, and a workspace's restore;
