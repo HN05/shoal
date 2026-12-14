@@ -611,9 +611,8 @@ one transaction.
 So a launch refuses for a space without a worktree only what opens or shapes
 one, such as `--branch` or `--copy`. One operation works out what holds every
 launch's agent, in a new space or an existing workspace: what `--add-blocker`
-names, and the open issues the forge records as blocking the issue the agent
-works on. Arguments after `--` skip the issue's dependencies. Adding a
-prompt leaves blockers unchanged, even in an existing workspace. A start
+names, plus [issue blockers](progress.md#issue-blockers) in an implementing
+mode. A task or prompt leaves these waits unchanged. A start
 with `--now` waits for neither. A space without a repository takes an issue
 blocker by URL only.
 

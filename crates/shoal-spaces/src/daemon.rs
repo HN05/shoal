@@ -247,6 +247,14 @@ pub trait Links: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Vec<String>>;
 
+    fn relate_subject<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        url: ItemRef,
+        title: Option<String>,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>>;
+
     /// Assigns it on the forge where no assignee is recorded for it. A scoped
     /// `caller` assigns as an agent, else as the user. Other spaces that
     /// work the issue refuse it unless the claim shares it.

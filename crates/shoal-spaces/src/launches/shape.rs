@@ -26,6 +26,15 @@ pub struct Shape {
 }
 
 impl Shape {
+    pub(super) async fn implements(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &shoal_ids::repository_ids::RepositoryId,
+    ) -> Result<bool> {
+        let settings = daemon.settings().repository_settings(repo).await?;
+        Ok(modes::get(&settings.modes, &self.mode)?.implements)
+    }
+
     /// Rather than a new space.
     pub(super) fn starts_worker(&self, launch: &Launch) -> bool {
         self.worktree && launch.in_workspace.is_some()

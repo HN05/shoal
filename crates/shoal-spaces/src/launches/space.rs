@@ -88,7 +88,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Launched> {
         let placed = self.place_space(&**daemon, &launch, &shape, caller);
-        let placement = match placed.await? {
+        let mut placement = match placed.await? {
             Placed::New(placement) => *placement,
             Placed::Worker(worker) => {
                 return self
@@ -96,6 +96,9 @@ impl Spaces {
                     .await;
             }
         };
+        if let (Some(repo), Some(issue)) = (&placement.repository, &mut placement.issue) {
+            issue.assign = shape.implements(&**daemon, repo).await?;
+        }
         let follows = self.agent_follows(&**daemon, &launch, (&shape, source), &placement, caller);
         let follows = follows.await?;
         let started = self.start_placed(daemon, launch, placement, follows, caller);
@@ -243,6 +246,7 @@ impl Spaces {
             url,
             title: None,
             labels: Vec::new(),
+            assign: true,
             claim: Claim::Sole,
         })
     }

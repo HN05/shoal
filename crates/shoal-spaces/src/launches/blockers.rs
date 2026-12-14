@@ -1,8 +1,3 @@
-//! What holds a launch's agent: the spaces, queued agents and issues the
-//! launch names, and the issues and PRs that its forge records as blocking
-//! the issue the agent works on, or that issue's "Blocked by" section
-//! lists. Every launch's agent, in a chat or a workspace, new or
-//! existing, is held the same way.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
@@ -22,12 +17,9 @@ use crate::{
     starts::StartIssue,
 };
 
-/// What a launch's agent starts on: the repository of its space, if any,
-/// and the issue it works on.
-#[derive(Clone, Copy)]
 pub(super) struct AgentWork<'a> {
     pub repository: Option<&'a RepositoryId>,
-    pub issue: Option<&'a ItemRef>,
+    issues: Vec<&'a ItemRef>,
 }
 
 impl<'a> AgentWork<'a> {
@@ -35,15 +27,23 @@ impl<'a> AgentWork<'a> {
     pub fn on(repository: Option<&'a RepositoryId>, issue: Option<&'a StartIssue>) -> Self {
         Self {
             repository,
-            issue: issue.map(|issue| &issue.url),
+            issues: issue
+                .filter(|issue| issue.assign)
+                .map(|issue| &issue.url)
+                .into_iter()
+                .collect(),
         }
     }
 
-    /// Of the existing `workspace`'s worker, on its assigned issue.
     pub fn of(workspace: &'a Workspace) -> Self {
         Self {
             repository: Some(workspace.repository_id()),
-            issue: (workspace.links.issue()).map(|issue| &issue.url),
+            issues: workspace
+                .links
+                .issues
+                .iter()
+                .map(|issue| &issue.url)
+                .collect(),
         }
     }
 }
@@ -63,7 +63,7 @@ impl Spaces {
         if launch.now {
             return Ok(Vec::new());
         }
-        let forge = (self.issue_blockers(daemon, launch, work, caller)).await?;
+        let forge = self.issue_blockers(daemon, &work, caller).await?;
         let forge = added_blockers(&given, forge);
         let forge = (self.claim_left(daemon, launch, work.repository, forge)).await?;
         Ok([named, forge].concat())
@@ -72,16 +72,32 @@ impl Spaces {
     async fn issue_blockers(
         &self,
         daemon: &dyn Daemon,
-        launch: &Launch,
-        work: AgentWork<'_>,
+        work: &AgentWork<'_>,
         caller: &Caller,
     ) -> Result<Vec<Blocker>> {
-        let (Some(repository), Some(issue)) = (work.repository, work.issue) else {
+        let Some(repository) = work.repository else {
             return Ok(Vec::new());
         };
-        if !launch.task.is_empty() {
-            return Ok(Vec::new());
+        let mut all = Vec::new();
+        for issue in &work.issues {
+            let blockers = self
+                .open_blockers(daemon, repository, issue, caller)
+                .await?;
+            if blockers.is_empty() {
+                return Ok(Vec::new());
+            }
+            all.extend(added_blockers(&all, blockers));
         }
+        Ok(all)
+    }
+
+    async fn open_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &RepositoryId,
+        issue: &ItemRef,
+        caller: &Caller,
+    ) -> Result<Vec<Blocker>> {
         let input = ItemInput::Url(issue.clone());
         let mut forge = (self.forge_blockers(daemon, repository, &input, caller)).await?;
         for listed in self.listed_blockers(issue).await {

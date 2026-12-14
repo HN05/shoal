@@ -1,6 +1,4 @@
-//! Linking a new space to the issue its start names, assigned, as the
-//! caller's account on the forge. A new space whose issue cannot be linked
-//! is removed, since nothing ran in it yet.
+//! Linking the issue a space starts on, before its agent runs.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
@@ -25,6 +23,7 @@ pub struct StartIssue {
     pub url: ItemRef,
     pub title: Option<String>,
     pub labels: Vec<String>,
+    pub assign: bool,
     pub claim: Claim,
 }
 
@@ -34,6 +33,7 @@ impl From<OpenIssue> for StartIssue {
             url,
             title: Some(title),
             labels,
+            assign: true,
             claim: Claim::Sole,
         }
     }
@@ -62,7 +62,7 @@ impl Spaces {
         issue: Option<&StartIssue>,
         parent: &SpaceId,
     ) -> Result<()> {
-        let Some(issue) = issue else {
+        let Some(issue) = issue.filter(|issue| issue.assign) else {
             return Ok(());
         };
         if self.reopened_space(daemon, home).await?.is_some() {
@@ -75,7 +75,7 @@ impl Spaces {
     }
 
     /// Tells the starter what that warns of, and returns it. A new space
-    /// whose issue cannot be assigned is removed.
+    /// whose issue cannot be linked is removed.
     pub(super) async fn link_start_issue(
         &self,
         daemon: &dyn Daemon,
@@ -84,21 +84,33 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Vec<String>> {
         let Some(StartIssue {
-            url, title, claim, ..
+            url,
+            title,
+            claim,
+            assign,
+            ..
         }) = issue
         else {
             return Ok(Vec::new());
         };
         let space = &recorded.space;
-        let selector = SpaceSelector::id(&space.id);
-        let assigned = daemon
-            .links()
-            .set_issue(&selector, &url.into(), (title, claim), caller)
-            .await;
-        if assigned.is_err() && !recorded.reused {
+        let linked = if assign {
+            let selector = SpaceSelector::id(&space.id);
+            daemon
+                .links()
+                .set_issue(&selector, &url.into(), (title, claim), caller)
+                .await
+        } else {
+            daemon
+                .links()
+                .relate_subject(&space.id, url, title, claim)
+                .await
+                .map(|()| Vec::new())
+        };
+        if linked.is_err() && !recorded.reused {
             self.discard_new(daemon, space).await;
         }
-        let warnings = assigned?;
+        let warnings = linked?;
         self.tell_start_warnings(daemon, space, &warnings).await;
         Ok(warnings)
     }

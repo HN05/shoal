@@ -4,8 +4,8 @@
 //! a machine claims it. See `docs/design/hub.md#the-pool`.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::starts::StartIssue;
 use anyhow::Result;
-use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::{
     directory::RepositoryOrigin,
@@ -168,18 +168,15 @@ impl Spaces {
             .await?;
         let parent = self.pooled_parent(daemon, &launch, caller).await?;
         launch.parent = Some(SpaceSelector::id(&parent));
-        if let Some((url, _)) = &issue {
+        if let Some(issue) = issue.as_ref().filter(|issue| issue.assign) {
             (daemon.links())
-                .check_new_issue_claim(url, &parent, named.claim)
+                .check_new_issue_claim(&issue.url, &parent, named.claim)
                 .await?;
         }
-        let work = AgentWork {
-            repository: Some(&repository.id),
-            issue: issue.as_ref().map(|(url, _)| url),
-        };
+        let work = AgentWork::on(Some(&repository.id), issue.as_ref());
         let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
         launch.blockers = self.blockers_by_id(daemon, blockers).await?;
-        let title = issue.as_ref().and_then(|(_, title)| title.as_deref());
+        let title = issue.as_ref().and_then(|issue| issue.title.as_deref());
         let name = pooled_name(named, title)?;
         // The claimer records the space under the name the pool lists, and
         // at the priority its caller may give, which the claim vouches for.
@@ -195,7 +192,11 @@ impl Spaces {
                 url: Some(origin),
                 name: repository.display_name().to_owned(),
             }),
-            issues: issue.into_iter().map(|(url, _)| url).collect(),
+            issues: issue
+                .into_iter()
+                .filter(|issue| issue.assign)
+                .map(|issue| issue.url)
+                .collect(),
             request,
             priority: launch.priority,
             queued_at: crate::time::UnixTime::now(),
@@ -233,15 +234,16 @@ impl Spaces {
         launch: &Launch,
         repository: &Repository,
         caller: &Caller,
-    ) -> Result<Option<(ItemRef, Option<String>)>> {
+    ) -> Result<Option<StartIssue>> {
         let Some(issue) = shoal_core::launches::named_issue(launch)? else {
             return Ok(None);
         };
         let shape = self.launch_shape(daemon, launch, caller).await?;
         let by_url = shape.takes_unread_issue(launch);
         let read = self.launch_issue(daemon, &issue, (&repository.id, by_url), caller);
-        let read = read.await?;
-        Ok(Some((read.url, read.title)))
+        let mut read = read.await?;
+        read.assign = shape.implements(daemon, &repository.id).await?;
+        Ok(Some(read))
     }
 }
 

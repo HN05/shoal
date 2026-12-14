@@ -15,6 +15,22 @@ use crate::{
     scope::{Caller, ScopeRefusal},
 };
 
+impl Shape {
+    async fn worker_issues<'a>(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &'a Workspace,
+    ) -> Result<AgentWork<'a>> {
+        let settings = daemon.settings().workspace_settings(workspace).await?;
+        let mode = crate::config::modes::get(&settings.modes, &self.mode)?;
+        Ok(if mode.implements {
+            AgentWork::of(workspace)
+        } else {
+            AgentWork::on(Some(workspace.repository_id()), None)
+        })
+    }
+}
+
 impl Spaces {
     /// On the workspace's issue unless the launch names a task, once what
     /// blocks it is done. The agent it names, else `agents.default`, refused
@@ -38,7 +54,7 @@ impl Spaces {
                 .await;
             ScopeRefusal::of(allowed)?;
         }
-        let work = AgentWork::of(&workspace);
+        let work = shape.worker_issues(daemon, &workspace).await?;
         let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
         if !launch.reads.is_empty() {
             let reads = self.check_reads(daemon, caller, &launch.reads).await?;
@@ -80,7 +96,7 @@ impl Spaces {
                 .await?;
         }
         let workspace = self.workspace(&selector).await?;
-        let work = AgentWork::of(&workspace);
+        let work = shape.worker_issues(daemon, &workspace).await?;
         self.launch_blockers(daemon, launch, work, caller).await?;
         self.check_takes_worker(daemon, launch, &workspace).await?;
         self.check_reads(daemon, caller, &launch.reads).await?;

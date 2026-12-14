@@ -126,11 +126,12 @@ fn server() -> shoal_forge::test_support::Server {
 }
 
 #[tokio::test]
-async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_it() {
+async fn a_coordinator_waits_for_issue_blockers_even_with_a_task() {
     let forge = Forge::new().await;
     // Each chat shares the issue with those started before it.
     let on_issue = |launch: &mut Launch| {
         launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+        launch.mode = Some("coordinate".into());
         launch.claim = shoal_protocol::links::issue::Claim::Shared;
     };
 
@@ -167,12 +168,9 @@ async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_i
         launch.name = Some("tasked".into());
         launch.task = vec!["Sketch the API".into()];
     });
-    assert!(
-        forge
-            .entry(&tasked.await.unwrap())
-            .await
-            .blockers
-            .is_empty()
+    assert_eq!(
+        forge.entry(&tasked.await.unwrap()).await.blockers,
+        [forge.issue(41)]
     );
     let now = forge.start(|launch| {
         on_issue(launch);
@@ -181,6 +179,50 @@ async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_i
         launch.now = true;
     });
     assert!(forge.entry(&now.await.unwrap()).await.blockers.is_empty());
+}
+
+#[tokio::test]
+async fn planning_and_discussion_leave_implementation_to_the_coordinator() {
+    use shoal_runner::daemon::Assignments;
+    let forge = Forge::new().await;
+    let on_issue = |launch: &mut Launch| {
+        launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+        launch.blockers = vec!["pr7".into()];
+    };
+    let chat = forge
+        .start(|launch| {
+            on_issue(launch);
+            launch.mode = Some("chat".into());
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        forge.entry(&chat).await.blockers,
+        [format!("{}/pulls/7", forge.url)]
+    );
+    assert!(forge.manager.owned_issues().await.unwrap().is_empty());
+    let plan = forge.start(on_issue).await.unwrap();
+    assert_eq!(
+        forge.entry(&plan).await.blockers,
+        forge.entry(&chat).await.blockers
+    );
+    assert_eq!(
+        forge.manager.owned_issues().await.unwrap(),
+        [forge.issue(42).parse().unwrap()].into()
+    );
+    let error = forge.start(on_issue).await.unwrap_err();
+    assert_eq!(
+        shoal_core::refusal::Reason::of(&error),
+        Some(shoal_core::refusal::Reason::IssueWorked)
+    );
+    let worker = forge
+        .start(|launch| {
+            on_issue(launch);
+            launch.mode = Some("coordinate".into());
+        })
+        .await
+        .unwrap();
+    assert_eq!(forge.entry(&worker).await.blockers.len(), 2);
 }
 
 #[tokio::test]

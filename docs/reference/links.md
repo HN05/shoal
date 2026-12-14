@@ -222,8 +222,10 @@ agent counts as one an update wakes.
 
 ### Chats
 
-A chat links items the same way, in its repository's registered checkout. A
-chat started on an issue is assigned the issue.
+A chat links items in its repository's registered checkout. Modes with
+`implements = true` assign their issue. Other modes link it as related.
+A plan chat reserves the issue for planning until the chat finishes. Use
+`--yes` to start a second plan chat while the first is open.
 
 A chat's assigned items neither complete nor remove it. Only its own
 [`done`](completion.md#done-chats) records completion.
@@ -355,7 +357,7 @@ shoal watch pr12                # one PR, without linking it
 shoal watch --timeout 600
 ```
 
-`shoal watch` waits for activity on the space's assigned issues, assigned
+`shoal watch` waits for activity on the space's assigned issues, its starting issue, assigned
 and related PRs and linked runs. `watch pr`, `watch i` and `watch ci` keep one
 kind.
 

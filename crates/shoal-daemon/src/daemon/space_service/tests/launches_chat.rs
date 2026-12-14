@@ -153,7 +153,8 @@ async fn a_launched_chat_is_recorded_with_its_issue_before_its_agent_starts() {
 
     let chats = manager.spaces.chats().await.unwrap();
     let chat = chats.iter().find(|chat| chat.name == "planning").unwrap();
-    let linked: Vec<_> = (chat.links.issues.iter())
+    assert!(chat.links.issues.is_empty());
+    let linked: Vec<_> = (chat.links.related.iter())
         .map(|issue| issue.url.url())
         .collect();
     assert_eq!(linked, ["https://github.com/team/repo/issues/316"]);

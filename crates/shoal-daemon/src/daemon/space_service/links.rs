@@ -258,6 +258,16 @@ impl shoal_spaces::daemon::Links for Manager {
         Box::pin(self.links.relink_space(self, id, links, caller))
     }
 
+    fn relate_subject<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        url: ItemRef,
+        title: Option<String>,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.links.relate_subject(self, id, url, title, claim))
+    }
+
     fn set_issue<'a>(
         &'a self,
         selector: &'a SpaceSelector,

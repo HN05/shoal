@@ -35,6 +35,13 @@ workspace. A mode that opens a worktree starts the workspace's own agent and
 creates no space. A workspace thus keeps its place, name and links across
 agents. A mode that opens none starts a reader beside it in the worktree. No other command starts a new agent in an existing workspace.
 
+### Implementing an issue
+
+The mode's `implements` flag decides whether a start assigns its issue.
+Only `worker` and `coordinate` set it by default. Other starts link the issue
+as related. Each agent still gets its subject and its updates. A space's
+worktree and weight say nothing about its responsibility for the issue.
+
 ### The recorded mode
 
 The space records the mode its agent started in, with the agent's name and

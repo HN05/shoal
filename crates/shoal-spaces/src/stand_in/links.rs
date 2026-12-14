@@ -48,6 +48,16 @@ impl Links for NothingLinked {
         Box::pin(async { Default::default() })
     }
 
+    fn relate_subject<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        url: ItemRef,
+        title: Option<String>,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>> {
+        Links::relate_subject(&Absent, id, url, title, claim)
+    }
+
     fn set_issue<'a>(
         &'a self,
         selector: &'a SpaceSelector,
