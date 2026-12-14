@@ -28,7 +28,7 @@ pub struct ModeConfig {
     #[option(resolve = worktree_or_repository -> bool)]
     pub(crate) worktree: Option<bool>,
     #[option(default = false)]
-    pub(crate) implements: Option<bool>,
+    pub implements: Option<bool>,
     /// False opens a new workspace at a commit, without a branch or setup.
     #[option(default = true)]
     pub(crate) branch: Option<bool>,
