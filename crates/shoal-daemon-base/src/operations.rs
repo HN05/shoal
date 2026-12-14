@@ -121,6 +121,13 @@ impl Operations {
         self.register(workspace, kind, None).0
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn supervised_for_test(&self, workspace: SpaceId, kind: OperationKind) -> String {
+        let (id, entry) = self.register(workspace, kind, None);
+        entry.supervise(supervision::run::Run::first(crate::claims::ClaimId::new(1)));
+        id
+    }
+
     /// Whether an operation in the workspace `id` still runs.
     pub fn runs_in(&self, id: &SpaceId) -> bool {
         (self.running().iter()).any(|entry| &entry.workspace == id)

@@ -4,7 +4,7 @@ use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
-use shoal_daemon_base::operations::Entry;
+use shoal_daemon_base::operations::{Entry, supervision::worker_id};
 
 use crate::daemon::{Manager, scope::Caller};
 use crate::protocol::operations::{OperationKind, OperationRef, Report, Step};
@@ -69,14 +69,22 @@ pub(in crate::daemon) async fn named_operation(
     Ok(entry)
 }
 
-/// Record the worker's `report` of operation `id`.
+pub(super) async fn authorize_worker(
+    manager: &Manager,
+    worker: &str,
+    caller: &Caller,
+) -> Result<()> {
+    let (id, attempt) = worker_id(worker)?;
+    operation(manager, id, caller).await?.check_worker(attempt)
+}
+
 pub(in crate::daemon) async fn report(
     manager: &Manager,
     id: &str,
     report: Report,
     caller: &Caller,
 ) -> Result<()> {
-    let (id, attempt) = shoal_daemon_base::operations::supervision::worker_id(id)?;
+    let (id, attempt) = worker_id(id)?;
     let entry = operation(manager, id, caller).await?;
     if entry.worker_report(attempt, &report)? {
         return Ok(());

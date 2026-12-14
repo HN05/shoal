@@ -253,3 +253,59 @@ async fn a_scoped_caller_follows_and_reports_its_own_operation_in_a_space_no_lon
     );
     worker.exit(0);
 }
+
+#[tokio::test]
+async fn scoped_workers_report_and_step_only_for_the_current_attempt() {
+    use crate::{
+        daemon::scope,
+        protocol::{OperationMethod, operations::OperationKind},
+    };
+    use shoal_protocol::links::revert::RevertEvent;
+
+    let (root, manager) = manager().await;
+    let repository = registered(root.path(), &manager).await;
+    let own = workspace(&manager, &repository, "work").await;
+    let other = workspace(&manager, &repository, "other").await;
+    let id = manager
+        .operations
+        .supervised_for_test(own.id.clone(), OperationKind::Revert);
+    let (token, _requests) = manager.operations.issue_tracked(&Caller::of_space(own.id));
+    let outsider = manager.operations.issue(&Caller::of_space(other.id));
+    let worker = format!("{id}/1");
+    let mut step = OperationMethod::StepRevert {
+        revert: 7,
+        worker: worker.clone(),
+        event: RevertEvent::Begun,
+    };
+    scope::authorize(&manager, Some(&token), &mut step)
+        .await
+        .unwrap();
+    let progress = |worker| OperationMethod::ReportProgress {
+        id: worker,
+        report: Report::Step(Step::PushStarted),
+    };
+    let mut current = progress(worker.clone());
+    let acting = scope::authorize(&manager, Some(&token), &mut current)
+        .await
+        .unwrap();
+    super::super::handle(&manager, current, &acting, Some(&token))
+        .await
+        .unwrap();
+    let (events, _) = manager.operations.get(&id).unwrap().events_from(0);
+    assert_eq!(events.len(), 1);
+    assert!(
+        scope::authorize(&manager, Some(&outsider), &mut progress(worker))
+            .await
+            .is_err()
+    );
+    assert!(
+        scope::authorize(&manager, Some(&token), &mut progress(format!("{id}/2")))
+            .await
+            .is_err()
+    );
+    assert!(
+        scope::authorize(&manager, Some(&token), &mut progress(id))
+            .await
+            .is_err()
+    );
+}

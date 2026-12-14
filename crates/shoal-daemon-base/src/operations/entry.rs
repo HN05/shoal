@@ -118,16 +118,17 @@ impl Entry {
         self.starter.as_ref() == Some(&caller.space_id)
     }
 
+    pub fn check_worker(&self, attempt: Option<u64>) -> Result<()> {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.check_worker(attempt)
+    }
+
     pub fn worker_report(&self, attempt: Option<u64>, report: &Report) -> Result<bool> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(run) = &state.run else {
-            ensure!(
-                attempt.is_none(),
-                "the operation has no replacement workers"
-            );
+        state.check_worker(attempt)?;
+        if state.run.is_none() {
             return Ok(false);
-        };
-        run.check(attempt.context("the report lacks its worker attempt")?)?;
+        }
         if let Report::Step(step) = report {
             state.push(Progress::Step { step: *step });
             drop(state);
@@ -202,6 +203,17 @@ impl Entry {
 }
 
 impl State {
+    fn check_worker(&self, attempt: Option<u64>) -> Result<()> {
+        let Some(run) = &self.run else {
+            ensure!(
+                attempt.is_none(),
+                "the operation has no replacement workers"
+            );
+            return Ok(());
+        };
+        run.check(attempt.context("the report lacks its worker attempt")?)
+    }
+
     fn push(&mut self, progress: Progress) {
         if self.events.len() == KEPT_EVENTS {
             self.events.pop_front();

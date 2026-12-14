@@ -341,7 +341,7 @@ impl Scoped for OperationMethod {
             },
             OperationMethod::ReportProgress { id, .. }
             | OperationMethod::StepRevert { worker: id, .. } => {
-                entries::operation(manager, id, caller).await?;
+                entries::authorize_worker(manager, id, caller).await?;
                 None
             }
             OperationMethod::StartRevert { space, .. } => Some(space),
