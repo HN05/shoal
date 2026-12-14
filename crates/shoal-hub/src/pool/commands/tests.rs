@@ -215,6 +215,7 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
             space: space.clone(),
             change: SpaceChange {
                 name: Some("edited".into()),
+                add_blocker: vec!["i5".into()],
                 priority: Some(priority),
                 ..Default::default()
             },
@@ -561,16 +562,24 @@ fn a_pooled_resume_refuses_what_only_a_started_agent_takes() {
 }
 
 #[test]
-fn a_blocker_edit_refuses_the_whole_change_before_a_machine_claims_the_start() {
+fn a_read_only_coordinator_cannot_change_pooled_blockers() {
     let space = SpaceSelector::Number(7.into());
-    let operation = Operation::Space(SpaceMethod::SetSpace {
+    let set = Operation::Space(SpaceMethod::SetSpace {
         space: space.clone(),
         change: SpaceChange {
-            name: Some("renamed".into()),
-            add_blocker: vec!["i42".into()],
+            add_blocker: vec!["i5".into()],
             ..Default::default()
         },
     });
-    let error = super::parsed(&operation, &space).err().unwrap().to_string();
-    assert!(error.contains("pool"), "{error}");
+    let mut caller = vouched("coordinator");
+    assert!(matches!(
+        command(&set, &space, &caller),
+        Ok(Command::Set(_))
+    ));
+    let Vouched::Space(scope) = &mut caller else {
+        unreachable!()
+    };
+    scope.read_only = true;
+    let refusal = command(&set, &space, &caller).err().unwrap();
+    assert!(refusal.to_string().contains("read-only"), "{refusal}");
 }

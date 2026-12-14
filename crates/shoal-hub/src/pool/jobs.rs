@@ -231,7 +231,7 @@ fn give_bounds(tx: &Write<'_>, origin: &str, report: &JobReport, now: UnixTime) 
             if let PooledWork::CiJob { job } = &mut task.work {
                 job.lower_bound = Some(bytes);
             }
-            Some(task)
+            Ok(Some(task))
         })?;
     }
     Ok(())
@@ -317,7 +317,7 @@ fn link_run_spaces(tx: &Write<'_>, space: &SpaceId, spaces: Vec<SpaceId>) -> Res
         if let PooledWork::CiJob { job } = &mut task.work {
             job.space_ids = spaces;
         }
-        Some(task)
+        Ok(Some(task))
     })?;
     Ok(())
 }

@@ -487,7 +487,8 @@ fn bind_queued_agents(
     operation: &mut Operation,
     launch_space: impl Fn(&str) -> Option<shoal_ids::space_ids::SpaceId>,
 ) {
-    let Operation::Space(shoal_protocol::protocol::SpaceMethod::SetSpace { change, .. }) = operation
+    let Operation::Space(shoal_protocol::protocol::SpaceMethod::SetSpace { change, .. }) =
+        operation
     else {
         return;
     };

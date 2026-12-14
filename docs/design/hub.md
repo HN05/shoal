@@ -1684,6 +1684,13 @@ recording the start refuses changes while recovery could replace its
 space. The caller's machine replaces a queued agent's entry ID with the
 space ID before forwarding an edit.
 
+The hub resolves numbered blockers in the start's repository and space
+selectors in the directory. It checks removals against the original
+launch. One transaction replaces the blockers, reasons, name and priority
+on the ungranted record. An invalid change or a grant that wins the race
+leaves the entire record alone. Dependents keep waiting on the same space
+ID. Clearing the last blocker leaves a manual stop in force.
+
 A command on a pooled space goes to the hub, as one on another machine's
 space goes through it. The hub answers `status`, `set`,
 `stop`, `resume`, `rm` and `queue cancel` from the record, once the scope the

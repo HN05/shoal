@@ -128,7 +128,7 @@ fn a_change_or_removal_waits_while_a_machine_is_granted_the_task() {
     let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     let renamed = change(&tx, &task().space, |task| {
-        Some(task.named("renamed".parse().unwrap()))
+        Ok(Some(task.named("renamed".parse().unwrap())))
     });
     assert!(matches!(renamed.unwrap(), Found::Waiting(task) if task.name.as_str() == "renamed"));
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();

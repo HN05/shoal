@@ -21,8 +21,8 @@ The space's machine checks the name, priority and
 them in one transaction. It reads a local caller's priority in that transaction.
 For a remote caller, the caller's machine vouches for the priority. An
 omitted priority keeps its current setting, including inheritance. The
-[hub](hub.md#recording-a-grant) edits a pooled start’s name and priority
-until a machine claims it. Blocker changes require a machine owner.
+[hub](hub.md#recording-a-grant) edits a pooled start's name, priority and
+blockers together until a machine claims it.
 
 ### Numbers
 

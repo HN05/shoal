@@ -440,20 +440,20 @@ pub(crate) enum Found {
 }
 
 pub(super) fn take(tx: &Write<'_>, space: &SpaceId) -> Result<Found> {
-    change(tx, space, |_| None)
+    change(tx, space, |_| Ok(None))
 }
 
 pub(super) fn change(
     tx: &Write<'_>,
     space: &SpaceId,
-    change: impl FnOnce(PooledTask) -> Option<PooledTask>,
+    change: impl FnOnce(PooledTask) -> Result<Option<PooledTask>>,
 ) -> Result<Found> {
     let key = Key::new(space.as_str());
     let (mut pooled, entry) = match ungranted(&tx.state(), &key) {
         Ok(ungranted) => ungranted,
         Err(found) => return Ok(found),
     };
-    let Some(task) = change(entry.task.clone()) else {
+    let Some(task) = change(entry.task.clone())? else {
         tx.remove(&PoolWriter::new(), &key);
         return Ok(Found::Waiting(Box::new(entry.task)));
     };

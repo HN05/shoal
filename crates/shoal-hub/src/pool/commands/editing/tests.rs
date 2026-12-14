@@ -1,0 +1,203 @@
+use super::*;
+use crate::pool::{
+    commands::{
+        Command,
+        tests::{answer, hub},
+    },
+    records,
+};
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::{
+    hub::directory::{Claimed, RepositoryOrigin},
+    priority::Priority,
+    test_support::pooled_task,
+    time::UnixTime,
+};
+
+const FIRST: &str = "https://forge.example/team/app/issues/4626";
+const NEXT: &str = "https://forge.example/team/app/issues/4630";
+
+fn start() -> PooledTask {
+    let mut task = pooled_task("target", 119, "desk", (None, 10));
+    task.repository = Some(RepositoryOrigin {
+        name: "app".into(),
+        url: Some("https://forge.example/team/app.git".into()),
+        origin: Some("forge.example/team/app".into()),
+    });
+    let PooledWork::Start { launch, .. } = &mut task.work else {
+        unreachable!()
+    };
+    launch.blockers.push(FIRST.into());
+    launch.base = Some("next".into());
+    task
+}
+
+fn replacement() -> SpaceChange {
+    SpaceChange {
+        add_blocker: vec!["i4630".into(), NEXT.into()],
+        remove_blocker: vec!["i4626".into(), FIRST.into()],
+        reason: Some("Waiting for the API".into()),
+        name: Some("New name".into()),
+        priority: Some(Priority::URGENT),
+    }
+}
+
+#[test]
+fn a_replacement_survives_a_lost_grant_reply_and_excludes_a_racing_edit() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = start();
+    let now = UnixTime::from_seconds(20);
+    let laptop = MemberId::from("laptop".to_owned());
+    records::put(&tx, &hub().id, &task, now).unwrap();
+    let before = tx.state();
+    let set = |change| answer(&tx, &hub(), &task.space, Command::Set(change));
+    set(replacement()).unwrap();
+    assert_eq!(
+        records::entry_of(&before, &task.space)
+            .unwrap()
+            .task
+            .blocker_revision(),
+        0
+    );
+    assert!(
+        records::claim_at(&tx, &task.space, &laptop, 0, now)
+            .unwrap()
+            .is_none()
+    );
+    let granted = records::claim_at(&tx, &task.space, &laptop, 1, now)
+        .unwrap()
+        .unwrap();
+    let edit = SpaceChange {
+        remove_blocker: vec![NEXT.into()],
+        ..Default::default()
+    };
+    assert!(set(edit).is_err());
+    records::put(&tx, &hub().id, &task, now).unwrap();
+    let recovered = records::granted(&tx.state(), &laptop).remove(0).task;
+    assert_eq!(
+        serde_json::to_value(&granted).unwrap(),
+        serde_json::to_value(&recovered).unwrap()
+    );
+    assert_eq!(recovered.space, task.space);
+    assert_eq!(recovered.number, task.number);
+    assert_eq!(recovered.parent, task.parent);
+    assert_eq!(recovered.name.as_str(), "New name");
+    assert_eq!(recovered.priority, Some(Priority::URGENT));
+    let PooledWork::Start { launch, edits, .. } = recovered.work else {
+        unreachable!()
+    };
+    assert_eq!(launch.blockers, [NEXT]);
+    assert_eq!(launch.base.as_deref(), Some("next"));
+    assert_eq!(edits.reasons[NEXT], "Waiting for the API");
+    assert!(edits.ignored_dependencies.contains(FIRST));
+}
+
+#[test]
+fn invalid_blockers_leave_the_whole_start_unchanged() {
+    let mut db = crate::test_support::with_machines(&["desk"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = start();
+    records::put(&tx, &hub().id, &task, UnixTime::EPOCH).unwrap();
+    for (add, remove) in [("s119", "i4626"), ("s404", "i4626"), ("i4630", "i777")] {
+        let change = SpaceChange {
+            add_blocker: vec![add.into()],
+            remove_blocker: vec![remove.into()],
+            ..replacement()
+        };
+        let result = answer(&tx, &hub(), &task.space, Command::Set(change));
+        assert!(result.is_err(), "{result:?}");
+        let after = records::entry_of(&tx.state(), &task.space).unwrap().task;
+        assert_eq!(
+            serde_json::to_value(&after).unwrap(),
+            serde_json::to_value(&task).unwrap()
+        );
+    }
+}
+
+#[test]
+fn a_stopped_start_can_drop_its_last_blocker_without_resuming() {
+    let mut db = crate::test_support::with_machines(&["desk"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = start();
+    records::put(&tx, &hub().id, &task, UnixTime::EPOCH).unwrap();
+    let run = |command| answer(&tx, &hub(), &task.space, command).unwrap();
+    run(Command::Stop);
+    run(Command::Set(SpaceChange {
+        remove_blocker: vec!["i4626".into()],
+        ..Default::default()
+    }));
+    let bid = || records::claim_at(&tx, &task.space, &hub().id, 1, UnixTime::EPOCH).unwrap();
+    assert!(bid().is_none());
+    run(Command::Resume);
+    let PooledWork::Start { launch, .. } = bid().unwrap().work else {
+        unreachable!()
+    };
+    assert!(launch.blockers.is_empty(), "{:?}", launch.blockers);
+}
+
+#[test]
+fn a_chat_can_wait_for_remote_pooled_and_unreported_spaces_by_id() {
+    let mut directory = Directory::default();
+    let desk = MemberId::from("desk".to_owned());
+    let laptop = MemberId::from("laptop".to_owned());
+    let listed = |number, machine| {
+        let task = pooled_task(SpaceId::generate().as_str(), number, "desk", (None, 10));
+        task.listed(machine, UnixTime::EPOCH)
+    };
+    let mut remote = listed(1, &laptop);
+    remote.space.pooled = false;
+    let pooled = listed(2, &desk);
+    let claimed = Claimed {
+        space: SpaceId::generate(),
+        machine: laptop,
+        number: Some(3.into()),
+    };
+    let expected = [&remote.space.id, &pooled.space.id, &claimed.space].map(ToString::to_string);
+    directory.spaces.push(remote);
+    directory.pooled.push(pooled);
+    directory.claimed.push(claimed);
+    let mut task = start();
+    let PooledWork::Start { launch, .. } = &mut task.work else {
+        unreachable!()
+    };
+    launch.mode = Some("chat".into());
+    let change = SpaceChange {
+        add_blocker: vec!["s1".into(), "s2".into(), "s3".into()],
+        ..replacement()
+    };
+    let updated = apply(task, change, &directory).unwrap();
+    let PooledWork::Start { launch, .. } = &updated.work else {
+        unreachable!()
+    };
+    assert_eq!(launch.blockers, expected);
+    assert!(updated.follows().is_none());
+    let remove = SpaceChange {
+        remove_blocker: expected.into(),
+        ..Default::default()
+    };
+    let updated = apply(updated, remove, &Directory::default()).unwrap();
+    let PooledWork::Start { launch, .. } = updated.work else {
+        unreachable!()
+    };
+    assert!(launch.blockers.is_empty(), "{:?}", launch.blockers);
+}
+
+#[test]
+fn repeated_additions_change_the_reason_without_duplicating_pr_or_ci_waits() {
+    let change = |reason: &str| SpaceChange {
+        add_blocker: vec!["pr17".into(), "ci42".into()],
+        reason: Some(reason.into()),
+        ..Default::default()
+    };
+    let directory = Directory::default();
+    let task = apply(start(), change("Old reason"), &directory).unwrap();
+    let task = apply(task, change("New reason"), &directory).unwrap();
+    let PooledWork::Start { launch, edits, .. } = task.work else {
+        unreachable!()
+    };
+    assert_eq!(launch.blockers.len(), 3, "{:?}", launch.blockers);
+    assert_eq!(launch.blockers[0], FIRST);
+    assert_eq!(edits.reasons["https://forge.example/team/app/pulls/17"], "New reason");
+    assert_eq!(edits.reasons["https://forge.example/team/app/actions/runs/42"], "New reason");
+}
