@@ -20,6 +20,7 @@ use crate::workspace_records::WorkspaceRecord;
 use shoal_refs::BranchName;
 
 pub mod bound;
+pub mod expiry;
 mod family;
 mod files;
 mod functions;

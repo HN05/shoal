@@ -234,6 +234,13 @@ pub fn files(state: &crate::State) -> Vec<&SpaceFileRow> {
     files
 }
 
+pub(crate) fn has_files(state: &crate::State, space: &SpaceId) -> bool {
+    state
+        .find::<SpaceFileKind>(&FILES_BY_SPACE, &Key::new(space.as_str()))
+        .next()
+        .is_some()
+}
+
 /// The files of the space `space`, oldest first.
 pub fn files_of<'a>(state: &'a crate::State, space: &SpaceId) -> Vec<&'a SpaceFileRow> {
     let key = Key::new(space.as_str());

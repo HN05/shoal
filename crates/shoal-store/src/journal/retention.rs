@@ -39,5 +39,9 @@ pub fn deletions(state: &State) -> impl Iterator<Item = &Deletion> {
     state.all::<RetentionKind>()
 }
 
+pub(super) fn deletion<'a>(state: &'a State, id: &SpaceId) -> Option<&'a Deletion> {
+    state.get::<RetentionKind>(&Key::new(id.as_str()))
+}
+
 #[cfg(test)]
 mod tests;
