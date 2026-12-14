@@ -189,8 +189,14 @@ fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Resul
     records.leases().release_with_worktree(tx, id);
     records.reviews().cancel_pending_reviews_of(tx, id)?;
     let taken = std::slice::from_ref(id);
-    let reads_ended = crate::accesses::records::end_reads_of_held(tx, id, taken)?;
-    crate::spaces::records::leave_worktree(tx, id, taken)?;
+    let own: Vec<_> = shoal_store::spaces::worktree_of(&tx.state(), id)
+        .into_iter()
+        .collect();
+    let reads_ended = crate::accesses::records::told_of_going(&tx.state(), id, taken, &own);
+    crate::spaces::records::leave_worktrees(tx, id, taken, &own)?;
+    // A worktree another space holds stays, and the space no longer works
+    // there.
+    crate::spaces::records::work_in(tx, id, None);
     Ok(reads_ended)
 }
 

@@ -88,7 +88,7 @@ fn work_that_is_all_excepted_keeps_nothing() {
 mod properties;
 
 #[tokio::test]
-async fn the_second_of_two_holders_removed_at_once_is_refused_in_its_transaction() {
+async fn the_last_holder_s_record_refuses_a_worktree_its_step_did_not_hold() {
     let manager = Fixture::new().await;
     let [first, second] = ["first", "second"].map(SpaceId::from);
     let (held, holders) = (SpaceId::from("worker"), [first.clone(), second.clone()]);
@@ -96,7 +96,9 @@ async fn the_second_of_two_holders_removed_at_once_is_refused_in_its_transaction
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", held.as_str(), "held")?;
             for holder in &holders {
-                seeds::ready_workspace(tx, "repo", holder.as_str(), holder.as_str())?;
+                let root = std::path::Path::new("/root");
+                let chat = shoal_protocol::test_support::chat(holder.as_str(), None, "chat", root);
+                seeds::chat(tx, &chat)?;
             }
             let worktree = shoal_store::spaces::worktree_of(&tx.state(), &held).unwrap();
             for holder in &holders {
@@ -125,5 +127,8 @@ async fn the_second_of_two_holders_removed_at_once_is_refused_in_its_transaction
     let refused = delete(second).await;
 
     let error = format!("{:#}", refused.unwrap_err());
-    assert!(error.contains("last access"), "{error}");
+    assert!(
+        error.contains("with no space that works there or holds it"),
+        "{error}"
+    );
 }

@@ -123,6 +123,18 @@ fn only_a_workspace_s_first_base_ref_amends_its_journaled_creation() {
     journal_base_ref(&tx, &id, None).unwrap();
     assert_eq!(created_base(&tx, &id).as_deref(), Some("refs/heads/main"));
 }
+/// `id` leaves what it reaches, as its removal alone takes it.
+fn leave_alone(tx: &shoal_store::Write<'_>, id: &SpaceId) -> anyhow::Result<()> {
+    let reached = crate::accesses::records::reached_by(&tx.state(), id);
+    leave_worktrees(tx, id, std::slice::from_ref(id), &reached)
+}
+
+/// Holds the worktree `id` works in for its removal.
+fn removing(tx: &shoal_store::Write<'_>, id: &SpaceId) {
+    let removing = crate::state::WorkspaceState::Removing;
+    shoal_store::test_support::lifecycles::put_workspace(tx, id, removing).unwrap();
+}
+
 #[test]
 fn a_worktree_that_goes_leaves_its_stack_on_its_base() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
@@ -132,8 +144,9 @@ fn a_worktree_that_goes_leaves_its_stack_on_its_base() {
     seeds::stack(&tx, &middle, &lower).unwrap();
     seeds::stack(&tx, &upper, &middle).unwrap();
     let worktree = shoal_store::spaces::worktree_of(&tx.state(), &middle).unwrap();
+    removing(&tx, &middle);
 
-    leave_worktree(&tx, &middle, std::slice::from_ref(&middle)).unwrap();
+    leave_alone(&tx, &middle).unwrap();
 
     let state = tx.state();
     assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
@@ -154,14 +167,31 @@ fn leaving_a_worktree_alone_removes_it() {
         .unwrap()
         .id;
     crate::accesses::records::grant(&tx, &reader, &worktree, Access::Read, false);
+    removing(&tx, &id);
 
-    leave_worktree(&tx, &id, std::slice::from_ref(&id)).unwrap();
+    leave_alone(&tx, &id).unwrap();
 
     assert!(shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_none());
 }
 
 #[test]
-fn leaving_a_worktree_another_space_holds_is_refused() {
+fn a_worktree_left_alone_that_no_removal_holds_is_refused() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
+    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+
+    let left = leave_alone(&tx, &id).unwrap_err();
+
+    assert!(left.to_string().contains("again"), "{left:#}");
+    assert!(shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_some());
+}
+
+#[test]
+fn leaving_a_worktree_another_space_holds_keeps_it_for_that_space() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
@@ -174,8 +204,11 @@ fn leaving_a_worktree_another_space_holds_is_refused() {
         .id;
     crate::accesses::records::grant(&tx, &keeper, &worktree, Access::Read, true);
 
-    let left = leave_worktree(&tx, &id, std::slice::from_ref(&id));
+    leave_alone(&tx, &id).unwrap();
 
-    assert!(left.is_err());
-    assert!(shoal_store::spaces::worktree_row(&tx.state(), &worktree).is_some());
+    let state = tx.state();
+    assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_some());
+    let accessors = crate::accesses::records::accessors(&state, &worktree);
+    let spaces: Vec<_> = accessors.iter().map(|access| &access.space).collect();
+    assert_eq!(spaces, [&keeper]);
 }

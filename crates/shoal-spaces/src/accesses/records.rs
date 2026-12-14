@@ -232,92 +232,127 @@ pub fn taken_with(
     shoal_store::tree::subtree(state, enclosing.as_ref().unwrap_or(id))
 }
 
-/// Refuses the removal of `id` that takes `taken` and ends the accesses to
-/// `ended` when it would leave a worktree behind: one a space it leaves
-/// holds while it takes the space that works there, or one whose worker is
-/// gone that it takes the last holders of. No removal keeps such a worktree
-/// yet.
-pub fn refuse_kept(
+/// The worktrees `space` has access to or works in.
+pub fn reached_by(state: &State, space: &SpaceId) -> Vec<WorktreeId> {
+    let index = Key::new(space.as_str());
+    let mut reached: Vec<WorktreeId> = (state.find::<AccessKind>(&BY_SPACE, &index))
+        .map(|record| record.worktree_id.clone())
+        .chain(shoal_store::spaces::worktree_of(state, space))
+        .collect();
+    reached.sort();
+    reached.dedup();
+    reached
+}
+
+/// The worktrees of `reached` that go with the removal record of `id`,
+/// whose step in the removal that takes `taken` removes them.
+pub fn taken_by_step(
     state: &State,
     id: &SpaceId,
     taken: &[SpaceId],
-    ended: &[WorktreeId],
-) -> Result<()> {
-    let mut ended = ended.to_vec();
-    ended.sort();
-    ended.dedup();
-    let shown = shoal_store::spaces::shown(state, id);
-    for worktree in &ended {
-        let label = || {
-            (worktrees(state, std::slice::from_ref(worktree)).pop())
-                .map_or_else(|| format!("worktree {worktree}"), |found| found.label())
-        };
-        match fate_of(state, worktree, taken) {
-            Some(Fate::Held { holder }) => anyhow::bail!(
-                "{} holds {}, which {shown} works in; release its hold first, then remove {shown}",
-                shoal_store::spaces::shown(state, &holder),
-                label()
-            ),
-            Some(Fate::Stranded) => anyhow::bail!(
-                "{shown} holds the last access to {}, whose space is gone; Shoal cannot remove such a worktree yet",
-                label()
-            ),
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-/// The worktrees the spaces of `taken` have access to, whose removal ends
-/// each access.
-pub fn accessed_by(state: &State, taken: &[SpaceId]) -> Vec<WorktreeId> {
-    (taken.iter())
-        .flat_map(|space| {
-            worktree_ids(state, space, Access::Read)
-                .into_iter()
-                .chain(worktree_ids(state, space, Access::Write))
+    reached: &[WorktreeId],
+) -> Vec<WorktreeId> {
+    (reached.iter())
+        .filter(|worktree| {
+            matches!(fate_of(state, worktree, taken), Some(Fate::Goes { with }) if with == *id)
         })
+        .cloned()
         .collect()
 }
 
-/// The worktrees `owner` holds that go from this machine with the removal
-/// that takes `taken`, or its conversion or move, which ends every read
-/// access to them. Returns what tells each space that had one.
-pub fn end_reads_of_held(tx: &Write<'_>, owner: &SpaceId, taken: &[SpaceId]) -> Result<FollowUps> {
-    let index = Key::new(owner.as_str());
-    let state = tx.state();
-    let held: Vec<WorktreeId> = (state.find::<AccessKind>(&BY_SPACE, &index))
-        .filter(|record| record.hold)
-        .map(|record| record.worktree_id.clone())
-        .filter(|worktree| matches!(fate_of(&state, worktree, taken), Some(Fate::Goes { .. })))
-        .collect();
-    let mut told = FollowUps::default();
-    for worktree in &held {
-        told = told.and(end_reads(tx, worktree, owner)?);
+/// Refuses to move `id` while a space the move leaves holds the worktree
+/// `id` works in, since the move cannot take that worktree along.
+pub fn refuse_moving_held(state: &State, id: &SpaceId, taken: &[SpaceId]) -> Result<()> {
+    let Some(worktree) = shoal_store::spaces::worktree_of(state, id) else {
+        return Ok(());
+    };
+    if fate_of(state, &worktree, taken) != Some(Fate::Stays) {
+        return Ok(());
     }
-    Ok(told)
+    let holder = (accessors(state, &worktree).into_iter())
+        .find(|access| access.hold && !taken.contains(&access.space));
+    let (label, shown) = (
+        label(state, &worktree),
+        shoal_store::spaces::shown(state, id),
+    );
+    match holder {
+        Some(holder) => anyhow::bail!(
+            "{} holds {label}, which {shown} works in, and a move cannot take it along; release its hold first, then move {shown}",
+            shoal_store::spaces::shown(state, &holder.space)
+        ),
+        None => anyhow::bail!(
+            "{label}, which {shown} works in, stays here; a move cannot take it along"
+        ),
+    }
 }
 
-/// `worktree` goes from this machine with `owner`, which ends every read
-/// access to it. Returns what tells each space that had one.
-fn end_reads(tx: &Write<'_>, worktree: &WorktreeId, owner: &SpaceId) -> Result<FollowUps> {
-    let shown = crate::store::spaces::shown(&tx.state(), owner);
-    let readers = space_ids(&tx.state(), worktree, Access::Read);
-    for reader in &readers {
-        end(tx, reader, worktree);
+/// The space `id`, which the removal that takes `taken` ends here, leaves
+/// each worktree of `reached`. One its removal record takes goes, with every
+/// access to it; the space's step holds it for its removal, so one it does
+/// not hold is refused, as a concurrent removal of its worker or another
+/// holder that ended first would leave it with no one. Otherwise only the
+/// access of `id` ends. Returns the worktrees that go.
+pub fn leave(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    taken: &[SpaceId],
+    reached: &[WorktreeId],
+) -> Result<Vec<WorktreeId>> {
+    let state = tx.state();
+    let mut going = Vec::new();
+    for worktree in reached.iter().cloned() {
+        match fate_of(&state, &worktree, taken) {
+            Some(Fate::Goes { with }) if with == *id => {
+                let removing = shoal_store::spaces::worktree_row(&state, &worktree)
+                    .is_some_and(|row| row.state == crate::state::WorkspaceState::Removing);
+                anyhow::ensure!(
+                    removing,
+                    "{} would leave {} with no space that works there or holds it, since another removal ended meanwhile; remove {} again",
+                    shoal_store::spaces::shown(&state, id),
+                    label(&state, &worktree),
+                    shoal_store::spaces::shown(&state, id),
+                );
+                going.push(worktree);
+            }
+            _ => end(tx, id, &worktree),
+        }
     }
-    let message = format!(
-        "Space {shown} no longer has its worktree on this machine, so this space no longer reads it."
-    );
-    Ok(
-        (readers.into_iter()).fold(FollowUps::default(), |told, reader| {
-            told.then(FollowUp::TellAgent(
-                reader,
-                AlertKind::ReadEnded,
-                message.clone(),
-            ))
-        }),
-    )
+    Ok(going)
+}
+
+/// What tells each space that the removal that takes `taken` leaves with
+/// access to a worktree of `reached` that goes with the record of `owner`
+/// that it no longer has that access.
+pub fn told_of_going(
+    state: &State,
+    owner: &SpaceId,
+    taken: &[SpaceId],
+    reached: &[WorktreeId],
+) -> FollowUps {
+    let shown = shoal_store::spaces::shown(state, owner);
+    let mut told = FollowUps::default();
+    for worktree in taken_by_step(state, owner, taken, reached) {
+        let message = format!(
+            "{} went with the removal of {shown}, so this space no longer has access to it.",
+            label(state, &worktree)
+        );
+        for access in accessors(state, &worktree) {
+            if !taken.contains(&access.space) {
+                told = told.then(FollowUp::TellAgent(
+                    access.space,
+                    AlertKind::ReadEnded,
+                    message.clone(),
+                ));
+            }
+        }
+    }
+    told
+}
+
+/// How `worktree` reads in a message: by its number and branch.
+fn label(state: &State, worktree: &WorktreeId) -> String {
+    (worktrees(state, std::slice::from_ref(worktree)).pop())
+        .map_or_else(|| format!("worktree {worktree}"), |found| found.label())
 }
 
 /// The worktree `id`, with the spaces that write it, while it exists here.

@@ -73,6 +73,17 @@ pub struct WorktreeRemoval {
 }
 
 impl WorktreeRemoval {
+    /// The worktree of `workspace` stayed, on its branch, for the spaces
+    /// that hold it.
+    pub fn kept(workspace: &Workspace) -> Self {
+        Self {
+            removed: false,
+            branch: workspace.branch().cloned(),
+            branch_outcome: BranchOutcome::Retained,
+            hook_error: None,
+        }
+    }
+
     /// The workspace's own branch when the removal kept it: only that one is
     /// its to delete later, and a worktree switched onto another leaves that
     /// one alone.
@@ -558,6 +569,19 @@ impl Spaces {
             &configured_env,
         )
         .await
+    }
+
+    /// What the space working in `workspace` had there goes, while the
+    /// worktree stays for the spaces that hold it: its resource permits
+    /// after their release hooks, its containers and its simulators.
+    pub(in crate::lifecycle) async fn release_kept_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Result<()> {
+        self.run_resource_release_hooks(daemon, workspace).await?;
+        daemon.leases().remove_containers(workspace).await?;
+        daemon.leases().remove_simulators(&workspace.id).await
     }
 
     /// Committing the removal releases the leases. The hook is resolved only

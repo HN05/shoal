@@ -10,6 +10,7 @@ use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::claims;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::threads::CloseCause;
 use shoal_store::{Read, Write};
 use std::borrow::Cow;
@@ -168,9 +169,11 @@ impl Spaces {
             !removal.refuses_holds() || !self.user_holds(id),
             "the space has holds, which are the user's; ask the user to remove it"
         );
-        self.refuse_kept_worktrees(id, !removal.converts())?;
+        let taking = self.refuse_left_worktrees(id, removal)?;
         let space = self.space_by_id(id).await?;
-        let worktree = match space.to_workspace() {
+        let own = (space.to_workspace())
+            .filter(|workspace| taking.contains(&workspace.repository.worktree.id));
+        let worktree = match own {
             Some(workspace) => Some(self.reserve_worktree(&workspace, removal).await?),
             None => None,
         };
@@ -183,20 +186,34 @@ impl Spaces {
         })
     }
 
-    /// Refuses a removal that would leave a worktree behind, as
-    /// [`crate::accesses::records::refuse_kept`] says. A conversion keeps the
-    /// space, and its access to every worktree but the one its agent works
-    /// in.
-    fn refuse_kept_worktrees(&self, id: &SpaceId, below: bool) -> Result<()> {
-        let taken = self.taken_by_removal(id, below);
+    /// The worktrees that go with the removal record of `id`: the one its
+    /// agent works in, unless a space the removal leaves holds it. A
+    /// conversion keeps the space, and its access to every worktree but the
+    /// one its agent works in. Refuses to end here a space that lives on
+    /// on another machine while its worktree stays, and to take a worktree
+    /// whose worker is gone, which no removal takes yet.
+    fn refuse_left_worktrees(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<WorktreeId>> {
+        let taken = self.taken_by_removal(id, !removal.converts());
         let state = self.store.state();
-        let ended = match below {
-            true => crate::accesses::records::accessed_by(&state, &taken),
-            false => shoal_store::spaces::worktree_of(&state, id)
-                .into_iter()
-                .collect(),
+        if removal.lives_on() {
+            crate::accesses::records::refuse_moving_held(&state, id, &taken)?;
+        }
+        let own = shoal_store::spaces::worktree_of(&state, id);
+        let reached = match removal.converts() {
+            true => own.iter().cloned().collect(),
+            false => crate::accesses::records::reached_by(&state, id),
         };
-        crate::accesses::records::refuse_kept(&state, id, &taken, &ended)
+        let taking = crate::accesses::records::taken_by_step(&state, id, &taken, &reached);
+        if let Some(stranded) = taking
+            .iter()
+            .find(|worktree| Some(*worktree) != own.as_ref())
+        {
+            anyhow::bail!(
+                "{} holds the last access to worktree {stranded}, whose space is gone; Shoal cannot remove such a worktree yet",
+                shoal_store::spaces::shown(&state, id)
+            );
+        }
+        Ok(taking)
     }
 
     /// The spaces the removal of `id` takes: with `below`, every space
@@ -241,8 +258,7 @@ impl Spaces {
             allow_pending_rename: !off_runtime::try_exists(&workspace.path).await?,
             awaiting_setup: manual && workspace.state == WorkspaceState::Preparing,
         };
-        self.reserve_lifecycle_for_removal(&workspace.id, rules)
-            .await
+        self.reserve_lifecycle_for_removal(&workspace, rules).await
     }
 
     /// `cause` goes to the space's journal. A worktree returns to the
@@ -429,11 +445,8 @@ fn delete_record(
     let (assignees, issues) = records.links().remove_issue_links(&tx.state(), id)?;
     records.reviews().drop_pending_reviews(tx, id)?;
     let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
-    // Again in the transaction: another holder's removal may have ended
-    // meanwhile.
-    let ended = crate::accesses::records::accessed_by(&tx.state(), std::slice::from_ref(id));
-    crate::accesses::records::refuse_kept(&tx.state(), id, taken, &ended)?;
-    let reads_ended = crate::accesses::records::end_reads_of_held(tx, id, taken)?;
+    let reached = crate::accesses::records::reached_by(&tx.state(), id);
+    let reads_ended = crate::accesses::records::told_of_going(&tx.state(), id, taken, &reached);
     ensure!(
         spaces::records::remove_taking(tx, id, taken)?,
         "the space was removed meanwhile"

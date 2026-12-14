@@ -415,7 +415,9 @@ impl Spaces {
                     Some((stage, removed)) => {
                         Some(self.complete_worktree_removal(daemon, stage, removed).await)
                     }
-                    None => None,
+                    None => space
+                        .to_workspace()
+                        .map(|kept| WorktreeRemoval::kept(&kept)),
                 };
                 reservation.finish();
                 Ok(SpaceRemoval { children, worktree })
@@ -451,15 +453,14 @@ impl Spaces {
         replaced: Option<WorkspaceState>,
         checked: impl FnOnce(&Space) -> Result<()>,
     ) -> Result<(Vec<SpaceName>, Option<(WorktreeStage, WorktreeRemoval)>)> {
-        let worktree = match space.to_workspace() {
-            Some(workspace) => {
-                let replaced = replaced.context("the reservation holds no worktree")?;
-                Some(
-                    self.begin_worktree_removal(daemon, &workspace, replaced, removal)
-                        .await?,
-                )
-            }
-            None => None,
+        // Without a reservation, the worktree stays for the spaces that hold
+        // it.
+        let worktree = match (space.to_workspace(), replaced) {
+            (Some(workspace), Some(replaced)) => Some(
+                self.begin_worktree_removal(daemon, &workspace, replaced, removal)
+                    .await?,
+            ),
+            _ => None,
         };
         let id = &space.id;
         let cause = (worktree.as_ref()).map_or(removal.cause(), |stage| stage.cause(removal));
@@ -523,6 +524,9 @@ impl Spaces {
                 &cancelled,
             )
             .await?;
+        if let (Some(kept), None) = (space.to_workspace(), &worktree) {
+            self.release_kept_worktree(daemon, &kept).await?;
+        }
         // After its agents stopped, before the record goes with what usage
         // keeps of the space's sessions.
         if !removal.converts() {

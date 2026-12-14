@@ -104,7 +104,7 @@ impl<'a> Removal<'a> {
         !self.converts() && !self.lives_on()
     }
 
-    fn lives_on(self) -> bool {
+    pub(super) fn lives_on(self) -> bool {
         match self {
             Removal::Manual { lives_on, .. } | Removal::Parent { lives_on, .. } => lives_on,
             _ => false,

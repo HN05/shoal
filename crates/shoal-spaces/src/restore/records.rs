@@ -114,11 +114,13 @@ impl Spaces {
             Some(_) => Vec::new(),
             None => self.unplaced_sessions(daemon, &space).await,
         };
-        let worktree = match (space.worktree(), checkpoint) {
-            (Some(worktree), Some(checkpoint)) => Some(kept_worktree(worktree, checkpoint)),
-            (Some(_), None) => anyhow::bail!("a worktree's record keeps a checkpoint"),
+        // Without a checkpoint, the worktree stays for the spaces that hold
+        // it, and the record names it.
+        let (worktree, worked_in) = match (space.worktree(), checkpoint) {
+            (Some(worktree), Some(checkpoint)) => (Some(kept_worktree(worktree, checkpoint)), None),
+            (Some(worktree), None) => (None, Some(worktree.id.clone())),
             (None, Some(_)) => anyhow::bail!("a space without a worktree has no checkpoint"),
-            (None, None) => None,
+            (None, None) => (None, None),
         };
         let expires_at = match &worktree {
             Some(kept) => kept.checkpoint.expires_at,
@@ -157,6 +159,7 @@ impl Spaces {
             worktree,
             disposable: space.disposable,
             agent_started,
+            worked_in,
         })
     }
 

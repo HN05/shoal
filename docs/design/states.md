@@ -177,6 +177,15 @@ workspace held by at most one operation, in the state that operation
 reserved, and each transient state but a waiting preparation with the
 holder that leaves it, which a daemon restart leaves none of.
 
+`crates/shoal-spaces/specs/worktree_removals.qnt` models what the removals
+of the spaces with access to a worktree do to it, as [removing a worktree
+with a space](spaces.md#removing-a-worktree-with-a-space) says: the decision
+each space's step makes, the reservation of a worktree that goes, and the
+grants, restores and daemon restarts between the steps. Its invariants keep
+every worktree with a space that works there or holds it, every holder that
+no removal takes with its worktree, and each worktree that went in exactly
+one removal record.
+
 `crates/shoal-daemon/specs/machines.qnt` composes the operations that carry a
 space between machines: moves, packages on the hub, hand-overs and takeovers.
 It models one space on two machines and the hub, through link drops, daemon

@@ -210,7 +210,8 @@ pub fn remove_taking(tx: &Write<'_>, id: &SpaceId, taken: &[SpaceId]) -> Result<
 /// name it follow. Returns whether it had one.
 fn delete(tx: &Write<'_>, id: &SpaceId, taken: &[SpaceId]) -> Result<bool> {
     shoal_store::journal::leaving(tx, id)?;
-    leave_worktree(tx, id, taken)?;
+    let reached = crate::accesses::records::reached_by(&tx.state(), id);
+    leave_worktrees(tx, id, taken, &reached)?;
     let repository_id = shoal_store::spaces::repository_of(&tx.state(), id);
     if !tx.remove(&SpaceWriter::new(), &Key::new(id.as_str())) {
         return Ok(false);
@@ -226,18 +227,21 @@ fn delete(tx: &Write<'_>, id: &SpaceId, taken: &[SpaceId]) -> Result<bool> {
     Ok(true)
 }
 
-/// The worktree the agent of the space `id` works in goes with the removal
-/// that takes `taken`, while it has one, and the worktrees built on it then
-/// build on its base. Refused when the removal would leave it behind, as a
-/// holder that took it since the removal began would.
-pub(crate) fn leave_worktree(tx: &Write<'_>, id: &SpaceId, taken: &[SpaceId]) -> Result<()> {
-    let state = tx.state();
-    let Some(worktree) = shoal_store::spaces::worktree_of(&state, id) else {
-        return Ok(());
-    };
-    crate::accesses::records::refuse_kept(&state, id, taken, std::slice::from_ref(&worktree))?;
-    crate::workspace::stack::pass_on_base(tx, &worktree)?;
-    tx.remove(&WorkspaceWriter::new(), &Key::new(worktree.as_str()));
+/// The space `id` leaves each worktree of `reached` as the removal that
+/// takes `taken` ends it here: the worktrees its removal record takes go,
+/// and those built on one then build on its base; it loses its access to
+/// the others. Refused when the removal would leave a worktree behind, as
+/// [`crate::accesses::records::leave`] says.
+pub(crate) fn leave_worktrees(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    taken: &[SpaceId],
+    reached: &[WorktreeId],
+) -> Result<()> {
+    for worktree in crate::accesses::records::leave(tx, id, taken, reached)? {
+        crate::workspace::stack::pass_on_base(tx, &worktree)?;
+        tx.remove(&WorkspaceWriter::new(), &Key::new(worktree.as_str()));
+    }
     Ok(())
 }
 

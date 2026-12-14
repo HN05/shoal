@@ -2229,6 +2229,16 @@
     "space_id": {
       "$ref": "#/$defs/SpaceId"
     },
+    "worked_in": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "worktree": {
       "anyOf": [
         {

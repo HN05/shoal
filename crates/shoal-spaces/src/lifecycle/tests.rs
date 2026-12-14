@@ -1409,7 +1409,13 @@ async fn a_removal_moves_results_up_in_the_transaction_that_deletes_it() {
         )
         .await
         .unwrap();
-    // The daemon stops right after the middle workspace's removal commits.
+    // The daemon stops right after the middle workspace's removal commits,
+    // which held its worktree.
+    let removing = crate::state::WorkspaceState::Removing;
+    (manager.spaces)
+        .set_state(&middle.id, removing, None)
+        .await
+        .unwrap();
     manager
         .spaces
         .delete_space_record(
@@ -1887,8 +1893,20 @@ fn a_space_that_lives_on_elsewhere_ends_here_only_with_the_spaces_it_takes() {
     assert!(removed.of_child().ends_space());
 }
 
+fn manual(unsaved: &UnsavedWork, lives_on: bool) -> Removal<'_> {
+    Removal::Manual {
+        unsaved,
+        inspection: InspectionPolicy::GitOnly,
+        release_holds: true,
+        taking: None,
+        for_repository: false,
+        moved: None,
+        lives_on,
+    }
+}
+
 #[tokio::test]
-async fn removing_a_workspace_whose_worktree_another_space_holds_is_refused() {
+async fn removing_the_worker_of_a_worktree_another_space_holds_keeps_it_for_that_space() {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager
         .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
@@ -1896,26 +1914,44 @@ async fn removing_a_workspace_whose_worktree_another_space_holds_is_refused() {
         .unwrap();
     hold(&manager, &keeper.id, &workspace).await;
     let unsaved = UnsavedWork::default();
-    let removal = Removal::Manual {
-        unsaved: &unsaved,
-        inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
-        taking: None,
-        for_repository: false,
-        moved: None,
-        lives_on: false,
-    };
+    let selector = SpaceSelector::id(&workspace.id);
+
+    (manager.spaces)
+        .remove(&*manager, &selector, manual(&unsaved, false))
+        .await
+        .unwrap();
+
+    assert!(workspace.path.exists());
+    let worktree = &workspace.repository.worktree.id;
+    let state = manager.store.state();
+    let accessors = crate::accesses::records::accessors(&state, worktree);
+    let spaces: Vec<_> = accessors.iter().map(|access| &access.space).collect();
+    assert_eq!(spaces, [&keeper.id]);
+    let removed = manager.spaces.removed_space(&selector).await.unwrap();
+    assert_eq!(removed.worked_in.as_ref(), Some(worktree), "{removed:?}");
+    assert!(removed.worktree.is_none(), "{removed:?}");
+}
+
+#[tokio::test]
+async fn moving_away_the_worker_of_a_worktree_another_space_holds_is_refused() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let unsaved = UnsavedWork::default();
 
     let refused = (manager.spaces)
-        .remove(&*manager, &SpaceSelector::id(&workspace.id), removal)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            manual(&unsaved, true),
+        )
         .await;
 
     let error = format!("{:#}", refused.unwrap_err());
-    let holder = shoal_store::spaces::shown(&manager.store.state(), &keeper.id);
-    assert!(
-        error.starts_with(&format!("{holder} holds")) && error.contains("release its hold"),
-        "{error}"
-    );
+    assert!(error.contains("a move cannot take it along"), "{error}");
     assert!(workspace.path.exists());
 }
 
@@ -2035,22 +2071,23 @@ fn converted_chat() -> crate::conversions::pending::ConvertedChat {
 }
 
 #[tokio::test]
-async fn converting_a_workspace_whose_worktree_a_child_holds_is_refused() {
+async fn converting_a_workspace_whose_worktree_a_child_holds_keeps_it_for_the_child() {
     let (manager, parent) = workspace_of_kind(false).await;
     let child = child_of(&manager, &parent, "child").await;
     hold(&manager, &child.id, &parent).await;
 
-    let refused = (manager.spaces)
+    (manager.spaces)
         .convert_worktree_to_chat(&*manager, &parent.id, &converted_chat())
-        .await;
+        .await
+        .unwrap();
 
-    let error = format!("{:#}", refused.unwrap_err());
-    let holder = shoal_store::spaces::shown(&manager.store.state(), &child.id);
-    assert!(
-        error.starts_with(&format!("{holder} holds")) && error.contains("release its hold"),
-        "{error}"
-    );
     assert!(parent.path.exists());
+    let state = manager.store.state();
+    let worktree = &parent.repository.worktree.id;
+    let accessors = crate::accesses::records::accessors(&state, worktree);
+    let spaces: Vec<_> = accessors.iter().map(|access| &access.space).collect();
+    assert_eq!(spaces, [&child.id]);
+    assert_eq!(shoal_store::spaces::worktree_of(&state, &parent.id), None);
 }
 
 #[tokio::test]

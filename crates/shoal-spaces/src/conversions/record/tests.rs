@@ -33,6 +33,9 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
     let (kept, replaced): (Vec<(String, String)>, _) = (manager.store)
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", "w", "fix")?;
+            // The conversion holds the worktree it removes.
+            let removing = crate::state::WorkspaceState::Removing;
+            shoal_store::test_support::lifecycles::put_workspace(tx, &"w".into(), removing)?;
             let number = |item| shoal_protocol::item_numbers::ItemNumber {
                 space: 1.into(),
                 item,

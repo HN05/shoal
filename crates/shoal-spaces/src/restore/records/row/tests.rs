@@ -242,6 +242,11 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         "narrowing": {"push": "propose", "agent_tool_calls": "deny"},
         "worktree": {"checkpoint": checkpoint(8, "removal", 217), "branch": "topic"},
     }));
+    // A worker whose worktree stayed for the spaces that hold it.
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 53, "mode": "worker",
+        "worked_in": "kept-worktree",
+    }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {
         if sample.get("parent").is_none() {

@@ -31,7 +31,7 @@ async fn a_removal_the_daemon_stopped_fails_its_workspace_for_shoal_rm() {
     // A removal reserved it, and the daemon stopped before it finished.
     let _held = manager
         .spaces
-        .reserve_lifecycle_for_removal(&workspace.id, RemovalRules::default())
+        .reserve_lifecycle_for_removal(&workspace, RemovalRules::default())
         .await
         .unwrap();
     (crate::events::record_removal_start(&manager.store, &workspace.id, EventCause::Idle))

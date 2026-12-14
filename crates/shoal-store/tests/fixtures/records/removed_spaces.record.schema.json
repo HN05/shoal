@@ -2226,6 +2226,16 @@
       },
       "type": "array"
     },
+    "worked_in": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "worktree": {
       "anyOf": [
         {

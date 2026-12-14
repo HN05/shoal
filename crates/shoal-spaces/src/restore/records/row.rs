@@ -143,6 +143,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         worktree,
         disposable,
         agent_started,
+        worked_in,
     } = removed;
     let record = StoredRemoval {
         name,
@@ -162,6 +163,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
         disposable,
         agent_started,
+        worked_in,
     };
     let core = RemovedSpaceRow {
         space_id: space_id.clone(),
@@ -192,6 +194,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
         worktree,
         disposable,
         agent_started,
+        worked_in,
     } = row.record.clone();
     RemovedSpace {
         space_id: core.space_id.clone(),
@@ -214,6 +217,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
         worktree: worktree.map(|stored| Box::new(stored.kept())),
         disposable,
         agent_started,
+        worked_in,
     }
 }
 
@@ -251,6 +255,8 @@ pub(super) struct StoredRemoval {
     disposable: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     agent_started: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worked_in: Option<WorktreeId>,
 }
 
 /// What the record keeps of the space's worktree.

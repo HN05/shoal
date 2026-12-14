@@ -1239,15 +1239,39 @@ number of spaces. A start gives its new space write access to the worktree
 it creates, with a hold, and the space's agent works there. A space's
 record names the one worktree its agent works in, whatever its access to
 it; its accesses hold the rest. A worktree belongs to its repository, not
-to a space. Removing or converting a space removes the worktree its agent
-works in. While another space holds that worktree, Shoal refuses the
-removal or conversion and names that space, whose hold must end first. A
-removal decides this across every space it takes: a space's removal takes
-the spaces below it, so a worktree that only they hold goes with the space
-that works in it. A start gives its worktree an ID of its own, which the
-owner marker in the worktree's Git admin directory names. A restore
-opens the worktree under the ID its removal checkpoint names, which keeps
-the worktree's checkpoints its own, and a copy's worktree takes a new one.
+to a space. A start gives its worktree an ID of its own, which the owner
+marker in the worktree's Git admin directory names. A restore opens the
+worktree under the ID its removal checkpoint names, which keeps the
+worktree's checkpoints its own, and a copy's worktree takes a new one.
+
+### Removing a worktree with a space
+
+A removal or conversion of a space ends the space's access to each
+worktree. It removes a worktree only once nothing keeps it: no space it
+leaves works there or holds it. A removal decides this across every space
+it takes, as a space's removal takes the spaces below it. The worktree then
+goes with the removal record of the space that worked there, which keeps
+its checkpoint. Spaces whose access had no hold lose it and are told. Once
+its worker is gone, a worktree stays with its holders: the removal of its
+last holder is refused for now.
+
+A worktree that stays loses its worker when the removal takes that space,
+and stays for its holders. The removal still stops the worker's processes
+and takes its containers, simulators and leases down. The worker's removal
+record names the worktree.
+
+The space's step that takes a worktree reserves it, which holds the
+worktree's lifecycle, keyed by the worktree, in `removing`, so no grant
+reaches a worktree on its way out. The transaction that deletes the
+space's record decides again: a removal that planned to keep the worktree
+refuses there when a concurrent removal of its worker or of its other
+holders ended first, since keeping it would leave it with no one.
+`crates/shoal-spaces/specs/worktree_removals.qnt` models these steps with
+grants, the end of read access, restores and daemon restarts between them.
+A grant gives access only to a space without one, so no grant drops a hold.
+
+A move of a space whose worktree another space holds stays refused, since
+the move cannot take that worktree along.
 
 A space's processes, demos, containers, ports, simulators, resource
 permits and secrets belong to the space, and go with it. Its processes,
@@ -1289,11 +1313,11 @@ keep the reader.
 
 ### When reading ends
 
-A space that loses its worktree on its machine ends every read access to
-it: its removal, its conversion into a space without a worktree, and its
-move to another machine. Each reader's agent hears of it. Nothing removes,
-moves or keeps a reader for the space it reads, and read access without a
-hold keeps nothing from cleanup.
+A worktree that goes from its machine ends every access to it: with the
+removal of the spaces that keep it, and with a move of its space to another
+machine. Each reader's agent hears of it. Nothing removes, moves or keeps a
+reader for the space it reads, and read access without a hold keeps nothing
+from cleanup.
 
 A reader that is removed or moved ends its own access. Its restore and its
 move bring none back.

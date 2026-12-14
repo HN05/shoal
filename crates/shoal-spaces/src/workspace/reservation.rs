@@ -7,6 +7,7 @@ use crate::{state::WorkspaceState, store};
 use anyhow::{Result, anyhow, bail};
 use shoal_daemon_base::claims::require_resources_free;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
 
@@ -155,13 +156,16 @@ impl Spaces {
             .await
     }
 
+    /// Holds the worktree of `workspace` for its removal by the space that
+    /// acts in it, whether or not that space's agent works there.
     pub async fn reserve_lifecycle_for_removal(
         &self,
-        id: &SpaceId,
+        workspace: &crate::model::Workspace,
         rules: RemovalRules,
     ) -> Result<Reservation> {
-        self.reserve_lifecycle_with(id, WorkspaceState::Removing, rules)
-            .await
+        let worktree = Some(workspace.repository.worktree.id.clone());
+        let removing = WorkspaceState::Removing;
+        (self.reserve_held(&workspace.id, worktree, removing, rules, |_| Ok(()))).await
     }
 
     async fn reserve_lifecycle_with(
@@ -180,6 +184,19 @@ impl Spaces {
         rules: RemovalRules,
         check: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
     ) -> Result<Reservation> {
+        self.reserve_held(id, None, state, rules, check).await
+    }
+
+    /// Holds `worktree` for the space `id`, or without one the worktree that
+    /// space works in.
+    async fn reserve_held(
+        &self,
+        id: &SpaceId,
+        worktree: Option<WorktreeId>,
+        state: WorkspaceState,
+        rules: RemovalRules,
+        check: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
+    ) -> Result<Reservation> {
         let (id, abandon) = (id.to_owned(), self.abandoned());
         let records = self.records.clone();
         self.store
@@ -191,22 +208,29 @@ impl Spaces {
                 }
                 // A permit hook excludes lifecycle transitions while it runs.
                 require_resources_free(&tx.state(), &id)?;
-                hold(tx, &id, state, rules, abandon)
+                let worktree =
+                    worktree.or_else(|| shoal_store::spaces::worktree_of(&tx.state(), &id));
+                hold(tx, &id, worktree.as_ref(), state, rules, abandon)
             })
             .await
     }
 }
 
-/// Hold the workspace `id` in `state`, refusing one another operation holds.
+/// Hold `worktree` in `state` for the space `id`, refusing one another
+/// operation holds.
 fn hold(
     tx: &Write<'_>,
     id: &SpaceId,
+    worktree: Option<&WorktreeId>,
     state: WorkspaceState,
     rules: RemovalRules,
     abandon: Arc<dyn Abandon>,
 ) -> Result<Reservation> {
+    let Some(worktree) = worktree else {
+        return Err(gone());
+    };
     let from = reservable_from(&tx.read(), id, Some(state), rules)?;
-    held(super::lifecycle::hold_space(tx, id, &from, state, abandon)?)
+    held(super::lifecycle::hold(tx, worktree, &from, state, abandon)?)
 }
 
 /// The reservation `hold` made, refusing a workspace another operation

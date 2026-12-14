@@ -19,9 +19,9 @@ fn ids(names: &[&str]) -> Vec<SpaceId> {
         .collect()
 }
 
-fn goes(worker: &str) -> Option<Fate> {
+fn goes(with: &str) -> Option<Fate> {
     Some(Fate::Goes {
-        worker: SpaceId::from(worker.to_owned()),
+        with: SpaceId::from(with.to_owned()),
     })
 }
 
@@ -40,7 +40,7 @@ fn a_worktree_no_other_space_holds_goes_with_its_worker() {
 }
 
 #[test]
-fn removing_the_worker_of_a_worktree_another_space_holds_is_refused() {
+fn a_worktree_another_space_holds_stays_when_its_worker_goes() {
     let taken = ids(&["work"]);
     let accessors = [
         access("work", Access::Write, true),
@@ -49,20 +49,18 @@ fn removing_the_worker_of_a_worktree_another_space_holds_is_refused() {
     let worker = SpaceId::from("work".to_owned());
     assert_eq!(
         fate(Some(&worker), &accessors, &Taken(&taken)),
-        Some(Fate::Held {
-            holder: SpaceId::from("keeper".to_owned())
-        })
+        Some(Fate::Stays)
     );
 }
 
 #[test]
-fn a_worktree_whose_worker_left_is_stranded_by_its_last_holders() {
+fn a_worktree_whose_worker_left_goes_with_its_first_holder_nearest_the_root() {
     let taken = ids(&["parent", "child"]);
     let accessors = [
         access("child", Access::Write, true),
         access("parent", Access::Read, true),
     ];
-    assert_eq!(fate(None, &accessors, &Taken(&taken)), Some(Fate::Stranded));
+    assert_eq!(fate(None, &accessors, &Taken(&taken)), goes("parent"));
 }
 
 #[test]
@@ -120,14 +118,27 @@ fn a_worktree_held_outside_the_removal_never_goes() {
 }
 
 #[test]
-fn a_worktree_that_goes_goes_with_its_worker_whom_the_removal_takes() {
+fn a_worktree_that_goes_goes_with_a_space_the_removal_takes() {
     TestRunner::new(config())
         .run(&case(), |(worker, accessors, taken)| {
-            if let Some(Fate::Goes { worker: kept }) =
-                fate(worker.as_ref(), &accessors, &Taken(&taken))
-            {
-                prop_assert!(taken.contains(&kept) && worker.as_ref() == Some(&kept));
+            if let Some(Fate::Goes { with }) = fate(worker.as_ref(), &accessors, &Taken(&taken)) {
+                prop_assert!(taken.contains(&with), "{with}");
+                let worker_taken = worker.as_ref().is_some_and(|worker| taken.contains(worker));
+                prop_assert!(!worker_taken || worker.as_ref() == Some(&with), "{with}");
             }
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_removal_that_touches_the_worktree_decides_its_fate() {
+    TestRunner::new(config())
+        .run(&case(), |(worker, accessors, taken)| {
+            let touched = (accessors.iter()).any(|access| taken.contains(&access.space))
+                || worker.as_ref().is_some_and(|worker| taken.contains(worker));
+            let fate = fate(worker.as_ref(), &accessors, &Taken(&taken));
+            prop_assert_eq!(touched, fate.is_some(), "{:?}", fate);
             Ok(())
         })
         .unwrap();

@@ -1824,5 +1824,22 @@
         "worktree_id": "work"
       }
     }
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "worker",
+    "name": "space-19",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 53,
+    "worked_in": "kept-worktree"
   }
 ]
