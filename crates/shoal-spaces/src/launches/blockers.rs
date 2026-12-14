@@ -49,6 +49,28 @@ impl<'a> AgentWork<'a> {
 }
 
 impl Spaces {
+    pub(super) async fn check_named_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        repository: Option<&RepositoryId>,
+        caller: &Caller,
+    ) -> Result<(Vec<Blocker>, Vec<Blocker>)> {
+        let given = self
+            .named_blockers(daemon, repository, &launch.blockers, caller)
+            .await?;
+        let named = self
+            .claim_left(daemon, launch, repository, given.clone())
+            .await?;
+        if !named.is_empty() {
+            daemon
+                .queue()
+                .check_blockers(repository, named.clone())
+                .await?;
+        }
+        Ok((given, named))
+    }
+
     pub(super) async fn launch_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -56,10 +78,9 @@ impl Spaces {
         work: AgentWork<'_>,
         caller: &Caller,
     ) -> Result<Vec<Blocker>> {
-        // What it names must exist even where it starts now.
-        let given = self.named_blockers(daemon, work.repository, &launch.blockers, caller);
-        let given = given.await?;
-        let named = (self.waited_blockers(daemon, launch, work.repository, given.clone())).await?;
+        let (given, named) = self
+            .check_named_blockers(daemon, launch, work.repository, caller)
+            .await?;
         if launch.now {
             return Ok(Vec::new());
         }
@@ -162,22 +183,6 @@ impl Spaces {
             });
         }
         Ok(blockers)
-    }
-
-    /// The `named` blockers `launch` waits for, refused where they name
-    /// work a launch in `repository`, or in none, could not wait for.
-    async fn waited_blockers(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &Launch,
-        repository: Option<&RepositoryId>,
-        named: Vec<Blocker>,
-    ) -> Result<Vec<Blocker>> {
-        let named = (self.claim_left(daemon, launch, repository, named)).await?;
-        if !named.is_empty() {
-            (daemon.queue().check_blockers(repository, named.clone())).await?;
-        }
-        Ok(named)
     }
 
     /// `blockers`, of which the machine that claims a pooled start leaves

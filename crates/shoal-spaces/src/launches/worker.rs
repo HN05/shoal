@@ -96,8 +96,8 @@ impl Spaces {
                 .await?;
         }
         let workspace = self.workspace(&selector).await?;
-        let work = shape.worker_issues(daemon, &workspace).await?;
-        self.launch_blockers(daemon, launch, work, caller).await?;
+        self.check_named_blockers(daemon, launch, Some(workspace.repository_id()), caller)
+            .await?;
         self.check_takes_worker(daemon, launch, &workspace).await?;
         self.check_reads(daemon, caller, &launch.reads).await?;
         Ok(workspace)

@@ -8,7 +8,6 @@ use anyhow::{Result, ensure};
 use shoal_protocol::launches::{ItemChoice, Launch};
 
 use super::{
-    blockers::AgentWork,
     shape::Shape,
     space::{Placed, Placement},
 };
@@ -32,29 +31,11 @@ pub(super) struct Settled {
     pub issue: Option<StartIssue>,
 }
 
-impl Settled {
-    /// What its agent starts on.
-    pub fn agent_work(&self) -> AgentWork<'_> {
-        let repository = self.repo.as_ref().map(|repo| &repo.id);
-        AgentWork::on(repository, self.issue.as_ref())
-    }
-}
-
 /// A new space, or the existing workspace that has the branch the launch
 /// names.
 pub(super) enum Settling {
     New(Box<Settled>),
     Existing(Box<Workspace>),
-}
-
-impl Settling {
-    /// What the agent of the space it settles starts on.
-    pub fn agent_work(&self) -> AgentWork<'_> {
-        match self {
-            Self::New(settled) => settled.agent_work(),
-            Self::Existing(workspace) => AgentWork::of(workspace),
-        }
-    }
 }
 
 /// How far settling reads: a start fetches a PR's branches and refuses an

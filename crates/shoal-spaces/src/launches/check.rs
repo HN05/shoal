@@ -9,8 +9,8 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget, settling::Starts};
 
 use super::prepare::{Preparation, Prepared};
-use super::{blockers::AgentWork, shape::Shape};
-use crate::{model::Workspace, scope::Caller, starts::StartIssue};
+use super::shape::Shape;
+use crate::{model::Workspace, scope::Caller};
 use shoal_core::launches;
 
 impl Spaces {
@@ -121,17 +121,15 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
         (self.check_launch_parent(daemon, launch, repository, caller)).await?;
-        let issue = match repository {
-            Some(repository) => {
-                (self.check_launch_issue(daemon, launch, repository, caller)).await?
-            }
-            None => None,
-        };
+        if let Some(repository) = repository {
+            self.check_launch_issue(daemon, launch, repository, caller)
+                .await?;
+        }
         // Without a repository, one its picker has yet to choose reads the
         // issues the launch names by number.
         if repository.is_some() || !launches::fit::requires_repository(launch)? {
-            let work = AgentWork::on(repository, issue.as_ref());
-            self.launch_blockers(daemon, launch, work, caller).await?;
+            self.check_named_blockers(daemon, launch, repository, caller)
+                .await?;
         }
         match named_workspace(launch) {
             Some(workspace) => self.workspace(workspace).await.map(Some),
@@ -147,13 +145,13 @@ impl Spaces {
         launch: &Launch,
         repository: &RepositoryId,
         caller: &Caller,
-    ) -> Result<Option<StartIssue>> {
+    ) -> Result<()> {
         let Some(issue) = launches::named_issue(launch)? else {
-            return Ok(None);
+            return Ok(());
         };
         let by_url = launch.name.is_some();
         let read = self.launch_issue(daemon, &issue, (repository, by_url), caller);
-        read.await.map(Some)
+        read.await.map(drop)
     }
 
     /// Refuses a parent outside the caller's scope, and one that cannot

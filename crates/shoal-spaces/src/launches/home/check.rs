@@ -26,7 +26,12 @@ impl Spaces {
             .settle_home(daemon, launch, shape, Reading::Check, caller)
             .await?;
         if queues {
-            (self.launch_blockers(daemon, launch, settling.agent_work(), caller)).await?;
+            let repository = match &settling {
+                Settling::New(settled) => settled.repo.as_ref().map(|repo| &repo.id),
+                Settling::Existing(workspace) => Some(workspace.repository_id()),
+            };
+            self.check_named_blockers(daemon, launch, repository, caller)
+                .await?;
         }
         let workspace = self
             .check_settling(daemon, launch, settling, caller)
