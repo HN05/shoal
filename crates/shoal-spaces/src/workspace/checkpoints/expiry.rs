@@ -45,6 +45,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
     ) -> Result<()> {
+        let interrupt = self.gates.prune_interruption(&repo.id);
         let Some(_git) = self.gates.try_lock_git(&repo.id) else {
             return Ok(());
         };
@@ -68,31 +69,33 @@ impl Spaces {
             .restore
             .retention();
         let _refs = self.gates.lock_checkpoints().await;
-        let before = UnixTime::now() - retention;
+        let kept = self
+            .expire_records(&repo.id, UnixTime::now() - retention)
+            .await?;
+        // An unreadable session file keeps no ref.
+        let sessions = (self.expire_imported_sessions(&HomeKey::Repository(repo.clone()))).await;
+        let deleted = self.delete_unowned_refs(repo, &kept).await?;
+        let changed = daemon.coordination().expire_code_versions(repo).await?;
+        self.prune(repo, deleted || changed, interrupt).await?;
+        sessions
+    }
+
+    async fn expire_records(&self, id: &RepositoryId, before: UnixTime) -> Result<HashSet<String>> {
         loop {
-            let repository_id = repo.id.clone();
+            let repository_id = id.clone();
             let expired = (self.store)
                 .write(move |db| crate::edits::records::expire(db, &repository_id, before));
             if !expired.await? {
                 break;
             }
         }
-        let repository_id = repo.id.clone();
-        let kept = self
-            .store
+        let repository_id = id.clone();
+        self.store
             .write(move |db| {
                 retention::delete_expired(db, &repository_id)?;
                 Ok(kept_commits(&db.state(), &repository_id))
             })
-            .await?;
-        // An unreadable session file keeps no ref.
-        let sessions = (self.expire_imported_sessions(&HomeKey::Repository(repo.clone()))).await;
-        // A failure leaves the objects to the next pass that deletes a ref.
-        let deleted = self.delete_unowned_refs(repo, &kept).await?;
-        if daemon.coordination().expire_code_versions(repo).await? || deleted {
-            git::checkpoint::prune_unreachable(&repo.path).await?;
-        }
-        sessions
+            .await
     }
 
     /// Deleted checkpoints leave such refs, and so does a write that failed

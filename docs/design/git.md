@@ -42,6 +42,30 @@ Creation, default-branch sync, setup, repository removal and recovery share
 one Git gate per repository. Each changes the repository's worktrees or refs,
 and the gate keeps those changes from overlapping.
 
+### Pruning loose objects
+
+[Checkpoint expiry](cleanup.md#expiry) keeps the Git and checkpoints gates
+through `git prune`. A snapshot can write objects before publishing its ref.
+A ref update can also make an old object reachable after Git has walked the
+refs. The configured expiry window may be as short as `now`. Releasing either
+gate during the walk could let Git delete an object that Shoal needs.
+
+Pruning also takes the fetch gate to exclude updates to remote refs. It tries
+once and defers if busy. Waiting would invert the order that repository moves
+and removals use when they take the fetch gate before the Git gate.
+
+A caller waiting for the checkpoints gate or this repository's Git or fetch
+gate interrupts the prune. Shoal subscribes before taking the Git gate so
+it also sees callers that queue during ref expiry. It stops Git and waits for
+the process to exit before releasing the gates. Other repositories can keep
+using their own Git and fetch gates. External Git commands do not take
+Shoal's gates.
+
+Background sync waits for the fetch gate without interrupting the prune.
+Otherwise the minute between syncs could prevent a longer prune from ever
+finishing. Each repository syncs in its own task. An explicit sync still
+interrupts the prune.
+
 ## Reads in process
 
 Shoal reads a repository's location, HEAD, refs, remotes, config and

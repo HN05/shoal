@@ -175,7 +175,7 @@ const DEFAULT_PRUNE_EXPIRE: &str = "2.weeks.ago";
 /// Delete the unreachable loose objects older than the repository's
 /// `gc.pruneExpire`, as its own gc would, such as those of deleted
 /// checkpoints; none when it is `never`. Packed ones stay until that gc.
-pub async fn prune_unreachable(repo: &Path) -> Result<()> {
+pub async fn prune_unreachable(repo: &Path, interrupt: impl Future<Output = ()>) -> Result<bool> {
     let expire = run_isolated(
         repo,
         &[
@@ -188,10 +188,15 @@ pub async fn prune_unreachable(repo: &Path) -> Result<()> {
     )
     .await?;
     let expire = expire.trim();
-    if expire != "never" {
-        run_isolated(repo, &["prune", &format!("--expire={expire}")]).await?;
+    if expire.eq_ignore_ascii_case("never") {
+        return Ok(true);
     }
-    Ok(())
+    let mut command = super::isolated_command(repo);
+    command.args(["prune", &format!("--expire={expire}")]);
+    Ok(super::bounded(command)
+        .checked_until(interrupt)
+        .await?
+        .is_some())
 }
 
 #[cfg(test)]

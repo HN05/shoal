@@ -238,8 +238,8 @@ second checkpoint.
 A ref is named by its commit, so it belongs to whichever records keep that
 commit. Moving checkpoints to another worktree therefore changes only records.
 Shoal deletes a ref that no record keeps. It writes the ref before the record,
-so a record never names an unreachable commit. Writing the pair excludes expiry,
-but never under the repository's Git gate, which removal holds.
+so a record never names an unreachable commit. The checkpoints gate excludes
+expiry while Shoal writes the pair.
 
 For a worktree Git still tracks, the checkpoint reads Git status between
 its two HEAD checks. The same list of changes tells Shoal whether it needs
@@ -275,12 +275,16 @@ Checkpoints expire after `retention_days`, and so do those of a worktree that
 neither exists nor has its removal checkpoint in a removal record. A copy's starting checkpoint expires only once the copy is
 gone.
 
-An expiry pass that deletes a checkpoint ref then runs `git prune` with the
-repository's `gc.pruneExpire`, never a shorter window. Large loose blobs alone
-never start Git's automatic gc, so Shoal prunes itself. The user's window keeps
-their recovery time, and the objects that a `git add` or a snapshot under way
-just wrote. Shoal does not repack, which would rewrite the user's packs, so
-objects already packed stay until the user's gc.
+Deleting a checkpoint ref or changing a code version ref requests a
+`git prune`. Large loose blobs alone never start Git's automatic gc. Shoal
+uses the repository's `gc.pruneExpire` with Git's default of two weeks.
+`never` disables pruning. Shoal leaves packed objects to the user's gc.
+
+[Pruning yields to waiting work](git.md#pruning-loose-objects). Cleanup
+retries an interrupted, failed or deferred prune on the next pass that
+can take the gates, even if no more refs changed. The daemon remembers
+the repository ID in memory. After a restart another ref change requests
+pruning again. Each attempt reads the current path and expiry setting.
 
 Checkpoint objects stay in the repository's object store, since checkpoint refs
 also keep a removed workspace's HEAD reachable after its branch is deleted.

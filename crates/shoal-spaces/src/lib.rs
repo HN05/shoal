@@ -122,6 +122,7 @@ pub struct Spaces {
     /// The files each unfinished branch head changed, which conflicts
     /// between spaces read.
     pub changed_files: workspace::conflicts::between_spaces::ChangedFiles,
+    pending_prunes: workspace::checkpoints::PendingPrunes,
     /// Held while a file another machine sends is received. Received files
     /// come one at a time, since one file that comes twice at once would
     /// come to one path.
@@ -180,6 +181,7 @@ impl Spaces {
             grace_pass: Default::default(),
             carried_holds: Default::default(),
             changed_files: Default::default(),
+            pending_prunes: Default::default(),
             receiving: Default::default(),
             move_steps: Default::default(),
             session_feeds: Default::default(),

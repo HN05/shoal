@@ -708,3 +708,119 @@ async fn an_edit_in_no_thread_expires_as_checkpoints_do() {
         .unwrap();
     assert_eq!(edits.recorded().await, ["1 agent text lib.rs:2"]);
 }
+
+impl Fixture {
+    async fn expire_scratch(&self) -> std::path::PathBuf {
+        self.write("scratch", "old notes\n");
+        let manager = &self.manager;
+        let checkpoint = manager
+            .spaces
+            .take_checkpoint(&**manager, &manager.named("topic").await, None)
+            .await
+            .unwrap();
+        self.set_expiry(checkpoint.number, UnixTime::from_seconds(0))
+            .await;
+        let id = checkpoint.commit.as_str();
+        let object = self
+            .checkout
+            .join(".git/objects")
+            .join(&id[..2])
+            .join(&id[2..]);
+        fs::File::open(&object)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+        object
+    }
+}
+
+#[tokio::test]
+async fn never_keeps_old_loose_objects_after_ref_expiry() {
+    let f = Fixture::new().await;
+    git(&f.checkout, &["config", "gc.pruneExpire", "never"]);
+    let object = f.expire_scratch().await;
+    f.manager
+        .spaces
+        .expire_checkpoints(&*f.manager)
+        .await
+        .unwrap();
+    assert!(checkpoint_refs(&f.checkout).is_empty());
+    assert!(object.exists(), "{object:?}");
+}
+
+#[tokio::test]
+async fn checkpoint_interrupts_a_stalled_prune_and_cleanup_retries_without_more_expiry() {
+    use shoal_protocol::profile::{self, Kind};
+    use std::time::Duration;
+
+    let f = Fixture::new().await;
+    let object = f.expire_scratch().await;
+    let manager = &f.manager;
+    let id = f.workspace.repository_id();
+    git(
+        &f.checkout,
+        &[
+            "config",
+            "gc.recentObjectsHook",
+            "kill -STOP \"$PPID\" && echo \"$PPID\" > prune-stopped",
+        ],
+    );
+    f.write("scratch", "new notes\n");
+    let work = async {
+        while !f.checkout.join("prune-stopped").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let gates = &manager.spaces.gates;
+        assert!(gates.try_lock_git(id).is_none());
+        assert!(gates.try_lock_fetch(id).is_none());
+        let (git, refs) = tokio::join!(
+            profile::within(&None, gates.lock_git(id)),
+            profile::within(&None, gates.lock_checkpoints())
+        );
+        eprintln!(
+            "Git wait {:?}, checkpoints wait {:?}",
+            git.1.total(Kind::GateWait),
+            refs.1.total(Kind::GateWait)
+        );
+        drop((git, refs));
+        manager
+            .spaces
+            .take_checkpoint(&**manager, &manager.named("topic").await, None)
+            .await
+            .unwrap()
+    };
+    let (expiry, saved) = tokio::time::timeout(Duration::from_secs(90), async {
+        tokio::join!(manager.spaces.expire_checkpoints(&**manager), work)
+    })
+    .await
+    .unwrap();
+    expiry.unwrap();
+    assert!(object.exists(), "{object:?}");
+    git(&f.checkout, &["config", "--unset", "gc.recentObjectsHook"]);
+    manager.spaces.expire_checkpoints(&**manager).await.unwrap();
+    assert!(!object.exists(), "{object:?}");
+    assert_eq!(
+        f.git(&["show", &format!("{}:scratch", saved.commit)])
+            .trim(),
+        "new notes"
+    );
+}
+
+#[tokio::test]
+async fn an_in_flight_fetch_defers_even_immediate_pruning() {
+    let f = Fixture::new().await;
+    let manager = &f.manager;
+    git(&f.checkout, &["config", "gc.pruneExpire", "now"]);
+    let object = f.expire_scratch().await;
+    let fetch = manager
+        .spaces
+        .gates
+        .lock_fetch(f.workspace.repository_id())
+        .await;
+    manager.spaces.expire_checkpoints(&**manager).await.unwrap();
+    assert!(checkpoint_refs(&f.checkout).is_empty());
+    assert!(object.exists(), "{object:?}");
+    drop(fetch);
+    manager.spaces.expire_checkpoints(&**manager).await.unwrap();
+    assert!(!object.exists(), "{object:?}");
+}

@@ -22,6 +22,9 @@ use crate::{
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::space_names::SpaceSelector;
 
+mod prune;
+pub(crate) use prune::PendingPrunes;
+
 impl Spaces {
     pub async fn take_checkpoint(
         &self,
