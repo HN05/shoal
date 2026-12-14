@@ -12,6 +12,15 @@ use crate::{ai::IntegrationKind, state::AgentState};
 pub(super) struct Codex;
 
 impl Integration for Codex {
+    fn usage_account(
+        &self,
+        command: &[OsString],
+        directory: &std::path::Path,
+        environment: &AgentEnvironment,
+    ) -> Option<shoal_protocol::usage::Account> {
+        provider::account::of(command, directory, environment)
+    }
+
     fn take_positional_prompt(&self, args: &mut Vec<String>) -> Option<String> {
         let words = args.iter().take_while(|arg| !arg.starts_with('-')).count();
         if words == 0 {

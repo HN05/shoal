@@ -152,6 +152,12 @@ for a custom API endpoint counts as a gateway key. For a subscription it
 hashes the account UUID from `.claude.json`, or the email when the UUID
 is absent. Shoal runs no credential helper to discover an account.
 
+Codex's integration reads the selected provider and credential store.
+It hashes the ChatGPT account ID or API key from `auth.json` according to
+the login mode. A custom provider that takes a key from an environment
+variable uses that key as its gateway identity. Shoal leaves a keyring
+login unknown.
+
 ## Format drift
 
 A change in a tool's session format never quietly stops the records. A

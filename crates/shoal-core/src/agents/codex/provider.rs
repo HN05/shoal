@@ -4,6 +4,8 @@ use anyhow::{Result, bail};
 
 use crate::agents::Routing;
 
+pub(super) mod account;
+
 /// Where a proxied Codex launch's hook arguments name its provider, which
 /// [`route`] turns into overrides once the agent's environment says where
 /// its config is.
@@ -82,14 +84,8 @@ fn login_base_url(codex_home: &Path, store: Option<&str>) -> Option<&'static str
     if store.is_some_and(|store| store != "file") {
         return None;
     }
-    let auth: serde_json::Value = std::fs::read(codex_home.join("auth.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let api_key = match auth["auth_mode"].as_str() {
-        Some(mode) => mode.eq_ignore_ascii_case("apikey"),
-        None => auth["OPENAI_API_KEY"].is_string(),
-    };
+    let auth = account::auth(codex_home).unwrap_or_default();
+    let api_key = account::uses_api_key(&auth);
     Some(if api_key { OPENAI_API } else { CHATGPT_API })
 }
 
@@ -135,6 +131,8 @@ struct Selected {
     headers: toml::Table,
     base_url: Option<String>,
     credentials_store: Option<String>,
+    env_key: Option<String>,
+    requires_openai_auth: bool,
 }
 
 impl Selected {
@@ -183,6 +181,12 @@ impl Selected {
         let base_url = table
             .and_then(|provider| provider.get("base_url")?.as_str())
             .map(str::to_owned);
+        let env_key = table
+            .and_then(|provider| provider.get("env_key")?.as_str())
+            .map(str::to_owned);
+        let requires_openai_auth = table
+            .and_then(|provider| provider.get("requires_openai_auth")?.as_bool())
+            .unwrap_or(false);
         let credentials_store = config
             .get("cli_auth_credentials_store")
             .and_then(toml::Value::as_str)
@@ -193,6 +197,8 @@ impl Selected {
             headers,
             base_url,
             credentials_store,
+            env_key,
+            requires_openai_auth,
         })
     }
 }
