@@ -46,7 +46,13 @@ pub fn clear_owner(git_dir: &Path) -> Result<()> {
 
 /// Prove an admin directory belongs to the worktree `owner` by its marker.
 pub fn verify_owner(git_dir: &Path, owner: &str) -> Result<()> {
-    let marked = marked_owner(git_dir)?.context(
+    verify_marked(marked_owner(git_dir)?, owner)
+}
+
+/// Prove that `marked`, the owner an admin directory's marker names, is the
+/// worktree `owner`.
+pub fn verify_marked(marked: Option<String>, owner: &str) -> Result<()> {
+    let marked = marked.context(
         "Git worktree ownership is unverified; check the worktree, then reclaim it with shoal adopt <its path>",
     )?;
     ensure!(

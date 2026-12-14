@@ -10,7 +10,8 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::ownership::{
-    clear_owner, mark_owner, marked_owner, paths::matches_recorded_worktree_path, verify_owner,
+    clear_owner, mark_owner, marked_owner, paths::matches_recorded_worktree_path, verify_marked,
+    verify_owner,
 };
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::worktree_ids::WorktreeId;
@@ -339,12 +340,6 @@ impl Spaces {
         workspace: &Workspace,
         record: bool,
     ) -> Result<VerifiedWorktree> {
-        // A repository move that a restart cut off finishes here, after its
-        // worktrees moved away from the admin directories the startup step
-        // rewrote.
-        if record && let Some(git_dir) = self.linked_admin_dir(daemon, workspace).await {
-            remark_space_marker(workspace, git_dir).await?;
-        }
         let git_dir = self.verified_git_dir(daemon, workspace).await?;
         let identity = if record {
             self.record_git_dir(workspace, git_dir).await
@@ -352,20 +347,6 @@ impl Spaces {
             Ok(false)
         };
         Ok(VerifiedWorktree { identity })
-    }
-
-    /// The admin directory Git links the worktree of `workspace` to; none
-    /// for one Git cannot find, which verification then reports.
-    async fn linked_admin_dir(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-    ) -> Option<PathBuf> {
-        if workspace.checkout.unborn() {
-            return None;
-        }
-        let common_dir = self.common_dir(daemon, workspace).await.ok()?;
-        self.linked_git_dir(workspace, &common_dir).await.ok()
     }
 
     /// Re-establishes ownership after a person confirmed the worktree is
@@ -549,8 +530,15 @@ pub async fn verify_admin_dir_owner(workspace: &Workspace, git_dir: &Path) -> Re
     off_runtime::run(move || verify_owner(&git_dir, id.as_str())).await
 }
 
+/// A marker the startup step could not reach, as on a volume mounted later
+/// or in a worktree a cut-off repository move took away, still names the
+/// space working there; it is rewritten where verification reads it.
 fn verify_git_dir(workspace: &Workspace, git_dir: &Path) -> Result<()> {
-    verify_owner(git_dir, worktree_id(workspace).as_str())?;
+    let worktree = worktree_id(workspace).as_str();
+    match marked_owner(git_dir)? {
+        Some(space) if space == workspace.id.as_str() => mark_owner(git_dir, worktree)?,
+        marked => verify_marked(marked, worktree)?,
+    }
     if let Some(expected) = workspace.checkout.git_dir() {
         ensure!(
             fs::canonicalize(expected)? == git_dir,

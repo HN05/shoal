@@ -259,7 +259,7 @@ async fn startup_remarks_a_marker_naming_the_space_with_the_worktree() -> Result
 }
 
 #[tokio::test]
-async fn recording_a_worktree_s_identity_remarks_a_marker_naming_the_space() -> Result<()> {
+async fn verifying_a_worktree_remarks_a_marker_naming_the_space() -> Result<()> {
     let manager = Fixture::new().await;
     let checkout = repository(manager.root.path(), "repo");
     let repo = manager
@@ -272,7 +272,7 @@ async fn recording_a_worktree_s_identity_remarks_a_marker_naming_the_space() -> 
     fs::write(admin_dir.join(OWNER_MARKER), format!("{}\n", workspace.id))?;
 
     (manager.spaces)
-        .verify_and_record_worktree(&*manager.daemon, &workspace, true)
+        .verify_worktree(&*manager.daemon, &workspace)
         .await?;
     let worktree = workspace.repository.worktree.id.as_str();
     assert_eq!(marked_owner(&admin_dir)?.as_deref(), Some(worktree));
