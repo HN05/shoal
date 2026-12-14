@@ -86,10 +86,9 @@ impl Links {
             }
             if is_ready(&space) {
                 spaces.push(LinkSpace::own(space)?);
-            } else if space
-                .worktree()
-                .is_some_and(|tree| tree.checkout.is_pending())
-                && !space.links.issues.is_empty()
+            } else if space.worktree().is_some_and(|tree| {
+                tree.state == WorkspaceState::Preparing && tree.checkout.is_pending()
+            }) && !space.links.issues.is_empty()
             {
                 match self.own_link_space(daemon, space).await {
                     Ok(linked) => spaces.push(linked),
@@ -201,6 +200,9 @@ impl Links {
         if !baseline.is_empty() {
             let recorded = self.record_polled_baseline(daemon, &space.id, baseline, &turns.began);
             self.follow_up(daemon, recorded.await?).await;
+        }
+        if !is_ready(space) {
+            return looked_up;
         }
         observations.splice(0..0, activity.into_iter().chain(turns.cursor));
         let start = pass.start;

@@ -242,8 +242,9 @@ and forge failures come back as warnings or alerts.
 The daemon polls the linked items of ready workspaces, and of the chats of a
 repository, every 30 seconds. While a workspace waits for its worktree,
 Shoal follows its assigned issues through the registered checkout so a
-dependency edit can release preparation. Branch checks and merge tracking
-wait for the worktree. Shoal polls spaces whether or not their agents run,
+dependency edit can release preparation. The poll updates the issue
+baseline. Delivery to the agent, branch checks and merge tracking wait
+until the workspace is ready. Shoal polls spaces whether or not their agents run,
 through one path, so an asleep space hears what wakes it. On a hub, it
 takes the reads the other machines share, as [shared polls](#shared-polls)
 says.

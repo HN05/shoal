@@ -120,11 +120,7 @@ fn record_baseline(
     merges: Option<&MergeTarget>,
     agents: &OwnAgents,
 ) -> Result<FollowUps> {
-    shoal_store::require_ready_space(&tx.state(), id)?;
-    let state = tx.state();
-    let mut polled = followed_links(&state, id, None)?;
-    let opened = opened_open_prs(&state, id)?;
-    polled.extend(opened.into_iter().map(|pr| (Relation::Opened, pr)));
+    let polled = baseline_items(&tx.state(), id)?;
     let mut seen = Seen::default();
     for (url, snapshot) in observations {
         let Some((relation, item)) = polled.iter().find(|(_, item)| item.url() == url) else {
@@ -138,6 +134,26 @@ fn record_baseline(
         record_baseline_item(tx, id, observed, merges, &mut seen)?;
     }
     Ok(seen.follow_ups(&polled_space(&tx.read(), id, agents)?))
+}
+
+fn baseline_items(state: &shoal_store::State, id: &SpaceId) -> Result<Vec<(Relation, ItemRef)>> {
+    if spaces::workspace_row(state, id).is_some_and(|row| {
+        row.state == shoal_protocol::state::WorkspaceState::Preparing
+            && matches!(
+                row.checkout,
+                shoal_store::workspace_records::StoredCheckout::Pending { .. }
+            )
+    }) {
+        return Ok(crate::linked::assigned_urls(state, id)?
+            .into_iter()
+            .map(|issue| (Relation::Assigned, issue))
+            .collect());
+    }
+    shoal_store::require_ready_space(state, id)?;
+    let mut polled = followed_links(state, id, None)?;
+    let opened = opened_open_prs(state, id)?;
+    polled.extend(opened.into_iter().map(|pr| (Relation::Opened, pr)));
+    Ok(polled)
 }
 
 /// What the space `id` records of itself that its follow-ups depend on.
