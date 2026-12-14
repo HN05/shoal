@@ -168,10 +168,7 @@ impl super::Snapshot {
 
     pub fn issue_dependencies(&self) -> Option<(&str, &[String])> {
         let details = self.details.as_ref()?;
-        Some((
-            &details.body,
-            details.blocked_by.as_deref().unwrap_or_default(),
-        ))
+        Some((&details.body, details.blocked_by.as_deref()?))
     }
 
     pub(crate) fn record_blocked_by(&mut self, dependencies: Result<Vec<Dependency>>) {

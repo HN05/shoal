@@ -84,7 +84,7 @@ impl Forge {
         id: &shoal_ids::space_ids::SpaceId,
         number: u64,
         body: String,
-        dependencies: Vec<String>,
+        dependencies: Option<Vec<String>>,
     ) {
         let manager = &*self.manager;
         let issue = self.issue(number);
@@ -478,10 +478,14 @@ async fn dependency_edits_replace_only_the_automatic_blockers_of_a_queued_agent(
     let mut original = forge.entry(&start).await.blockers;
     original.sort();
     assert_eq!(original, [forge.issue(41), named.clone()]);
-    forge.observe(id, 42, String::new(), Vec::new()).await;
+    forge.observe(id, 42, String::new(), None).await;
+    let mut unknown = forge.entry(&start).await.blockers;
+    unknown.sort();
+    assert_eq!(unknown, original);
+    forge.observe(id, 42, String::new(), Some(Vec::new())).await;
     assert_eq!(forge.entry(&start).await.blockers, [named.as_str()]);
     forge
-        .observe(id, 42, String::new(), vec![forge.issue(44)])
+        .observe(id, 42, String::new(), Some(vec![forge.issue(44)]))
         .await;
     let mut changed = forge.entry(&start).await.blockers;
     changed.sort();
@@ -510,18 +514,18 @@ async fn a_coordinator_sleeps_until_one_assignment_can_proceed() {
             .due()
     };
     forge
-        .observe(id, 42, String::new(), vec![forge.issue(41)])
+        .observe(id, 42, String::new(), Some(vec![forge.issue(41)]))
         .await;
     assert!(manager.spaces.space_blocked(id).await.unwrap());
     assert!(!due().await);
-    forge.observe(id, 43, String::new(), Vec::new()).await;
+    forge.observe(id, 43, String::new(), Some(Vec::new())).await;
     assert!(due().await);
     let body = format!(
         "<!-- shoal:blocked-by -->\n- {}/pulls/7\n<!-- /shoal:blocked-by -->",
         forge.url
     );
-    forge.observe(id, 43, body, Vec::new()).await;
+    forge.observe(id, 43, body, Some(Vec::new())).await;
     assert!(!due().await);
-    forge.observe(id, 42, String::new(), Vec::new()).await;
+    forge.observe(id, 42, String::new(), Some(Vec::new())).await;
     assert!(due().await);
 }
