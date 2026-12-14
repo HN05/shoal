@@ -33,6 +33,25 @@ pub(super) fn blockers(waits: &Waits) -> impl Iterator<Item = RecordedBlocker> +
     })
 }
 
+pub fn effective(state: &State, id: &SpaceId, waits: Waits) -> Waits {
+    match stored(state, id) {
+        Some((plan, _)) => plan.effective_waits(waits),
+        None => waits,
+    }
+}
+
+impl Plan {
+    pub(super) fn effective_waits(&self, mut waits: Waits) -> Waits {
+        for targets in waits.values_mut() {
+            targets.retain(|(_, url)| !self.ignored_dependencies.contains(url));
+            if targets.is_empty() {
+                return Waits::new();
+            }
+        }
+        waits
+    }
+}
+
 pub fn still_waiting(mut issues: Waits, found: &Lookups, previous: &Waits) -> Waits {
     for (issue, targets) in &mut issues {
         targets.retain(|target| match found.get(target) {

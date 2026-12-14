@@ -89,7 +89,7 @@ impl Manager {
             }
             let waits = assignments::still_waiting(issues.clone(), &found, &previous);
             if waits != previous || queued.is_some() {
-                changes.push((id, issues, waits, queued));
+                changes.push((id, issues, waits));
             }
         }
         if changes.is_empty() {
@@ -101,7 +101,7 @@ impl Manager {
             .write(move |tx| {
                 let mut follow = FollowUps::default();
                 let mut agents = shoal_agents::follow_ups::FollowUps::default();
-                for (id, issues, waits, queued) in changes {
+                for (id, issues, waits) in changes {
                     let state = tx.state();
                     if !shoal_store::spaces::exists(&state, &id)
                         || (!issues.is_empty()
@@ -109,7 +109,8 @@ impl Manager {
                     {
                         continue;
                     }
-                    if let Some(entry) = queued {
+                    let waits = assignments::effective(&state, &id, waits);
+                    if let Some(entry) = queue::waiting(&state, &id) {
                         agents = agents.and(entry.refresh(tx, waits.values())?);
                     }
                     follow = follow.and(assignments::record(tx, &id, waits, now)?);

@@ -19,7 +19,7 @@ pub struct Named {
 }
 
 impl Named {
-    fn matches(&self, blocker: &RecordedBlocker) -> bool {
+    pub(super) fn matches(&self, blocker: &RecordedBlocker) -> bool {
         let kind = |kind| matches!(kind, BlockerKind::Space | BlockerKind::Launch);
         (blocker.kind == self.kind || (kind(blocker.kind) && kind(self.kind)))
             && self.names.contains(&blocker.target)
@@ -142,10 +142,12 @@ impl Plan {
     }
 
     pub fn space_blockers(&self) -> Vec<RecordedBlocker> {
+        let mut seen = std::collections::HashSet::new();
         (self.blockers.iter())
             .filter(|stored| stored.step.is_none())
             .map(|stored| stored.blocker.clone())
             .chain(super::assignments::blockers(&self.issue_waits))
+            .filter(|blocker| seen.insert((blocker.kind, blocker.target.clone())))
             .collect()
     }
 

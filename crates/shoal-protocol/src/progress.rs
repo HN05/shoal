@@ -34,6 +34,8 @@ pub struct KeptProgress {
     pub blockers: Vec<PlanBlocker>,
     #[serde(default, skip_serializing_if = "IssueWaits::is_empty")]
     pub issue_waits: IssueWaits,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub ignored_dependencies: std::collections::BTreeSet<String>,
     pub updated_at: UnixTime,
 }
 

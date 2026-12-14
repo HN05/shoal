@@ -35,10 +35,27 @@ fn a_local_blocker_survives_the_same_issue_dependency_clearing() {
         issue_waits: waits,
         ..after.clone()
     };
-    assert_eq!(before.space_blockers().len(), 2);
+    assert_eq!(before.space_blockers(), after.space_blockers());
     assert_eq!(after.space_blockers(), [local]);
     let text = change_message(&after, &before);
     assert!(text.contains("i1 blocks assigned issue i2"), "{text}");
     let text = change_message(&before, &after);
     assert!(text.contains("still has local blockers"), "{text}");
+}
+
+#[test]
+fn ignoring_the_last_dependency_of_one_assignment_releases_the_group() {
+    let ignored: crate::blockers::Target = (BlockerKind::Issue, "i1".into());
+    let other = (BlockerKind::Pr, "pr2".into());
+    let plan = Plan {
+        ignored_dependencies: [ignored.1.clone()].into(),
+        ..Plan::default()
+    };
+    let mut waits = Waits::from([("i3".into(), vec![ignored.clone(), other.clone()])]);
+    assert_eq!(
+        plan.effective_waits(waits.clone()),
+        Waits::from([("i3".into(), vec![other])])
+    );
+    waits.insert("i4".into(), vec![ignored]);
+    assert_eq!(plan.effective_waits(waits), Waits::new());
 }

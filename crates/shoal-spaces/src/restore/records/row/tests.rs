@@ -170,6 +170,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         json!({
             "links": links(), "cause": "merged", "removed_at": 42,
             "progress": {"status":null, "steps":[], "blockers":[], "updated_at":24,
+                "ignored_dependencies": ["https://forge.example/team/repo/issues/2"],
                 "issue_waits": {"https://forge.example/team/repo/issues/4": [
                     ["issue", "https://forge.example/team/repo/issues/3"]
                 ]}},

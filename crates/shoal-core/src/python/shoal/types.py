@@ -3564,6 +3564,7 @@ class KeptProgress:
     steps: List[PlanStep]
     blockers: List[PlanBlocker]
     issue_waits: Optional[Dict[str, List[Tuple[BlockerKind, str]]]] = _runtime.field(absent=None)
+    ignored_dependencies: Optional[List[str]] = _runtime.field(absent=None)
     updated_at: UnixTime
 
 

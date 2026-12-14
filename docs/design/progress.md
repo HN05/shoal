@@ -139,6 +139,15 @@ The forge records the order of issues through
 Shoal, as `shoal progress --remove-blocker` and `shoal done` lift it, or when
 its item clears. No edit on the forge lifts it.
 
+### Local exceptions to issue dependencies
+
+Progress keeps the URLs of issue dependencies the space ignores. The blocker
+poll applies those exceptions in its write transaction, after the forge
+lookups. It reads the current launch there too. Otherwise a poll that began
+before a local removal could put the dependency back. The exception belongs
+to the space and travels with its progress, even when no blockers remain.
+Adding the item explicitly creates a local wait with its own reason.
+
 ### Issue blockers
 
 Planned work carries its order on the forge, where every machine and every

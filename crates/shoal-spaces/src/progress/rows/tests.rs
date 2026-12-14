@@ -35,7 +35,7 @@ pub(super) fn progress() -> Vec<StoredProgress> {
             {"name": "Fix", "state": "active"},
             {"name": "Test", "state": "pending"},
         ], "blockers": blockers, "updated_at": 1, "published": true},
-        {"space_id": "space-1", "issue_waits": {(assigned): [["issue", issue]]}, "updated_at": 1},
+        {"space_id": "space-1", "ignored_dependencies": [pr], "issue_waits": {(assigned): [["issue", issue]]}, "updated_at": 1},
     ]);
     serde_json::from_value(samples).unwrap()
 }
@@ -63,6 +63,7 @@ fn a_plan_round_trips_through_its_record() -> Result<()> {
             state: StepState::Active,
             key: Some("b".into()),
         }],
+        ignored_dependencies: ["ignored".into()].into(),
         issue_waits: [("assigned".into(), vec![(BlockerKind::Issue, "u1".into())])].into(),
         blockers: vec![
             blocker(BlockerKind::Issue, "u1", None),

@@ -2542,6 +2542,13 @@
           },
           "type": "array"
         },
+        "ignored_dependencies": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "issue_waits": {
           "additionalProperties": {
             "items": {

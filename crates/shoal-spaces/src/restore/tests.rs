@@ -1185,6 +1185,7 @@ async fn a_poll_during_relinking_cannot_clear_carried_issue_waits() {
         status: None,
         steps: Vec::new(),
         blockers: Vec::new(),
+        ignored_dependencies: ["ignored".into()].into(),
         issue_waits: waits.clone(),
         updated_at: UnixTime::EPOCH,
     }));

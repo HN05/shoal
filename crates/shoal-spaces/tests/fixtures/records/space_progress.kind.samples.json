@@ -110,6 +110,9 @@
     "updated_at": 1
   },
   {
+    "ignored_dependencies": [
+      "https://example.com/o/r/pulls/2"
+    ],
     "issue_waits": {
       "https://example.com/o/r/issues/42": [
         [

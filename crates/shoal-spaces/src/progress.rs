@@ -49,6 +49,8 @@ pub struct Plan {
     pub steps: Vec<PlanStep>,
     #[serde(default, skip_serializing_if = "progress::IssueWaits::is_empty")]
     pub issue_waits: progress::IssueWaits,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub ignored_dependencies: std::collections::BTreeSet<String>,
     /// The progress record keeps them, each beside its step.
     #[serde(skip)]
     pub blockers: Vec<PlanBlocker>,

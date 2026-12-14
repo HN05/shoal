@@ -1404,6 +1404,9 @@
       },
       "progress": {
         "blockers": [],
+        "ignored_dependencies": [
+          "https://forge.example/team/repo/issues/2"
+        ],
         "issue_waits": {
           "https://forge.example/team/repo/issues/4": [
             [
