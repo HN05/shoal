@@ -1,6 +1,7 @@
 //! The issues, PRs and CI runs spaces link, the polls that read them and
 //! the watches that report them.
 pub mod actions;
+pub mod assignment;
 pub mod branches;
 mod checks;
 mod ci;

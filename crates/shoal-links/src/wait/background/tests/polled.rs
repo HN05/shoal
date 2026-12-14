@@ -286,7 +286,7 @@ async fn a_watch_reports_each_attempt_of_a_linked_run() {
 
 #[tokio::test]
 async fn the_background_poll_reads_spaces_together() {
-    use crate::issue::{Assignment, Sharing};
+    use crate::issue::Assignment;
 
     // Once linked, each workspace's issue is answered only once both are
     // being read.
@@ -320,8 +320,7 @@ async fn the_background_poll_reads_spaces_together() {
         let issue = format!("http://{host}/team/repo/issues/{number}");
         let assignment = Assignment {
             title: Some("Fix".into()),
-            assigner: shoal_protocol::model::Actor::Agent,
-            sharing: Sharing::Asked(shoal_protocol::links::issue::Claim::Sole),
+            ..Assignment::sole(shoal_protocol::model::Actor::Agent)
         };
         let selector = SpaceSelector::id(&workspace.id);
         let input = issue.parse().unwrap();

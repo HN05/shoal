@@ -40,6 +40,7 @@ impl Links {
             let (selector, input) = (SpaceSelector::id(id), issue.url.clone().into());
             let assignment = Assignment {
                 title: issue.title.clone(),
+                origin: crate::assignment::Origin::Existing,
                 assigner: assigned_as(carried, &issue.url, actor),
                 sharing: Sharing::Carried {
                     prs: (links.prs.iter()).map(|pr| pr.url.clone()).collect(),

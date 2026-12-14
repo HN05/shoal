@@ -33,6 +33,7 @@ use shoal_protocol::{
 
 use crate::{
     Links,
+    assignment::Origin,
     daemon::Daemon,
     follow_ups::{FollowUp, FollowUps, Overlap},
     space::LinkSpace,
@@ -47,6 +48,7 @@ pub struct Assignment {
     /// The issue's title, where the caller knows it.
     pub title: Option<String>,
     pub assigner: Actor,
+    pub origin: Origin,
     pub sharing: Sharing,
 }
 
@@ -65,6 +67,7 @@ impl Assignment {
     pub fn sole(assigner: Actor) -> Self {
         Self {
             title: None,
+            origin: Origin::Existing,
             assigner,
             sharing: Sharing::Asked(Claim::Sole),
         }
@@ -308,8 +311,7 @@ impl Links {
             false => Vec::new(),
         };
         let fresh = self.record_assignment(db, id, issue.url(), assignment, new)?;
-        let started = FollowUp::StartWatches(id.clone(), vec![issue.clone()]);
-        let follow_ups = FollowUps::call(started);
+        let follow_ups = assignment.origin.follow_ups(id, vec![issue.clone()], new);
         if shared.is_empty() {
             return Ok((fresh, follow_ups));
         }

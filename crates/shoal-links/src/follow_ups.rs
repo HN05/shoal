@@ -41,6 +41,7 @@ pub enum FollowUp {
     /// Start the watches of the items the space just linked, for a caller
     /// that holds its item claim until the follow-ups ran.
     StartWatches(SpaceId, Vec<ItemRef>),
+    DeliverAssignment(SpaceId, ItemRef),
     /// Tell both sides that the space now works an issue others work.
     TellOverlaps(Overlap),
     /// Tell the coordinator of a space with an agent of its own that one
@@ -120,6 +121,9 @@ impl Links {
             }
             FollowUp::StartWatches(id, items) => {
                 self.start_linked_watches_gated(daemon, &id, items).await;
+            }
+            FollowUp::DeliverAssignment(id, item) => {
+                self.deliver_assignment(daemon, &id, &item).await;
             }
             FollowUp::TellOverlaps(overlap) => self.tell_overlaps(daemon, &overlap).await,
             FollowUp::TellPrEnded(ended) => {

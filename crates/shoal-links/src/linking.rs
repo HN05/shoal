@@ -80,6 +80,7 @@ impl Links {
                 let assignment = Assignment {
                     title,
                     assigner: caller.actor(),
+                    origin: crate::assignment::Origin::Existing,
                     sharing: Sharing::Asked(claim),
                 };
                 return self.set_issue(daemon, selector, input, assignment).await;

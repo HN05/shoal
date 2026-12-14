@@ -46,7 +46,7 @@ The relation is required:
 | Relation | Effect |
 |---|---|
 | `assigned` | The work the space exists for. The rules below and in [ready for review](completion.md#ready-for-review) apply. |
-| `opened` | Records that the space created the item. `issue open` and `pr open` record what they create this way and do not assign it. |
+| `opened` | Records that the space created the item without assigning it. |
 | `related` | Records an item the work relates to. |
 
 A space links each item under one relation:
@@ -485,10 +485,14 @@ returns an `updates` array, and an `alerts` array when alerts arrived.
 
 Watches share a cursor per workspace and item, which survives restarts.
 
-Linking an item takes its comments and edits so far as seen, and so does an
-agent starting a new session. `shoal view` shows them. Failed checks, conflicts
-and the item's state are still reported. The first message of an agent started
-on an issue counts the comments the issue already has.
+When a workspace or chat gets a new assignment after its agent starts,
+the agent receives the issue or PR in one `assigned` update. This includes
+an existing PR that `pr open` finds. Shoal skips the update for items the
+same command creates and for repeated assignments.
+
+Linking an item or starting a new agent session marks past comments and
+edits as seen. The watch still reports failed checks, conflicts and the
+item's state.
 
 A watch of an item the space does not follow reports its existing activity
 first.

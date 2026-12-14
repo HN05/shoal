@@ -367,3 +367,48 @@ async fn assigning_a_related_pr_keeps_pending_activity_and_unlinking_discards_it
     assert!(cursor_record(&state, id, &urls[1]).is_none());
     assert!(observed_item(&state, id, &urls[1]).is_none());
 }
+
+#[tokio::test]
+async fn opening_items_delivers_only_the_pr_that_already_existed() {
+    use shoal_forge_types::{
+        items::{item::Item, link::ItemKind},
+        updates::UpdateKind,
+    };
+    use shoal_protocol::model::Actor;
+
+    let server = titled_items();
+    let fixture = Fixture::on_forgejo(&server.host).await;
+    let (id, links, daemon) = (&fixture.id, &fixture.fixture.links, &fixture.fixture.daemon);
+    daemon.agents.lock().unwrap().insert(id.clone());
+    let item = |kind: ItemKind, number| -> Item {
+        let path = match kind {
+            ItemKind::Issue => "issues",
+            ItemKind::Pr => "pulls",
+        };
+        serde_json::from_value(serde_json::json!({
+            "kind": kind, "number": number, "title": "Fix", "state": "open", "labels": [],
+            "url": format!("http://{}/team/repo/{path}/{number}", server.host),
+            "pr": (kind == ItemKind::Pr).then(|| serde_json::json!({"head": "fix", "base": "main", "draft": false})),
+        })).unwrap()
+    };
+    for created in [item(ItemKind::Issue, 5), item(ItemKind::Pr, 6)] {
+        let (assigned, _) = links
+            .keep_created(daemon, id, created.kind, &created, true, Actor::Agent)
+            .await
+            .unwrap();
+        assert!(assigned);
+    }
+    let existing = item(ItemKind::Pr, 7);
+    links
+        .link_open_pull(daemon, &daemon.workspaces[0], &existing)
+        .await
+        .unwrap();
+    let updates = links
+        .agent_updates(daemon, &SpaceSelector::id(id))
+        .await
+        .unwrap()
+        .updates;
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].url, existing.url.to_string());
+    assert_eq!(updates[0].kind, UpdateKind::Assigned, "{updates:?}");
+}

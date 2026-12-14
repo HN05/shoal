@@ -30,7 +30,7 @@ fn issue_forge(comments: Arc<AtomicUsize>) -> Server {
         let path = request.line.split_whitespace().nth(1).unwrap_or_default();
         let body = match path.split('?').next() {
             Some("/api/v1/repos/team/repo/issues/3") => {
-                json!({"number": 3, "title": "Fix", "state": "open"})
+                json!({"number": 3, "title": "Fix", "state": "open", "body": "The report"})
             }
             Some("/api/v1/repos/team/repo/issues/3/comments") => {
                 let count = comments.load(Ordering::SeqCst);
@@ -38,7 +38,10 @@ fn issue_forge(comments: Arc<AtomicUsize>) -> Server {
                     .map(|id| json!({"id": id, "user": {"login": "dev"}, "body": format!("{id}")}))
                     .collect()
             }
-            Some("/api/v1/repos/team/repo/issues/3/dependencies") => json!([]),
+            Some("/api/v1/repos/team/repo/issues/3/dependencies")
+            | Some("/api/v1/repos/team/repo/issues/3/blocks") => json!([]),
+            Some("/api/v1/user") => json!({"login": "worker"}),
+            Some(path) if path.ends_with("/reactions") => json!([]),
             _ => return (404, Vec::new(), Vec::new()),
         };
         (200, Vec::new(), body.to_string().into())
@@ -178,6 +181,46 @@ async fn linking_an_issue_takes_its_comments_as_seen() {
     let later = served.poll(UnixTime::MAX).await;
     assert_eq!(later.len(), 1, "{later:?}");
     assert!(later[0].message.starts_with("1 new comment from dev;"));
+}
+
+#[tokio::test]
+async fn an_agents_new_issue_arrives_whole_then_only_later_changes_arrive() {
+    let comments = Arc::new(AtomicUsize::new(1));
+    let forge = issue_forge(comments.clone());
+    let served = served(&forge).await;
+    served
+        .daemon
+        .agents
+        .lock()
+        .unwrap()
+        .insert(served.workspace.clone());
+    let space = SpaceSelector::id(&served.workspace);
+    let input = served.issue.clone().into();
+    let link = || {
+        served.links.set_issue(
+            &served.daemon,
+            &space,
+            &input,
+            crate::issue::Assignment::sole(Actor::User),
+        )
+    };
+    link().await.unwrap();
+    let updates = served.pending().await;
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].kind, UpdateKind::Assigned);
+    let text = &updates[0].message;
+    for part in ["i3: Fix", "The report", "dev", "whole issue"] {
+        assert!(text.contains(part), "{text}");
+    }
+    served.acknowledge(updates).await;
+    link().await.unwrap();
+    let pending = served.pending().await;
+    assert!(pending.is_empty(), "{pending:?}");
+    comments.store(2, Ordering::SeqCst);
+    let later = served.poll(UnixTime::MAX).await;
+    assert_eq!(later.len(), 1, "{later:?}");
+    assert_eq!(later[0].kind, UpdateKind::Comment);
+    assert!(later[0].message.contains("1 new comment"), "{later:?}");
 }
 
 #[tokio::test]

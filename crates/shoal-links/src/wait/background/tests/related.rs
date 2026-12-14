@@ -45,7 +45,10 @@ fn serve(pull: Arc<Mutex<Pull>>) -> Server {
                     .map(|id| json!({"id": id, "body": format!("Note {id}"), "user": {"login": "lee"}}))
                     .collect()
             }
-            "GET /api/v1/repos/team/repo/pulls/1/reviews"
+            "GET /api/v1/repos/team/repo/pulls/1/reviews" => json!([{
+                "id": 2, "state": "COMMENT", "body": "Please rebase", "user": {"login": "kim"}
+            }]),
+            "GET /api/v1/repos/team/repo/issues/1/timeline"
             | "GET /api/v1/repos/team/repo/pulls/1/commits" => json!([]),
             "GET /api/v1/repos/team/repo/commits/head/status" => {
                 json!({"total_count": 0, "statuses": []})
@@ -316,4 +319,27 @@ async fn replacing_a_related_link_with_opened_tracks_the_retained_merge() {
     assert!(links.awaits_merge_runs(&workspace));
     assert!(!links.awaits_merge_runs(&chat));
     assert!(!links.merged_unseen(daemon, &workspace).await.unwrap());
+}
+
+#[tokio::test]
+async fn promoting_a_related_pr_delivers_its_discussion_once_to_workspaces_and_chats() {
+    let server = serve(Arc::new(Mutex::new(Pull {
+        state: SnapshotState::Open,
+        comments: Some(1),
+    })));
+    let (fixture, spaces) = related(&server.host).await;
+    for id in &spaces {
+        fixture.daemon.agents.lock().unwrap().insert(id.clone());
+        link(&fixture, id, Relation::Assigned).await;
+        let pending = fixture.pending_pr_activity(id).await.unwrap();
+        assert_eq!(pending.len(), 1, "{pending:?}");
+        let text = &pending[0].message;
+        for part in ["pr1: Fix", "Note 1", "Please rebase"] {
+            assert!(text.contains(part), "{text}");
+        }
+        delivered(&fixture, id, UpdateKind::Assigned).await;
+        link(&fixture, id, Relation::Assigned).await;
+        let pending = fixture.pending_pr_activity(id).await.unwrap();
+        assert!(pending.is_empty(), "{pending:?}");
+    }
 }

@@ -169,6 +169,7 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
     let restored = Assignment {
         title: None,
         assigner: Actor::User,
+        origin: crate::assignment::Origin::Existing,
         sharing: Sharing::Carried { prs: Vec::new() },
     };
 
@@ -180,8 +181,9 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
 
     // It tells no space that it shares the issue.
     let (_, follow_ups) = assigned.await.unwrap();
-    let started = FollowUp::StartWatches(bottom.clone(), vec![url]);
-    assert_eq!(follow_ups, FollowUps::call(started));
+    let started = FollowUp::StartWatches(bottom.clone(), vec![url.clone()]);
+    let expected = FollowUps::call(started).then(FollowUp::DeliverAssignment(bottom, url));
+    assert_eq!(follow_ups, expected);
 }
 
 #[tokio::test]

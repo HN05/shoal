@@ -745,9 +745,14 @@ and passed checks once none on the PR's head is pending. A dependency names
 the item that blocks the issue; it never becomes a blocker of the space on
 its own, so add it with `shoal progress --add-blocker` when it applies.
 Shoal leaves out what the space itself did through Shoal, and the assignees
-it adds or removes on its own. Activity from before
-an item was linked, or before a new agent session started, is not reported;
-`shoal view` shows it.
+it adds or removes on its own. Watches treat earlier comments and edits as
+seen when a space links an item or an agent starts a new session.
+
+After the agent starts, each new assignment delivers the whole issue or PR
+once as an `assigned` update, just as in the first message. The agent needs
+no `shoal view` unless the update says what it left out. This includes an
+existing PR that `pr open` finds. Shoal skips the update for items the same
+command creates, repeated assignments and `opened` or `related` links.
 
 Where `[pr] watch_merge_runs` is on, the space's own merge into the default
 branch also links that commit's CI runs on the default branch as related. Its

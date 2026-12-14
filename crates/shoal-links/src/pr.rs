@@ -4,12 +4,7 @@ use shoal_store::{Key, State, Write};
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::{
-    Links,
-    daemon::Daemon,
-    follow_ups::{FollowUp, FollowUps},
-    space::LinkSpace,
-};
+use crate::{Links, assignment::Origin, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
 use anyhow::{Context, Result, ensure};
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_daemon_base::events::{self, EventKind};
@@ -77,12 +72,22 @@ pub enum WatchCheck {
     Lookup,
     /// The caller just read the PR from the forge with the workspace branch as
     /// its head, so a lookup that could fail now must not leave it unlinked.
-    Known,
+    Known(Origin),
+}
+
+impl WatchCheck {
+    fn origin(self) -> Origin {
+        match self {
+            Self::Lookup => Origin::Existing,
+            Self::Known(origin) => origin,
+        }
+    }
 }
 
 /// A space's PR registration replacing its previous one, with the title
 /// the caller knows of the PR it watches.
 pub struct RegistrationChange {
+    origin: Origin,
     registration: Option<Registration>,
     pub added: Vec<ItemRef>,
     removed: Vec<ItemRef>,
@@ -91,6 +96,7 @@ pub struct RegistrationChange {
 
 impl RegistrationChange {
     pub fn new(
+        origin: Origin,
         previous: Option<&Registration>,
         registration: Option<Registration>,
         title: Option<(ItemRef, String)>,
@@ -108,6 +114,7 @@ impl RegistrationChange {
             .cloned()
             .collect();
         Self {
+            origin,
             registration,
             added,
             removed,
@@ -243,6 +250,7 @@ impl Links {
             Action::Acknowledge => (Some(self.merge_acknowledgement(daemon, space).await?), None),
         };
         let change = RegistrationChange::new(
+            check.origin(),
             previous.as_ref(),
             kind.map(|kind| Registration { kind, error: None }),
             titled,
@@ -362,11 +370,8 @@ impl Links {
     ) -> anyhow::Result<FollowUps> {
         shoal_store::require_ready_space(&tx.state(), id)?;
         change.apply(self, tx, id)?;
-        let follow_ups = FollowUps::wake(Wake::Cleanup);
-        Ok(match change.added.is_empty() {
-            true => follow_ups,
-            false => follow_ups.then(FollowUp::StartWatches(id.clone(), change.added)),
-        })
+        let assignments = change.origin.follow_ups(id, change.added, true);
+        Ok(FollowUps::wake(Wake::Cleanup).and(assignments))
     }
 }
 

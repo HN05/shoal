@@ -61,8 +61,9 @@ async fn assigning_an_issue_starts_its_watch() {
         })
         .await
         .unwrap();
-    let started = FollowUp::StartWatches(id, vec![issue()]);
-    assert_eq!(follow_ups, FollowUps::call(started));
+    let started = FollowUp::StartWatches(id.clone(), vec![issue()]);
+    let expected = FollowUps::call(started).then(FollowUp::DeliverAssignment(id, issue()));
+    assert_eq!(follow_ups, expected);
 }
 
 #[tokio::test]
@@ -92,7 +93,8 @@ async fn sharing_an_issue_another_space_works_tells_both_sides() {
         others: vec![worker],
         sharing: Sharing::Asked(Claim::Shared),
     };
-    let expected = FollowUps::call(FollowUp::StartWatches(second, vec![issue()]))
+    let expected = FollowUps::call(FollowUp::StartWatches(second.clone(), vec![issue()]))
+        .then(FollowUp::DeliverAssignment(second, issue()))
         .then(FollowUp::TellOverlaps(overlap));
     assert_eq!(follow_ups, expected);
 }
@@ -146,8 +148,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
         .unwrap();
     let titled = Assignment {
         title: Some("Show titles".into()),
-        assigner: Actor::User,
-        sharing: Sharing::Asked(shoal_protocol::links::issue::Claim::Sole),
+        ..Assignment::sole(Actor::User)
     };
     set(&links, "316", titled).await.unwrap();
     set(&links, "316", Assignment::sole(Actor::User))

@@ -268,6 +268,7 @@ impl shoal_spaces::daemon::Links for Manager {
         let assignment = Assignment {
             title,
             assigner: caller.actor(),
+            origin: shoal_links::assignment::Origin::Existing,
             sharing: Sharing::Asked(claim),
         };
         Box::pin(self.links.set_issue(self, selector, input, assignment))

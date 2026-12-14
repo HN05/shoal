@@ -43,10 +43,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             &"316".parse().unwrap(),
             shoal_links::issue::Assignment {
                 title: Some("Show titles".into()),
-                assigner: Actor::User,
-                sharing: shoal_links::issue::Sharing::Asked(
-                    shoal_protocol::links::issue::Claim::Sole,
-                ),
+                ..shoal_links::issue::Assignment::sole(Actor::User)
             },
         )
         .await

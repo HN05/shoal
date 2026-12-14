@@ -18,6 +18,7 @@ use shoal_protocol::{
 use crate::pull_head::ensure_branch_head;
 use crate::{
     Links,
+    assignment::Origin,
     daemon::Daemon,
     issue::{Assignment, Sharing},
     pr::WatchCheck,
@@ -38,7 +39,7 @@ impl Links {
             title: Some(item.title.clone()),
         };
         let space = workspace.clone().into();
-        (self.set_pr_gated(daemon, &space, watch, WatchCheck::Known))
+        (self.set_pr_gated(daemon, &space, watch, WatchCheck::Known(Origin::Existing)))
             .await
             .with_context(|| format!("{} is open, but linking it failed", item.url))
     }
@@ -104,6 +105,7 @@ impl Links {
                 let assignment = Assignment {
                     title,
                     assigner,
+                    origin: Origin::Created,
                     sharing: Sharing::Asked(Claim::Sole),
                 };
                 (self.set_issue_gated(daemon, &selector, &url.into(), assignment)).await
@@ -114,7 +116,8 @@ impl Links {
                     title,
                 };
                 let space = self.link_space(daemon, &selector).await?;
-                (self.set_pr_gated(daemon, &space, watch, WatchCheck::Known)).await?;
+                (self.set_pr_gated(daemon, &space, watch, WatchCheck::Known(Origin::Created)))
+                    .await?;
                 Ok(Vec::new())
             }
         }

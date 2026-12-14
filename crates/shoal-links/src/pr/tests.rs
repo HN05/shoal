@@ -9,6 +9,7 @@ use shoal_protocol::{
 };
 
 use super::*;
+use crate::follow_ups::FollowUp;
 use crate::stand_in::{StandInRecords, ready_marks::Unmarked, service_over};
 
 /// The links' service over a temporary store, with records that take every
@@ -51,7 +52,7 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
                 },
                 error: None,
             };
-            let change = RegistrationChange::new(None, Some(watch), None);
+            let change = RegistrationChange::new(Origin::Existing, None, Some(watch), None);
             let follow_ups = service.record_change(tx, &id, change)?;
             let state = tx.state();
             let items = crate::records::items::of_space(&state, &id)?.len();
@@ -61,7 +62,8 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
         .await
         .unwrap();
     let started = FollowUp::StartWatches(SpaceId::from("workspace"), vec![url.parse().unwrap()]);
-    let follow_ups = FollowUps::wake(Wake::Cleanup).then(started);
+    let delivered = FollowUp::DeliverAssignment(SpaceId::from("workspace"), url.parse().unwrap());
+    let follow_ups = FollowUps::wake(Wake::Cleanup).then(started).then(delivered);
     assert_eq!(recorded, (0, true, follow_ups));
 }
 
@@ -87,7 +89,7 @@ async fn relating_assigned_prs_keeps_their_titles_and_cursors() {
                 error: None,
             };
             let titled = Some((url.parse()?, "Fork's fix".to_owned()));
-            let change = RegistrationChange::new(None, Some(watch), titled);
+            let change = RegistrationChange::new(Origin::Existing, None, Some(watch), titled);
             drop(service.record_change(tx, &id, change)?);
 
             relate_assigned(&*service.records, tx, &id)?;
@@ -158,7 +160,7 @@ async fn a_chat_removed_before_its_pr_link_is_written_keeps_none() {
         },
         error: None,
     };
-    let change = RegistrationChange::new(None, Some(watch), None);
+    let change = RegistrationChange::new(Origin::Existing, None, Some(watch), None);
     // The chat's removal, which deletes its registration, ran first.
     let removed = SpaceId::from("removed-chat");
     let (service, id) = (links.clone(), removed.clone());

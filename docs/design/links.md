@@ -40,6 +40,22 @@ Links neither complete a space nor withdraw its completion. Only `done` does,
 as [What completes an assignment](cleanup.md#what-completes-an-assignment)
 says.
 
+### Assignment delivery
+
+When a workspace or chat takes on an existing issue or PR after its agent
+starts, Shoal queues one `assigned` update with the whole item. Promoting
+an opened or related link counts. So does `pr open` finding an existing PR.
+Creating and assigning an item in one command skips the update because the
+agent already knows what it wrote. Repeating an assignment or linking an
+item as opened or related sends no assignment update.
+
+After the link commits, its writer's follow-ups start the watch, then read
+the item with the agent account while the caller still holds the space's
+item claim. The update uses the [first message](modes.md#when-an-agent-learns-what)
+renderer and its limits. A failed read leaves the assignment in place and
+queues a `lookup_failed` update. Hooks and watches share the pending
+delivery and its acknowledgement.
+
 ### Link events
 
 Linking and unlinking append a `linked` or `unlinked` event in the same
@@ -605,10 +621,10 @@ changed between its reads.
 Linking an item starts its cursor from a read made then. An agent that begins a
 new session, rather than continuing or forking one, registers as such. Before
 its command runs, the daemon starts each followed item's cursor again from a new
-read. What the item's discussion and details held by then is history, which
-`shoal view` shows, and the agent's first message counts the issue's comments.
-The item's condition, such as failed checks, a conflict or its closing, is
-still reported.
+read. The watch treats discussion and edits through that read as seen.
+The agent gets its subject in its first message and later assignments
+through [assignment delivery](#assignment-delivery). The watch still
+reports failed checks, conflicts and changes to the item's state.
 
 The daemon numbers its reads in order. A poll that began before the latest
 read a cursor took, from a new start or another poll, is dropped whenever it
