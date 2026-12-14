@@ -177,13 +177,12 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
 
     let elsewhere = (links.claim_elsewhere(&daemon, &bottom, &url, &restored)).await;
     let line = elsewhere.unwrap().line;
-    let assigned = links.persist_issue_assignment(&bottom, &url, restored, line);
+    let assigned = links.persist_issue_assignment(&daemon, &bottom, &url, restored, line);
 
     // It tells no space that it shares the issue.
     let (_, follow_ups) = assigned.await.unwrap();
-    let started = FollowUp::StartWatches(bottom.clone(), vec![url.clone()]);
-    let expected = FollowUps::call(started).then(FollowUp::DeliverAssignment(bottom, url));
-    assert_eq!(follow_ups, expected);
+    let started = FollowUp::StartWatches(bottom, vec![url]);
+    assert_eq!(follow_ups, FollowUps::call(started));
 }
 
 #[tokio::test]
