@@ -465,7 +465,8 @@ it is the latest usage sample. Before either reading it reserves all of it.
 
 While memory protection reads memory, a `shoal` job whose estimate is known,
 or a `[shoal, docker]` one, runs its builds under a make jobserver of its own.
-`CARGO_MAKEFLAGS` names its fifo, in the job's `TMPDIR`, so cargo and rustc
+`CARGO_MAKEFLAGS` names its fifo, in the temporary directory of the job's
+space, so cargo and rustc
 follow it over their own `-j`. `MAKEFLAGS` stays unset, since make before 4.4
 fails on a fifo's path: make and ninja run as many jobs as they choose. The
 job starts with one job, so it waits only until one job fits, and Shoal adds

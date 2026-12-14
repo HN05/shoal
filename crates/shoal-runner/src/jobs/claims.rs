@@ -12,6 +12,7 @@ use shoal_core::{
     config::{Runner as RunnerSettings, presets},
     fsutil::copy::clone_or_copy_keeping_times,
     process::machine::hostname,
+    tmp_dirs::Layout,
 };
 use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_daemon_base::containers::ContainerOwner;
@@ -299,7 +300,7 @@ impl Runner {
         let runtime = self.job_runtime(daemon, claim.forge).await;
         let labels = host_labels(&claim.runner.labels, runtime.as_ref()).names;
         let backend = job_backend(&job.job.labels, std::env::consts::OS, runtime)?;
-        let jobserver = self.job_fifo(daemon, claim, job).await?;
+        let jobserver = self.job_fifo(claim, job).await?;
         let reached = jobserver.as_deref();
         let command = match &backend {
             Backend::Host => {
@@ -317,24 +318,17 @@ impl Runner {
         Ok((command, backend, jobserver))
     }
 
-    /// The fifo of the jobserver `claim`'s job runs under, in its
-    /// workspace's `TMPDIR`, which a workspace's containers mount; none for
-    /// a job that runs under none.
-    async fn job_fifo(
-        &self,
-        daemon: &dyn Daemon,
-        claim: &Claimed<'_>,
-        job: &QueuedJob,
-    ) -> Result<Option<PathBuf>> {
-        let cost = self.job_cost(claim.entry.job_repository()?, job).await?;
-        if cost.jobs.is_none() {
+    /// The fifo of the jobserver `claim`'s job runs under, as
+    /// [`super::jobserver::fifo`] places it; none for a job that runs under
+    /// none, as its cost says.
+    async fn job_fifo(&self, claim: &Claimed<'_>, job: &QueuedJob) -> Result<Option<PathBuf>> {
+        let repository_id = claim.entry.job_repository()?;
+        if self.job_cost(repository_id, job).await?.jobs.is_none() {
             return Ok(None);
         }
-        let environment = daemon
-            .workspaces()
-            .workspace_environment(&claim.workspace.id)
-            .await?;
-        Ok((environment.get(env::TMPDIR)).and_then(|dir| super::jobserver::fifo(Path::new(dir))))
+        let repository = shoal_store::repositories::repository(&self.store.state(), repository_id)
+            .context("the job's repository is no longer registered")?;
+        super::jobserver::fifo(&Layout::of(&repository), &claim.workspace.id)
     }
 
     /// The command that runs `claim`'s job on the host, with the variables

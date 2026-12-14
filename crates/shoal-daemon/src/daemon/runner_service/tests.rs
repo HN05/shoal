@@ -573,19 +573,23 @@ async fn record_waiting_job_runs(manager: &Manager, repository: &RepositoryId) {
 async fn a_job_whose_jobs_shoal_sizes_names_its_fifo_in_cargo_makeflags_alone() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let manager = &fixture.manager;
+    // Every job's steps would share a fifo in a `TMPDIR` that `[env]` sets.
+    let shared = Some("env.TMPDIR = '/tmp'\n".into());
+    (manager.write_local_config(&fixture.repository, shared))
+        .await
+        .unwrap();
     record_waiting_job_runs(manager, &fixture.repository).await;
 
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     let directory = manager.runner.job_directory(&claimed[0].id);
     let config = std::fs::read_to_string(directory.join("config.yaml")).unwrap();
-    let environment = (manager.workspace_environment(&claimed[0].workspace_id))
-        .await
-        .unwrap();
-    let fifo = std::path::Path::new(&environment["TMPDIR"]).join("shoal-jobserver");
+    let state = manager.store.state();
+    let repository = shoal_store::repositories::repository(&state, &fixture.repository).unwrap();
+    let own = shoal_core::tmp_dirs::Layout::of(&repository).locate(&claimed[0].workspace_id);
     let flags = format!(
         "\"CARGO_MAKEFLAGS\": \"-j --jobserver-auth=fifo:{}\"",
-        fifo.display()
+        own.join("shoal-jobserver").display()
     );
     assert!(config.contains(&flags), "{config}");
     // Make before 4.4 fails on a fifo's path, so make keeps its own count.

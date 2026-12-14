@@ -447,16 +447,18 @@ container job gets nothing of Shoal, so it gets no jobserver either.
 forgejo-runner passes its steps no descriptor it inherits, and only the
 variables of its configuration's `runner.envs`. A step thus reaches a
 jobserver only by its fifo's path, as `--jobserver-auth=fifo:PATH`. The
-runner picks the path in the job's `TMPDIR` before the launch, which a
-workspace's containers mount, and names it in `CARGO_MAKEFLAGS` through
-`runner.envs`. The job's wrapper makes the fifo there and holds it for the
+runner picks the path before the launch, in the temporary directory Shoal
+makes for the job's space, which a workspace's containers mount. `[env]`
+may point `TMPDIR` elsewhere, such as `/tmp`, which jobs would share. The
+runner names the path in `CARGO_MAKEFLAGS` through `runner.envs`. The job's wrapper makes the fifo there and holds it for the
 job's life, so a daemon restart keeps it.
 
 Only `CARGO_MAKEFLAGS` names the fifo, never `MAKEFLAGS`. Cargo, rustc, make
 4.4 and ninja 1.13 read a fifo's path, but GNU make 4.3 fails on it, and
 make 4.3 is current on Ubuntu 22.04 and Debian 12. Make and ninja in a job
-thus run as many jobs as they choose. A path that holds whitespace gets no
-jobserver, since clients split the flags at whitespace.
+thus run as many jobs as they choose. Where the temporary directories'
+path holds whitespace, the job gets no jobserver, since clients split the
+flags at whitespace, and admission counts it at its whole estimate.
 
 ## How a job ends
 

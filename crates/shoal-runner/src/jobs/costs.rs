@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use shoal_core::tmp_dirs::Layout;
 use shoal_curves::{Cpu, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
@@ -16,6 +17,7 @@ use shoal_protocol::model::QueuedJob;
 
 use super::ClaimedJob;
 use super::claimed::records::{self, Claim};
+use super::jobserver::{Eligibility, fifo_readable, runs_under_jobserver};
 use crate::{
     Runner,
     daemon::{Daemon, WorkspaceSample},
@@ -135,12 +137,14 @@ impl Runner {
     pub async fn job_cost(&self, repository_id: &RepositoryId, job: &QueuedJob) -> Result<JobCost> {
         let state = self.store.state();
         let estimate = expected_job_memory(&state, repository_id, job);
-        let memory_read = self.config().machine.overload.memory.enabled;
-        let controlled = super::jobserver::runs_under_jobserver(
-            &job.job.labels,
-            memory_read,
-            estimate.is_some(),
-        );
+        let repository = shoal_store::repositories::repository(&state, repository_id);
+        let eligibility = Eligibility {
+            memory_read: self.config().machine.overload.memory.enabled,
+            estimate_known: estimate.is_some(),
+            fifo_readable: (repository.as_ref())
+                .is_some_and(|repository| fifo_readable(&Layout::of(repository))),
+        };
+        let controlled = runs_under_jobserver(&job.job.labels, eligibility);
         let jobs = controlled.then(|| expected_jobs(&state, repository_id, &RunKey::ci_job(job)));
         Ok(JobCost { estimate, jobs })
     }

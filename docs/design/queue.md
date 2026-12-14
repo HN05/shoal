@@ -744,9 +744,9 @@ on each core, which its tools ran without a jobserver, so its tokens need no
 room until they pass the cores. A key whose runs never ran a second job
 counts at no less than its whole estimate, since it does not read the fifo.
 So a command or CI job waits only until one job fits, and grows from there.
-A CI job runs under a jobserver only where its steps reach Shoal, its
-estimate is known and memory protection reads memory, so a waiting job
-counts at one job only then. Admitted, it counts at one job until its
+A CI job runs under a jobserver only where its steps reach Shoal and its
+fifo's path, its estimate is known and memory protection reads memory, so a
+waiting job counts at one job only then. Admitted, it counts at one job until its
 runner starts, and by its jobs once its wrapper registers the jobserver.
 Between the two, for the moment the wrapper takes to start, it counts at
 its whole estimate, as after a daemon restart.
