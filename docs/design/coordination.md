@@ -674,8 +674,9 @@ itself stays while a space numbers it or the space it was opened in may come
 back from a removal record. A wait finds its thread by its space's ID, which a
 renumbering of the space leaves alone, then follows the thread itself. The
 space that absorbs another's work takes over the threads numbered there and
-the roles the absorbed space held, and links the threads it took part in,
-keeping the number it gave each already.
+the roles the absorbed space held. It links the threads the absorbed space
+linked and numbers the others it took part in, keeping the number it gave each
+already, and the absorbed space's posts there name the copies of their files.
 
 A request that binds a commit and no longer applies stays as outdated until its
 workspace goes. Its number is thus never reused, and a decision meant for it

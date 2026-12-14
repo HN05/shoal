@@ -11,7 +11,7 @@ use shoal_protocol::threads::{Side, Thread, ThreadSpace};
 
 use super::{
     delivery::{self, Party, Texts},
-    post_files, records,
+    party_numbers, post_files, records,
     stored::{self, StoredPost},
 };
 use crate::item_numbers::ItemNumber;
@@ -72,20 +72,39 @@ fn move_open(
         }
         moved.push(after.number);
     }
-    join_linked(tx, from, to)?;
+    join_threads_taken_part_in(tx, from, to, copies)?;
     Ok((moved, follow_ups))
 }
 
-/// Link `to` to each open thread `from` linked, as a participant that
-/// numbers it, keeping any number `to` gives it already.
-fn join_linked(tx: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
+/// Have `to` take part in each open thread `from` took part in: link the
+/// ones `from` linked and number the ones `from` numbers, keeping any
+/// number `to` gives them already, and point `from`'s posts there at the
+/// copies of their files.
+fn join_threads_taken_part_in(
+    tx: &Write<'_>,
+    from: &SpaceId,
+    to: &SpaceId,
+    copies: &HashMap<i64, i64>,
+) -> Result<()> {
     let state = tx.state();
-    let linked: Vec<i64> = (stored::all(&state))
-        .filter(|thread| thread.is_open() && stored::linkers(&state, thread.id).contains(from))
-        .map(|thread| thread.id)
-        .collect();
-    for id in linked {
-        records::link_here(tx, to, id)?;
+    let mut taken_part_in = party_numbers::threads_of(&state, from);
+    taken_part_in.extend(
+        stored::all(&state)
+            .filter(|thread| stored::linkers(&state, thread.id).contains(from))
+            .map(|thread| thread.id),
+    );
+    taken_part_in.sort_unstable();
+    taken_part_in.dedup();
+    let open = taken_part_in
+        .into_iter()
+        .filter(|id| stored::get(&state, *id).is_some_and(|thread| thread.is_open()));
+    for id in open {
+        if stored::linkers(&state, id).contains(from) {
+            records::link_here(tx, to, id)?;
+        } else {
+            party_numbers::join(tx, id, to)?;
+        }
+        repoint_files(tx, id, from, to, copies)?;
     }
     Ok(())
 }

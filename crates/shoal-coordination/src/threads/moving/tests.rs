@@ -95,3 +95,50 @@ async fn moving_a_participant_links_the_absorber_to_its_threads() {
         "{numbered:?}"
     );
 }
+
+#[tokio::test]
+async fn moving_a_participant_that_unlinked_passes_its_number_and_files_to_the_absorber() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let root = crate::scope::Caller::root();
+    let thread = open(fixture, root, Some(&tree.child)).await;
+    let sibling = shoal_protocol::space_names::SpaceSelector::id(&tree.sibling.id);
+    for linked in [true, false] {
+        (fixture.coordination)
+            .link_thread(&**fixture, root, &sibling, thread.number, linked)
+            .await
+            .unwrap();
+        if linked {
+            send(fixture, &caller(&tree.sibling), &thread, "Seen it").await;
+        }
+    }
+    let state = fixture.store().state();
+    let post = crate::threads::stored::posts(&state, thread.id)
+        .into_iter()
+        .find(|post| post.sender_id.as_ref() == Some(&tree.sibling.id))
+        .unwrap()
+        .id;
+    (fixture.store())
+        .write(move |tx| {
+            crate::threads::post_files::set(tx, post, &[4]);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let (from, to) = (tree.sibling.id.clone(), tree.beside.id.clone());
+    let records = fixture.daemon.clone();
+    let (moved, _) = (fixture.store())
+        .write(move |tx| move_open(tx, &*records, &from, &to, &HashMap::from([(4, 9)])))
+        .await
+        .unwrap();
+    assert!(moved.is_empty(), "{moved:?}");
+    let state = fixture.store().state();
+    let numbered = crate::threads::party_numbers::of_thread(&state, thread.id);
+    assert!(
+        numbered.iter().any(|(space, _)| *space == tree.beside.id),
+        "{numbered:?}"
+    );
+    let linkers = crate::threads::stored::linkers(&state, thread.id);
+    assert!(!linkers.contains(&tree.beside.id), "{linkers:?}");
+    assert_eq!(crate::threads::post_files::ids(&state, post), vec![9]);
+}
