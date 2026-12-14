@@ -108,7 +108,7 @@ impl Operations {
             {
                 anyhow::bail!("fake worker failed to start");
             }
-            return Ok(fake::start(order, token));
+            return Ok(fake::start(order, env, token));
         }
         worker::spawn(&self.paths, order, env, token)
     }

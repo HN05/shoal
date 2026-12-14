@@ -243,3 +243,6 @@ impl Supervisor {
         launch.then(|| self.launch(cancelled)).transpose()
     }
 }
+
+#[cfg(test)]
+mod tests;

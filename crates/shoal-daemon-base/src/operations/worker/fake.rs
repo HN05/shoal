@@ -3,7 +3,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         Arc, LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -20,6 +20,7 @@ static STARTED: LazyLock<Mutex<HashMap<String, Fake>>> = LazyLock::new(Default::
 /// A started fake worker, by its operation's ID.
 pub struct Fake {
     pub order: Order,
+    pub env: Option<BTreeMap<String, String>>,
     pub token: Option<ScopeToken>,
     pub interrupted: Arc<AtomicBool>,
     stdout: DuplexStream,
@@ -27,7 +28,11 @@ pub struct Fake {
     exit: tokio::sync::oneshot::Sender<i32>,
 }
 
-pub(in crate::operations) fn start(order: &Order, token: Option<&ScopeToken>) -> Worker {
+pub(in crate::operations) fn start(
+    order: &Order,
+    env: Option<BTreeMap<String, String>>,
+    token: Option<&ScopeToken>,
+) -> Worker {
     let (stdout, stdout_end) = tokio::io::duplex(64 * 1024);
     let (stderr, stderr_end) = tokio::io::duplex(64 * 1024);
     let (exit, exited) = tokio::sync::oneshot::channel();
@@ -36,6 +41,7 @@ pub(in crate::operations) fn start(order: &Order, token: Option<&ScopeToken>) ->
         order.id.clone(),
         Fake {
             order: order.clone(),
+            env,
             token: token.cloned(),
             interrupted: interrupted.clone(),
             stdout,
@@ -53,11 +59,11 @@ pub(in crate::operations) fn start(order: &Order, token: Option<&ScopeToken>) ->
 
 /// The fake worker of operation `id`.
 pub fn take(id: &str) -> Fake {
-    STARTED
-        .lock()
-        .unwrap()
-        .remove(id)
-        .expect("the operation started a worker")
+    try_take(id).expect("the operation started a worker")
+}
+
+pub(in crate::operations) fn try_take(id: &str) -> Option<Fake> {
+    STARTED.lock().unwrap().remove(id)
 }
 
 /// The fake worker of the operation that works in the workspace
