@@ -356,7 +356,7 @@ async fn a_chat_receives_the_activity_of_the_workspaces_below_it_without_an_agen
         )
         .await
         .unwrap();
-    register_watch(&manager, &worker.id, WORKER_PR.as_str()).await;
+    super::test_support::relate_pr(&manager, &worker.id, WORKER_PR.as_str()).await;
     manager
         .links
         .queue_background_updates(
@@ -375,7 +375,14 @@ async fn a_chat_receives_the_activity_of_the_workspaces_below_it_without_an_agen
     assert_eq!(delivered.updates.len(), 1);
     assert_eq!(delivered.updates[0].workspace.as_deref(), Some("worker"));
     let deliveries = vec![delivered.updates[0].delivery.clone()];
-    let pending = || async { manager.pending_pr_activity(&worker.id).await.unwrap().len() };
+    let pending = || async {
+        manager
+            .links
+            .pending_activity(&worker.id, std::slice::from_ref(&*WORKER_PR))
+            .await
+            .unwrap()
+            .len()
+    };
     // A newer watch in the workspace below keeps what the chat acknowledges.
     let worker_wait = manager.links.waits().start(&worker.id);
     manager
@@ -1748,7 +1755,7 @@ async fn recorded_updates_count_while_the_pr_gate_is_held() {
 }
 
 #[tokio::test]
-async fn unfiltered_waits_without_a_pr_report_new_branch_conflicts() {
+async fn unfiltered_waits_without_an_assigned_pr_report_new_branch_conflicts() {
     let (root, manager) = manager().await;
     let repo_path = repository(root.path(), "repo");
     let repo = manager
@@ -1839,7 +1846,8 @@ async fn unfiltered_waits_without_a_pr_report_new_branch_conflicts() {
         .await;
     assert!(polled.is_err());
 
-    // A failing issue lookup still lets a new branch conflict through.
+    // A related PR leaves local branch conflicts to the watch.
+    super::test_support::relate_pr(&manager, &workspace.id, PR.as_str()).await;
     let id = workspace.id.clone();
     manager
         .store

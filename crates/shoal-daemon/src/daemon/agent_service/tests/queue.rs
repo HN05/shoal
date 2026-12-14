@@ -1118,5 +1118,6 @@ mod blockers;
 mod chats;
 mod failures;
 mod openings;
+mod related_pr;
 mod setup_waits;
 mod stopped;

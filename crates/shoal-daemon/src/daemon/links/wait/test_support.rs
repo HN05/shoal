@@ -79,7 +79,7 @@ fn pr_at(base: char, conflict: bool) -> Snapshot {
 
 /// Record `snapshot` of the PR at `url` as a background poll of the space
 /// `id` observes it.
-async fn poll_watched(manager: &Manager, id: &SpaceId, url: &str, snapshot: Snapshot) {
+pub(crate) async fn poll_watched(manager: &Manager, id: &SpaceId, url: &str, snapshot: Snapshot) {
     let observed = vec![(url.to_owned(), snapshot)];
     let start = manager.links.poll_start();
     (manager.links)
@@ -89,6 +89,20 @@ async fn poll_watched(manager: &Manager, id: &SpaceId, url: &str, snapshot: Snap
         .unwrap();
     (manager.links)
         .queue_background_updates(manager, id, observed, start)
+        .await
+        .unwrap();
+}
+
+#[cfg(test)]
+pub(crate) async fn relate_pr(manager: &Manager, id: &SpaceId, url: &str) {
+    use shoal_protocol::model::{LinkedItem, Relation};
+    let pr = LinkedItem {
+        url: url.parse().unwrap(),
+        title: None,
+    };
+    manager
+        .links
+        .record_items(id, vec![(Relation::Related, pr)])
         .await
         .unwrap();
 }
