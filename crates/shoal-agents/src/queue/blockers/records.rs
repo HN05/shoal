@@ -160,11 +160,15 @@ pub(crate) fn all(state: &State) -> impl Iterator<Item = &StoredBlocker> {
 pub(crate) fn forget(tx: &Write<'_>, kind: BlockerKind, target: &str) {
     let state = tx.state();
     for blocker in waiting_for(&state, kind, target) {
-        tx.remove(
-            &BlockerWriter::new(),
-            &blocker_key(&blocker.entry_id, blocker.number),
-        );
+        remove(tx, blocker);
     }
+}
+
+pub(super) fn remove(tx: &Write<'_>, blocker: &StoredBlocker) {
+    tx.remove(
+        &BlockerWriter::new(),
+        &blocker_key(&blocker.entry_id, blocker.number),
+    );
 }
 
 /// Have `to` wait where `from` waited, for each entry that does not wait

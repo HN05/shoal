@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
+use shoal_agents::queue::blockers::assignments as queue;
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
@@ -23,6 +24,7 @@ impl Manager {
     pub(super) async fn assignment_blockers(&self) -> Assignments {
         let state = self.store.state();
         let mut spaces = assignments::held_spaces(&state);
+        spaces.extend(queue::held_spaces(&state));
         spaces.extend(shoal_links::issue::details::all(&state).map(|(id, _)| id.clone()));
         let mut work = Assignments::new();
         for id in spaces {
@@ -46,7 +48,11 @@ impl Manager {
 
     async fn implements(&self, id: &SpaceId) -> Result<bool> {
         let space = self.spaces.space_by_id(id).await?;
-        let Some(mode) = &space.mode else {
+        let queued = queue::waiting(&self.store.state(), id);
+        let Some(mode) = queued
+            .and_then(|entry| entry.mode)
+            .or_else(|| space.mode.clone())
+        else {
             return Ok(false);
         };
         let settings = self.repositories.space_settings(self, &space).await?;
@@ -65,24 +71,29 @@ impl Manager {
         for (id, issues) in work {
             let state = self.store.state();
             let previous = assignments::current(&state, &id);
-            if issues.is_empty() && previous.is_empty() {
+            let queued = queue::waiting(&state, &id);
+            if issues.is_empty() && previous.is_empty() && queued.is_none() {
                 continue;
             }
-            let found = self.resolved_dependencies(&id, &issues, lookups).await?;
+            let mut found = self.resolved_dependencies(&id, &issues, lookups).await?;
+            if let Some(entry) = &queued {
+                keep_unconfirmed(entry, &issues, &mut found);
+            }
             let waits = assignments::still_waiting(issues.clone(), &found, &previous);
-            if waits != previous {
-                changes.push((id, issues, waits));
+            if waits != previous || queued.is_some() {
+                changes.push((id, issues, waits, queued));
             }
         }
         if changes.is_empty() {
             return Ok(());
         }
         let now = UnixTime::now();
-        let follow = self
+        let (follow, agents) = self
             .store
             .write(move |tx| {
                 let mut follow = FollowUps::default();
-                for (id, issues, waits) in changes {
+                let mut agents = shoal_agents::follow_ups::FollowUps::default();
+                for (id, issues, waits, queued) in changes {
                     let state = tx.state();
                     if !shoal_store::spaces::exists(&state, &id)
                         || (!issues.is_empty()
@@ -90,11 +101,15 @@ impl Manager {
                     {
                         continue;
                     }
+                    if let Some(entry) = queued {
+                        agents = agents.and(entry.refresh(tx, waits.values())?);
+                    }
                     follow = follow.and(assignments::record(tx, &id, waits, now)?);
                 }
-                Ok(follow)
+                Ok((follow, agents))
             })
             .await?;
+        self.agents.follow_up(self, agents).await;
         self.spaces.follow_up(self, follow).await
     }
 
@@ -122,6 +137,14 @@ impl Manager {
             }
         }
         Ok(resolved)
+    }
+}
+
+fn keep_unconfirmed(entry: &queue::Waiting, issues: &Waits, found: &mut Lookups) {
+    for target in issues.values().flatten() {
+        if entry.holds(&target.1) && matches!(found.get(target), Some(Lookup::Failed(_)) | None) {
+            found.insert(target.clone(), Lookup::Open);
+        }
     }
 }
 

@@ -21,6 +21,7 @@ use crate::model::Workspace;
 use crate::state::BlockerKind;
 use crate::state::QueueKind;
 
+pub mod assignments;
 pub(crate) mod elsewhere;
 pub(crate) mod records;
 

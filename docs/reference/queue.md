@@ -553,7 +553,8 @@ cannot be read, such as one deleted since, blocks nothing. A task or prompt leav
 these waits unchanged, including with `--in`.
 
 An implementing agent waits while every assigned issue has an open blocker.
-Shoal checks when the agent queues and [while it runs](progress.md#a-blocked-agent).
+Shoal checks when the agent queues, while it waits in its space and
+[while it runs](progress.md#a-blocked-agent).
 
 A blocked launch queues even without a limit. It starts once:
 
