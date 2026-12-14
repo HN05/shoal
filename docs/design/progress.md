@@ -164,7 +164,8 @@ For a [pooled start](hub.md#the-pool), the hub keeps reasons and local
 exceptions with the launch. A machine that claims the start applies the
 exceptions when it reads the assigned issue again. It transfers them to
 progress even if every blocker has cleared. It keeps each reason only
-while the launch still waits for that target.
+while the launch still waits for that target. The machine journals those
+blockers and the resulting progress in the same transaction.
 
 ### Local exceptions to issue dependencies
 

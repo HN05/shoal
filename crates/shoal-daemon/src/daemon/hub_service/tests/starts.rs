@@ -187,4 +187,31 @@ async fn a_claimed_chat_waits_on_the_edited_blocker_and_keeps_its_reason() {
     assert_eq!(progress.blockers.len(), 1, "{progress:?}");
     assert_eq!(progress.blockers[0].target, pr);
     assert_eq!(progress.blockers[0].reason, "Waiting for the API");
+    assert_inherited_progress(&daemon, &space, &progress).await;
+}
+
+async fn assert_inherited_progress(
+    daemon: &TestDaemon,
+    space: &SpaceId,
+    expected: &shoal_protocol::progress::Progress,
+) {
+    use crate::daemon::events::EventItem;
+    use shoal_protocol::events::SpaceEvent::{BlockerAdded, ProgressChanged};
+
+    let events = daemon.manager.space_events(None, 100).await.unwrap();
+    let changes: Vec<_> = events
+        .iter()
+        .filter_map(|item| match item {
+            EventItem::Event(event) if &event.details.space_id == space => {
+                Some(&event.details.event)
+            }
+            _ => None,
+        })
+        .filter(|event| matches!(event, BlockerAdded { .. } | ProgressChanged { .. }))
+        .collect();
+    let [BlockerAdded { blocker }, ProgressChanged { progress }] = changes.as_slice() else {
+        panic!("expected the inherited blocker and progress, got {changes:?}")
+    };
+    assert_eq!(blocker.blocker, expected.blockers[0]);
+    assert_eq!(progress.as_ref(), expected);
 }
