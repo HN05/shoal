@@ -240,7 +240,10 @@ and forge failures come back as warnings or alerts.
 ### The background poll
 
 The daemon polls the linked items of ready workspaces, and of the chats of a
-repository, every 30 seconds. It polls them whether or not their agents run,
+repository, every 30 seconds. While a workspace waits for its worktree,
+Shoal follows its assigned issues through the registered checkout so a
+dependency edit can release preparation. Branch checks and merge tracking
+wait for the worktree. Shoal polls spaces whether or not their agents run,
 through one path, so an asleep space hears what wakes it. On a hub, it
 takes the reads the other machines share, as [shared polls](#shared-polls)
 says.

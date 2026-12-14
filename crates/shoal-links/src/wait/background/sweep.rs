@@ -35,7 +35,8 @@ impl Links {
         self.observed.keep_spaces(&present);
         self.watch_starts().keep_spaces(&present, listed);
         let pass = Pass::new(self.poll_start(), self.poll_history.take());
-        let result = self.poll_spaces(daemon, polled(present)?, &pass).await;
+        let spaces = self.polled(daemon, present).await?;
+        let result = self.poll_spaces(daemon, spaces, &pass).await;
         self.poll_for_others(&hosts, UnixTime::now(), &pass).await;
         pass.save(&self.poll_history);
         result
@@ -72,11 +73,33 @@ impl Links {
         failure.map_or(Ok(()), Err)
     }
 
-    /// The spaces whose linked items the background poll reads: every
-    /// ready space of a repository, whether or not its agent runs. A space
-    /// without a repository records no links to read.
     pub async fn polled_spaces(&self, daemon: &dyn Daemon) -> Result<Vec<LinkSpace>> {
-        polled(daemon.spaces().present_spaces().await?)
+        self.polled(daemon, daemon.spaces().present_spaces().await?)
+            .await
+    }
+
+    async fn polled(&self, daemon: &dyn Daemon, present: Vec<Space>) -> Result<Vec<LinkSpace>> {
+        let mut spaces = Vec::new();
+        for space in present {
+            if space.repository_id().is_none() {
+                continue;
+            }
+            if is_ready(&space) {
+                spaces.push(LinkSpace::own(space)?);
+            } else if space
+                .worktree()
+                .is_some_and(|tree| tree.checkout.is_pending())
+                && !space.links.issues.is_empty()
+            {
+                match self.own_link_space(daemon, space).await {
+                    Ok(linked) => spaces.push(linked),
+                    Err(error) => {
+                        shoal_daemon_base::log!("cannot poll pending workspace issues: {error:#}")
+                    }
+                }
+            }
+        }
+        Ok(spaces)
     }
 
     /// Link the runs of the space's merges, then read the activity of its
@@ -101,6 +124,9 @@ impl Links {
         space: &LinkSpace,
         pass: &Pass,
     ) -> SpacePoll {
+        if !is_ready(space) {
+            return self.poll_space_items(daemon, space, pass).await;
+        }
         let recovered = self.recover_assignments(daemon, &space.id).await;
         let followed = self.follow_merge_runs(daemon, space).await;
         let retained = self.follow_retained_merges(daemon, &space.id).await;
@@ -135,10 +161,18 @@ impl Links {
     /// for their merges, conflicts and review statuses.
     fn space_lookups(&self, space: &LinkSpace) -> Result<SpaceLookups> {
         let state = self.store.state();
+        if !is_ready(space) {
+            let issues = crate::linked::assigned_urls(&state, &space.id)?;
+            return Ok(SpaceLookups {
+                any: !issues.is_empty(),
+                items: self.items_to_look_up(space, issues, Follower::Background),
+                report: None,
+            });
+        }
         let followed = followed_items(&state, &space.id, None)?;
         let opened = opened_open_prs(&state, &space.id)?;
         let any = !followed.is_empty() || !opened.is_empty();
-        let report = branch_report(&state, &space.id);
+        let report = Some(branch_report(&state, &space.id));
         let mut items = self.items_to_look_up(space, followed, Follower::Background);
         items.extend(opened.into_iter().map(Lookup::from));
         Ok(SpaceLookups { items, report, any })
@@ -180,23 +214,15 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         space: &LinkSpace,
-        report: BranchReport,
+        report: Option<BranchReport>,
     ) -> Option<(String, Snapshot)> {
+        let report = report?;
         let branch = space
             .branch()
             .filter(|_| report == BranchReport::ChangedOnBothSides)?;
         self.branch_observation(daemon, space, branch.to_owned(), report)
             .await
     }
-}
-
-/// The spaces of `present` a background poll reads the links of: those
-/// ready, in a repository.
-fn polled(present: Vec<Space>) -> Result<Vec<LinkSpace>> {
-    (present.into_iter())
-        .filter(|space| space.repository_id().is_some() && is_ready(space))
-        .map(LinkSpace::own)
-        .collect()
 }
 
 /// What a background poll of one space found: the items it follows, which
@@ -219,7 +245,7 @@ impl SpacePoll {
 /// the space's branch reports.
 struct SpaceLookups {
     items: Vec<Lookup>,
-    report: BranchReport,
+    report: Option<BranchReport>,
     /// Whether the space follows any item, so its branch is checked.
     any: bool,
 }

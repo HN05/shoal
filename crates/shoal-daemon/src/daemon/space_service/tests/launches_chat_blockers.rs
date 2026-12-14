@@ -1,6 +1,9 @@
 use crate::daemon::scope::Caller;
 use shoal_protocol::protocol::LaunchAnswer;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use shoal_protocol::assignments::Done;
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
@@ -25,13 +28,15 @@ struct Forge {
     manager: Arc<Manager>,
     repo: Repository,
     url: String,
+    blocked: Arc<AtomicBool>,
     _server: shoal_forge::test_support::Server,
 }
 
 impl Forge {
     async fn new() -> Self {
         let (root, manager) = manager().await;
-        let server = server();
+        let blocked = Arc::new(AtomicBool::new(true));
+        let server = server(blocked.clone());
         let host = server.host.clone();
         configure(
             &manager,
@@ -54,6 +59,7 @@ impl Forge {
             manager,
             repo,
             url,
+            blocked,
             _server: server,
         }
     }
@@ -142,7 +148,7 @@ impl Forge {
 
 /// A Forgejo forge for `team/repo` with open issues 41 and 42, which 41
 /// blocks, and open PR 7.
-fn server() -> shoal_forge::test_support::Server {
+fn server(blocked: Arc<AtomicBool>) -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(move |request| {
         let path = request.line.split(' ').nth(1).unwrap_or_default();
         let path = path.split_once('?').map_or(path, |(path, _)| path);
@@ -160,7 +166,10 @@ fn server() -> shoal_forge::test_support::Server {
             Some("issues/43") => issue(43),
             Some("issues/44") => issue(44),
             Some("issues/43/dependencies") => serde_json::json!([issue(44)]),
-            Some("issues/42/dependencies") => serde_json::json!([issue(41)]),
+            Some("issues/42/dependencies") if blocked.load(Ordering::SeqCst) => {
+                serde_json::json!([issue(41)])
+            }
+            Some("issues/42/comments") => serde_json::json!([]),
             Some("pulls/7") => serde_json::json!({
                 "number": 7, "title": "Fix", "state": "open", "merged": false, "draft": false,
                 "html_url": format!("http://{host}/team/repo/pulls/7"),
@@ -301,13 +310,20 @@ async fn a_pending_worktree_keeps_the_checkout_modes_issue_blockers() {
         .unwrap();
     assert!(start.space.worktree().unwrap().checkout.is_pending());
     let issue = forge.issue(41);
-    let id = &start.space.id;
-    forge
-        .observe(id, 42, String::new(), Some(vec![issue.clone()]))
-        .await;
+    let manager = &*forge.manager;
+    let poll = async || {
+        manager
+            .links
+            .poll_linked_item_activity(manager)
+            .await
+            .unwrap();
+        manager.poll_blockers().await.unwrap();
+    };
+    poll().await;
     let entry = forge.entry(&start).await;
     assert!(entry.blockers.contains(&issue), "{entry:?}");
-    forge.observe(id, 42, String::new(), Some(vec![])).await;
+    forge.blocked.store(false, Ordering::SeqCst);
+    poll().await;
     let entry = forge.entry(&start).await;
     assert!(!entry.blockers.contains(&issue), "{entry:?}");
 }
