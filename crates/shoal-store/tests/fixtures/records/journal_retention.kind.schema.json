@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "removed_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "repository_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "repository_id",
+    "removed_at"
+  ],
+  "title": "Deletion",
+  "type": "object"
+}

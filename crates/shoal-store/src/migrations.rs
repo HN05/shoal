@@ -14,6 +14,7 @@ use crate::schema::{EACH, FieldChange, FieldEdit, LOG, Migration, RecordEdit, Sc
 use crate::turn_retries::TurnRetryKind;
 
 mod journal_in_log;
+mod journal_retention;
 mod records;
 mod removal_parents;
 mod removed_worktrees;
@@ -39,6 +40,7 @@ pub static CORE: Schema = Schema {
         HandoffKind::INFO,
         AppliedKind::INFO,
         ReachedKind::INFO,
+        crate::journal::retention::RetentionKind::INFO,
         AgentStateKind::INFO,
         TurnRetryKind::INFO,
         RecordedExecutionKind::INFO,
@@ -55,7 +57,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 488;
+pub const SCHEMA_VERSION: i64 = 489;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -306,6 +308,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         488,
         include_str!("migrations/0488_no_file_tables.sql"),
         None,
+    ),
+    (
+        489,
+        include_str!("migrations/0489_journal_retention.sql"),
+        Some(Step::Before(journal_retention::record_deletions)),
     ),
 ];
 

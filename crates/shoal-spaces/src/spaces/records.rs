@@ -12,6 +12,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::space_names::SpaceName;
+use shoal_store::journal::retention::{self, Deletion};
 use shoal_store::narrowings::narrowing_keys;
 use shoal_store::space_records::{SpaceRow, SpaceWriter, StoredSpace};
 use shoal_store::workspace_records::{WorkspaceRow, WorkspaceWriter};
@@ -200,7 +201,19 @@ pub fn remove_taking(tx: &Write<'_>, id: &SpaceId, taken: &[SpaceId]) -> Result<
 fn delete(tx: &Write<'_>, id: &SpaceId, taken: &[SpaceId]) -> Result<bool> {
     shoal_store::journal::leaving(tx, id)?;
     leave_worktree(tx, id, taken)?;
-    Ok(tx.remove(&SpaceWriter::new(), &Key::new(id.as_str())))
+    let repository_id = shoal_store::spaces::repository_of(&tx.state(), id);
+    if !tx.remove(&SpaceWriter::new(), &Key::new(id.as_str())) {
+        return Ok(false);
+    }
+    retention::record(
+        tx,
+        Deletion {
+            space_id: id.clone(),
+            repository_id,
+            removed_at: crate::time::UnixTime::now(),
+        },
+    );
+    Ok(true)
 }
 
 /// The worktree the agent of the space `id` works in goes with the removal

@@ -25,6 +25,7 @@ mod files;
 mod functions;
 mod pruning;
 mod record;
+pub mod retention;
 mod sources;
 
 pub use family::{created, leaving, relinked};

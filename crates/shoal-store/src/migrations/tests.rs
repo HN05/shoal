@@ -192,6 +192,7 @@ fn a_failed_migration_rolls_back_every_step_of_its_batch() -> Result<()> {
 }
 
 mod journal_forgotten;
+mod journal_retention;
 mod repository_numbers;
 mod run_ends;
 mod schema;

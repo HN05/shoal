@@ -1,0 +1,12 @@
+[
+  {
+    "removed_at": 40,
+    "repository_id": "repo",
+    "space_id": "work"
+  },
+  {
+    "removed_at": 50,
+    "repository_id": null,
+    "space_id": "chat"
+  }
+]

@@ -15,6 +15,7 @@ use crate::parent_records::{named_parent, parent_id};
 /// creation the journal holds since its last removal, such as a pooled CI
 /// job's task space that a machine records again on each claim.
 pub fn created(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    super::retention::clear(db, id);
     if id.is_built_in() || holds_creation(db, id)? {
         return Ok(());
     }
