@@ -76,6 +76,15 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     (
+        "A project's issues and PRs",
+        &[
+            ("j k", "move"),
+            ("enter", "go to the thread that works the item"),
+            ("o", "open the item on its forge"),
+            ("s", "draft a thread that starts on the item"),
+        ],
+    ),
+    (
         "Anywhere",
         &[
             (":", "open the command palette, as ctrl+p does while typing"),

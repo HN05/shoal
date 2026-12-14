@@ -155,6 +155,8 @@ pub struct PanelState {
 pub enum DraftField {
     #[default]
     Task,
+    /// The item the thread starts on, which the keys take off the draft.
+    Item,
     Branch,
     Mode,
     Agent,

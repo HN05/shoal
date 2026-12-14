@@ -414,6 +414,48 @@ fn an_item_opens_on_its_forge_from_the_cursor_which_stays_among_the_items() {
 }
 
 #[test]
+fn s_on_an_item_drafts_a_thread_on_it_which_x_takes_off_the_draft() {
+    let (mut shell, mut model) = (in_thread(), with_items());
+    let draft = |model: &Model| match model.screen().main {
+        quay_core::views::Main::Draft(draft) => *draft,
+        main => panic!("expected a draft: {main:?}"),
+    };
+
+    press(&mut shell, &mut model, &typed("s"));
+    let item = draft(&model).item.expect("the draft starts on the item");
+    assert_eq!(
+        (item.label.as_str(), item.title.as_str()),
+        ("Issue #7", "New bug")
+    );
+
+    press(&mut shell, &mut model, &typed("x"));
+    assert_eq!(
+        draft(&model).composer.text,
+        "x",
+        "the task takes the keys first"
+    );
+    press(&mut shell, &mut model, &[key(KeyCode::Tab)]);
+    press(&mut shell, &mut model, &typed("x"));
+    let alone = draft(&model);
+    assert!(alone.item.is_none(), "{:?}", alone.item);
+    assert_eq!(alone.composer.text, "x");
+}
+
+#[test]
+fn enter_on_a_draft_s_item_starts_the_thread_without_a_task() {
+    let (mut shell, mut model) = (in_thread(), with_items());
+    press(&mut shell, &mut model, &typed("s"));
+    press(
+        &mut shell,
+        &mut model,
+        &[key(KeyCode::Tab), key(KeyCode::Enter)],
+    );
+    let starts = (model.writes().pending())
+        .any(|pending| matches!(&pending.write, quay_core::writes::Write::Start(start) if start.item.is_some()));
+    assert!(starts, "the item gives the thread its task");
+}
+
+#[test]
 fn o_on_a_project_shows_its_open_items() {
     let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
     let mut shell = Shell::default();

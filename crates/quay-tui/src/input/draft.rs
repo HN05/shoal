@@ -1,5 +1,8 @@
 use crossterm::event::{KeyCode, KeyEvent};
-use quay_core::views::thread::{Chooser, DraftView};
+use quay_core::views::{
+    Action,
+    thread::{Chooser, DraftView},
+};
 
 use super::{
     Outcome,
@@ -29,6 +32,7 @@ pub fn key(shell: &mut Shell, view: &DraftView, key: KeyEvent) -> Outcome {
             shell.enter_sidebar();
             Outcome::none()
         }
+        code if field == DraftField::Item => on_item(view, code),
         code => match (
             draft::chooser(view, field),
             Typed::in_draft(&shell.thread, view),
@@ -40,6 +44,16 @@ pub fn key(shell: &mut Shell, view: &DraftView, key: KeyEvent) -> Outcome {
     }
 }
 
+/// Take the item the thread starts on off the draft, or start the thread.
+fn on_item(view: &DraftView, code: KeyCode) -> Outcome {
+    let action = match code {
+        KeyCode::Char('x') | KeyCode::Backspace | KeyCode::Delete => draft::detach(view),
+        KeyCode::Enter => view.composer.send.as_ref(),
+        _ => None,
+    };
+    sent(action)
+}
+
 /// Choose the option beside the chosen one, or start the thread.
 fn choose(view: &DraftView, chooser: &Chooser, code: KeyCode) -> Outcome {
     let action = match code {
@@ -48,6 +62,10 @@ fn choose(view: &DraftView, chooser: &Chooser, code: KeyCode) -> Outcome {
         KeyCode::Enter => view.composer.send.as_ref(),
         _ => None,
     };
+    sent(action)
+}
+
+fn sent(action: Option<&Action>) -> Outcome {
     Outcome::Send(
         action
             .map(|action| action.msg.clone())

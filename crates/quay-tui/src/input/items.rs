@@ -25,6 +25,7 @@ pub fn key(shell: &mut Shell, view: &ItemsView, key: KeyEvent) -> Outcome {
         KeyCode::Char('G') => state.cursor = last,
         KeyCode::Enter | KeyCode::Char('l') => return Outcome::Send(goes(on_cursor)),
         KeyCode::Char('o') => return Outcome::Send(opens(on_cursor)),
+        KeyCode::Char('s') => return Outcome::Send(starts(on_cursor)),
         KeyCode::Char('n') => return Outcome::one(view.new_thread.msg.clone()),
         KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab | KeyCode::Esc => {
             shell.enter_sidebar();
@@ -41,6 +42,12 @@ pub fn key(shell: &mut Shell, view: &ItemsView, key: KeyEvent) -> Outcome {
 fn opens(row: Option<&ItemRow>) -> Vec<Msg> {
     let open = row.and_then(|row| row.actions.first());
     open.map(|open| open.msg.clone()).into_iter().collect()
+}
+
+/// What drafts a thread that starts on `row`, where no thread works it.
+fn starts(row: Option<&ItemRow>) -> Vec<Msg> {
+    let start = row.and_then(|row| row.start.as_ref());
+    start.map(|start| start.msg.clone()).into_iter().collect()
 }
 
 /// What goes to the first space that links `row`, or else opens it on its

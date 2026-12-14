@@ -19,6 +19,7 @@ const HINTS: &[(&str, &str)] = &[
     ("j k", "move"),
     ("enter", "go to its thread"),
     ("o", "open"),
+    ("s", "start a thread on it"),
     ("n", "new thread"),
     ("h", "threads"),
 ];

@@ -27,6 +27,12 @@ const TYPING_KEYS: &[(&str, &str)] = &[
     ("ctrl+j", "newline"),
     ("esc", "threads"),
 ];
+const ITEM_KEYS: &[(&str, &str)] = &[
+    ("x", "start without it"),
+    ("enter", "start"),
+    ("tab", "switch field"),
+    ("esc", "threads"),
+];
 const CHOOSING_KEYS: &[(&str, &str)] = &[
     ("h l", "choose"),
     ("enter", "start"),
@@ -113,7 +119,7 @@ fn pane(
                 let (row, column) = below.cursor?;
                 (task.lines.len() + row, column)
             }
-            DraftField::Mode | DraftField::Agent => return None,
+            DraftField::Item | DraftField::Mode | DraftField::Agent => return None,
         };
         Some((theme::BLOCK_EDGE + row, theme::BLOCK_INDENT + column))
     });
@@ -131,9 +137,10 @@ struct BelowTask {
     cursor: Option<(usize, usize)>,
 }
 
-/// What a draft starts with under its task, after a gap: the branch where
-/// its mode takes one, then the mode and the agent once the daemon offers
-/// them. The field the keys are `on` stands out.
+/// What a draft starts with under its task, after a gap: the item it
+/// starts on, or the branch where its start names one, then the mode and
+/// the agent once the daemon offers them. The field the keys are `on`
+/// stands out.
 fn below_task(
     view: &DraftView,
     on: Option<DraftField>,
@@ -141,6 +148,7 @@ fn below_task(
     columns: usize,
 ) -> BelowTask {
     let mut lines = vec![Line::default()];
+    lines.extend(item(view, on == Some(DraftField::Item), columns));
     let mut typing = None;
     if view.takes_branch {
         let typed = on == Some(DraftField::Branch);
@@ -160,6 +168,23 @@ fn below_task(
         lines,
         cursor: typing,
     }
+}
+
+/// The item the thread starts on, after how it is named, which stands out
+/// while the keys take it off the draft.
+fn item(view: &DraftView, on: bool, columns: usize) -> Option<Line<'static>> {
+    let item = view.item.as_ref()?;
+    let label = format!("{} ", item.label);
+    let room = columns.saturating_sub(text::width(&[Span::raw(label.clone())]));
+    let title = text::truncate(&item.title, room);
+    let title = match on {
+        true => Span::styled(title, theme::bold()),
+        false => Span::raw(title),
+    };
+    Some(Line::from(vec![
+        Span::styled(label, label_style(on)),
+        title,
+    ]))
 }
 
 /// The branch the thread's worktree starts on, after its label, which
@@ -204,10 +229,14 @@ fn keys(
     columns: usize,
 ) -> Line<'static> {
     let choosing = on.is_some_and(|field| draft::chooser(view, field).is_some());
-    match (&view.composer.hint, choosing) {
-        (Some(hint), _) => Line::styled(format!("  {hint}"), theme::dim()),
-        (None, true) => footer::line(footer::normal(palette), CHOOSING_KEYS, "", columns),
-        (None, false) => footer::line(footer::insert(), TYPING_KEYS, "", columns),
+    let keys = match (on, choosing) {
+        (Some(DraftField::Item), _) => (footer::normal(palette), ITEM_KEYS),
+        (_, true) => (footer::normal(palette), CHOOSING_KEYS),
+        (_, false) => (footer::insert(), TYPING_KEYS),
+    };
+    match &view.composer.hint {
+        Some(hint) => Line::styled(format!("  {hint}"), theme::dim()),
+        None => footer::line(keys.0, keys.1, "", columns),
     }
 }
 

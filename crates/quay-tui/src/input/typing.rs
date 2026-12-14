@@ -96,7 +96,7 @@ impl<'a> Typed<'a> {
         let (text, field) = match draft::shown(view, state.draft_field) {
             DraftField::Task => (&view.composer.text, TypedField::Composer),
             DraftField::Branch => (&view.branch, TypedField::Branch),
-            DraftField::Mode | DraftField::Agent => return None,
+            DraftField::Item | DraftField::Mode | DraftField::Agent => return None,
         };
         Some(Self {
             text,

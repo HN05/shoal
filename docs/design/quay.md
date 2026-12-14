@@ -247,6 +247,9 @@ it shows again with the next thread.
 
 A project's open issues and PRs show in the main view, from the project's
 row. A row goes to the thread that works the item, or opens it on the forge.
+`s` drafts a thread that starts on the row's item. The draft names the item
+where its branch would show, and tab reaches it there, where `x` takes it
+off the draft.
 
 The settings show over the view. The client keeps them for its run only:
 it has nowhere to store them yet. The newest of the user's unread alerts

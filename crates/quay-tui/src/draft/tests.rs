@@ -5,7 +5,7 @@ use quay_core::{
 };
 
 use super::{after, fields, shown};
-use crate::shell::DraftField::{Agent, Branch, Mode, Task};
+use crate::shell::DraftField::{Agent, Branch, Item, Mode, Task};
 
 fn offered(installed: &[&str]) -> Model {
     let mut model = model_with(Vec::new());
@@ -34,6 +34,21 @@ fn tab_visits_the_branch_and_each_chooser_with_another_option() {
     assert_eq!(fields(&both), [Task, Branch, Mode, Agent]);
     assert_eq!(after(&both, Branch), Mode);
     assert_eq!(after(&both, Agent), Task);
+}
+
+#[test]
+fn tab_visits_the_item_a_draft_starts_on_in_its_branch_s_place() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThreadOn {
+        repository: REPOSITORY.into(),
+        item: quay_core::starts::TitledItem {
+            item: quay_core::starts::StartItem::Issue(42),
+            title: "Login fails".to_owned(),
+        },
+    });
+    assert_eq!(fields(&draft(&model)), [Task, Item]);
+    model.update(Msg::DetachItem);
+    assert_eq!(shown(&draft(&model), Item), Task);
 }
 
 #[test]

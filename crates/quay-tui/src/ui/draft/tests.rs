@@ -107,6 +107,32 @@ fn the_mode_and_agent_show_under_the_branch_once_the_daemon_offers_them() {
 }
 
 #[test]
+fn the_item_a_draft_starts_on_shows_in_its_branch_s_place_with_its_keys() {
+    let mut model = drafting("");
+    model.update(Msg::NewThreadOn {
+        repository: REPOSITORY.into(),
+        item: quay_core::starts::TitledItem {
+            item: quay_core::starts::StartItem::Pr(9),
+            title: "Fix the login".to_owned(),
+        },
+    });
+
+    let on_item = drafted(&shown(&model), &typing_into(DraftField::Item, 0), 5);
+
+    assert_eq!(
+        written(&on_item),
+        [
+            "Anything to add to what it says? Optional.",
+            "",
+            "PR #9 Fix the login"
+        ]
+    );
+    assert_eq!(on_item.cursor, None);
+    let keys = on_item.lines.last().unwrap().to_string();
+    assert!(keys.contains("x start without it"), "{keys}");
+}
+
+#[test]
 fn a_mode_without_a_workspace_shows_no_branch() {
     let mut model = drafting("Plan it");
     model.update(Msg::StartChoicesRead {
