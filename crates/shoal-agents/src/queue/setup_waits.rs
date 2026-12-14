@@ -47,7 +47,8 @@ impl Agents {
         workspace: &SpaceId,
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
-        if self.agent_queue.holds_admission() {
+        if self.agent_queue.holds_admission() || self.launch_blocked(&self.store.state(), workspace)
+        {
             let workspace = workspace.to_owned();
             return (self.store)
                 .write(move |db| lapse_at_once(db, &workspace))

@@ -14,6 +14,10 @@ use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 impl SpaceRecords for AgentRecords {
+    fn progress(&self, state: &State, id: &SpaceId) -> Option<shoal_protocol::progress::Progress> {
+        progress::current(state, id)
+    }
+
     fn selected_space(&self, state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         spaces::selected(state, selector)
     }

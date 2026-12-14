@@ -152,6 +152,20 @@ module queue {
     unspawned' = unspawned, workers' = workers, keepAgents, keepHistory,
   }
 
+  action editBlockersAt(s: str, remains: bool): bool = all {
+    gateFree,
+    launch.get(s) == Queued,
+    blocked' = blocked.set(s, remains),
+    launch' = launch, ids' = ids, forced' = forced, attempts' = attempts,
+    unspawned' = unspawned, workers' = workers, keepAgents, keepHistory,
+  }
+
+  action editBlockers = {
+    nondet s = SPACES.oneOf()
+    nondet remains = Bool.oneOf()
+    editBlockersAt(s, remains)
+  }
+
   action blockerMoves = {
     nondet s = SPACES.oneOf()
     blockerMovesAt(s)
@@ -411,6 +425,7 @@ module queue {
   action step = any {
     queue,
     blockerMoves,
+    editBlockers,
     admit,
     startNow,
     spawn,
@@ -489,8 +504,14 @@ module queue {
       .then(registerAt(worker("a", 2)))
       .expect(takeovers.get("a") == 1 and invariants)
 
-  // A full machine admits no launch, while `--now` starts one past the
-  // limit, which holds the next launch back once a start ends.
+  run replacementKeepsTheLaunchWaitingTest =
+    init
+      .then(queueAt("a", true))
+      .then(editBlockersAt("a", true))
+      .expect(blocked.get("a") and launch.get("a") == Queued)
+      .then(editBlockersAt("a", false))
+      .then(admitAt("a"))
+
   run aFullMachineAdmitsOnlyThroughNowTest =
     init
       .then(queueAt("a", false))

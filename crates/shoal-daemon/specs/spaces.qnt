@@ -395,6 +395,7 @@ module spaces {
     at(m, s) == Preparing(AwaitingBlockers),
     not(st.prepStopped.get(s)),
     not(st.spaceWaits.get(s)),
+    not(st.blocked.get(s)),
     not(st.prepForAgent.get(s)) or agentOf(s) == LaunchQueued,
   }
 
@@ -878,6 +879,7 @@ module spaces {
   def mayAdmit(s: str): bool = and {
     takesAgents(s),
     agentOf(s) == LaunchQueued or isQueuedRestore(agentOf(s)),
+    agentOf(s) != LaunchQueued or not(st.blocked.get(s)),
     not(isQueuedRestore(agentOf(s)) and st.blockedRestore.get(s) and st.blocked.get(s)
       and not(st.wakingAlert.get(s))),
     not(isQueuedRestore(agentOf(s)) and st.hubWait.get(s)),
@@ -1056,7 +1058,7 @@ module spaces {
     st' = { ...st,
       agent: setAgent(s, woken(agentOf(s), st.wrapperWaits.get(s))),
       recoveryRestore: st.recoveryRestore.set(s, agentOf(s) == Asleep(Protection)),
-      blockedRestore: st.blockedRestore.set(s, agentOf(s) == Asleep(SleptBlocked)),
+      blockedRestore: st.blockedRestore.set(s, true),
       hubWait: st.hubWait.set(s, false),
     },
   }
@@ -2820,6 +2822,16 @@ module spaces {
       .expect(agentOf("solo") == NoAgent and not(mayClaimPreparation("m1", "solo")))
       .then(runSetup("m1", "solo"))
       .expect(at("m1", "solo") == Preparing(SettingUp))
+
+  run editingBlockersHoldsOnlyPendingWorkTest =
+    init
+      .then(create("m1", "solo", true, true))
+      .then(blockerAdded("solo"))
+      .expect(not(mayClaimPreparation("m1", "solo")))
+      .then(blockersClear("solo"))
+      .then(blockersLetPreparationGo("m1", "solo"))
+      .then(blockerAdded("solo"))
+      .expect(at("m1", "solo") == Preparing(SettingUp) and not(mayAdmit("solo")))
 
   // A stop marks a waiting preparation without an agent stopped too.
   run stopMarksAnAgentlessPreparationStoppedTest =

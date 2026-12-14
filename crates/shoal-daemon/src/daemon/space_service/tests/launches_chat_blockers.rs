@@ -469,7 +469,7 @@ async fn a_chat_without_a_repository_starts_once_a_workspace_linking_its_issue_i
         launch.blockers = vec![forge.issue(41)];
     });
     let entry = forge.entry(&master.await.unwrap()).await;
-    assert_eq!(entry.blockers, ["fix"]);
+    assert_eq!(entry.blockers, [format!("fix ({})", forge.issue(41))]);
 
     (manager.spaces)
         .mark_space_done(&**manager, &fixing, Done::default(), &Attacher::User)
@@ -505,7 +505,10 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
         .and_then(LaunchAnswer::launched)
         .unwrap();
     let entry = launched.entry.unwrap();
-    assert_eq!(entry.blockers, ["api", "web"]);
+    assert_eq!(
+        entry.blockers,
+        [format!("api ({})", api.id), format!("web ({})", web.id)]
+    );
 
     for done in [&api, &web] {
         // Each repository's initial commit is the same.

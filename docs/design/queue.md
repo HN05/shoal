@@ -962,6 +962,13 @@ blockers clear.
 A target the caller also named stays explicit. A move, removal or failed
 start keeps the groups alongside the remaining forge blockers for resume.
 
+Admission checks the space’s own blockers alongside the launch’s waits.
+The queue admission claim orders a [blocker edit](progress.md#editing-space-blockers)
+against both ordinary and immediate admission. An edit that commits first
+holds the launch. Once admission starts the launch, the edit applies to the
+agent’s work. A waiting preparation checks the space’s blockers again when
+it claims the worktree. Preparation already in progress continues.
+
 A space clears once it is done at its current HEAD, not once it merges.
 Blocked agents thus start before review. A commit after `shoal done` is new
 work and blocks them again. A new workspace's preparation waits for its

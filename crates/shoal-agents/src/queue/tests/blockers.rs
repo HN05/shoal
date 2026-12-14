@@ -41,13 +41,16 @@ async fn a_launch_blocker_follows_the_workspace_it_opens_until_removal() {
         .await;
     let first = first.unwrap().entry.unwrap();
     let second = add_blocked(&fixture, "second", vec![space(&fixture, "first").await]).await;
-    assert_eq!(second.blockers, ["first"]);
+    assert_eq!(second.blockers, [format!("first ({})", opened.id)]);
 
     (fixture.agents)
         .queue_attach(daemon, &first.id, &SpaceSelector::id(&opened.id))
         .await
         .unwrap();
-    assert_eq!(entry(&fixture, &second.id).await.blockers, ["first"]);
+    assert_eq!(
+        entry(&fixture, &second.id).await.blockers,
+        [format!("first ({})", opened.id)]
+    );
     // A removed blocker leaves nothing to wait for, so the launch starts
     // in the slot the removal freed.
     fixture.remove(&opened.id).await;
@@ -150,7 +153,7 @@ async fn a_chat_without_a_repository_waits_for_a_space_of_any_repository() {
     };
     let admission = fixture.agents.queue_add(&*fixture.daemon, request).await;
     let waiting = admission.unwrap().entry.unwrap();
-    assert_eq!(waiting.blockers, ["blocking"]);
+    assert_eq!(waiting.blockers, [format!("blocking ({})", blocking.id)]);
     let missing = vec![space(&fixture, "missing").await];
     (fixture
         .agents
@@ -211,7 +214,7 @@ async fn a_launch_waits_for_a_space_of_another_machine_until_the_directory_lists
         .space_state;
     list_elsewhere(&fixture, vec![working]);
     let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space(id.to_string())]).await;
-    assert_eq!(blocked.blockers, ["desk work"]);
+    assert_eq!(blocked.blockers, [format!("desk work ({})", id)]);
 
     // While the hub cannot be asked, the space still blocks.
     (fixture.recorded.hub_out_of_reach).store(true, std::sync::atomic::Ordering::SeqCst);
@@ -304,7 +307,7 @@ async fn a_handed_over_launch_waits_for_its_blocker_on_another_machine() -> Resu
     let queued = agents
         .retry_failed_launch(daemon, &carried.id, RetryStart::Queued)
         .await?;
-    assert_eq!(queued.blockers, ["base"]);
+    assert_eq!(queued.blockers, [format!("base ({})", blocker)]);
     dispatch(&destination).await;
     assert_eq!(
         entry(&destination, &queued.id).await.state,

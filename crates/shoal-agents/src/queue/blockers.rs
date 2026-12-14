@@ -21,6 +21,7 @@ use crate::model::Workspace;
 use crate::state::BlockerKind;
 use crate::state::QueueKind;
 
+mod admission;
 pub mod assignments;
 pub(crate) mod elsewhere;
 pub(crate) mod records;
@@ -307,6 +308,7 @@ impl Agents {
                 .map_or(&[][..], |launch| launch.assignment_blockers.as_slice());
             readiness.insert(entry, launch_readiness(groups, progress));
         }
+        self.hold_launches(&state, &mut readiness);
         Ok(readiness)
     }
 
@@ -362,7 +364,13 @@ impl Agents {
             let progress = match known.get(&blocker) {
                 Some(progress) => progress,
                 None => {
-                    let found = self.progress(daemon, &directory, &blocker).await?;
+                    let mut found = self.progress(daemon, &directory, &blocker).await?;
+                    if blocker.kind != BlockerKind::Setup
+                        && let Progress::Waiting(label) = &mut found
+                        && label != &target
+                    {
+                        label.push_str(&format!(" ({target})"));
+                    }
                     known.entry(blocker).or_insert(found)
                 }
             };
@@ -512,7 +520,10 @@ impl Agents {
         kind: BlockerKind,
         target: &str,
     ) -> Result<Option<String>> {
-        if !matches!(kind, BlockerKind::Space | BlockerKind::Issue) {
+        if !matches!(
+            kind,
+            BlockerKind::Space | BlockerKind::Issue | BlockerKind::Launch
+        ) {
             return Ok(None);
         }
         let recorded = Recorded {

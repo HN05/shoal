@@ -61,7 +61,7 @@ async fn launches_start_once_a_blocker_is_done_at_its_head() {
     let api = create(&manager, &repo, "api").await;
     // Without a limit a launch that waits for other work still queues.
     let ui = add_blocked(&manager, &repo, "ui", vec![space(&manager, "api").await]).await;
-    assert_eq!(ui.blockers, ["api"]);
+    assert_eq!(ui.blockers, [format!("api ({})", api.id)]);
 
     manager
         .spaces
@@ -78,7 +78,10 @@ async fn launches_start_once_a_blocker_is_done_at_its_head() {
     // A commit after completion is work in progress again.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(!started(&ui.id));
-    assert_eq!(entry(&manager, &ui.id).await.blockers, ["api"]);
+    assert_eq!(
+        entry(&manager, &ui.id).await.blockers,
+        [format!("api ({})", api.id)]
+    );
 
     manager
         .spaces
@@ -107,7 +110,7 @@ async fn launches_blocked_by_a_chat_start_once_it_is_done_or_removed() {
         crate::daemon::test_support::chat(&manager, "notes", "chat", Some(&repo), None).await;
     let blocker = Blocker::Space(notes.id.to_string());
     let ui = add_blocked(&manager, &repo, "ui", vec![blocker]).await;
-    assert_eq!(ui.blockers, ["notes"]);
+    assert_eq!(ui.blockers, [format!("notes ({})", notes.id)]);
 
     manager
         .spaces
@@ -183,7 +186,7 @@ async fn issue_blockers_wait_for_closure_or_a_done_workspace_linking_them() {
     }
     assert_eq!(
         entry(&manager, &launch.id).await.blockers,
-        ["fix or pending"]
+        [format!("fix or pending ({linked})")]
     );
     manager
         .spaces

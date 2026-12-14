@@ -54,7 +54,11 @@ impl Agents {
         let waiting = super::store::record::entry(&state, &id)
             .filter(|entry| entry.state() == QueueState::Queued);
         Ok(waiting.is_some_and(|entry| {
-            entry.queued.entry().starts_at_once && !super::blockers::records::blocked(&state, &id)
+            entry.queued.entry().starts_at_once
+                && !super::blockers::records::blocked(&state, &id)
+                && !entry
+                    .space()
+                    .is_some_and(|space| self.launch_blocked(&state, space))
         }))
     }
 }

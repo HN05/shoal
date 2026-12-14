@@ -139,7 +139,11 @@ impl Spaces {
         id: &SpaceId,
         for_agent: bool,
     ) -> Result<Gate> {
-        match daemon.queue().opening_readiness(id).await? {
+        let readiness = daemon.queue().opening_readiness(id).await?;
+        if let Some(wait) = progress_wait(&self.store.state(), id) {
+            return Ok(Gate::Closed(wait));
+        }
+        match readiness {
             Some(Readiness::Waiting(blocked_by)) => {
                 return Ok(Gate::Closed(PreparationWait::Blockers { blocked_by }));
             }
@@ -155,10 +159,10 @@ impl Spaces {
             let space = space.to_string();
             return Ok(Gate::Closed(PreparationWait::Copy { space }));
         }
-        match daemon.queue().disk_holds_back_starts().await? {
-            true => Ok(Gate::Closed(PreparationWait::Disk)),
-            false => Ok(Gate::Open),
+        if daemon.queue().disk_holds_back_starts().await? {
+            return Ok(Gate::Closed(PreparationWait::Disk));
         }
+        Ok(progress_wait(&self.store.state(), id).map_or(Gate::Open, Gate::Closed))
     }
 
     /// Otherwise records what it waits for now, when that changed.
@@ -276,6 +280,16 @@ pub fn note_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+fn progress_wait(state: &State, id: &SpaceId) -> Option<PreparationWait> {
+    let progress = crate::progress::current(state, id)?;
+    let blocked_by = progress
+        .blockers
+        .into_iter()
+        .map(|blocker| blocker.target)
+        .collect::<Vec<_>>();
+    (!blocked_by.is_empty()).then_some(PreparationWait::Blockers { blocked_by })
+}
+
 fn waiting_preparations(state: &State) -> Vec<Waiting> {
     (records::all(state).into_iter())
         .map(|waiting| Waiting {
@@ -301,6 +315,10 @@ fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<
         return Ok(None);
     };
     if waiting.waits == StoredWait::Stopped || (waiting.for_agent && !launch_waits) {
+        return Ok(None);
+    }
+    if let Some(wait) = progress_wait(&db.state(), id) {
+        records::wait_for(db, waiting, &wait);
         return Ok(None);
     }
     records::forget(db, id);

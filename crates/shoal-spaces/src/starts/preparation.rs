@@ -33,7 +33,11 @@ impl Spaces {
             let waiting = admission.map_or(0, |admission| admission.waiting);
             return Ok((space, Started::Queued { waiting }));
         };
-        let may_wait = preparing.may_wait(&workspace) || self.waits_for_space(&workspace).await?;
+        let may_wait = preparing.may_wait(&workspace)
+            || self.waits_for_space(&workspace).await?
+            || (workspace.checkout.is_pending()
+                && crate::progress::current(&self.store.state(), &workspace.id)
+                    .is_some_and(|progress| !progress.blockers.is_empty()));
         let Preparing {
             pr, waiting, env, ..
         } = preparing;

@@ -107,12 +107,19 @@ impl Agents {
             scope: None,
             awaits,
         };
-        let launch = std::sync::Arc::new(launch);
+        let mut launch = std::sync::Arc::new(launch);
         if replace {
             self.prepare_replacement(daemon, &space, &launch).await?;
         }
         let _gate = self.claim_admission().await?;
         self.take_worker(daemon, &space, &launch, replace).await?;
+        let held = now && self.launch_blocked(&self.store.state(), &space.id);
+        let now = now && !held;
+        if held {
+            Arc::get_mut(&mut launch)
+                .context("launch still shared after replacement")?
+                .state = EntryState::Queued;
+        }
         let (records, removals) = (self.records.clone(), self.removals.clone());
         let follow_ups = self
             .store
@@ -209,30 +216,29 @@ impl Agents {
         })
     }
 
-    /// What blocks the space of the restore `entry` of an agent Shoal
-    /// stopped because its space was blocked, by name or URL; none for any
-    /// other entry.
     async fn blocked_restore(
         &self,
         daemon: &dyn Daemon,
         entry: &QueueEntry,
     ) -> Result<Option<Vec<String>>> {
-        let (Some(workspace), Some(execution)) = (&entry.space_id, &entry.execution) else {
+        let Some(workspace) = &entry.space_id else {
             return Ok(None);
         };
-        if !self.restore_waits_for_unblock(execution).await? {
+        if entry.kind != QueueKind::Restore && entry.state != QueueState::Failed {
             return Ok(None);
         }
         let progress = daemon
             .completions()
             .space_progress(&SpaceSelector::id(workspace))
             .await?;
-        Ok(Some(
-            (progress.iter())
-                .flat_map(|progress| progress.all_blockers())
-                .map(|(_, blocker)| blocker.name.clone())
-                .collect(),
-        ))
+        Ok(progress
+            .filter(|progress| progress.blocked())
+            .map(|progress| {
+                progress
+                    .all_blockers()
+                    .map(|(_, blocker)| blocker.target.clone())
+                    .collect()
+            }))
     }
 
     /// The spaces the launches of new chats go below, by entry, until they

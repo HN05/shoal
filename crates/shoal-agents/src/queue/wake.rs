@@ -213,6 +213,12 @@ impl Agents {
         }
         let record = super::stopped::saved_record(&self.store.state(), execution);
         let stopped = Stopped::of(record.as_ref());
+        if stopped != Stopped::Blocked
+            && self.launch_blocked(&self.store.state(), id)
+            && self.waking_alerts(id).await? != WakingUnread::Alerts
+        {
+            return Ok((Wake::Update { due: false }, None));
+        }
         if let Some(kills) = self.oom_kills(id, execution).await? {
             return self.oom_restore_wake(daemon, id, stopped, kills).await;
         }

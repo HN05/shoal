@@ -12,6 +12,16 @@ use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
 
 impl SpaceRecords for Recorded {
+    fn progress(&self, _state: &State, id: &SpaceId) -> Option<shoal_protocol::progress::Progress> {
+        self.spaces
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|space| space.id == *id)?
+            .progress
+            .clone()
+    }
+
     fn selected_space(&self, state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         let Some(id) = selector.given_id() else {
             return Ok(None);
