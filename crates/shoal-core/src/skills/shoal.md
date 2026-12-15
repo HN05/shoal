@@ -1202,9 +1202,11 @@ turn ends, and the agent continues there. `restore --from` opens the spaces
 that `shoal move` wrote to a file. `--parent` places each package's top
 space. The spaces below keep their parents from the package.
 
-`cleanup outputs` resets idle local workspaces you control to the seed build,
+`cleanup outputs` resets local workspaces you control to the seed build,
 largest first, from 1 GiB of estimated savings. Name spaces to include smaller
-or missing outputs. Your own agent session can keep running during a reset.
+or missing outputs. Only a running
+`shoal run` protects the worktree’s outputs. Agents, terminals and queued
+runs allow resets.
 Use `--dry-run` to see sizes and what keeps a worktree busy.
 
 Use `--machine m2` on `cleanup outputs` or `cleanup caches` to preview or

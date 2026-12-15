@@ -690,22 +690,26 @@ Cleanup leaves holds and [disk protection](load.md) in effect.
 
 ### Build outputs
 
-`shoal cleanup outputs [space...] [--dry-run] [--repo R]` replaces idle
-workspaces’ build outputs with clones of the current [seed](setup.md#seed-builds).
+`shoal cleanup outputs [space...] [--dry-run] [--repo R]` replaces
+workspace build outputs with clones of the current [seed](setup.md#seed-builds).
 It needs control of each space. Without spaces, it resets local workspaces
 that would return at least 1 GiB, largest first. Name a space to reset it
 even with less to gain or a missing output.
 
 `--dry-run` shows the estimated bytes and each skip reason. Shoal skips
 chats, workspaces without a compatible snapshot, outputs with tracked files
-or on another filesystem, worktrees in use and worktrees with changed symbolic
+or on another filesystem, and worktrees with changed symbolic
 links, changed submodules or untracked nested repositories. If the outputs
 include `node_modules`, any tracked change since the seed commit or unignored
 new file outside the outputs blocks the reset. Install scripts may use those
 files to generate code.
 
-An agent can reset its own workspace while its session runs. A background
-build still blocks it.
+Only a running `shoal run` blocks a reset for activity, including a run
+in another space sharing the worktree. Queued runs, agents and terminals
+can stay open during a reset. Use `shoal run` for builds that need their
+outputs to stay in place. This rule also applies to automatic disk cleanup.
+Workspace removal keeps its own activity checks.
+
 For named spaces, Shoal asks for control when `control_any_space` is
 `propose`. Automatic selection includes only spaces you already control.
 

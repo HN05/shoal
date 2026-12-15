@@ -1,6 +1,6 @@
 use super::{Activity, Daemon, Inspection, Measurements, Planned, Repositories, SnapshotFiles};
 use anyhow::{Context as _, Result, ensure};
-use shoal_core::{fsutil::off_runtime, process::DirectoryUsers};
+use shoal_core::fsutil::off_runtime;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
@@ -13,7 +13,6 @@ pub struct OutputRequest<'a> {
     pub spaces: Vec<Space>,
     pub repositories: &'a [Repository],
     pub caller: &'a Caller,
-    pub pid: u32,
     pub named: bool,
     pub mode: OutputMode<'a>,
 }
@@ -88,13 +87,12 @@ impl Repositories {
         daemon: &dyn Daemon,
         mut request: OutputRequest<'_>,
     ) -> Vec<OutputCleanup> {
-        let activity = Activity::new(request.caller, request.pid, self.records.clone());
+        let activity = Activity::new(Some(request.caller), self.records.clone());
         let mut inspection = Inspection {
             activity: &activity,
             measurements: &mut Measurements::default(),
             repositories: request.repositories,
             snapshots: HashMap::new(),
-            users: DirectoryUsers::default(),
         };
         let plans = self
             .plan_outputs(daemon, &mut inspection, request.spaces, request.named)

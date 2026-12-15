@@ -5,7 +5,7 @@ use activity::Activity;
 use anyhow::Result;
 use eligibility::check_outputs;
 use measure::Listing;
-use shoal_core::{fsutil::off_runtime, process::DirectoryUsers};
+use shoal_core::fsutil::off_runtime;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     cleanup::{OutputCleanup, OutputOutcome, OutputSkip as Skip},
@@ -33,7 +33,6 @@ struct Inspection<'a> {
     measurements: &'a mut Measurements,
     repositories: &'a [Repository],
     snapshots: HashMap<RepositoryId, Option<SnapshotFiles>>,
-    users: DirectoryUsers,
 }
 
 struct Planned {
@@ -126,11 +125,9 @@ impl Repositories {
         };
         let activity = inspection.activity;
         let snapshots = &mut inspection.snapshots;
-        let wrappers = match activity.idle_wrappers(&self.store.state(), ws, WorkspaceState::Ready)
-        {
-            Ok(wrappers) => wrappers,
-            Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
-        };
+        if let Err(reason) = activity.check(&self.store.state(), ws, WorkspaceState::Ready) {
+            return Ok(OutputOutcome::Skipped(reason));
+        }
         let slot = self.seeds.slot(&repo.id);
         let _reading = slot.snapshot().read().await;
         if let std::collections::hash_map::Entry::Vacant(entry) = snapshots.entry(repo.id.clone()) {
@@ -141,9 +138,6 @@ impl Repositories {
             return Ok(OutputOutcome::Skipped(Skip::NoSnapshot));
         };
         if let Some(reason) = self.incompatible(daemon, repo, ws, &seed.snapshot).await? {
-            return Ok(OutputOutcome::Skipped(reason));
-        }
-        if let Some(reason) = activity.process(&inspection.users, ws, &wrappers).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
         Ok(OutputOutcome::Reset {

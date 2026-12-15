@@ -1,12 +1,8 @@
 module diskResets {
-  type Agent = Running | Stopping | Waiting | Admitted
+  type Command = Absent | Queued | Registered
   type Staging = Empty | InUse | Leftover
   type State = {
-    agent: Agent,
-    command: bool,
-    queued: bool,
-    child: bool,
-    linked: bool,
+    command: Command,
     planned: bool,
     updating: bool,
     staging: Staging,
@@ -17,46 +13,31 @@ module diskResets {
   var st: State
 
   action init = st' = {
-    agent: Running, command: false, queued: false, child: true, linked: false,
-    planned: false, updating: false, staging: Empty, unsafeSwap: false, reset: false,
+    command: Absent, planned: false, updating: false,
+    staging: Empty, unsafeSwap: false, reset: false,
   }
 
-  action diskStop = all {
-    st.agent == Running,
-    st' = { ...st, agent: Stopping, queued: true },
+  action enqueue = all {
+    st.command == Absent,
+    st' = { ...st, command: Queued },
   }
 
-  action provedStopped = all {
-    st.agent == Stopping,
-    st' = { ...st, agent: Waiting, child: false, linked: true },
-  }
+  val canRegister = st.command == Queued and not(st.updating)
 
-  val canAdmit = st.agent == Waiting and not(st.updating)
-
-  action admit = all {
-    canAdmit,
-    st' = { ...st, agent: Admitted, queued: false, linked: false },
-  }
-
-  action resume = all {
-    st.agent == Admitted, not(st.updating),
-    st' = { ...st, agent: Running, child: true },
-  }
-
-  action commandStarts = all {
-    not(st.command), not(st.updating),
-    st' = { ...st, command: true },
+  action register = all {
+    canRegister,
+    st' = { ...st, command: Registered },
   }
 
   action commandEnds = all {
-    st.command,
-    st' = { ...st, command: false },
+    st.command == Registered,
+    st' = { ...st, command: Absent },
   }
 
-  val idle = st.queued and not(st.child) and not(st.command)
+  val eligible = st.command != Registered
 
   action plan = all {
-    st.linked, idle, not(st.planned),
+    eligible, not(st.planned),
     st' = { ...st, planned: true },
   }
 
@@ -72,8 +53,8 @@ module diskResets {
       planned: false,
       updating: false,
       staging: Leftover,
-      reset: idle,
-      unsafeSwap: st.unsafeSwap or (idle and (st.agent != Waiting or st.command)),
+      reset: eligible,
+      unsafeSwap: st.unsafeSwap or (eligible and st.command == Registered),
     },
   }
 
@@ -83,29 +64,18 @@ module diskResets {
   }
 
   action step = any {
-    diskStop, provedStopped, admit, resume, commandStarts, commandEnds, plan, reserve, install, purge,
+    enqueue, register, commandEnds, plan, reserve, install, purge,
   }
 
   val invariants = not(st.unsafeSwap) and (st.updating == (st.staging == InUse))
 
-  run retryWithoutAnotherPlanTest =
-    init.then(diskStop).then(provedStopped).then(plan).then(reserve).then(install)
-      .then(admit).then(resume).expect(st.staging == Leftover and not(st.planned))
-      .then(purge).expect(st.reset and st.staging == Empty)
+  run queuedRunWaitsForSwapTest =
+    init.then(enqueue).then(plan).then(reserve).expect(not(canRegister))
+      .then(install).expect(st.reset).then(register).then(purge)
+      .expect(st.staging == Empty and not(st.planned))
 
-  run stopAllowsResetTest =
-    init.then(diskStop).expect(not(idle)).then(provedStopped)
+  run registrationCancelsResetTest =
+    init.then(plan).then(enqueue).then(register).then(reserve)
+      .then(install).expect(not(st.reset)).then(purge).then(commandEnds)
       .then(plan).then(reserve).then(install).expect(st.reset)
-
-  run restoreWaitsDuringResetTest =
-    init.then(diskStop).then(provedStopped).then(plan).then(reserve)
-      .expect(not(canAdmit)).then(install).expect(st.reset).then(admit).then(resume)
-
-  run admissionCancelsResetTest =
-    init.then(diskStop).then(provedStopped).then(plan)
-      .then(admit).then(reserve).then(install).expect(not(st.reset))
-
-  run commandCancelsResetTest =
-    init.then(diskStop).then(provedStopped).then(plan)
-      .then(commandStarts).then(reserve).then(install).expect(not(st.reset))
 }

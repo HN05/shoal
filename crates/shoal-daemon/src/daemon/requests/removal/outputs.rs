@@ -52,7 +52,6 @@ pub(super) async fn cleanup(
         spaces: targets.spaces,
         repositories: &targets.repositories,
         caller,
-        pid: selection.requester,
         named: matches!(selection.outputs, Pick::Only(_)),
         mode: OutputMode::Local { dry_run },
     };

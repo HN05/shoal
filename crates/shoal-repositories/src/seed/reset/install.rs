@@ -4,7 +4,6 @@ use super::{
 };
 use crate::seed::state::SeedSlot;
 use anyhow::{Context as _, Result, ensure};
-use shoal_core::process::DirectoryUsers;
 use shoal_ids::repository_ids::RepositoryId;
 use std::collections::HashMap;
 
@@ -87,11 +86,9 @@ impl Repositories {
         staging: &Staging,
         bytes: u64,
     ) -> Result<OutputOutcome> {
-        let wrappers =
-            match activity.idle_wrappers(&self.store.state(), ws, WorkspaceState::Updating) {
-                Ok(wrappers) => wrappers,
-                Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
-            };
+        if let Err(reason) = activity.check(&self.store.state(), ws, WorkspaceState::Updating) {
+            return Ok(OutputOutcome::Skipped(reason));
+        }
         let layout = &seed.layout;
         if let Some(reason) = check_outputs(layout, &ws.path, &seed.snapshot.paths).await? {
             return Ok(OutputOutcome::Skipped(reason));
@@ -100,12 +97,6 @@ impl Repositories {
             Ok(changed) => changed,
             Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
         };
-        if let Some(reason) = activity
-            .process(&DirectoryUsers::default(), ws, &wrappers)
-            .await?
-        {
-            return Ok(OutputOutcome::Skipped(reason));
-        }
         let swap = activity::Swap {
             workspace: ws.clone(),
             staging: staging.clone(),

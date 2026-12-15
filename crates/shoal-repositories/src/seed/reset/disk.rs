@@ -2,10 +2,9 @@ use super::{
     Activity, Daemon, Inspection, Measurements, OutputCleanup, OutputOutcome, Planned,
     Repositories, SnapshotFiles, Space,
 };
-use shoal_core::process::DirectoryUsers;
 use shoal_daemon_base::log;
-use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
-use std::collections::{HashMap, HashSet};
+use shoal_ids::repository_ids::RepositoryId;
+use std::collections::HashMap;
 
 pub struct DiskResets {
     plans: std::vec::IntoIter<Planned>,
@@ -18,19 +17,17 @@ impl Repositories {
         &self,
         daemon: &dyn Daemon,
         spaces: Vec<Space>,
-        waiting: HashSet<ExecutionId>,
         measurements: &mut Measurements,
     ) -> DiskResets {
         if let Err(error) = measurements.refresh(&self.store).await {
             log!("disk space cleanup could not check output measurements: {error:#}");
             *measurements = Measurements::default();
         }
-        let activity = Activity::disk(self.records.clone(), waiting);
+        let activity = Activity::new(None, self.records.clone());
         let mut inspection = Inspection {
             activity: &activity,
             repositories: &self.list(),
             snapshots: HashMap::new(),
-            users: DirectoryUsers::default(),
             measurements,
         };
         let mut plans = self

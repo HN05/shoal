@@ -194,12 +194,16 @@ async fn command(
 ) -> anyhow::Result<shoal_agents::executions::StartedExecution> {
     manager
         .agents
-        .begin_execution(
+        .begin_execution_placed(
             manager,
-            ws.id.as_str(),
+            &shoal_protocol::space_names::SpaceSelector::id(&ws.id),
             crate::process::identity::capture(std::process::id())?,
             ExecutionKind::Command,
             Caller::root(),
+            shoal_agents::executions::ExecutionRequest {
+                shoal_run: true,
+                ..Default::default()
+            },
         )
         .await
 }
@@ -210,7 +214,16 @@ async fn stopped_agent<'a>(
     monitor: &mut Monitor,
     start: Instant,
 ) -> anyhow::Result<shoal_agents::queue::RestoreLink<'a>> {
-    let execution = command(manager, ws).await?;
+    let execution = manager
+        .agents
+        .begin_execution(
+            manager,
+            ws.id.as_str(),
+            crate::process::identity::capture(std::process::id())?,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await?;
     let id = &execution.plan.id;
     manager
         .agents
@@ -242,7 +255,6 @@ async fn plan_reset(manager: &Manager, ws: &Workspace) -> DiskResets {
         .plan_disk_resets(
             manager,
             vec![Space::from(ws.clone())],
-            manager.agents.agent_queue().restore_links(),
             &mut Measurements::default(),
         )
         .await
@@ -271,19 +283,34 @@ async fn a_command_starting_after_planning_blocks_the_reset() -> anyhow::Result<
     let ws = &spaces[0];
     let extra = output(ws, 1);
     let plans = plan_reset(&manager, ws).await;
-    let _command = command(&manager, ws).await?;
+    let run = command(&manager, ws).await?;
     assert_execution_blocks_reset(&manager, plans, &extra).await;
+    manager
+        .agents
+        .finish_execution(&*manager, run.plan.id, ExecutionKind::Command, Some(0))
+        .await?;
+    let mut plans = plan_reset(&manager, ws).await;
+    let report = manager
+        .repositories
+        .reset_next_output(&*manager, &mut plans, 0, 1 << 30)
+        .await
+        .expect("planned reset after exit");
+    assert!(
+        matches!(report.outcome, OutputOutcome::Reset { .. }),
+        "{report:?}"
+    );
+    assert!(!extra.exists(), "{}", extra.display());
     Ok(())
 }
 
 #[tokio::test]
-async fn a_restore_admitted_after_planning_blocks_the_reset() -> anyhow::Result<()> {
+async fn a_restore_admitted_after_planning_allows_the_reset() -> anyhow::Result<()> {
     let (root, manager) = manager().await;
     let spaces = seeded_workspaces(&manager, root.path(), &["restoring"]).await;
     let ws = &spaces[0];
-    let extra = output(ws, 1);
     let _waiting = stopped_agent(&manager, ws, &mut Monitor::default(), Instant::now()).await?;
-    let plans = plan_reset(&manager, ws).await;
+    let extra = output(ws, 1);
+    let mut plans = plan_reset(&manager, ws).await;
     let entries = manager.agents.queue_entries(&*manager).await?;
     let [restore] = entries.as_slice() else {
         panic!("{entries:?}");
@@ -292,17 +319,29 @@ async fn a_restore_admitted_after_planning_blocks_the_reset() -> anyhow::Result<
         .agents
         .queue_start(&*manager, restore.id.as_str(), false)
         .await?;
-    assert_execution_blocks_reset(&manager, plans, &extra).await;
+    let report = manager
+        .repositories
+        .reset_next_output(&*manager, &mut plans, 0, 1 << 30)
+        .await
+        .expect("planned reset");
+    assert!(
+        matches!(report.outcome, OutputOutcome::Reset { .. }),
+        "{report:?}"
+    );
+    assert!(!extra.exists(), "{}", extra.display());
     Ok(())
 }
 
 #[tokio::test]
-async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Result<()> {
+async fn disk_cleanup_resets_outputs_while_an_agent_waits_for_restore() -> anyhow::Result<()> {
     let (root, manager) = manager().await;
     let spaces = seeded_workspaces(&manager, root.path(), &["busy"]).await;
     let ws = &spaces[0];
-    let extra = output(ws, 1);
     let disk = &manager.config().machine.overload.disk;
+    let start = Instant::now();
+    let mut monitor = Monitor::default();
+    let _waiting = stopped_agent(&manager, ws, &mut monitor, start).await?;
+    let extra = output(ws, 1);
     let available = |_: &Path| {
         Ok(if extra.exists() {
             0
@@ -310,10 +349,6 @@ async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Res
             disk.cleanup_free_bytes()
         })
     };
-    let start = Instant::now();
-    let mut monitor = Monitor::default();
-    let _waiting = stopped_agent(&manager, ws, &mut monitor, start).await?;
-    assert!(extra.exists());
     monitor
         .check(&manager, start + CLEANUP_INTERVAL, available)
         .await?;

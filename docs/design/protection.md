@@ -531,7 +531,7 @@ snapshot without joining the SQLite queue. A wrapper waiting to restore
 an agent ignores this signal. The runner requests reruns for interrupted
 local CI jobs.
 
-A stop leaves more workspaces idle for the next reset pass. Agents
+When a stopped `shoal run` exits, the next pass can reset its outputs. Agents
 restore once space reaches the cleanup threshold, so restores cannot
 fill the disk again at once. Other commands stay stopped until the user runs
 them again.

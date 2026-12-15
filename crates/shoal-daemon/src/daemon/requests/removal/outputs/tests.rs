@@ -1,23 +1,24 @@
 use super::*;
-use crate::daemon::test_support::{manager, repository};
-use shoal_daemon_base::callers::ScopedExecution;
+use crate::daemon::test_support::{manager, seeds::output_seed};
 use shoal_protocol::{
     cleanup::{OutputOutcome, OutputSkip},
     executions::ExecutionKind,
+    model::Access,
+    space_names::SpaceSelector,
     test_support::execution,
 };
 use shoal_store::test_support::seeds;
 
 #[tokio::test]
-async fn only_the_calling_agent_is_exempt_from_the_execution_check() -> Result<()> {
+async fn a_terminal_and_agent_leave_outputs_eligible_but_a_shared_run_blocks_them() -> Result<()> {
+    use std::{fs, process::Stdio};
     let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await?;
+    let repo = output_seed(&manager, temp.path()).await;
     let ws = manager
         .create_workspace(&repo.id, "feature".into(), None, None, None)
+        .await?;
+    let other = manager
+        .create_workspace(&repo.id, "other".into(), None, None, None)
         .await?;
     let selection = Selection {
         outputs: Pick::Only(vec![ws.id.to_string()]),
@@ -25,38 +26,65 @@ async fn only_the_calling_agent_is_exempt_from_the_execution_check() -> Result<(
     };
     let mut agent = execution("agent", ws.id.as_str());
     agent.agent = Some("codex".parse()?);
-    let mut caller = Caller::of_space(ws.id.clone());
-    caller.execution = Some(ScopedExecution {
-        id: agent.id.clone(),
-        kind: ExecutionKind::Command,
-        agent_execution: None,
-    });
+    let tree = ws.repository.worktree.id.clone();
+    let writer = other.id.clone();
     manager
         .store
-        .write(move |tx| seeds::execution(tx, &agent))
+        .write(move |tx| {
+            shoal_spaces::accesses::records::grant(tx, &writer, &tree, Access::Write, false);
+            seeds::execution(tx, &agent)
+        })
         .await?;
+    let mut terminal = tokio::process::Command::new("sh")
+        .args(["-c", "sh -c 'cat; :' ; :"])
+        .current_dir(&ws.path)
+        .stdin(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+    let source = ws.path.join("seed.sh");
+    fs::write(&source, "edited")?;
+    let extra = ws.path.join("out/extra");
+    fs::write(&extra, "discard")?;
     let preview = cleanup(&manager, Caller::root(), true, &selection).await?;
     assert!(
-        matches!(&preview.outputs[0].outcome,OutputOutcome::Skipped(OutputSkip::Execution(name)) if name.contains("codex")),
+        matches!(preview.outputs[0].outcome, OutputOutcome::Reset { .. }),
         "{preview:?}"
     );
-    let own = cleanup(&manager, &caller, true, &selection).await?;
-    assert!(
-        matches!(
-            own.outputs[0].outcome,
-            OutputOutcome::Skipped(OutputSkip::NoSnapshot)
-        ),
-        "{own:?}"
-    );
-    let build = execution("build", ws.id.as_str());
-    manager
-        .store
-        .write(move |tx| seeds::execution(tx, &build))
+    let run = manager
+        .agents
+        .begin_execution_placed(
+            &*manager,
+            &SpaceSelector::id(&other.id),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+            shoal_agents::executions::ExecutionRequest {
+                shoal_run: true,
+                ..Default::default()
+            },
+        )
         .await?;
-    let busy = cleanup(&manager, &caller, false, &selection).await?;
+    for dry_run in [true, false] {
+        let busy = cleanup(&manager, Caller::root(), dry_run, &selection).await?;
+        assert!(
+            matches!(&busy.outputs[0].outcome, OutputOutcome::Skipped(OutputSkip::Execution(name)) if name.contains(run.plan.id.as_str())),
+            "{busy:?}"
+        );
+    }
+    assert!(extra.exists(), "{}", extra.display());
+    manager
+        .agents
+        .finish_execution(&*manager, run.plan.id, ExecutionKind::Command, Some(0))
+        .await?;
+    let reset = cleanup(&manager, Caller::root(), false, &selection).await?;
     assert!(
-        matches!(&busy.outputs[0].outcome,OutputOutcome::Skipped(OutputSkip::Execution(name)) if name.contains("build")),
-        "{busy:?}"
+        matches!(reset.outputs[0].outcome, OutputOutcome::Reset { .. }),
+        "{reset:?}"
     );
+    assert!(!extra.exists(), "{}", extra.display());
+    assert_eq!(fs::read_to_string(source)?, "edited");
+    assert!(terminal.try_wait()?.is_none());
+    drop(terminal.stdin.take());
+    terminal.wait().await?;
     Ok(())
 }

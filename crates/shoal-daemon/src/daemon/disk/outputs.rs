@@ -32,10 +32,9 @@ impl<'a> Resets<'a> {
             return Ok(());
         }
         let spaces = reset_targets(manager, workspaces, filesystem.device).await;
-        let waiting = manager.agents.agent_queue().restore_links();
         let repositories = &manager.repositories;
         let mut plans = repositories
-            .plan_disk_resets(manager, spaces, waiting, self.measurements)
+            .plan_disk_resets(manager, spaces, self.measurements)
             .await;
         while let Some(report) = repositories
             .reset_next_output(manager, &mut plans, filesystem.free, target)

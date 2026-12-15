@@ -104,7 +104,6 @@ async fn reset(
         spaces: targets.spaces,
         repositories: &targets.repositories,
         caller,
-        pid: request.requester,
         named: !ids.is_empty(),
         mode,
     };

@@ -379,7 +379,7 @@ it runs the full sequence in order.
    worktree in the repository's directory that no longer exists.
 3. It retries deleting old outputs from previous resets and checks free
    space again. If space remains low, it
-   [resets idle workspaces’ build outputs](removal.md#build-outputs) to
+   [resets workspaces’ build outputs](removal.md#build-outputs) to
    the seed, largest estimated gain first. Each reset must offer at least
    1 GiB. The daemon waits for deletion and checks free space after each
    reset. It stops resetting at `disk.reset_free_gib`.
@@ -411,8 +411,8 @@ cleanup failed, the daemon stops:
   later.
 
 It sends `agent_stopped` alerts as memory protection does, or `stop_failed`
-when a stop fails. Once the agents stop, the next pass can reset their
-idle workspaces. Agents [restore](#automatic-restore) once every monitored
+when a stop fails. Once running `shoal run` commands exit, the next pass
+can reset their outputs. Agents [restore](#automatic-restore) once every monitored
 filesystem has `disk.cleanup_free_gib` available again. If cleanup cannot
 free enough space, for example when no compatible seed exists, free disk
 space, then run `shoal resume`.

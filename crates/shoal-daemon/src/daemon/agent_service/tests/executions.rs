@@ -752,14 +752,20 @@ async fn command_started_during(
         let manager = manager.clone();
         let id = workspace.id.clone();
         tokio::spawn(async move {
-            (manager.agents.begin_execution(
-                &*manager,
-                id.as_str(),
-                None,
-                ExecutionKind::Command,
-                Caller::root(),
-            ))
-            .await
+            manager
+                .agents
+                .begin_execution_placed(
+                    &*manager,
+                    &SpaceSelector::id(&id),
+                    None,
+                    ExecutionKind::Command,
+                    Caller::root(),
+                    ExecutionRequest {
+                        shoal_run: true,
+                        ..Default::default()
+                    },
+                )
+                .await
         })
     };
     // The start subscribes and queues its read of the state in one poll,
@@ -771,6 +777,7 @@ async fn command_started_during(
         }
     })
     .await;
+    assert!(shoal_store::executions::of_space(&manager.store.state(), &workspace.id).is_empty());
     start
 }
 
@@ -791,7 +798,7 @@ async fn command_started_during_update(
 }
 
 #[tokio::test]
-async fn a_command_started_during_an_update_runs_once_it_ends() {
+async fn shoal_run_waits_for_the_output_update_before_registering() {
     let (_root, manager, workspace) = fixture("exit 0").await;
     let started = command_started_during_update(&manager, &workspace, WorkspaceState::Ready)
         .await

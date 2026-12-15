@@ -334,23 +334,21 @@ Shoal skips changed symbolic links, changed submodules and untracked nested
 repositories because updating a link or directory time cannot invalidate
 artifacts built from its contents.
 
-Every space with access to the worktree must be idle, apart
-from the requesting workspace's own agent. Shoal also checks for processes
-in the worktree, excluding that agent's command and its ancestors.
-
-[Disk protection](protection.md#disk-cleanup) has no caller to exclude.
-A wrapper waiting to restore an agent runs no work. Shoal counts it as idle
-only after the daemon has proved the agent's processes stopped and linked
-the wrapper to its queued restore. The process scan excludes that wrapper
-only if its PID and birth time match. The swap checks that the restore
-still awaits admission. The [disk reset spec](../../crates/shoal-repositories/specs/diskResets.qnt)
-checks that a restore or command starting after planning blocks the swap.
+Manual cleanup, its previews and [disk protection](protection.md#disk-cleanup)
+check for registered [`shoal run` commands](execution.md#commands-that-wait-for-memory)
+in every space sharing the worktree. A queued run has no execution yet.
+Agents and terminals can stay open. Shoal skips the process scan because
+a persistent shell can keep its working directory in the tree indefinitely.
+Commands outside `shoal run` receive no protection from output resets.
 
 Under the shared snapshot lock, Shoal takes a spare or clones into staging
 beside the snapshot. Shoal reserves the worktree for an update while it
 checks inputs and adjusts timestamps outside the store writer. A short
-store write checks executions again and swaps the outputs before another
-execution can register. Shoal moves old outputs out
+store write checks for runs again and swaps the outputs before another
+execution can register. A run that registers after planning blocks the swap.
+A run that reaches registration during the update waits for release.
+The [disk reset spec](../../crates/shoal-repositories/specs/diskResets.qnt)
+checks both orders. Shoal moves old outputs out
 of the worktree so checkpoints cannot capture them. The journal records the
 swap and its estimated savings before Shoal deletes the old outputs.
 

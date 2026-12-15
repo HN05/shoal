@@ -266,7 +266,6 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
             spaces: vec![target.clone()],
             repositories: std::slice::from_ref(&repo),
             caller: Caller::root(),
-            pid: 0,
             named: true,
             mode,
         };
