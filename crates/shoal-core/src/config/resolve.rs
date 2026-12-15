@@ -22,7 +22,7 @@ pub struct Effective {
     #[serde(skip)]
     pub diagnostics: Vec<crate::config::recovery::Diagnostic>,
     #[serde(flatten)]
-    settings: Settings,
+    settings: Box<Settings>,
     #[serde(skip)]
     pub tools: crate::ai::Tools,
     /// Each agent's launcher, or the nearest of its bases'.
@@ -283,7 +283,7 @@ impl Effective {
         Self {
             diagnostics: Vec::new(),
             agent_secrets,
-            settings,
+            settings: Box::new(settings),
             tools,
             launchers,
             resume_commands,
@@ -292,7 +292,7 @@ impl Effective {
     }
 
     pub fn into_settings(self) -> Settings {
-        self.settings
+        *self.settings
     }
 
     /// `agent`'s launch profile; an agent no AI tool describes takes no
