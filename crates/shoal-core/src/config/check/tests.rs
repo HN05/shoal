@@ -197,3 +197,17 @@ fn a_file_outside_every_place_is_refused() {
     let message = format!("{refused:#}");
     assert!(message.contains("no config file Shoal reads"), "{message}");
 }
+
+#[test]
+fn checking_a_pending_move_reports_errors_without_moving_the_file() {
+    let fixture = Fixture::new();
+    write_beside_global_config(&fixture.paths, "shared.toml", "unknown_key = 1\n");
+    let previous = Config::path(&fixture.paths).with_file_name("shared.toml");
+    let files = files_at(&fixture.paths, &previous).unwrap();
+    let check = fixture.check(&files);
+    let message = error(&check, FileLayer::SharedConfig);
+    assert!(message.contains("unknown_key"), "{message}");
+    assert_eq!(check.files[0].path, previous);
+    assert!(previous.exists());
+    assert!(!Shared::path(&fixture.paths).exists());
+}

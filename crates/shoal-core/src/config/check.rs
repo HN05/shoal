@@ -12,9 +12,11 @@ use crate::paths::Paths;
 /// Check the global files and the repository layers `files` names through
 /// the parses that loading and editing them run, changing nothing.
 pub fn check(paths: &Paths, files: &ConfigFiles) -> ConfigCheck {
-    let shared = Checked::read(FileLayer::SharedConfig, Shared::path(paths), |text| {
-        Shared::parse(text, paths)
-    });
+    let shared = Checked::read(
+        FileLayer::SharedConfig,
+        Shared::path_for_check(paths),
+        |text| Shared::parse(text, paths),
+    );
     let global = shared.then(
         FileLayer::GlobalConfig,
         Config::path(paths),
@@ -45,7 +47,7 @@ pub fn check(paths: &Paths, files: &ConfigFiles) -> ConfigCheck {
 /// repository directory it lies in.
 pub fn files_at(paths: &Paths, file: &Path) -> Result<ConfigFiles> {
     let file = canonical(file)?;
-    let global = [Config::path(paths), Shared::path(paths)];
+    let global = [Config::path(paths), Shared::path_for_check(paths)];
     if global
         .iter()
         .any(|path| canonical(path).is_ok_and(|path| path == file))

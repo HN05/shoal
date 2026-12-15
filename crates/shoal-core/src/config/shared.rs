@@ -33,8 +33,21 @@ impl Shared {
         }
     }
 
+    fn previous_path(paths: &Paths) -> PathBuf {
+        Config::path(paths).with_file_name("shared.toml")
+    }
+
+    pub(super) fn path_for_check(paths: &Paths) -> PathBuf {
+        let previous = Self::previous_path(paths);
+        if previous.exists() {
+            previous
+        } else {
+            Self::path(paths)
+        }
+    }
+
     pub(super) fn migrate(paths: &Paths) -> Result<()> {
-        let previous = Config::path(paths).with_file_name("shared.toml");
+        let previous = Self::previous_path(paths);
         crate::config_file::upgrade::move_shared(&previous, &Self::path(paths))
     }
 
