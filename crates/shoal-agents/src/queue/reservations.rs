@@ -1,12 +1,45 @@
 use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_store::State;
+use shoal_store::{State, agent_queue::EntryState};
 
 use super::{
     blockers,
-    store::{self, Entry, record},
+    pooled::{ClaimStep, ClaimedWork},
+    store::{self, Awaits, Entry, Launch, record},
 };
 use crate::{Agents, daemon::Records};
+
+pub(super) struct ImmediateStart {
+    blocked: bool,
+    claimed_chat: bool,
+}
+
+impl ImmediateStart {
+    pub fn read(state: &State, records: &dyn Records, space: &SpaceId) -> Self {
+        let claimed_chat = shoal_store::spaces::is_chat(state, space)
+            && records.pool().pool_claims(state).iter().any(|claim| {
+                claim.space == *space
+                    && claim.step == ClaimStep::Claimed
+                    && claim.work == ClaimedWork::Start
+            });
+        Self {
+            blocked: blockers::space_blocked(records, state, space),
+            claimed_chat,
+        }
+    }
+
+    pub fn apply(self, launch: &mut Launch) {
+        if self.blocked || self.claimed_chat {
+            launch.state = EntryState::Queued;
+        }
+        if self.claimed_chat {
+            launch.request.start.launch.now = false;
+            launch.awaits = Awaits::NewSpace {
+                at_once: !self.blocked,
+            };
+        }
+    }
+}
 
 pub(super) struct Reservation<'a> {
     pub entry: Entry<'a>,

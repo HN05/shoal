@@ -149,3 +149,53 @@ async fn a_grant_keeps_its_slot_and_waits_out_a_restore_started_during_setup() {
     admit_at(&fixture, started + STAGGER).await;
     assert_eq!(starts(&launch.id), 1);
 }
+
+#[tokio::test]
+async fn a_claimed_heavy_chat_waits_out_a_restore_started_while_recording() {
+    let fixture = Fixture::with_config(
+        "[machine]\nmax_heavy_agents = 2\n[machine.overload.disk]\nenabled = false\n\
+         [modes.solo]\nworktree = false\nrepository = false\n",
+    )
+    .await;
+    let chat = fixture.stopped_chat("solo", "solo", None).await;
+    fixture
+        .recorded
+        .pool_claims
+        .lock()
+        .unwrap()
+        .push(PoolClaim {
+            space: chat.clone(),
+            repository: None,
+            step: ClaimStep::Claimed,
+            work: ClaimedWork::Start,
+        });
+    let (_, restore) = stopped::queued_restore(&fixture).await;
+    let started = UnixTime::now() + Duration::from_secs(3600);
+    admit_at(&fixture, started).await;
+    assert_eq!(starts(&restore.id), 1);
+
+    let launch = QueuedLaunch {
+        mode: Some("solo".into()),
+        now: true,
+        ..claude()
+    };
+    let entry = fixture
+        .agents
+        .queue_start_agent(
+            &*fixture.daemon,
+            (&fixture.space(&chat), false),
+            launch,
+            (None, Default::default()),
+        )
+        .await
+        .unwrap()
+        .entry
+        .unwrap();
+    assert_eq!(entry.state, QueueState::Queued);
+    fixture.recorded.pool_claims.lock().unwrap()[0].step = ClaimStep::Recorded;
+    admit_at(&fixture, started + STAGGER - Duration::from_secs(1)).await;
+    assert_eq!(starts(&entry.id), 0);
+    assert_eq!(occupied(&fixture).await.len(), 2);
+    admit_at(&fixture, started + STAGGER).await;
+    assert_eq!(starts(&entry.id), 1);
+}

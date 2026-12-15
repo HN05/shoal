@@ -111,7 +111,8 @@ not stretch, and they are what break a machine.
 Heavy agents start one at a time. The ten-second stagger begins when an
 entry starts or an agent registers. A pending bid or grant reserves capacity
 without starting the clock. A granted launch waits out the stagger if another
-agent started while its workspace prepared.
+agent started while the machine recorded the space or prepared its worktree.
+A claimed chat goes through the same check as soon as it queues.
 
 An agent reads files before it edits and compiles, so its memory grows
 after it starts. A recent

@@ -13,6 +13,7 @@ use super::{
     blockers,
     dispatch::Start,
     entry_waits::{self, Blockers},
+    reservations::ImmediateStart,
     state::{MeasuredKind, OneShotWork, WaitingOneShot},
     store::{
         Awaits, Launch, LaunchRequest, ensure_recordable, entry, insert_launch, queued_start,
@@ -107,24 +108,13 @@ impl Agents {
             scope: None,
             awaits,
         };
-        let mut launch = std::sync::Arc::new(launch);
+        let launch = Arc::new(launch);
         if replace {
             self.prepare_replacement(daemon, &space, &launch).await?;
         }
         let _gate = self.claim_admission().await?;
         self.take_worker(daemon, &space, &launch, replace).await?;
-        let held = now && self.launch_blocked(&self.store.state(), &space.id);
-        let now = now && !held;
-        if held {
-            Arc::get_mut(&mut launch)
-                .context("launch still shared after replacement")?
-                .state = EntryState::Queued;
-        }
-        let (records, removals) = (self.records.clone(), self.removals.clone());
-        let follow_ups = self
-            .store
-            .write(move |tx| insert_launch(tx, &*records, &*removals, &launch))
-            .await?;
+        let (now, follow_ups) = self.record_space_launch(launch, space.id).await?;
         self.follow_up(daemon, follow_ups).await;
         let admitted = now || self.admit_waiting(daemon, Some(&id)).await?;
         // Kept before the gate opens, so no pass starts it in the background
@@ -140,6 +130,25 @@ impl Agents {
             self.start_launches(daemon, vec![start], None).await?;
         }
         Ok(admission)
+    }
+
+    async fn record_space_launch(
+        &self,
+        launch: Arc<Launch>,
+        space: SpaceId,
+    ) -> Result<(bool, FollowUps)> {
+        let (records, removals) = (self.records.clone(), self.removals.clone());
+        let mut launch =
+            Arc::into_inner(launch).context("launch still shared after replacement")?;
+        self.store
+            .write(move |tx| {
+                if launch.state == EntryState::Starting {
+                    ImmediateStart::read(&tx.state(), &*records, &space).apply(&mut launch);
+                }
+                let follow_ups = insert_launch(tx, &*records, &*removals, &launch)?;
+                Ok((launch.state == EntryState::Starting, follow_ups))
+            })
+            .await
     }
 
     /// Stop the wrappers that wait to restore the asleep agent of `space`

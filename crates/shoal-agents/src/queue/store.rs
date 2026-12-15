@@ -273,20 +273,19 @@ pub struct Launch {
     /// The space whose scoped process queued a chat's launch, in whose
     /// scope the launch records the chat.
     pub scope: Option<SpaceId>,
-    /// What a launch in a workspace waits for there.
+    /// What a launch waits for there.
     pub awaits: Awaits,
 }
 
-/// What a launch in a workspace waits for before it may start.
+/// What a launch waits for before it may start.
 #[derive(Debug, Clone, Copy, Default)]
 pub enum Awaits {
     /// A retried setup, when the workspace's setup failed or never started.
     #[default]
     FailedSetup,
-    /// The preparation of the new workspace a start opened, past its
-    /// post-setup hook, whatever state the workspace is in, then starting
-    /// at once regardless of the limits when `at_once`.
-    Preparation { at_once: bool },
+    /// A new workspace waits for its post-setup hook. A chat needs no setup.
+    /// A pooled launch uses its reserved slot when `at_once`.
+    NewSpace { at_once: bool },
 }
 
 /// What a launch asks for, a workspace's or a chat's, as its row records it.
@@ -554,9 +553,12 @@ pub fn insert_launch(
     {
         end_failed_starts(tx, workspace)?;
     }
-    let at_once = matches!(launch.awaits, Awaits::Preparation { at_once: true })
+    let at_once = matches!(launch.awaits, Awaits::NewSpace { at_once: true })
         && launch.request.blockers.is_empty()
-        && !workspace.is_some_and(|space| blockers::space_blocked(records, &tx.state(), space));
+        && !launch
+            .space
+            .as_ref()
+            .is_some_and(|space| blockers::space_blocked(records, &tx.state(), space));
     if let Some(space) = &launch.space {
         super::failures::replace(tx, space);
     }
@@ -647,7 +649,7 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
     }
     let workspace = launch_workspace(tx.state(), launch)?;
     let waits_for_setup = match (workspace, launch.awaits) {
-        (Some(_), Awaits::Preparation { .. }) => true,
+        (Some(_), Awaits::NewSpace { .. }) => true,
         (Some(workspace), Awaits::FailedSetup) => {
             !launch.request.start.launch.now && setup_failed(tx.state(), workspace)?
         }

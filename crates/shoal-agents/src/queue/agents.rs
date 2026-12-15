@@ -74,7 +74,7 @@ impl Agents {
         (pr, blockers): (Option<ItemInput>, WorkerBlockers),
     ) -> Result<QueueAdmission> {
         let awaits = match awaits_preparation {
-            true => Awaits::Preparation {
+            true => Awaits::NewSpace {
                 at_once: std::mem::take(&mut launch.now),
             },
             false => Awaits::FailedSetup,
