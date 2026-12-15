@@ -8676,7 +8676,12 @@ Dependency = Literal["blocked", "parent", "thread", "stacked", "lease", "serves"
 DeviceGrant = Literal["user"]
 DeviceId = str
 DeviceName = str
-DiskProblem = Literal["low_space", "reading_unavailable", "store_write_failed", "reserve_unavailable"]
+DiskProblem = Literal[
+    "low_space",
+    "reading_unavailable",
+    "store_write_failed",
+    "reserve_unavailable",
+]
 DisplacingWork = Literal["ci_job", "command", "seed_build", "agent"]
 Done2 = Union[Withdrawn, Completion]
 Dumped = Union[Entry2, Record2, StateAt]
