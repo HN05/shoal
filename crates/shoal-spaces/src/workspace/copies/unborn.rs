@@ -86,14 +86,17 @@ impl Spaces {
             commit: source.head.clone(),
             reference: None,
         });
-        let id = workspace.id.clone();
+        let (id, worktree) = (
+            workspace.id.clone(),
+            workspace.repository.worktree.id.clone(),
+        );
         (self.store)
             .write(move |db| {
                 let base = StoredBase {
                     commit: base.commit,
                     reference: base.reference,
                 };
-                super::super::creation::write_base(db, &id, base)
+                super::super::creation::write_base(db, (&id, &worktree), base)
             })
             .await
     }

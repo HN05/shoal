@@ -248,6 +248,28 @@ pub(crate) fn recorded_workspace(
     Ok(Some(workspace))
 }
 
+/// The worktree `worktree` as the space `id` acts in it, with its details,
+/// whether or not the space's agent works there.
+pub(crate) fn recorded_workspace_in(
+    db: &Read<'_>,
+    records: &dyn Records,
+    id: &SpaceId,
+    worktree: &shoal_ids::worktree_ids::WorktreeId,
+) -> Result<Option<Workspace>> {
+    let Some(mut workspace) = shoal_store::spaces::find_workspace_in(db.state(), id, worktree)?
+    else {
+        return Ok(None);
+    };
+    load_details(
+        db,
+        records,
+        &store::repositories(db.state()),
+        &mut workspace,
+    )?;
+    super::spaces::load_states(db, records, std::slice::from_mut(&mut workspace))?;
+    Ok(Some(workspace))
+}
+
 /// `repositories` holds the workspace's own.
 fn load_details(
     db: &Read<'_>,

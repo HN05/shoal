@@ -477,10 +477,10 @@ impl Spaces {
         if workspace.checkout.git_dir() == Some(git_dir.as_path()) {
             return Ok(!marked);
         }
-        let id = workspace.id.clone();
+        let id = worktree_id(workspace).clone();
         self.store
             .write(move |db| {
-                crate::spaces::records::update_workspace(db, &id, |row| row.set_git_dir(git_dir));
+                crate::spaces::records::update_worktree(db, &id, |row| row.set_git_dir(git_dir));
                 Ok(true)
             })
             .await

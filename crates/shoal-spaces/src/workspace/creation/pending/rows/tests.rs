@@ -63,7 +63,7 @@ fn a_workspace_keeps_its_plan_until_its_worktree_is_created() -> Result<()> {
     let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
     put(&tx, &worktree, &plan);
     assert_eq!(read(&tx.state(), &id)?, Some(plan));
-    forget(&tx, &id);
+    forget(&tx, &worktree);
     assert_eq!(read(&tx.state(), &id)?, None);
     Ok(())
 }

@@ -50,7 +50,7 @@ impl Spaces {
     ) -> Result<RecordedWorkspace> {
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
-            Placement::Below(_) | Placement::TakingTask => record,
+            Placement::Below(_) | Placement::TakingTask | Placement::Holding => record,
         };
         ensure!(
             worktree.plan().is_some() == record.checkout.is_pending(),
@@ -118,7 +118,7 @@ fn record_workspace(
 ) -> Result<Workspace> {
     let replaced = match &placement {
         Placement::Replacing(_) => Some(&record.id),
-        Placement::Below(_) | Placement::TakingTask => None,
+        Placement::Below(_) | Placement::TakingTask | Placement::Holding => None,
     };
     availability::ensure_branch_available(
         &tx.state(),
@@ -154,10 +154,21 @@ fn record_workspace(
     }
     let mut record = record;
     worktree_row::record_worktree(tx, &mut record, base_worktree.as_ref(), worktree.plan())?;
+    let worktree = record.repository.worktree.id.clone();
     // Named first, so a conversion's event names the worktree. A
     // new space's record names it from the start.
-    spaces::records::work_in(tx, &record.id, Some(&record.repository.worktree.id));
+    if !matches!(placement, Placement::Holding) {
+        spaces::records::work_in(tx, &record.id, Some(&worktree));
+    }
     let number = match &placement {
+        Placement::Holding => {
+            let access = crate::model::Access::Write;
+            crate::accesses::records::grant(tx, &record.id, &worktree, access, true);
+            shoal_store::spaces::space(&tx.state(), &record.id)
+                .context("the space that holds the worktree went")?
+                .number
+                .unwrap_or_default()
+        }
         Placement::Replacing(converting) => {
             converting.replace_chat(tx)?;
             record.number
@@ -198,6 +209,9 @@ pub(super) enum Placement {
     Below(tree::Parent),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask,
+    /// Held by the space whose ID the workspace takes, which goes on
+    /// working where it did.
+    Holding,
 }
 
 pub(in crate::workspace) struct RecordedWorkspace {

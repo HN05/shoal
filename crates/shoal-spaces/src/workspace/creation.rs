@@ -62,6 +62,9 @@ pub struct NewWorkspace<'a> {
     /// The commit that keeps the unsaved files the new branch starts with,
     /// as a copy another joined machine carried here does.
     pub files: Option<CommitId>,
+    /// The space that holds the new worktree, with write access, without
+    /// working there, in place of a new space whose agent works there.
+    pub held_by: Option<SpaceId>,
 }
 
 impl Default for NewWorkspace<'_> {
@@ -78,6 +81,7 @@ impl Default for NewWorkspace<'_> {
             number: None,
             pending: false,
             files: None,
+            held_by: None,
         }
     }
 }
@@ -242,6 +246,7 @@ impl Spaces {
             number,
             pending,
             files,
+            held_by,
         } = new;
         let existing = match &source {
             WorkspaceSource::Existing { restores: None, .. } => Some(branch.as_str()),
@@ -270,7 +275,7 @@ impl Spaces {
             None => SpaceName::derive(&name, "workspace"),
         };
         let mut workspace = Workspace::record(
-            id.unwrap_or_else(SpaceId::generate),
+            held_by.clone().or(id).unwrap_or_else(SpaceId::generate),
             repo.id.clone(),
             name,
             path,
@@ -288,9 +293,10 @@ impl Spaces {
         let mode = converts
             .as_ref()
             .map(|converting| converting.mode().clone());
-        let placement = match converts {
-            Some(converting) => Placement::Replacing(converting),
-            None => Placement::Below(self.parent_link(daemon, parent).await?),
+        let placement = match (converts, held_by) {
+            (Some(converting), _) => Placement::Replacing(converting),
+            (None, Some(_)) => Placement::Holding,
+            (None, None) => Placement::Below(self.parent_link(daemon, parent).await?),
         };
         let record = Inserted {
             placement,
@@ -304,7 +310,7 @@ impl Spaces {
             .insert_workspace_as(workspace, base_branch, record)
             .await?;
         if pending {
-            return self.workspace_by_id(&workspace.workspace.id).await;
+            return self.reread(&workspace.workspace).await;
         }
         self.create_recorded_worktree(daemon, repo, workspace, git)
             .await
@@ -356,11 +362,11 @@ impl Spaces {
     ) -> Result<Workspace> {
         match materialized {
             Ok(needs_setup) => {
-                self.finish_materialization(&workspace.id, needs_setup && !workspace.setup_skipped)
+                self.finish_materialization(workspace, needs_setup && !workspace.setup_skipped)
                     .await?
             }
             Err(error) => {
-                (self.fail_creation(&workspace.id, format!("{error:#}"))).await?;
+                (self.fail_creation(workspace, format!("{error:#}"))).await?;
                 let (name, number) = (&workspace.name, workspace.number);
                 bail!(
                     "creating the worktree of {name} failed: {error:#}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",
@@ -368,7 +374,7 @@ impl Spaces {
                 );
             }
         }
-        self.workspace_by_id(&workspace.id).await
+        self.reread(workspace).await
     }
 
     /// A restore's `files` go in before the workspace can be used.
@@ -504,13 +510,14 @@ impl Spaces {
     ) -> Result<String> {
         let (commit, reference) = recorded_base(repo, base).await?;
         let (id, recorded_commit) = (workspace.id.clone(), commit.clone());
+        let worktree = workspace.repository.worktree.id.clone();
         (self.store)
             .write(move |db| {
                 let base = StoredBase {
                     commit: recorded_commit.into(),
                     reference,
                 };
-                write_base(db, &id, base)
+                write_base(db, (&id, &worktree), base)
             })
             .await?;
         Ok(commit)
@@ -533,8 +540,8 @@ impl Spaces {
 
     /// Refuses a workspace another operation, such as a removal, took
     /// while its worktree was created.
-    async fn finish_materialization(&self, id: &SpaceId, needs_setup: bool) -> Result<()> {
-        let id = id.to_owned();
+    async fn finish_materialization(&self, workspace: &Workspace, needs_setup: bool) -> Result<()> {
+        let id = workspace.repository.worktree.id.clone();
         let state = if needs_setup {
             WorkspaceState::Preparing
         } else {
@@ -543,14 +550,13 @@ impl Spaces {
         self.store
             .write(move |db| {
                 let preparing = [WorkspaceState::Preparing];
-                match crate::workspace::lifecycle::move_space_to(db, &id, &preparing, state, None)?
-                {
+                match crate::workspace::lifecycle::move_to(db, &id, &preparing, state, None)? {
                     Transition::Moved => {}
                     Transition::Stale(current) => bail!("workspace is {current}"),
                     Transition::Gone => bail!("workspace no longer exists"),
                 }
                 let mut created = Ok(());
-                crate::spaces::records::update_workspace(db, &id, |row| {
+                crate::spaces::records::update_worktree(db, &id, |row| {
                     row.setup_finished = !needs_setup && !row.setup_skipped;
                     created = row.created();
                 });
@@ -565,15 +571,18 @@ impl Spaces {
     /// the same transaction that it gives the chat back, so a retry that
     /// takes the workspace once the creation lets go of it takes over from
     /// that undo.
-    async fn fail_creation(&self, id: &SpaceId, error: String) -> Result<()> {
-        let id = id.to_owned();
+    async fn fail_creation(&self, workspace: &Workspace, error: String) -> Result<()> {
+        let (id, worktree) = (
+            workspace.id.clone(),
+            workspace.repository.worktree.id.clone(),
+        );
         self.store
             .write(move |tx| {
                 let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
                 let failed = WorkspaceState::Failed;
-                let moved = crate::workspace::lifecycle::move_space_to(
+                let moved = crate::workspace::lifecycle::move_to(
                     tx,
-                    &id,
+                    &worktree,
                     &from,
                     failed,
                     Some(&error),
@@ -639,11 +648,21 @@ pub(super) async fn creates_branch_at(
     Ok(creates)
 }
 
-/// Record `base` as the base of the workspace `id`.
-pub(super) fn write_base(db: &Write<'_>, id: &SpaceId, base: StoredBase) -> Result<()> {
+/// Record `base` as the base of the worktree `worktree`, which the
+/// journaled creation of the space `id` names while that space works
+/// there.
+pub(super) fn write_base(
+    db: &Write<'_>,
+    (id, worktree): (&SpaceId, &WorktreeId),
+    base: StoredBase,
+) -> Result<()> {
+    let works_there = shoal_store::spaces::worktree_of(&db.state(), id).as_ref() == Some(worktree);
     let before = crate::spaces::records::base_ref(db, id);
-    crate::spaces::records::update_workspace(db, id, |row| row.set_base(base));
-    crate::spaces::records::journal_base_ref(db, id, before)
+    crate::spaces::records::update_worktree(db, worktree, |row| row.set_base(base));
+    match works_there {
+        true => crate::spaces::records::journal_base_ref(db, id, before),
+        false => Ok(()),
+    }
 }
 
 /// The commit and full ref name `shoal diff` records for a workspace base.

@@ -211,7 +211,7 @@ impl Spaces {
             .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         // Read again under the Git gate, which a removal takes first.
-        let workspace = self.workspace_by_id(&workspace.id).await?;
+        let workspace = self.reread(&workspace).await?;
         let recorded = self.claim_pending_worktree(&workspace).await?;
         if let Err(error) = base {
             let failed = self.record_creation(&workspace, Err(error)).await;
@@ -257,7 +257,7 @@ impl Spaces {
             source,
             git_profile,
             mode,
-        } = rows::read(&self.store.state(), &workspace.id)?
+        } = rows::read_worktree(&self.store.state(), &workspace.repository.worktree.id)?
             .context("the claimed worktree has no creation plan")?;
         let git_profile = git_profile.as_deref();
         let (workspace, creation) = match self.prepared_creation(repo, workspace, source).await {
@@ -490,18 +490,19 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<RecordedWorkspace> {
         let (id, name) = (workspace.id.clone(), workspace.name.clone());
+        let worktree = workspace.repository.worktree.id.clone();
         let workspace = workspace.clone();
         let wanted = Wanted::exclusive(ClaimKind::Creation, [&id]);
         let (creation, ()) = self
             .claims
             .try_take_recorded(wanted, move |tx, _| {
-                let Some(_plan) = rows::read(&tx.state(), &id)? else {
+                let Some(_plan) = rows::read_worktree(&tx.state(), &worktree)? else {
                     bail!("{name} already has its worktree");
                 };
                 let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
-                match crate::workspace::lifecycle::move_space_to(
+                match crate::workspace::lifecycle::move_to(
                     tx,
-                    &id,
+                    &worktree,
                     &from,
                     WorkspaceState::Preparing,
                     None,

@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::{Read, State};
 
@@ -145,6 +145,28 @@ impl Spaces {
     /// does.
     pub async fn workspace_by_id(&self, id: &SpaceId) -> Result<Workspace> {
         (self.space_by_id(id).await?.into_workspace()).map_err(|chat| no_worktree(&chat))
+    }
+
+    /// The worktree `worktree` as the space `id` acts in it, whether or not
+    /// the space's agent works there.
+    pub async fn workspace_in(
+        &self,
+        id: &SpaceId,
+        worktree: &shoal_ids::worktree_ids::WorktreeId,
+    ) -> Result<Workspace> {
+        let (id, worktree, records) = (id.to_owned(), worktree.to_owned(), self.records.clone());
+        let found = self
+            .store
+            .read(move |db| crate::workspace::recorded_workspace_in(db, &*records, &id, &worktree));
+        found
+            .await?
+            .context("the worktree or the space acting in it went")
+    }
+
+    /// `workspace` read again: its worktree as its space acts there.
+    pub async fn reread(&self, workspace: &Workspace) -> Result<Workspace> {
+        self.workspace_in(&workspace.id, &workspace.repository.worktree.id)
+            .await
     }
 
     pub async fn space_exists(&self, id: &SpaceId) -> Result<bool> {

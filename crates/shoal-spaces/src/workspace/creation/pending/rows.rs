@@ -68,15 +68,16 @@ shoal_states::states!(
 /// The plan of the pending worktree of the workspace `id`; none once the
 /// worktree exists or the workspace is gone.
 pub(super) fn read(state: &State, id: &SpaceId) -> Result<Option<PendingWorktree>> {
-    let plan = plan_key(state, id).and_then(|key| state.get::<PendingPlanKind>(&key));
-    plan.map(|row| row.plan.worktree()).transpose()
+    match shoal_store::spaces::worktree_of(state, id) {
+        Some(worktree) => read_worktree(state, &worktree),
+        None => Ok(None),
+    }
 }
 
-/// The key of the plan of the worktree the workspace `id` works in, while
-/// it has one.
-fn plan_key(state: &State, id: &SpaceId) -> Option<Key> {
-    let worktree = shoal_store::spaces::worktree_of(state, id)?;
-    Some(Key::new(worktree.as_str()))
+/// The plan of the pending worktree `id`; none once it exists or went.
+pub(super) fn read_worktree(state: &State, id: &WorktreeId) -> Result<Option<PendingWorktree>> {
+    let plan = state.get::<PendingPlanKind>(&Key::new(id.as_str()));
+    plan.map(|row| row.plan.worktree()).transpose()
 }
 
 /// The plans of the pending worktrees of the repository `repository`.
@@ -131,10 +132,8 @@ pub(in crate::workspace) fn put(db: &Write<'_>, id: &WorktreeId, plan: &PendingW
 }
 
 /// Forget the plan of the workspace `id`, whose worktree Git created.
-pub(in crate::workspace) fn forget(db: &Write<'_>, id: &SpaceId) {
-    if let Some(key) = plan_key(&db.state(), id) {
-        db.remove(&PlanWriter::new(), &key);
-    }
+pub(in crate::workspace) fn forget(db: &Write<'_>, id: &WorktreeId) {
+    db.remove(&PlanWriter::new(), &Key::new(id.as_str()));
 }
 
 /// What a plan's record holds.

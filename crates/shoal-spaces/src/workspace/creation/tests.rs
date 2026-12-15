@@ -303,7 +303,7 @@ async fn a_creation_that_ends_leaves_a_workspace_a_removal_took() {
             .await
             .unwrap();
     }
-    let finished = manager.spaces.finish_materialization(&workspace.id, false);
+    let finished = manager.spaces.finish_materialization(&workspace, false);
     let error = finished.await.unwrap_err();
     assert!(error.to_string().contains("removing"), "{error:#}");
     let failed = manager
@@ -454,4 +454,41 @@ async fn manual_removal_waits_through_seeding() -> anyhow::Result<()> {
     assert!(!workspace.path.exists());
     fixture.store.shutdown().await;
     Ok(())
+}
+
+#[tokio::test]
+async fn a_space_holds_a_new_worktree_without_working_there() {
+    let manager = Fixture::new().await;
+    let checkout = shoal_core::test_support::repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await
+        .unwrap();
+    let holder = manager
+        .create_workspace(&repo.id, "holder".into(), None, None, None)
+        .await
+        .unwrap();
+    let new = NewWorkspace {
+        held_by: Some(holder.id.clone()),
+        ..Default::default()
+    };
+
+    let held = (manager.spaces)
+        .create_workspace_with(&*manager, &repo.id, "held".into(), None, new)
+        .await
+        .unwrap();
+
+    let worktree = &held.repository.worktree.id;
+    assert_ne!(worktree, &holder.repository.worktree.id);
+    assert!(held.path.exists());
+    let state = manager.store.state();
+    let own = shoal_store::spaces::worktree_of(&state, &holder.id);
+    assert_eq!(own.as_ref(), Some(&holder.repository.worktree.id));
+    let accessors = crate::accesses::records::accessors(&state, worktree);
+    assert!(
+        matches!(accessors.as_slice(), [access] if access.space == holder.id && access.hold),
+        "{accessors:?}"
+    );
+    let row = shoal_store::spaces::worktree_row(&state, worktree).unwrap();
+    assert_eq!(row.state, WorkspaceState::Ready);
 }

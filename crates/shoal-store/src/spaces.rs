@@ -303,6 +303,19 @@ pub fn find_workspace(state: &State, id: &SpaceId) -> Result<Option<Workspace>> 
     crate::rows::workspace_of(space, workspace).map(Some)
 }
 
+/// The worktree `worktree` as the space `id` acts in it, while both exist,
+/// whether or not its agent works there.
+pub fn find_workspace_in(
+    state: &State,
+    id: &SpaceId,
+    worktree: &WorktreeId,
+) -> Result<Option<Workspace>> {
+    let (Some(space), Some(workspace)) = (space(state, id), worktree_row(state, worktree)) else {
+        return Ok(None);
+    };
+    crate::rows::workspace_of(space, workspace).map(Some)
+}
+
 /// The lifecycle state of the workspace `id`, while it exists.
 pub fn workspace_state(state: &State, id: &SpaceId) -> Option<WorkspaceState> {
     Some(workspace_row(state, id)?.state)
