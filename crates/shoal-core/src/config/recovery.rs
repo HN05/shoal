@@ -130,6 +130,10 @@ impl Source {
 
     pub(crate) fn repository(file: PathBuf, config: &super::repo::RepoConfig) -> Result<Self> {
         let mut values = toml::Value::try_from(config)?;
+        remove_unset_sections(
+            &mut values,
+            &toml::Value::try_from(super::repo::RepoConfig::default())?,
+        );
         values
             .as_table_mut()
             .context("repository config is a table")?
@@ -210,6 +214,22 @@ fn skip_rejected(sources: &mut [Source], error: &anyhow::Error) -> Option<Diagno
         }
     }
     None
+}
+
+fn remove_unset_sections(value: &mut toml::Value, defaults: &toml::Value) {
+    let (Some(table), Some(defaults)) = (value.as_table_mut(), defaults.as_table()) else {
+        return;
+    };
+    table.retain(|key, value| {
+        let Some(default) = defaults.get(key) else {
+            return true;
+        };
+        if *value == *default {
+            return false;
+        }
+        remove_unset_sections(value, default);
+        true
+    });
 }
 
 fn lookup<'a>(value: &'a toml::Value, path: &[String]) -> Option<&'a toml::Value> {

@@ -310,6 +310,28 @@ fn an_invalid_mode_combination_preserves_the_modes_other_settings() -> Result<()
     assert!(!mode.repository);
     assert_eq!(mode.instructions, "Sort issues.");
     assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
-    assert_eq!(config.diagnostics[0].setting, ["modes", "triage", "worktree"]);
+    assert_eq!(
+        config.diagnostics[0].setting,
+        ["modes", "triage", "worktree"]
+    );
+    Ok(())
+}
+
+#[test]
+fn layered_section_errors_name_only_layers_that_set_the_section() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(
+        &paths,
+        "[machine.proxies.team]\nupstream = 'https://example.com/v1'\n",
+    );
+    let config = super::super::Config::load(&paths)?;
+    let layers = super::super::repo::ConfigLayers {
+        worktree_file: super::super::repo::parse("[agents.profiles.codex]\nproxy = 'team'\n")?,
+        ..Default::default()
+    };
+    let settings = config.resolve(&layers)?;
+    assert_eq!(settings.diagnostics.len(), 1, "{:?}", settings.diagnostics);
+    assert_eq!(settings.diagnostics[0].file, PathBuf::from(".shoal.toml"));
     Ok(())
 }
