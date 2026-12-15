@@ -113,3 +113,13 @@ pub struct CachePlan {
     pub device: u64,
     pub inodes: std::collections::BTreeMap<String, u64>,
 }
+
+pub type OutputTargets = std::collections::BTreeMap<SpaceId, OutputTarget>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OutputTarget {
+    pub worktree: shoal_ids::worktree_ids::WorktreeId,
+    pub path: std::path::PathBuf,
+    pub device: u64,
+    pub outputs: Vec<String>,
+}

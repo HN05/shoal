@@ -1,7 +1,7 @@
 use super::Manager;
 use anyhow::Result;
 use shoal_daemon_base::callers::{Caller, Requester};
-use shoal_repositories::seed::reset::OutputRequest;
+use shoal_repositories::seed::reset::{OutputMode, OutputRequest};
 use shoal_spaces::cleanup::{self, ManualCleanup, Pick, PickExt, Selection};
 
 pub(super) async fn authorize_named(
@@ -65,7 +65,7 @@ pub(super) async fn cleanup(
         caller,
         pid: selection.requester,
         named: matches!(selection.outputs, Pick::Only(_)),
-        dry_run,
+        mode: OutputMode::Local { dry_run },
     };
     report.outputs = manager.repositories.cleanup_outputs(manager, request).await;
     Ok(report)

@@ -6,7 +6,6 @@ use anyhow::Result;
 use eligibility::check_outputs;
 use measure::Listing;
 use shoal_core::{fsutil::off_runtime, process::DirectoryUsers};
-use shoal_daemon_base::callers::Caller;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     cleanup::{OutputCleanup, OutputOutcome, OutputSkip as Skip},
@@ -19,12 +18,14 @@ mod activity;
 mod disk;
 mod eligibility;
 mod install;
+mod manual;
 mod measure;
 mod measurements;
 mod purge;
 mod times;
 
 pub use disk::DiskResets;
+pub use manual::{OutputMode, OutputRequest};
 pub use measurements::Measurements;
 
 struct Inspection<'a> {
@@ -47,34 +48,6 @@ struct SnapshotFiles {
 }
 
 impl Repositories {
-    pub async fn cleanup_outputs(
-        &self,
-        daemon: &dyn Daemon,
-        request: OutputRequest<'_>,
-    ) -> Vec<OutputCleanup> {
-        let activity = Activity::new(request.caller, request.pid, self.records.clone());
-        let mut inspection = Inspection {
-            activity: &activity,
-            measurements: &mut Measurements::default(),
-            repositories: request.repositories,
-            snapshots: HashMap::new(),
-            users: DirectoryUsers::default(),
-        };
-        let plans = self
-            .plan_outputs(daemon, &mut inspection, request.spaces, request.named)
-            .await;
-        let mut reports = Vec::new();
-        for plan in plans {
-            reports.push(if request.dry_run {
-                plan.report
-            } else {
-                self.apply_reset(daemon, plan, &activity, &inspection.snapshots)
-                    .await
-            });
-        }
-        reports
-    }
-
     async fn apply_reset(
         &self,
         daemon: &dyn Daemon,
@@ -202,15 +175,6 @@ impl Repositories {
         }
         Ok(eligibility::inputs(&ws.path, snapshot).await?.err())
     }
-}
-
-pub struct OutputRequest<'a> {
-    pub spaces: Vec<Space>,
-    pub repositories: &'a [Repository],
-    pub caller: &'a Caller,
-    pub pid: u32,
-    pub named: bool,
-    pub dry_run: bool,
 }
 
 impl SnapshotFiles {

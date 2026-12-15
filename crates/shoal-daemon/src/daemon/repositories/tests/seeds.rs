@@ -238,7 +238,7 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
         events::{EventItem, SpaceEvent},
         model::EventCause,
     };
-    use shoal_repositories::seed::reset::OutputRequest;
+    use shoal_repositories::seed::reset::{OutputMode, OutputRequest};
     let (temp, manager) = manager().await;
     if !native_cloning(temp.path()) {
         return Ok(());
@@ -261,14 +261,14 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
     fs::File::open(ws.path.join("seed.sh"))?.set_modified(std::time::UNIX_EPOCH)?;
     let mut target = crate::model::Space::from(ws.clone());
     target.agent = Some("codex".parse()?);
-    let reset = async |dry_run| {
+    let reset = async |mode: OutputMode<'_>| {
         let request = OutputRequest {
             spaces: vec![target.clone()],
             repositories: std::slice::from_ref(&repo),
             caller: Caller::root(),
             pid: 0,
             named: true,
-            dry_run,
+            mode,
         };
         manager
             .repositories
@@ -277,13 +277,23 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
     };
     let lifecycle = || shoal_store::lifecycle::lifecycle(&manager.store.state(), &ws.id).unwrap();
     let before = lifecycle().generation;
-    let preview = reset(true).await;
+    let mut targets = Default::default();
+    let preview = reset(OutputMode::Preview(&mut targets)).await;
     assert_eq!(lifecycle().generation, before);
     let OutputOutcome::Reset { bytes } = preview[0].outcome else {
         panic!("{preview:?}")
     };
     assert!(out.join("extra").exists());
-    let result = reset(false).await;
+    let mut changed = targets.clone();
+    changed.get_mut(&ws.id).unwrap().outputs.push("new".into());
+    let refused = reset(OutputMode::Confirmed(&changed)).await;
+    assert!(
+        matches!(refused[0].outcome, OutputOutcome::Failed(_)),
+        "{refused:?}"
+    );
+    assert!(out.join("extra").exists());
+    assert_eq!(lifecycle().generation, before);
+    let result = reset(OutputMode::Confirmed(&targets)).await;
     let released = lifecycle();
     assert_ne!(released.generation, before);
     assert_eq!(released.state, shoal_protocol::state::WorkspaceState::Ready);
