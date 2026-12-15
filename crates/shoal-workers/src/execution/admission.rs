@@ -874,7 +874,10 @@ impl Holding {
     async fn request_again(&self) -> Result<CommandAdmission> {
         let shared = self.shared.upgrade().context("the run ended")?;
         let execution = shared.execution.borrow().clone();
-        let admit_as = execution.map_or(AdmitAs::New, |execution| AdmitAs::Running { execution });
+        let admit_as = execution.map_or(AdmitAs::New, |execution| AdmitAs::Running {
+            execution,
+            jobs_at_start: shared.jobs_at_start,
+        });
         let request = CommandAdmission::request(
             &self.paths,
             self.space.clone(),

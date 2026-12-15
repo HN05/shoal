@@ -298,11 +298,20 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Its tools take the jobs admission grants it as it starts.
-    pub fn takes_concurrency(&self) {
+    /// Its tools take the jobs admission grants it as it starts, or run
+    /// those an earlier daemon granted, `started_with`, which count as
+    /// young since this daemon knows none of their ages.
+    pub fn takes_concurrency(&self, started_with: Option<u32>) {
+        let at_start = match started_with {
+            Some(jobs) => AtStart::Granted {
+                jobs,
+                at: Instant::now(),
+            },
+            None => AtStart::Waiting,
+        };
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
-            run.at_start = Some(AtStart::Waiting);
+            run.at_start = Some(at_start);
         }
     }
 

@@ -114,7 +114,7 @@ pub async fn admit_command(
     let mut admission = agents.request_command(&admitting, &request, stops).await?;
     admission.pauses_with(move |pausing| drop(pauses.send(pausing)));
     if admitting.takes_concurrency() {
-        admission.takes_concurrency();
+        admission.takes_concurrency(started_with(&request.admit_as));
     }
     if admitting.jobserver() {
         let known = match request.admit_as {
@@ -162,6 +162,15 @@ pub async fn admit_command(
             .await;
     }
     Ok(())
+}
+
+/// The jobs the tools of a run that `admit_as` admits as running took from
+/// an earlier daemon.
+fn started_with(admit_as: &AdmitAs) -> Option<u32> {
+    match admit_as {
+        AdmitAs::Running { jobs_at_start, .. } => *jobs_at_start,
+        AdmitAs::New | AdmitAs::AfterStop => None,
+    }
 }
 
 /// The build tools that take the concurrency of the run `request` names in
@@ -361,7 +370,7 @@ impl Agents {
         peer: Option<i32>,
     ) -> Result<Admitting> {
         let space = daemon.spaces().space(&request.space).await?;
-        if let AdmitAs::Running { execution } = &request.admit_as {
+        if let AdmitAs::Running { execution, .. } = &request.admit_as {
             self.ensure_running_wrapper(execution, &space.id, peer)
                 .await?;
         }
@@ -429,7 +438,7 @@ impl Agents {
             after_stop,
             move |reason: &str| drop(stops.send(reason.to_owned())),
         );
-        if let AdmitAs::Running { execution } = &request.admit_as {
+        if let AdmitAs::Running { execution, .. } = &request.admit_as {
             admission.runs_as(Some(RunProcesses::Execution(execution.clone())));
         }
         if request.now || matches!(request.admit_as, AdmitAs::Running { .. }) {

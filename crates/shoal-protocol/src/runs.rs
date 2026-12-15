@@ -118,8 +118,11 @@ pub enum AdmitAs {
     AfterStop,
     /// The run of `execution`, running already, whose wrapper lost the
     /// daemon that admitted it: admitted at once, only to that wrapper.
+    /// Its tools still run the `jobs_at_start` an earlier daemon granted.
     Running {
         execution: ExecutionId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jobs_at_start: Option<u32>,
     },
 }
 

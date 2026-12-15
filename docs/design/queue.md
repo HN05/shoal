@@ -902,8 +902,9 @@ the command passes none. The agent's own `--test-threads` or `-jobs` thus
 wins. Its reads record as the run's concurrency N, or its jobserver's jobs
 where more, so its key's job cost follows from the jobs Shoal granted, and
 calibration absorbs what the agent's own flags change. A daemon that
-restarts while the command runs counts it at its jobserver's jobs, or
-without a jobserver at its whole estimate, since the wrapper reports no N.
+restarts while the command runs learns N from the wrapper's renewed
+request, and counts each of its jobs as young, since it knows none of
+their ages.
 
 On macOS, parallel testing boots simulator clones of a GB or more each,
 which run under CoreSimulatorService and launchd outside the run's tree.

@@ -229,7 +229,7 @@ fn a_command_without_a_jobserver_runs_at_the_jobs_granted_as_it_started() {
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
-    admission.takes_concurrency();
+    admission.takes_concurrency(None);
     let [(id, _)] = queue.starting_runs().try_into().ok().unwrap();
     assert_eq!(id, admission.id());
     queue.grant_at_start(&[(admission.id(), 3)]);

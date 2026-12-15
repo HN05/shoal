@@ -597,6 +597,7 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
     command_execution(&fixture, &workspace, "other", 1).await;
     let running = |execution: &str| AdmitAs::Running {
         execution: execution.into(),
+        jobs_at_start: None,
     };
     let (refused, _) = request(
         &fixture,
@@ -618,6 +619,35 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
         wrapper.frame().await,
         AdmissionFrame::Admitted { .. }
     ));
+}
+
+#[tokio::test]
+async fn a_restarted_daemon_counts_a_running_command_at_its_earlier_start_jobs() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    let command = CommandKey::Argv(vec!["xcodebuild".into(), "test".into()]);
+    for report in ["first", "second"] {
+        let mut wrapper = admit_command_key(&fixture, &workspace, command.clone(), true).await;
+        wrapper.frame().await;
+        wrapper.end(reported_run(report, 3 * GIB)).await;
+    }
+    command_execution(&fixture, &workspace, "own", std::process::id()).await;
+    let running = AdmitAs::Running {
+        execution: "own".into(),
+        jobs_at_start: Some(8),
+    };
+    let (response, mut wrapper) = request(&fixture, &workspace, command, false, running).await;
+    assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted {
+            jobs_at_start: Some(8),
+            ..
+        }
+    ));
+    let controlled = fixture.agents.agent_queue.controlled_runs();
+    let at_start: Vec<_> = controlled.iter().map(|(_, run)| run.at_start).collect();
+    assert_eq!(at_start, [8]);
 }
 
 #[tokio::test]
