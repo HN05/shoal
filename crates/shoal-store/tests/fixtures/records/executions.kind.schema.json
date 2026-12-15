@@ -243,6 +243,9 @@
         }
       ]
     },
+    "shoal_run": {
+      "type": "boolean"
+    },
     "space_id": {
       "$ref": "#/$defs/SpaceId"
     },

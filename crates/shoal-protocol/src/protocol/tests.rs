@@ -318,6 +318,7 @@ fn tracked_execution_requests_require_a_known_kind() {
             source: None,
             job: false,
             jobserver: false,
+            shoal_run: false,
             publish: false,
             reattach: true,
             queue_entry: None,

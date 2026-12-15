@@ -8,6 +8,7 @@ use shoal_protocol::executions::ExecutionKind;
 pub(super) enum Mode {
     Command,
     Recorded {
+        shoal_run: bool,
         directory: Option<PathBuf>,
     },
     /// A `shoal run` command that holds `admission` while it runs, kept
@@ -63,7 +64,7 @@ pub(super) enum Mode {
 impl Mode {
     pub(super) fn directory<'a>(&'a self, root: &'a std::path::Path) -> &'a std::path::Path {
         match self {
-            Self::Recorded { directory } | Self::Admitted { directory, .. } => {
+            Self::Recorded { directory, .. } | Self::Admitted { directory, .. } => {
                 directory.as_deref().unwrap_or(root)
             }
             _ => root,
@@ -113,6 +114,16 @@ impl Mode {
             Self::Admitted { admission, .. } => Some(admission),
             _ => None,
         }
+    }
+
+    pub(super) fn shoal_run(&self) -> bool {
+        matches!(
+            self,
+            Self::Recorded {
+                shoal_run: true,
+                ..
+            } | Self::Admitted { .. }
+        )
     }
 
     /// Whether `shoal resume` reports its command once `shoal stop`

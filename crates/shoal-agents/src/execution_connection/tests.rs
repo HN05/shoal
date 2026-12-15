@@ -20,6 +20,7 @@ pub(super) fn context(space: &SpaceId, agent: Option<&str>) -> ExecutionContext 
         reattach: true,
         job: false,
         jobserver: false,
+        shoal_run: false,
         publish: false,
         queue_entry: None,
         demo: None,

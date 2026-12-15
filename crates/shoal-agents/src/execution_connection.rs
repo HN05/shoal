@@ -60,6 +60,7 @@ pub struct ExecutionContext {
     pub job: bool,
     /// The job runs under a jobserver its wrapper holds.
     pub jobserver: bool,
+    pub shoal_run: bool,
     /// It pushes for the workspace, as Shoal's own Git operation.
     pub publish: bool,
     /// The starting queue entry whose slot this agent takes over.

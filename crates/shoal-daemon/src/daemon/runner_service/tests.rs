@@ -1434,6 +1434,7 @@ async fn connect_runner(
             reattach,
             job: true,
             jobserver: false,
+            shoal_run: false,
             publish: false,
             queue_entry: None,
             demo: None,

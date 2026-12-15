@@ -81,9 +81,13 @@ pub async fn run_command(
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
     let directory = run.as_ref().and_then(|run| run.directory.clone());
+    let shoal_run = run.is_some();
     let run = run.filter(|_| !caller.env.is_set(env::ADMITTED_RUN));
     let Some(run) = run else {
-        let mode = Mode::Recorded { directory };
+        let mode = Mode::Recorded {
+            directory,
+            shoal_run,
+        };
         return run_tracked(caller, workspace, command, mode, None).await;
     };
     let mut admit_as = AdmitAs::New;

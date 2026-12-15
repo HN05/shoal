@@ -68,6 +68,7 @@ pub async fn register(
         reattach,
         job,
         jobserver,
+        shoal_run,
         publish,
         queue_entry,
         demo,
@@ -128,6 +129,7 @@ pub async fn register(
         agent: tracks_agent,
         job,
         publish,
+        shoal_run,
         stops_with_daemon: !reattach,
     };
     let begun = agents

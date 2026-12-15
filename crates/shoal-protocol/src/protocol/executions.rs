@@ -49,6 +49,8 @@ pub enum ExecutionMethod {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         jobserver: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shoal_run: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         publish: bool,
         /// The wrapper keeps its command running when the daemon goes away
         /// and returns with [`Reattachment::Reattach`](super::Reattachment::Reattach).

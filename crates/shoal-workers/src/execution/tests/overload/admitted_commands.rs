@@ -165,6 +165,13 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
         }
     })
     .await;
+    let registered_runs = || {
+        shoal_store::executions::of_space(&manager.store.state(), &workspace.id)
+            .into_iter()
+            .filter(|execution| execution.details.shoal_run)
+            .count()
+    };
+    assert_eq!(registered_runs(), 1);
     assert!(queue.stop_measured(
         &running,
         shoal_protocol::runs::CommandStop::Protection {
@@ -178,6 +185,7 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
         }
     })
     .await;
+    assert_eq!(registered_runs(), 0);
     // The PID is the child's, not yet reaped.
     let pid = rustix::process::Pid::from_raw(child.id().unwrap().cast_signed()).unwrap();
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();

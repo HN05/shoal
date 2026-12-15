@@ -68,6 +68,7 @@ impl Running {
                 reattach: false,
                 job: false,
                 jobserver: false,
+                shoal_run: false,
                 publish: false,
                 queue_entry: None,
                 demo: None,

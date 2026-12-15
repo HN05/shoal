@@ -109,6 +109,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         reattach: true,
         job: false,
         jobserver: false,
+        shoal_run: false,
         publish: false,
         queue_entry: None,
         demo: None,

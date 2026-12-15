@@ -118,6 +118,7 @@ pub struct ExecutionRequest {
     /// Whether its wrapper stops instead of reattaching when the daemon
     /// exits.
     pub stops_with_daemon: bool,
+    pub shoal_run: bool,
 }
 
 #[derive(Default)]
@@ -147,6 +148,7 @@ struct ExecutionRecord {
     place: Option<ExecutionPlace>,
     /// Its wrapper stops instead of reattaching when the daemon exits.
     stops_with_daemon: bool,
+    shoal_run: bool,
 }
 
 impl ExecutionRecord {
@@ -386,6 +388,7 @@ impl Agents {
             agent,
             job,
             publish,
+            shoal_run,
             stops_with_daemon,
         } = request;
         let tier = tier::Runs {
@@ -410,6 +413,7 @@ impl Agents {
             wrapper,
             demo,
             place,
+            shoal_run,
             stops_with_daemon,
         };
         let (space_id, preparation, registered) = self
@@ -622,6 +626,7 @@ impl Agents {
             wrapper,
             demo,
             place,
+            shoal_run,
             stops_with_daemon,
         } = record;
         // A place's ownership moves only once no close claims it.
@@ -639,6 +644,7 @@ impl Agents {
                 // gates that a restart releases.
                 let reattach_token = (kind == ExecutionKind::Command).then_some(&scope_token);
                 let record = StoredExecution {
+                    shoal_run,
                     wrapper: wrapper.clone(),
                     ..StoredExecution::default()
                 };

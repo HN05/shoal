@@ -94,6 +94,8 @@ pub struct RecordedExecution {
 /// What an execution keeps beside its space and state.
 #[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct StoredExecution {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shoal_run: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrapper: Option<Identity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,6 +121,7 @@ impl StoredExecution {
     /// What `execution` keeps beside its space and state.
     pub fn of(execution: &Execution) -> Self {
         Self {
+            shoal_run: false,
             wrapper: execution.wrapper.clone(),
             child: execution.child.clone(),
             group_id: execution.group_id,
@@ -147,6 +150,7 @@ impl RecordedExecution {
     /// The execution this record keeps.
     pub fn execution(&self) -> Result<Execution> {
         let StoredExecution {
+            shoal_run: _,
             wrapper,
             child,
             group_id,

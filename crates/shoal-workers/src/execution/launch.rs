@@ -716,6 +716,7 @@ async fn open_execution(
         source: mode.source(),
         job: mode.runs_job(),
         jobserver: mode.job_jobserver().is_some(),
+        shoal_run: mode.shoal_run(),
         publish: mode.publishes(),
         merge: match mode {
             Mode::Merge { options, .. } => Some(Box::new(options.clone())),

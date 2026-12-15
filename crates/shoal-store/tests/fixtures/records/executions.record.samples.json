@@ -46,7 +46,9 @@
       "pid": 123
     }
   },
-  {},
+  {
+    "shoal_run": true
+  },
   {
     "child": {
       "birth": "Sat Nov 28 10:00:00 2026",

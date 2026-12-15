@@ -20,7 +20,7 @@ pub(crate) fn details() -> Vec<StoredExecution> {
             "agent": "claude", "model": "opus", "effort": "high", "mode": "worker",
             "narrowing": {"control_any_space": "propose", "merge": "gate", "push": "propose"},
         },
-        {},
+        {"shoal_run":true},
         {
             "wrapper": {"pid": 456, "birth": "Sat Nov 28 10:00:01 2026",
                 "unique": {"boot": "b1", "id": 9}},

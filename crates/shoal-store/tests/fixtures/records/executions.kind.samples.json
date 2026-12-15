@@ -53,6 +53,7 @@
   {
     "id": "run-1",
     "number": 2,
+    "shoal_run": true,
     "space_id": "work",
     "state": "stopping"
   },

@@ -219,6 +219,9 @@
         }
       ]
     },
+    "shoal_run": {
+      "type": "boolean"
+    },
     "wrapper": {
       "anyOf": [
         {

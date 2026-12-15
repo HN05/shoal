@@ -509,6 +509,7 @@ async fn execution_scope_preserves_role_authorization_and_expires() {
                     reattach: false,
                     job: false,
                     jobserver: false,
+                    shoal_run: false,
                     publish: false,
                     queue_entry: None,
                     demo: None,

@@ -242,6 +242,10 @@ its execution. Its wrapper prints what holds it back. It holds the admission
 over a connection of its own while the command runs, so a long wait holds back
 no daemon update.
 
+The wrapper identifies `shoal run` at registration, including nested runs
+that share admission. The execution record keeps this flag across daemon
+restarts. Older records lack the flag.
+
 The wrapper tells the daemon what the command holds every few seconds. As the
 command ends, it reports its peak, how long it ran, whether it ended on its own
 and whether the OOM killer hit it. On Linux it reads the command's scope every

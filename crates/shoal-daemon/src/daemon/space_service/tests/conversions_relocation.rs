@@ -692,6 +692,7 @@ async fn exit_before_reporting(
             reattach: true,
             job: false,
             jobserver: false,
+            shoal_run: false,
             publish: false,
             caller: Caller::root().clone(),
             queue_entry: None,
