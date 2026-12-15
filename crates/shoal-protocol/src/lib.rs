@@ -57,6 +57,7 @@ pub mod queue;
 pub mod rank;
 pub mod reach;
 pub mod recovery;
+pub mod references;
 pub mod refusal;
 pub mod removal;
 pub mod repository;
