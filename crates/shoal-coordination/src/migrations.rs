@@ -16,12 +16,13 @@ use crate::threads::{
 };
 
 mod party_numbers;
+mod post_numbers;
 
 /// The coordination schema.
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 16,
+    version: 17,
     floor: 15,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -54,14 +55,24 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::S
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
-const MIGRATIONS: &[Migration] = &[(
-    16,
-    include_str!("migrations/0016_party_numbers.sql"),
-    Some(Step::Records(&[RecordEdit::Derive {
-        kind: "thread_numbers",
-        derive: party_numbers::derive,
-    }])),
-)];
+const MIGRATIONS: &[Migration] = &[
+    (
+        16,
+        include_str!("migrations/0016_party_numbers.sql"),
+        Some(Step::Records(&[RecordEdit::Derive {
+            kind: "thread_numbers",
+            derive: party_numbers::derive,
+        }])),
+    ),
+    (
+        17,
+        include_str!("migrations/0017_post_numbers.sql"),
+        Some(Step::Records(&[RecordEdit::Derive {
+            kind: "thread_posts",
+            derive: post_numbers::derive,
+        }])),
+    ),
+];
 
 #[cfg(test)]
 mod tests;

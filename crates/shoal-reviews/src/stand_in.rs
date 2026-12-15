@@ -347,6 +347,7 @@ impl StandInRecords {
     fn shoal_post(id: i64, text: &str, code: Vec<CodeRef>) -> Post {
         Post {
             id,
+            number: u32::try_from(id).unwrap(),
             created_at: UnixTime::from_seconds(id),
             side: Some(Side::Opener),
             sender: Sender::Shoal,

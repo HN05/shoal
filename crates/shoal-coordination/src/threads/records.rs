@@ -207,6 +207,7 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
         .collect::<Result<_>>()?;
     Ok(Post {
         id: stored.id,
+        number: stored.number,
         created_at: stored.created_at,
         side: stored.side,
         sender: stored.sender,
@@ -686,6 +687,7 @@ pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
 /// Record `new`, without the files and code it names; the post's ID.
 fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
     let id = stored::next_post_id(tx);
+    let number = stored::next_post_number(&tx.state(), new.thread);
     let sender = new.author.space;
     let forwarded_to = new.forwards.flatten();
     stored::put_post(
@@ -693,6 +695,7 @@ fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
         StoredPost {
             id,
             thread_id: new.thread,
+            number,
             created_at: UnixTime::now(),
             side: new.author.side,
             sender: new.author.sender,

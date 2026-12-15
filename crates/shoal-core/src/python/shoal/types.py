@@ -5617,6 +5617,7 @@ class PortSpecification:
 @dataclass(frozen=True)
 class Post:
     id: int
+    number: int
     created_at: UnixTime
     side: Optional[Side] = _runtime.field(absent=None)
     sender: Sender

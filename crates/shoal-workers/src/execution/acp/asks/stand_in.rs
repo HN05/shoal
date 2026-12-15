@@ -192,6 +192,7 @@ pub(in crate::execution::acp) fn thread(posts: Vec<Post>, resolved: bool) -> Thr
 pub(in crate::execution::acp) fn post(id: i64, side: Side, post: NewPost) -> Post {
     Post {
         id,
+        number: u32::try_from(id).unwrap(),
         created_at: shoal_protocol::time::UnixTime::from_seconds(id),
         side: Some(side),
         sender: Sender::User,

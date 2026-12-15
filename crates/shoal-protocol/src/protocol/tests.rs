@@ -420,7 +420,7 @@ mod requests;
 async fn a_thread_too_large_for_a_frame_arrives_in_pieces_that_join() {
     let choices: Vec<String> = (1..=20).map(|number| format!("choice {number}")).collect();
     let post = |id: i64| {
-        serde_json::json!({"id": id, "created_at": 0, "side": "holder", "sender": "space",
+        serde_json::json!({"id": id, "number": id, "created_at": 0, "side": "holder", "sender": "space",
             "text": "Which?", "ui": crate::surfaces::Surface::choices(&choices, None, None)})
     };
     let thread: crate::threads::Thread = serde_json::from_value(serde_json::json!({

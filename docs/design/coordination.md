@@ -682,6 +682,12 @@ the roles the absorbed space held. It links the threads the absorbed space
 linked and numbers the others it took part in, keeping the number it gave each
 already, and the absorbed space's posts there name the copies of their files.
 
+A thread numbers its posts from 1 in the order they arrive, so
+`s3/t2/post4` names one post in every party's numbering of the thread. A new
+post takes the number after the highest the thread holds. Only Shoal's
+closing posts, which a reopen drops, ever leave the thread, so a dropped last
+closing post is the only number a later post takes again.
+
 A request that binds a commit and no longer applies stays as outdated until its
 workspace goes. Its number is thus never reused, and a decision meant for it
 cannot approve a newer commit.

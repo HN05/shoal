@@ -50,7 +50,7 @@ fn a_thread_shows_whose_turn_it_is_or_how_it_ended() {
         }
         serde_json::from_value::<shoal_protocol::threads::Thread>(thread).unwrap()
     };
-    let post = |side: &str| serde_json::json!({"id": 1, "created_at": 0, "side": side, "sender": "space", "text": "A?"});
+    let post = |side: &str| serde_json::json!({"id": 1, "number": 1, "created_at": 0, "side": side, "sender": "space", "text": "A?"});
     assert_eq!(
         render::status(&thread(serde_json::json!([]), None)),
         "empty"
@@ -117,7 +117,7 @@ fn an_invitation_names_the_parties_it_invited() {
     });
     let thread: shoal_protocol::threads::Thread = serde_json::from_value(thread).unwrap();
     let post = serde_json::json!({
-        "id": 2, "created_at": 0, "sender": "user", "text": "You own the API",
+        "id": 2, "number": 2, "created_at": 0, "sender": "user", "text": "You own the API",
         "invited": [{"kind": "space", "id": "w2", "name": "api", "number": 2}, {"kind": "user"}],
     });
     let post: shoal_protocol::threads::Post = serde_json::from_value(post).unwrap();

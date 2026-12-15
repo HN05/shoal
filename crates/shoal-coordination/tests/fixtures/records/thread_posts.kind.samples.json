@@ -9,6 +9,7 @@
     "forwards": true,
     "id": 1,
     "in_chat": true,
+    "number": 1,
     "sender": "space",
     "sender_id": "work",
     "sender_name": "worker",
@@ -20,6 +21,7 @@
   {
     "created_at": 1795721037,
     "id": 2,
+    "number": 2,
     "sender": "shoal",
     "side": "holder",
     "text": "Postgres?",
@@ -49,6 +51,7 @@
     },
     "created_at": 1795721037,
     "id": 3,
+    "number": 3,
     "sender": "user",
     "sender_id": "00000000-0000-0000-0000-000000000000",
     "side": "opener",
@@ -61,6 +64,7 @@
     },
     "created_at": 1795721037,
     "id": 4,
+    "number": 4,
     "sender": "shoal",
     "text": "Postgres?",
     "thread_id": 1
@@ -68,6 +72,7 @@
   {
     "created_at": 1795721037,
     "id": 5,
+    "number": 5,
     "sender": "shoal",
     "text": "Postgres?",
     "thread_id": 1
@@ -85,6 +90,7 @@
         "id": "00000000-0000-0000-0000-000000000000"
       }
     ],
+    "number": 6,
     "sender": "space",
     "sender_id": "lead",
     "text": "Postgres?",

@@ -72,7 +72,7 @@ fn a_space_whose_threads_fill_more_than_a_frame_arrives_whole() {
                 "kind": "question", "name": "Which?", "opener": "space",
                 "holder": {"kind": "user"}, "created_at": 0,
                 "posts": [{
-                    "id": item, "created_at": 0, "side": "opener", "sender": "space",
+                    "id": item, "number": item, "created_at": 0, "side": "opener", "sender": "space",
                     "text": "x".repeat(16_000),
                 }],
             })

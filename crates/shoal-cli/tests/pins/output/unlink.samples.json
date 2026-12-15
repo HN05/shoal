@@ -237,6 +237,7 @@
             "kind": "user"
           }
         ],
+        "number": 1,
         "sender": "space",
         "side": "opener",
         "space": {
@@ -249,6 +250,7 @@
         "created_at": 1795900120,
         "id": 5,
         "in_chat": true,
+        "number": 2,
         "sender": "shoal",
         "text": "text 2"
       },
@@ -262,6 +264,7 @@
         },
         "created_at": 1795900180,
         "id": 6,
+        "number": 3,
         "sender": "user",
         "side": "holder",
         "text": "text 3"

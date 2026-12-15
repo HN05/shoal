@@ -752,6 +752,7 @@
                   "kind": "user"
                 }
               ],
+              "number": 1,
               "sender": "space",
               "side": "opener",
               "space": {
@@ -764,6 +765,7 @@
               "created_at": 1795900060,
               "id": 4,
               "in_chat": true,
+              "number": 2,
               "sender": "shoal",
               "text": "text 1"
             },
@@ -777,6 +779,7 @@
               },
               "created_at": 1795900120,
               "id": 5,
+              "number": 3,
               "sender": "shoal",
               "side": "holder",
               "text": "text 2"
@@ -2804,6 +2807,7 @@
                 "kind": "space"
               },
               "id": 3,
+              "number": 1,
               "sender": "space",
               "side": "opener",
               "space": {
@@ -2816,6 +2820,7 @@
               "created_at": 1795900060,
               "id": 4,
               "in_chat": true,
+              "number": 2,
               "sender": "shoal",
               "text": "text 1"
             },
@@ -2829,6 +2834,7 @@
               },
               "created_at": 1795900120,
               "id": 5,
+              "number": 3,
               "sender": "shoal",
               "side": "holder",
               "text": "text 2"
@@ -4690,6 +4696,7 @@
                 "kind": "space"
               },
               "id": 3,
+              "number": 1,
               "sender": "space",
               "side": "opener",
               "space": {
@@ -4702,6 +4709,7 @@
               "created_at": 1795900060,
               "id": 4,
               "in_chat": true,
+              "number": 2,
               "sender": "shoal",
               "text": "text 1"
             },
@@ -4715,6 +4723,7 @@
               },
               "created_at": 1795900120,
               "id": 5,
+              "number": 3,
               "sender": "shoal",
               "side": "holder",
               "text": "text 2"

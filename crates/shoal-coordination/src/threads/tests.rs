@@ -922,6 +922,23 @@ async fn the_offer_a_caller_answers_is_the_other_side_s_latest_surface() {
 }
 
 #[tokio::test]
+async fn a_thread_numbers_its_posts_from_1_in_the_order_they_arrive() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
+    send(fixture, Caller::root(), &thread, "Which port?").await;
+    send(fixture, &caller(&tree.child), &thread, "Port 8080").await;
+    let thread = send(fixture, Caller::root(), &thread, "Which host?").await;
+    let numbers: Vec<(u32, &str)> = (thread.posts.iter())
+        .map(|post| (post.number, post.post.text.as_str()))
+        .collect();
+    assert_eq!(
+        numbers,
+        [(1, "Which port?"), (2, "Port 8080"), (3, "Which host?")]
+    );
+}
+
+#[tokio::test]
 async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     let tree = tree().await;
     let fixture = &tree.fixture;
@@ -1215,7 +1232,7 @@ fn a_thread_larger_than_a_frame_stays_listed_with_older_ones() {
     let thread = |id: i64, posts: usize| -> Thread {
         let choices: Vec<String> = (1..=20).map(|number| format!("choice {number}")).collect();
         let post = |post: usize| {
-            serde_json::json!({"id": post, "created_at": 0, "side": "holder", "sender": "space",
+            serde_json::json!({"id": post, "number": post, "created_at": 0, "side": "holder", "sender": "space",
                 "text": "Which?", "ui": Surface::choices(&choices, None, None)})
         };
         serde_json::from_value(serde_json::json!({

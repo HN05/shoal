@@ -149,6 +149,7 @@ pub(super) fn posts() -> Vec<StoredPost> {
     let bare = |id| StoredPost {
         id,
         thread_id: 1,
+        number: u32::try_from(id).unwrap(),
         created_at: UnixTime::from_seconds(1_795_721_037),
         side: None,
         sender: Sender::Shoal,

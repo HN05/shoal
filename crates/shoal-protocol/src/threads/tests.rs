@@ -14,6 +14,7 @@ fn post(id: i64, side: Side) -> Post {
 fn on(id: i64, side: Option<Side>) -> Post {
     Post {
         id,
+        number: u32::try_from(id).unwrap(),
         created_at: crate::time::UnixTime::from_seconds(id),
         side,
         sender: Sender::Space,

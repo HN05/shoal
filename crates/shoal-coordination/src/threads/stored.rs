@@ -238,6 +238,8 @@ pub(super) const BY_ALERT: Index<StoredPost> = Index {
 pub(crate) struct StoredPost {
     pub(crate) id: i64,
     pub(crate) thread_id: i64,
+    /// Its number in the thread, from 1.
+    pub(crate) number: u32,
     pub(crate) created_at: UnixTime,
     /// The side it was sent from, none for a participant's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -457,6 +459,12 @@ pub(super) fn find_posts<'a>(
     key: &Key,
 ) -> impl Iterator<Item = &'a StoredPost> + use<'a> {
     state.find::<PostKind>(index, key)
+}
+
+/// The number of the thread `thread`'s next post, after its highest.
+pub(super) fn next_post_number(state: &State, thread: i64) -> u32 {
+    let highest = posts(state, thread).iter().map(|post| post.number).max();
+    highest.unwrap_or(0) + 1
 }
 
 /// The ID of a new post, which no post took before.

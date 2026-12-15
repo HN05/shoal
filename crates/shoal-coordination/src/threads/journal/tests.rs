@@ -91,6 +91,7 @@ fn a_post_names_its_sender_and_a_forward_whom_it_went_to() {
 fn post_of(text: &str, forwarded_to: Option<Holder>) -> Post {
     Post {
         id: 1,
+        number: 1,
         created_at: UnixTime::from_seconds(1),
         side: Some(Side::Opener),
         sender: Sender::User,

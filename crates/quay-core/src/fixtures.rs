@@ -85,7 +85,7 @@ pub fn with_agent(mut record: SpaceRecord, state: ActivityState, since: i64) -> 
 
 pub fn post(id: i64, sender: &str, text: &str, created: i64) -> Value {
     let side = if sender == "user" { "holder" } else { "opener" };
-    json!({"id": id, "created_at": created, "side": side, "sender": sender, "text": text})
+    json!({"id": id, "number": id, "created_at": created, "side": side, "sender": sender, "text": text})
 }
 
 pub fn thread(
@@ -116,7 +116,7 @@ pub fn opened_by_user(
     let posts: Vec<Value> = (posts.iter().enumerate())
         .map(|(index, (side, text))| {
             let sender = if *side == "opener" { "user" } else { "space" };
-            json!({"id": index + 1, "created_at": 0, "side": side, "sender": sender, "text": text})
+            json!({"id": index + 1, "number": index + 1, "created_at": 0, "side": side, "sender": sender, "text": text})
         })
         .collect();
     serde_json::from_value(json!({

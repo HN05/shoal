@@ -707,6 +707,11 @@
           },
           "type": "array"
         },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "sender": {
           "$ref": "#/$defs/Sender"
         },
@@ -746,6 +751,7 @@
       },
       "required": [
         "id",
+        "number",
         "created_at",
         "sender",
         "text"

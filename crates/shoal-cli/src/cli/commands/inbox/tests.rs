@@ -44,7 +44,7 @@ fn a_thread_notes_its_latest_recommendation_and_files() {
         "kind": "question", "name": "Which layout?", "opener": "space",
         "holder": {"kind": "user"}, "created_at": 0,
         "posts": [{
-            "id": 1, "created_at": 0, "side": "opener", "sender": "space",
+            "id": 1, "number": 1, "created_at": 0, "side": "opener", "sender": "space",
             "text": "A or B?", "ui": Surface::choices(&["A".into(), "B".into()], Some("A"), None),
             "files": [file(1, "a.png"), file(2, "b.png")],
         }],
@@ -215,7 +215,7 @@ fn another_machines_thread_names_its_machine() {
                 "id": 1, "space_number": 4, "item": 1, "space_id": "remote", "space": "port",
                 "kind": "question", "name": "Which database?", "opener": "space",
                 "holder": {"kind": "user"}, "created_at": 0,
-                "posts": [{"id": 1, "created_at": 0, "side": "opener", "sender": "space",
+                "posts": [{"id": 1, "number": 1, "created_at": 0, "side": "opener", "sender": "space",
                            "text": "Postgres or SQLite?"}],
             }],
         }],
@@ -306,7 +306,7 @@ fn another_machines_thread_waits_once_under_a_listed_space_that_numbers_it() {
             "id": 1, "space_number": number, "item": 1, "space_id": "origin", "space": "origin",
             "kind": "question", "name": "Which database?", "opener": "space",
             "holder": {"kind": "user"}, "created_at": 0,
-            "posts": [{"id": 1, "created_at": 0, "side": "opener", "sender": "space",
+            "posts": [{"id": 1, "number": 1, "created_at": 0, "side": "opener", "sender": "space",
                        "text": "Postgres or SQLite?"}],
             "numbers": [
                 {"space_id": "origin", "space_number": 4, "item": 1},
