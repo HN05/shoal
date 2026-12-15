@@ -465,7 +465,7 @@ async fn a_space_with_several_issues_takes_the_highest_any_of_their_labels_maps_
 }
 
 #[tokio::test]
-async fn a_repository_whose_config_does_not_resolve_maps_no_labels_and_holds_up_no_other() {
+async fn a_repository_with_an_invalid_priority_uses_global_labels_and_holds_up_no_other() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     let broken = register(&manager, &temp, "broken").await;
@@ -478,19 +478,25 @@ async fn a_repository_whose_config_does_not_resolve_maps_no_labels_and_holds_up_
         "[priority.labels]\nurgent = 101\n",
     )
     .unwrap();
+    let settings = manager
+        .repositories
+        .repository_settings(&broken.id)
+        .await
+        .unwrap();
     assert!(
-        manager
-            .repositories
-            .repository_settings(&broken.id)
-            .await
-            .is_err()
+        settings
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.setting == ["priority", "labels", "urgent"]),
+        "{:?}",
+        settings.diagnostics
     );
 
     assert_eq!(
         waiting_priorities(&manager).await,
         [
+            ("broken".into(), Priority::URGENT),
             ("labelled".into(), Priority::URGENT),
-            ("broken".into(), Priority::NORMAL),
         ]
     );
 }

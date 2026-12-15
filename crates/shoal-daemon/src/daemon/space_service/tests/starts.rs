@@ -335,6 +335,9 @@ async fn a_failed_post_setup_hook_is_retried_by_setup() {
 #[tokio::test]
 async fn a_retry_configures_the_worktree_an_earlier_creation_left() {
     let (root, manager) = manager().await;
+    manager.publish_config(global_config(
+        "[machine.git_profiles.work]\nuser.email = 'work@example.invalid'\n",
+    ));
     let path = repository_with(
         root.path(),
         "repo",
@@ -348,7 +351,7 @@ async fn a_retry_configures_the_worktree_an_earlier_creation_left() {
     let started = start(&manager, &repository, "child", "HEAD").await;
     let _worker = fake::take(started.operation.as_deref().unwrap());
     let selector = SpaceSelector::id(&started.workspace.id);
-    // Git creates the worktree, but the profile it names is not defined.
+    git(&path, &["config", "core.worktree", path.to_str().unwrap()]);
     let failed = manager
         .spaces
         .create_pending_worktree(&*manager, &selector)
@@ -356,9 +359,7 @@ async fn a_retry_configures_the_worktree_an_earlier_creation_left() {
     assert!(failed.is_err(), "{failed:?}");
     let workspace = read(&manager, &started.workspace).await;
     assert!(workspace.checkout.is_pending() && workspace.path.exists());
-    manager.publish_config(global_config(
-        "[machine.git_profiles.work]\nuser.email = 'work@example.invalid'\n",
-    ));
+    git(&path, &["config", "--unset", "core.worktree"]);
     let created = manager
         .spaces
         .create_pending_worktree(&*manager, &selector)

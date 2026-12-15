@@ -97,7 +97,14 @@ fn a_prs_start_refuses_a_head_workspace_that_cannot_reopen_before_prompting() {
     fixture.add_github_origin();
     fixture.script_github(&github_pr(7, "topic"));
     let repo = fixture.repo.to_str().unwrap();
-    commit_resource_config(&fixture.repo, "git_profile = 'missing'\n");
+    fixture.ok(&[
+        "config",
+        "set",
+        "machine.git_profiles.work.user.email",
+        "work@example.invalid",
+    ]);
+    commit_resource_config(&fixture.repo, "git_profile = 'work'\n");
+    git(&fixture.repo, &["config", "core.worktree", repo]);
     let failed = fixture.run(&["create", repo, "--branch", "topic"]);
     assert!(!failed.status.success(), "{}", printed(&failed));
     let link = "https://github.com/team/project/pull/7";

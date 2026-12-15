@@ -10,7 +10,7 @@ use anyhow::Result;
 use super::*;
 
 fn parse(text: &str) -> Result<Tools> {
-    let config = crate::config::Config::from_toml(text)?;
+    let config = crate::config::Config::parse(text, &crate::paths::Paths::for_test("/home/test"))?;
     Ok(config.resolve(&Default::default())?.tools)
 }
 
