@@ -13,11 +13,18 @@ pub(crate) fn layer(agents: &Agents) -> Result<()> {
         crate::config_error::key(&path, entry(&path, agent))?;
     }
     for (name, agent) in &agents.profiles {
-        crate::config_error::at(&["agents", "profiles", name], crate::validate::name("AI tool", name))?;
+        crate::config_error::at(
+            &["agents", "profiles", name],
+            crate::validate::name("AI tool", name),
+        )?;
         if agent.command.is_some() || agent.base.is_some() || agent.resume_command.is_some() {
-            agent_name(name).with_context(|| crate::config_error::context(&format!("agents.profiles.{name}")))?;
+            agent_name(name).with_context(|| {
+                crate::config_error::context(&format!("agents.profiles.{name}"))
+            })?;
         }
-        ensure_no_cycle(agents, name).with_context(|| crate::config_error::context(&format!("agents.profiles.{name}.base")))?;
+        ensure_no_cycle(agents, name).with_context(|| {
+            crate::config_error::context(&format!("agents.profiles.{name}.base"))
+        })?;
     }
     Ok(())
 }
@@ -27,8 +34,11 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
     for (path, agent) in agents.entries() {
         if let Some(base) = &agent.base {
             crate::config_error::ensure(
-                &format!("{path}.base"), agents.runs_as_agent(base),
-                format_args!("{path}.base: {base:?} is not a built-in AI tool or one configured with a command or base"),
+                &format!("{path}.base"),
+                agents.runs_as_agent(base),
+                format_args!(
+                    "{path}.base: {base:?} is not a built-in AI tool or one configured with a command or base"
+                ),
             )?;
         }
     }
@@ -74,7 +84,8 @@ fn entry(path: &str, agent: &Agent) -> Result<()> {
         }
     }
     crate::config_error::ensure(
-        &format!("{path}.prompt_cache_minutes"), agent.prompt_cache_minutes != Some(0),
+        &format!("{path}.prompt_cache_minutes"),
+        agent.prompt_cache_minutes != Some(0),
         format_args!("{path}.prompt_cache_minutes must be at least 1"),
     )?;
     environment(agent).with_context(|| path.to_owned())?;
