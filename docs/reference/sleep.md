@@ -204,6 +204,7 @@ idle and receives passive updates on its next activity.
 You or a coordinator can run each of these for a space below. `shoal list`
 shows a sleeping idle agent as `asleep`, and `shoal status` adds a `Sleep`
 line. With `--json`, `sleep` is `turn`, `permanent` for `--after-each-turn`, or `manual`.
+`shoal sleep --json` gives the target name in `space` and its selector number in `number`.
 
 ### Sleep timer
 

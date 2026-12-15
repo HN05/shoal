@@ -13,6 +13,7 @@ pub struct WakeTimer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Slept {
     pub space: SpaceName,
+    pub number: shoal_ids::space_ids::SpaceNumber,
     pub sleep: Option<Sleep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wake_at: Option<UnixTime>,

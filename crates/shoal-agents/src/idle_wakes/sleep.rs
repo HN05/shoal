@@ -15,7 +15,7 @@ use crate::{
     time::UnixTime,
     wake_timers,
 };
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     sleep::{Slept, WakeTimer},
     space_names::SpaceSelector,
@@ -113,11 +113,19 @@ enum Release {
     Wake,
 }
 
-fn release(previous: Option<Sleep>, requested: Option<Sleep>, timer_set: bool) -> Result<Release> {
+fn release(
+    number: SpaceNumber,
+    previous: Option<Sleep>,
+    requested: Option<Sleep>,
+    timer_set: bool,
+) -> Result<Release> {
     match (previous, requested) {
         (Some(Sleep::Manual), None) => Ok(Release::CheckUpdates),
         (Some(Sleep::Manual), Some(Sleep::Turn | Sleep::Permanent)) => {
-            anyhow::bail!("manual sleep is active. Run shoal sleep --undo before changing modes")
+            anyhow::bail!(
+                "manual sleep is active. Run shoal sleep {} --undo before changing modes",
+                shoal_selectors::Selector::from(number)
+            )
         }
         (None, None) if !timer_set => Ok(Release::None),
         (_, None) => Ok(Release::Wake),
@@ -127,11 +135,13 @@ fn release(previous: Option<Sleep>, requested: Option<Sleep>, timer_set: bool) -
 
 fn record(
     tx: &Write<'_>,
+    number: SpaceNumber,
     id: &SpaceId,
     sleep: Option<Sleep>,
     timer: Option<WakeTimer>,
 ) -> Result<(Option<Sleep>, Option<UnixTime>, FollowUps)> {
     let release = release(
+        number,
         current(&tx.state(), id),
         sleep,
         wake_timers::due_at(&tx.state(), id).is_some(),
@@ -205,11 +215,12 @@ impl Agents {
         let idle_wake_minutes = self.idle_wake_minutes(daemon, &space).await?;
         let id = space.id.to_owned();
         let (sleep, wake_at, follow_ups) = (self.store)
-            .write(move |tx| record(tx, &id, sleep, timer))
+            .write(move |tx| record(tx, space.number, &id, sleep, timer))
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(Slept {
             space: space.name.to_owned(),
+            number: space.number,
             sleep,
             wake_at,
             idle_wake_minutes,

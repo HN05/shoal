@@ -11,6 +11,11 @@
     "SpaceName": {
       "type": "string"
     },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -25,6 +30,9 @@
         "integer",
         "null"
       ]
+    },
+    "number": {
+      "$ref": "#/$defs/SpaceNumber"
     },
     "sleep": {
       "anyOf": [
@@ -52,6 +60,7 @@
   },
   "required": [
     "space",
+    "number",
     "sleep",
     "idle_wake_minutes"
   ],

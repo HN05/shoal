@@ -7238,6 +7238,7 @@ class Skipped2:
 @dataclass(frozen=True)
 class Slept:
     space: SpaceName
+    number: SpaceNumber
     sleep: Optional[Sleep]
     wake_at: Optional[UnixTime] = _runtime.field(absent=None)
     idle_wake_minutes: Optional[int]

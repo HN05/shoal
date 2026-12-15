@@ -71,6 +71,7 @@ pub(super) fn deadline(
 
 fn summary(slept: &Slept) -> String {
     let space = &slept.space;
+    let target = shoal_selectors::Selector::from(slept.number);
     let sleep = match (slept.sleep, slept.idle_wake_minutes) {
         (Some(Sleep::Turn), _) => {
             format!(
@@ -78,10 +79,10 @@ fn summary(slept: &Slept) -> String {
             )
         }
         (Some(Sleep::Manual), _) => {
-            format!("{space}: Shoal queues updates until shoal sleep --undo.")
+            format!("{space}: Shoal queues updates until shoal sleep {target} --undo.")
         }
         (Some(Sleep::Permanent), _) => {
-            format!("{space}: the agent sleeps after every turn until shoal sleep --undo.")
+            format!("{space}: the agent sleeps after every turn until shoal sleep {target} --undo.")
         }
         (None, Some(minutes)) => {
             format!("{space}: awake; Shoal wakes the agent after {minutes} idle minutes.")
