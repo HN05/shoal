@@ -55,8 +55,6 @@ impl TakenJob {
 }
 
 impl Runner {
-    /// End the CI job in the workspace `space` for `cause` and record it to
-    /// rerun once its run has finished. Returns whether a job ran there.
     pub async fn stop_job_to_rerun(
         &self,
         daemon: &dyn Daemon,
@@ -125,9 +123,6 @@ impl Runner {
         }
     }
 
-    /// End every running CI job for `cause`, the machine's sleep or a
-    /// shutdown, as [`Self::stop_job_to_rerun`] does. Then hand the hub the
-    /// jobs cut off, and rerun those left whose runs have finished.
     pub async fn stop_jobs_to_rerun(&self, daemon: &dyn Daemon, cause: JobStop) {
         let jobs = match self.running_claims(daemon).await {
             Ok(jobs) => jobs,
@@ -347,8 +342,8 @@ fn cut_off_by(cause: JobStop) -> Option<String> {
 /// runner took is `known` and its forge `cancelled` it.
 fn rerun_outcome(known: bool, cancelled: bool) -> &'static str {
     match (known, cancelled) {
-        (true, true) => "cancelled on its forge; reruns once its run has finished",
-        (true, false) => "reruns once its run has finished",
+        (true, true) => "cancelled on its forge, automatic retry pending",
+        (true, false) => "automatic retry pending",
         (false, _) => "not rerun, since the job it took is unknown",
     }
 }

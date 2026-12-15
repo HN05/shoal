@@ -70,7 +70,7 @@ pub(super) async fn launch(
 /// run 1 pushed `main` at its head and runs 2 and 8 wait for PR 12 at that
 /// head, until `pull_head` moves the PR on, and the forge refuses to cancel
 /// run 8; run 9 waits for PR 13, whose head cannot be read; run 3 runs, and
-/// run 6 was cancelled.
+/// run 6 has a cancelled job and a waiting job.
 pub(super) struct Fixture {
     /// The jobs the forge lists as waiting.
     pub waiting: Arc<Mutex<Vec<Value>>>,
@@ -128,9 +128,9 @@ pub(super) async fn fixture(jobs: Vec<Value>, settings: &str) -> Fixture {
         } else if line == "GET /api/v1/repos/team/repo/actions/runs/6" {
             run(6, "push", &pushed, json!({"ref": "refs/heads/topic"}))
         } else if line == "GET /api/v1/repos/team/repo/actions/runs?run_number=6" {
-            let mut cancelled = run(6, "push", &pushed, json!({}));
-            cancelled["status"] = json!("cancelled");
-            json!({"workflow_runs": [cancelled]})
+            let mut waiting = run(6, "push", &pushed, json!({}));
+            waiting["status"] = json!("waiting");
+            json!({"workflow_runs": [waiting]})
         } else if line == "GET /api/v1/repos/team/repo/actions/runs/8" {
             run(8, "pull_request", &pushed, json!({"number": 12}))
         } else if line == "GET /api/v1/repos/team/repo/actions/runs/9" {
@@ -147,14 +147,25 @@ pub(super) async fn fixture(jobs: Vec<Value>, settings: &str) -> Fixture {
             waiting["status"] = json!("waiting");
             json!({"workflow_runs": [waiting]})
         } else if line == "GET /api/v1/repos/team/repo/actions/runs/6/jobs" {
-            json!([{"id": 8, "name": "rust", "run_id": 6, "status": "cancelled"}])
+            json!([
+                {"id": 8, "name": "rust", "run_id": 6, "status": "cancelled", "handle": "h6", "attempt": 1},
+                {"id": 9, "name": "crates", "run_id": 6, "status": "waiting"}
+            ])
+        } else if line == "POST /api/v1/repos/team/repo/actions/jobs/8/rerun" {
+            served_answers.lock().unwrap().insert(
+                "GET /api/v1/repos/team/repo/actions/runs/6/jobs".into(),
+                json!([
+                    {"id": 8, "name": "rust", "run_id": 6, "status": "waiting", "handle": "next", "attempt": 2},
+                    {"id": 9, "name": "crates", "run_id": 6, "status": "waiting"}
+                ]).to_string(),
+            );
+            return (204, Vec::new(), Vec::new());
         } else if line == "GET /api/v1/repos/team/repo/actions/jobs/8" {
             json!({"id": 8, "name": "rust", "run_id": 6, "task_id": 31})
         } else if line == "POST /api/actions/runner.v1.RunnerService/UpdateTask" {
             json!({"state": {"id": "31", "result": "RESULT_CANCELLED"}})
         } else if line == "POST /api/v1/repos/team/repo/actions/runs/3/cancel"
             || line == "POST /api/v1/repos/team/repo/actions/runs/2/cancel"
-            || line == "POST /api/v1/repos/team/repo/actions/jobs/8/rerun"
         {
             return (204, Vec::new(), Vec::new());
         } else if line == "POST /api/v1/repos/team/repo/actions/runs/8/cancel" {
@@ -1141,9 +1152,6 @@ async fn daemon_stop_cancels_a_jobs_run_and_stops_its_runner() {
     assert_eq!(logged_stops(&fixture.manager), [JobStop::DaemonStop]);
 }
 
-/// The stop before a system shutdown cancels a running job alone on its
-/// forge and stops its runner, then reruns the job at once, since its run
-/// has finished, telling the user.
 #[tokio::test]
 async fn a_system_shutdown_ends_a_job_alone_and_reruns_it() {
     let fixture = daemon_exit_with_runner(job("h6", 8, 6), Cancelling::SystemShutdown).await;
@@ -1232,9 +1240,6 @@ async fn a_signal_to_the_daemon_leaves_a_jobs_runner_running_for_the_next_daemon
     assert_eq!(manager.runner.claimed_jobs().await.unwrap().len(), 1);
 }
 
-/// A signal ending a job's wrapper's session, as a shutdown sends, has the
-/// daemon cancel the job alone before the runner stops, and the job
-/// reruns once its run has finished.
 #[tokio::test]
 async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
     use crate::{
@@ -1679,11 +1684,8 @@ async fn a_job_that_ended_stops_what_its_steps_left_and_names_it() {
     assert_eq!(stopped, [(pid, "sleep 600")]);
 }
 
-/// Load protection cancels the running job on the forge as its runner, then
-/// ends it once nothing else holds memory, records why, and reruns it on the
-/// forge once its run has finished, while readings have yet to recover.
 #[tokio::test]
-async fn load_protection_ends_a_job_last_and_reruns_it_once_its_run_finished() {
+async fn load_protection_retries_the_stopped_job_while_another_job_waits() {
     use crate::daemon::events::EventItem;
     use crate::daemon::overload::Pressure;
     use crate::protocol::{self, Control, ExecutionEvent};
@@ -1751,6 +1753,8 @@ async fn load_protection_ends_a_job_last_and_reruns_it_once_its_run_finished() {
     manager.runner.rerun_stopped_jobs().await.unwrap();
     manager.runner.rerun_stopped_jobs().await.unwrap();
     assert_eq!(reruns(&fixture, 8), 1);
+    assert_eq!(reruns(&fixture, 9), 0);
+    assert!(shoal_runner::test_support::stopped_jobs(&manager.store.state()).is_empty());
     // Load protection's reruns tell nobody.
     assert!(alerts(manager, AlertKind::JobsRerun).await.is_empty());
 }

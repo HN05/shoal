@@ -175,7 +175,7 @@ pub(crate) struct Rerun {
 }
 
 impl Rerun {
-    fn of(job: &RunJob) -> Self {
+    pub(crate) fn of(job: &RunJob) -> Self {
         Self {
             id: job.id,
             name: job.name.clone(),
@@ -240,4 +240,4 @@ pub(crate) fn ensure_restarted(rerun: &[Rerun], jobs: &[RunJob]) -> Result<()> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

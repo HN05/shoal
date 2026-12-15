@@ -5,45 +5,64 @@ module stopped_jobs {
   var pending: int
   var inFlight: int
   var stopped: bool
+  var visible: bool
 
   action init = all {
-    handle' = 1, pending' = 0, inFlight' = 0, stopped' = false,
+    handle' = 1, pending' = 0, inFlight' = 0, stopped' = false, visible' = false,
   }
 
   // records::keep
   action stop = all {
     not(stopped),
-    pending' = handle, stopped' = true,
+    pending' = handle, stopped' = true, visible' = false,
     handle' = handle, inFlight' = inFlight,
   }
 
   action read = all {
     inFlight == 0, pending != 0,
     inFlight' = pending,
-    handle' = handle, pending' = pending, stopped' = stopped,
+    handle' = handle, pending' = pending, stopped' = stopped, visible' = visible,
   }
 
-  action restartJob = all {
-    stopped,
-    handle' = handle + 1, stopped' = false,
+  action cancellationVisible = all {
+    stopped, not(visible),
+    visible' = true, stopped' = stopped, handle' = handle,
     pending' = pending, inFlight' = inFlight,
   }
 
-  // records::forget after a successful handoff or a settled retry.
+  // A manual retry or a successful retry whose response may be lost.
+  action restartJob = all {
+    visible,
+    handle' = handle + 1, stopped' = false, visible' = false,
+    pending' = pending, inFlight' = inFlight,
+  }
+
+  // RetryPolicy::decide for a job that can retry during an active run.
+  val canRetry = inFlight == handle and visible
+  action retry = all { canRetry, restartJob }
+
+  // records::forget after observing a replacement attempt.
   action forget = all {
     inFlight != 0, inFlight < handle,
     pending' = if (pending == inFlight) 0 else pending,
-    inFlight' = 0, handle' = handle, stopped' = stopped,
+    inFlight' = 0, handle' = handle, stopped' = stopped, visible' = visible,
   }
 
-  action restartDaemon = all {
-    inFlight' = 0, pending' = pending, handle' = handle, stopped' = stopped,
+  // An unfinished job, a refusal or a restart leaves the stop pending.
+  action leavePending = all {
+    inFlight' = 0, pending' = pending, handle' = handle, stopped' = stopped, visible' = visible,
   }
 
-  action step = any { stop, read, restartJob, forget, restartDaemon }
+  action step = any { stop, read, cancellationVisible, restartJob, retry, forget, leavePending }
 
   val invariants = stopped implies pending == handle
 
   run secondStopSurvivesCleanupTest = init.then(stop).then(read)
-    .then(restartJob).then(stop).then(forget).expect(pending == 2)
+    .then(cancellationVisible).then(restartJob).then(stop).then(forget)
+    .expect(pending == 2)
+
+  run lostResponseDoesNotRetryANewerAttemptTest = init.then(stop).then(read)
+    .expect(not(canRetry)).then(cancellationVisible).then(leavePending)
+    .then(read).then(retry).then(leavePending).then(read)
+    .expect(not(canRetry)).then(forget).expect(pending == 0)
 }

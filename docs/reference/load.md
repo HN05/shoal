@@ -148,11 +148,19 @@ On Forgejo, Shoal first cancels that job alone. The job shows as cancelled,
 and the run's other jobs go on. GitHub offers no such cancel, so there the job
 shows as failed.
 
-Shoal reruns the job on its forge as soon as its run has finished there,
-whatever this machine's readings. Each runner's [queue](queue.md) admits it as
-any other job. In a network, every machine's estimate of the rerun starts from
-what the stopped run reached, so the rerun starts only where that fits. When the run allows no rerun within a day, Shoal records a
-`runner_failed` alert.
+On Forgejo 17 and later, Shoal requests a retry as soon as the stopped job
+shows as cancelled or failed. Other jobs can still be waiting or running.
+Shoal requests only that job. Forgejo also restarts jobs that depend on it.
+On GitHub, Shoal waits for the run to finish.
+
+If a forge refuses the retry or Forgejo leaves the same attempt stopped, Shoal
+checks again for up to a day. Shoal skips a job someone has already retried.
+If the job still needs a retry after a day, Shoal sends a `runner_failed`
+alert.
+
+Shoal requests the retry regardless of this machine's readings. Each
+runner's [queue](queue.md) admits the retry like any other job. In a network,
+every machine's estimate starts from what the stopped job reached.
 
 ### OOM scores
 

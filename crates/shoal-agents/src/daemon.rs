@@ -748,8 +748,6 @@ pub trait JobStops: Send + Sync {
         why: JobStop,
     ) -> BoxFuture<'a, Result<Option<String>>>;
 
-    /// End the job of the space `id` for load protection, for `load`, to
-    /// rerun once its run has finished; whether it did.
     fn stop_job_for_overload<'a>(
         &'a self,
         id: &'a SpaceId,

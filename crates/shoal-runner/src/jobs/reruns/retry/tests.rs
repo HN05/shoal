@@ -97,3 +97,14 @@ async fn settling_an_earlier_attempt_keeps_a_new_stop_of_the_same_job() {
     let pending = runner.stopped_jobs().await.unwrap();
     assert_eq!(pending[0].handle.as_deref(), Some("second"));
 }
+
+#[tokio::test]
+async fn a_temporary_refusal_or_pending_cancellation_keeps_the_retry() {
+    let fixture = Fixture::new("").await;
+    let runner = &fixture.runner;
+    record(&fixture, 1, None).await;
+    let job = runner.stopped_jobs().await.unwrap().pop().unwrap();
+    let refused = Err(anyhow::anyhow!("retry temporarily refused"));
+    assert!(!runner.rerun_settled(&job, refused).await);
+    assert!(!runner.rerun_settled(&job, Ok(JobRerun::Unfinished)).await);
+}

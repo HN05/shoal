@@ -424,7 +424,7 @@ async fn forgejo_fails_a_job_rerun_it_accepts_but_leaves_cancelled() -> Result<(
 }
 
 #[tokio::test]
-async fn forgejo_reruns_no_job_of_an_unfinished_run() -> Result<()> {
+async fn forgejo_refuses_manual_failed_job_reruns_of_an_unfinished_run() -> Result<()> {
     use crate::test_support::{agent_on, repo_on};
     use shoal_forge_types::backends::ForgeKind;
     let server = forgejo_run("running", vec![("gate", "running"), ("rust", "cancelled")]);
@@ -466,7 +466,7 @@ fn only_a_run_the_forge_reports_successful_passes() -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn forgejo_run(
+fn forgejo_run(
     run: &'static str,
     jobs: Vec<(&'static str, &'static str)>,
 ) -> crate::test_support::Server {
@@ -490,7 +490,7 @@ pub(crate) fn forgejo_run(
     })
 }
 
-pub(crate) fn posts(server: &crate::test_support::Server) -> Vec<String> {
+fn posts(server: &crate::test_support::Server) -> Vec<String> {
     (server.received().into_iter())
         .map(|request| request.line)
         .filter(|line| line.starts_with("POST"))

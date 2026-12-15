@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::{
     capability,
     ci::checks::job_log::JobLog,
-    ci::{run::NewRun, run_action::RunOperation},
+    ci::{run::NewRun, run_action::RunOperation, stopped::RetryPolicy},
     transport::{account::Account, api::Request},
 };
 use shoal_forge_types::{
@@ -34,6 +34,10 @@ pub(crate) trait JobShapes: Supports {
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Runs: JobShapes {
+    fn stopped_job_retry(&self) -> RetryPolicy {
+        RetryPolicy::AfterRun
+    }
+
     fn start_run(&self, repo: &ForgeRepo, run: &NewRun) -> Result<Request>;
 
     fn started_run_url(&self, _repo: &ForgeRepo, _response: &Value) -> Option<String> {

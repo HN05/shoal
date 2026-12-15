@@ -52,8 +52,6 @@ impl Runner {
         Ok(())
     }
 
-    /// Rerun the jobs Shoal ended whose runs have finished, reading their
-    /// runs as often as a running job's.
     pub async fn rerun_stopped_jobs(&self) -> Result<()> {
         if !self.jobs.take_reruns_read() {
             return Ok(());
@@ -61,9 +59,6 @@ impl Runner {
         self.rerun_recorded_jobs().await
     }
 
-    /// Rerun each recorded job whose run has finished, and tell the user of
-    /// those a sleep or shutdown cut off. One caller runs at a time, so no job
-    /// reruns twice.
     pub(super) async fn rerun_recorded_jobs(&self) -> Result<()> {
         let _rerunning = self.claims.take(Wanted::sole(ClaimKind::JobReruns)).await?;
         let mut reran = Vec::new();
@@ -84,22 +79,24 @@ impl Runner {
         Ok(records::stopped(&self.store.state()))
     }
 
-    /// Have the forge rerun `job` as the user.
     async fn rerun(&self, job: &StoppedJob) -> Result<JobRerun> {
         let forge = self.forges.item_forge(&job.run).await?;
-        (forge.rerun_job(&self.forges.user_account(), &job.run, job.id)).await
+        let account = self.forges.user_account();
+        forge
+            .rerun_job(&account, &job.run, job.id, job.handle.as_deref())
+            .await
     }
 
-    /// Rerun `job`, which another machine cut off and handed the hub, on its
-    /// forge as the user once its run has finished. Says so instead when this
-    /// machine has no login of the user's for the forge.
     pub async fn rerun_cut_off(&self, job: &CutOffJob) -> Result<CutOffRerun> {
         let forge = self.forges.item_forge(&job.run).await?;
         let account = self.forges.user_account();
         if !account.has_login(&forge) {
             return Ok(CutOffRerun::NoLogin);
         }
-        Ok(match forge.rerun_job(&account, &job.run, job.job).await? {
+        let outcome = forge
+            .rerun_job(&account, &job.run, job.job, job.handle.as_deref())
+            .await?;
+        Ok(match outcome {
             JobRerun::Rerun => CutOffRerun::Rerun,
             JobRerun::Unfinished => CutOffRerun::Unfinished,
             JobRerun::Settled => CutOffRerun::Settled,

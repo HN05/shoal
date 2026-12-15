@@ -703,9 +703,9 @@ These cut a job off on every machine:
 - a hangup or terminate signal to the job's wrapper, as a logout or a shutdown
   sends.
 
-Shoal ends such a job as [load protection](load.md#stopped-ci-jobs) does: it
-cancels that job alone, then reruns it on its forge as soon as its run has finished, so any
-runner can take it. A `jobs_rerun` alert names each such job once it reruns.
+Shoal stops and retries the job as [load protection](load.md#stopped-ci-jobs)
+does. Any runner can take the retry. A `jobs_rerun` alert names each job
+Shoal retries after sleep or shutdown.
 
 On a machine joined to a [hub](network.md), a sleep or shutdown hands the jobs it
 cut off to the hub. The hub reruns them while the machine is away, through its

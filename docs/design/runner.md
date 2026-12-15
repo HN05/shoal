@@ -504,26 +504,30 @@ on handoff. Forgejo reuses a job ID across attempts and changes the handle.
 If a new attempt stops before the previous retry finishes, the runner and
 hub each remove a record only if its handle still matches the one they read.
 
-The job reruns once its run has finished. Until then the PR's check shows the
-job stopped. The user hears of each cut-off job once it reruns. Rerunning
-jobs and handing them to the hub take one claim, so no job reruns twice.
-[Stopped CI jobs](../reference/load.md#stopped-ci-jobs) says how protection's
-stops rerun.
+The forge backend decides when a stopped job can retry. On Forgejo the
+runner checks the job even while its run continues. A different handle
+means someone already retried the job, even if that attempt also failed.
+For stops recorded without a handle, only attempt 1 can safely retry.
+After a successful request the runner reads the jobs again. If Forgejo
+left the same attempt stopped, the retry stays pending. Other backends
+wait for the run to finish.
+
+[Stopped CI jobs](../reference/load.md#stopped-ci-jobs) covers the retry
+limit and admission. The runner serializes retries and handoffs under one
+claim. It tells the user when it retries a job that sleep or shutdown cut off.
 
 A machine that drops without announcing it leaves its job to the forge's
 timeout.
 
 ### The hub reruns what a sleep or shutdown cut off
 
-A sleeping or shut-down machine cannot rerun its jobs once their runs finish.
-So it hands the jobs it cut off to the [hub](hub.md) it joined. The hub reruns
-each once its run has finished, through the hub's own machine, or else the
-first connected one with the user's login for the run's forge. The machine
-forgets the jobs the hub keeps, so it never reruns one again once it is back.
+Before sleep or shutdown, a machine hands its stopped jobs to the
+[hub](hub.md) it joined. The hub applies the same retry policy through
+its own machine or a connected machine with the user's login for the forge.
+The sending machine forgets the jobs the hub keeps.
 
-A machine in no hub, the hub's own machine and one that cannot reach the hub
-keep their jobs. Each also reruns at once every job whose run has already
-finished.
+A machine outside a network, the hub itself and a machine that cannot
+reach the hub keep their own jobs and check them for retry before stopping.
 
 ### Leftover containers
 

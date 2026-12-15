@@ -233,11 +233,9 @@ agent once the proof holds, instead of leaving an execution nobody knows.
 
 ## Stopped CI jobs
 
-A CI job that load protection stops reruns on its forge once its run has
-finished, whatever this machine's readings. The forge offers the job to every
-runner, and each runner's queue admits it as any other job. Load thus never
-costs a job, only time. [Runner and triggers](runner.md) says how Shoal ends
-the job without cancelling its run.
+The runner [retries a stopped job](runner.md#cut-off-jobs-rerun) regardless
+of this machine's readings. The forge offers the job to every runner.
+Each runner's queue admits the retry like any other job.
 
 ## OOM scores
 

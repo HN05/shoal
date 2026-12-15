@@ -5,7 +5,10 @@ use shoal_refs::CommitId;
 use super::{Forgejo, actions};
 use crate::{
     ci::checks::job_log::JobLog,
-    ci::{approval::RUNS_PAGE, run::NewRun, run_action::RunOperation, runs::Runs},
+    ci::{
+        approval::RUNS_PAGE, run::NewRun, run_action::RunOperation, runs::Runs,
+        stopped::RetryPolicy,
+    },
     items::item::text,
     transport::{
         account::Account,
@@ -24,6 +27,10 @@ use shoal_forge_types::{
 };
 
 impl Runs for Forgejo {
+    fn stopped_job_retry(&self) -> RetryPolicy {
+        RetryPolicy::ByHandle
+    }
+
     /// Forgejo reports the run it starts when asked to; Gitea ignores the
     /// request and reports none.
     fn start_run(&self, repo: &ForgeRepo, run: &NewRun) -> Result<Request> {
