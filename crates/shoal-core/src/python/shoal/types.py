@@ -9346,7 +9346,7 @@ SkippedBy = Literal[
     "paused",
     "no_heavy_agents",
 ]
-Sleep = Literal["turn", "permanent"]
+Sleep = Literal["turn", "permanent", "manual"]
 SourceKind = Literal["timer", "webhook", "unowned_issue", "pull_request"]
 Space = Union[SpaceBranch, SpaceAt]
 Space2 = Union[Space2Branch, Space2At, Space2Variant3]

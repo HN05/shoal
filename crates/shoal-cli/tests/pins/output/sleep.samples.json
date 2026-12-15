@@ -1,5 +1,10 @@
 [
   {
+    "idle_wake_minutes": null,
+    "sleep": "manual",
+    "space": "review"
+  },
+  {
     "idle_wake_minutes": 3,
     "sleep": "turn",
     "space": "fix-login",

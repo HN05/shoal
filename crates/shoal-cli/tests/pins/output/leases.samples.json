@@ -471,7 +471,7 @@
           }
         ],
         "setup_skipped": true,
-        "sleep": "turn",
+        "sleep": "manual",
         "space_state": {
           "agent": {
             "state": "none"

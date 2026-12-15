@@ -6,5 +6,9 @@
   {
     "sleep": "permanent",
     "space_id": "space-1"
+  },
+  {
+    "sleep": "manual",
+    "space_id": "space-2"
   }
 ]

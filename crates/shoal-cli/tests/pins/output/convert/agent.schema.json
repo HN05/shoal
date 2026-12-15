@@ -2652,7 +2652,8 @@
     "Sleep": {
       "enum": [
         "turn",
-        "permanent"
+        "permanent",
+        "manual"
       ],
       "type": "string"
     },

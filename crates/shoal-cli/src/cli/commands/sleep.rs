@@ -67,6 +67,9 @@ fn summary(slept: &Slept) -> String {
                 "{space}: the agent sleeps from the end of its turn until its next turn starts."
             )
         }
+        (Some(Sleep::Manual), _) => {
+            format!("{space}: Shoal queues updates until shoal sleep --undo.")
+        }
         (Some(Sleep::Permanent), _) => {
             format!("{space}: the agent sleeps after every turn until shoal sleep --undo.")
         }
@@ -76,7 +79,7 @@ fn summary(slept: &Slept) -> String {
         (None, None) => format!("{space}: awake."),
     };
     match slept.wake_at {
-        Some(at) => format!("{sleep} Its timer wakes it at {}.", at.local_minutes()),
+        Some(at) => format!("{sleep} Its timer fires at {}.", at.local_minutes()),
         None => sleep,
     }
 }
