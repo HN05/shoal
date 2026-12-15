@@ -13,6 +13,7 @@ use crate::{
 };
 
 mod environment;
+mod lease;
 
 impl Spaces {
     pub async fn selected_workspace_hook(
@@ -33,12 +34,14 @@ impl Spaces {
         kind: HookKind,
     ) -> Result<Option<PathBuf>> {
         let layers = daemon.settings().workspace_layers(workspace).await?;
-        ensure_lease_hook_readable(kind, layers.rejected_worktree_file.as_deref())?;
+        let rejected = layers.rejected_worktree_file.clone();
+        let files = lease::config_files(&self.paths, &layers);
         let config = self.config.current();
         let layers = Box::new(layers);
         let settings =
             shoal_core::fsutil::off_runtime::run(move || config.resolve(&layers).map(Box::new))
                 .await?;
+        lease::ensure_readable(kind, rejected.as_deref(), &settings.diagnostics, &files)?;
         let Some(command) = kind.command(&settings) else {
             return Ok(None);
         };
@@ -62,19 +65,4 @@ impl Spaces {
                 .join(command),
         ))
     }
-}
-
-/// Refuses a lease hook while the worktree file, which may name it, is
-/// `rejected`: a lease is kept until its release hook ran, so leases neither
-/// come nor go without the file. Other hooks go with the ignored file.
-fn ensure_lease_hook_readable(kind: HookKind, rejected: Option<&str>) -> Result<()> {
-    if let (HookKind::PostResourceAcquire | HookKind::PreResourceRelease, Some(rejected)) =
-        (kind, rejected)
-    {
-        anyhow::bail!(
-            "the worktree's config file may name the {} hook, and the current format rejects it; fix the file first: {rejected}",
-            kind.key()
-        );
-    }
-    Ok(())
 }

@@ -153,6 +153,8 @@ withhold local secrets. Webhook signing-secret discovery also checks the
 checkout file strictly, including for workspaces whose file lacks that trigger.
 These exclusions apply to workspaces and chats until the files are repaired.
 
+Resource hooks follow the [lease retention rules](leases.md#resource-permits).
+
 ## Shared config
 
 The shared config holds what the user's machines share. It sits below the

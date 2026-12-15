@@ -116,6 +116,9 @@ Definitions that conflict only refuse new permits.
 Resource hooks run in the daemon after Shoal records a permit and before it
 frees one. A failed hook keeps the permit, so Shoal never loses track of a
 resource the hook may have left in use.
+Shoal refuses a lease change when recovery skipped its resource hook, section
+or file. A skipped release hook keeps the permit until the
+config is repaired and the hook succeeds.
 [Resource hooks](../reference/resources.md#resource-hooks) says when they run
 and what they receive.
 
