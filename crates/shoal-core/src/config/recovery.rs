@@ -28,7 +28,11 @@ impl Diagnostic {
         let ignored = if self.setting.is_empty() {
             "file".to_owned()
         } else {
-            self.setting.join(".")
+            self.setting
+                .iter()
+                .map(|key| toml_edit::Key::new(key.as_str()).to_string())
+                .collect::<Vec<_>>()
+                .join(".")
         };
         format!(
             "Shoal ignored {ignored} in {}{location}: {}. Lower layers or built-in defaults apply. Fix the file, then run shoal config reload for global files; repository and worktree files apply on the next read. shoal config check reports remaining errors.",
@@ -106,9 +110,13 @@ impl Source {
                         .and_then(|root| path_at(root.get_ref(), &span))
                 })
                 .or_else(|| {
-                    error
-                        .downcast_ref::<Setting>()
-                        .map(|setting| setting.path.clone())
+                    error.downcast_ref::<Setting>().and_then(|setting| {
+                        setting
+                            .paths
+                            .iter()
+                            .find(|path| self.contains(path))
+                            .cloned()
+                    })
                 });
             match setting {
                 Some(setting) => error.context(Located {
@@ -143,10 +151,10 @@ impl Source {
     }
 }
 
-pub(crate) fn recover<T>(
-    sources: &mut [Source],
+pub(crate) fn recover<T, const N: usize>(
+    sources: &mut [Source; N],
     diagnostics: &mut Vec<Diagnostic>,
-    check: impl Fn(&[Source]) -> Result<T>,
+    check: impl Fn(&[Source; N]) -> Result<T>,
 ) -> Result<T> {
     loop {
         let error = match check(sources) {
@@ -162,19 +170,28 @@ pub(crate) fn recover<T>(
 
 fn skip_rejected(sources: &mut [Source], error: &anyhow::Error) -> Option<Diagnostic> {
     let located = error.downcast_ref::<Located>();
-    let path = located
-        .map(|located| &located.setting)
-        .or_else(|| error.downcast_ref::<Setting>().map(|setting| &setting.path));
-    let path = path?;
-    let source = sources.iter_mut().rev().find(|source| {
-        located.is_none_or(|located| located.file == source.file) && source.contains(path)
-    });
-    let source = source?;
+    let paths: Vec<&[String]> = match located {
+        Some(located) => vec![&located.setting],
+        None => error
+            .downcast_ref::<Setting>()?
+            .paths
+            .iter()
+            .map(Vec::as_slice)
+            .collect(),
+    };
     let cause = error.root_cause();
     let reason = cause
         .downcast_ref::<toml::de::Error>()
         .map_or_else(|| cause.to_string(), |error| error.message().to_owned());
-    source.discard(path, reason)
+    for source in sources.iter_mut().rev() {
+        if located.is_some_and(|located| located.file != source.file) {
+            continue;
+        }
+        if let Some(path) = paths.iter().find(|path| source.contains(path)) {
+            return source.discard(path, reason);
+        }
+    }
+    None
 }
 
 fn lookup<'a>(value: &'a toml::Value, path: &[String]) -> Option<&'a toml::Value> {

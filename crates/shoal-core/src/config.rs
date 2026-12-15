@@ -128,12 +128,17 @@ pub(crate) fn validate_agent_dirs(directories: &[String]) -> Result<()> {
 /// The bounds one layer states; a range split across layers is checked
 /// again once they combine.
 pub(crate) fn validate_port_range(start: Option<u16>, end: Option<u16>) -> Result<()> {
-    crate::config_error::ensure("ports.start", start != Some(0), format_args!("ports.start must be between 1 and 65535"))?;
+    crate::config_error::ensure(
+        "ports.start",
+        start != Some(0),
+        format_args!("ports.start must be between 1 and 65535"),
+    )?;
     if let (Some(start), Some(end)) = (start, end) {
-        ensure!(
+        crate::config_error::ensure_combination(
+            &[&["ports", "end"], &["ports", "start"]],
             start <= end,
-            "ports.start/end must specify a nonempty range"
-        );
+            format_args!("ports.start/end must specify a nonempty range"),
+        )?;
     }
     Ok(())
 }

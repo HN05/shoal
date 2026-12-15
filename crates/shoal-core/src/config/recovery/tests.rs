@@ -163,3 +163,46 @@ proptest::proptest! {
         proptest::prop_assert_eq!(diagnostics.len(), 2, "{:?}", diagnostics);
     }
 }
+
+#[test]
+fn semantic_errors_preserve_enabled_flags_and_named_siblings() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(
+        &paths,
+        "[machine.overload.warning]\nenabled = false\nmemory_used_percent = 0\n[resources.good]\ncapacity = 1\n[resources.bad]\ncapacity = 0\n[ports]\nstart = 0\n[ports.web]\nport = 8080\n",
+    );
+    let config = super::super::Config::load(&paths)?;
+    assert!(!config.machine.overload.warning.enabled);
+    assert!(config.repository.resources.contains_key("good"));
+    assert!(!config.repository.resources.contains_key("bad"));
+    let settings = config.resolve(&Default::default())?;
+    assert!(settings.ports.definitions.contains_key("web"));
+    assert_eq!(config.diagnostics.len(), 3, "{:?}", config.diagnostics);
+    Ok(())
+}
+
+#[test]
+fn an_invalid_combination_skips_the_written_value_and_preserves_its_siblings() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(
+        &paths,
+        "[machine.overload.warning]\nenabled = false\n[machine.overload.memory]\nused_percent = 50\n[ports]\nend = 4000\n[ports.web]\nport = 8080\n",
+    );
+    let config = super::super::Config::load(&paths)?;
+    assert!(!config.machine.overload.warning.enabled);
+    let settings = config.resolve(&Default::default())?;
+    assert!(settings.ports.definitions.contains_key("web"));
+    assert_eq!(settings.ports.end, 65535);
+    assert!(
+        config
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.setting
+                == ["machine", "overload", "memory", "used_percent"]),
+        "{:?}",
+        config.diagnostics
+    );
+    Ok(())
+}

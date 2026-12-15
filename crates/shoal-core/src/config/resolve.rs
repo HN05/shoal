@@ -137,14 +137,13 @@ impl Stack {
     pub(crate) fn resolve(self) -> Result<Settings> {
         let configs = self.layers.map(|(config, _)| config);
         let (mut base, repository) = levels(&configs);
+        base.validate_resources().context("layered global config")?;
         // Each layer is valid alone; the repository's layered names must agree
         // too. A repository name that shadows a global one is allocation's
         // concern, so a conflict there never blocks the workspace's settings.
-        crate::config_error::at(
-            &["resource_pools"],
-            crate::resources::definitions(&repository.resources, &repository.resource_pools)
-                .context("layered repository config"),
-        )?;
+        repository
+            .validate_resources()
+            .context("layered repository config")?;
         base.merge(repository, Merge::RepositoryOverGlobal);
         let settings = base.resolve("")?;
         crate::config_error::at(&["ports"], settings.ports.validate())?;

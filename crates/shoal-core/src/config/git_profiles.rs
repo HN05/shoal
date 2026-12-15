@@ -14,10 +14,16 @@ pub struct Git {
 impl Git {
     pub fn validate(&self) -> Result<()> {
         for (name, profile) in &self.profiles {
-            validate::name("git profile", name)?;
-            profile
-                .settings()
-                .with_context(|| format!("git profile {name}"))?;
+            crate::config_error::at(
+                &["machine", "git_profiles", name],
+                validate::name("git profile", name),
+            )?;
+            crate::config_error::at(
+                &["machine", "git_profiles", name],
+                profile
+                    .settings()
+                    .with_context(|| format!("git profile {name}")),
+            )?;
         }
         Ok(())
     }

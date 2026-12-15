@@ -25,6 +25,7 @@ mod setup;
 mod simulators;
 mod sleep;
 mod terminal;
+mod validation;
 
 pub use crate::config::agents::{AgentConfig, AgentSettings};
 pub(crate) use alerts::*;
@@ -165,6 +166,10 @@ impl RepoConfig {
             .collect()
     }
 
+    pub(crate) fn validate_resources(&self) -> Result<()> {
+        validation::resources(self)
+    }
+
     /// Each option's value on its own; layers combine into settings that
     /// [`Stack::resolve`](crate::config::resolve::Stack::resolve) checks again.
     pub(crate) fn validate(&self) -> Result<()> {
@@ -213,14 +218,7 @@ impl RepoConfig {
                 })(),
             )?;
         }
-        at(
-            if self.resource_pools.is_empty() {
-                &["resources"][..]
-            } else {
-                &["resource_pools"][..]
-            },
-            crate::resources::definitions(&self.resources, &self.resource_pools),
-        )?;
+        self.validate_resources()?;
         at(&["triggers"], crate::triggers::validate(&self.triggers))?;
         at(
             &["env"],
