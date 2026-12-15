@@ -20,8 +20,8 @@ impl Claims for Granted {
         Claims::claim_moved(&Absent, id, ticket)
     }
 
-    fn claim_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn claim_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 
     fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>> {

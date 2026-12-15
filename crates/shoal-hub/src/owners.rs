@@ -82,31 +82,36 @@ impl Hub {
             },
         };
         match self.keep_claimed_number(id, claimed).await {
-            Ok(()) => Ok(()),
             Err(ClaimFailure::Refused(error)) => Err(error.context("the hub took no claim of it")),
+            result => self.finish_import_claim(id, result).await,
+        }
+    }
+
+    pub async fn claim_space(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
+            return Ok(());
+        }
+        let claimed = self.claim_at_hub(daemon, id, (None, false)).await;
+        let result = self.keep_claimed_number(id, claimed).await;
+        self.finish_import_claim(id, result).await
+    }
+
+    async fn finish_import_claim(
+        &self,
+        id: &SpaceId,
+        result: Result<(), ClaimFailure>,
+    ) -> Result<()> {
+        match result {
+            Ok(()) => Ok(()),
+            Err(ClaimFailure::Refused(error)) => {
+                log!("hub: could not claim space {id}: {error:#}");
+                Ok(())
+            }
             Err(ClaimFailure::Unreachable(error) | ClaimFailure::Unknown(error)) => {
                 log!("hub: could not claim space {id}, which this machine restores: {error:#}");
                 self.defer_restore_claim(id.clone()).await
             }
         }
-    }
-
-    /// A hub that cannot be asked takes no claim, and the
-    /// space shows as a conflict until the other machine ends it.
-    pub async fn claim_space(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        if let Err(error) = self.claim_if_joined(daemon, id).await {
-            log!("hub: could not claim space {id}: {error:#}");
-        }
-    }
-
-    async fn claim_if_joined(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
-            return Ok(());
-        }
-        if let Some(number) = self.claim_at_hub(daemon, id, (None, false)).await? {
-            self.keep_imported_number(id, number).await?;
-        }
-        Ok(())
     }
 
     /// A claim whose answer never came may stand.

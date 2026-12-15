@@ -65,9 +65,10 @@ impl Spaces {
     pub(super) async fn import_below(
         &self,
         daemon: &dyn Daemon,
-        import: SpaceImport,
+        mut import: SpaceImport,
         parent: Option<SpaceRef>,
     ) -> Result<RestoredSpace> {
+        import.space.completed = false;
         let chosen = parent.as_ref().map(|parent| SpaceSelector::id(&parent.id));
         let id = self.record_import(daemon, import, parent).await?.space_id;
         (self.reopen_space(
@@ -110,7 +111,7 @@ impl Spaces {
             Claim::Plain => {
                 // The machine it moves from keeps it until this import is
                 // done.
-                daemon.claims().claim_space(&id).await;
+                daemon.claims().claim_space(&id).await?;
                 return Ok(recorded);
             }
             Claim::Move(ticket) => daemon.claims().claim_moved(&id, ticket).await,

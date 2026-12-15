@@ -1651,10 +1651,12 @@ copy takes ownership of completion reports too. A delayed report from
 an earlier owner cannot release a wait. A joined machine uses only
 completion reports the hub accepted, even for its own removed spaces.
 An archive import can leave a removal record on the previous owner.
+When importing a space to reopen it, Shoal clears the archive’s completion
+before saving the record. A move of a removal record alone preserves it.
 Before claiming the ID, the restoring machine discards its retained
 completion. Even a failed restore could otherwise report the previous
 completion under the new claim. The machine claims the ID before reopening
-the space even if the hub lists no owner. If the machine restores offline,
+the space even if the hub lists no owner. If the machine restores or imports offline,
 it records the ID until the hub accepts that specific restore.
 While that report is pending, the machine ignores earlier completion for
 the ID. The hub transfers completion ownership even if the restored space

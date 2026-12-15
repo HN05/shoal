@@ -278,7 +278,7 @@ impl shoal_spaces::daemon::Claims for Manager {
         })
     }
 
-    fn claim_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+    fn claim_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.hub.claim_space(self, id))
     }
 

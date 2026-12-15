@@ -1141,7 +1141,7 @@ pub trait Claims: Send + Sync {
 
     /// Claims the space for this machine's import as another machine moves
     /// it here.
-    fn claim_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+    fn claim_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
     /// Claims the space for this machine's takeover from the package the
     /// hub keeps.

@@ -969,8 +969,8 @@ impl crate::daemon::Claims for ClaimedBy {
         crate::daemon::Claims::claim_moved(&Absent, id, ticket)
     }
 
-    fn claim_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn claim_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 
     fn claim_taken_over<'a>(
@@ -1592,7 +1592,7 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
     let chat = manager.chat("notes", "chat", Some(&repo), None).await;
     remove(&manager, &chat.id).await;
     let selector = SpaceSelector::id(&chat.id);
-    let import = SpaceImport {
+    let mut import = SpaceImport {
         repository: Some((&repo.id).into()),
         bundle: None,
         prerequisite: None,
@@ -1603,6 +1603,7 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
         recorded: Default::default(),
         claim: crate::transfer::Claim::Plain,
     };
+    import.space.completed = true;
     let named = SpaceSelector::id(&parent.id);
     let chosen = manager
         .spaces
@@ -1624,6 +1625,7 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
     assert!(error.to_string().contains("retry"), "{error:#}");
     let kept = manager.spaces.removed_space(&selector).await.unwrap();
     assert_eq!(kept.parent.id, parent.id);
+    assert!(!kept.completed);
     restore_chat(&manager, &parent.id).await;
     let reopened = restore_chat(&manager, &chat.id).await;
     assert_eq!(reopened.space.parent.unwrap().id, parent.id);

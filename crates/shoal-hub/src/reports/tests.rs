@@ -225,12 +225,18 @@ fn a_space_settles_once_an_answer_lists_it_without_another_number() {
 }
 
 #[tokio::test]
-async fn an_offline_restore_stays_in_reports_until_acknowledged_after_restart() {
+async fn an_offline_archive_claim_stays_in_reports_until_acknowledged_after_restart() {
     let root = tempfile::tempdir().unwrap();
     let id = SpaceId::from("gone");
     {
         let hub = crate::stand_in::hub(&root, Default::default()).await;
-        hub.defer_restore_claim(id.clone()).await.unwrap();
+        let joined = crate::test_support::joined("desk", false);
+        hub.store
+            .write(move |tx| crate::membership::save(tx, &joined))
+            .await
+            .unwrap();
+        let daemon = crate::stand_in::StandIn::default();
+        hub.claim_space(&daemon, &id).await.unwrap();
     }
     let hub = crate::stand_in::hub(&root, Default::default()).await;
     let held = hub.held().await.unwrap();
