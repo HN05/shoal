@@ -608,7 +608,7 @@ fn sleep_shows_how_long_and_when_its_timer_fires() {
     worktree(&mut view).workspace.sleep = Some(crate::state::Sleep::Manual);
     assert_eq!(
         field(&shown(&view), "Sleep:"),
-        Some("manual (shoal sleep --undo)")
+        Some("manual (shoal sleep s7 --undo)")
     );
 
     let timer = NOW + Duration::from_secs(1200);

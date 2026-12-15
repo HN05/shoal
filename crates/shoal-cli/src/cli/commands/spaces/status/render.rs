@@ -179,7 +179,7 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
     if chat.space_state.agent.runs() {
         render_agent_state(out, chat, now);
     }
-    render_sleep(out, chat.sleep, chat.wake_at);
+    render_sleep(out, chat.number, chat.sleep, chat.wake_at);
     render_asleep(out, chat);
     render_restart(out, chat.restart.as_ref());
     create::render(out, &chat.parent, &chat.children);
@@ -375,7 +375,7 @@ fn render_queued_agent(out: &mut Text, status: &SpaceStatus) {
 fn render_agent(out: &mut Text, status: &WorktreeStatus, now: UnixTime) {
     let workspace = &status.workspace;
     render_agent_state(out, workspace, now);
-    render_sleep(out, workspace.sleep, workspace.wake_at);
+    render_sleep(out, workspace.number, workspace.sleep, workspace.wake_at);
     render_asleep(out, workspace);
     render_restart(out, workspace.restart.as_ref());
 }
@@ -407,13 +407,21 @@ fn render_agent_state<W: RepositoryPart>(out: &mut Text, space: &Space<W>, now: 
     }
 }
 
-fn render_sleep(out: &mut Text, sleep: Option<crate::state::Sleep>, wake_at: Option<UnixTime>) {
+fn render_sleep(
+    out: &mut Text,
+    number: shoal_ids::space_ids::SpaceNumber,
+    sleep: Option<crate::state::Sleep>,
+    wake_at: Option<UnixTime>,
+) {
     if sleep.is_none() && wake_at.is_none() {
         return;
     }
     let until = match sleep {
         Some(crate::state::Sleep::Turn) => "until the next turn",
-        Some(crate::state::Sleep::Manual) => "manual (shoal sleep --undo)",
+        Some(crate::state::Sleep::Manual) => &format!(
+            "manual (shoal sleep {} --undo)",
+            shoal_selectors::Selector::from(number)
+        ),
         Some(crate::state::Sleep::Permanent) => "permanent",
         None => "awake",
     };

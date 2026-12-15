@@ -50,3 +50,16 @@ fn sleep_modes_exclude_each_other_and_only_manual_accepts_interrupt() {
         assert!(parse(flags).is_err(), "{flags:?}");
     }
 }
+
+#[test]
+fn manual_sleep_summary_targets_the_selected_space() {
+    let slept = Slept {
+        space: "review".parse().unwrap(),
+        number: shoal_ids::space_ids::SpaceNumber::new(12),
+        sleep: Some(Sleep::Manual),
+        wake_at: None,
+        idle_wake_minutes: None,
+    };
+    let text = summary(&slept);
+    assert!(text.contains("shoal sleep s12 --undo"), "{text}");
+}

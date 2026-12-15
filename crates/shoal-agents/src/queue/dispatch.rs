@@ -989,7 +989,7 @@ impl Agents {
                     && let Some(id) = &space
                     && crate::idle_wakes::sleep::manual(&tx.state(), id)
                 {
-                    anyhow::bail!("manual sleep holds this restore. Run shoal sleep --undo for the space first");
+                    anyhow::bail!("manual sleep holds this restore. End manual sleep in the target space first");
                 }
                 let start = mark_requested(tx, id, space.as_ref(), UnixTime::now(), &moving)?;
                 let follow_ups = if kind == QueueKind::Job {

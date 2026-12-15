@@ -1,17 +1,20 @@
 [
   {
     "idle_wake_minutes": null,
+    "number": 12,
     "sleep": "manual",
     "space": "review"
   },
   {
     "idle_wake_minutes": 3,
+    "number": 13,
     "sleep": "turn",
     "space": "fix-login",
     "wake_at": 1795900000
   },
   {
     "idle_wake_minutes": 4,
+    "number": 14,
     "sleep": "permanent",
     "space": "laptop"
   }
