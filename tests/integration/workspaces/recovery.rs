@@ -66,7 +66,7 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
         "touch command-started; while [ ! -f release ]; do sleep 0.1; done; touch command-exited; exit 3",
     );
     let [agent, command] = &mut launches;
-    let saved = |fixture: &Fixture| saved_kinds(fixture, workspace["id"].as_str().unwrap());
+    let id = workspace["id"].as_str().unwrap();
     let running = |fixture: &Fixture| {
         fixture.ok(&["status", &workspace_id])["executions"]
             .as_array()
@@ -81,7 +81,8 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
     assert!(fixture.daemon.child.wait().unwrap().success());
     assert!(agent.exited().is_none(), "{}", agent.printed());
     assert!(command.exited().is_none(), "{}", command.printed());
-    assert!(saved(&fixture).is_empty(), "{:?}", saved(&fixture));
+    let saved = saved_after_exit(&mut fixture, id);
+    assert!(saved.is_empty(), "{saved:?}");
     fs::write(path.join("release"), "").unwrap();
     wait_until("command to exit", || path.join("command-exited").exists());
     fixture.restart();
@@ -97,7 +98,8 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
     wait_until("agent to reattach after a crash", || running(&fixture) == 1);
     fixture.ok(&["stop", &workspace_id]);
     assert!(agent.wait_exited().success(), "{}", agent.printed());
-    assert_eq!(saved(&fixture), [SavedKind::LastSession]);
+    let saved = saved_kinds(&fixture.database(), id);
+    assert_eq!(saved, [SavedKind::LastSession]);
     assert!(
         fixture.ok(&["status", &workspace_id])["executions"]
             .as_array()
@@ -136,14 +138,14 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
         wait_until("agent to start", || path.join("agent-started").exists());
         agent
     };
-    let saved = |fixture: &Fixture| saved_kinds(fixture, workspace["id"].as_str().unwrap());
+    let id = workspace["id"].as_str().unwrap();
     let agent = start(&fixture);
     let output = fixture.run(&["daemon", "stop"]);
     assert!(output.status.success(), "{}", printed(&output));
     assert!(fixture.daemon.child.wait().unwrap().success());
     let output = agent.wait_with_output().unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let stopped = saved(&fixture);
+    let stopped = saved_after_exit(&mut fixture, id);
     assert!(
         !stopped.is_empty() && stopped.iter().all(|kind| *kind == SavedKind::LastSession),
         "{stopped:?}"
@@ -154,15 +156,26 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
     assert!(fixture.daemon.child.wait().unwrap().success());
     let output = agent.wait_with_output().unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let saved = saved(&fixture);
+    let saved = saved_after_exit(&mut fixture, id);
     assert!(
         saved.iter().any(|kind| *kind != SavedKind::LastSession),
         "{saved:?}"
     );
 }
 
-fn saved_kinds(fixture: &Fixture, id: &str) -> Vec<SavedKind> {
-    fixture.saved(id).iter().map(|entry| entry.kind()).collect()
+fn saved_after_exit(fixture: &mut Fixture, id: &str) -> Vec<SavedKind> {
+    assert!(fixture.daemon.child.try_wait().unwrap().is_some());
+    let path = fixture.root.path().join("state/state.db");
+    let db = shoal_store::test_support::open_database(path).unwrap();
+    saved_kinds(&db, id)
+}
+
+fn saved_kinds(db: &rusqlite::Connection, id: &str) -> Vec<SavedKind> {
+    shoal_agents::saved_agents::seeds::saved_in(db, &id.into())
+        .unwrap()
+        .iter()
+        .map(|entry| entry.kind())
+        .collect()
 }
 
 pub(crate) fn repaired_workspaces(fixture: &Fixture, args: &[&str]) -> Value {
