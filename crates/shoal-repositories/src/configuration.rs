@@ -428,8 +428,8 @@ impl Repositories {
             signing_secrets,
             ..Default::default()
         };
-        let layers = resolution::recover_layers(config, layers).await?;
-        self.report_config_diagnostics(&label, &layers, worktree, &parsed_diagnostics)
+        let recovered = resolution::recover_layers(config, layers.clone()).await?;
+        self.report_config_diagnostics(&label, &recovered, worktree, &parsed_diagnostics)
             .await;
         Ok(layers)
     }
