@@ -59,10 +59,17 @@ module switches {
     }
   }
 
-  action step = any {
-    selectThread(NoThread), selectThread(Local), selectThread(FirstRemote), selectThread(SecondRemote),
-    check, receive(Open), receive(Stale), receive(Offline), commit,
+  action switch = {
+    nondet choice = Set(NoThread, Local, FirstRemote, SecondRemote).oneOf()
+    selectThread(choice)
   }
+
+  action response = {
+    nondet result = Set(Open, Stale, Offline).oneOf()
+    receive(result)
+  }
+
+  action step = any { switch, check, response, commit }
 
   val invariants = all {
     selected == chosen,

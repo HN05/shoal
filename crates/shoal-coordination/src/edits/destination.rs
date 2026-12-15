@@ -7,13 +7,13 @@ use crate::threads::{LocatedThread, ThreadLocation};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
-pub(super) enum EditThread {
+pub(crate) enum EditThread {
     Local(i64),
     Remote(RemoteThread),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub(super) struct RemoteThread {
+pub(crate) struct RemoteThread {
     pub space_id: SpaceId,
     pub id: i64,
     pub number: ItemNumber,
@@ -57,7 +57,7 @@ impl RemoteThread {
     }
 }
 
-pub(super) enum EditCheck {
+pub(crate) enum EditCheck {
     Local,
     Open(RemoteThread),
     Stale(RemoteThread),
@@ -65,7 +65,7 @@ pub(super) enum EditCheck {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Assignment {
+pub(crate) enum Assignment {
     Assign(EditThread),
     Clear,
     Skip,

@@ -580,6 +580,8 @@ the selection stays for the next check.
 The [switches spec](../../crates/shoal-coordination/specs/switches.qnt)
 covers a switch during a remote check. The answer can clear only the
 selection it checked. Only a matching selection can receive the edits.
+The [replay](states.md#replay) checks the Rust assignment decision against
+each commit in the traces.
 
 An edit belongs to at most one thread: an open one its space takes part in, of
 any kind.

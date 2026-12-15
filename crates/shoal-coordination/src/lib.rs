@@ -100,3 +100,6 @@ impl Coordination {
 
 #[cfg(test)]
 mod stand_in;
+
+#[cfg(test)]
+mod specs;

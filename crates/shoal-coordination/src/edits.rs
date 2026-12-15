@@ -10,7 +10,7 @@ use records::{Made, NewEdit};
 mod attribution;
 pub mod baselines;
 mod commands;
-mod destination;
+pub(crate) mod destination;
 mod edit_reports;
 mod edit_tools;
 mod listing;
