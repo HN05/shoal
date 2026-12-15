@@ -1257,7 +1257,10 @@ last holder is refused for now.
 
 A worktree that stays loses its worker when the removal takes that space,
 and stays for its holders. The removal still stops the worker's processes
-and takes its containers, simulators and leases down. The worker's removal
+and takes its containers, simulators and leases down. It holds the
+worktree as stopping meanwhile, so no lease starts there for the leaving
+space, and returns it once it ends. The worker's record stays on its
+machine, since it names a worktree only this machine has. The worker's removal
 record names the worktree, so its restore gives the worker its access and
 hold again and its agent works there again. Another space working there,
 or a worktree that went, refuses that restore.

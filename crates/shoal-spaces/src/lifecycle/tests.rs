@@ -1933,6 +1933,36 @@ async fn removing_the_worker_of_a_worktree_another_space_holds_keeps_it_for_that
 }
 
 #[tokio::test]
+async fn a_worker_s_removal_holds_the_worktree_that_stays_until_it_ends() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let unsaved = UnsavedWork::default();
+    let worktree = workspace.repository.worktree.id.clone();
+    let state = |manager: &Fixture| {
+        let state = manager.store.state();
+        shoal_store::spaces::worktree_row(&state, &worktree).map(|row| row.state)
+    };
+
+    let reserved = (manager.spaces)
+        .reserve_space(&workspace.id, manual(&unsaved, false))
+        .await
+        .unwrap();
+    // Nothing new, such as a lease, starts there for the leaving space.
+    assert_eq!(state(&manager), Some(WorkspaceState::Stopping));
+    let error = anyhow::anyhow!("stopped");
+    let cause = crate::model::EventCause::Manual;
+    (manager.spaces)
+        .release_space(reserved, false, cause, &error)
+        .await
+        .unwrap();
+    assert_eq!(state(&manager), Some(WorkspaceState::Ready));
+}
+
+#[tokio::test]
 async fn the_record_of_a_worker_whose_worktree_stayed_does_not_leave_the_machine() {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager

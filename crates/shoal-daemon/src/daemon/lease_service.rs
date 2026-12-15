@@ -103,10 +103,6 @@ impl Spaces for Manager {
             }
         })
     }
-
-    fn require_taking_work<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.require_taking_work(id))
-    }
 }
 
 impl Settings for Manager {

@@ -419,7 +419,12 @@ impl Spaces {
                         .to_workspace()
                         .map(|kept| WorktreeRemoval::kept(&kept)),
                 };
-                reservation.finish();
+                if let Some(kept) = reservation.finish() {
+                    let error = space
+                        .to_workspace()
+                        .and_then(|workspace| workspace.error.clone());
+                    self.release_lifecycle(kept, error).await?;
+                }
                 Ok(SpaceRemoval { children, worktree })
             }
             Err(error) => {

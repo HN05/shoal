@@ -49,8 +49,4 @@ impl Spaces for Recorded {
     fn fail_setup<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, Result<()>> {
         Absent.fail_setup(id, message)
     }
-
-    fn require_taking_work<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
 }

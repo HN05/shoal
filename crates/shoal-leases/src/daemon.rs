@@ -58,10 +58,6 @@ pub trait Spaces: Send + Sync {
     /// ready; a lifecycle operation that reserved it meanwhile, such as a
     /// removal, keeps its own state.
     fn fail_setup<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, Result<()>>;
-
-    /// Refuses new work for the space `id`, such as containers to start,
-    /// while a removal holds it or its worktree is not ready.
-    fn require_taking_work<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The hooks workspaces' settings configure, which run in their worktrees.

@@ -49,6 +49,10 @@ pub struct SpaceReservation<'a> {
     /// startup recovery reads. Deleting the workspace's record ends it, and
     /// a removal that fails finishes it.
     worktree: Option<Reservation>,
+    /// The worktree the space works in, which stays for the spaces that
+    /// hold it, held as stopping so nothing new, such as a lease, starts
+    /// there for the leaving space. The removal's end returns it.
+    kept: Option<Reservation>,
 }
 
 impl SpaceReservation<'_> {
@@ -57,11 +61,13 @@ impl SpaceReservation<'_> {
         (self.worktree.as_ref()).map(Reservation::previous)
     }
 
-    /// Call once the removal deleted the space's record.
-    pub fn finish(self) {
+    /// Call once the removal deleted the space's record. Returns the
+    /// reservation of a worktree that stays, for the caller to release.
+    pub fn finish(self) -> Option<Reservation> {
         if let Some(worktree) = self.worktree {
             worktree.end();
         }
+        self.kept
     }
 }
 
@@ -138,15 +144,6 @@ impl Spaces {
             .await
     }
 
-    /// Refuses new work for the space `id`, such as containers to start,
-    /// while a removal holds it or its worktree is not ready.
-    pub async fn require_taking_work(&self, id: &SpaceId) -> Result<()> {
-        let (id, removals) = (id.clone(), self.space_removals.clone());
-        (self.store)
-            .read(move |db| removals.require_taking_work(db, &id))
-            .await
-    }
-
     /// Reserves the worktree too, where the space has one.
     pub async fn reserve_space(
         &self,
@@ -186,12 +183,17 @@ impl Spaces {
             Some(workspace) => Some(self.reserve_worktree(&workspace, removal).await?),
             None => None,
         };
+        let kept = match (space.to_workspace(), &worktree) {
+            (Some(_), None) => Some(self.reserve_lifecycle(id, WorkspaceState::Stopping).await?),
+            _ => None,
+        };
         // Read again: the reservations keep the space as it is from here on.
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
         Ok(SpaceReservation {
             space,
             _removal: reservation,
             worktree,
+            kept,
         })
     }
 
@@ -280,6 +282,11 @@ impl Spaces {
         error: &anyhow::Error,
     ) -> Result<()> {
         let id = &reservation.space.id;
+        if let Some(kept) = reservation.kept {
+            let error =
+                (reservation.space.to_workspace()).and_then(|workspace| workspace.error.clone());
+            self.release_lifecycle(kept, error).await?;
+        }
         let Some(lifecycle) = reservation.worktree else {
             return crate::events::record_retained(&self.store, id, cause, error).await;
         };
