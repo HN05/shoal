@@ -13,7 +13,7 @@ use super::{
     Grant,
     concurrency::{self, JobsOfBuilds},
     slots::Slot,
-    state::{AdmittedOneShot, OneShotWork},
+    state::{AdmittedOneShot, Counting, OneShotWork},
     target::{Budget, Giver},
     timeline::{Booking, Pass, Timeline},
 };
@@ -1296,6 +1296,10 @@ impl Agents {
         let (measured, cap, activities) = self.measure(daemon, overload, activities).await?;
         let sample = measured.sample;
         let counted = || capacity::Agents::count(activities.iter().copied());
+        self.agent_queue.keep_counting(Counting {
+            cap,
+            unestimated: counted().agent_memory(),
+        });
         let room = capacity::room(&sample, counted(), overload);
         let max_jobs = config.machine.max_jobs;
         let mut limits = Limits {
