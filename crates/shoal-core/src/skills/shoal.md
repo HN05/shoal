@@ -232,6 +232,10 @@ shoal set s90 --add-blocker s91 --reason "Wait for the new prerequisite"
 `shoal progress --space s119` shows the targets for removal. Removing an issue
 dependency here affects only this space. A replacement holds the launch
 throughout. Preparation already running and a working turn can finish.
+Removing unfinished work keeps its dependents blocked. Use the removed
+space's permanent ID from progress, even if another space has its number.
+Use `shoal set s123 --remove-blocker <id> --add-blocker s130` to replace it
+or omit the addition to release the wait.
 Use the same command while a start waits in the hub's pool. Machines check
 the new blockers before bidding. A stopped start stays stopped. Use
 `shoal resume` to offer it again.
@@ -472,7 +476,7 @@ cleared. An alert that wakes it, such as a thread post, a message or a ready
 mark, completion or blocked notice of a space below, restores it for one turn
 while the space is still blocked, and says what still blocks it. Activity on
 its own issues and PRs waits for the next restore. A blocker clears when its
-issue closes, its PR merges or closes, its space is done or removed, or its CI
+issue closes, its PR merges or closes, its space is done, or its CI
 run passes. A CI run also clears when a later run of its workflow passes on
 the default branch.
 

@@ -94,3 +94,19 @@ fn a_named_blocker_shows_its_stable_removal_target() {
         ["Blocked by space API (space-id): Wait for tests"]
     );
 }
+
+#[test]
+fn a_removed_blocker_shows_the_command_without_repeating_the_id_after_it() {
+    let blocker = RecordedBlocker {
+        kind: crate::state::BlockerKind::Space,
+        target: "space-id".into(),
+        name: shoal_protocol::progress::removed_blocker(&"dependent".into(), "space-id"),
+        reason: "Wait for tests".into(),
+        lookup_failed: None,
+    };
+    let lines = blocker_lines(&[blocker]);
+    assert!(
+        lines[0].contains("shoal set dependent --remove-blocker space-id: Wait"),
+        "{lines:?}"
+    );
+}

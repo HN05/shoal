@@ -132,10 +132,22 @@ Shoal checks blockers every 30 seconds. A blocker clears once:
 - an issue closes, or a workspace of the space's repository that links it is
   done.
 - a PR merges or closes.
-- a space is done at its current HEAD, or removed.
+- a workspace is done at its current HEAD or a chat is done, even if Shoal
+  removes the space before the next check.
 - a CI run passes, as after a rerun. It also clears once the newest finished
   run of its workflow on the default branch passes and started after it,
   whatever branch the blocking run was on.
+
+Removing unfinished work keeps its dependents blocked. Use the permanent
+ID shown by `shoal progress --space s123`. To replace the removed space
+with s130 without letting s123 start between edits, run
+
+```sh
+shoal set s123 --remove-blocker 4b08d9d4-cbd0-4390-a651-4acf63da0028 --add-blocker s130
+```
+
+Omit `--add-blocker s130` to release the wait. Restoring the original
+space lets Shoal follow its completion again.
 
 Shoal removes each cleared blocker as a `blocker_cleared` event that names what
 cleared it. It tells the space's agent what cleared and what still blocks the

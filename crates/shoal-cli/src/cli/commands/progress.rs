@@ -252,7 +252,7 @@ fn blocker_lines(blockers: &[RecordedBlocker]) -> Vec<String> {
     (blockers.iter())
         .map(|blocker| {
             let mut cause = blocker.cause();
-            if blocker.target != blocker.name {
+            if !blocker.name.contains(&blocker.target) {
                 cause.push_str(&format!(" ({})", blocker.target));
             }
             let mut line = format!("Blocked by {cause}: {}", blocker.reason);

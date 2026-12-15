@@ -20,6 +20,10 @@ set, the spaces below a space, or unsaved work. The question lists each of
 them. `--yes` answers it, and is needed without a terminal; the list is then
 printed instead.
 
+Other spaces [waiting for this work](progress.md#when-a-blocker-clears)
+stay blocked if you remove it unfinished. A start cancelled in the hub's
+pool also leaves its dependents blocked.
+
 The command returns once Shoal has reserved the space and checked that it can
 go. A refusal fails the command and leaves the space as it was. Shoal refuses,
 for example, unsaved work it was not told to delete, a hold, or another
