@@ -1648,9 +1648,10 @@ completion. The hub accepts the claimant’s completion report even while
 the claim remains. The hub remembers the latest claimant after both the
 claim and listing end. When the hub promotes a conflicting copy, that
 copy takes ownership of completion reports too. A delayed report from
-an earlier owner cannot
-release a wait. Neither machine uses its local evidence while its
-transfer awaits settlement.
+an earlier owner cannot release a wait. A joined machine uses only
+completion reports the hub accepted, even for its own removed spaces.
+An archive import can leave a removal record on the previous owner.
+Neither machine reports completion while its transfer awaits settlement.
 Cancellation of a pooled start supplies no completion, so dependents
 keep waiting when its listing disappears.
 

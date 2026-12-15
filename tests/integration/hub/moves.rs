@@ -622,3 +622,35 @@ fn a_moved_space_whose_agent_waits_in_the_queue_starts_it_where_it_arrives() {
             .all(|space| space["id"] != queued)
     );
 }
+
+#[test]
+fn an_archive_source_keeps_waiting_when_the_importer_removes_unfinished_work() {
+    let (hub, laptop, desk, laptop_id, desk_id) = machines("");
+    give_origin(&laptop);
+    let work = workspace(&laptop, "work");
+    listed(&hub, &work, &laptop_id);
+    laptop.ok(&["done", &work]);
+    laptop.ok(&["rm", &work, "--wait", "--yes"]);
+    wait_for_keeper(&hub, &work, Keeps::Completion);
+    let archive = laptop.root.path().join("work.shoal");
+    laptop.ok(&["move", &work, "-o", archive.to_str().unwrap()]);
+    restores(&desk, &archive, &work);
+    assert!(keeps_removed(&laptop, &work));
+    listed(&laptop, &work, &desk_id);
+    let dependent = workspace(&laptop, "dependent");
+    laptop.ok(&[
+        "set",
+        &dependent,
+        "--add-blocker",
+        &work,
+        "--reason",
+        "Wait for work",
+    ]);
+    desk.ok(&["rm", &work, "--wait", "--yes"]);
+    let command = format!("shoal set {dependent} --remove-blocker {work}");
+    wait_for("the archive source to show the unfinished removal", || {
+        let progress = laptop.ok(&["progress", "--space", &dependent]);
+        let blocker = &progress["blockers"][0];
+        blocker["name"].as_str()?.contains(&command).then_some(())
+    });
+}

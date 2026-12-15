@@ -1,7 +1,6 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     progress::{Progress, RecordedBlocker, removed_blocker},
-    space_names::SpaceSelector,
     state::BlockerKind,
 };
 use shoal_store::State;
@@ -50,10 +49,8 @@ pub(super) async fn removed(
         BlockerKind::Space => {
             let id = SpaceId::from(blocker.target.clone());
             shoal_store::spaces::facts(state, &id).is_none()
-                && spaces.removal_settled(state, &id)
-                && !shoal_store::removed_spaces::completed(state, &id)
                 && matches!(
-                    directory.find(&SpaceSelector::id(&id)).await,
+                    directory.blocker(spaces, state, &id).await,
                     Ok(Found::Nowhere)
                 )
         }

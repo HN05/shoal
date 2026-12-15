@@ -41,8 +41,8 @@ pub(super) enum Found<'a> {
     Listed(&'a Listed),
     /// On another machine that claimed it and has yet to report it.
     Claimed(&'a Claimed),
-    /// Nowhere, or the machine is in no hub.
     Nowhere,
+    Transferring,
     CompletedRemoval,
 }
 
@@ -50,7 +50,7 @@ impl Found<'_> {
     pub(super) fn listed(&self) -> Option<&Listed> {
         match self {
             Self::Listed(listed) => Some(listed),
-            Self::Claimed(_) | Self::Nowhere | Self::CompletedRemoval => None,
+            Self::Claimed(_) | Self::Transferring | Self::Nowhere | Self::CompletedRemoval => None,
         }
     }
 
@@ -58,7 +58,7 @@ impl Found<'_> {
         match self {
             Self::Listed(listed) => Some(&listed.space.id),
             Self::Claimed(claimed) => Some(&claimed.space),
-            Self::Nowhere | Self::CompletedRemoval => None,
+            Self::Transferring | Self::Nowhere | Self::CompletedRemoval => None,
         }
     }
 }
@@ -69,6 +69,27 @@ impl<'a> Directory<'a> {
             daemon,
             read: OnceCell::new(),
         }
+    }
+
+    pub(super) async fn blocker(
+        &self,
+        spaces: &dyn crate::daemon::SpaceRecords,
+        state: &shoal_store::State,
+        id: &SpaceId,
+    ) -> Result<Found<'_>> {
+        let found = self.find(&SpaceSelector::id(id)).await?;
+        if !matches!(found, Found::Nowhere) {
+            return Ok(found);
+        }
+        if !spaces.removal_settled(state, id) {
+            return Ok(Found::Transferring);
+        }
+        if matches!(self.read.get(), Some(None))
+            && shoal_store::removed_spaces::completed(state, id)
+        {
+            return Ok(Found::CompletedRemoval);
+        }
+        Ok(found)
     }
 
     /// Where the directory places the space `selector` names.
@@ -108,7 +129,9 @@ impl<'a> Directory<'a> {
 /// waits too.
 pub(super) fn progress(id: &SpaceId, found: Result<Found<'_>>) -> Progress {
     let listed = match found {
-        Err(_) | Ok(Found::Claimed(_)) => return Progress::Waiting(id.to_string()),
+        Err(_) | Ok(Found::Transferring | Found::Claimed(_)) => {
+            return Progress::Waiting(id.to_string());
+        }
         Ok(Found::Nowhere) => return Progress::Removed(id.to_string()),
         Ok(Found::CompletedRemoval) => return Progress::Complete,
         Ok(Found::Listed(listed)) => &listed.space,
