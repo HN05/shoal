@@ -42,7 +42,7 @@ fn a_new_error_does_not_repeat_unchanged_errors() {
         column: None,
         reason: "unknown key".into(),
     };
-    reported.changed([file.clone()], &[error.clone()]);
+    reported.changed([file.clone()], std::slice::from_ref(&error));
     let new = Diagnostic {
         setting: vec!["another".into()],
         ..error.clone()
