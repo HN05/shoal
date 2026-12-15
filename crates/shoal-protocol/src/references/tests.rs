@@ -135,3 +135,22 @@ fn quoted_snapshots_of_one_set_stay_apart_and_equal_ones_join() {
          r12/pr (r12/pr4 (Fix login, open))"
     );
 }
+
+#[test]
+fn a_quoted_text_closes_the_code_fence_it_leaves_open() {
+    let pr = [mention(
+        "pr42",
+        "r12/pr42",
+        vec![entity("r12/pr42", "Fix login", "open")],
+    )];
+    let mut quoted = Vec::new();
+    let first = quote("Run:\n~~~~\nshoal view", &[], &mut quoted);
+    let closed = quote("Run:\n```\nshoal view\n```", &[], &mut quoted);
+    assert_eq!(closed, "Run:\n```\nshoal view\n```");
+    let second = quote("See [[pr42]]", &pr, &mut quoted);
+    let text = format!("{first}\nB: {second}");
+    assert_eq!(
+        rendered_mentions(&text, &quoted),
+        "Run:\n~~~~\nshoal view\n~~~~\nB: See r12/pr42 (Fix login, open)"
+    );
+}

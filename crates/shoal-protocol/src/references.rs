@@ -1,5 +1,6 @@
 //! What a post or an alert points at: the entities its text names with
 //! `[[selector]]`, and, for a post, places in code.
+use pulldown_cmark::{CodeBlockKind, Event, Tag};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_selectors::{Kind, Query, Reader, Selector};
@@ -171,13 +172,46 @@ pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> Str
         .map(|mention| (mention.written.as_str(), quoted_key(mention, quoted)))
         .collect();
     let mentions: Vec<&Mention> = mentions.iter().collect();
-    rendered_with(text, &mentions, |mention| {
+    let quoted = rendered_with(text, &mentions, |mention| {
         let key = keys.iter().find(|(written, _)| *written == mention.written);
         format!(
             "[[{}]]",
             key.map_or(mention.written.as_str(), |(_, key)| key)
         )
-    })
+    });
+    fence_closed(quoted)
+}
+
+/// `text`, closing the fenced code block it leaves open at its end, so that
+/// a text quoted after it is no code.
+fn fence_closed(mut text: String) -> String {
+    let parser = pulldown_cmark::Parser::new(&text).into_offset_iter();
+    let last_fenced = parser
+        .filter_map(|(event, range)| match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => Some(range),
+            _ => None,
+        })
+        .last();
+    let Some(range) = last_fenced.filter(|range| range.end == text.len()) else {
+        return text;
+    };
+    let block = &text[range];
+    let opening = block.trim_start_matches(' ');
+    let Some(mark) = opening.chars().next() else {
+        return text;
+    };
+    let run = opening.len() - opening.trim_start_matches(mark).len();
+    let mut lines = block.trim_end_matches('\n').lines();
+    lines.next();
+    let closing = lines.last().map(str::trim);
+    if closing.is_some_and(|line| line.len() >= run && line.chars().all(|c| c == mark)) {
+        return text;
+    }
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.extend(std::iter::repeat_n(mark, run));
+    text
 }
 
 /// The key `mention` takes among `quoted`, which it joins unless an equal
