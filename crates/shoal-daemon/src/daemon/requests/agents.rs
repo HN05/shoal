@@ -113,10 +113,11 @@ pub(super) async fn handle(
             space,
             sleep,
             timer,
+            interrupt,
         } => Body::Slept(
             manager
                 .agents
-                .sleep(&**manager, &space, sleep, timer)
+                .request_sleep(&**manager, &space, sleep, timer, interrupt)
                 .await?,
         ),
         AgentMethod::StartWokenTurn { workspace } => Body::WokenTurn(WokenTurn {

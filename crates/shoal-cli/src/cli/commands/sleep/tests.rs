@@ -22,3 +22,31 @@ fn a_timer_fires_after_its_length_or_at_the_next_clock_time() {
     assert_eq!(until.message, None);
     assert_eq!(timer(&args(None, None), &[], now), None);
 }
+
+#[test]
+fn sleep_modes_exclude_each_other_and_only_manual_accepts_interrupt() {
+    use clap::{Args, Command, FromArgMatches};
+    let parse = |flags: &[&str]| {
+        let matches = SleepArgs::augment_args(Command::new("sleep"))
+            .try_get_matches_from(std::iter::once("sleep").chain(flags.iter().copied()))?;
+        SleepArgs::from_arg_matches(&matches)
+    };
+    assert_eq!(mode(&parse(&[]).unwrap()), Some(Sleep::Turn));
+    assert_eq!(
+        mode(&parse(&["--after-each-turn"]).unwrap()),
+        Some(Sleep::Permanent)
+    );
+    let manual = parse(&["s12", "--manual", "--interrupt"]).unwrap();
+    assert_eq!(mode(&manual), Some(Sleep::Manual));
+    assert!(manual.interrupt);
+    assert_eq!(mode(&parse(&["--undo"]).unwrap()), None);
+    for flags in [
+        &["--permanent"][..],
+        &["--interrupt"],
+        &["--manual", "--after-each-turn"],
+        &["--manual", "--undo"],
+        &["--undo", "--for", "20m"],
+    ] {
+        assert!(parse(flags).is_err(), "{flags:?}");
+    }
+}

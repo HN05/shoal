@@ -37,6 +37,8 @@ pub enum AgentMethod {
         sleep: Option<crate::state::Sleep>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timer: Option<crate::sleep::WakeTimer>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        interrupt: bool,
     },
     /// [`Self::SetAgentState`] working for the turn a hook starts with the
     /// updates it delivers, a wake hook's or a prompt's, unless a stop of the

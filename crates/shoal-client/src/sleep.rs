@@ -10,10 +10,12 @@ pub fn set(
     space: SpaceSelector,
     sleep: Option<Sleep>,
     timer: Option<WakeTimer>,
+    interrupt: bool,
 ) -> Prepared<Slept> {
     Prepared::new(AgentMethod::Sleep {
         space,
         sleep,
         timer,
+        interrupt,
     })
 }

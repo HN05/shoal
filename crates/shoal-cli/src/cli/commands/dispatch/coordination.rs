@@ -41,18 +41,7 @@ pub(in crate::cli::commands) async fn run(
             };
             progress::run(&ctx, args.space, args.status, args.steps, blocker).await
         }
-        CoordinationCommand::Sleep(args) => {
-            let ctx = ctx.typed(&args);
-            let sleep = match (args.undo, args.after_each_turn) {
-                (true, _) => None,
-                (false, true) => Some(crate::state::Sleep::Permanent),
-                (false, false) => Some(crate::state::Sleep::Turn),
-            };
-            let now = crate::time::UnixTime::now();
-            let timer = sleep::timer(&args.timer, &args.message, now);
-            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            sleep::run(&ctx, space, sleep, timer).await
-        }
+        CoordinationCommand::Sleep(args) => sleep::run(ctx, args).await,
         CoordinationCommand::Done(args) => done(ctx, args).await,
     }
 }

@@ -160,6 +160,7 @@ const REQUESTS: &[&str] = &[
     r#"{"set_progress":{"space":"fix","change":{"step_created":{"name":"Fix","state":"pending","key":"2"}}}}"#,
     r#"{"progress":{"space":"fix"}}"#,
     r#"{"sleep":{"space":"fix","sleep":"permanent"}}"#,
+    r#"{"sleep":{"space":"fix","sleep":"manual","interrupt":true}}"#,
     r#"{"start_woken_turn":{"workspace":"fix"}}"#,
     r#"{"report_turn_failure":{"workspace":"fix","failure":"rate_limited","turn_end":{"prompt_cache_secs":300}}}"#,
     r#"{"report_subagent":{"space":"fix","change":{"started":{"agent_id":"a1"}}}}"#,
