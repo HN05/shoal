@@ -3,8 +3,8 @@ use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    references::Mention,
     model::Located,
+    references::Mention,
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Thread, ThreadNumber, ThreadSpace},
 };

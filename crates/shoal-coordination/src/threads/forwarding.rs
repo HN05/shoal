@@ -3,8 +3,8 @@ use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::{
-    references::Mention,
     model::Located,
+    references::Mention,
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
