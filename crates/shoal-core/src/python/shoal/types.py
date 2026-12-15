@@ -6156,6 +6156,7 @@ class RemovedSpace:
     worktree: Optional[KeptWorktree] = _runtime.field(absent=None)
     disposable: Optional[bool] = _runtime.field(absent=None)
     agent_started: Optional[bool] = _runtime.field(absent=None)
+    worked_in: Optional[WorktreeId] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
