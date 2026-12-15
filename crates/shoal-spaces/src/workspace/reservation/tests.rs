@@ -28,7 +28,7 @@ async fn active_creation_refuses_lifecycle_reservations() -> Result<()> {
         fixture.spaces.set_state(&workspace.id, state, None).await?;
         let refused = fixture
             .spaces
-            .reserve_lifecycle_for_removal(&workspace.id, rules)
+            .reserve_lifecycle_for_removal(&workspace, rules)
             .await;
         let error = refused
             .err()
@@ -43,7 +43,7 @@ async fn active_creation_refuses_lifecycle_reservations() -> Result<()> {
     claim.release().await?;
     let reservation = fixture
         .spaces
-        .reserve_lifecycle_for_removal(&workspace.id, rules)
+        .reserve_lifecycle_for_removal(&workspace, rules)
         .await?;
     fixture.spaces.release_lifecycle(reservation, None).await?;
     fixture.store.shutdown().await;
