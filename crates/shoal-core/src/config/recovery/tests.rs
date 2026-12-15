@@ -347,7 +347,8 @@ fn an_mcp_server_without_a_command_recovers_in_global_and_repository_layers() ->
     std::fs::create_dir(&worktree)?;
     let path = worktree.join(".shoal.toml");
     std::fs::write(&path, text)?;
-    let (worktree_file, worktree_template_files, diagnostics) = super::super::repo::read(&worktree)?;
+    let (worktree_file, worktree_template_files, diagnostics) =
+        super::super::repo::read(&worktree)?;
     let repository = super::super::repo::ConfigLayers {
         worktree_file,
         worktree_template_files,
