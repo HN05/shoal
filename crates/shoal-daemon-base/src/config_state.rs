@@ -7,6 +7,8 @@ use std::sync::{
 
 use tokio::sync::{Mutex, MutexGuard, watch};
 
+mod diagnostics;
+
 use crate::config::Config;
 use shoal_core::config::values::Values;
 
@@ -15,6 +17,7 @@ pub struct ConfigState {
     /// and wakes subscribers.
     config: watch::Sender<Arc<Config>>,
     reload: Mutex<()>,
+    reported_config: diagnostics::Reported,
     /// Counts published configurations, so a reading taken under an earlier
     /// one cannot pass for a current one.
     generation: AtomicU64,
@@ -34,10 +37,19 @@ impl ConfigState {
         Self {
             config: watch::channel(Arc::new(config)).0,
             reload: Mutex::new(()),
+            reported_config: Default::default(),
             generation: AtomicU64::new(0),
             disk_recovered_in: AtomicU64::new(0),
             values: Arc::new(Values::new(inherited)),
         }
+    }
+
+    pub fn new_config_diagnostics(
+        &self,
+        files: impl IntoIterator<Item = std::path::PathBuf>,
+        diagnostics: &[shoal_core::config::recovery::Diagnostic],
+    ) -> Vec<shoal_core::config::recovery::Diagnostic> {
+        self.reported_config.changed(files, diagnostics)
     }
 
     /// How the daemon reads settings' values.

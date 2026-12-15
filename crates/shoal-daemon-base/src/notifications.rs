@@ -52,7 +52,8 @@ impl AlertKindExt for AlertKind {
     fn collapses(self) -> bool {
         !matches!(
             self,
-            Self::AgentExited
+            Self::ConfigIgnored
+                | Self::AgentExited
                 | Self::AgentStopped
                 | Self::AgentResumed
                 | Self::SpaceRemoved

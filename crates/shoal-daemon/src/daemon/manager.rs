@@ -247,7 +247,7 @@ impl Manager {
             space_records,
         );
         let view = Arc::new(super::view::View::new(store.clone(), spaces.reader()));
-        Ok(Arc::new(Self {
+        let manager = Arc::new(Self {
             disk_status: tokio::sync::watch::channel(None).0,
             config_state,
             notifications,
@@ -279,7 +279,9 @@ impl Manager {
             inventories,
             slow_record,
             view,
-        }))
+        });
+        manager.report_config_diagnostics().await;
+        Ok(manager)
     }
 
     /// This daemon as the spaces' interface, which their operations that go
@@ -314,14 +316,33 @@ impl Manager {
         self.runner.wake_triggers();
     }
 
-    /// Replace the global config with the file's current contents for later
-    /// operations. An invalid file leaves the running config in place.
+    /// Apply usable values from the current global files to later operations.
     pub async fn reload_config(&self) -> Result<()> {
         let _reload = self.config_state.lock_reload().await;
         let paths = self.paths.clone();
         let config = tokio::task::spawn_blocking(move || Config::load_settled(&paths)).await??;
         self.publish_config(config);
+        self.report_config_diagnostics().await;
         Ok(())
+    }
+    async fn report_config_diagnostics(&self) {
+        let config = self.config();
+        let files = [
+            Config::path(&self.paths),
+            shoal_core::config::Shared::path(&self.paths),
+        ];
+        for diagnostic in self
+            .config_state
+            .new_config_diagnostics(files, &config.diagnostics)
+        {
+            self.notifications
+                .notify_user(shoal_daemon_base::alerts::NewAlert::shoal(
+                    shoal_protocol::alerts::AlertKind::ConfigIgnored,
+                    shoal_daemon_base::notifications::About::named(None),
+                    diagnostic.message(),
+                ))
+                .await;
+        }
     }
 }
 
