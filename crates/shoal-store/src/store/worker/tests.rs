@@ -276,3 +276,26 @@ async fn a_unit_tallies_a_store_operations_queue_wait_and_run_by_its_line() -> R
 fn select_one(db: &Connection) -> Result<i64> {
     Ok(db.query_row("SELECT 1", [], |row| row.get(0))?)
 }
+
+#[tokio::test]
+async fn full_store_wakes_the_monitor_without_a_commit() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path().join("state.db"), &[]).await?;
+    let full = store.watch_storage_full();
+    let other = store.run::<()>(|_| anyhow::bail!("unrelated")).await;
+    assert!(other.is_err());
+    assert!(!full.has_changed()?);
+    let failed = store
+        .run::<()>(|_| {
+            Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
+                None,
+            ))
+            .context("write")
+        })
+        .await;
+    assert!(failed.is_err());
+    assert!(full.has_changed()?);
+    store.shutdown().await;
+    Ok(())
+}

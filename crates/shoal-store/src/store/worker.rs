@@ -70,11 +70,26 @@ pub(super) struct Timing {
 pub(super) struct Worker {
     sender: Mutex<Option<mpsc::Sender<Job>>>,
     stopped: watch::Receiver<()>,
+    pub(super) full: watch::Sender<()>,
     pub(super) changed: watch::Sender<()>,
     /// The sequence number of the log's last committed entry.
     pub(super) published: watch::Sender<Sequence>,
     #[cfg(test)]
     pub(super) opens: Arc<std::sync::atomic::AtomicU64>,
+}
+
+fn storage_full(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        if let Some(rusqlite::Error::SqliteFailure(failure, _)) = cause.downcast_ref() {
+            return failure.code == rusqlite::ErrorCode::DiskFull;
+        }
+        cause.downcast_ref::<std::io::Error>().is_some_and(|error| {
+            matches!(
+                error.kind(),
+                std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded
+            )
+        })
+    })
 }
 
 impl Worker {
@@ -100,6 +115,7 @@ impl Worker {
         Ok(Arc::new(Self {
             sender: Mutex::new(Some(sender)),
             stopped,
+            full: watch::channel(()).0,
             changed: watch::channel(()).0,
             published: watch::channel(Sequence::START).0,
             #[cfg(test)]
@@ -152,6 +168,7 @@ impl Worker {
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> (Job, oneshot::Receiver<(Result<T>, Timing)>) {
         let (send, receive) = oneshot::channel();
+        let full = self.full.clone();
         let changed = self.changed.clone();
         let published = self.published.clone();
         #[cfg(test)]
@@ -175,6 +192,9 @@ impl Worker {
                 ),
                 Access::Read => execute_read(&mut connections.reader, path, operation),
             };
+            if result.as_ref().is_err_and(storage_full) {
+                full.send_replace(());
+            }
             let timing = Timing {
                 queue: started - queued,
                 run: started.elapsed(),

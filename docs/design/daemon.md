@@ -386,6 +386,9 @@ only behaviour some test relies on, one module per interface under the crate's
 The daemon owns the SQLite state, allocation, lifecycle transitions and
 recovery.
 
+A full database, filesystem or quota wakes the disk monitor directly from
+the store worker. This signal requires no commit.
+
 SQLite runs in WAL mode. One dedicated blocking thread holds the one reusable
 connection that writes, and a query-only connection for reads. Its queue holds
 128 operations, and callers wait for space in it. A read runs after every

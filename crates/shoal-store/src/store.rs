@@ -296,6 +296,10 @@ impl Store {
         self.worker.changed.subscribe()
     }
 
+    pub fn watch_storage_full(&self) -> watch::Receiver<()> {
+        self.worker.full.subscribe()
+    }
+
     /// Each later commit's batch of changed records, in commit order. A
     /// receiver that falls behind misses the oldest ones, and learns so
     /// from its next receive.
