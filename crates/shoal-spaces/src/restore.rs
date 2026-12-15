@@ -85,6 +85,7 @@ impl Spaces {
             None => None,
         };
         let removed = self.claim_removed_space(selector).await?;
+        self.check_held_reopenable(daemon, &removed).await?;
         let mut warnings = Vec::new();
         let parent =
             (self.restored_parent(daemon, &removed, parent, caller, &mut warnings)).await?;

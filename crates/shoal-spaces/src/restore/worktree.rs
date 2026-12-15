@@ -88,13 +88,36 @@ impl Spaces {
                 parent: SpaceId::root(),
                 held_by: Some(removed.space_id.clone()),
             };
-            let kept = Kept::held(removed, &held.worktree)?;
+            let kept = Kept::held(removed, &held.worktree);
             match self.reopen_kept(daemon, kept, new, warnings).await {
                 Ok(_) => self.give_held_access(&removed.space_id, worktree, held.access).await?,
                 Err(error) => warnings.push(format!(
                     "the worktree its removal took, at checkpoint {} of {worktree}, did not open again: {error:#}",
                     held.worktree.checkpoint.number
                 )),
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses the restore of `removed` while a worktree its record keeps
+    /// as held could not open again: its repository must be here, and a
+    /// worktree on a branch needs that branch to contain the removed HEAD.
+    /// Checked before the space reopens, so a refusal leaves the record,
+    /// which owns their checkpoints. A later failure leaves the worktree's
+    /// own record, which owns them as well.
+    pub(super) async fn check_held_reopenable(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+    ) -> Result<()> {
+        for held in &removed.held_worktrees {
+            let kept = Kept::held(removed, &held.worktree);
+            let repository = crate::repository::Selector::from(kept.repository);
+            daemon.repositories().repository(repository).await?;
+            if let Head::Branch(branch) = &held.worktree.head {
+                let mut warnings = Vec::new();
+                (self.restore_branch(daemon, kept, branch.clone(), &mut warnings)).await?;
             }
         }
         Ok(())
@@ -386,11 +409,14 @@ impl<'a> Kept<'a> {
         })
     }
 
-    /// A worktree the space of `removed` held without working there.
-    fn held(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Result<Self> {
-        Ok(Self {
+    /// A worktree the space of `removed` held without working there, in
+    /// the repository its checkpoint names, which need not be the space's.
+    fn held(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Self {
+        Self {
+            repository: &worktree.checkpoint.repository_id,
+            name: &removed.name,
+            worktree,
             disposable: false,
-            ..Self::of(removed, worktree)?
-        })
+        }
     }
 }
