@@ -4,11 +4,7 @@ use shoal_refs::CommitId;
 use crate::{
     RepoRequests,
     capability::CapabilityRequests,
-    ci::{
-        checks::CheckRequests,
-        run_view::RunViewSteps,
-        runs::{JobShapes, Runs},
-    },
+    ci::{checks::CheckRequests, run_view::RunViewSteps, runs::Runs},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -26,13 +22,6 @@ use shoal_forge_types::{
     numbers::JobId,
     raw::HttpMethod,
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JobRerun {
-    Rerun,
-    Unfinished,
-    Settled,
-}
 
 pub struct PlannedCancels {
     runs: Vec<Run>,
@@ -137,26 +126,6 @@ impl ForgeRepo {
             action,
             jobs,
         })
-    }
-
-    /// A later attempt of the job has an ID of its own, so a run without `id`
-    /// needs no rerun of it.
-    pub async fn rerun_job(&self, account: &Account, url: &ItemRef, id: JobId) -> Result<JobRerun> {
-        let run = self.find_run(account, url, CiAction::Rerun).await?;
-        if run.state.unfinished() {
-            return Ok(JobRerun::Unfinished);
-        }
-        let jobs = self.jobs_of(account, &run).await?;
-        let Some(job) = jobs.iter().find(|job| job.id == id) else {
-            return Ok(JobRerun::Settled);
-        };
-        if !job.state.rerunnable() {
-            return Ok(JobRerun::Settled);
-        }
-        let endpoint = self.kind().rerun_job_endpoint(job.id)?;
-        (self.post(account, &endpoint).await)
-            .with_context(|| format!("could not rerun job {}", job.name))?;
-        Ok(JobRerun::Rerun)
     }
 
     /// A rerun also restarts the jobs that need the rerun one, so the jobs are
@@ -271,4 +240,4 @@ pub(crate) fn ensure_restarted(rerun: &[Rerun], jobs: &[RunJob]) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
