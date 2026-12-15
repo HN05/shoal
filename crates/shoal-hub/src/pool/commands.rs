@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod editing;
+mod progress;
 mod request;
 
 pub(super) use editing::blocker_repository;
@@ -60,7 +61,9 @@ pub(super) fn answer(
             task: task.clone(),
             ..entry.clone()
         };
-        entry.listed(&hub.id)
+        let mut listed = entry.listed(&hub.id);
+        listed.space.progress = progress::progress(&tx.state(), task);
+        listed
     };
     let body = match command {
         Command::Status => Body::ReportedStatus(Box::new(ReportedStatus {
@@ -68,7 +71,7 @@ pub(super) fn answer(
             machine: hub.clone(),
             pooled: true,
         })),
-        Command::Progress => Body::Progress(entry.task.progress()),
+        Command::Progress => Body::Progress(progress::progress(&tx.state(), &entry.task)),
         Command::CheckRemoval => {
             ensure_nothing_below(&tx.state(), space, Checked::Everywhere)?;
             Body::PooledSpace(Box::new(PoolAnswer {

@@ -279,3 +279,42 @@ fn numbered_blockers_use_the_start_origin_even_with_an_assigned_issue() {
             .is_none()
     );
 }
+
+#[test]
+fn removing_a_pooled_start_keeps_its_id_until_explicit_release() {
+    let mut db = crate::test_support::with_machines(&["desk"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let mut first = start();
+    first.space = SpaceId::generate();
+    let mut dependent = pooled_task("dependent", 120, "desk", (None, 20));
+    let PooledWork::Start { launch, .. } = &mut dependent.work else {
+        unreachable!()
+    };
+    launch.blockers.push(first.space.to_string());
+    for task in [&first, &dependent] {
+        records::put(&tx, &hub().id, task, UnixTime::EPOCH).unwrap();
+    }
+    let remove = Command::Remove {
+        answer: super::super::Removed::Result,
+        alone: true,
+    };
+    answer(&tx, &hub(), &first.space, remove).unwrap();
+    let query = |command| answer(&tx, &hub(), &dependent.space, command).unwrap();
+    let Body::Progress(Some(progress)) = query(Command::Progress) else {
+        unreachable!()
+    };
+    let label = &progress.blockers[0].name;
+    assert!(
+        label.contains(&format!("--remove-blocker {}", first.space)),
+        "{label}"
+    );
+    let Body::ReportedStatus(status) = query(Command::Status) else {
+        unreachable!()
+    };
+    assert_eq!(status.space.space.progress, Some(progress));
+    query(Command::Set(SpaceChange {
+        remove_blocker: vec![first.space.to_string()],
+        ..Default::default()
+    }));
+    assert!(matches!(query(Command::Progress), Body::Progress(None)));
+}

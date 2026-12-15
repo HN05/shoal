@@ -139,6 +139,12 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Res
     Ok(())
 }
 
+pub(crate) fn completed_removal(state: &State, space: &SpaceId) -> bool {
+    state
+        .all::<KeptRemovedKind>()
+        .any(|row| row.keeps == Keeps::Completion && row.space_id == *space)
+}
+
 pub(super) fn kept(state: &State) -> Vec<Kept> {
     let mut kept: Vec<Kept> = (state.all::<KeptRemovedKind>())
         .map(|kept| Kept {
