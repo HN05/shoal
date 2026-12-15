@@ -107,6 +107,7 @@ impl Runs for GitHub {
                     state: actions::job_state(job)?,
                     result: actions::result(job),
                     url: text(&job["html_url"]),
+                    handle: None,
                     attempt: None,
                     started_at: text(&job["started_at"]),
                     finished_at: text(&job["completed_at"]),

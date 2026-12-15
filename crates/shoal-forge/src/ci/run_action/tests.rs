@@ -310,6 +310,7 @@ fn run_job(id: u64, name: &str, state: JobState, attempt: Option<u64>) -> RunJob
         state,
         result: None,
         url: None,
+        handle: None,
         attempt,
         started_at: None,
         finished_at: None,

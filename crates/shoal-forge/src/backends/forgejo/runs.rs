@@ -112,6 +112,7 @@ impl Runs for Forgejo {
                     state: actions::job_state(job)?,
                     result: actions::result(&job["status"]),
                     url: Some(format!("{}/jobs/{index}", run.url)),
+                    handle: text(&job["handle"]),
                     attempt: job["attempt"].as_u64(),
                     started_at: text(&job["started_at"]),
                     finished_at: text(&job["completed_at"]),

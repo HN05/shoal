@@ -150,6 +150,7 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 state: JobState::Failed,
                 result: Some(CheckState::Failure),
                 url: Some("https://github.com/team/repo/actions/runs/12/job/34".into()),
+                handle: None,
                 attempt: None,
                 started_at: Some("2026-12-12T10:00:00Z".into()),
                 finished_at: Some("2026-12-12T10:02:05Z".into()),
@@ -160,6 +161,7 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 state: JobState::Running,
                 result: None,
                 url: None,
+                handle: None,
                 attempt: None,
                 started_at: None,
                 finished_at: None,
@@ -170,6 +172,7 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 state: JobState::Cancelled,
                 result: Some(CheckState::Cancelled),
                 url: None,
+                handle: None,
                 attempt: None,
                 started_at: None,
                 finished_at: None,
@@ -208,13 +211,14 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
         100,
         &json!([{"id": 1, "name": "audit", "status": "success", "run_id": 9331,
                     "started_at": "2026-12-12T10:00:00Z", "completed_at": "2026-12-12T10:01:00Z"},
-                {"id": 2, "name": "report", "status": "failure", "run_id": 9331},
+                {"id": 2, "name": "report", "status": "failure", "run_id": 9331, "handle": "second"},
                 {"id": 3, "name": "rust", "status": "waiting", "run_id": 9331, "task_id": 0},
                 {"id": 4, "name": "docs", "status": "blocked", "run_id": 9331},
                 {"id": 5, "name": "lint", "status": "running", "run_id": 9331},
                 {"id": 6, "name": "test", "status": "cancelled", "run_id": 9331, "task_id": 0},
                 {"id": 7, "name": "fmt", "status": "cancelled", "run_id": 9331, "task_id": 8}]),
     )?;
+    assert_eq!(jobs[1].handle.as_deref(), Some("second"));
     assert_eq!(
         jobs[1].url.as_deref(),
         Some("https://codeberg.org/team/repo/actions/runs/2765/jobs/101")
@@ -275,6 +279,7 @@ fn jobs_are_selected_by_id_or_by_a_name_no_other_job_has() -> Result<()> {
         state: JobState::Failed,
         result: Some(CheckState::Failure),
         url: None,
+        handle: None,
         attempt: None,
         started_at: None,
         finished_at: None,
