@@ -108,10 +108,10 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
     );
     let (hook_started, gate) = (root.path().join("hook-started"), root.path().join("gate"));
     let hook = root.path().join("before.sh");
-    install_test_script(
+    install_hook_script(
         &hook,
-        format!(
-            "#!/bin/sh\ntouch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.05; done\n",
+        &format!(
+            "touch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.05; done\n",
             hook_started.display(),
             gate.display()
         ),

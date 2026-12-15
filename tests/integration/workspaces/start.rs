@@ -1395,9 +1395,9 @@ fn trust_entries_follow_the_config_directories_env_gives_agents() {
     ));
     fs::write(&config, text).unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("pre-remove.sh"),
-        "#!/bin/sh\ntest ! -f fail-removal || exit 3\n",
+        "test ! -f fail-removal || exit 3\n",
     );
     commit_resource_config(
         &fixture.repo,

@@ -1,6 +1,6 @@
 use crate::model::Workspace;
 use crate::stand_in::Fixture;
-use shoal_core::test_support::{commit, git, install_test_script, repository};
+use shoal_core::test_support::{commit, git, install_hook_script, repository};
 use shoal_daemon_base::claims::ClaimKind;
 
 use crate::{model::CleanupReason, workspace_files::Attacher};
@@ -167,7 +167,7 @@ async fn completion_rechecks_work_after_removal_hooks() {
     let (manager, workspace) = fixture().await;
     let root = &manager.root;
     let hook = root.path().join("modify-work");
-    install_test_script(&hook, "#!/bin/sh\nprintf 'preserve me' > new-work\n");
+    install_hook_script(&hook, "printf 'preserve me' > new-work\n");
     manager
         .write_local_config(
             workspace.repository_id(),
@@ -203,10 +203,10 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
         .unwrap();
     let (started, release) = (root.path().join("started"), root.path().join("release"));
     let hook = root.path().join("wait-for-release");
-    install_test_script(
+    install_hook_script(
         &hook,
-        format!(
-            "#!/bin/sh\ntouch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.01; done\n",
+        &format!(
+            "touch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.01; done\n",
             started.display(),
             release.display()
         ),

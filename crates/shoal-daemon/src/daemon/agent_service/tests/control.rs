@@ -2,7 +2,7 @@ use crate::daemon::agents::*;
 use crate::daemon::scope::Caller;
 use crate::daemon::{
     executions::ExecutionKind,
-    test_support::{install_test_script, manager, repository},
+    test_support::{install_hook_script, manager, repository},
     workspace_files::Attacher,
 };
 use crate::model::PortRequest;
@@ -45,9 +45,9 @@ async fn agent_exit_hook_reports_disconnects_and_skips_removing_workspaces() {
         .await
         .unwrap();
     let hook = workspace.path.join("exited");
-    install_test_script(
+    install_hook_script(
         &hook,
-        "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$SHOAL_AGENT\" \"$SHOAL_AGENT_EXIT_CODE\" \"$SHOAL_AGENT_EXIT_COMPLETE\" >> exits\n",
+        "printf '%s|%s|%s\\n' \"$SHOAL_AGENT\" \"$SHOAL_AGENT_EXIT_CODE\" \"$SHOAL_AGENT_EXIT_COMPLETE\" >> exits\n",
     );
     manager
         .write_local_config(
@@ -143,10 +143,10 @@ async fn a_chats_agent_exit_hook_runs_where_it_works_and_skips_a_removal() {
     let exits = root.path().join("exits");
     let hook = root.path().join("exited");
     let script = format!(
-        "#!/bin/sh\nprintf '%s|%s|%s|%s\\n' \"$(pwd -P)\" \"$SHOAL_AGENT\" \"$SHOAL_AGENT_EXIT_CODE\" \"$GREETING\" >> '{}'\n",
+        "printf '%s|%s|%s|%s\\n' \"$(pwd -P)\" \"$SHOAL_AGENT\" \"$SHOAL_AGENT_EXIT_CODE\" \"$GREETING\" >> '{}'\n",
         exits.display()
     );
-    install_test_script(&hook, &script);
+    install_hook_script(&hook, &script);
     let config = format!(
         "hooks.post_agent_exit = '{}'\n[env]\nGREETING = 'hello'\n",
         hook.display()
@@ -181,10 +181,10 @@ async fn a_chat_without_a_repository_runs_its_hooks_with_the_global_env() {
     let exits = root.path().join("exits");
     let hook = root.path().join("exited");
     let script = format!(
-        "#!/bin/sh\nprintf '%s|%s\\n' \"$GREETING\" \"${{SESSION-unset}}\" >> '{}'\n",
+        "printf '%s|%s\\n' \"$GREETING\" \"${{SESSION-unset}}\" >> '{}'\n",
         exits.display()
     );
-    install_test_script(&hook, &script);
+    install_hook_script(&hook, &script);
     let config = format!(
         "hooks.post_agent_exit = '{}'\n[env]\nGREETING = 'hello'\nSESSION = '{{workspace}}'\n",
         hook.display()

@@ -3,7 +3,7 @@ use crate::model::ReviewMark;
 use crate::notifications::AlertKind;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use shoal_core::test_support::{install_test_script, repository};
+use shoal_core::test_support::{install_hook_script, repository};
 
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -35,10 +35,10 @@ async fn post_ready_hook_receives_marks_and_its_failure_keeps_them() {
         .unwrap();
     let record = temp.path().join("marks");
     let hook = temp.path().join("post-ready");
-    install_test_script(
+    install_hook_script(
         &hook,
-        format!(
-            "#!/bin/sh\nprintf '%s %s' \"$SHOAL_HOOK\" \"$SHOAL_REVIEW_MARKS\" > '{}'\nexit 3\n",
+        &format!(
+            "printf '%s %s' \"$SHOAL_HOOK\" \"$SHOAL_REVIEW_MARKS\" > '{}'\nexit 3\n",
             record.display()
         ),
     );
@@ -94,10 +94,10 @@ async fn a_chats_post_ready_hook_gets_the_configured_environment() {
     let chat = manager.chat("planning", "chat", Some(&repo), None).await;
     let record = temp.path().join("environment");
     let hook = temp.path().join("post-ready");
-    install_test_script(
+    install_hook_script(
         &hook,
-        format!(
-            "#!/bin/sh\nprintf '%s|%s' \"$GREETING\" \"$SHOAL_SPACE\" > '{}'\n",
+        &format!(
+            "printf '%s|%s' \"$GREETING\" \"$SHOAL_SPACE\" > '{}'\n",
             record.display()
         ),
     );

@@ -1,7 +1,7 @@
 use crate::lifecycle::worktree::removal_options;
 use crate::lifecycle::*;
 use crate::stand_in::{CONFIG, Fixture, Supplied};
-use shoal_core::test_support::{git, install_test_script, repository};
+use shoal_core::test_support::{git, install_hook_script, repository};
 use shoal_protocol::state::ExecutionState;
 use shoal_store::test_support::seeds;
 
@@ -83,7 +83,7 @@ pub(super) async fn fixture_with_hook(
     let path = repository(root.path(), "repo");
     let hook = root.path().join("remove-hook.sh");
     let script = script(root.path());
-    install_test_script(&hook, format!("#!/bin/sh\nset -eu\n{script}\n"));
+    install_hook_script(&hook, &format!("set -eu\n{script}\n"));
     fs::write(
         path.join(".shoal.toml"),
         format!("{key} = '{}'\n", hook.display()),

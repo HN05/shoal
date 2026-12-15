@@ -1152,9 +1152,9 @@ fn merged_rechecks_head_after_removal_hooks() {
             format!("{key} = 'hook.sh'\n[resources.signing]\n"),
         )
         .unwrap();
-        install_test_script(
+        install_hook_script(
             fixture.repo.join("hook.sh"),
-            "#!/bin/sh\ngit -c user.name=Test -c user.email=test@example.invalid commit --allow-empty -m 'hook work'\n",
+            "git -c user.name=Test -c user.email=test@example.invalid commit --allow-empty -m 'hook work'\n",
         );
         git(&fixture.repo, &["add", "."]);
         git_with_identity(&fixture.repo, &["commit", "-m", "hook"]);
@@ -1183,10 +1183,9 @@ fn manual_removal_keeps_a_branch_its_hooks_committed_to() {
             format!("{key} = 'hook.sh'\n[resources.signing]\n"),
         )
         .unwrap();
-        install_test_script(
+        install_hook_script(
             fixture.repo.join("hook.sh"),
             concat!(
-                "#!/bin/sh\n",
                 "echo work > hook-work && git add hook-work\n",
                 "git -c user.name=Test -c user.email=test@example.invalid ",
                 "commit -m 'hook work'\n",
@@ -1903,7 +1902,7 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     fixture.ok(&["rm", "--wait", &fixture.id("PR 8"), "--yes"]);
     let local = fixture.root.path().join("local.toml");
     let hook = fixture.root.path().join("post-setup.sh");
-    install_test_script(&hook, "#!/bin/sh\necho ran >> \"$HOME/post-setup-ran\"\n");
+    install_hook_script(&hook, "echo ran >> \"$HOME/post-setup-ran\"\n");
     fs::write(&local, format!("hooks.post_setup = '{}'\n", hook.display())).unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &local);
     let output = run(&["create", url]);

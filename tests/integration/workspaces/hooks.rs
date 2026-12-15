@@ -4,12 +4,14 @@ use super::*;
 fn lifecycle_hooks_run_untracked_after_setup_and_before_removal() {
     let fixture = Fixture::new();
     let home = fixture.root.path();
-    let scripts = [
-        ("setup.sh", "#!/bin/sh\nprintf setup > setup-done\n"),
+    install_test_script(
+        fixture.repo.join("setup.sh"),
+        "#!/bin/sh\nprintf setup > setup-done\n",
+    );
+    let hooks = [
         (
             "post-setup.sh",
-            r#"#!/bin/sh
-printf 'post-setup output\n'
+            r#"printf 'post-setup output\n'
 test -z "$SHOAL_SCOPE_TOKEN" || exit 81
 test -z "$SHOAL_EXECUTION_ID" || exit 82
 test -z "$SHOAL_SHELL_DIRECTIVE" || exit 83
@@ -23,16 +25,15 @@ python3 -c 'import time; time.sleep(30)' < /dev/null > /dev/null 2>&1 &
         ),
         (
             "pre-remove.sh",
-            r#"#!/bin/sh
-test "$SHOAL_HOOK" = pre_remove || exit 86
+            r#"test "$SHOAL_HOOK" = pre_remove || exit 86
 test -z "$SHOAL_SCOPE_TOKEN" || exit 87
 printf '%s\n%s\n' "$PWD" "$SHOAL_WORKSPACE" > "$HOME/pre-remove-ran"
 test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
 "#,
         ),
     ];
-    for (name, body) in scripts {
-        install_test_script(fixture.repo.join(name), body);
+    for (name, body) in hooks {
+        install_hook_script(fixture.repo.join(name), body);
     }
     commit_resource_config(
         &fixture.repo,
@@ -133,10 +134,9 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
 #[test]
 fn resource_hooks_retain_leases_on_failure_and_run_during_removal() {
     let mut fixture = Fixture::new();
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("permit.sh"),
-        r#"#!/bin/sh
-set -eu
+        r#"set -eu
 test -z "${SHOAL_SCOPE_TOKEN:-}"
 test -z "${SHOAL_EXECUTION_ID:-}"
 test "$PWD" = "$SHOAL_WORKSPACE_PATH"
@@ -254,10 +254,9 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
 #[test]
 fn resource_hooks_exclude_concurrent_release_setup_and_removal() {
     let fixture = Fixture::new();
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("permit.sh"),
-        r#"#!/bin/sh
-set -eu
+        r#"set -eu
 touch "$HOME/hook-entered"
 while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
 "#,
@@ -400,10 +399,9 @@ fn global_post_setup_and_pre_remove_hooks_run_without_setup() {
     let fixture = Fixture::with_config(Some(
         "hooks.post_setup = 'hook.sh'\nhooks.pre_remove = 'hook.sh'\n[env]\nSESSION = '{workspace}'\nPROFILE = '{workspace_path}/profile'\n",
     ));
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("hook.sh"),
-        r#"#!/bin/sh
-set -eu
+        r#"set -eu
 test -z "${SHOAL_SCOPE_TOKEN:-}"
 test -z "${SHOAL_EXECUTION_ID:-}"
 test -f tracked
@@ -428,10 +426,9 @@ printf '%s\n' "$SHOAL_HOOK" >> "$HOME/hooks"
 #[test]
 fn pre_setup_hook_gates_readiness_and_supports_global_defaults() {
     let fixture = Fixture::with_config(Some("hooks.pre_setup = 'before.sh'\n"));
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("before.sh"),
-        r#"#!/bin/sh
-set -eu
+        r#"set -eu
 test "$SHOAL_HOOK" = pre_setup
 test -z "${SHOAL_SCOPE_TOKEN:-}"
 test -z "${SHOAL_EXECUTION_ID:-}"
@@ -496,10 +493,9 @@ fn post_remove_hook_uses_checkout_and_reports_failure_after_removal() {
     let fixture = Fixture::with_config(Some(
         "hooks.post_remove = '/usr/bin/false'\n[env]\nPROFILE = '{workspace_path}/global-profile'\n",
     ));
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("after removal.sh"),
-        r#"#!/bin/sh
-set -eu
+        r#"set -eu
 test "$SHOAL_HOOK" = post_remove
 test -z "${SHOAL_SCOPE_TOKEN:-}"
 test -z "${SHOAL_EXECUTION_ID:-}"

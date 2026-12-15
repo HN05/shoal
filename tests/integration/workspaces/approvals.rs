@@ -8,9 +8,9 @@ fn execution_scope_limits_management_and_expires() {
     let setup = fixture.repo.join("setup.sh");
     install_test_script(&setup, "#!/bin/sh\nprintf setup >> setup-runs\n");
     let post_setup = fixture.repo.join("post-setup.sh");
-    install_test_script(
+    install_hook_script(
         &post_setup,
-        "#!/bin/sh\ntest -z \"$SHOAL_SCOPE_TOKEN\" || exit 81\ntest -z \"$SHOAL_EXECUTION_ID\" || exit 82\ntest -z \"$SHOAL_RESERVED_PORT_ENV\" || exit 83\ntest -z \"$SHOAL_PORT_WEB\" || exit 84\ntest -z \"$SHOAL_OUTPUT\" || exit 85\nprintf hook >> hook-runs\npython3 -c 'import time; time.sleep(30)' < /dev/null > /dev/null 2>&1 &\n",
+        "test -z \"$SHOAL_SCOPE_TOKEN\" || exit 81\ntest -z \"$SHOAL_EXECUTION_ID\" || exit 82\ntest -z \"$SHOAL_RESERVED_PORT_ENV\" || exit 83\ntest -z \"$SHOAL_PORT_WEB\" || exit 84\ntest -z \"$SHOAL_OUTPUT\" || exit 85\nprintf hook >> hook-runs\npython3 -c 'import time; time.sleep(30)' < /dev/null > /dev/null 2>&1 &\n",
     );
     commit_resource_config(
         &fixture.repo,

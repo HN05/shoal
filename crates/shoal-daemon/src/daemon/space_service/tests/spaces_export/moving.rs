@@ -15,7 +15,7 @@ use crate::state::QueueState;
 use crate::{
     daemon::{
         Manager,
-        test_support::{self, commit, install_test_script},
+        test_support::{self, commit, install_hook_script},
     },
     execution::recovery,
     model::Workspace,
@@ -105,7 +105,7 @@ fn exported_checkpoints(exported: &ExportedSpace) -> BTreeMap<SpaceId, Checkpoin
 /// Have the removal hook of `repo`'s workspaces write a file into each.
 async fn write_on_removal(manager: &Manager, repo: &crate::model::Repository, root: &Path) {
     let hook = root.join("write-on-removal");
-    install_test_script(&hook, "#!/bin/sh\nprintf 'hooked' > hooked\n");
+    install_hook_script(&hook, "printf 'hooked' > hooked\n");
     let config = format!("hooks.pre_remove = '{}'\n", hook.display());
     (manager.write_local_config(&repo.id, Some(config)))
         .await

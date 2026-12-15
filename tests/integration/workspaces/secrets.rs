@@ -98,9 +98,9 @@ fn secrets_reach_agents_but_not_ordinary_executions_or_hooks() {
     ));
     let workspace = fixture.add("secrets");
     let worktree = Path::new(workspace["path"].as_str().unwrap());
-    install_test_script(
+    install_hook_script(
         worktree.join("post-setup.sh"),
-        "#!/bin/sh\nprintf '%s|%s' \"${AGENT_TOKEN-unset}\" \"${SHOAL_SECRET_ENV-unset}\" > hook-env\n",
+        "printf '%s|%s' \"${AGENT_TOKEN-unset}\" \"${SHOAL_SECRET_ENV-unset}\" > hook-env\n",
     );
     install_test_script(
         worktree.join("setup.sh"),
@@ -199,9 +199,9 @@ fn tool_secrets_reach_only_their_tools() {
         "#!/bin/sh\nprintf '%s|%s|%s\\n' \"${TOOL_TOKEN-unset}\" \"$SHOAL_SECRET_ENV\" \"$*\"\n",
     );
     install_test_script(worktree.join("setup.sh"), "#!/bin/sh\n");
-    install_test_script(
+    install_hook_script(
         worktree.join("post-setup.sh"),
-        "#!/bin/sh\nshow-token hook > hook-output\nprintf '%s' \"${SHOAL_SECRET_TOOLS-unset}\" >> hook-output\n",
+        "show-token hook > hook-output\nprintf '%s' \"${SHOAL_SECRET_TOOLS-unset}\" >> hook-output\n",
     );
     fs::write(
         worktree.join(".shoal.toml"),

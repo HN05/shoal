@@ -6,20 +6,20 @@ use super::{
     directory::{join, listed, machine},
     support::{
         fixture::{Base, home},
-        git, git_with_identity, install_test_script, printed,
+        git, git_with_identity, install_hook_script, install_test_script, printed,
     },
 };
 
 const SETUP: &str = "#!/bin/sh\nprintf '%s' \"$SETUP_MARK\" > .setup-ran\ntest ! -e fail-setup\n";
 
-const POST_SETUP: &str = "#!/bin/sh\nprintf '%s' \"$SETUP_MARK\" > .post-setup-ran\n";
+const POST_SETUP: &str = "printf '%s' \"$SETUP_MARK\" > .post-setup-ran\n";
 
 fn hub_and_laptop() -> (Base, Base, String) {
     let env = [("SETUP_MARK", "laptop")];
     let laptop = Base::start_with_env(home(), ("", &env), "app", &[]);
     let repo = &laptop.repo;
     install_test_script(repo.join("setup.sh"), SETUP);
-    install_test_script(repo.join("post-setup.sh"), POST_SETUP);
+    install_hook_script(repo.join("post-setup.sh"), POST_SETUP);
     let ignored = ".setup-ran\n.post-setup-ran\nfail-setup\n";
     fs::write(repo.join(".gitignore"), ignored).unwrap();
     let config = "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n";

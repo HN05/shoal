@@ -65,10 +65,10 @@ async fn a_workspace_being_removed_refuses_messages_for_its_stopped_agent() {
     let home = &manager.paths.home;
     let (started, release) = (home.join("hook-started"), home.join("release"));
     let hook = home.join("wait-for-release");
-    install_test_script(
+    crate::test_support::install_hook_script(
         &hook,
-        format!(
-            "#!/bin/sh\ntouch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.01; done\n",
+        &format!(
+            "touch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.01; done\n",
             started.display(),
             release.display()
         ),

@@ -3,7 +3,7 @@ use crate::daemon::agents::ProtectionExt;
 use crate::daemon::executions::stopping::StopPolicy;
 use crate::daemon::executions::*;
 use crate::daemon::scope::Caller;
-use crate::daemon::test_support::{install_test_script, manager, repository};
+use crate::daemon::test_support::{install_hook_script, manager, repository};
 use crate::daemon::{Manager, claims::ClaimMode};
 use crate::{
     daemon::store,
@@ -39,7 +39,7 @@ pub(super) async fn fixture(hook: &str) -> (tempfile::TempDir, Arc<Manager>, Wor
     )
     .unwrap();
     let script = workspace.path.join("before.sh");
-    install_test_script(&script, format!("#!/bin/sh\nset -eu\n{hook}\n"));
+    install_hook_script(&script, &format!("set -eu\n{hook}\n"));
     (root, manager, workspace)
 }
 

@@ -1231,9 +1231,9 @@ fn removing_a_parent_lists_and_removes_its_children() {
 #[test]
 fn a_named_child_its_failed_parent_took_is_not_removed_again() {
     let fixture = Fixture::with_config(Some("hooks.pre_remove = 'hook.sh'\n"));
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("hook.sh"),
-        "#!/bin/sh\ntest \"$SHOAL_WORKSPACE\" != parent\n",
+        "test \"$SHOAL_WORKSPACE\" != parent\n",
     );
     commit_resource_config(&fixture.repo, "");
     fixture.add("parent");

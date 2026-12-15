@@ -420,9 +420,9 @@ fn local_config_scripts_live_beside_it_and_go_with_the_repository() {
     );
     let directory = local.parent().unwrap();
     fs::create_dir_all(directory).unwrap();
-    install_test_script(
+    install_hook_script(
         directory.join("pre-setup.sh"),
-        "#!/bin/sh\ntouch \"$PWD/pre-setup-ran\"\n",
+        "touch \"$PWD/pre-setup-ran\"\n",
     );
     fs::write(&local, "hooks.pre_setup = 'pre-setup.sh'\n").unwrap();
     let workspace = fixture.add("scripted");

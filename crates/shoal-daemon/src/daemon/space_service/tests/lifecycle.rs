@@ -8,7 +8,7 @@ use crate::model::EventCause;
 use crate::{
     daemon::{
         cleanup::{Rule, Snapshot},
-        test_support::{git, install_test_script, manager, repository},
+        test_support::{git, install_hook_script, manager, repository},
     },
     model::Workspace,
     process::identity,
@@ -48,7 +48,7 @@ pub(super) async fn fixture_with_hook(
     let path = repository(root.path(), "repo");
     let hook = root.path().join("remove-hook.sh");
     let script = script(root.path());
-    install_test_script(&hook, format!("#!/bin/sh\nset -eu\n{script}\n"));
+    install_hook_script(&hook, &format!("set -eu\n{script}\n"));
     fs::write(
         path.join(".shoal.toml"),
         format!("{key} = '{}'\n", hook.display()),

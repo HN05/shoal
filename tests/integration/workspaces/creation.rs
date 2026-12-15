@@ -43,9 +43,9 @@ fn named_workspace_uses_committed_history_and_deletes_redundant_branch() {
 #[test]
 fn failed_creation_cannot_adopt_an_unrelated_worktree_at_its_reserved_path() {
     let fixture = Fixture::new();
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("pre-remove.sh"),
-        "#!/bin/sh\ntouch \"$HOME/pre-remove-ran\"\n",
+        "touch \"$HOME/pre-remove-ran\"\n",
     );
     commit_resource_config(&fixture.repo, "hooks.pre_remove = 'pre-remove.sh'\n");
     let failed = fixture.run(&[
@@ -225,10 +225,7 @@ fn setup_continues_after_the_cli_that_started_it_exits() {
             release.display()
         ),
     );
-    install_test_script(
-        fixture.repo.join("post-setup.sh"),
-        "#!/bin/sh\ntouch post-setup-ran\n",
-    );
+    install_hook_script(fixture.repo.join("post-setup.sh"), "touch post-setup-ran\n");
     commit_resource_config(
         &fixture.repo,
         "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n",
@@ -280,10 +277,7 @@ fn an_operation_keeps_its_scope_after_the_execution_that_started_it_ends() {
             release.display()
         ),
     );
-    install_test_script(
-        fixture.repo.join("post-setup.sh"),
-        "#!/bin/sh\ntouch post-setup-ran\n",
-    );
+    install_hook_script(fixture.repo.join("post-setup.sh"), "touch post-setup-ran\n");
     commit_resource_config(
         &fixture.repo,
         "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n",
@@ -323,10 +317,10 @@ fn interrupting_the_cli_during_the_pre_setup_hook_stops_setup_as_it_starts() {
     let fixture = Fixture::new();
     let started = fixture.root.path().join("pre-setup-started");
     let release = fixture.root.path().join("release-pre-setup");
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("pre-setup.sh"),
-        format!(
-            "#!/bin/sh\ntouch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.1; done\n",
+        &format!(
+            "touch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.1; done\n",
             started.display(),
             release.display()
         ),
@@ -376,10 +370,10 @@ fn interrupting_the_cli_stops_the_post_setup_hook_and_what_ignores_sigterm_below
     let fixture = Fixture::new();
     let pid_file = fixture.root.path().join("hook.pid");
     // The hook exits on SIGTERM; what it started does not.
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("post-setup.sh"),
-        format!(
-            "#!/bin/sh\nsh -c 'trap \"\" TERM; echo $$ > \"$0\"; exec python3 -c \"import time; time.sleep(60)\"' '{}' &\nwait\n",
+        &format!(
+            "sh -c 'trap \"\" TERM; echo $$ > \"$0\"; exec python3 -c \"import time; time.sleep(60)\"' '{}' &\nwait\n",
             pid_file.display()
         ),
     );
@@ -683,7 +677,7 @@ fn work_setup_skip_accepts_a_failed_setup() {
         "#!/bin/sh\nprintf partial > setup-result\nexit 17\n",
     );
     let post_setup = fixture.root.path().join("post-setup.sh");
-    install_test_script(&post_setup, "#!/bin/sh\nprintf done > post-setup\n");
+    install_hook_script(&post_setup, "printf done > post-setup\n");
     let input = fixture.root.path().join("local.toml");
     fs::write(
         &input,
@@ -967,7 +961,7 @@ fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
         fixture.repo.join("setup.sh"),
         "#!/bin/sh\n[ -f tried ] && exit 0\n: > tried\nexit 3\n",
     );
-    install_test_script(fixture.repo.join("post-setup.sh"), "#!/bin/sh\nexit 4\n");
+    install_hook_script(fixture.repo.join("post-setup.sh"), "exit 4\n");
     commit_resource_config(
         &fixture.repo,
         "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n",
@@ -993,9 +987,9 @@ fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
 fn setup_failure_prompt_ignores_or_deletes_only_new_workspace() {
     let fixture = Fixture::new();
     fixture.add("existing");
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("post-setup.sh"),
-        "#!/bin/sh\nprintf hook > hook-ran\n",
+        "printf hook > hook-ran\n",
     );
     commit_resource_config(
         &fixture.repo,
@@ -1763,10 +1757,12 @@ fn issues_reopen_their_branch_and_report_conflicts_before_picking_an_agent() {
 #[test]
 fn add_existing_branch_runs_setup_once_and_keeps_scoped_callers_to_their_tree() {
     let fixture = Fixture::new();
-    for hook in ["setup", &fixture.id("post")] {
-        let path = fixture.repo.join(hook);
-        install_test_script(&path, format!("#!/bin/sh\necho {hook} >> runs\n"));
-    }
+    install_test_script(
+        fixture.repo.join("setup"),
+        "#!/bin/sh\necho setup >> runs\n",
+    );
+    let post = fixture.id("post");
+    install_hook_script(fixture.repo.join(&post), &format!("echo {post} >> runs\n"));
     fs::write(
         fixture.repo.join(".shoal.toml"),
         "setup.command = './setup'\nhooks.post_setup = './post'\n",
@@ -2083,10 +2079,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         "[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(fixture.repo.join("setup.sh"), "#!/bin/sh\n[ -f fixed ]\n");
-    install_test_script(
-        fixture.repo.join("post-setup.sh"),
-        "#!/bin/sh\n[ -f hooked ]\n",
-    );
+    install_hook_script(fixture.repo.join("post-setup.sh"), "[ -f hooked ]\n");
     commit_resource_config(
         &fixture.repo,
         "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n",
@@ -2169,9 +2162,9 @@ fn an_app_follows_the_setup_of_a_workspace_it_creates() {
         fixture.repo.join("setup.sh"),
         "#!/bin/sh\necho setting up\ncase \"$PWD\" in *setup-fails) exit 3 ;; esac\ni=0\nwhile [ ! -e go ]; do i=$((i+1)); [ $i -lt 600 ] || exit 4; sleep 0.1; done\necho set up\n",
     );
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("post-setup.sh"),
-        "#!/bin/sh\necho post-setup ran\ncase \"$PWD\" in *hook-fails) exit 5 ;; esac\n",
+        "echo post-setup ran\ncase \"$PWD\" in *hook-fails) exit 5 ;; esac\n",
     );
     commit_resource_config(
         &fixture.repo,
@@ -2322,14 +2315,17 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
 fn a_workspace_created_without_setup_skips_its_hooks_until_setup_runs() {
     let fixture = Fixture::new();
     let home = fixture.root.path();
+    install_test_script(
+        fixture.repo.join("setup.sh"),
+        "#!/bin/sh\necho \"$SHOAL_WORKSPACE\" >> \"$HOME/setup-ran\"\n",
+    );
     for (name, hook) in [
-        ("setup.sh", "setup"),
         ("post-setup.sh", "post-setup"),
         ("pre-remove.sh", "pre-remove"),
     ] {
-        install_test_script(
+        install_hook_script(
             fixture.repo.join(name),
-            format!("#!/bin/sh\necho \"$SHOAL_WORKSPACE\" >> \"$HOME/{hook}-ran\"\n"),
+            &format!("echo \"$SHOAL_WORKSPACE\" >> \"$HOME/{hook}-ran\"\n"),
         );
     }
     commit_resource_config(

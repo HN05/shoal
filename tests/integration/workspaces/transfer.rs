@@ -144,10 +144,10 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
         "{UNLIMITED_AGENTS}[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n"
     )));
     let armed = fixture.root.path().join("fail-post-setup");
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("post-setup.sh"),
-        format!(
-            "#!/bin/sh\nif [ -e '{}' ]; then exit 3; fi\ntouch post-setup-done\n",
+        &format!(
+            "if [ -e '{}' ]; then exit 3; fi\ntouch post-setup-done\n",
             armed.display()
         ),
     );
@@ -471,9 +471,9 @@ fn a_move_whose_setup_fails_there_stays_here_stopped() {
     let (here, there) = two_machines(None);
     let workspace = here.add("unready");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
-    install_test_script(
+    install_hook_script(
         path.join("post-setup.sh"),
-        "#!/bin/sh\nif [ -e \"$HOME/fail-post-setup\" ]; then exit 3; fi\n",
+        "if [ -e \"$HOME/fail-post-setup\" ]; then exit 3; fi\n",
     );
     commit_resource_config(&path, "hooks.post_setup = 'post-setup.sh'\n");
     fs::write(there.root.path().join("fail-post-setup"), "").unwrap();
@@ -534,10 +534,10 @@ fn move_ssh_keep_copies_workspaces_there_and_leaves_them_here() {
 fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
     let fixture = Fixture::new();
     let armed = fixture.root.path().join("fail-post-setup");
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("post-setup.sh"),
-        format!(
-            "#!/bin/sh\nif [ -e '{}' ]; then case \"$PWD\" in */second) exit 3;; esac; fi\n",
+        &format!(
+            "if [ -e '{}' ]; then case \"$PWD\" in */second) exit 3;; esac; fi\n",
             armed.display()
         ),
     );
@@ -827,9 +827,9 @@ fn export_finishes_when_its_terminal_ends_after_the_removal() {
     // The removal hook holds the daemon between removal and the export, as
     // long as closing a workspace's Herdr tab would take.
     let fixture = Fixture::with_config(Some("hooks.post_remove = 'hold.sh'\n"));
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("hold.sh"),
-        "#!/bin/sh\ntouch removed\ni=0\nwhile [ ! -e go ] && [ $i -lt 50 ]; do sleep 1; i=$((i + 1)); done\n",
+        "touch removed\ni=0\nwhile [ ! -e go ] && [ $i -lt 50 ]; do sleep 1; i=$((i + 1)); done\n",
     );
     let workspace = fixture.add("cut");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
@@ -1484,10 +1484,10 @@ fn exporting_a_parent_takes_its_children_which_import_opens_below_it() {
 fn an_import_whose_carried_space_fails_to_open_fails() {
     let fixture = Fixture::new();
     let armed = fixture.root.path().join("fail-post-setup");
-    install_test_script(
+    install_hook_script(
         fixture.repo.join("post-setup.sh"),
-        format!(
-            "#!/bin/sh\nif [ -e '{}' ]; then case \"$PWD\" in */child) exit 3;; esac; fi\n",
+        &format!(
+            "if [ -e '{}' ]; then case \"$PWD\" in */child) exit 3;; esac; fi\n",
             armed.display()
         ),
     );
