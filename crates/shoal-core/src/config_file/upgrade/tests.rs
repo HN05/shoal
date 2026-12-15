@@ -43,7 +43,7 @@ fn the_cpu_stop_thresholds_go_keeping_cpu_warnings() {
 }
 
 #[test]
-fn loading_the_global_files_saves_them_upgraded() {
+fn runtime_loading_applies_existing_migrations_without_changing_files() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());
     let own = "[machine]\nkeep_awake = true\n";
@@ -53,14 +53,8 @@ fn loading_the_global_files_saves_them_upgraded() {
     let machine = Config::load(&paths).unwrap().machine;
     assert_eq!(machine.keep_awake, KeepAwake::On);
     let saved = |path| std::fs::read_to_string(path).unwrap();
-    assert_eq!(
-        saved(Config::path(&paths)),
-        "[machine]\nkeep_awake = \"on\"\n"
-    );
-    assert_eq!(
-        saved(Shared::path(&paths)),
-        "[machine]\nkeep_awake = \"off\"\n"
-    );
+    assert_eq!(saved(Config::path(&paths)), own);
+    assert_eq!(saved(Shared::path(&paths)), shared);
 }
 
 #[test]
@@ -72,7 +66,7 @@ fn a_file_left_unwritten_fails_to_load_naming_the_levels() {
 }
 
 #[test]
-fn a_load_under_the_edit_locks_upgrades_the_files_it_holds() {
+fn a_load_under_the_edit_locks_applies_existing_migrations_in_memory() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());
     let own = "[machine]\nkeep_awake = true\n";
