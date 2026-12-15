@@ -33,3 +33,35 @@ impl Seeds for Unseeded {
         Seeds::verified_seed_worktree(&Absent, repo, root)
     }
 }
+
+#[derive(Clone, Default)]
+pub(crate) struct Paused {
+    pub(crate) entered: std::sync::Arc<tokio::sync::Notify>,
+    pub(crate) finish: std::sync::Arc<tokio::sync::Notify>,
+}
+
+impl Seeds for Paused {
+    fn apply_seed<'a>(
+        &'a self,
+        _: &'a Repository,
+        _: &'a Workspace,
+        _: &'a Effective,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            self.entered.notify_one();
+            self.finish.notified().await;
+        })
+    }
+
+    fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
+        Unseeded.destroy_seed_outputs(workspace)
+    }
+
+    fn verified_seed_worktree<'a>(
+        &'a self,
+        repo: &'a Repository,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Option<PathBuf>> {
+        Unseeded.verified_seed_worktree(repo, root)
+    }
+}

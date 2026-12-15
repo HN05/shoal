@@ -343,3 +343,115 @@ async fn a_new_workspace_takes_no_id_a_space_has_or_had() {
     let fresh = shoal_ids::space_ids::SpaceId::generate();
     manager.spaces.refuse_taken_id(&fresh).await.unwrap();
 }
+
+#[tokio::test]
+async fn creation_claims_cover_seeding_and_release_on_cancellation() -> anyhow::Result<()> {
+    use crate::stand_in::{Supplied, seeds::Paused};
+    use shoal_daemon_base::claims::ClaimKind;
+    let paused = Paused::default();
+    let seeds = paused.clone();
+    let fixture = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let path = crate::stand_in::repository(fixture.root.path(), "repo");
+    let repo = fixture
+        .register_repository(path.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let manager = fixture.daemon.clone();
+    let repository = repo.id.clone();
+    let creating = tokio::spawn(async move {
+        manager
+            .create_workspace(&repository, "topic".into(), None, None, None)
+            .await
+    });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        paused.entered.notified(),
+    )
+    .await?;
+    let workspace = only_workspace(&fixture).await;
+    assert!(
+        fixture
+            .spaces
+            .claims
+            .is_claimed(ClaimKind::Creation, workspace.id.as_str())
+            .await?
+    );
+    let _git = fixture
+        .spaces
+        .gates
+        .try_lock_git(&repo.id)
+        .context("seeding releases the Git gate")?;
+    creating.abort();
+    let cancelled = creating.await;
+    assert!(
+        cancelled.as_ref().is_err_and(|error| error.is_cancelled()),
+        "{cancelled:?}"
+    );
+    tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        fixture.spaces.claims.wait_for_creation(&workspace.id),
+    )
+    .await??;
+    assert!(
+        fixture
+            .spaces
+            .workspace_by_id(&workspace.id)
+            .await?
+            .checkout
+            .is_pending()
+    );
+    fixture.store.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn manual_removal_waits_through_seeding() -> anyhow::Result<()> {
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+    use crate::stand_in::{Supplied, seeds::Paused};
+    let paused = Paused::default();
+    let seeds = paused.clone();
+    let fixture = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let path = crate::stand_in::repository(fixture.root.path(), "repo");
+    let repo = fixture
+        .register_repository(path.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let manager = fixture.daemon.clone();
+    let repository = repo.id.clone();
+    let creating = tokio::spawn(async move {
+        manager
+            .create_workspace(&repository, "topic".into(), None, None, None)
+            .await
+    });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        paused.entered.notified(),
+    )
+    .await?;
+    let workspace = only_workspace(&fixture).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let reserving = fixture.spaces.remove_selected(
+        &*fixture,
+        &selector,
+        UnsavedWork::All,
+        InspectionPolicy::GitOnly,
+    );
+    tokio::pin!(reserving);
+    tokio::select! {
+        result = &mut reserving => anyhow::bail!("removal reserved a seeding workspace: {result:?}"),
+        _ = fixture.spaces.claims.refused.notified() => {}
+    }
+    paused.finish.notify_one();
+    let created = creating.await??;
+    assert_eq!(created.state, WorkspaceState::Ready);
+    assert!(reserving.await?.removed);
+    assert!(!workspace.path.exists());
+    fixture.store.shutdown().await;
+    Ok(())
+}

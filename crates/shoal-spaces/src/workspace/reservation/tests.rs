@@ -4,8 +4,7 @@ use anyhow::Context;
 use shoal_daemon_base::claims::Wanted;
 
 #[tokio::test]
-async fn an_active_creation_refuses_a_lifecycle_reservation_in_every_reservable_state() -> Result<()>
-{
+async fn active_creation_refuses_lifecycle_reservations() -> Result<()> {
     let fixture = Fixture::new().await;
     let repo = fixture.repository("repo").await;
     let workspace = fixture
