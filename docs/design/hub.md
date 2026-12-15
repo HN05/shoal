@@ -1646,7 +1646,9 @@ Machines report completed removals by permanent ID with their records
 of removed spaces. A live listing takes precedence. A claim clears prior
 completion. The hub accepts the claimant’s completion report even while
 the claim remains. The hub remembers the latest claimant after both the
-claim and listing end. A delayed report from an earlier owner cannot
+claim and listing end. When the hub promotes a conflicting copy, that
+copy takes ownership of completion reports too. A delayed report from
+an earlier owner cannot
 release a wait. Neither machine uses its local evidence while its
 transfer awaits settlement.
 Cancellation of a pooled start supplies no completion, so dependents

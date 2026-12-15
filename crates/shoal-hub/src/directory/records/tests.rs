@@ -445,3 +445,27 @@ fn a_delayed_completion_from_the_source_cannot_release_work_after_the_destinatio
     keep(&tx, &source, &delayed).unwrap();
     assert!(completed_removal(&tx.state(), &id));
 }
+
+#[test]
+fn a_promoted_copy_can_report_completion_after_the_original_owner_leaves() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let id = SpaceId::from("work".to_owned());
+    let original = MemberId::from("desk".to_owned());
+    let copy = MemberId::from("laptop".to_owned());
+    claim(&tx, &original, &id).unwrap();
+    for member in [&original, &copy] {
+        apply(&tx, member, Report::Whole(vec![space("work", "copy")])).unwrap();
+    }
+    apply(&tx, &original, Report::Whole(Vec::new())).unwrap();
+    assert_eq!(holder(&tx.state(), &id).as_ref(), Some(&copy));
+    apply(&tx, &copy, Report::Whole(Vec::new())).unwrap();
+    let report = KeptRemoved {
+        completed: vec![id.clone()],
+        ..Default::default()
+    };
+    keep(&tx, &original, &report).unwrap();
+    assert!(!completed_removal(&tx.state(), &id));
+    keep(&tx, &copy, &report).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+}

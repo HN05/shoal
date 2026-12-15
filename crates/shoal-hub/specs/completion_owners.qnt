@@ -23,6 +23,12 @@ module completion_owners {
     owner' = owner, listed' = false, completedBy' = "",
   }
 
+  action promoteCopy = all {
+    listed,
+    owner' = if (owner == "source") "destination" else "source",
+    listed' = true, completedBy' = "",
+  }
+
   action report(machine) = all {
     not(listed),
     owner' = owner, listed' = false,
@@ -30,10 +36,15 @@ module completion_owners {
   }
 
   action step = any {
-    claim, restore, removeUnfinished, report("source"), report("destination"),
+    claim, restore, promoteCopy, removeUnfinished, report("source"), report("destination"),
   }
 
   val invariants = completedBy == "" or (not(listed) and completedBy == owner)
+
+  run promotedCopyReportsCompletionTest =
+    init.then(restore).then(promoteCopy).then(removeUnfinished)
+      .then(report("source")).expect(completedBy == "")
+      .then(report("destination")).expect(completedBy == "destination")
 
   run delayedCompletionAfterRestoreTest =
     init.then(claim).then(restore).then(removeUnfinished)

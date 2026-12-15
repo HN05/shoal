@@ -389,7 +389,7 @@ fn drop_copy(tx: &Write<'_>, member: &MemberId, id: &SpaceId) {
 /// machine retires it.
 fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     if let Some((copy, since, summary)) = earliest(copies_kept(&tx.state(), id)) {
-        drop_copy(tx, &copy, id);
+        super::completion_owners::transfer(tx, id, &copy);
         own(tx, &copy, id, &summary, since)?;
     }
     Ok(())
