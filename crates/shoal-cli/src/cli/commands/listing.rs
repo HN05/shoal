@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use crate::{
     cli::{context::Context, list_status::ListStatus, ui},
-    model::{MachineEntry, PooledEntry, QueueEntry, Space, Workspace},
+    model::{MachineEntry, PooledEntry, QueueEntry, RunningBuild, Space, Workspace},
 };
 
 /// No statuses keeps every status.
@@ -92,6 +92,11 @@ impl ListFilter {
                     && self.keeps_status(ListStatus::of_entry(&listed.entry))
             }
         }
+    }
+
+    /// A command, seed build or CI job this machine runs, by its repository.
+    pub(super) fn keeps_running(&self, build: &RunningBuild) -> bool {
+        self.keeps_space_repository(Some(&build.repository_id))
     }
 
     /// A start that waits in the hub's pool, which no machine runs, by its

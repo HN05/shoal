@@ -52,6 +52,7 @@ pub(super) fn running(state: &State, oneshots: Vec<RunningOneShot>) -> Vec<Runni
         let (kind, space_id, name, runs) = named(state, &oneshot.measured.kind, oneshot.serving)?;
         Some(RunningBuild {
             kind,
+            repository_id: oneshot.repository,
             space_id,
             name,
             runs,

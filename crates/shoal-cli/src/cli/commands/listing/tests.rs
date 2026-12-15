@@ -66,3 +66,23 @@ fn a_repository_filter_keeps_pooled_starts_of_its_origin_alone() {
     let unfiltered = super::super::listing::tests::filter(None, None);
     assert!(unfiltered.keeps_pooled(&pooled("example.com/b")));
 }
+
+#[test]
+fn a_repository_filter_keeps_the_running_builds_of_its_repository_alone() {
+    let running = |repository: &str| RunningBuild {
+        kind: shoal_protocol::state::QueueKind::Command,
+        repository_id: repository.into(),
+        space_id: "space".to_owned().into(),
+        name: "space".parse().unwrap(),
+        runs: Some("test".into()),
+        reservation: shoal_protocol::model::Reservation {
+            holds: shoal_protocol::byte_counts::ByteCount(0),
+            reserves: shoal_protocol::byte_counts::ByteCount(0),
+            predicted_from: None,
+        },
+    };
+    let shoal = filter(Some("shoal"), Some("example.com/shoal"));
+    assert!(shoal.keeps_running(&running("shoal")));
+    assert!(!shoal.keeps_running(&running("other")));
+    assert!(filter(None, None).keeps_running(&running("other")));
+}

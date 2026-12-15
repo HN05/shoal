@@ -54,6 +54,7 @@ pub(super) async fn listed(
     };
     (queues.entries).retain(|listed| filter.keeps_machine_entry(listed));
     (queues.pooled).retain(|pooled| filter.keeps_pooled(pooled));
+    (queues.running).retain(|build| filter.keeps_running(build));
     Ok(queues)
 }
 

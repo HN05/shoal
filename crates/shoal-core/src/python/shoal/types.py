@@ -6828,6 +6828,7 @@ class Running2:
 @dataclass(frozen=True)
 class RunningBuild:
     kind: QueueKind
+    repository_id: RepositoryId
     space_id: SpaceId
     name: SpaceName
     runs: Optional[str]

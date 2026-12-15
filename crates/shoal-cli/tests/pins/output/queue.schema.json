@@ -1560,6 +1560,12 @@
           },
           "type": "array"
         },
+        "running": {
+          "items": {
+            "$ref": "#/$defs/RunningBuild"
+          },
+          "type": "array"
+        },
         "unreachable": {
           "items": {
             "$ref": "#/$defs/UnreachableQueue"
@@ -1624,6 +1630,67 @@
       },
       "required": [
         "name"
+      ],
+      "type": "object"
+    },
+    "Reservation": {
+      "properties": {
+        "holds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "predicted_from": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reserves": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "holds",
+        "reserves"
+      ],
+      "type": "object"
+    },
+    "RunningBuild": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/QueueKind"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "reservation": {
+          "$ref": "#/$defs/Reservation"
+        },
+        "runs": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "kind",
+        "repository_id",
+        "space_id",
+        "name",
+        "runs",
+        "reservation"
       ],
       "type": "object"
     },

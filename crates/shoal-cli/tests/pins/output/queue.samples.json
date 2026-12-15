@@ -1337,24 +1337,26 @@
     "running": [
       {
         "kind": "command",
-        "space_id": "space 0",
         "name": "fix-login",
-        "runs": "test",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "reservation": {
           "holds": 2147483648,
-          "reserves": 1073741824,
-          "predicted_from": 3
-        }
+          "predicted_from": 3,
+          "reserves": 1073741824
+        },
+        "runs": "test",
+        "space_id": "space 0"
       },
       {
         "kind": "job",
-        "space_id": "space 1",
         "name": "rust",
-        "runs": null,
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "reservation": {
           "holds": 4294967296,
           "reserves": 8589934592
-        }
+        },
+        "runs": null,
+        "space_id": "space 1"
       }
     ]
   }

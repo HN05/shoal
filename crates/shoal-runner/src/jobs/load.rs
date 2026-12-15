@@ -172,6 +172,7 @@ fn running_build(
     };
     Some(RunningBuild {
         kind: QueueKind::Job,
+        repository_id: job.repository_id,
         space_id,
         name,
         runs: Some(job.job.job.name.clone()),

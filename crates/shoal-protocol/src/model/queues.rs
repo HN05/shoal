@@ -120,6 +120,7 @@ pub struct Queues {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunningBuild {
     pub kind: crate::state::QueueKind,
+    pub repository_id: shoal_ids::repository_ids::RepositoryId,
     pub space_id: shoal_ids::space_ids::SpaceId,
     pub name: crate::space_names::SpaceName,
     /// A command's key, or a CI job's name.

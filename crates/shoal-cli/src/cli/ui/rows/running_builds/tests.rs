@@ -5,6 +5,7 @@ use super::*;
 fn build(name: &str, kind: QueueKind, runs: Option<&str>) -> RunningBuild {
     RunningBuild {
         kind,
+        repository_id: "repo".into(),
         space_id: name.to_owned().into(),
         name: name.parse().unwrap(),
         runs: runs.map(str::to_owned),
