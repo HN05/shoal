@@ -41,6 +41,17 @@ fn a_shared_repository_is_cloned_on_every_machine_and_unsharing_it_leaves_their_
     }
 }
 
+fn wait_for_clone_agreement(hub: &Base, origin: &str) {
+    wait_for(&format!("the hub to finish sharing {origin}"), || {
+        let copies =
+            shoal_store::test_support::kept_records(&hub.database(), "shared_items").unwrap();
+        copies
+            .iter()
+            .any(|(_, row)| row["kind"] == "repository" && row["value"]["url"] == origin)
+            .then_some(())
+    });
+}
+
 fn local_config_reads(machine: &Base, path: &str, text: &str) {
     wait_for(
         &format!("the local config of {path} to read {text:?}"),
@@ -64,6 +75,7 @@ fn an_edit_of_a_shared_repository_s_local_config_reaches_every_machine() {
     desk.ok(&["repo", "share", repo]);
     let cloned = registration(&hub, &origin, true);
     let cloned = cloned["path"].as_str().unwrap();
+    wait_for_clone_agreement(&hub, &origin);
     local_config_reads(&hub, cloned, MAKE);
     hub.ok(&[
         "config",
@@ -77,6 +89,7 @@ fn an_edit_of_a_shared_repository_s_local_config_reaches_every_machine() {
     let edited = edited.as_str().unwrap();
     local_config_reads(&desk, repo, edited);
     desk.ok(&["repo", "unshare", repo]);
+    registration(&hub, &origin, false);
     fs::write(desks, MAKE).unwrap();
     desk.ok(&["repo", "share", repo]);
     local_config_reads(&desk, repo, edited);
