@@ -102,7 +102,8 @@ completion and its terminal host, as `scripts/cli_decisions.toml` lists.
 Shoal reads repository config on each request. A change therefore needs no
 restart and leaves existing leases alone. Repository readers load and resolve
 owned config snapshots on the blocking pool. File reads and the large
-intermediate values therefore stay off the asynchronous workers' stacks,
+intermediate values therefore stay off the asynchronous workers' stacks.
+Effective settings and resolution futures keep their large values on the heap,
 including during recursive workspace removal.
 
 ### Local config

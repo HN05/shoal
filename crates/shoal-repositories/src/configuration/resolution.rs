@@ -1,37 +1,45 @@
 use anyhow::Result;
+use futures_util::future::BoxFuture;
 use shoal_core::{
     config::{Config, Effective, repo::ConfigLayers},
     fsutil::off_runtime,
     paths::Paths,
 };
 
-pub(super) async fn recover_layers(config: &Config, layers: ConfigLayers) -> Result<ConfigLayers> {
-    read(config, layers, Config::recover_layers).await
+pub(super) fn recover_layers(
+    config: &Config,
+    layers: ConfigLayers,
+) -> BoxFuture<'static, Result<ConfigLayers>> {
+    read(config, layers, Config::recover_layers)
 }
 
-pub(super) async fn settings(config: &Config, layers: ConfigLayers) -> Result<Effective> {
-    read(config, layers, Config::resolve).await
+pub(super) fn settings(
+    config: &Config,
+    layers: ConfigLayers,
+) -> BoxFuture<'static, Result<Effective>> {
+    read(config, layers, Config::resolve)
 }
 
-pub(super) async fn with_templates(
+pub(super) fn with_templates(
     config: &Config,
     layers: ConfigLayers,
     paths: &Paths,
-) -> Result<Effective> {
+) -> BoxFuture<'static, Result<Effective>> {
     let paths = paths.clone();
     read(config, layers, move |config, layers| {
         config.resolve_with_template_files(layers, &paths)
     })
-    .await
 }
 
-async fn read<T: Send + 'static>(
+fn read<T: Send + 'static>(
     config: &Config,
     layers: ConfigLayers,
     resolve: impl FnOnce(&Config, &ConfigLayers) -> Result<T> + Send + 'static,
-) -> Result<T> {
+) -> BoxFuture<'static, Result<T>> {
     let config = Box::new(Config::clone(config));
     let layers = Box::new(layers);
-    let result = off_runtime::run(move || resolve(&config, &layers).map(Box::new)).await?;
-    Ok(*result)
+    Box::pin(async move {
+        let result = off_runtime::run(move || resolve(&config, &layers).map(Box::new)).await?;
+        Ok(*result)
+    })
 }
