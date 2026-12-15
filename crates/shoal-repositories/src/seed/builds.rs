@@ -29,7 +29,7 @@ use self::decide::Refresh;
 use super::{
     Layout, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
-    container::{StepContainer, remove_leftover},
+    container::StepContainer,
     image::{Fetch, SeedImage},
     kept,
     starts::decide as decide_start,
@@ -229,7 +229,7 @@ impl Repositories {
     async fn remove_earlier_daemons_container(&self, daemon: &dyn Daemon, repo: &Repository) {
         let slot = self.seeds.slot(&repo.id);
         let _build = slot.gate().lock().await;
-        remove_leftover(daemon.containers(), (&repo.id, &Layout::of(repo))).await;
+        self.remove_seed_container(daemon, repo).await;
     }
 
     /// The build the default branch's tip asks for under `plan`, or `None`
@@ -386,7 +386,7 @@ impl Repositories {
         let tip = &build.0;
         // Before the checkout, which a step's container left running by an
         // earlier build could write over.
-        remove_leftover(daemon.containers(), (&repo.id, layout)).await;
+        self.remove_seed_container(daemon, repo).await;
         {
             let _git = self.gates.lock_git(&repo.id).await;
             self.ensure_available(&repo.id).await?;

@@ -26,7 +26,7 @@ impl Repositories {
         dry_run: bool,
     ) -> Result<Emptying> {
         let caches = Layout::names(&plan);
-        let Some(_seed) = self.pause_idle_seed(&repo.id) else {
+        let Some(_seed) = self.pause_idle_seed(repo) else {
             return Ok(Emptying::Busy { caches });
         };
         let idle = if dry_run {

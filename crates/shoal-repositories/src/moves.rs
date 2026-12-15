@@ -275,6 +275,7 @@ impl Repositories {
         registry: &Claim,
     ) -> Result<MovedRepository> {
         let _seed = self.stop_seed_build(&repo.id).await;
+        self.remove_seed_container(daemon, repo).await;
         let _path = self.gates.lock_repository_path(&repo.id).await;
         let _fetch = self.gates.lock_fetch(&repo.id).await;
         let _git = self.gates.lock_git(&repo.id).await;

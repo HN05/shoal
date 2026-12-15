@@ -380,10 +380,13 @@ deletes the record once a removal confirms the container gone. So a daemon's
 end leaves the next daemon where to remove the container, even while that
 API's service, such as Podman's, has not come back and discovery finds no
 runtime. Each build removes the recorded container before it checks the
-worktree out and after each step, and removing the seed removes it too. A
-daemon's first refresh of each repository's seed removes it under the seed's
-gate, before it plans or waits for a build, which an unreachable registry or
-memory pressure could hold up for long. A removal that fails is tried again until
+worktree out and after each step, and removing the seed or moving the
+repository removes it too. A daemon's first refresh of each repository's
+seed removes it under the seed's gate, before it plans or waits for a build,
+which an unreachable registry or memory pressure could hold up for long.
+Until then, emptying the caches finds no idle seed while a record names a
+container. `crates/shoal-repositories/specs/seedContainers.qnt` models these
+steps across daemon restarts. A removal that fails is tried again until
 the runtime confirms the container gone, and the build keeps its gate and
 admission meanwhile: the container could otherwise write to the worktree and
 its caches once the build ends, beyond the queue's count. The build's memory

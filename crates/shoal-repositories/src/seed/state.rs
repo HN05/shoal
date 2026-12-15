@@ -9,8 +9,10 @@ use std::{
 };
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock, watch};
 
+use shoal_protocol::model::Repository;
+
 use super::waits::{Consumer, SeedWaits};
-use crate::Repositories;
+use crate::{Repositories, daemon::Daemon};
 
 /// The build of a seed: the commit and the settings it was built with.
 pub type Build = (shoal_refs::CommitId, crate::seed::build::Settings);
@@ -406,15 +408,28 @@ impl Repositories {
         }
     }
 
-    /// Keep the repository's seed builds from starting until the returned
-    /// guard drops, or `None` while one runs.
-    pub fn pause_idle_seed(&self, repository_id: &RepositoryId) -> Option<OwnedMutexGuard<()>> {
-        self.seeds
-            .slot(repository_id)
+    /// Keep the seed builds of `repo` from starting until the returned
+    /// guard drops, or `None` while one runs or a step's container that an
+    /// earlier daemon left may still run in its worktree.
+    pub fn pause_idle_seed(&self, repo: &Repository) -> Option<OwnedMutexGuard<()>> {
+        let gate = self
+            .seeds
+            .slot(&repo.id)
             .gate
             .clone()
             .try_lock_owned()
-            .ok()
+            .ok()?;
+        let launched = super::Layout::of(repo).container_marker().exists();
+        (!launched).then_some(gate)
+    }
+
+    /// Remove the step's container that a build in the seed worktree of
+    /// `repo` started and an earlier daemon's end left running, on the API
+    /// it recorded, before what the caller does with the worktree or the
+    /// caches. The caller holds the seed's gate.
+    pub(crate) async fn remove_seed_container(&self, daemon: &dyn Daemon, repo: &Repository) {
+        let seed = (&repo.id, &super::Layout::of(repo));
+        super::container::remove_leftover(daemon.containers(), seed).await;
     }
 }
 
