@@ -1331,5 +1331,31 @@
       "name": "local",
       "online": true
     }
+  },
+  {
+    "entries": [],
+    "running": [
+      {
+        "kind": "command",
+        "space_id": "space 0",
+        "name": "fix-login",
+        "runs": "test",
+        "reservation": {
+          "holds": 2147483648,
+          "reserves": 1073741824,
+          "predicted_from": 3
+        }
+      },
+      {
+        "kind": "job",
+        "space_id": "space 1",
+        "name": "rust",
+        "runs": null,
+        "reservation": {
+          "holds": 4294967296,
+          "reserves": 8589934592
+        }
+      }
+    ]
   }
 ]

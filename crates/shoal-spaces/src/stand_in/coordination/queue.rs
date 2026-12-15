@@ -7,13 +7,17 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::QueueEntry;
+use shoal_protocol::model::{QueueEntry, RunningBuild};
 
 /// An agent queue that holds no entry.
 pub(crate) struct Empty;
 
 impl shoal_coordination::daemon::Queue for Empty {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(async { Ok(Default::default()) })
     }
 

@@ -41,8 +41,8 @@ use shoal_protocol::{
     item_numbers::ItemNumber,
     model::{
         Completion, MergeOptions, MergePlan, OpenedWorkspace, PortReservation, PreparationWait,
-        QueueEntry, QueueRequest, Relation, Repository, Space, UnmergePlan, Workspace,
-        WorkspaceUsage,
+        QueueEntry, QueueRequest, Relation, Repository, RunningBuild, Space, UnmergePlan,
+        Workspace, WorkspaceUsage,
     },
     priority::Priority,
     progress::Progress,
@@ -706,6 +706,11 @@ pub trait Jobs: Send + Sync {
     fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>>;
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>>;
+
+    /// The running jobs, each with what it holds, and what admission would
+    /// reserve for it at its own cost, which a job under a jobserver
+    /// replaces with what its jobs count at.
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>>;
 }
 
 /// The CI jobs waiting for the agent queue to admit them.

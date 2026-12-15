@@ -1,7 +1,10 @@
 //! What admission counts CI jobs at. A job under a jobserver counts by its
 //! jobs, as `docs/design/queue.md#concurrency` says.
+use std::collections::HashMap;
+
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{byte_counts::ByteCount, model::RunningBuild};
 
 use super::concurrency::{Build, Controlled, PerJob};
 use super::held_jobs::HeldJob;
@@ -44,6 +47,29 @@ impl Agents {
         }
         jobs.activities.extend(held.iter().map(HeldJob::activity));
         Ok(jobs)
+    }
+
+    /// The running CI jobs, each with what admission reserves for it: what
+    /// it counts the job at less what the job holds.
+    pub async fn running_job_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
+        let counted: HashMap<SpaceId, u64> = (daemon.jobs().job_activities().await?)
+            .into_iter()
+            .filter_map(|job| {
+                let controlled = self.controlled_job(&job);
+                let Activity::Job { cost, .. } = counted(job.activity, controlled.as_ref()) else {
+                    return None;
+                };
+                Some((job.space?, cost.memory()?))
+            })
+            .collect();
+        let mut running = daemon.jobs().running_builds().await?;
+        for build in &mut running {
+            if let Some(counted) = counted.get(&build.space_id) {
+                let holds = build.reservation.holds.0;
+                build.reservation.reserves = ByteCount(counted.saturating_sub(holds));
+            }
+        }
+        Ok(running)
     }
 
     fn controlled_job(&self, job: &JobActivity) -> Option<Controlled> {

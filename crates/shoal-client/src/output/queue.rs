@@ -1,5 +1,5 @@
 use shoal_protocol::{
-    model::{EntryWait, HeldBy, HoldCause, NativePressure, QueueEntry, Queues},
+    model::{EntryWait, HeldBy, HoldCause, NativePressure, QueueEntry, Queues, Reservation},
     queue::holds::{held_by_label, reading_label, size_label},
     runs::{Estimate, EstimateSource, ExpectedDuration},
     state::QueueState,
@@ -121,6 +121,22 @@ pub fn command_held_label(held: &HeldBy, estimate: Option<&Estimate>) -> String 
         }
         _ => label,
     }
+}
+
+/// What a running build holds and reserves, and what that reservation
+/// reads, as in `holds 2.1 GiB, reserves 1.0 GiB more, predicted from 3
+/// earlier runs`.
+pub fn reservation_label(reservation: &Reservation) -> String {
+    let by = match reservation.predicted_from {
+        Some(1) => "predicted from 1 earlier run".to_owned(),
+        Some(runs) => format!("predicted from {runs} earlier runs"),
+        None => "by its estimate".to_owned(),
+    };
+    format!(
+        "holds {}, reserves {} more, {by}",
+        size_label(reservation.holds.0),
+        size_label(reservation.reserves.0)
+    )
 }
 
 pub fn estimate_label(estimate: &Estimate) -> String {

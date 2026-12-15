@@ -51,10 +51,11 @@ pub use ports::{PortCatalog, PortOverview, PortRequest, PortReservation, PortSug
 pub use queue::{
     CONTAINER_LABEL, EntryWait, HeldBy, HoldCause, MemoryLevel, MissingReading, NativePressure,
     OpenLevels, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan, QueuedStart,
-    RunnerLabels, StoppedSpace, WORKSPACE_LABEL, in_workspace_containers,
+    Reservation, RunnerLabels, StoppedSpace, WORKSPACE_LABEL, in_workspace_containers,
 };
 pub use queues::{
-    DiskProblem, DiskStatus, MachineEntry, PooledEntry, QueuePart, Queues, UnreachableQueue,
+    DiskProblem, DiskStatus, MachineEntry, PooledEntry, QueuePart, Queues, RunningBuild,
+    UnreachableQueue,
 };
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
 pub use removal::{

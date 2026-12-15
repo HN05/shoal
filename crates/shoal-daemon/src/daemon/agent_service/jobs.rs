@@ -6,7 +6,7 @@ use shoal_agents::daemon::Jobs;
 use shoal_agents::queue::job_counts::JobActivity;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::time::UnixTime;
+use shoal_protocol::{model::RunningBuild, time::UnixTime};
 use shoal_schedule::stopping::RunningJob;
 use std::collections::{HashMap, HashSet};
 
@@ -43,5 +43,9 @@ impl Jobs for Manager {
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>> {
         Box::pin(self.job_activities())
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
+        Box::pin(self.runner.running_builds(self))
     }
 }

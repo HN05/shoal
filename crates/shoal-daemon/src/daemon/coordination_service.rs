@@ -25,7 +25,7 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
-use shoal_protocol::model::{Located, QueueEntry, Repository, Space, Workspace};
+use shoal_protocol::model::{Located, QueueEntry, Repository, RunningBuild, Space, Workspace};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
@@ -282,6 +282,10 @@ impl Messages for Manager {
 impl Queue for Manager {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
         Box::pin(self.agents.queue_entries(self))
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
+        Box::pin(self.agents.running_builds(self))
     }
 
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {

@@ -6,7 +6,11 @@ use anyhow::Result;
 use shoal_curves::{Curve, Matcher, Prediction};
 use shoal_daemon_base::run_usage::{RunKey, earlier_curves};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::model::QueuedJob;
+use shoal_protocol::{
+    byte_counts::ByteCount,
+    model::{QueuedJob, Reservation, RunningBuild},
+    state::QueueKind,
+};
 
 use crate::{Runner, daemon::Daemon, time::UnixTime};
 use shoal_daemon_base::jobs::JobCost;
@@ -48,6 +52,16 @@ impl Runner {
     pub async fn job_loads(&self, daemon: &dyn Daemon) -> Result<Vec<JobLoad>> {
         let loaded = self.loaded_jobs(daemon).await?;
         Ok(loaded.into_iter().map(|(_, load)| load).collect())
+    }
+
+    /// The running jobs, with what each holds and what admission reserves
+    /// for it beyond that.
+    pub async fn running_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
+        let loaded = self.loaded_jobs(daemon).await?;
+        let state = self.store.state();
+        Ok((loaded.into_iter())
+            .filter_map(|(job, load)| running_build(&state, job, load))
+            .collect())
     }
 
     async fn loaded_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<(ActiveJob, JobLoad)>> {
@@ -137,6 +151,32 @@ impl Runner {
             .collect();
         (self.jobs.forecasts.lock().unwrap()).retain(|id, _| running.contains(id));
     }
+}
+
+/// The claimed `job`, whose `load` says what it holds and what admission
+/// counts it at; none for a job still starting.
+fn running_build(
+    state: &shoal_store::State,
+    job: ActiveJob,
+    load: JobLoad,
+) -> Option<RunningBuild> {
+    job.claimed.as_ref()?;
+    let space_id = job.workspace_id?;
+    let name = shoal_store::space_records::name_of(state, &space_id)?;
+    let holds = load.memory.unwrap_or(0);
+    let reservation = Reservation {
+        holds: ByteCount(holds),
+        reserves: ByteCount(load.cost.memory().unwrap_or(0).saturating_sub(holds)),
+        predicted_from: (load.prediction)
+            .map(|prediction| u32::try_from(prediction.neighbours).unwrap_or(u32::MAX)),
+    };
+    Some(RunningBuild {
+        kind: QueueKind::Job,
+        space_id,
+        name,
+        runs: Some(job.job.job.name.clone()),
+        reservation,
+    })
 }
 
 /// What the job's workspace `id` holds now, as its peaks count it.

@@ -14,7 +14,6 @@ use super::{
     dispatch::Start,
     entry_waits::{self, Blockers},
     reservations::ImmediateStart,
-    state::{MeasuredKind, OneShotWork, WaitingOneShot},
     store::{
         Awaits, Launch, LaunchRequest, ensure_recordable, entry, insert_launch, queued_start,
         record,
@@ -28,6 +27,7 @@ use crate::model::QueueAdmission;
 use crate::model::QueueEntry;
 use crate::model::QueueRequest;
 use crate::model::QueuedPlan;
+use crate::model::RunningBuild;
 use crate::model::Workspace;
 use crate::state::QueueKind;
 use crate::state::QueueState;
@@ -326,11 +326,19 @@ impl Agents {
         let state = self.store.state();
         let failed = super::failures::entries(&state)?;
         let mut entries = all_entries(&state)?;
-        let commands = waiting_commands(&state, oneshots)?;
-        entries.extend(commands);
+        entries.extend(measured::waiting(&state, oneshots));
         let mut entries = in_rank_order(entries, ranked);
         entries.extend(failed);
         Ok(entries)
+    }
+
+    /// The commands, seed builds and CI jobs this machine runs, with what
+    /// admission reserves for each.
+    pub async fn running_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
+        let oneshots = self.agent_queue.running_oneshots();
+        let mut running = measured::running(&self.store.state(), oneshots);
+        running.extend(self.running_job_builds(daemon).await?);
+        Ok(running)
     }
 
     pub async fn queued_plan(&self, id: &QueueEntryId) -> Result<QueuedPlan> {
@@ -589,53 +597,6 @@ pub fn first_of_space(state: &State, id: &SpaceId) -> Result<Option<QueueEntry>>
     Ok(failed.into_iter().find(|entry| entry.space() == Some(id)))
 }
 
-/// The entries of the `shoal run` commands and seed builds among
-/// `oneshots`, each named after its space: a command's the space it runs
-/// in, a seed build's its task space.
-fn waiting_commands(state: &State, oneshots: Vec<WaitingOneShot>) -> Result<Vec<QueueEntry>> {
-    let mut entries = Vec::new();
-    for oneshot in oneshots {
-        let OneShotWork::Measured(measured) = oneshot.work else {
-            continue;
-        };
-        let serving = oneshot.serving.map(|serving| serving.space);
-        let (kind, space, command) = match (measured.kind.clone(), serving) {
-            (MeasuredKind::Command(command), Some(space)) => {
-                (QueueKind::Command, space, Some(command.to_string()))
-            }
-            (MeasuredKind::SeedBuild(space), _) => (QueueKind::SeedBuild, space, None),
-            (MeasuredKind::Command(_), None) => continue,
-        };
-        let Some(name) = shoal_store::space_records::name_of(state, &space) else {
-            continue;
-        };
-        entries.push(QueueEntry {
-            id: oneshot.id,
-            kind,
-            repository_id: Some(oneshot.repository),
-            name,
-            agent: crate::agent::Agent::unchecked(String::new()),
-            mode: None,
-            narrowing: Default::default(),
-            issue_title: None,
-            state: QueueState::Queued,
-            position: None,
-            created_at: oneshot.requested_at,
-            space_id: Some(space),
-            execution: None,
-            queued_by: None,
-            blockers: Vec::new(),
-            wait: None,
-            job: None,
-            command,
-            estimate: measured.estimate,
-            rank: None,
-            error: None,
-        });
-    }
-    Ok(entries)
-}
-
 /// What the job of the job's entry `entry` is expected to use; none for
 /// other entries and while it is unknown.
 async fn job_estimate(daemon: &dyn Daemon, entry: &QueueEntry) -> Result<Option<Estimate>> {
@@ -665,5 +626,6 @@ fn in_rank_order(mut entries: Vec<QueueEntry>, ranked: Vec<Ranked>) -> Vec<Queue
     entries
 }
 
+mod measured;
 #[cfg(test)]
 mod tests;

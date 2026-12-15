@@ -54,6 +54,18 @@ pub struct QueueEntry {
     pub error: Option<String>,
 }
 
+/// What a running command, seed build or CI job holds, and what admission
+/// reserves for it beyond that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reservation {
+    pub holds: crate::byte_counts::ByteCount,
+    pub reserves: crate::byte_counts::ByteCount,
+    /// How many earlier runs of its key its prediction read; none where it
+    /// reserves by its estimate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub predicted_from: Option<u32>,
+}
+
 /// Why a waiting entry has not started, as the last admission pass and its
 /// blockers say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

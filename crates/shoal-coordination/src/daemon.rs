@@ -27,7 +27,7 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
-use shoal_protocol::model::{Located, QueueEntry, Repository, Space, Workspace};
+use shoal_protocol::model::{Located, QueueEntry, Repository, RunningBuild, Space, Workspace};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -204,6 +204,10 @@ pub trait Messages: Send + Sync {
 pub trait Queue: Send + Sync {
     /// The agent queue's entries.
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>>;
+
+    /// The commands, seed builds and CI jobs this machine runs, with what
+    /// admission reserves for each.
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>>;
 
     /// The space each launch among `entries` starts below.
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId>;

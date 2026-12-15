@@ -62,6 +62,12 @@ impl Coordination {
     /// machine's first, then each other machine's, which that machine
     /// lists for `caller`.
     pub async fn queues_everywhere(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
+        let running = daemon.queue().running_builds().await?;
+        let queues = self.queues_with_others(daemon, caller).await?;
+        Ok(Queues { running, ..queues })
+    }
+
+    async fn queues_with_others(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
         let here = self.visible_queue(daemon).await?;
         let view = match hub_view(daemon).await {
             Ok(view) => view,

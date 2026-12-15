@@ -104,12 +104,27 @@ pub struct Queues {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk: Option<DiskStatus>,
     pub entries: Vec<MachineEntry>,
+    /// The commands, seed builds and CI jobs this machine runs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub running: Vec<RunningBuild>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreachable: Vec<UnreachableQueue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub_unreachable: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled: Vec<PooledEntry>,
+}
+
+/// A command, seed build or CI job running on this machine, named after the
+/// space it runs in, with what admission reserves for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RunningBuild {
+    pub kind: crate::state::QueueKind,
+    pub space_id: shoal_ids::space_ids::SpaceId,
+    pub name: crate::space_names::SpaceName,
+    /// A command's key, or a CI job's name.
+    pub runs: Option<String>,
+    pub reservation: super::Reservation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -133,6 +148,7 @@ pub enum QueuePart {
     Unreachable(UnreachableQueue),
     HubUnreachable(String),
     Pooled(PooledEntry),
+    Running(RunningBuild),
 }
 
 impl Queues {
@@ -145,6 +161,7 @@ impl Queues {
                 QueuePart::Unreachable(machine) => queues.unreachable.push(machine),
                 QueuePart::HubUnreachable(error) => queues.hub_unreachable = Some(error),
                 QueuePart::Pooled(space) => queues.pooled.push(space),
+                QueuePart::Running(build) => queues.running.push(build),
             }
         }
         queues
@@ -158,11 +175,13 @@ impl Queues {
             .into_iter()
             .map(QueuePart::HubUnreachable);
         let pooled = self.pooled.into_iter().map(QueuePart::Pooled);
+        let running = self.running.into_iter().map(QueuePart::Running);
         entries
             .chain(self.disk.into_iter().map(QueuePart::Disk))
             .chain(unreachable)
             .chain(hub)
             .chain(pooled)
+            .chain(running)
             .collect()
     }
 

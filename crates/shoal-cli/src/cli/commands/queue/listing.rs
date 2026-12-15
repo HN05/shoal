@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shoal_protocol::model::Queues;
 
 use crate::cli::{
     args::sessions::QueueArgs,
@@ -18,7 +19,11 @@ pub(super) async fn list(
     ui::group_queue(&mut queues);
     let rows = queued_agents::rows(ctx, &queues.entries, &queues.pooled, true).await?;
     let lines = ui::queue_lines(&queues, rows);
+    let running = running_lines(ctx, &queues).await?;
     ctx.show_listing(machine.as_ref(), queues, |queues| {
+        for line in running {
+            outln!("{line}");
+        }
         if queues.entries.is_empty() && queues.pooled.is_empty() {
             outln!("No queued agents");
         }
@@ -30,4 +35,15 @@ pub(super) async fn list(
         }
     })?;
     Ok(0)
+}
+
+/// The builds `queues` lists as running, which JSON output needs no lines
+/// for.
+async fn running_lines(ctx: &CommandContext<QueueArgs>, queues: &Queues) -> Result<Vec<String>> {
+    if ctx.json || queues.running.is_empty() {
+        return Ok(Vec::new());
+    }
+    let numbers = queued_agents::space_numbers(ctx).await?;
+    let palette = crate::cli::output::Palette::stdout(ctx.json);
+    Ok(ui::running_build_lines(&queues.running, &numbers, palette))
 }

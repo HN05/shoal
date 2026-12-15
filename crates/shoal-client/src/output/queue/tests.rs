@@ -85,6 +85,20 @@ fn an_estimate_without_a_margin_names_its_runs_alone() {
     );
 }
 
+#[test]
+fn a_running_build_names_what_it_reserves_and_what_set_that() {
+    let reservation = |predicted_from| Reservation {
+        holds: shoal_protocol::byte_counts::ByteCount(2 << 30),
+        reserves: shoal_protocol::byte_counts::ByteCount(1 << 30),
+        predicted_from,
+    };
+    assert_eq!(
+        reservation_label(&reservation(Some(3))),
+        "holds 2.0 GiB, reserves 1.0 GiB more, predicted from 3 earlier runs"
+    );
+    assert!(reservation_label(&reservation(None)).ends_with("by its estimate"));
+}
+
 fn waiting(blockers: &[&str]) -> QueueEntry {
     let mut entry: QueueEntry = serde_json::from_value(serde_json::json!({
         "id": "q1",

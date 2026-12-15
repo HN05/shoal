@@ -6,6 +6,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_protocol::model::RunningBuild;
 use shoal_schedule::stopping::RunningJob;
 
 use super::Recorded;
@@ -33,6 +34,10 @@ impl Jobs for Recorded {
     }
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

@@ -13,6 +13,7 @@ mod machines;
 mod pooled;
 mod queue_groups;
 mod remote;
+mod running_builds;
 mod statuses;
 mod tree;
 
@@ -22,6 +23,7 @@ pub use machines::Machines;
 use pooled::{pooled_cells, pooled_repository};
 pub use queue_groups::{group_queue, queue_lines};
 pub use remote::{judged_remote_rows, remote_rows};
+pub use running_builds::running_build_lines;
 pub use statuses::Statuses;
 pub use tree::{Elsewhere, Listing, space_tree_rows};
 

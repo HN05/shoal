@@ -74,6 +74,10 @@ impl Queue for Holding {
         Box::pin(async move { Ok(entries) })
     }
 
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {
+        Absent.running_builds()
+    }
+
     fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
         HashMap::new()
     }

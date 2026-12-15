@@ -1391,6 +1391,8 @@ impl Drop for RestoreLink<'_> {
 
 mod forecasts;
 mod jobs;
+mod running;
 pub use jobs::{JobRun, JobserverKnown};
+pub use running::RunningOneShot;
 #[cfg(test)]
 mod tests;

@@ -8,10 +8,14 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 use super::Recorded;
 use crate::daemon::Queue;
-use crate::model::QueueEntry;
+use crate::model::{QueueEntry, RunningBuild};
 
 impl Queue for Recorded {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

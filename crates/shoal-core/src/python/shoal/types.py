@@ -1098,6 +1098,7 @@ class CommandRanEvent:
     oom_killed: Optional[bool] = _runtime.field(absent=None)
     estimate: Optional[Estimate] = _runtime.field(absent=None)
     stop: Optional[CommandStop] = _runtime.field(absent=None)
+    predicted: Optional[Predicted] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -5772,6 +5773,12 @@ class PrSummary:
 
 
 @dataclass(frozen=True)
+class Predicted:
+    least: int
+    from_: int = _runtime.field(json="from")
+
+
+@dataclass(frozen=True)
 class PreparationWaitBase:
     for_: Literal["base"] = _runtime.field(json="for")
     space: str
@@ -6043,6 +6050,7 @@ class QueuedLaunch:
 class Queues:
     disk: Optional[DiskStatus] = _runtime.field(absent=None)
     entries: List[MachineEntry]
+    running: Optional[List[RunningBuild]] = _runtime.field(absent=None)
     unreachable: Optional[List[UnreachableQueue]] = _runtime.field(absent=None)
     hub_unreachable: Optional[str] = _runtime.field(absent=None)
     pooled: Optional[List[PooledEntry]] = _runtime.field(absent=None)
@@ -6364,6 +6372,13 @@ class RepositoryOrigin:
 class RepositoryView:
     id: RepositoryId
     path: str
+
+
+@dataclass(frozen=True)
+class Reservation:
+    holds: int
+    reserves: int
+    predicted_from: Optional[int] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -6808,6 +6823,15 @@ class Running2:
     instance: Optional[str] = _runtime.field(absent=None)
     nested: Optional[Origin] = _runtime.field(absent=None)
     machine: Optional[Machine] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class RunningBuild:
+    kind: QueueKind
+    space_id: SpaceId
+    name: SpaceName
+    runs: Optional[str]
+    reservation: Reservation
 
 
 @dataclass(frozen=True)
