@@ -542,7 +542,12 @@ only when documentation uses them.
 Type realistic commands and preserve enough output for context. Avoid
 filtering unless unrelated output hides the example. Use `Screenshot`,
 MP4 video or text frames. Never use GIFs. Allow two to three seconds per
-screen, longer for dense output. Cut idle time. Inspect screenshots before
-attaching media with `shoal pr comment --attach`. Put text in code blocks.
+screen, longer for dense output. Cut idle time.
+
+Inspect each capture at a typical terminal width before attaching it.
+Check that users can read the output and see the next action without
+horizontal scrolling or clipped instructions. Fix layout problems and
+record again. Attach media with `shoal pr comment --attach`. Put text in
+code blocks.
 For interactive changes, offer a sandboxed demo with
 `shoal demo start shoal -- python3 scripts/demo.py`.
