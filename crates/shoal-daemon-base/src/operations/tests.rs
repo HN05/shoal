@@ -243,7 +243,7 @@ async fn abandoning_a_reservation_notifies_existing_followers_of_failure() {
 async fn revocation_refuses_new_requests_while_admitted_requests_drain() {
     let root = tempfile::tempdir().unwrap();
     let operations = operations(&root).await;
-    let (token, requests) = operations.issue_tracked(Caller::root());
+    let (token, requests) = operations.issue_tracked(Caller::root(), Arc::new(crate::Absent));
     let first = operations.worker_request(&token).unwrap();
     let second = operations.worker_request(&token).unwrap();
     operations.revoke(&token);

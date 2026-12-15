@@ -910,7 +910,7 @@ async fn answer_request(
     }
     // Register before authorization so revocation either refuses this request
     // or waits for its effects before replacing its worker.
-    let _worker_request = scope.and_then(|token| server.manager.operations.worker_request(token));
+    let worker_request = scope.and_then(|token| server.manager.operations.worker_request(token));
     let sent = gateway::sender(&server.manager, scope, request.gateway.as_ref()).await;
     let device = match sent {
         Ok(gateway::Sender::Scoped) => None,
@@ -994,6 +994,9 @@ async fn answer_request(
             gateway::until_closed(&server.manager, present, reads_only, answered).await
         }
         Ok(answer) => {
+            if let (Some(worker), answer::Answer::Body(body)) = (worker_request.as_ref(), &answer) {
+                worker.answered(body);
+            }
             let present = gateway::presence(device.as_deref_mut(), &stream)?;
             let sent = answer.send(stream, request.id, &server.manager, operation_guard);
             gateway::until_closed(&server.manager, present, reads_only, sent).await

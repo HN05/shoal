@@ -269,7 +269,10 @@ async fn scoped_workers_report_and_step_only_for_the_current_attempt() {
     let id = manager
         .operations
         .supervised_for_test(own.id.clone(), OperationKind::Revert);
-    let (token, _requests) = manager.operations.issue_tracked(&Caller::of_space(own.id));
+    let (token, _requests) = manager.operations.issue_tracked(
+        &Caller::of_space(own.id),
+        std::sync::Arc::new(shoal_daemon_base::Absent),
+    );
     let outsider = manager.operations.issue(&Caller::of_space(other.id));
     let worker = format!("{id}/1");
     let mut step = OperationMethod::StepRevert {

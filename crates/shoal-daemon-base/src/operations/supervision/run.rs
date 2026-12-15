@@ -57,9 +57,13 @@ impl Run {
         ensure!(self.decided.is_none(), "the operation already ended");
         match step {
             RecordedStep::Finished(end) => self.decided = Some(end),
-            RecordedStep::Advanced => self.advanced = true,
+            RecordedStep::Advanced => self.advance(),
         }
         Ok(())
+    }
+
+    pub(crate) fn advance(&mut self) {
+        self.advanced = true;
     }
 
     pub(crate) fn lost(&mut self) -> Option<Ended> {

@@ -1,19 +1,27 @@
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 use shoal_protocol::scope_tokens::ScopeToken;
 use tokio::sync::watch;
 
-use super::Operations;
+use super::{Operations, supervision::Owner};
 use crate::callers::Caller;
 
 pub(super) struct Scope {
     caller: Caller,
-    requests: Option<watch::Receiver<()>>,
+    requests: Option<WorkerRequest>,
 }
 
+#[derive(Clone)]
 #[must_use]
 pub struct WorkerRequest {
     _active: watch::Receiver<()>,
+    owner: Arc<dyn Owner>,
+}
+
+impl WorkerRequest {
+    pub fn answered(&self, body: &shoal_protocol::protocol::Body) {
+        self.owner.answered(body);
+    }
 }
 
 impl Operations {
@@ -21,12 +29,20 @@ impl Operations {
         self.grant(caller, None)
     }
 
-    pub fn issue_tracked(&self, caller: &Caller) -> (ScopeToken, watch::Sender<()>) {
-        let (drained, requests) = watch::channel(());
+    pub fn issue_tracked(
+        &self,
+        caller: &Caller,
+        owner: Arc<dyn Owner>,
+    ) -> (ScopeToken, watch::Sender<()>) {
+        let (drained, active) = watch::channel(());
+        let requests = WorkerRequest {
+            _active: active,
+            owner,
+        };
         (self.grant(caller, Some(requests)), drained)
     }
 
-    fn grant(&self, caller: &Caller, requests: Option<watch::Receiver<()>>) -> ScopeToken {
+    fn grant(&self, caller: &Caller, requests: Option<WorkerRequest>) -> ScopeToken {
         let token = ScopeToken::generate();
         let scope = Scope {
             caller: caller.clone(),
@@ -49,8 +65,6 @@ impl Operations {
 
     pub fn worker_request(&self, token: &ScopeToken) -> Option<WorkerRequest> {
         let scopes = self.scopes.lock().unwrap_or_else(PoisonError::into_inner);
-        Some(WorkerRequest {
-            _active: scopes.get(token)?.requests.clone()?,
-        })
+        scopes.get(token)?.requests.clone()
     }
 }

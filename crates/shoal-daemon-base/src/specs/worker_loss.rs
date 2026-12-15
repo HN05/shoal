@@ -50,7 +50,7 @@ fn first() -> Run {
 }
 
 fn replay() -> Replay<Run, Spec> {
-    let actions: [(&str, Action<Run>); 11] = [
+    let actions: [(&str, Action<Run>); 12] = [
         ("init", |run, _| {
             *run = first();
             Ok(())
@@ -77,6 +77,10 @@ fn replay() -> Replay<Run, Spec> {
         }),
         ("finishCancel", |run, _| {
             run.finish();
+            Ok(())
+        }),
+        ("recoveredStep", |run, _| {
+            run.advance();
             Ok(())
         }),
         ("retry", |run, _| {

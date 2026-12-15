@@ -311,8 +311,12 @@ A worker's final report alone cannot settle a supervised operation.
 
 On exit the registry drains output, revokes the token and waits for requests
 that took the token before revocation. A mutation can finish after its client
-disconnects. The registry then publishes the owner's terminal result if it
-has one. Otherwise the owner's `recover` checks the binding and applies the
+disconnects. For local requests with a single reply, the daemon calls the
+owner's `answered` before sending the reply. The owner can retain effects
+the worker might never report.
+
+The registry then publishes the owner's terminal result if it has one.
+Otherwise the owner's `recover` checks the binding and applies the
 kind's startup decision to the current record. This includes following the
 kind's failure path for a failed step and reconciling effects outside the
 request, such as an already published PR. The owner finishes with a typed
@@ -322,9 +326,10 @@ call before a worker starts.
 The registry replaces the first lost worker immediately. Further losses
 and failed replacement launches wait one second, then twice as long each
 time up to one minute, without a retry limit. Only a recorded advancement
-resets the delay. Cancellation interrupts the active worker or wakes the
-wait. The owner can finish, continue past the point of no return or resume
-cleanup. A cancel during assignment sends the committed binding back to the
+resets the delay, including one the owner records during recovery.
+Cancellation interrupts the active worker or wakes the wait. The owner
+can finish, continue past the point of no return or resume cleanup.
+A cancel during assignment sends the committed binding back to the
 owner before launch. The ten-minute retention starts at the final outcome.
 A daemon restart still loses the entry and leaves recovery to startup.
 

@@ -45,6 +45,10 @@ module worker_loss {
     recovering, op.cancelled,
     op' = { ...op, finished: true }
   }
+  action recoveredStep = all {
+    recovering, not(op.advanced),
+    op' = { ...op, advanced: true }
+  }
   action retry = all {
     recovering,
     op' = { ...op, losses: if (op.advanced) 1 else op.losses + 1,
@@ -64,7 +68,7 @@ module worker_loss {
   }
 
   action step = any {
-    advance, decide, stale, lose, cancel, finishCancel, retry, replace, startFailed, cancelInCommit,
+    advance, decide, stale, lose, cancel, finishCancel, recoveredStep, retry, replace, startFailed, cancelInCommit,
     all { op.finished, init }
   }
 

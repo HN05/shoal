@@ -21,6 +21,7 @@ use run::{Phase, Run};
 #[interface]
 pub trait Owner: Send + Sync {
     fn assign(&self, tx: &Write<'_>, previous: &Binding, next: &str) -> Result<()>;
+    fn answered(&self, _body: &shoal_protocol::protocol::Body) {}
     fn recover(&self, lost: Binding, cancelled: bool) -> BoxFuture<'_, Result<Recovery>>;
 }
 
@@ -37,6 +38,7 @@ pub enum RecordedStep {
 
 pub enum Recovery {
     Resume,
+    Advanced,
     Finish(Ended),
 }
 
@@ -150,7 +152,9 @@ impl Supervisor {
     }
 
     fn launch(&self, cancelling: bool) -> Result<Active> {
-        let (token, requests) = self.operations.issue_tracked(&self.caller);
+        let (token, requests) = self
+            .operations
+            .issue_tracked(&self.caller, self.owner.clone());
         let mut worker = self
             .operations
             .start_worker(&self.order, self.env.clone(), Some(&token))
@@ -197,6 +201,7 @@ impl Supervisor {
                 return Next::Recheck;
             }
             Ok(Recovery::Resume) => (),
+            Ok(Recovery::Advanced) => self.entry.run(Run::advance),
         }
         if !self.wait(cancelled, wake).await {
             return Next::Recheck;

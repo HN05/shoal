@@ -23,6 +23,7 @@ struct Record {
     current: Mutex<Option<Binding>>,
     losses: mpsc::UnboundedSender<bool>,
     cleanup: bool,
+    answered: std::sync::atomic::AtomicBool,
 }
 
 impl RevertRecords for Record {
@@ -53,6 +54,12 @@ impl Owner for Record {
         Ok(())
     }
 
+    fn answered(&self, body: &shoal_protocol::protocol::Body) {
+        if matches!(body, shoal_protocol::protocol::Body::Ok) {
+            self.answered.store(true, Ordering::SeqCst);
+        }
+    }
+
     fn recover(&self, lost: Binding, cancelled: bool) -> BoxFuture<'_, Result<Recovery>> {
         Box::pin(async move {
             let current = self.current.lock().unwrap();
@@ -62,6 +69,8 @@ impl Owner for Record {
             self.losses.send(cancelled).unwrap();
             Ok(if cancelled && !self.cleanup {
                 Recovery::Finish(failure("cancelled"))
+            } else if self.answered.swap(false, Ordering::SeqCst) {
+                Recovery::Advanced
             } else {
                 Recovery::Resume
             })
@@ -95,6 +104,7 @@ async fn start(cleanup: bool) -> Fixture {
         current: Mutex::default(),
         losses: tx,
         cleanup,
+        answered: Default::default(),
     });
     let records = Records {
         reverts: record.clone(),
@@ -325,4 +335,27 @@ async fn a_recorded_failure_wins_over_a_transport_error() {
         matches!(f.ended().await, Ended::Failed(Failure::PushFailed {message}) if message == "rejected")
     );
     assert!(f.losses.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_after_worker_exit_can_advance_recovery_and_reset_the_delay() {
+    let mut f = start(false).await;
+    f.worker(1).await.exit(1);
+    assert_eq!(f.losses.recv().await, Some(false));
+    let second = f.worker(2).await;
+    let token = second.token.clone().unwrap();
+    let request = f.operations.worker_request(&token).unwrap();
+    second.exit(1);
+    while f.operations.caller(&token).is_some() {
+        tokio::task::yield_now().await;
+    }
+    request.answered(&shoal_protocol::protocol::Body::Ok);
+    let before = Instant::now();
+    drop(request);
+    assert_eq!(f.losses.recv().await, Some(false));
+    let third = f.worker(3).await;
+    assert_eq!(before.elapsed(), Duration::ZERO);
+    f.entry.interrupt();
+    third.exit(1);
+    assert!(matches!(f.ended().await, Ended::Failed(_)));
 }
