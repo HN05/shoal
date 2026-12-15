@@ -168,8 +168,8 @@ async fn a_chats_layers_are_its_repositorys() {
     let checkout = repository(fixture.root.path(), "repo");
     let repo = fixture.register(checkout.display()).await;
     let workspace = fixture.record_workspace(&repo, "worker", None).await;
-    std::fs::write(checkout.join(".shoal.toml"), "git_profile = 'checkout'\n").unwrap();
-    let worktree_file = "git_profile = 'worktree'\n";
+    std::fs::write(checkout.join(".shoal.toml"), "[sleep]\nenabled = false\n").unwrap();
+    let worktree_file = "[sleep]\nenabled = true\n";
     std::fs::write(workspace.path.join(".shoal.toml"), worktree_file).unwrap();
     let chat = fixture.record_chat_in(&workspace);
 
@@ -179,11 +179,8 @@ async fn a_chats_layers_are_its_repositorys() {
     };
     let chat = read(&chat.id).await.unwrap();
     let workspace = read(&workspace.id).await.unwrap();
-    assert_eq!(chat.worktree_file.git_profile.as_deref(), Some("checkout"));
-    assert_eq!(
-        workspace.worktree_file.git_profile.as_deref(),
-        Some("worktree")
-    );
+    assert_eq!(chat.worktree_file.sleep.enabled, Some(false));
+    assert_eq!(workspace.worktree_file.sleep.enabled, Some(true));
 }
 
 /// A check reads the files the layers come from: a workspace's own
