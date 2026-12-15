@@ -62,7 +62,11 @@ fn body(body: &Body, text: bool) -> String {
         Body::Inline {
             value: serde_json::Value::String(string),
         } if text => string.clone(),
-        Body::Inline { value } => value.to_string(),
+        Body::Inline { value } => {
+            let mut value = value.clone();
+            value.sort_all_objects();
+            value.to_string()
+        }
         Body::Preview { head, range } => format!(
             "{} bytes at {}: {head}",
             range.end - range.start,
