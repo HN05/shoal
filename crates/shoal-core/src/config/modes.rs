@@ -191,7 +191,7 @@ pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
         (WORK_RULE.to_owned(), rule(include_str!("rules/work.md"))),
         (
             REVIEW_RULE.to_owned(),
-            rule(crate::config::templates::review_base()),
+            rule(include_str!("rules/review.md")),
         ),
         (
             ModeName::ORCHESTRATE.as_str().to_owned(),

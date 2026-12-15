@@ -196,7 +196,7 @@ fn templates_append_one_repository_value_and_report_the_composed_text() {
         "modes.plan.instructions",
     ] {
         let default = match key {
-            "rules.review.text" => Some(config::templates::review_base()),
+            "rules.review.text" => Some(include_str!("../rules/review.md")),
             "modes.plan.instructions" => Some(include_str!("../modes/plan.md")),
             _ => Some(""),
         };

@@ -370,32 +370,6 @@ fn restored_rules_name_the_issue_the_space_links() {
 }
 
 #[test]
-fn review_instructions_keep_their_fixed_part_before_any_template() {
-    let fields = ReviewFields {
-        workspace: "fix-login",
-        branch: "fix/login",
-        path: "/state/reviews/7",
-        base: "abc123",
-    };
-    let built_in = review_instructions(Some(review_base()), &fields);
-    assert!(built_in.starts_with("You are reviewing the committed changes of Shoal workspace fix-login, on branch fix/login, checked out at /state/reviews/7."));
-    assert!(
-        built_in.contains("git diff abc123...HEAD --stat"),
-        "{built_in}"
-    );
-    assert!(!built_in.contains("<!--"), "{built_in}");
-    let replaced = review_instructions(Some("Follow .review/review.md in {path}."), &fields);
-    assert!(replaced.contains("shoal review submit"), "{replaced}");
-    assert!(replaced.ends_with("Follow .review/review.md in /state/reviews/7."));
-    assert!(!replaced.contains("careful senior colleague"), "{replaced}");
-    let instructions = review_instructions(None, &fields);
-    assert!(
-        !instructions.contains("careful senior colleague"),
-        "{instructions}"
-    );
-}
-
-#[test]
 fn a_workspace_agent_is_told_to_run_the_configured_commands_through_shoal() {
     let configured = settings("[commands]\ntest = ['cargo', 'test']\nlint = ['cargo', 'clippy']\n");
     let system = brief(

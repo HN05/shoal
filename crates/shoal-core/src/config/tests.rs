@@ -509,7 +509,7 @@ fn a_snapshot_resolves_with_the_template_files_beside_its_file() {
         Some("codex")
     );
     let plain = snapshot.resolve(&Default::default()).unwrap();
-    assert_eq!(plain.rules["review"].text, templates::review_base());
+    assert_eq!(plain.rules["review"].text, include_str!("rules/review.md"));
 }
 
 #[test]

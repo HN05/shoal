@@ -22,8 +22,6 @@ const SPACE_RULES: &str = include_str!("templates/space_rules.md");
 /// begins.
 const CONVERT_RULE: &str = include_str!("templates/convert_rule.md");
 const COMMANDS_RULE: &str = include_str!("templates/commands_rule.md");
-const REVIEW: &str = include_str!("templates/review.md");
-const REVIEW_BASE_MARKER: &str = "<!-- base -->\n";
 
 /// Whether a rule's text repeats the opening of the facts of a space, as a
 /// copy of an earlier worker template does, although every launch already
@@ -52,42 +50,6 @@ pub fn chat_first_message(instructions: &str, opening: Option<&str>) -> Option<S
         (true, Some(opening)) => Some(opening.to_owned()),
         (false, _) => Some(format!("{instructions}\n\n{next}")),
     }
-}
-
-fn review_fixed() -> &'static str {
-    REVIEW
-        .split_once(REVIEW_BASE_MARKER)
-        .map_or(REVIEW, |(fixed, _)| fixed)
-}
-
-pub(crate) fn review_base() -> &'static str {
-    REVIEW
-        .split_once(REVIEW_BASE_MARKER)
-        .map_or("", |(_, base)| base)
-}
-
-pub struct ReviewFields<'a> {
-    pub workspace: &'a str,
-    pub branch: &'a str,
-    pub path: &'a str,
-    pub base: &'a str,
-}
-
-pub fn review_instructions(template: Option<&str>, fields: &ReviewFields) -> String {
-    let fixed = review_fixed().trim_end();
-    let template = match template.map(str::trim_end) {
-        Some(template) if !template.is_empty() => format!("{fixed}\n\n{template}"),
-        _ => fixed.to_owned(),
-    };
-    render(
-        &template,
-        &[
-            ("{workspace}", fields.workspace),
-            ("{branch}", fields.branch),
-            ("{path}", fields.path),
-            ("{base}", fields.base),
-        ],
-    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
