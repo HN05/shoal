@@ -1391,6 +1391,32 @@ fn a_reserved_launch_goes_first_without_charging_its_memory_again() {
 }
 
 #[test]
+fn a_reserved_launch_waits_for_memory_to_recover_even_with_free_bytes() {
+    let mut queue = waiting(&[("won", "a")]);
+    queue[0].work = Work::Launch { at_once: true };
+    let sample = capacity::HostSample {
+        memory: capacity::MemoryState::Unhealthy,
+        memory_room: Some(20 * GIB),
+        disk: None,
+        outside_room: None,
+        reserve_short: 0,
+    };
+    let agents = capacity::Agents::count([capacity::Activity::Granted]);
+    let mut limits = dynamic(capacity::room(&sample, agents, &Default::default()));
+    limits.won.push(won_start("won", queue[0].band));
+    let pass = super::admit(&[Some("a".into())], &queue, &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert_eq!(
+        pass.held.get(&queue[0].id),
+        Some(&HeldBy::Memory {
+            needed: agents.agent_memory(),
+            left: 0,
+            whole_machine: false,
+        })
+    );
+}
+
+#[test]
 fn a_won_start_keeps_its_room_from_the_waiting_entries() {
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {

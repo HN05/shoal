@@ -198,6 +198,8 @@ pub enum Room {
     /// Nothing starts: memory is critical or unread, or disk is past its
     /// warning.
     Held(HeldBy),
+    /// A warning holds heavy work until memory recovers, even with a reservation.
+    Unhealthy { agent: u64 },
     /// Nothing runs or starts, so one starts whatever Shoal's work holds:
     /// a build only where it fits in what memory outside the work leaves,
     /// `beside`, none where that is unknown.
@@ -253,13 +255,10 @@ impl Room {
         self.fits(cost.memory())
     }
 
-    /// What holds back every start, whatever memory it needs: a critical or
-    /// missing reading, low disk, or the stagger.
-    pub fn holds_every_start(&self) -> Result<(), Unfit> {
+    pub fn fits_without_more_memory(&self) -> Result<(), Unfit> {
         match self {
-            Self::Staggered => Err(None),
-            Self::Held(held) => Err(Some(held.clone())),
-            Self::Idle { .. } | Self::Free { .. } => Ok(()),
+            Self::Free { .. } => Ok(()),
+            _ => self.fits_agent(),
         }
     }
 
@@ -298,24 +297,21 @@ impl Room {
 
     /// Whether a start using `memory`, or an agent's without it, fits.
     fn fits(&self, memory: Option<u64>) -> Result<(), Unfit> {
-        match *self {
-            Self::Staggered => Err(None),
-            Self::Held(ref held) => Err(Some(held.clone())),
-            Self::Idle { .. } => Ok(()),
-            Self::Free {
-                memory: left,
-                agent,
-            } => {
-                let needed = memory.unwrap_or(agent);
-                match needed < left {
-                    true => Ok(()),
-                    false => Err(Some(HeldBy::Memory {
-                        needed,
-                        left,
-                        whole_machine: false,
-                    })),
-                }
-            }
+        let (left, agent) = match *self {
+            Self::Staggered => return Err(None),
+            Self::Held(ref held) => return Err(Some(held.clone())),
+            Self::Idle { .. } => return Ok(()),
+            Self::Unhealthy { agent } => (0, agent),
+            Self::Free { memory, agent } => (memory, agent),
+        };
+        let needed = memory.unwrap_or(agent);
+        match needed < left {
+            true => Ok(()),
+            false => Err(Some(HeldBy::Memory {
+                needed,
+                left,
+                whole_machine: false,
+            })),
         }
     }
 }
@@ -765,12 +761,10 @@ fn free_room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
             reading: MissingReading::Memory,
         });
     };
-    // Unhealthy memory leaves nothing, whatever the percentage says.
-    let free = match sample.memory {
-        MemoryState::Healthy => free,
-        _ => 0,
-    };
     let agent = agents.agent_memory();
+    if sample.memory != MemoryState::Healthy {
+        return Room::Unhealthy { agent };
+    }
     Room::Free {
         memory: free.saturating_sub(agents.reserved_memory(agent)),
         agent,

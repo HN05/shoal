@@ -44,14 +44,14 @@ impl Rooms {
     /// can use the memory only a win frees.
     pub(super) fn fits_agent_without_more_memory(&self) -> Result<(), Unfit> {
         self.beside_starts()?;
-        self.agent.holds_every_start()
+        self.agent.fits_without_more_memory()
     }
 
     /// What holds back the bid for a job that fits only by displacing
     /// running work, as for an agent's start.
     pub(super) fn fits_displacing_job_bid(&self) -> Result<(), Unfit> {
         self.beside_starts()?;
-        self.measured.holds_every_start()
+        self.measured.fits_without_more_memory()
     }
 
     pub(super) fn fits_command(&self, expected: Option<u64>) -> Result<(), Unfit> {
@@ -62,8 +62,12 @@ impl Rooms {
     }
 
     pub(super) fn measured_left(&self) -> Option<u64> {
+        if self.paced && self.unmeasured {
+            return None;
+        }
         match self.measured {
-            Room::Free { memory, .. } if !(self.paced && self.unmeasured) => Some(memory),
+            Room::Free { memory, .. } => Some(memory),
+            Room::Unhealthy { .. } => Some(0),
             _ => None,
         }
     }

@@ -131,14 +131,12 @@ how hard to push the machine, rather than the windows and intervals of the
 mechanism. Memory protection stays the safety net when settled agents grow
 later.
 
-Admission opens only while memory reads healthy: below every recovery level,
-the rule restores wait for, and past no warning, whose ten-second stall can
-rise before the one-minute average does. Past a warning, heavy work waits until then. Stall
-can hover at its warning level, and a single quiet sample would otherwise
-reopen admission and let memory in use, far from its own levels, admit a burst
-of starts onto a thrashing machine. The one-minute average that recovery reads
-settles only once the stall has. Between healthy and the stop level, room is
-nothing.
+A memory warning holds heavy work, including launches with reserved slots.
+Heavy work can start again once memory warnings clear and every reading
+falls below its recovery level. The ten-second stall average can rise before
+the one-minute average does. When stall hovers near the warning level, one
+quiet sample could admit a burst of starts while the machine still thrashes.
+Recovery uses the one-minute average to wait for sustained improvement.
 
 An idle machine admits one agent, and the first job, command or seed build
 where none of them runs starts whatever its estimate, only while memory is

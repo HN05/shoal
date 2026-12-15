@@ -172,7 +172,7 @@ fn probe(index: u32, light: bool) -> Waiting {
 fn memory_free(sample: &HostSample, room: &Room) -> Option<u64> {
     match *room {
         Room::Free { memory, .. } => Some(memory),
-        Room::Held(_) => Some(0),
+        Room::Held(_) | Room::Unhealthy { .. } => Some(0),
         Room::Staggered => None,
         Room::Idle { .. } => match sample.memory {
             MemoryState::Healthy => sample.memory_room,
