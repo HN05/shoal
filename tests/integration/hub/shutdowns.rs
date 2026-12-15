@@ -12,8 +12,7 @@ use super::support::{
 };
 
 const AGENT: &str = "machine.max_heavy_agents = 4\n\
-    [agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n\
-    resume_command = ['sh', '-c', 'exec sleep 600']\n";
+    [agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
 const LAPTOP: &str = "machine.availability = 'intermittent'\n";
 
@@ -56,13 +55,19 @@ pub(super) fn running(machine: &Base, args: &[&str], name: &str) -> String {
 }
 
 pub(super) fn machines() -> (Base, Base) {
-    machines_with("")
+    joined(&format!(
+        "{AGENT}resume_command = ['sh', '-c', 'exec sleep 600']\n"
+    ))
 }
 
 fn machines_with(laptop: &str) -> (Base, Base) {
+    joined(&format!("{laptop}{AGENT}"))
+}
+
+fn joined(laptop: &str) -> (Base, Base) {
     let hub = format!("{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n");
     let hub = hosting(Base::start(home(), &hub, "app", &[]));
-    let laptop = hosting(Base::start(home(), &format!("{laptop}{AGENT}"), "app", &[]));
+    let laptop = hosting(Base::start(home(), laptop, "app", &[]));
     give_origin(&laptop);
     join(&laptop, &hub, "laptop");
     (hub, laptop)
