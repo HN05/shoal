@@ -8,8 +8,8 @@ use toml::de::{DeTable, DeValue};
 
 mod diagnostic;
 mod redaction;
-pub use diagnostic::Diagnostic;
 use diagnostic::diagnostic;
+pub use diagnostic::{Diagnostic, REPAIR_GUIDANCE};
 
 #[derive(Debug)]
 struct Located {

@@ -754,6 +754,7 @@ fn reload_prints_skipped_settings_even_when_the_alert_was_already_reported() -> 
     )?;
     let broken = "[machine.agents.claude]\nskill_dir = '~/skills'\n";
     fs::write(&path, broken)?;
+    let mut reload_message = String::new();
     for _ in 0..2 {
         let output = fixture.run(&["config", "reload"]);
         assert!(output.status.success(), "{}", printed(&output));
@@ -763,6 +764,7 @@ fn reload_prints_skipped_settings_even_when_the_alert_was_already_reported() -> 
         assert!(stderr.contains(&path.display().to_string()), "{stderr}");
         assert!(stderr.contains("1 | [machine.agents.claude]"), "{stderr}");
         assert!(stderr.contains("^^^^^^"), "{stderr}");
+        reload_message = stderr;
     }
     let alerts = fixture.ok(&["alert", "list", "--keep-unread"]);
     let alerts = alerts
@@ -776,6 +778,24 @@ fn reload_prints_skipped_settings_even_when_the_alert_was_already_reported() -> 
         1,
         "{alerts:?}"
     );
+    let message = alerts
+        .iter()
+        .find(|alert| alert["kind"] == "config_ignored")
+        .and_then(|alert| alert["message"].as_str())
+        .ok_or_else(|| anyhow::anyhow!("missing config alert message"))?;
+    assert_eq!(message.trim(), reload_message.trim());
+    let show = fixture.run(&[
+        "config",
+        "show",
+        "--repo",
+        fixture
+            .repo
+            .to_str()
+            .ok_or_else(|| anyhow::anyhow!("repository path is not UTF-8"))?,
+    ]);
+    assert!(show.status.success(), "{}", printed(&show));
+    let warnings = String::from_utf8(show.stderr)?;
+    assert!(warnings.contains(message), "{warnings}");
     assert_eq!(fs::read_to_string(&path)?, broken);
     fs::write(path, "")?;
     let output = fixture.run(&["config", "reload"]);

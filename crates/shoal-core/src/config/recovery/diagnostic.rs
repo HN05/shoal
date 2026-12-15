@@ -5,6 +5,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub const REPAIR_GUIDANCE: &str = "Shoal applied valid settings and used lower layers or defaults for the ignored settings.\nFix the files, then run shoal config check.\nReload global or shared files with shoal config reload.\nRepository and worktree files apply on the next read.";
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Diagnostic {
     pub file: PathBuf,
@@ -37,16 +39,7 @@ impl Diagnostic {
     }
 
     pub fn message(&self) -> String {
-        let location = match (self.line, self.column) {
-            (Some(line), Some(column)) => format!(":{line}:{column}"),
-            _ => String::new(),
-        };
-        let ignored = self.ignored();
-        format!(
-            "Shoal ignored {ignored} in {}{location}: {}. Lower layers or built-in defaults apply. Fix the file, then run shoal config reload for global files; repository and worktree files apply on the next read. shoal config check reports remaining errors.",
-            self.file.display(),
-            self.reason
-        )
+        format!("{}\n\n{REPAIR_GUIDANCE}", self.report())
     }
 
     fn ignored(&self) -> String {
