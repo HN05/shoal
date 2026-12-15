@@ -116,6 +116,9 @@ fn space_events() -> Vec<Value> {
         workspace(json!({"kind": "command_ran", "command": {
             "command": {"argv": ["cargo", "build"]}, "duration_ms": 900, "peak": 2048,
             "end": "stopped"}})),
+        workspace(json!({"kind": "command_ran", "command": {
+            "command": {"named": "test"}, "duration_ms": 900, "peak": 4096,
+            "end": "finished", "predicted": {"least": 1024, "from": 3}}})),
         workspace(json!({"kind": "no_merge_runs", "merge": {"commit": "abc",
             "pr": "https://forge.example/team/repo/pulls/12"}})),
         workspace(json!({"kind": "no_merge_runs", "merge": {"commit": "def"}})),

@@ -380,6 +380,30 @@
   },
   {
     "cause": "manual",
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 900,
+      "end": "finished",
+      "peak": 4096,
+      "predicted": {
+        "from": 3,
+        "least": 1024
+      }
+    },
+    "error": null,
+    "kind": "command_ran",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
     "error": null,
     "kind": "no_merge_runs",
     "merge": {
