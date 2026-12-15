@@ -305,6 +305,7 @@ fn report_kept(db: &mut Connection, member: &str, records: &[&str], files: &[&st
             .collect()
     };
     let kept = KeptRemoved {
+        completed: Vec::new(),
         records: ids(records),
         files: ids(files),
     };
@@ -362,4 +363,29 @@ pub(super) fn kept_removed_samples() -> Vec<StoredKept> {
         keeps,
     };
     vec![kept(Keeps::Record), kept(Keeps::Files)]
+}
+
+#[test]
+fn completion_outlives_the_restore_record_until_the_space_returns() {
+    let mut db = database();
+    let id = SpaceId::generate();
+    let mut report = KeptRemoved {
+        completed: vec![id.clone()],
+        records: vec![id.clone()],
+        ..Default::default()
+    };
+    let update = |db: &mut Connection, report: &KeptRemoved| {
+        let tx = crate::test_support::write(db).unwrap();
+        keep(&tx, &MemberId::from("desk"), report).unwrap();
+        tx.commit().unwrap();
+    };
+    update(&mut db, &report);
+    report.records.clear();
+    update(&mut db, &report);
+    assert_eq!(
+        kept_removed(&mut db),
+        [(id.to_string(), "desk".into(), Keeps::Completion)]
+    );
+    update(&mut db, &KeptRemoved::default());
+    assert!(kept_removed(&mut db).is_empty());
 }

@@ -255,6 +255,12 @@ impl Hub {
         let listed = directory.spaces.into_iter().chain(directory.pooled);
         let claimed = directory.claimed.into_iter();
         Ok(Some(SpacesAway {
+            completed: directory
+                .kept
+                .into_iter()
+                .filter(|k| k.keeps == Keeps::Completion && k.machine != own)
+                .map(|k| k.space)
+                .collect(),
             listed: listed.filter(|listed| listed.away_from(&own)).collect(),
             claimed: claimed.filter(|claimed| claimed.machine != own).collect(),
         }))

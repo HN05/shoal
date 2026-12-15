@@ -3,7 +3,8 @@
     "Keeps": {
       "enum": [
         "record",
-        "files"
+        "files",
+        "completion"
       ],
       "type": "string"
     },

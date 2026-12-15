@@ -170,6 +170,7 @@ pub(super) fn list_elsewhere(
     listed: Vec<shoal_protocol::hub::directory::Listed>,
 ) {
     *fixture.recorded.spaces_away.lock().unwrap() = Some(SpacesAway {
+        completed: Vec::new(),
         listed,
         claimed: Vec::new(),
     });
@@ -188,6 +189,7 @@ async fn a_launch_waits_for_a_space_another_machine_claimed_before_its_first_rep
         number: Some(SpaceNumber::new(9)),
     };
     *fixture.recorded.spaces_away.lock().unwrap() = Some(SpacesAway {
+        completed: Vec::new(),
         listed: Vec::new(),
         claimed: vec![claimed],
     });

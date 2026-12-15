@@ -1642,6 +1642,11 @@ machine settles a pooled start under its own config, and the machine
 placement chooses settles one it refuses under its own. Under
 `local`, no start goes to the pool.
 
+Machines report completed removals by permanent ID with their records
+of removed spaces. A live listing or pending claim takes precedence.
+Cancellation of a pooled start supplies no completion, so dependents
+keep waiting when its listing disappears.
+
 A start held by blockers waits in the pool as any other start does. Its
 record carries what holds it, each named as every machine reads it: a space
 by its ID, a queued agent by its space, and an issue, PR or CI run by its

@@ -238,6 +238,7 @@ impl Claimed {
 /// machines that have yet to report them.
 #[derive(Debug, Clone, Default)]
 pub struct SpacesAway {
+    pub completed: Vec<SpaceId>,
     pub listed: Vec<Listed>,
     pub claimed: Vec<Claimed>,
 }
@@ -278,6 +279,7 @@ shoal_states::states! {
     Keeps: Variants {
         Record => "record",
         Files => "files",
+        Completion => "completion",
     }
 }
 
@@ -291,6 +293,8 @@ pub struct Kept {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptRemoved {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub completed: Vec<SpaceId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<SpaceId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<SpaceId>,
@@ -298,13 +302,14 @@ pub struct KeptRemoved {
 
 impl KeptRemoved {
     pub fn is_empty(&self) -> bool {
-        self.records.is_empty() && self.files.is_empty()
+        self.completed.is_empty() && self.records.is_empty() && self.files.is_empty()
     }
 
     pub fn of(&self, keeps: Keeps) -> &[SpaceId] {
         match keeps {
             Keeps::Record => &self.records,
             Keeps::Files => &self.files,
+            Keeps::Completion => &self.completed,
         }
     }
 }

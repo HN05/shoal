@@ -117,9 +117,10 @@ pub(super) fn read(state: &State) -> (Vec<Listed>, Vec<Conflict>) {
 
 pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Result<()> {
     let state = tx.state();
-    for old in state.find::<KeptRemovedKind>(&KEPT_BY_MEMBER, &Key::new(member.as_str())) {
-        tx.remove(&KeptRemovedWriter::new(), &KeptRemovedKind::key(old));
-    }
+    let mut previous: HashSet<_> = state
+        .find::<KeptRemovedKind>(&KEPT_BY_MEMBER, &Key::new(member.as_str()))
+        .map(KeptRemovedKind::key)
+        .collect();
     for keeps in Keeps::ALL {
         for space in kept.of(*keeps) {
             let kept = StoredKept {
@@ -127,8 +128,13 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Res
                 member_id: member.clone(),
                 keeps: *keeps,
             };
-            tx.put(&KeptRemovedWriter::new(), kept);
+            if !previous.remove(&KeptRemovedKind::key(&kept)) {
+                tx.put(&KeptRemovedWriter::new(), kept);
+            }
         }
+    }
+    for stale in previous {
+        tx.remove(&KeptRemovedWriter::new(), &stale);
     }
     Ok(())
 }
