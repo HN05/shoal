@@ -179,6 +179,7 @@ pub struct SleepArgs {
     #[arg(long, conflicts_with_all = ["undo", "after_each_turn"])]
     pub manual: bool,
     /// Interrupt the current turn after recording manual sleep.
+    /// Agents can interrupt only agents below their own space.
     #[arg(long, requires = "manual")]
     pub interrupt: bool,
     /// End sleep and cancel the timer. Passive updates alone leave a manually sleeping agent idle.
