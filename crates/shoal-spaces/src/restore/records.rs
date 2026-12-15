@@ -99,6 +99,13 @@ impl Spaces {
         carried_on: Option<&ExecutionId>,
     ) -> Result<RemovedSpace> {
         let removed = (self.removal_record(daemon, id, checkpoint, cause, carried_on)).await?;
+        let mut held = held;
+        for unopened in unopened_held(&self.store.state(), id) {
+            let worktree = &unopened.worktree.checkpoint.worktree_id;
+            if !(held.iter()).any(|kept| kept.worktree.checkpoint.worktree_id == *worktree) {
+                held.push(unopened);
+            }
+        }
         let removed = for_removal(RemovedSpace {
             held_worktrees: held,
             ..removed
@@ -369,11 +376,60 @@ pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// Deletes the removal record of `id`, leaving what it kept of the space
 /// to the space that takes it. Returns the record, expired or not.
+/// Takes the removal record of `id` as its space opens again. One that
+/// keeps held worktrees stays with only those until each opens again, so
+/// their checkpoints keep an owner should one fail; the restore list
+/// leaves out the record of a space that is here.
 pub(crate) fn take(db: &Write<'_>, id: &SpaceId) -> Option<RemovedSpace> {
-    let taken = stored(&db.state(), id);
+    let taken = stored(&db.state(), id)?;
     set_completion(db, id, false);
-    delete(db, id);
-    taken
+    match taken.held_worktrees.is_empty() {
+        true => {
+            delete(db, id);
+        }
+        false => row::replace(
+            db,
+            id,
+            &RemovedSpace {
+                worktree: None,
+                worked_in: None,
+                ..taken.clone()
+            },
+        ),
+    }
+    Some(taken)
+}
+
+/// Forgets the held worktree `worktree` of the record of `id`, which opened
+/// again, and the record once it keeps none.
+pub(crate) fn forget_held(
+    db: &Write<'_>,
+    id: &SpaceId,
+    worktree: &shoal_ids::worktree_ids::WorktreeId,
+) {
+    let Some(mut kept) = stored(&db.state(), id) else {
+        return;
+    };
+    kept.held_worktrees
+        .retain(|held| held.worktree.checkpoint.worktree_id != *worktree);
+    match kept.held_worktrees.is_empty() {
+        true => {
+            delete(db, id);
+        }
+        false => row::replace(db, id, &kept),
+    }
+}
+
+/// The held worktrees the record of `id` still keeps from a restore that
+/// could not open them, which a new record of its removal keeps too.
+pub(crate) fn unopened_held(
+    state: &shoal_store::State,
+    id: &SpaceId,
+) -> Vec<crate::model::KeptHeldWorktree> {
+    (stored(state, id).into_iter())
+        .filter(|kept| kept.worktree.is_none() && kept.worked_in.is_none())
+        .flat_map(|kept| kept.held_worktrees)
+        .collect()
 }
 
 /// Deletes the removal record of `id`, which takes the part this subsystem
@@ -433,6 +489,23 @@ pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::P
 }
 
 impl Spaces {
+    /// The removal record of `id`, which names no worktree the space
+    /// worked in, since that worktree's directory is gone.
+    pub(crate) async fn drop_worked_in(&self, id: &SpaceId) -> Result<RemovedSpace> {
+        let id = id.clone();
+        (self.store)
+            .write(move |db| {
+                let kept = row::read(&db.state(), &id).context("the removal record went")?;
+                let kept = RemovedSpace {
+                    worked_in: None,
+                    ..kept
+                };
+                row::replace(db, &id, &kept);
+                Ok(kept)
+            })
+            .await
+    }
+
     /// The removal record an earlier attempt at the removal of `id` wrote,
     /// now keeping `held`; none when no attempt wrote one.
     pub(crate) async fn keep_earlier_record(

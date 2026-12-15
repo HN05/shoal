@@ -41,8 +41,8 @@ impl Spaces {
         };
         // Also for one whose worktree failed: the restore ends the record.
         let builds_on = removed.kept_worktree()?.builds_on;
-        self.record_builds_on(&opened.workspace.id, builds_on)
-            .await?;
+        let worktree = &opened.workspace.repository.worktree.id;
+        self.record_builds_on(worktree, builds_on).await?;
         self.record_kept_mode(removed).await
     }
 
@@ -90,9 +90,12 @@ impl Spaces {
             };
             let kept = Kept::held(removed, &held.worktree);
             match self.reopen_kept(daemon, kept, new, warnings).await {
-                Ok(_) => self.give_held_access(&removed.space_id, worktree, held.access).await?,
+                Ok(_) => {
+                    self.record_builds_on(worktree, held.worktree.builds_on).await?;
+                    self.give_held_access(&removed.space_id, worktree, held.access).await?;
+                }
                 Err(error) => warnings.push(format!(
-                    "the worktree its removal took, at checkpoint {} of {worktree}, did not open again: {error:#}",
+                    "the worktree its removal took, at checkpoint {} of {worktree}, did not open again; its record keeps it: {error:#}",
                     held.worktree.checkpoint.number
                 )),
             }
@@ -123,7 +126,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// The access to `worktree` the space `id` had, with its hold.
+    /// The access to `worktree` the space `id` had, with its hold, in the
+    /// transaction that forgets the worktree from its removal record.
     async fn give_held_access(
         &self,
         id: &SpaceId,
@@ -134,6 +138,7 @@ impl Spaces {
         (self.store)
             .write(move |tx| {
                 crate::accesses::records::grant(tx, &id, &worktree, access, true);
+                super::records::forget_held(tx, &id, &worktree);
                 Ok(())
             })
             .await
@@ -256,7 +261,7 @@ impl Spaces {
     /// The fork's PR the restored branch builds on, as its removal kept it.
     async fn record_builds_on(
         &self,
-        id: &SpaceId,
+        id: &shoal_ids::worktree_ids::WorktreeId,
         builds_on: Option<crate::forge::numbers::PullNumber>,
     ) -> Result<()> {
         if builds_on.is_none() {
@@ -265,7 +270,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .write(move |db| {
-                crate::spaces::records::update_workspace(db, &id, |row| row.builds_on = builds_on);
+                crate::spaces::records::update_worktree(db, &id, |row| row.builds_on = builds_on);
                 Ok(())
             })
             .await

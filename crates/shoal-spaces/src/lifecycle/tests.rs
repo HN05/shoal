@@ -2059,6 +2059,62 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
         matches!(accesses.as_slice(), [access] if access.space == keeper.id && access.hold),
         "{accesses:?}"
     );
+    assert!(crate::restore::records::stored(&state, &keeper.id).is_none());
+}
+
+#[tokio::test]
+async fn a_held_worktree_that_does_not_open_again_stays_in_its_record() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let unsaved = UnsavedWork::default();
+    let remove = |id: &shoal_ids::space_ids::SpaceId| {
+        let selector = SpaceSelector::id(id);
+        let manager = &manager;
+        let unsaved = &unsaved;
+        async move {
+            (manager.spaces)
+                .remove(&**manager, &selector, manual(unsaved, false))
+                .await
+                .unwrap();
+        }
+    };
+    remove(&workspace.id).await;
+    remove(&keeper.id).await;
+    // The registered checkout takes the held worktree's branch, which the
+    // check before the holder's reopening does not look at.
+    let checkout = manager.root.path().join("repo");
+    let branch = workspace.branch().unwrap().as_str();
+    let switched = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&checkout)
+        .args(["switch", "-q", "-C", branch])
+        .status()
+        .unwrap();
+    assert!(switched.success());
+
+    let restored = (manager.spaces)
+        .restore_space(
+            &*manager,
+            &SpaceSelector::id(&keeper.id),
+            None,
+            crate::scope::Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert!(!restored.warnings.is_empty(), "{:?}", restored.warnings);
+    let state = manager.store.state();
+    let worktree = &workspace.repository.worktree.id;
+    let kept = crate::restore::records::stored(&state, &keeper.id).expect("its record stays");
+    let held: Vec<_> = (kept.held_worktrees.iter())
+        .map(|held| &held.worktree.checkpoint.worktree_id)
+        .collect();
+    assert_eq!(held, [worktree]);
+    assert!(crate::restore::records::keeps_worktree(&state, worktree));
 }
 
 #[tokio::test]

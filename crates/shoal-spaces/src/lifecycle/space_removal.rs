@@ -423,19 +423,26 @@ impl Spaces {
         // record that attempt wrote, with the worktrees the space held.
         if worktree.is_some_and(|stage| !stage.present()) {
             let held = self.keep_held_worktrees(daemon, held).await?;
-            return self.keep_earlier_record(&space.id, held).await;
+            if let Some(earlier) = self.keep_earlier_record(&space.id, held.clone()).await? {
+                return Ok(Some(earlier));
+            }
+            if held.is_empty() {
+                return Ok(None);
+            }
+            // Its own worktree's directory is gone, so the record keeps
+            // only the worktrees it held.
+            let carried_on = carried_on(removal);
+            let saved =
+                self.save_removal_record(daemon, &space.id, (None, held), cause, carried_on);
+            saved.await?;
+            return self.drop_worked_in(&space.id).await.map(Some);
         }
         let checkpoint = match worktree {
             Some(stage) => Some(self.removal_checkpoint(daemon, stage).await?),
             None => None,
         };
         let held = self.keep_held_worktrees(daemon, held).await?;
-        let carried_on = match removal {
-            Removal::Converted {
-                to: ConvertedTo::Chat(chat),
-            } => Some(&chat.execution),
-            _ => None,
-        };
+        let carried_on = carried_on(removal);
         let kept = (checkpoint, held);
         let saved = self.save_removal_record(daemon, &space.id, kept, cause, carried_on);
         saved.await.map(Some)
@@ -545,6 +552,17 @@ struct Deleted {
     /// The assigned issues whose agent account the removal settles.
     issues: Vec<ItemRef>,
     follow_ups: FollowUps,
+}
+
+/// The agent that carries on in the chat a conversion makes, which the
+/// removal record leaves out.
+fn carried_on<'a>(removal: Removal<'a>) -> Option<&'a ExecutionId> {
+    match removal {
+        Removal::Converted {
+            to: ConvertedTo::Chat(chat),
+        } => Some(&chat.execution),
+        _ => None,
+    }
 }
 
 /// Runs once the spaces below are gone, in one transaction with what the
