@@ -41,7 +41,11 @@ async fn plan(fixture: &Fixture, entry: &QueueEntry) -> QueuedStart {
 
 /// Queue the agent of the new `workspace`, starting `now` or not, to
 /// wait for its preparation.
-async fn awaiting_preparation(fixture: &Fixture, workspace: &Workspace, now: bool) -> QueueEntry {
+pub(super) async fn awaiting_preparation(
+    fixture: &Fixture,
+    workspace: &Workspace,
+    now: bool,
+) -> QueueEntry {
     let launch = QueuedLaunch {
         now,
         ..QueuedLaunch::new("claude".parse().unwrap())
@@ -61,7 +65,7 @@ async fn awaiting_preparation(fixture: &Fixture, workspace: &Workspace, now: boo
 }
 
 /// A new workspace `child` whose preparation has yet to set it up.
-async fn preparing(fixture: &Fixture) -> Workspace {
+pub(super) async fn preparing(fixture: &Fixture) -> Workspace {
     let workspace = fixture.workspace("child").await;
     let preparing = WorkspaceState::Preparing;
     fixture.set_state(&workspace.id, preparing, None).await;
@@ -69,7 +73,7 @@ async fn preparing(fixture: &Fixture) -> Workspace {
 }
 
 /// Let the launches waiting for the setup of `workspace` go.
-async fn release(fixture: &Fixture, workspace: &Workspace) {
+pub(super) async fn release(fixture: &Fixture, workspace: &Workspace) {
     (fixture
         .agents
         .release_setup_waits(&*fixture.daemon, &workspace.id))
@@ -78,7 +82,7 @@ async fn release(fixture: &Fixture, workspace: &Workspace) {
 }
 
 /// The entry `id` as the queue lists it.
-async fn listed(fixture: &Fixture, id: &QueueEntryId) -> QueueEntry {
+pub(super) async fn listed(fixture: &Fixture, id: &QueueEntryId) -> QueueEntry {
     let entries = live(fixture).await;
     entries.into_iter().find(|queued| queued.id == *id).unwrap()
 }
@@ -231,6 +235,10 @@ async fn a_blocker_added_during_setup_returns_an_immediate_start_to_normal_admis
             updated_at: shoal_protocol::time::UnixTime::EPOCH,
         });
     });
+    dispatch(&fixture).await;
+    let state = fixture.agents.store.state();
+    let stored = crate::queue::store::record::get(&state, &entry.id).unwrap();
+    assert!(!stored.entry().starts_at_once, "{entry:?}");
     release(&fixture, &workspace).await;
     let waiting = listed(&fixture, &entry.id).await;
     assert_eq!(waiting.state, QueueState::Queued);

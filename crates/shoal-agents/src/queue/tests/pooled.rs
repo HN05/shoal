@@ -185,6 +185,8 @@ async fn admission_bids_for_a_blocked_pooled_start_once_its_space_elsewhere_is_d
     assert_eq!(bids(&fixture), ["pooled"]);
 }
 
+mod reservations;
+
 const ISSUE: &str = "https://forge.test/team/app/issues/12";
 
 /// Offer the pooled start of `space`, which waits for [`ISSUE`], and have a

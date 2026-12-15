@@ -375,6 +375,7 @@ impl Agents {
         if self.agent_queue.holds_admission() {
             return Ok(false);
         }
+        self.release_blocked_reservations().await?;
         let mut work = self.waiting_work(daemon, caller).await?;
         self.hold_back_for_exit(&mut work);
         self.hold_back_blocked(daemon, &mut work).await?;

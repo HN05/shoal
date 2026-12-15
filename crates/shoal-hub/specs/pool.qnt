@@ -65,6 +65,7 @@ module pool {
     freeBid: str -> bool,
     grantedEver: Set[str],
     lapsed: str -> bool,
+    waitingHere: Set[str],
     startedNow: bool,
   }
 
@@ -105,6 +106,7 @@ module pool {
     freeBid: MACHINES.mapBy(_ => false),
     grantedEver: Set(),
     lapsed: MACHINES.mapBy(_ => false),
+    waitingHere: Set(),
     startedNow: false,
   }
 
@@ -455,11 +457,22 @@ module pool {
   }
 
 
+  // Models `release_blocked_reservations`.
+  action dependency(m: str, waits: bool): bool = all {
+    st.step.get(m) == Recorded,
+    st.launch.get(m) == Queued,
+    st' = { ...st,
+      waitingHere: if (waits) st.waitingHere.union(Set(m)) else st.waitingHere.exclude(Set(m)),
+      lapsed: if (waits) st.lapsed.set(m, true) else st.lapsed,
+    },
+  }
+
   // Models `start_released_at_once`.
   action admit(m: str): bool = all {
     st.space.get(m),
     st.launch.get(m) == Queued,
     mayBid(st, m),
+    not(st.waitingHere.contains(m)),
     not(st.paused.get(m)),
     not(runs(st, m)) or (st.startedNow and not(st.lapsed.get(m))),
     st' = { ...st, launch: st.launch.set(m, Admitted) },
@@ -471,6 +484,7 @@ module pool {
     val removes = st.launch.get(m) != Queued
     st' = { ...if (removes) unassignedOn(st, m) else st,
       launch: st.launch.set(m, NoLaunch),
+      waitingHere: st.waitingHere.exclude(Set(m)),
       space: if (removes) st.space.set(m, false) else st.space,
       kept: if (removes) st.kept.set(m, false) else st.kept,
       removalRecord: if (removes) st.removalRecord.set(m, true) else st.removalRecord,
@@ -496,6 +510,7 @@ module pool {
     st' = { ...st,
       space: st.space.set(m, false),
       launch: st.launch.set(m, NoLaunch),
+      waitingHere: st.waitingHere.exclude(Set(m)),
       kept: st.kept.set(m, false),
       claimFor: DEST,
       claimedIn: st.revision + 1,
@@ -585,6 +600,7 @@ module pool {
       runStart(m, answered),
       runAgain(m),
       recordRecorded(m),
+      dependency(m, answered),
       takeOn(m),
       confirmRecorded(m),
       refuse(m),
@@ -665,7 +681,10 @@ module pool {
 
   val copyFollows = MACHINES.forall(m => st.launch.get(m) == Admitted implies copiesOn(st, m))
 
+  val blockedHoldsNothing = st.waitingHere.forall(m => not(startHolds(st, m)))
+
   val invariants = and {
+    blockedHoldsNothing,
     bidsHeld,
     grantsCurrent,
     startsClear,
@@ -729,6 +748,22 @@ module pool {
       .then(bid("m2"))
       .then(grant("m2"))
       .expect(st.row == Granted("m2"))
+
+  run aBlockedClaimWaitsForTheSlotItReleasedTest =
+    initFree
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(runStart("m1", true))
+      .then(recordRecorded("m1"))
+      .expect(startHolds(st, "m1"))
+      .then(dependency("m1", true))
+      .then(localStart("m1"))
+      .then(dependency("m1", false))
+      .expect(used(st, "m1") == 1 and st.launch.get("m1") == Queued)
+      .then(localEnd("m1"))
+      .then(admit("m1"))
+      .expect(st.launch.get("m1") == Admitted and used(st, "m1") == 1)
 
   run aClaimedStartRunsWhereItIsClaimedTest =
     initFree

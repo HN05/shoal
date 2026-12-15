@@ -399,7 +399,7 @@ pub fn launch_waits_to_open(state: &State, workspace: &SpaceId) -> bool {
 
 /// The launches that wait in the queue in a space, with the space each
 /// starts its agent in.
-fn waiting_launches(state: &State) -> impl Iterator<Item = (Entry<'_>, &SpaceId)> {
+pub(super) fn waiting_launches(state: &State) -> impl Iterator<Item = (Entry<'_>, &SpaceId)> {
     (record::entries(state).into_iter()).filter_map(|entry| {
         let waiting = entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued;
         let space = entry.core.space_id.as_ref().filter(|_| waiting)?;
@@ -554,7 +554,9 @@ pub fn insert_launch(
     {
         end_failed_starts(tx, workspace)?;
     }
-    let at_once = matches!(launch.awaits, Awaits::Preparation { at_once: true });
+    let at_once = matches!(launch.awaits, Awaits::Preparation { at_once: true })
+        && launch.request.blockers.is_empty()
+        && !workspace.is_some_and(|space| blockers::space_blocked(records, &tx.state(), space));
     if let Some(space) = &launch.space {
         super::failures::replace(tx, space);
     }

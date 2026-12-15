@@ -5,7 +5,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::State;
 use std::collections::{HashMap, HashSet};
 
-use super::weight::Light;
+use super::{reservations, weight::Light};
 use crate::Agents;
 use crate::capacity::Activity;
 use crate::config::modes::ModeName;
@@ -118,21 +118,17 @@ fn persisted_slots(state: &State, records: &dyn Records) -> PersistedSlots {
         starting,
         stopped,
         pool_claims: records.pool().pool_claims(state),
-        waiting_at_once: waiting_at_once(state),
+        waiting_at_once: waiting_at_once(state, records),
     }
 }
 
-/// The launches that wait in the queue to start at once.
-fn waiting_at_once(state: &State) -> Vec<AtOnce> {
-    (super::store::record::entries(state).into_iter())
-        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued)
-        .filter(|entry| entry.queued.entry().starts_at_once)
-        .filter_map(|entry| {
-            Some(AtOnce {
-                space: entry.space().cloned()?,
-                repository: entry.core.repository_id.clone(),
-                mode: entry.queued.entry().mode.clone(),
-            })
+fn waiting_at_once(state: &State, records: &dyn Records) -> Vec<AtOnce> {
+    reservations::immediate_launches(state)
+        .filter(|(entry, space)| !reservations::has_dependency(state, records, entry.id(), space))
+        .map(|(entry, space)| AtOnce {
+            space: space.clone(),
+            repository: entry.core.repository_id.clone(),
+            mode: entry.queued.entry().mode.clone(),
         })
         .collect()
 }

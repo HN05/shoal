@@ -4,14 +4,22 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::State;
 
 use super::{Readiness, waiting_entries};
-use crate::{Agents, state::QueueKind};
+use crate::{Agents, daemon::Records, state::QueueKind};
+
+pub(in crate::queue) fn space_blocked(
+    records: &dyn Records,
+    state: &State,
+    space: &SpaceId,
+) -> bool {
+    records
+        .spaces()
+        .progress(state, space)
+        .is_some_and(|progress| !progress.blockers.is_empty())
+}
 
 impl Agents {
     pub(in crate::queue) fn launch_blocked(&self, state: &State, space: &SpaceId) -> bool {
-        self.records
-            .spaces()
-            .progress(state, space)
-            .is_some_and(|progress| !progress.blockers.is_empty())
+        space_blocked(&*self.records, state, space)
     }
 
     pub(super) fn hold_launches(

@@ -1521,7 +1521,8 @@ the start light.
 When a pass admits a pooled start, it records a claim that holds the start's
 slot before it releases the gate, then the machine bids for the start at the
 hub. The claim holds the slot through the bid, the recording of the space and
-its preparation, until the agent starts there. A lost bid, or one that never
+its preparation, until the agent starts there or a dependency blocks the
+recorded launch. A lost bid, or one that never
 reached the hub, drops the claim, which frees the slot and wakes admission. A
 machine whose bid failed otherwise, or that restarts with a claim at its bid,
 bids again, which tells it how the bid stands.
@@ -1541,7 +1542,7 @@ displacing running work, which
 [the hub prefers to avoid](hub.md#bids). The claim's record keeps that, so a
 bid made again says it too.
 
-A won claim makes room. From the grant until its launch starts, the claim
+A won claim makes room. While it holds a slot, the claim
 counts as a start the target set takes first, in the band of its space's
 launch, so the next pass displaces the running work below it as for an entry
 of its own. Until its space records that launch, the claim has no band: it
@@ -1571,9 +1572,11 @@ The hub does not remove targets based on one machine's observations.
 
 A claim records the start's launch with the blockers that still hold it as
 admission judges them: without the forge items found cleared for it, and
-the spaces done or removed, since removed work clears. Its agent starts at
-once in the slot its claim holds, unless a blocker holds it again, which it
-then waits for as any launch does.
+the spaces done or removed, since removed work clears. The recorded launch
+keeps its slot and memory through setup alone. A dependency on the launch
+or its space releases both. The daemon clears the immediate start on the
+queue entry, including on restart, and keeps the assignment and blockers.
+Once the dependency clears, the launch waits for normal admission.
 
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the

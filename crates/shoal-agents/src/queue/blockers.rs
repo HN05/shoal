@@ -27,6 +27,7 @@ pub mod editing;
 pub(crate) mod elsewhere;
 pub(crate) mod records;
 
+pub(super) use admission::space_blocked;
 use elsewhere::Directory;
 pub use elsewhere::SpacesElsewhere;
 

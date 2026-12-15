@@ -31,6 +31,7 @@ pub mod placements;
 pub mod pooled;
 pub mod ranking;
 pub mod replay;
+mod reservations;
 pub mod restores;
 pub mod room;
 pub mod setup_waits;

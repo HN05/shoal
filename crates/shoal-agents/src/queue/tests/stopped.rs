@@ -28,7 +28,7 @@ async fn stop(fixture: &Fixture, id: &SpaceId, execution: &str, record: &str) {
 }
 
 /// Forget what `execution` saved, as a restore that took it does.
-async fn restored(fixture: &Fixture, execution: &str) {
+pub(super) async fn restored(fixture: &Fixture, execution: &str) {
     let execution = ExecutionId::from(execution);
     (fixture
         .agents
@@ -44,6 +44,22 @@ async fn saved(fixture: &Fixture, execution: &str) -> bool {
 }
 
 const STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
+
+pub(super) async fn queued_restore(fixture: &Fixture) -> (Workspace, QueueEntry) {
+    let work = fixture.workspace("other").await;
+    stop(fixture, &work.id, "other-agent", STOPPED).await;
+    let entry = fixture
+        .agents
+        .queue_stopped_restore(
+            &*fixture.daemon,
+            &SpaceSelector::id(&work.id),
+            &"other-agent".into(),
+            (herdr(), false),
+        )
+        .await
+        .unwrap();
+    (work, entry)
+}
 
 /// Save the record and restore request a signal stop leaves.
 async fn signal_stop(fixture: &Fixture, id: &SpaceId, execution: &str) {

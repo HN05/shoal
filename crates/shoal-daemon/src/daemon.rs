@@ -606,6 +606,10 @@ async fn start(
         recovery_starts,
     ))
     .await?;
+    let blocked = manager.agents.release_blocked_reservations();
+    startup
+        .step("releasing blocked launch reservations", blocked)
+        .await?;
     let removals = manager.spaces.restore_interrupted_removals();
     if let Err(error) = startup
         .step("restoring files of interrupted removals", removals)
