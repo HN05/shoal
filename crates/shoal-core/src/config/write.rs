@@ -62,6 +62,7 @@ impl Config {
     /// may not write the files reads them without the locks, whose files it
     /// would create there.
     pub fn load_settled(paths: &Paths) -> Result<Self> {
+        Shared::migrate(paths)?;
         let writable = config_file::refuse_user_config(&Self::path(paths)).is_ok();
         let _locks = writable
             .then(|| -> Result<_> {

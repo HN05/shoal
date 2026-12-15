@@ -132,7 +132,7 @@ impl Config {
             recovery::Source::repository(
                 self.global_files[0]
                     .clone()
-                    .unwrap_or_else(|| "shared.toml".into()),
+                    .unwrap_or_else(|| "shared/config.toml".into()),
                 &global[0].config,
             )?,
             recovery::Source::repository(

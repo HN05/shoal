@@ -7,6 +7,7 @@ use crate::paths::Paths;
 
 impl Config {
     pub fn load(paths: &Paths) -> Result<Self> {
+        Shared::migrate(paths)?;
         let mut diagnostics = Vec::new();
         let mut sources = [
             recovery::Source::read_global(Shared::path(paths), &mut diagnostics)?,

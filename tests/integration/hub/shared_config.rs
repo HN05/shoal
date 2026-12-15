@@ -134,7 +134,10 @@ fn a_hub_and_member_start_with_broken_shared_config_and_stay_connected() -> anyh
                     .is_some_and(|message| message.contains("agents.profiles"))),
             "{alerts:?}"
         );
-        assert_eq!(fs::read_to_string(shared(machine, "shared.toml"))?, broken);
+        assert_eq!(
+            fs::read_to_string(shared(machine, "shared/config.toml"))?,
+            broken
+        );
         let config = machine.ok(&[
             "config",
             "show",
@@ -155,9 +158,9 @@ fn a_hub_and_member_start_with_broken_shared_config_and_stay_connected() -> anyh
         );
     }
     let fixed = "[cleanup.auto]\nidle_minutes = 45\n";
-    write(&hub, "shared.toml", fixed);
+    write(&hub, "shared/config.toml", fixed);
     hub.ok(&["config", "reload"]);
-    reads(&member, "shared.toml", fixed);
+    reads(&member, "shared/config.toml", fixed);
     wait_for("the member to stay connected after repair", || {
         (member.ok(&["status"])["daemon"]["hub"]["connected"] == true).then_some(())
     });
