@@ -86,7 +86,7 @@ impl Hub {
             Err(ClaimFailure::Refused(error)) => Err(error.context("the hub took no claim of it")),
             Err(ClaimFailure::Unreachable(error) | ClaimFailure::Unknown(error)) => {
                 log!("hub: could not claim space {id}, which this machine restores: {error:#}");
-                Ok(())
+                self.defer_restore_claim(id.clone()).await
             }
         }
     }

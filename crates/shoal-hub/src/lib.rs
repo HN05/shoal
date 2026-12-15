@@ -70,6 +70,7 @@ mod operations;
 mod owners;
 mod packages;
 mod pairing;
+mod pending_restores;
 mod placement;
 mod polls;
 mod pool;

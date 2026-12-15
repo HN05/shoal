@@ -73,6 +73,7 @@ pub static SCHEMA: Schema = Schema {
         ListingKind::INFO,
         CopyKind::INFO,
         CompletionOwnerKind::INFO,
+        crate::pending_restores::PendingRestoreKind::INFO,
         KeptRemovedKind::INFO,
         NumberKind::INFO,
         ReservedKind::INFO,

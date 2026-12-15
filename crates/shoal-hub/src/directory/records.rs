@@ -126,6 +126,11 @@ pub(super) fn invalidate_completion(tx: &Write<'_>, id: &SpaceId) {
 }
 
 pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Result<()> {
+    for id in &kept.restored {
+        if super::restore_claims::can_claim(&tx.state(), member, id) {
+            super::completion_owners::transfer(tx, id, member);
+        }
+    }
     let state = tx.state();
     let mut previous: HashSet<_> = state
         .find::<KeptRemovedKind>(&KEPT_BY_MEMBER, &Key::new(member.as_str()))

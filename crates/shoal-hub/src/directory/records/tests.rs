@@ -305,6 +305,7 @@ fn report_kept(db: &mut Connection, member: &str, records: &[&str], files: &[&st
             .collect()
     };
     let kept = KeptRemoved {
+        restored: Vec::new(),
         completed: Vec::new(),
         records: ids(records),
         files: ids(files),
@@ -489,5 +490,37 @@ fn a_restored_listing_after_reconnection_supersedes_a_previous_claimant() {
         assert_eq!(completed_removal(&tx.state(), &id), member == &importer);
     }
     keep(&tx, &source, &report).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+}
+
+#[test]
+fn a_restore_removed_offline_supersedes_the_importers_completion_on_reconnection() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let id = SpaceId::from("work");
+    let importer = MemberId::from("desk");
+    let source = MemberId::from("laptop");
+    let completed = KeptRemoved {
+        completed: vec![id.clone()],
+        ..Default::default()
+    };
+    let mut restored = KeptRemoved {
+        restored: vec![id.clone()],
+        ..Default::default()
+    };
+    claim(&tx, &importer, &id).unwrap();
+    keep(&tx, &importer, &completed).unwrap();
+    keep(&tx, &source, &restored).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+    apply(&tx, &importer, Report::Whole(vec![space("work", "import")])).unwrap();
+    apply(&tx, &importer, Report::Whole(Vec::new())).unwrap();
+    keep(&tx, &importer, &completed).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+    keep(&tx, &source, &restored).unwrap();
+    assert!(!completed_removal(&tx.state(), &id));
+    keep(&tx, &importer, &completed).unwrap();
+    assert!(!completed_removal(&tx.state(), &id));
+    restored.completed.push(id.clone());
+    keep(&tx, &source, &restored).unwrap();
     assert!(completed_removal(&tx.state(), &id));
 }

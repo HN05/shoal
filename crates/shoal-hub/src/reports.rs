@@ -283,9 +283,11 @@ impl Hub {
         let records = self.records.clone();
         (self.store)
             .read(move |db| {
+                let mut kept = records.spaces().kept_removed(db)?;
+                kept.restored = crate::pending_restores::ids(db.state());
                 Ok(Held {
                     reserved: records.spaces().reserved_numbers(db)?,
-                    kept: records.spaces().kept_removed(db)?,
+                    kept,
                     present: sorted(records.spaces().space_ids(db.state())),
                 })
             })
@@ -310,6 +312,7 @@ impl Hub {
         if let Some(unmeasured) = unmeasured {
             self.tell_unreported(sink, unmeasured).await;
         }
+        let restored = held.kept.restored.clone();
         let numbering = match sink {
             Sink::Hub(own) => {
                 self.capacities
@@ -335,6 +338,7 @@ impl Hub {
                 }
             }
         };
+        self.acknowledge_restores(restored).await?;
         let answered = numbering.answered_in;
         let renumbered = (numbering.renumbered.iter())
             .map(|renumbering| (renumbering.space.clone(), renumbering.number))

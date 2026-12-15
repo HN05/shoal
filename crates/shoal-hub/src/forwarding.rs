@@ -249,6 +249,7 @@ impl Hub {
     /// those other machines claim before they report them, as the hub's
     /// directory lists them; none on a machine in no hub.
     pub async fn spaces_away(&self, daemon: &dyn Daemon) -> Result<Option<SpacesAway>> {
+        let before = self.store.state();
         let Some((own, directory)) = self.hub_directory(daemon).await? else {
             return Ok(None);
         };
@@ -261,6 +262,8 @@ impl Hub {
                 .into_iter()
                 .filter(|k| {
                     k.keeps == Keeps::Completion
+                        && !crate::pending_restores::pending(&before, &k.space)
+                        && !crate::pending_restores::pending(&state, &k.space)
                         && (k.machine != own
                             || shoal_store::removed_spaces::completed(&state, &k.space))
                 })

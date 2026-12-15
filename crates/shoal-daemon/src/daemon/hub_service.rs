@@ -678,6 +678,7 @@ impl SpaceRecords for HubRecords {
 
     fn kept_removed(&self, db: &Read<'_>) -> Result<KeptRemoved> {
         Ok(KeptRemoved {
+            restored: Vec::new(),
             completed: shoal_store::removed_spaces::completed_ids(db.state())
                 .into_iter()
                 .filter(|id| shoal_spaces::removed_operations::settled(db.state(), id))

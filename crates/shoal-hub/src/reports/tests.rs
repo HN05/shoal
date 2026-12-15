@@ -223,3 +223,21 @@ fn a_space_settles_once_an_answer_lists_it_without_another_number() {
         "it took the number the answer gave it"
     );
 }
+
+#[tokio::test]
+async fn an_offline_restore_stays_in_reports_until_acknowledged_after_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let id = SpaceId::from("gone");
+    {
+        let hub = crate::stand_in::hub(&root, Default::default()).await;
+        hub.defer_restore_claim(id.clone()).await.unwrap();
+    }
+    let hub = crate::stand_in::hub(&root, Default::default()).await;
+    let held = hub.held().await.unwrap();
+    assert_eq!(held.kept.restored, [id]);
+    hub.acknowledge_restores(held.kept.restored).await.unwrap();
+    assert_eq!(
+        hub.held().await.unwrap().kept.restored,
+        Vec::<SpaceId>::new()
+    );
+}

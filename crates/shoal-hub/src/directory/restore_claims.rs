@@ -40,6 +40,10 @@ pub(super) fn claim(
     numbers::keep_for_claim(tx, member, id)
 }
 
+pub(super) fn can_claim(state: &State, member: &MemberId, id: &SpaceId) -> bool {
+    refusal(member, &held(state, id)).is_none()
+}
+
 fn held(state: &State, id: &SpaceId) -> Held {
     let listed =
         records::owner(state, id).map(|owner| (owner, records::listed_moved_away(state, id)));

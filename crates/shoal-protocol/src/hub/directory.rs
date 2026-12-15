@@ -293,6 +293,8 @@ pub struct Kept {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptRemoved {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restored: Vec<SpaceId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub completed: Vec<SpaceId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<SpaceId>,
@@ -302,7 +304,10 @@ pub struct KeptRemoved {
 
 impl KeptRemoved {
     pub fn is_empty(&self) -> bool {
-        self.completed.is_empty() && self.records.is_empty() && self.files.is_empty()
+        self.restored.is_empty()
+            && self.completed.is_empty()
+            && self.records.is_empty()
+            && self.files.is_empty()
     }
 
     pub fn of(&self, keeps: Keeps) -> &[SpaceId] {
