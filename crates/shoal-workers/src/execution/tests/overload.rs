@@ -2315,7 +2315,7 @@ async fn critical_disk_space_stops_commands_and_restores_agents_once_space_recov
 }
 
 #[tokio::test]
-async fn a_waiting_terminal_wrapper_allows_a_disk_reset_and_restore() -> Result<()> {
+async fn terminal_wrappers_allow_resets_before_and_after_the_agent_stops() -> Result<()> {
     use shoal_daemon::test_daemon::overload::{output, seeded_fixture};
     let (_root, manager, workspace, serving) = seeded_fixture().await;
     configure_disk_fixture(&manager, "[cleanup]\ngrace_minutes = 0").await;
@@ -2335,7 +2335,8 @@ async fn a_waiting_terminal_wrapper_allows_a_disk_reset_and_restore() -> Result<
     wait_paused(&manager, &workspace).await;
     let saved = manager.agents.saved(&workspace.id).await?;
     idle_cleanup::wait_restore_waits(&manager, saved.agents[0].id.as_str()).await;
-    assert!(extra.exists());
+    assert!(!extra.exists(), "{}", extra.display());
+    output(&workspace, 1);
     bounded(monitor.check(&manager, now + Duration::from_secs(30), available)).await?;
     assert!(!extra.exists());
     assert!(workspace.path.join("out/seed").is_dir());
