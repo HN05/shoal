@@ -54,7 +54,7 @@ impl Links {
         if started.is_err()
             && let Some(files) = files
         {
-            super::step::remove_files(files).await;
+            super::finish::remove_files(files).await;
         }
         started
     }

@@ -3,6 +3,7 @@
 //! before its worker takes it, so the revert resumes after a restart.
 //! `docs/design/forge.md` (Reverts) describes it.
 pub(crate) mod decide;
+mod finish;
 mod forge;
 pub(crate) mod operation;
 pub(crate) mod record;
