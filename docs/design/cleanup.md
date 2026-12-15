@@ -165,8 +165,10 @@ which a general reparenting command can reuse.
 
 After stopping the agent and before deleting the worktree, Shoal checks
 completion against the current HEAD. A chat needs only its completion.
-A move or conversion keeps the work alive. For completed work the deletion
-transaction saves the permanent ID in `completed_removals`. That evidence
+A move or conversion keeps the work alive. Shoal saves a verified ID in
+`completed_removals` before deleting files. A retry rechecks a remaining
+worktree and retains the result if the worktree is gone. The hub report
+only includes IDs after the live space record goes. That evidence
 survives expiry of the restore record so a late blocker check can release
 the wait. Creating a space under the same ID clears the evidence.
 

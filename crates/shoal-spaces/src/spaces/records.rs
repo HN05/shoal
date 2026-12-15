@@ -101,10 +101,7 @@ fn insert(
         task: None,
         record,
     };
-    tx.remove(
-        &shoal_store::removed_spaces::CompletedRemovalWriter::new(),
-        &Key::new(space.id.as_str()),
-    );
+    restore::records::set_completion(tx, space.id, false);
     tx.put(&SpaceWriter::new(), row);
     Ok(())
 }

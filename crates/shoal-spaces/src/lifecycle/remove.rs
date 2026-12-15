@@ -536,9 +536,11 @@ impl Spaces {
         if !removal.converts() {
             daemon.usage().record_before_removal(id).await;
         }
-        let completed = removal.ends_space() && self.done_at_head(space).await.unwrap_or(false);
+
         let record =
             (self.keep_removal_record(daemon, space, removal, cause, worktree.as_ref())).await?;
+        self.save_removal_completion(space, removal.ends_space())
+            .await?;
         let worktree = match worktree {
             Some(stage) => {
                 let removed = self
@@ -548,9 +550,36 @@ impl Spaces {
             }
             None => None,
         };
-        self.end_space_record(daemon, space, removal, cause, completed)
-            .await?;
+        self.end_space_record(daemon, space, removal, cause).await?;
         Ok((children, worktree))
+    }
+
+    pub(super) async fn save_removal_completion(&self, space: &Space, ends: bool) -> Result<()> {
+        let id = space.id.clone();
+        let previous = shoal_store::removed_spaces::completed(&self.store.state(), &id);
+        let completed = if ends {
+            match self.done_at_head(space).await {
+                Ok(done) => done,
+                Err(_) if previous => {
+                    let Some(workspace) = space.to_workspace() else {
+                        return Ok(());
+                    };
+                    !tokio::fs::try_exists(workspace.path).await?
+                }
+                Err(_) => false,
+            }
+        } else {
+            false
+        };
+        if previous == completed {
+            return Ok(());
+        }
+        self.store
+            .write(move |tx| {
+                crate::restore::records::set_completion(tx, &id, completed);
+                Ok(())
+            })
+            .await
     }
 
     /// A conversion replaces the record with the one of the kind it becomes.
@@ -560,7 +589,6 @@ impl Spaces {
         space: &Space,
         removal: Removal<'_>,
         cause: EventCause,
-        completed: bool,
     ) -> Result<()> {
         let id = &space.id;
         if let Removal::Converted { to } = removal {
@@ -570,8 +598,7 @@ impl Spaces {
         // Read while the space's record keeps whether an agent started in
         // it before its restore here.
         let tells = removal.ends_space() && !self.wrote_nothing_elsewhere(space).await;
-        self.delete_space_record(daemon, space, cause, completed)
-            .await?;
+        self.delete_space_record(daemon, space, cause).await?;
         if tells {
             self.tell_removed(daemon, space).await;
         }

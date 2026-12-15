@@ -21,6 +21,21 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+pub(crate) fn set_completion(tx: &Write<'_>, id: &SpaceId, completed: bool) {
+    use shoal_store::removed_spaces::{CompletedRemoval, CompletedRemovalWriter};
+    let writer = CompletedRemovalWriter::new();
+    if completed {
+        tx.put(
+            &writer,
+            CompletedRemoval {
+                space_id: id.clone(),
+            },
+        );
+    } else {
+        tx.remove(&writer, &Key::new(id.as_str()));
+    }
+}
+
 // A removal record can leave the network. Only a hub package can
 // rely on the destination following the same space IDs.
 fn for_removal(mut removed: RemovedSpace) -> RemovedSpace {

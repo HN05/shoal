@@ -1424,7 +1424,6 @@ async fn a_removal_moves_results_up_in_the_transaction_that_deletes_it() {
             &*manager,
             &crate::model::Space::from(middle.clone()),
             EventCause::Manual,
-            false,
         )
         .await
         .unwrap();
@@ -2283,4 +2282,37 @@ async fn manual_removal_stops_work_that_holds_the_git_gate() -> anyhow::Result<(
     assert!(stopping.git.lock().await.is_none());
     assert!(!workspace.path.exists());
     Ok(())
+}
+
+#[tokio::test]
+async fn removal_retry_keeps_verified_completion_after_worktree_deletion() {
+    use shoal_store::removed_spaces::{completed, completed_ids};
+    let (manager, workspace) = fixture().await;
+    let space = crate::model::Space::from(workspace.clone());
+    manager
+        .spaces
+        .mark_space_done(
+            &*manager,
+            &SpaceSelector::id(&space.id),
+            Done::default(),
+            &Attacher::User,
+        )
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .save_removal_completion(&space, true)
+        .await
+        .unwrap();
+    assert!(completed(&manager.store.state(), &space.id));
+    assert!(!completed_ids(&manager.store.state()).contains(&space.id));
+    let moved = workspace.path.with_extension("gone");
+    fs::rename(&workspace.path, &moved).unwrap();
+    manager
+        .spaces
+        .save_removal_completion(&space, true)
+        .await
+        .unwrap();
+    assert!(completed(&manager.store.state(), &space.id));
+    fs::rename(moved, &workspace.path).unwrap();
 }

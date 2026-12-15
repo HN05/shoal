@@ -103,6 +103,7 @@ pub fn completed(state: &crate::State, id: &SpaceId) -> bool {
 pub fn completed_ids(state: &crate::State) -> Vec<SpaceId> {
     state
         .all::<CompletedRemovalKind>()
+        .filter(|row| !crate::spaces::exists(state, &row.space_id))
         .map(|row| row.space_id.clone())
         .collect()
 }

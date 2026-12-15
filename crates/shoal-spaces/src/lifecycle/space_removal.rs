@@ -345,24 +345,13 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &Space,
         cause: crate::model::EventCause,
-        completed: bool,
     ) -> Result<()> {
         let expires_at = self.removed_files_expiry(daemon, space).await;
         let (id, records) = (space.id.to_owned(), self.records.clone());
         let times = (expires_at, UnixTime::now());
         let taken = self.taken_by_removal(&space.id, true);
         let deleted = (self.store)
-            .write(move |tx| {
-                use shoal_store::removed_spaces::{CompletedRemoval, CompletedRemovalWriter};
-                let deleted = delete_record(tx, &*records, (&id, &taken), cause, times)?;
-                if completed {
-                    tx.put(
-                        &CompletedRemovalWriter::new(),
-                        CompletedRemoval { space_id: id },
-                    );
-                }
-                Ok(deleted)
-            })
+            .write(move |tx| delete_record(tx, &*records, (&id, &taken), cause, times))
             .await?;
         if let Err(error) = self.follow_up(daemon, deleted.follow_ups).await {
             crate::log!("follow-ups of removed {}: {error:#}", space.id);
