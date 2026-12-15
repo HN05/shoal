@@ -534,20 +534,18 @@ test or screenshot commands.
 
 ### Terminal recordings
 
-Show terminal output changes in the PR. Run a VHS tape with
+Show terminal output changes in an MP4 video on the PR. Run a VHS tape with
 `python3 scripts/record.py <tape>` in the development sandbox. See
 `--help` for setup. Keep tapes and output under `target/`. Commit them
 only when documentation uses them.
 
 Type realistic commands and preserve enough output for context. Avoid
-filtering unless unrelated output hides the example. Use `Screenshot`,
-MP4 video or text frames. Never use GIFs. Allow two to three seconds per
-screen, longer for dense output. Cut idle time.
+filtering unless unrelated output hides the example. Allow two to three
+seconds per screen, longer for dense output. Cut idle time.
 
-Inspect each capture at a typical terminal width before attaching it.
+Watch each video at a typical terminal width before attaching it.
 Check that users can read the output and see the next action without
 horizontal scrolling or clipped instructions. Fix layout problems and
-record again. Attach media with `shoal pr comment --attach`. Put text in
-code blocks.
+record again. Attach the MP4 with `shoal pr comment --attach`.
 For interactive changes, offer a sandboxed demo with
 `shoal demo start shoal -- python3 scripts/demo.py`.
