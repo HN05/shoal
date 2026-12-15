@@ -107,6 +107,19 @@ pub struct RemovedSpace {
     pub worked_in: Option<shoal_ids::worktree_ids::WorktreeId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub completed: bool,
+    /// The worktrees whose worker was gone that went with the space as
+    /// their last holder. The restore opens each again with this access.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held_worktrees: Vec<KeptHeldWorktree>,
+}
+
+/// A worktree a removal record keeps for a space that held it without
+/// working there, with the space's access to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptHeldWorktree {
+    #[serde(flatten)]
+    pub worktree: KeptWorktree,
+    pub access: super::Access,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -216,6 +229,21 @@ impl RemovedSpace {
     /// that stayed for the spaces that hold it.
     pub fn had_worktree(&self) -> bool {
         self.worktree.is_some() || self.worked_in.is_some()
+    }
+
+    /// Whether it keeps the removal checkpoint of the worktree `id`, as
+    /// the worktree its agent worked in or one it held.
+    pub fn keeps_worktree(&self, id: &shoal_ids::worktree_ids::WorktreeId) -> bool {
+        (self
+            .worktree
+            .iter()
+            .map(|kept| &kept.checkpoint.worktree_id))
+        .chain(
+            self.held_worktrees
+                .iter()
+                .map(|held| &held.worktree.checkpoint.worktree_id),
+        )
+        .any(|kept| kept == id)
     }
 
     /// Whether it had no worktree and saved nothing of its agent, which such

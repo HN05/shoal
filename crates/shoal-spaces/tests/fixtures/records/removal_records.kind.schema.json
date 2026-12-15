@@ -1,5 +1,12 @@
 {
   "$defs": {
+    "Access": {
+      "enum": [
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
     "Acting": {
       "enum": [
         "deny",
@@ -2050,6 +2057,66 @@
       ],
       "type": "object"
     },
+    "StoredHeld": {
+      "oneOf": [
+        {
+          "properties": {
+            "branch": {
+              "$ref": "#/$defs/BranchName"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/StartingCommit"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/Access"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Base"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "builds_on": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "checkpoint": {
+          "$ref": "#/$defs/StoredCheckpoint"
+        },
+        "setup_skipped": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "checkpoint",
+        "access"
+      ],
+      "type": "object"
+    },
     "StoredWorktree": {
       "oneOf": [
         {
@@ -2156,6 +2223,12 @@
     },
     "disposable": {
       "type": "boolean"
+    },
+    "held_worktrees": {
+      "items": {
+        "$ref": "#/$defs/StoredHeld"
+      },
+      "type": "array"
     },
     "last_sessions": {
       "items": {

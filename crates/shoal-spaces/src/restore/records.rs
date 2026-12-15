@@ -182,6 +182,7 @@ impl Spaces {
             agent_started,
             worked_in,
             completed: false,
+            held_worktrees: Vec::new(),
         })
     }
 

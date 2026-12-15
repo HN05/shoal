@@ -16,7 +16,7 @@ use shoal_store::removed_spaces::{self, RemovedSpaceKind, RemovedSpaceRow, Remov
 use shoal_store::{Key, State, Write, kind_ids};
 use std::path::PathBuf;
 
-use crate::model::{Checkpoint, EventCause, KeptWorktree, RemovedSpace};
+use crate::model::{Checkpoint, EventCause, KeptHeldWorktree, KeptWorktree, RemovedSpace};
 use crate::time::UnixTime;
 use crate::workspace::checkpoints::rows::StoredCheckpoint;
 
@@ -59,13 +59,17 @@ const BY_KEPT_WORKTREE: Index<RemovalRow> = Index {
     },
 };
 
-/// Whether a removal record keeps the removal checkpoint of `worktree`.
+/// Whether a removal record keeps the removal checkpoint of `worktree`, as
+/// the worktree its space worked in, which the index finds, or as one it
+/// held.
 pub(crate) fn keeps_worktree(state: &State, worktree: &WorktreeId) -> bool {
     let key = Key::new(worktree.as_str());
-    state
-        .find::<RemovalKind>(&BY_KEPT_WORKTREE, &key)
-        .next()
-        .is_some()
+    let worked_in = state.find::<RemovalKind>(&BY_KEPT_WORKTREE, &key).next();
+    worked_in.is_some()
+        || (state.all::<RemovalKind>()).any(|row| {
+            (row.record.held_worktrees.iter())
+                .any(|held| held.worktree.checkpoint.worktree_id() == worktree)
+        })
 }
 
 /// A removal record's part that `shoal-spaces` keeps.
@@ -145,6 +149,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         agent_started,
         worked_in,
         completed: _,
+        held_worktrees,
     } = removed;
     let record = StoredRemoval {
         name,
@@ -165,6 +170,9 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         disposable,
         agent_started,
         worked_in,
+        held_worktrees: (held_worktrees.into_iter())
+            .map(StoredHeld::split)
+            .collect(),
     };
     let core = RemovedSpaceRow {
         space_id: space_id.clone(),
@@ -196,6 +204,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         disposable,
         agent_started,
         worked_in,
+        held_worktrees,
     } = row.record.clone();
     RemovedSpace {
         completed,
@@ -220,6 +229,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         disposable,
         agent_started,
         worked_in,
+        held_worktrees: (held_worktrees.into_iter()).map(StoredHeld::kept).collect(),
     }
 }
 
@@ -259,6 +269,33 @@ pub(super) struct StoredRemoval {
     agent_started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worked_in: Option<WorktreeId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    held_worktrees: Vec<StoredHeld>,
+}
+
+/// What the record keeps of a worktree the space held without working
+/// there, with the space's access to it.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+struct StoredHeld {
+    #[serde(flatten)]
+    worktree: StoredWorktree,
+    access: shoal_protocol::model::Access,
+}
+
+impl StoredHeld {
+    fn split(held: KeptHeldWorktree) -> Self {
+        Self {
+            worktree: StoredWorktree::split(held.worktree),
+            access: held.access,
+        }
+    }
+
+    fn kept(self) -> KeptHeldWorktree {
+        KeptHeldWorktree {
+            worktree: self.worktree.kept(),
+            access: self.access,
+        }
+    }
 }
 
 /// What the record keeps of the space's worktree.

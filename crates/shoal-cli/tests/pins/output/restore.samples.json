@@ -1380,6 +1380,48 @@
     "removed": {
       "cause": "removed",
       "expires_at": 1795900000,
+      "held_worktrees": [
+        {
+          "access": "write",
+          "base": {
+            "commit": "cccccccccccccccccccccccccccccccccccccccc",
+            "reference": "refs/heads/main"
+          },
+          "branch": "held",
+          "builds_on": 7,
+          "checkpoint": {
+            "branch": "held",
+            "cause": "removal",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": 10,
+            "expires_at": 218,
+            "files_omitted": false,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "number": 9,
+            "repository_id": "repo",
+            "worktree_id": "held"
+          },
+          "setup_skipped": true
+        },
+        {
+          "access": "read",
+          "at": {
+            "commit": "dddddddddddddddddddddddddddddddddddddddd"
+          },
+          "checkpoint": {
+            "branch": "held",
+            "cause": "removal",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": 10,
+            "expires_at": 219,
+            "files_omitted": false,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "number": 10,
+            "repository_id": "repo",
+            "worktree_id": "held"
+          }
+        }
+      ],
       "launch": {
         "launch": {
           "agent": "claude",

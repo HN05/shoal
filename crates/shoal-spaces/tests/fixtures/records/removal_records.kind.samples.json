@@ -1861,5 +1861,64 @@
     "removed_at": 53,
     "space_id": "space-19",
     "worked_in": "kept-worktree"
+  },
+  {
+    "cause": "manual",
+    "held_worktrees": [
+      {
+        "access": "write",
+        "base": {
+          "commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "reference": "refs/heads/main"
+        },
+        "branch": "held",
+        "builds_on": 7,
+        "checkpoint": {
+          "branch": "topic",
+          "cause": "removal",
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "created_at": 10,
+          "expires_at": 218,
+          "files_omitted": false,
+          "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "number": 9,
+          "repository_id": "repo",
+          "worktree_id": "work"
+        },
+        "setup_skipped": true
+      },
+      {
+        "access": "read",
+        "at": {
+          "commit": "dddddddddddddddddddddddddddddddddddddddd"
+        },
+        "checkpoint": {
+          "branch": "topic",
+          "cause": "removal",
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "created_at": 10,
+          "expires_at": 219,
+          "files_omitted": false,
+          "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "number": 10,
+          "repository_id": "repo",
+          "worktree_id": "work"
+        }
+      }
+    ],
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-20",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 54,
+    "space_id": "space-20"
   }
 ]

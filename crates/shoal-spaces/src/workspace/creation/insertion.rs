@@ -25,6 +25,21 @@ impl Spaces {
             .await
     }
 
+    /// Records `record`, a worktree the space whose ID it takes holds
+    /// without working there. `worktree` is what it is still to get.
+    pub(in crate::workspace) async fn insert_held(
+        &self,
+        record: Workspace,
+        worktree: WorktreePlan,
+    ) -> Result<RecordedWorkspace> {
+        let inserted = Inserted {
+            placement: Placement::Holding,
+            chosen: true,
+            worktree,
+        };
+        self.insert_workspace_as(record, None, inserted).await
+    }
+
     pub(in crate::workspace) async fn insert_in_task(
         &self,
         record: Workspace,

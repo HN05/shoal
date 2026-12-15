@@ -31,19 +31,10 @@ impl Spaces {
             id: Some(removed.space_id.clone()),
             worktree: Some(removed.kept_worktree()?.checkpoint.worktree_id.clone()),
             parent,
+            held_by: None,
         };
-        let opened = match removed.kept_worktree()?.head.clone() {
-            Head::Commit(at) => (self
-                .restore_commit_workspace(daemon, removed, new, at)
-                .await)
-                .map(|workspace| OpenedWorkspace {
-                    workspace,
-                    reused: false,
-                }),
-            Head::Branch(branch) => {
-                (self.restore_branch_workspace(daemon, removed, branch, new, warnings)).await
-            }
-        };
+        let kept = Kept::of(removed, removed.kept_worktree()?)?;
+        let opened = self.reopen_kept(daemon, kept, new, warnings).await;
         let opened = match opened {
             Ok(opened) => opened,
             Err(error) => (self.failed_reopening(removed, error, warnings)).await?,
@@ -53,6 +44,76 @@ impl Spaces {
         self.record_builds_on(&opened.workspace.id, builds_on)
             .await?;
         self.record_kept_mode(removed).await
+    }
+
+    /// The worktree `kept` keeps, at its branch or its commit, as `new`
+    /// records it.
+    async fn reopen_kept(
+        &self,
+        daemon: &dyn Daemon,
+        kept: Kept<'_>,
+        new: NewRecord,
+        warnings: &mut Vec<String>,
+    ) -> Result<OpenedWorkspace> {
+        match kept.worktree.head.clone() {
+            Head::Commit(at) => {
+                (self.restore_commit_workspace(daemon, kept, new, at).await).map(|workspace| {
+                    OpenedWorkspace {
+                        workspace,
+                        reused: false,
+                    }
+                })
+            }
+            Head::Branch(branch) => {
+                (self.restore_branch_workspace(daemon, kept, branch, new, warnings)).await
+            }
+        }
+    }
+
+    /// The worktrees whose worker was gone that went with the space as
+    /// their last holder, each open again with the space's access and a
+    /// hold. Setup does not run there, since no agent works there. A
+    /// worktree that fails to open joins `warnings`, so the restore goes on.
+    pub(super) async fn reopen_held_worktrees(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        warnings: &mut Vec<String>,
+    ) -> Result<()> {
+        for held in &removed.held_worktrees {
+            let worktree = &held.worktree.checkpoint.worktree_id;
+            let new = NewRecord {
+                id: Some(removed.space_id.clone()),
+                worktree: Some(worktree.clone()),
+                parent: SpaceId::root(),
+                held_by: Some(removed.space_id.clone()),
+            };
+            let kept = Kept::held(removed, &held.worktree)?;
+            match self.reopen_kept(daemon, kept, new, warnings).await {
+                Ok(_) => self.give_held_access(&removed.space_id, worktree, held.access).await?,
+                Err(error) => warnings.push(format!(
+                    "the worktree its removal took, at checkpoint {} of {worktree}, did not open again: {error:#}",
+                    held.worktree.checkpoint.number
+                )),
+            }
+        }
+        Ok(())
+    }
+
+    /// The access to `worktree` the space `id` had, with its hold.
+    async fn give_held_access(
+        &self,
+        id: &SpaceId,
+        worktree: &shoal_ids::worktree_ids::WorktreeId,
+        access: crate::model::Access,
+    ) -> Result<()> {
+        let (id, worktree) = (id.clone(), worktree.clone());
+        (self.store)
+            .write(move |tx| {
+                crate::accesses::records::grant(tx, &id, &worktree, access, true);
+                Ok(())
+            })
+            .await
     }
 
     /// The mode and permissions its agents ran with, as its removal kept
@@ -97,26 +158,24 @@ impl Spaces {
     async fn restore_branch_workspace(
         &self,
         daemon: &dyn Daemon,
-        removed: &RemovedSpace,
+        kept: Kept<'_>,
         branch: BranchName,
         new: NewRecord,
         warnings: &mut Vec<String>,
     ) -> Result<OpenedWorkspace> {
-        if removed.disposable {
-            return (self.restore_on_own_branch(daemon, removed, branch, new, warnings)).await;
+        if kept.disposable {
+            return (self.restore_on_own_branch(daemon, kept, branch, new, warnings)).await;
         }
-        let branch = self
-            .restore_branch(daemon, removed, branch, warnings)
-            .await?;
-        let base = self.restore_base(daemon, removed).await?;
-        let checkpoint = removed.kept_worktree()?.checkpoint.number;
+        let branch = self.restore_branch(daemon, kept, branch, warnings).await?;
+        let base = self.restore_base(daemon, kept).await?;
+        let checkpoint = kept.worktree.checkpoint.number;
         let opened = self
             .open_branch_restoring(
                 daemon,
-                removed.repository()?,
+                kept.repository,
                 branch.as_str(),
                 base,
-                restored_workspace(removed, new)?,
+                restored_workspace(kept, new),
                 Some(checkpoint),
             )
             .await?;
@@ -138,14 +197,14 @@ impl Spaces {
     async fn restore_on_own_branch(
         &self,
         daemon: &dyn Daemon,
-        removed: &RemovedSpace,
+        kept: Kept<'_>,
         branch: BranchName,
         new: NewRecord,
         warnings: &mut Vec<String>,
     ) -> Result<OpenedWorkspace> {
         let (repo, git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(removed.repository()?))
+            .lock_repository(crate::repository::Selector::from(kept.repository))
             .await?;
         let own = self.available_branch(&repo, branch.as_str()).await?;
         if own != branch {
@@ -158,10 +217,10 @@ impl Spaces {
                 name: own.clone(),
                 remote: None,
             },
-            base: self.restore_base(daemon, removed).await?,
-            restores: Some(removed.kept_worktree()?.checkpoint.number),
+            base: self.restore_base(daemon, kept).await?,
+            restores: Some(kept.worktree.checkpoint.number),
         };
-        let new = restored_workspace(removed, new)?;
+        let new = restored_workspace(kept, new);
         let workspace =
             (self.create_branch_workspace(daemon, &repo, own.to_string(), own, source, new, git))
                 .await?;
@@ -195,15 +254,15 @@ impl Spaces {
     async fn restore_branch(
         &self,
         daemon: &dyn Daemon,
-        removed: &RemovedSpace,
+        kept: Kept<'_>,
         branch: BranchName,
         warnings: &mut Vec<String>,
     ) -> Result<BranchName> {
         let (repo, _guard) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(removed.repository()?))
+            .lock_repository(crate::repository::Selector::from(kept.repository))
             .await?;
-        let checkpoint = &removed.kept_worktree()?.checkpoint;
+        let checkpoint = &kept.worktree.checkpoint;
         if self.ready_branch(&repo, &branch, checkpoint).await? {
             return Ok(branch);
         }
@@ -259,16 +318,12 @@ impl Spaces {
 
     /// So diffs and the stack link come back: its ref while it exists,
     /// otherwise its commit. `None` when neither remains.
-    async fn restore_base(
-        &self,
-        daemon: &dyn Daemon,
-        removed: &RemovedSpace,
-    ) -> Result<Option<String>> {
+    async fn restore_base(&self, daemon: &dyn Daemon, kept: Kept<'_>) -> Result<Option<String>> {
         let repo = daemon
             .repositories()
-            .repository(crate::repository::Selector::from(removed.repository()?))
+            .repository(crate::repository::Selector::from(kept.repository))
             .await?;
-        let Some(base) = &removed.kept_worktree()?.base else {
+        let Some(base) = &kept.worktree.base else {
             return Ok(None);
         };
         if let Some(reference) = &base.reference
@@ -288,21 +343,54 @@ impl Spaces {
     }
 }
 
-/// The workspace `removed` kept, recorded as `new` says.
+/// The workspace `kept` keeps, recorded as `new` says. A held worktree
+/// runs no setup, since no agent works there.
 fn restored_workspace(
-    removed: &RemovedSpace,
+    kept: Kept<'_>,
     new: NewRecord,
-) -> Result<super::super::workspace::NewWorkspace<'static>> {
-    Ok(super::super::workspace::NewWorkspace {
+) -> super::super::workspace::NewWorkspace<'static> {
+    super::super::workspace::NewWorkspace {
         options: crate::protocol::CreationOptions {
-            name: Some(removed.name.clone()),
-            skip_setup: removed.kept_worktree()?.setup_skipped,
-            disposable: removed.disposable,
+            name: Some(kept.name.clone()),
+            skip_setup: kept.worktree.setup_skipped || new.held_by.is_some(),
+            disposable: kept.disposable,
             ..Default::default()
         },
         id: new.id,
         worktree: new.worktree,
         parent: new.parent,
+        held_by: new.held_by,
         ..Default::default()
-    })
+    }
+}
+
+/// What a removal record keeps of one worktree, as its restore reads it:
+/// the one the space worked in, or one it held.
+#[derive(Clone, Copy)]
+pub(crate) struct Kept<'a> {
+    pub(crate) repository: &'a shoal_ids::repository_ids::RepositoryId,
+    pub(crate) name: &'a shoal_protocol::space_names::SpaceName,
+    pub(crate) worktree: &'a crate::model::KeptWorktree,
+    /// A disposable space's worktree reopens on a branch of its own.
+    pub(crate) disposable: bool,
+}
+
+impl<'a> Kept<'a> {
+    /// The worktree the space of `removed` worked in.
+    fn of(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Result<Self> {
+        Ok(Self {
+            repository: removed.repository()?,
+            name: &removed.name,
+            worktree,
+            disposable: removed.disposable,
+        })
+    }
+
+    /// A worktree the space of `removed` held without working there.
+    fn held(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Result<Self> {
+        Ok(Self {
+            disposable: false,
+            ..Self::of(removed, worktree)?
+        })
+    }
 }

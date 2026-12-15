@@ -92,6 +92,7 @@ impl Spaces {
             self.claim_restore(daemon, &removed).await?;
         }
         (self.reopen_record(daemon, &removed, parent, &mut warnings)).await?;
+        (self.reopen_held_worktrees(daemon, &removed, &mut warnings)).await?;
         let id = &removed.space_id;
         self.give_priority(id, removed.priority).await?;
         if let Err(error) = daemon
@@ -269,7 +270,7 @@ pub use packages::PackageInput;
 mod record_moves;
 pub mod records;
 pub mod takeovers;
-mod worktree;
+pub(crate) mod worktree;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use records::RESTORE_CLAIM;

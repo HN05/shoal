@@ -59,8 +59,8 @@ pub use queues::{
 };
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
 pub use removal::{
-    BranchTarget, EventCause, KeptBranch, KeptLaunch, KeptWorktree, LaunchBlocker, LocatedRemoved,
-    RemovedSpace, RestoredSpace, UntrackedWorktree,
+    BranchTarget, EventCause, KeptBranch, KeptHeldWorktree, KeptLaunch, KeptWorktree,
+    LaunchBlocker, LocatedRemoved, RemovedSpace, RestoredSpace, UntrackedWorktree,
 };
 pub use repositories::{
     Contribution, LocalConfigEdit, MovedRepository, Repository, RepositoryMoves, RepositoryRemoval,

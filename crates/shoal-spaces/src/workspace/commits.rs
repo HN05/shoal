@@ -21,8 +21,7 @@ use super::super::workspace::{
 use crate::{
     git,
     model::{
-        Base, Checkout, Head, MadeFor, OpenedWorkspace, RemovedSpace, Repository, StartingCommit,
-        Workspace,
+        Base, Checkout, Head, MadeFor, OpenedWorkspace, Repository, StartingCommit, Workspace,
     },
     protocol::{CommitStart, CreationOptions, PullHead},
     scope::Caller,
@@ -59,6 +58,9 @@ pub struct NewRecord {
     pub id: Option<SpaceId>,
     pub worktree: Option<WorktreeId>,
     pub parent: SpaceId,
+    /// The space that holds the worktree without working there, as
+    /// [`super::NewWorkspace::held_by`] says.
+    pub held_by: Option<SpaceId>,
 }
 
 impl Spaces {
@@ -191,6 +193,7 @@ impl Spaces {
         let new = NewRecord {
             id: None,
             worktree: None,
+            held_by: None,
             parent,
         };
         let workspace = self
@@ -463,34 +466,34 @@ impl Spaces {
 
     /// Without a branch, at the removed HEAD with the unsaved files its
     /// checkpoint keeps. It keeps the commit it started `at`.
-    pub async fn restore_commit_workspace(
+    pub(crate) async fn restore_commit_workspace(
         &self,
         daemon: &dyn Daemon,
-        removed: &RemovedSpace,
+        kept: crate::restore::worktree::Kept<'_>,
         new: NewRecord,
         at: StartingCommit,
     ) -> Result<Workspace> {
         let (repo, git) = daemon
             .repositories()
-            .lock_repository(crate::repository::Selector::from(removed.repository()?))
+            .lock_repository(crate::repository::Selector::from(kept.repository))
             .await?;
-        let base = removed.kept_worktree()?.base.as_ref();
+        let base = kept.worktree.base.as_ref();
         let diff_ref = base.and_then(|base| base.reference.as_deref());
         let diff_ref = surviving_ref(&repo, diff_ref).await?;
         // Its directory comes from where it started, never its name.
         let directory = at.directory_seed();
-        let kept = removed.kept_worktree()?;
-        let plan = PendingWorktree::restore(kept.checkpoint.number);
+        let held = new.held_by.is_some();
+        let plan = PendingWorktree::restore(kept.worktree.checkpoint.number);
         let workspace = self
             .record_commit_workspace(
                 daemon,
                 &repo,
-                (&directory, removed.name.clone()),
+                (&directory, kept.name.clone()),
                 (at, diff_ref),
                 (new, WorktreePlan::Create(plan)),
                 CreationOptions {
-                    skip_setup: kept.setup_skipped,
-                    disposable: removed.disposable,
+                    skip_setup: kept.worktree.setup_skipped || held,
+                    disposable: kept.disposable,
                     ..Default::default()
                 },
             )
@@ -513,7 +516,7 @@ impl Spaces {
         let path = self
             .new_workspace_path(daemon, repo, directory, None)
             .await?;
-        let id = new.id.unwrap_or_else(SpaceId::generate);
+        let id = (new.held_by.clone().or(new.id)).unwrap_or_else(SpaceId::generate);
         let state = WorkspaceState::Preparing;
         let base = Base {
             commit: at.commit.clone(),
@@ -530,6 +533,9 @@ impl Spaces {
         };
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
+        if new.held_by.is_some() {
+            return self.insert_held(workspace, plan).await;
+        }
         let parent = self.parent_link(daemon, new.parent).await?;
         self.insert_workspace(workspace, None, parent, plan, true)
             .await

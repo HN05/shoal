@@ -2447,6 +2447,66 @@
       ],
       "type": "object"
     },
+    "KeptHeldWorktree": {
+      "oneOf": [
+        {
+          "properties": {
+            "branch": {
+              "$ref": "#/$defs/BranchName"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/StartingCommit"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/Access"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Base"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "builds_on": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "checkpoint": {
+          "$ref": "#/$defs/Checkpoint"
+        },
+        "setup_skipped": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "checkpoint",
+        "access"
+      ],
+      "type": "object"
+    },
     "KeptKind": {
       "enum": [
         "simulator",
@@ -4473,6 +4533,12 @@
         },
         "expires_at": {
           "$ref": "#/$defs/UnixTime"
+        },
+        "held_worktrees": {
+          "items": {
+            "$ref": "#/$defs/KeptHeldWorktree"
+          },
+          "type": "array"
         },
         "last_sessions": {
           "items": {
