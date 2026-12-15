@@ -220,22 +220,7 @@ pub async fn run_agent(
                 nested_in,
                 ..start
             };
-            let session = attaches.run_agent(&start, space.owner, &agent.name).await;
-            if session.is_err()
-                && let Some(entry) = &caller.launch.queue_entry
-                && let Some(refusal) =
-                    crate::queued_starts::launch_refusal(caller.paths, entry, space.owner.id())
-                        .await
-            {
-                return Err(refusal);
-            }
-            let session = session?;
-            report_detach(
-                attaches,
-                &Selector::from(space.number).to_string(),
-                &session,
-            )
-            .await?
+            run_agent_session(caller, attaches, &start, space, &agent.name).await?
         }
         AgentRun::Place(places) => {
             let place = places.open(&start).await?;
@@ -248,6 +233,29 @@ pub async fn run_agent(
         crate::history::record_attach(caller.paths, &SpaceSelector::id(id)).await;
     }
     Ok(Some(0))
+}
+
+async fn run_agent_session(
+    caller: Caller<'_>,
+    attaches: &dyn Attaches,
+    start: &Start<'_>,
+    space: &AgentSpace<'_>,
+    agent: &crate::agent::Agent,
+) -> Result<bool> {
+    let session = attaches.run_agent(start, space.owner, agent).await;
+    if let Some(entry) = &caller.launch.queue_entry
+        && let Some(refusal) =
+            crate::queued_starts::launch_refusal(caller.paths, entry, space.owner.id()).await
+    {
+        return Err(refusal);
+    }
+    let session = session?;
+    report_detach(
+        attaches,
+        &Selector::from(space.number).to_string(),
+        &session,
+    )
+    .await
 }
 
 /// The worker that runs `agent`'s tracked `command` for `owner` in a place

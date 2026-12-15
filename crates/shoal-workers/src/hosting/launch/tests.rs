@@ -1,5 +1,7 @@
 use super::*;
 
+mod session;
+
 /// A chat, or with `fields` another space, as the daemon describes it.
 fn space(fields: serde_json::Value) -> Space {
     let mut space = serde_json::json!({

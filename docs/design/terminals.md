@@ -269,7 +269,7 @@ agent exits. The shell enters the workspace through its own exported navigation
 file, which it follows once at a prompt after the worker writes it.
 
 A focused start follows its queue entry before attaching on another machine
-and checks that entry when a local terminal host reports failure. If admission
+and checks that entry when a local terminal host returns. If admission
 returns the launch to the queue, the caller receives the refusal. An attach that
 names no session also refuses a queued launch instead of selecting its empty shell.
 
