@@ -1,5 +1,5 @@
 //! The entities a post's or an alert's text references with `[[selector]]`.
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::references::{MAX_REFERENCES, Mention};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller};
@@ -15,7 +15,7 @@ impl Coordination {
         text: &str,
     ) -> Result<Vec<Mention>> {
         let written = shoal_selectors::references(text)
-            .map_err(|refusal| anyhow!("a [[selector]] in the text names no entity: {refusal}"))?;
+            .context("a [[selector]] in the text names no entity")?;
         ensure!(
             written.len() <= MAX_REFERENCES,
             "the text references {} entities with [[selector]]; it may reference at most \
@@ -30,9 +30,7 @@ impl Coordination {
                 .entities()
                 .mention(caller, context.as_ref(), written)
                 .await
-                .map_err(|error| {
-                    anyhow!("[[{selector}]] in the text names no entity: {error:#}")
-                })?;
+                .with_context(|| format!("[[{selector}]] in the text names no entity"))?;
             mentions.push(mention);
         }
         Ok(mentions)

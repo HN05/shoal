@@ -1,6 +1,7 @@
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::protocol::AlertTarget;
 use shoal_protocol::references::{Mention, Mentioned, rendered_mentions};
 use shoal_protocol::space_names::SpaceSelector;
@@ -13,6 +14,7 @@ use crate::stand_in::Fixture;
 use crate::threads::tests::{Tree, caller, full, open, post, tree_supplying};
 
 /// Entities in which only `pr42` names something: PR 42 of repository 12.
+/// The caller cannot reach `s9`.
 struct OnePr;
 
 impl Entities for OnePr {
@@ -23,6 +25,13 @@ impl Entities for OnePr {
         written: Written,
     ) -> BoxFuture<'a, Result<Mention>> {
         Box::pin(async move {
+            if written.selector == "s9" {
+                let message = "s9 is outside your reach".to_owned();
+                Err(OutsideReach {
+                    asking: Vec::new(),
+                    message,
+                })?;
+            }
             if written.selector != "pr42" {
                 bail!("{} names no entity", written.selector);
             }
@@ -96,6 +105,12 @@ async fn a_post_whose_reference_names_nothing_is_refused() {
     assert!(format!("{refused:#}").contains("[[pr7]]"), "{refused:#}");
     let misspelt = post_as(&tree, &thread, "Ask [[space3]]").await.unwrap_err();
     assert!(format!("{misspelt:#}").contains("s3"), "{misspelt:#}");
+    let outside = post_as(&tree, &thread, "Ask [[s9]]").await.unwrap_err();
+    assert!(
+        outside.downcast_ref::<OutsideReach>().is_some(),
+        "a reference outside the caller's reach keeps the refusal that asks for approval: \
+         {outside:#}"
+    );
 }
 
 #[tokio::test]
