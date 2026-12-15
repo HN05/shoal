@@ -5,7 +5,7 @@ use super::*;
 fn candidates(texts: &[&str]) -> Vec<Candidate> {
     (texts.iter())
         .map(|text| Candidate {
-            thread: None,
+            shared: None,
             selector: text.parse().unwrap(),
             entity: Entity::Alert { number: 0 },
             holds: Vec::new(),

@@ -202,6 +202,11 @@ async fn a_thread_named_by_two_spaces_numbers_is_one_member() {
 }
 
 #[tokio::test]
+async fn a_post_named_through_two_spaces_numbers_of_its_thread_is_one_member() {
+    assert_eq!(named(&["s6/t1/post1", "s3/t8/post1"]).await, "s6/t1/post1");
+}
+
+#[tokio::test]
 async fn a_fork_pr_is_owned_by_no_workspace_on_a_branch_of_the_same_name() {
     assert_eq!(named(&["r12/pr44/s"]).await, "");
     assert_eq!(named(&["r12/pr44/pr"]).await, "");

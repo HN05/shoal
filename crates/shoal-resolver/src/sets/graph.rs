@@ -15,9 +15,16 @@ pub(crate) struct Candidate {
     pub selector: Selector,
     pub entity: Entity,
     pub holds: Vec<Filter>,
-    /// The canonical number of a thread, which each space that numbers it
-    /// names by a selector of its own.
-    pub thread: Option<ItemNumber>,
+    /// The thread or post several selectors may name, one per space that
+    /// numbers the thread.
+    pub shared: Option<Shared>,
+}
+
+/// A thread by its canonical number, or a post of such a thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Shared {
+    Thread(ItemNumber),
+    Post { thread: ItemNumber, number: u32 },
 }
 
 pub(crate) struct Graph {
@@ -113,7 +120,7 @@ impl Graph {
 
 pub(crate) fn space_candidate(space: &SpaceFacts) -> Candidate {
     Candidate {
-        thread: None,
+        shared: None,
         selector: Selector::Space(space.number),
         entity: Entity::Space {
             id: space.id.clone(),
@@ -129,7 +136,7 @@ pub(crate) fn spaces(spaces: Vec<&SpaceFacts>) -> Vec<Candidate> {
 
 pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
     Candidate {
-        thread: None,
+        shared: None,
         selector: Selector::Machine(machine.number),
         entity: Entity::Machine {
             id: machine.id.clone(),
@@ -141,7 +148,7 @@ pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
 
 pub(crate) fn repository_candidate(repository: &FoundRepository) -> Candidate {
     Candidate {
-        thread: None,
+        shared: None,
         selector: Selector::Repository(repository.number),
         entity: Entity::Repository {
             id: repository.id.clone(),
@@ -166,7 +173,7 @@ pub(crate) fn item_candidate(
         LinkKind::Ci => Selector::Ci(item),
     };
     Candidate {
-        thread: None,
+        shared: None,
         selector,
         entity: Entity::Item { url },
         holds,

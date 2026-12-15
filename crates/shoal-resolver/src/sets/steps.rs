@@ -20,7 +20,7 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::threads::Thread;
 use shoal_selectors::{Filter, Filters, Kind, Relation, RepositoryItem, Selector, SpaceItem};
 
-use super::graph::{self, Candidate, Graph};
+use super::graph::{self, Candidate, Graph, Shared};
 use super::states;
 use crate::daemon::{Daemon, Listed, RegisteredRepository, SpaceFacts};
 
@@ -405,7 +405,7 @@ async fn threads(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
         .filter(|thread| thread.number.space == space.number)
         .map(|thread| Candidate {
             holds: states::of_thread(thread),
-            thread: Some(thread.canonical()),
+            shared: Some(Shared::Thread(thread.canonical())),
             ..numbered(ItemKind::Thread, thread.number)
         })
         .collect())
@@ -443,7 +443,7 @@ fn numbered(kind: ItemKind, number: ItemNumber) -> Candidate {
         ItemKind::Approval => (Selector::Approval(item), Entity::Approval { number }),
     };
     Candidate {
-        thread: None,
+        shared: None,
         selector,
         entity,
         holds: Vec::new(),
@@ -456,7 +456,7 @@ pub(crate) fn alert(alert: &Alert) -> Candidate {
         selector: Selector::Alert(number),
         entity: Entity::Alert { number },
         holds: vec![states::of_alert(alert.read)],
-        thread: None,
+        shared: None,
     }
 }
 

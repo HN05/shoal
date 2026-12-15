@@ -15,7 +15,7 @@ mod pages;
 pub(crate) mod states;
 pub(crate) mod steps;
 
-pub(crate) use graph::{Candidate, Graph};
+pub(crate) use graph::{Candidate, Graph, Shared};
 use steps::Stepping;
 
 pub async fn resolve_set(
@@ -67,15 +67,10 @@ pub(crate) async fn paged(
         match query {
             Query::One(selector) => {
                 let (entity, selector) = one(daemon, caller, &context, *selector).await?;
-                let thread = match entity {
-                    Entity::Thread { number } => {
-                        Some(canonical_thread(daemon, caller, number).await?)
-                    }
-                    _ => None,
-                };
+                let shared = shared(daemon, caller, &entity).await?;
                 let holds = Vec::new();
                 found.push(Candidate {
-                    thread,
+                    shared,
                     selector,
                     entity,
                     holds,
@@ -107,6 +102,21 @@ pub(crate) async fn paged(
         total,
         next,
         partial,
+    })
+}
+
+/// The thread or post `entity` names, by its thread's canonical number,
+/// which another selector may name too.
+async fn shared(daemon: &dyn Daemon, caller: &Caller, entity: &Entity) -> Result<Option<Shared>> {
+    Ok(match *entity {
+        Entity::Thread { number } => Some(Shared::Thread(
+            canonical_thread(daemon, caller, number).await?,
+        )),
+        Entity::ThreadPost { thread, number } => Some(Shared::Post {
+            thread: canonical_thread(daemon, caller, thread).await?,
+            number,
+        }),
+        _ => None,
     })
 }
 

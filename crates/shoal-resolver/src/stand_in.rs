@@ -265,6 +265,7 @@ pub(crate) fn stand_in() -> StandIn {
                 number: number(space_number, item),
             })
             .into(),
+        posts: vec![post(1, "Ship on Friday?")],
         ..thread((6, 1), "six", "three")
     };
     let threads = HashMap::from([
