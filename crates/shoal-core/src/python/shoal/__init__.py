@@ -25,6 +25,7 @@ from .types import (
     Directory,
     Done2,
     EditDiff,
+    Interrupted,
     Item,
     Linked,
     ListedSpace,
@@ -352,6 +353,20 @@ def inbox(
     return _runtime.call(
         "inbox",
         [_runtime.value("--repo", repo), _runtime.switch("--print", print)],
+        stdin=stdin,
+    )
+
+
+def interrupt(
+    *space: Text,
+    pr: Optional[Text] = None,
+    issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Interrupted:
+    return _runtime.call(
+        "interrupt",
+        [_runtime.value("--pr", pr), _runtime.value("--issue", issue)],
+        [*space],
         stdin=stdin,
     )
 
@@ -1037,7 +1052,6 @@ def stop(
     machine: Optional[List[Union[bool, Text]]] = None,
     yes: bool = False,
     skip_children: bool = False,
-    interrupt: bool = False,
     processes: bool = False,
     leftovers: bool = False,
     stdin: Optional[Union[str, bytes]] = None,
@@ -1051,7 +1065,6 @@ def stop(
             _runtime.optional_value("--machine", machine),
             _runtime.switch("--yes", yes),
             _runtime.switch("--skip-children", skip_children),
-            _runtime.switch("--interrupt", interrupt),
             _runtime.switch("--processes", processes),
             _runtime.switch("--leftovers", leftovers),
         ],

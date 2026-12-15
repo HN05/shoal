@@ -336,19 +336,6 @@
     "stopped": []
   },
   {
-    "failed": [],
-    "interrupted": [
-      {
-        "agent": "agent 1",
-        "space": "laptop"
-      },
-      {
-        "machine": "Plan",
-        "space": "Plan"
-      }
-    ]
-  },
-  {
     "cancelled": [
       {
         "agent": "agent 2",

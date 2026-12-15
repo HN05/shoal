@@ -380,7 +380,7 @@ delivers the updates. The wrapper keeps waiting across daemon upgrades.
 If a wait or submission fails, the wrapper retries with backoff and reports
 the first failure it can to the [space log](log.md#entries).
 
-Claude Code's wake hook does not follow a turn `shoal stop --interrupt` ended.
+Claude Code's wake hook does not follow a turn `shoal interrupt` ended.
 Shoal wakes such a Claude Code the same way while it idles after one. It also
 does while Claude Code idles with updates after no wait for them has run for
 three minutes, as when its wake hook has ended.

@@ -11,33 +11,6 @@
     "Agent": {
       "type": "string"
     },
-    "Agent2": {
-      "properties": {
-        "agent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Agent"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "machine": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "space": {
-          "$ref": "#/$defs/SpaceName"
-        }
-      },
-      "required": [
-        "space"
-      ],
-      "type": "object"
-    },
     "Allowed": {
       "enum": [
         "deny",
@@ -743,27 +716,6 @@
       "required": [
         "from",
         "dependency"
-      ],
-      "type": "object"
-    },
-    "Interrupted": {
-      "properties": {
-        "failed": {
-          "items": {
-            "$ref": "#/$defs/Failure"
-          },
-          "type": "array"
-        },
-        "interrupted": {
-          "items": {
-            "$ref": "#/$defs/Agent2"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "interrupted",
-        "failed"
       ],
       "type": "object"
     },
@@ -1632,9 +1584,6 @@
     },
     {
       "$ref": "#/$defs/StoppedProcesses"
-    },
-    {
-      "$ref": "#/$defs/Interrupted"
     },
     {
       "$ref": "#/$defs/SpaceStopped"

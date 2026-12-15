@@ -1,8 +1,3 @@
-//! `shoal stop --interrupt`: the daemon of the machine each space runs on
-//! types its agents' own interrupt keys into their places. Every space is
-//! checked before any is interrupted, and one Shoal then fails to interrupt
-//! does not keep it from the others.
-use crate::cli::ui::Acting;
 use anyhow::{Result, anyhow, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Located;
@@ -10,28 +5,50 @@ use shoal_protocol::model::Located;
 use crate::client::output::agents::{Agent, Interrupted};
 use crate::{
     cli::{
-        args::{SpaceTargets, lifecycle::StopArgs},
+        args::{SpaceTargets, lifecycle::InterruptArgs},
         commands::space_selection::{self, on_machine},
         context::{CommandContext, Context},
-        ui,
+        leaf::{Effect, LeafCommand},
+        ui::{self, Acting},
     },
     model::{InterruptedTurns, TurnInterruption},
 };
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
+impl LeafCommand for InterruptArgs {
+    const PATH: &'static [&'static str] = &["interrupt"];
+    const EFFECT: Effect = Effect::Action;
+    type Output = Interrupted;
+}
+
 pub(super) async fn interrupt(
-    ctx: &CommandContext<StopArgs>,
-    targets: SpaceTargets,
+    ctx: &CommandContext<InterruptArgs>,
+    args: InterruptArgs,
 ) -> Result<i32> {
+    let spaces = selected_spaces(ctx, args).await?;
+    check_each(ctx, &spaces).await?;
+    interrupt_each(ctx, &spaces).await
+}
+
+async fn selected_spaces(ctx: &Context, args: InterruptArgs) -> Result<Vec<TargetSpace>> {
+    let targets = SpaceTargets {
+        space: ui::given_spaces(ctx, args.space, args.by_item).await?,
+        ..Default::default()
+    };
     let located = space_selection::located(ctx, targets, false, &interrupting()).await?;
     if ctx.inherits_scope() {
         super::stop::ensure_below(ctx, &super::stop::here(&located))?;
     }
-    let spaces: Vec<_> = located.iter().map(TargetSpace::of).collect();
-    check_each(ctx, &spaces).await?;
+    Ok(located.iter().map(TargetSpace::of).collect())
+}
+
+async fn interrupt_each(
+    ctx: &CommandContext<InterruptArgs>,
+    spaces: &[TargetSpace],
+) -> Result<i32> {
     let mut report = ui::Report::new("interrupt");
     let mut any = false;
-    for space in &spaces {
+    for space in spaces {
         let turns = match space.interrupt(ctx).await {
             Ok(interrupted) => interrupted.turns,
             Err(error) => {
@@ -123,7 +140,6 @@ impl TargetSpace {
     }
 }
 
-/// The daemon of the space's machine interrupts its agents' turns.
 pub(super) fn interrupting() -> Acting {
     Acting::request(crate::client::agents::interrupt_turns)
 }

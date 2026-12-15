@@ -22,7 +22,7 @@ pub enum SessionsCommand {
     /// allows: where the agent stopped, otherwise in a background place of the terminal host it
     /// was queued from or of `terminal.default_host`, such as a Herdr tab or a detached zmx
     /// session. An asleep agent's restore waits only for its turn in the queue, a turn
-    /// `shoal stop --interrupt` ended continues, the last session of an agent that exited on its
+    /// `shoal interrupt` ended continues, the last session of an agent that exited on its
     /// own continues, and a launch that failed to start queues again as it was. Stopped commands
     /// are listed.
     ///

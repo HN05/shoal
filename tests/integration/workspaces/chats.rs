@@ -1276,7 +1276,7 @@ shoal='{}'
 run() {{ name=$1; shift; "$shoal" "$@" </dev/null >"$HOME/$name.out" 2>"$HOME/$name.err"; echo $? > "$HOME/$name"; }}
 run start --json create "$PWD" --branch below
 below=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$HOME/start.out")
-run stop stop --interrupt "$below"
+run interrupt interrupt "$below"
 run env internal env "$below"
 run ownenv internal env
 run set set --name renamed
@@ -1311,7 +1311,7 @@ run remove rm "$below" --yes --wait
         let error = fs::read_to_string(home.join(format!("{name}.err"))).unwrap();
         (code.trim().to_owned(), error)
     };
-    for allowed in ["start", "stop", "env", "ownenv", "set", "remove"] {
+    for allowed in ["start", "interrupt", "env", "ownenv", "set", "remove"] {
         let (code, error) = status(allowed);
         assert_eq!(code, "0", "{allowed}: {error}");
     }

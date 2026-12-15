@@ -34,7 +34,7 @@ impl LeafCommand for StopArgs {
 
     /// `--yes` answers only a plain stop, which takes it.
     fn answer(&self) -> Option<bool> {
-        let plain = !(self.interrupt || self.processes || self.leftovers);
+        let plain = !(self.processes || self.leftovers);
         plain.then_some(self.yes)
     }
 }

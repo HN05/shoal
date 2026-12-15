@@ -114,7 +114,6 @@ one_of! {
     pub enum Stop {
         Spaces(StoppedSpaces),
         Processes(StoppedProcesses),
-        Interrupted(Interrupted),
         Space(SpaceStopped),
         Removed(shoal_protocol::model::QueueEntry),
     }

@@ -10,14 +10,13 @@ use shoal_protocol::processes::Selection;
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: LifecycleCommand) -> Result<i32> {
     match command {
+        LifecycleCommand::Interrupt(args) => turns::interrupt(&ctx.typed(&args), args).await,
         LifecycleCommand::Stop(args) => {
             let ctx = ctx.typed(&args);
             let targets = ui::space_targets(&ctx, args.targets).await?;
-            let spaces = targets.space.clone();
-            match (args.interrupt, args.processes, args.leftovers) {
-                (true, _, _) => turns::interrupt(&ctx, targets).await,
-                (_, true, _) => stop::processes(&ctx, spaces, Selection::Processes).await,
-                (_, _, true) => stop::processes(&ctx, spaces, Selection::Leftovers).await,
+            match (args.processes, args.leftovers) {
+                (true, _) => stop::processes(&ctx, targets.space, Selection::Processes).await,
+                (_, true) => stop::processes(&ctx, targets.space, Selection::Leftovers).await,
                 _ => stop::run(&ctx, targets, args.yes, args.skip_children).await,
             }
         }

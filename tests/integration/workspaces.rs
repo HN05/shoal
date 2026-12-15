@@ -16,6 +16,7 @@ mod happy;
 mod herdr;
 mod herdr_default;
 mod hooks;
+mod interrupt;
 mod launch;
 mod master;
 mod names;

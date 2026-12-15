@@ -325,7 +325,7 @@ hears, as one line, only when an assigned PR merges or closes unmerged.
 shoal send --space <child> "<text>"   # --body-file F, --attach FILE
 shoal send <thread> "<answer>"           # In a thread it holds you in
 shoal stop <child>                  # --skip-children stops only the child
-shoal stop --interrupt <child>      # Cancel its agent's turn, keeping it running
+shoal interrupt <child>             # Cancel its agent's turn, keeping it running
 shoal restart <child>               # Its agent, a workspace's or a chat's
 shoal resume <child>                # Bring back its agent, a workspace's or a chat's
 shoal restore --discard-agent <child>  # Discard its stopped agent instead
@@ -337,7 +337,7 @@ These commands act on the agent of a workspace or a chat alike:
 
 - `stop` stops the child's agent and the agents below it, keeping their
   sessions. It cancels agents queued to start there.
-- `stop --interrupt` cancels the agent's current turn. The agent keeps
+- `interrupt` cancels the agent's current turn. The agent keeps
   running.
 - `restart` stops the agent and starts its session again at once.
   `--wait` restarts it once its turn ends, and `restart --cancel` drops that.
