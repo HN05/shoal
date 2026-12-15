@@ -9,14 +9,16 @@ use super::{Agent, Agents};
 use crate::named_commands::{self, Commands};
 
 pub(crate) fn layer(agents: &Agents) -> Result<()> {
-    for (path, agent) in agents.entries() {
-        crate::config_error::key(&path, entry(&path, agent))?;
-    }
-    for (name, agent) in &agents.profiles {
+    for name in agents.profiles.keys() {
         crate::config_error::at(
             &["agents", "profiles", name],
             crate::validate::name("AI tool", name),
         )?;
+    }
+    for (path, agent) in agents.entries() {
+        crate::config_error::key(&path, entry(&path, agent))?;
+    }
+    for (name, agent) in &agents.profiles {
         if agent.command.is_some() || agent.base.is_some() || agent.resume_command.is_some() {
             agent_name(name).with_context(|| {
                 crate::config_error::context(&format!("agents.profiles.{name}"))
