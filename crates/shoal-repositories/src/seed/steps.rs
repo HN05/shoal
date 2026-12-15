@@ -277,6 +277,9 @@ impl<'a> Steps<'a> {
             .step_ended(status, stopped.is_err(), kills.counts());
         group_gone(group).await;
         guard.0 = None;
+        if let Some(scope) = scope {
+            scope.stop().await?;
+        }
         stopped?;
         Ok(status)
     }

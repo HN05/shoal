@@ -1,6 +1,6 @@
 use std::{ffi::OsString, fs::File, path::PathBuf, process::Stdio, time::Duration};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use shoal_core::{process::oom, service::work::launch};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -9,7 +9,7 @@ use tokio::{
 
 pub(super) struct Scope {
     pub(super) path: PathBuf,
-    _keeper: Child,
+    keeper: Child,
     kill: File,
 }
 
@@ -35,33 +35,37 @@ impl Scope {
         Ok(Some(scope))
     }
 
-    // Keep the counters readable after the last compiler exits. The echo
-    // confirms systemd-run has entered the scope and replaced itself.
     async fn start(launcher: &[OsString]) -> Result<Self> {
-        let mut keeper = launch::launched(Command::new("/bin/cat"), launcher, None)
+        let mut shell = Command::new("/bin/sh");
+        shell.args(["-c", KEEPER]);
+        let mut keeper = launch::launched(shell, launcher, None)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
             .spawn()?;
-        keeper
-            .stdin
-            .as_mut()
-            .context("seed scope input")?
-            .write_u8(1)
-            .await?;
-        keeper
-            .stdout
-            .as_mut()
-            .context("seed scope output")?
-            .read_u8()
-            .await?;
         let pid = keeper.id().context("seed scope exited")?;
+        let output = keeper.stdout.as_mut().context("seed scope output")?;
+        ensure!(output.read_u8().await? == b'R', "seed scope did not start");
         let path = oom::scope_of(pid)?.context("systemd did not start a separate seed scope")?;
-        Ok(Self {
-            kill: File::options().write(true).open(path.join("cgroup.kill"))?,
-            path,
-            _keeper: keeper,
-        })
+        let file = path.join("cgroup.kill");
+        let kill = File::options().write(true).open(&file)?;
+        let input = keeper.stdin.as_mut().context("seed scope input")?;
+        input.write_all(file.as_os_str().as_encoded_bytes()).await?;
+        input.write_all(b"\n").await?;
+        ensure!(
+            output.read_u8().await? == b'K',
+            "seed scope cannot stop on disconnect"
+        );
+        Ok(Self { kill, path, keeper })
+    }
+
+    pub(super) async fn stop(mut self) -> Result<()> {
+        rustix::io::write(&self.kill, b"1").context("stop seed scope")?;
+        self.keeper.wait().await?;
+        while populated(&self.path)? {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Ok(())
     }
 
     fn place(&self, command: &mut Command) -> Result<()> {
@@ -76,6 +80,25 @@ impl Scope {
             });
         }
         Ok(())
+    }
+}
+
+// Signal readiness after exec, then confirm the kill file is open before
+// the daemon starts work. Even SIGKILL closes the daemon's pipe writer.
+const KEEPER: &str = r#"
+    printf R
+    IFS= read -r file || exit 1
+    exec 3>"$file"
+    printf K
+    read -r end
+    printf 1 >&3
+"#;
+
+fn populated(path: &std::path::Path) -> Result<bool> {
+    match std::fs::read_to_string(path.join("cgroup.events")) {
+        Ok(events) => Ok(events.lines().any(|line| line == "populated 1")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error).context("read seed scope membership"),
     }
 }
 

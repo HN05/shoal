@@ -14,11 +14,18 @@ async fn without_a_launcher_the_step_stays_in_the_parent_group() {
 #[tokio::test]
 #[ignore = "requires a live systemd user manager and the installed work slice"]
 async fn seed_and_child_charge_the_task_slice_until_scope_drop() {
+    verify_scope(false).await;
+    verify_scope(true).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn verify_scope(crash: bool) {
     let launcher = [
         "systemd-run",
         "--user",
         "--scope",
         "--quiet",
+        "--expand-environment=no",
         "--collect",
         "--slice=shoal-work-task.slice",
         "--",
@@ -34,13 +41,13 @@ async fn seed_and_child_charge_the_task_slice_until_scope_drop() {
             r#"
             fd=${MAKEFLAGS##*--jobserver-auth=}
             test -p "/proc/self/fd/${fd%,*}" || exit 1
-            sleep 120 & echo $!
+            setsid sh -c 'echo $$; exec sleep 120' &
             wait
         "#,
         ])
         .stdout(Stdio::piped())
         .kill_on_drop(true);
-    let scope = Scope::prepare(&mut command, &launcher)
+    let mut scope = Scope::prepare(&mut command, &launcher)
         .await
         .unwrap()
         .unwrap();
@@ -63,7 +70,19 @@ async fn seed_and_child_charge_the_task_slice_until_scope_drop() {
         .unwrap()
         .unwrap();
     assert!(held > 0 && work >= held, "{held} of {work}");
-    drop(scope);
+    if crash {
+        let pipe = scope.keeper.stdin.take().unwrap().into_owned_fd().unwrap();
+        let mut daemon = Command::new("sleep")
+            .arg("120")
+            .stdout(Stdio::from(pipe))
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        daemon.kill().await.unwrap();
+    } else {
+        scope.stop().await.unwrap();
+        assert!(!populated(&path).unwrap(), "{}", path.display());
+    }
     tokio::time::timeout(Duration::from_secs(30), async {
         step.wait().await.unwrap();
         while path.exists() {

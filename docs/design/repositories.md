@@ -403,8 +403,10 @@ entry. On Linux with [systemd scopes](execution.md#systemd-scopes), the
 daemon starts a helper in a fresh scope under `shoal-work-task.slice` for
 each preset or custom step. The child joins that scope before exec, keeping
 its jobserver descriptors. The helper keeps the scope alive until the daemon
-reads its OOM count. The daemon kills remaining scope members on step exit
-or interruption. Separate container runtimes control their own workloads.
+reads its OOM count. The daemon kills remaining scope members and waits
+for an empty scope on step exit or interruption. If the daemon dies, the
+helper sees its pipe close and kills the scope. Separate container runtimes
+control their own workloads.
 
 The daemon samples the scope's [working set](protection.md#work-usage)
 every second for the build's peak. Without a launcher the daemon runs the
