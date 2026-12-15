@@ -1,7 +1,7 @@
 //! The execution wrapper under a daemon's overload protection.
 use crate::client::connection::CommandPaths;
 use crate::model::Space;
-use crate::test_support::install_test_script;
+use crate::test_support::install_hook_script;
 use anyhow::Result;
 use rustix::{
     io::Errno,
