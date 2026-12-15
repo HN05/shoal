@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use toml::de::{DeTable, DeValue};
 
 mod diagnostic;
+mod redaction;
 pub use diagnostic::Diagnostic;
 use diagnostic::diagnostic;
 

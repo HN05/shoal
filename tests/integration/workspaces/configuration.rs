@@ -784,3 +784,30 @@ fn reload_prints_skipped_settings_even_when_the_alert_was_already_reported() -> 
     assert!(!stderr.contains("machine.agents"), "{stderr}");
     Ok(())
 }
+
+#[test]
+fn scoped_reload_never_returns_credentials_from_inline_config_errors() -> anyhow::Result<()> {
+    let fixture = Fixture::new();
+    fixture.add("worker");
+    let path = fixture.root.path().join(".config/shoal/shared/config.toml");
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| anyhow::anyhow!("config has no parent"))?,
+    )?;
+    let token = "private-token-for-scoped-reload";
+    fs::write(
+        &path,
+        format!(
+            "[machine]\nforges = {{ 'diagnostic.example' = {{ user_token = '{token}', unknown = true }} }}\n"
+        ),
+    )?;
+    let output = scoped_command(&fixture, "worker", &["config", "reload"]);
+    assert!(output.status.success(), "{}", printed(&output));
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(stderr.contains("unknown"), "{stderr}");
+    assert!(stderr.contains("user_token = ****"), "{stderr}");
+    assert!(!stderr.contains(token), "{stderr}");
+    let stdout = String::from_utf8(output.stdout)?;
+    assert!(!stdout.contains(token), "{stdout}");
+    Ok(())
+}
