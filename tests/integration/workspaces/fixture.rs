@@ -37,15 +37,13 @@ impl Fixture {
 
     /// The daemon reads its records only as it starts.
     pub(crate) fn put_registration(&mut self, id: &str, mut registration: Value) {
-        self.daemon.kill();
         registration["space_id"] = Value::from(id);
-        let db = shoal_store::test_support::open_database(self.root.path().join("state/state.db"))
-            .unwrap();
         let space = serde_json::from_value(Value::from(id)).unwrap();
         let key = shoal_store::Key::new(id);
-        shoal_store::kinds::put_moved(&db, "pr_cleanup", &key, Some(&space), &registration)
-            .unwrap();
-        self.restart();
+        self.edit_database(|db| {
+            shoal_store::kinds::put_moved(&db, "pr_cleanup", &key, Some(&space), &registration)
+                .unwrap();
+        });
     }
 
     pub(crate) fn with_config(config: Option<&str>) -> Self {

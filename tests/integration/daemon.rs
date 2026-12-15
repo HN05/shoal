@@ -400,6 +400,7 @@ fn failed_startup_recovery_never_serves() {
                 BEGIN SELECT RAISE(ABORT, 'recovery blocked'); END;",
         )
         .unwrap();
+        drop(db);
         let stderr = tempfile::NamedTempFile::new().unwrap();
         guard.child = command(root.path())
             .args(["daemon", "run"])
