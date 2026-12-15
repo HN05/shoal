@@ -80,7 +80,8 @@ fn a_marker_or_a_recorded_path_claims_an_admin_directory() -> Result<()> {
         &different,
         Some(other.repository.worktree.id.as_str())
     ));
-    assert!(!claims_git_dir(&other, &different, Some(other.id.as_str())));
+    // A marker an earlier release wrote names the space (#5715).
+    assert!(claims_git_dir(&other, &different, Some(other.id.as_str())));
     assert!(!claims_git_dir(&other, &different, Some("another")));
     Ok(())
 }
@@ -274,6 +275,56 @@ async fn verifying_a_worktree_remarks_a_marker_naming_the_space() -> Result<()> 
     (manager.spaces)
         .verify_worktree(&*manager.daemon, &workspace)
         .await?;
+    let worktree = workspace.repository.worktree.id.as_str();
+    assert_eq!(marked_owner(&admin_dir)?.as_deref(), Some(worktree));
+    Ok(())
+}
+
+#[tokio::test]
+async fn verifying_a_worktree_leaves_a_marker_that_names_it_alone() -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = manager
+        .create_workspace(&repo.id, "settled".into(), None, None, None)
+        .await?;
+    let marker = git::git_dir(&workspace.path).await?.join(OWNER_MARKER);
+    let before = fs::metadata(&marker)?.ino();
+
+    (manager.spaces)
+        .verify_worktree(&*manager.daemon, &workspace)
+        .await?;
+    assert_eq!(fs::metadata(&marker)?.ino(), before);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_moved_worktree_whose_marker_names_its_space_is_still_its_own() -> Result<()> {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = manager
+        .create_workspace(&repo.id, "moved".into(), None, None, None)
+        .await?;
+    let admin_dir = git::git_dir(&workspace.path).await?;
+    fs::write(admin_dir.join(OWNER_MARKER), format!("{}\n", workspace.id))?;
+    let moved = manager.root.path().join("moved-away");
+    let status = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&checkout)
+        .args(["worktree", "move"])
+        .arg(&workspace.path)
+        .arg(&moved)
+        .status()?;
+    ensure!(status.success(), "git worktree move failed");
+
+    let found = manager.spaces.missing_worktree(&workspace).await?;
+    assert!(found.is_some(), "{found:?}");
     let worktree = workspace.repository.worktree.id.as_str();
     assert_eq!(marked_owner(&admin_dir)?.as_deref(), Some(worktree));
     Ok(())
