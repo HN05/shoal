@@ -318,6 +318,10 @@ async fn a_disk_stop_leaves_the_agents_output_for_the_next_pass() -> anyhow::Res
         .check(&manager, start + CLEANUP_INTERVAL, available)
         .await?;
     assert!(!extra.exists());
+    assert!(!manager.config_state.disk_space_recovered());
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, available)
+        .await?;
     assert!(manager.config_state.disk_space_recovered());
     let events = manager.space_events(None, 100).await?;
     let logged = events.iter().any(|entry| {
@@ -385,16 +389,21 @@ async fn a_failed_purge_retries_without_another_eligible_reset() -> anyhow::Resu
 
     let marker = ws.path.join("out/keep");
     fs::write(&marker, "live")?;
-    monitor
-        .check(&manager, start + CLEANUP_INTERVAL, |_| {
-            Ok(if staging.exists() {
-                0
-            } else {
-                disk.reset_free_bytes()
-            })
+    let available = |_: &Path| {
+        Ok(if staging.exists() {
+            0
+        } else {
+            disk.reset_free_bytes()
         })
+    };
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, available)
         .await?;
     assert!(!staging.exists(), "{}", staging.display());
+    assert!(!manager.config_state.disk_space_recovered());
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, available)
+        .await?;
     assert!(manager.config_state.disk_space_recovered());
     assert_eq!(fs::read_to_string(marker)?, "live");
     assert!(ws.path.join("out/seed").is_dir(), "{}", ws.path.display());
