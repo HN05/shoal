@@ -1,5 +1,4 @@
 use super::{Snapshot, Staging};
-use crate::daemon::Records;
 use anyhow::Result;
 use shoal_daemon_base::{
     alerts::{self, About, AlertKind, NewAlert},
@@ -18,7 +17,6 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub(super) struct Activity {
     caller: Option<SpaceId>,
-    records: Arc<dyn Records>,
 }
 
 pub(super) struct Swap {
@@ -29,10 +27,9 @@ pub(super) struct Swap {
 }
 
 impl Activity {
-    pub fn new(caller: Option<&Caller>, records: Arc<dyn Records>) -> Self {
+    pub fn new(caller: Option<&Caller>) -> Self {
         Self {
             caller: caller.map(|caller| caller.space_id.clone()),
-            records,
         }
     }
 
@@ -52,14 +49,8 @@ impl Activity {
         if tree.state != expected || tree.id != ws.repository.worktree.id || tree.path != ws.path {
             return Err(Skip::NotReady);
         }
-        for id in self
-            .records
-            .spaces()
-            .worktree_users(state, &tree.id)
-            .into_iter()
-            .chain([ws.id.clone()])
-        {
-            if let Some(run) = shoal_store::executions::of_space(state, &id)
+        for space in shoal_store::spaces::working_in(state, &tree.id) {
+            if let Some(run) = shoal_store::executions::of_space(state, &space.id)
                 .into_iter()
                 .find(|run| run.details.shoal_run)
             {

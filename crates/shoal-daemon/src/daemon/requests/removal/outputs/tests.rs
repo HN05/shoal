@@ -17,9 +17,10 @@ async fn a_terminal_and_agent_leave_outputs_eligible_but_a_shared_run_blocks_the
     let ws = manager
         .create_workspace(&repo.id, "feature".into(), None, None, None)
         .await?;
-    let other = manager
-        .create_workspace(&repo.id, "other".into(), None, None, None)
-        .await?;
+    let mut other = ws.clone();
+    other.id = "other".into();
+    other.name = "other".into();
+    other.accesses.clear();
     let selection = Selection {
         outputs: Pick::Only(vec![ws.id.to_string()]),
         ..Default::default()
@@ -31,7 +32,8 @@ async fn a_terminal_and_agent_leave_outputs_eligible_but_a_shared_run_blocks_the
     manager
         .store
         .write(move |tx| {
-            shoal_spaces::accesses::records::grant(tx, &writer, &tree, Access::Write, false);
+            seeds::worker(tx, &other)?;
+            shoal_spaces::accesses::records::grant(tx, &other.id, &tree, Access::Write, false);
             seeds::execution(tx, &agent)
         })
         .await?;
@@ -54,7 +56,7 @@ async fn a_terminal_and_agent_leave_outputs_eligible_but_a_shared_run_blocks_the
         .agents
         .begin_execution_placed(
             &*manager,
-            &SpaceSelector::id(&other.id),
+            &SpaceSelector::id(&writer),
             None,
             ExecutionKind::Command,
             Caller::root(),

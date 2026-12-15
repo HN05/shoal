@@ -14,13 +14,6 @@ use crate::daemon::SpaceRecords;
 pub(super) struct Stored;
 
 impl SpaceRecords for Stored {
-    fn worktree_users(
-        &self,
-        state: &State,
-        id: &shoal_ids::worktree_ids::WorktreeId,
-    ) -> Vec<SpaceId> {
-        Absent.worktree_users(state, id)
-    }
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
         let mut workspaces = shoal_store::spaces::workspaces_among(db.state(), None)?;
         workspaces.sort_by(|a, b| a.name.cmp(&b.name));
@@ -85,13 +78,6 @@ impl SpaceRecords for Stored {
 pub(super) struct Unused;
 
 impl SpaceRecords for Unused {
-    fn worktree_users(
-        &self,
-        state: &State,
-        id: &shoal_ids::worktree_ids::WorktreeId,
-    ) -> Vec<SpaceId> {
-        Absent.worktree_users(state, id)
-    }
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
         Stored.workspaces(db)
     }

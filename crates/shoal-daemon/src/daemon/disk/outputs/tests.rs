@@ -279,7 +279,17 @@ async fn assert_execution_blocks_reset(manager: &Manager, mut plans: DiskResets,
 #[tokio::test]
 async fn a_command_starting_after_planning_blocks_the_reset() -> anyhow::Result<()> {
     let (root, manager) = manager().await;
-    let spaces = seeded_workspaces(&manager, root.path(), &["building"]).await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["building", "reader"]).await;
+    let reader = spaces[1].id.clone();
+    let tree = spaces[0].repository.worktree.id.clone();
+    manager
+        .store
+        .write(move |tx| {
+            shoal_spaces::accesses::records::grant_read(tx, &reader, &tree);
+            Ok(())
+        })
+        .await?;
+    let _unrelated = command(&manager, &spaces[1]).await?;
     let ws = &spaces[0];
     let extra = output(ws, 1);
     let plans = plan_reset(&manager, ws).await;

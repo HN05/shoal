@@ -52,16 +52,6 @@ impl Records for RepositoryRecords {
 }
 
 impl SpaceRecords for RepositoryRecords {
-    fn worktree_users(
-        &self,
-        state: &State,
-        id: &shoal_ids::worktree_ids::WorktreeId,
-    ) -> Vec<SpaceId> {
-        shoal_spaces::accesses::records::accessors(state, id)
-            .into_iter()
-            .map(|access| access.space)
-            .collect()
-    }
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
         workspace::workspaces_within(db, &*self.0, None)
     }

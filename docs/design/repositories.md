@@ -336,7 +336,8 @@ artifacts built from its contents.
 
 Manual cleanup, its previews and [disk protection](protection.md#disk-cleanup)
 check for registered [`shoal run` commands](execution.md#commands-that-wait-for-memory)
-in every space sharing the worktree. A queued run has no execution yet.
+in every space working in that worktree. Read access from another worktree
+does not extend protection to this one. A queued run has no execution yet.
 Agents and terminals can stay open. Shoal skips the process scan because
 a persistent shell can keep its working directory in the tree indefinitely.
 Commands outside `shoal run` receive no protection from output resets.

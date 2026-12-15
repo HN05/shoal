@@ -95,6 +95,10 @@ pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
         record,
     };
     db.put(&WorkspaceWriter::new(), row);
+    worker(db, workspace)
+}
+
+pub fn worker(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
     let number = space(db, workspace, None)?;
     accesses(workspace)?;
     Ok(number)

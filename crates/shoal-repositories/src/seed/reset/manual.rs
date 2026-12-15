@@ -87,7 +87,7 @@ impl Repositories {
         daemon: &dyn Daemon,
         mut request: OutputRequest<'_>,
     ) -> Vec<OutputCleanup> {
-        let activity = Activity::new(Some(request.caller), self.records.clone());
+        let activity = Activity::new(Some(request.caller));
         let mut inspection = Inspection {
             activity: &activity,
             measurements: &mut Measurements::default(),

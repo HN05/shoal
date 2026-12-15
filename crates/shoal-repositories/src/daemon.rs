@@ -298,11 +298,6 @@ pub trait Records: Send + Sync {
 /// The spaces' records.
 #[interface]
 pub trait SpaceRecords: Send + Sync {
-    fn worktree_users(
-        &self,
-        state: &State,
-        id: &shoal_ids::worktree_ids::WorktreeId,
-    ) -> Vec<SpaceId>;
     /// Every workspace, by name.
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>>;
 
