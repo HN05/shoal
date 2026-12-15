@@ -379,3 +379,59 @@ fn an_mcp_server_without_a_command_recovers_in_global_and_repository_layers() ->
     assert!(super::super::Config::parse(text, &paths).is_err());
     Ok(())
 }
+
+#[test]
+fn skipped_global_triggers_keep_their_signing_secrets_out_of_agent_settings() -> Result<()> {
+    let secrets = "[secrets.HOOK]\nvalue = 'signing-key'\n[secrets.API_KEY]\nvalue = 'api-key'\n";
+    let broken = format!("{secrets}[triggers.hook]\non = 'webhook'\nsecret = 'HOOK'\n");
+    for file in ["config.toml", "shared/config.toml"] {
+        let root = tempfile::tempdir()?;
+        let paths = crate::paths::Paths::for_test(root.path());
+        crate::test_support::write_beside_global_config(&paths, file, &broken);
+        let config = super::super::Config::load(&paths)?;
+        let settings = config.resolve(&Default::default())?;
+        assert_eq!(
+            settings
+                .agent_secrets
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["API_KEY"],
+            "{file}: {:?}",
+            settings.diagnostics
+        );
+        crate::test_support::write_beside_global_config(&paths, file, secrets);
+        let config = super::super::Config::load(&paths)?;
+        let settings = config.resolve(&Default::default())?;
+        assert!(settings.agent_secrets.contains_key("HOOK"), "{file}");
+    }
+    Ok(())
+}
+
+#[test]
+fn malformed_global_trigger_discovery_withholds_fallback_secrets_until_repair() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_beside_global_config(
+        &paths,
+        "shared/config.toml",
+        "[secrets.HOOK]\nvalue = 'signing-key'\n",
+    );
+    crate::test_support::write_global_config(&paths, "[triggers.hook\n");
+    let config = super::super::Config::load(&paths)?;
+    assert!(
+        config
+            .resolve(&Default::default())?
+            .agent_secrets
+            .is_empty()
+    );
+    crate::test_support::write_global_config(&paths, "");
+    let config = super::super::Config::load(&paths)?;
+    assert!(
+        config
+            .resolve(&Default::default())?
+            .agent_secrets
+            .contains_key("HOOK")
+    );
+    Ok(())
+}

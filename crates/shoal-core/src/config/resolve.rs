@@ -242,6 +242,7 @@ fn levels(layers: &[RepoConfig]) -> (RepoConfig, RepoConfig) {
 pub(crate) fn agent_secrets(
     settings: &Settings,
     global: &crate::triggers::Triggers,
+    excluded_global: &super::signing_secrets::Exclusions,
     layers: &ConfigLayers,
 ) -> crate::secrets::Secrets {
     let triggers = (settings.triggers.values()).chain(global.values());
@@ -249,7 +250,9 @@ pub(crate) fn agent_secrets(
         .chain(layers.signing_secrets.iter().map(String::as_str))
         .collect();
     (settings.secrets.iter())
-        .filter(|(name, _)| !signing.contains(name.as_str()))
+        .filter(|(name, _)| {
+            !signing.contains(name.as_str()) && !excluded_global.contains(name.as_str())
+        })
         .map(|(name, secret)| (name.clone(), secret.clone()))
         .collect()
 }
