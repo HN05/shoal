@@ -312,3 +312,59 @@ fn sqlite_write_errors_report_exhaustion_only_for_space_or_quota() {
     assert!(storage_full(&error, ErrorKind::StorageFull));
     assert!(!storage_full(&error, ErrorKind::PermissionDenied));
 }
+
+#[tokio::test]
+async fn sqlite_full_discards_pending_records_and_preserves_commits_on_reopen() -> Result<()> {
+    use crate::test_kinds::{Note, NoteWriter, Notes, SCHEMAS};
+
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("state.db");
+    let store = Store::open_with(path.clone(), SCHEMAS, Syncs::Kept).await?;
+    store
+        .write(|tx| {
+            tx.put(&NoteWriter, Note::new("committed"));
+            tx.execute_batch("CREATE TABLE payload(data BLOB)")?;
+            Ok(())
+        })
+        .await?;
+    let maximum = store
+        .run(|db| {
+            let maximum: i64 = db.query_row("PRAGMA max_page_count", [], |row| row.get(0))?;
+            db.pragma_update(None, "max_page_count", 1)?;
+            Ok(maximum)
+        })
+        .await?;
+    let full = store.watch_storage_full();
+    let error = store
+        .write(|tx| {
+            tx.put(&NoteWriter, Note::new("interrupted"));
+            tx.execute("INSERT INTO payload VALUES(zeroblob(1048576))", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+    assert!(storage_full(&error, std::io::ErrorKind::Other), "{error:#}");
+    assert!(full.has_changed()?);
+    assert!(store.state().get::<Notes>(&"interrupted".into()).is_none());
+    store
+        .run(move |db| {
+            db.pragma_update(None, "max_page_count", maximum)?;
+            Ok(())
+        })
+        .await?;
+    store
+        .write(|tx| {
+            tx.put(&NoteWriter, Note::new("recovered"));
+            Ok(())
+        })
+        .await?;
+    store.shutdown().await;
+    drop(store);
+    let reopened = Store::open_with(path, SCHEMAS, Syncs::Kept).await?;
+    let state = reopened.state();
+    assert!(state.get::<Notes>(&"committed".into()).is_some());
+    assert!(state.get::<Notes>(&"interrupted".into()).is_none());
+    assert!(state.get::<Notes>(&"recovered".into()).is_some());
+    reopened.shutdown().await;
+    Ok(())
+}

@@ -42,6 +42,7 @@ async fn a_log_read_runs_while_the_store_thread_writes() -> Result<()> {
     // A hang guard: a read that queued behind the write would never end.
     let read = tokio::time::timeout(Duration::from_secs(60), read_sequences(&store));
     assert_eq!(read.await??, [1]);
+    assert!(!root.path().join("state.db-shm").try_exists()?);
     release.send(())?;
     writer.await??;
     assert_eq!(read_sequences(&store).await?, [1, 2]);
