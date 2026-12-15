@@ -215,13 +215,13 @@ pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
 /// the default mode's worktree, which it always opens.
 pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
     for (name, mode) in &config.modes {
-        crate::validate::name("mode", name)?;
-        ensure_configurable(&name.as_str().into())?;
-        ensure!(
-            mode.idle_wake_minutes
-                .is_none_or(|minutes| minutes <= MAX_IDLE_WAKE_MINUTES),
-            "modes.{name}.idle_wake_minutes must be at most {MAX_IDLE_WAKE_MINUTES}"
-        );
+        crate::config_error::at(&["modes", name], crate::validate::name("mode", name))?;
+        crate::config_error::at(&["modes", name], ensure_configurable(&name.as_str().into()))?;
+        crate::config_error::ensure(
+            &format!("modes.{name}.idle_wake_minutes"),
+            mode.idle_wake_minutes.is_none_or(|minutes| minutes <= MAX_IDLE_WAKE_MINUTES),
+            format_args!("modes.{name}.idle_wake_minutes must be at most {MAX_IDLE_WAKE_MINUTES}"),
+        )?;
     }
     let default = ModeName::DEFAULT;
     let default_mode = config.modes.get(default.as_str());
@@ -240,7 +240,7 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
          workspace on a branch; define another mode for workspaces at a commit"
     );
     for name in config.rules.keys() {
-        crate::validate::name("rule", name)?;
+        crate::config_error::at(&["rules", name], crate::validate::name("rule", name))?;
     }
     Ok(())
 }
@@ -344,7 +344,12 @@ pub(crate) fn check(modes: &BTreeMap<String, Mode>, rules: &BTreeMap<String, Rul
         if let Some(label) = &mode.label
             && let Some(first) = labelled.insert(label, name)
         {
-            bail!("modes.{first} and modes.{name} both have label {label:?}; give each its own");
+            return crate::config_error::at(
+                &["modes", name, "label"],
+                Err(anyhow::anyhow!(
+                    "modes.{first} and modes.{name} both have label {label:?}; give each its own"
+                )),
+            );
         }
         ensure!(
             mode.repository || !mode.worktree,
@@ -352,7 +357,12 @@ pub(crate) fn check(modes: &BTreeMap<String, Mode>, rules: &BTreeMap<String, Rul
              repository"
         );
         if let Some(rule) = mode.rules.iter().find(|rule| !rules.contains_key(*rule)) {
-            bail!("modes.{name} names rule {rule}, which no config defines");
+            return crate::config_error::at(
+                &["modes", name, "rules"],
+                Err(anyhow::anyhow!(
+                    "modes.{name} names rule {rule}, which no config defines"
+                )),
+            );
         }
     }
     Ok(())

@@ -1,6 +1,6 @@
 use crate::config::options::Options;
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
@@ -28,28 +28,35 @@ const DEFAULT_IMAGE: &str = "data.forgejo.org/oci/node:lts";
 impl RunnerConfig {
     pub(super) fn validate(&self) -> Result<()> {
         if let Some(image) = &self.default_image {
-            ensure!(
+            crate::config_error::ensure(
+                "runner.default_image",
                 !image.is_empty() && !image.chars().any(char::is_whitespace),
-                "runner.default_image must name an image, without spaces: {image:?}"
-            );
+                format_args!("runner.default_image must name an image, without spaces: {image:?}"),
+            )?;
         }
         let Some(labels) = &self.labels else {
             return Ok(());
         };
-        ensure!(
+        crate::config_error::ensure(
+            "runner.labels",
             !labels.is_empty(),
-            "runner.labels needs a label; `runner.enabled = false` turns the runner off"
-        );
+            format_args!(
+                "runner.labels needs a label; `runner.enabled = false` turns the runner off"
+            ),
+        )?;
         for label in labels {
             let plain = label.replace(OS, "").replace(ARCH, "");
-            ensure!(
+            crate::config_error::ensure(
+                "runner.labels",
                 !label.is_empty()
                     && !plain
                         .chars()
                         .any(|c| c.is_whitespace() || matches!(c, ',' | ':' | '{' | '}')),
-                "runner.labels entries must be non-empty, without spaces, commas, colons \
+                format_args!(
+                    "runner.labels entries must be non-empty, without spaces, commas, colons \
                  or placeholders besides {OS} and {ARCH}: {label:?}"
-            );
+                ),
+            )?;
         }
         Ok(())
     }

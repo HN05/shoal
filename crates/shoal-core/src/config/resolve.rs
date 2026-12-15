@@ -90,9 +90,12 @@ impl Stack {
         ];
         follow_references(&mut configs)?;
         let [built_in, layers @ ..] = &mut configs;
-        built_in
-            .agents
-            .add_launchers(layers.iter().map(|layer| &layer.agents))?;
+        crate::config_error::at(
+            &["agents"],
+            built_in
+                .agents
+                .add_launchers(layers.iter().map(|layer| &layer.agents)),
+        )?;
         let [
             built_in,
             shared_config,
@@ -137,11 +140,14 @@ impl Stack {
         // Each layer is valid alone; the repository's layered names must agree
         // too. A repository name that shadows a global one is allocation's
         // concern, so a conflict there never blocks the workspace's settings.
-        crate::resources::definitions(&repository.resources, &repository.resource_pools)
-            .context("layered repository config")?;
+        crate::config_error::at(
+            &["resource_pools"],
+            crate::resources::definitions(&repository.resources, &repository.resource_pools)
+                .context("layered repository config"),
+        )?;
         base.merge(repository, Merge::RepositoryOverGlobal);
         let settings = base.resolve("")?;
-        settings.ports.validate()?;
+        crate::config_error::at(&["ports"], settings.ports.validate())?;
         Ok(settings)
     }
 

@@ -10,14 +10,14 @@ use crate::named_commands::{self, Commands};
 
 pub(crate) fn layer(agents: &Agents) -> Result<()> {
     for (path, agent) in agents.entries() {
-        entry(&path, agent)?;
+        crate::config_error::key(&path, entry(&path, agent))?;
     }
     for (name, agent) in &agents.profiles {
-        crate::validate::name("AI tool", name)?;
+        crate::config_error::at(&["agents", "profiles", name], crate::validate::name("AI tool", name))?;
         if agent.command.is_some() || agent.base.is_some() || agent.resume_command.is_some() {
-            agent_name(name).with_context(|| format!("agents.profiles.{name}"))?;
+            agent_name(name).with_context(|| crate::config_error::context(&format!("agents.profiles.{name}")))?;
         }
-        ensure_no_cycle(agents, name).with_context(|| format!("agents.profiles.{name}.base"))?;
+        ensure_no_cycle(agents, name).with_context(|| crate::config_error::context(&format!("agents.profiles.{name}.base")))?;
     }
     Ok(())
 }
@@ -26,10 +26,10 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
     layer(agents)?;
     for (path, agent) in agents.entries() {
         if let Some(base) = &agent.base {
-            ensure!(
-                agents.runs_as_agent(base),
-                "{path}.base: {base:?} is not a built-in AI tool or one configured with a command or base"
-            );
+            crate::config_error::ensure(
+                &format!("{path}.base"), agents.runs_as_agent(base),
+                format_args!("{path}.base: {base:?} is not a built-in AI tool or one configured with a command or base"),
+            )?;
         }
     }
     for (name, agent) in &agents.profiles {
@@ -62,7 +62,7 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
 
 fn entry(path: &str, agent: &Agent) -> Result<()> {
     if let Some(base) = &agent.base {
-        agent_name(base).with_context(|| format!("{path}.base"))?;
+        agent_name(base).with_context(|| crate::config_error::context(&format!("{path}.base")))?;
     }
     for (key, command) in [
         ("command", &agent.command),
@@ -70,16 +70,17 @@ fn entry(path: &str, agent: &Agent) -> Result<()> {
     ] {
         if let Some(argv) = command {
             named_commands::validate(&Commands::from([("agent".to_owned(), argv.clone())]))
-                .with_context(|| format!("{path}.{key}"))?;
+                .with_context(|| crate::config_error::context(&format!("{path}.{key}")))?;
         }
     }
-    ensure!(
-        agent.prompt_cache_minutes != Some(0),
-        "{path}.prompt_cache_minutes must be at least 1"
-    );
+    crate::config_error::ensure(
+        &format!("{path}.prompt_cache_minutes"), agent.prompt_cache_minutes != Some(0),
+        format_args!("{path}.prompt_cache_minutes must be at least 1"),
+    )?;
     environment(agent).with_context(|| path.to_owned())?;
     if let Some(directory) = &agent.skill_dir {
-        written_skill_dir(directory).with_context(|| format!("{path}.skill_dir"))?;
+        written_skill_dir(directory)
+            .with_context(|| crate::config_error::context(&format!("{path}.skill_dir")))?;
     }
     crate::agent::ModelChoice {
         model: agent.model.clone(),
@@ -99,7 +100,8 @@ fn entry(path: &str, agent: &Agent) -> Result<()> {
         ("effort_args", &agent.effort_args, &["{effort}"][..]),
     ] {
         if let Some(argv) = argv {
-            validate_arguments(argv, placeholders).with_context(|| format!("{path}.{key}"))?;
+            validate_arguments(argv, placeholders)
+                .with_context(|| crate::config_error::context(&format!("{path}.{key}")))?;
         }
     }
     let schema = ["{schema}", "{schema_json}"];
@@ -116,11 +118,12 @@ fn entry(path: &str, agent: &Agent) -> Result<()> {
                 true => validate_arguments(argv, &["{session}"]),
                 false => Ok(()),
             })
-            .with_context(|| format!("{path}.{key}"))?;
+            .with_context(|| crate::config_error::context(&format!("{path}.{key}")))?;
     }
     // An empty `add_dir` turns the built-in one off.
     if let Some(argv) = agent.add_dir.as_ref().filter(|argv| !argv.is_empty()) {
-        validate_arguments(argv, &["{directory}"]).with_context(|| format!("{path}.add_dir"))?;
+        validate_arguments(argv, &["{directory}"])
+            .with_context(|| crate::config_error::context(&format!("{path}.add_dir")))?;
     }
     Ok(())
 }

@@ -13,7 +13,11 @@ pub struct AlertsConfig {
 impl AlertsConfig {
     pub(crate) fn validate(&self) -> anyhow::Result<()> {
         if let Some(seconds) = self.settle_seconds {
-            anyhow::ensure!(seconds <= 60, "alerts.settle_seconds must be at most 60");
+            crate::config_error::ensure(
+                "alerts.settle_seconds",
+                seconds <= 60,
+                format_args!("alerts.settle_seconds must be at most 60"),
+            )?;
         }
         Ok(())
     }
