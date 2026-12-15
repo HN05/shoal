@@ -1,0 +1,77 @@
+module diskEmergency {
+  type Seed = Waiting | Running | Signalled
+  type Sample = Idle | Reading | Interrupted
+
+  var seed: Seed
+  var held: bool
+  var reserve: bool
+  var sample: Sample
+
+  action init = all {
+    seed' = Waiting,
+    held' = false,
+    reserve' = true,
+    sample' = Idle,
+  }
+
+  action admit = all {
+    not(held),
+    seed == Waiting,
+    seed' = Running,
+    held' = held,
+    reserve' = reserve,
+    sample' = sample,
+  }
+
+  action emergency = all {
+    held' = true,
+    seed' = if (seed == Running) Signalled else seed,
+    reserve' = false,
+    sample' = if (sample == Idle) Idle else Interrupted,
+  }
+
+  action endSeed = all {
+    seed != Waiting,
+    seed' = Waiting,
+    held' = held,
+    reserve' = reserve,
+    sample' = sample,
+  }
+
+  action beginSample = all {
+    sample == Idle,
+    sample' = Reading,
+    held' = held,
+    seed' = seed,
+    reserve' = reserve,
+  }
+
+  action finishSample(healthy: bool) = all {
+    sample != Idle,
+    sample' = Idle,
+    seed' = seed,
+    held' = held and not(healthy and sample == Reading),
+    reserve' = reserve or (healthy and sample == Reading),
+  }
+
+  action step = any {
+    admit, emergency, endSeed, beginSample,
+    finishSample(false), finishSample(true),
+  }
+
+  val invariants = all {
+    held implies seed != Running,
+    not(reserve) implies held,
+    sample == Interrupted implies held,
+  }
+
+  run aSecondFillInvalidatesRecoveryTest =
+    init.then(admit).then(emergency).then(endSeed)
+      .then(beginSample).then(emergency).then(finishSample(true))
+      .expect(held and not(reserve) and invariants)
+
+  run onlyAFreshSampleReopensAdmissionTest =
+    init.then(emergency).then(beginSample).then(finishSample(false))
+      .then(beginSample).then(finishSample(true)).then(admit)
+      .expect(seed == Running and reserve and invariants)
+}
