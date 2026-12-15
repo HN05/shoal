@@ -494,6 +494,7 @@ fn a_chat_can_answer_a_remote_worker_without_switching_edits() {
     assert!(text.contains(&format!("shoal send {number}")), "{asked}");
     assert!(!text.contains("thread switch"), "{asked}");
     let mut command = hub.command();
+    command.env("SHOAL_SPACE", &coordinator);
     command.env("SHOAL_SCOPE_TOKEN", hub.chat_scope(&coordinator));
     hub.ok_from(&mut command, &["send", &number, "SQLite"]);
     message_with(&laptop, &child, "SQLite");
