@@ -34,7 +34,12 @@ impl Describing<'_> {
     }
 
     pub(super) async fn review(&self, workspace: &SpaceId, number: u32) -> Result<ReviewLine> {
-        let review = match self.daemon.reviews().numbered(workspace, number).await? {
+        let review = match self
+            .daemon
+            .reviews()
+            .numbered(self.caller, workspace, number)
+            .await?
+        {
             Numbered::Here(review) => review,
             Numbered::Absent => bail!("its workspace has no review{number}"),
             Numbered::Elsewhere => {

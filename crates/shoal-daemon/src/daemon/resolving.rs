@@ -387,15 +387,22 @@ impl NumberedItems for Manager {
 }
 
 impl Reviews for Manager {
-    fn numbered<'a>(&'a self, space: &'a SpaceId, number: u32) -> BoxFuture<'a, Result<Numbered>> {
+    fn numbered<'a>(
+        &'a self,
+        caller: &'a Caller,
+        space: &'a SpaceId,
+        number: u32,
+    ) -> BoxFuture<'a, Result<Numbered>> {
         Box::pin(async move {
             if !self.spaces.holds_space(&SpaceSelector::id(space)).await? {
                 return Ok(Numbered::Elsewhere);
             }
-            Ok(match self.reviews.numbered(space.clone(), number).await? {
-                Some(id) => Numbered::Here(Box::new(self.reviews.review(self, id).await?)),
-                None => Numbered::Absent,
-            })
+            let Some(id) = self.reviews.numbered(space.clone(), number).await? else {
+                return Ok(Numbered::Absent);
+            };
+            let review = self.reviews.review(self, id).await?;
+            let seen = super::requests::reviews::seen_by(self, caller, review).await?;
+            Ok(Numbered::Here(Box::new(seen)))
         })
     }
 }

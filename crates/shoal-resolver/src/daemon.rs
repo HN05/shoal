@@ -215,8 +215,14 @@ pub trait Alerts: Send + Sync {
 
 #[interface]
 pub trait Reviews: Send + Sync {
-    /// The review numbered `number` among the workspace `space`'s.
-    fn numbered<'a>(&'a self, space: &'a SpaceId, number: u32) -> BoxFuture<'a, Result<Numbered>>;
+    /// The review numbered `number` among the workspace `space`'s, with
+    /// only the comments `caller` reads.
+    fn numbered<'a>(
+        &'a self,
+        caller: &'a Caller,
+        space: &'a SpaceId,
+        number: u32,
+    ) -> BoxFuture<'a, Result<Numbered>>;
 }
 
 /// A workspace's review by its number, as this machine finds it.

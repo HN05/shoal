@@ -141,13 +141,15 @@ async fn review(
         ..item
     });
     let entity = match reviewed {
-        Entity::Space { id, .. } => match daemon.reviews().numbered(&id, item.number).await? {
-            Numbered::Absent => return Err(absent(whole)),
-            Numbered::Here(_) | Numbered::Elsewhere => Entity::Review {
-                workspace: id,
-                number: item.number,
-            },
-        },
+        Entity::Space { id, .. } => {
+            match daemon.reviews().numbered(caller, &id, item.number).await? {
+                Numbered::Absent => return Err(absent(whole)),
+                Numbered::Here(_) | Numbered::Elsewhere => Entity::Review {
+                    workspace: id,
+                    number: item.number,
+                },
+            }
+        }
         Entity::Item { url } => Entity::PrReview {
             url,
             number: item.number,

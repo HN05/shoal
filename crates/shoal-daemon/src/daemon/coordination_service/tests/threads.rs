@@ -932,6 +932,32 @@ async fn a_pending_reviews_comments_show_in_the_review_to_its_writers_side_only(
     assert_eq!(seen(Caller::root().clone()).await, 1);
 }
 
+#[tokio::test]
+async fn a_review_status_line_counts_only_the_comments_its_reader_reads() {
+    use shoal_resolver::daemon::{Numbered, Reviews};
+    let tree = tree().await;
+    let (manager, parent) = (&tree.manager, caller(&tree.parent));
+    let opening = ThreadOpening {
+        severity: Some(Severity::Blocker),
+        ..ThreadOpening::named("Unclear name")
+    };
+    let to = SpaceSelector::id(&tree.child.id);
+    let opened = (manager.coordination).open_thread(&**manager, &parent, opening, None, Some(&to));
+    opened.await.unwrap();
+    let workspace = &tree.child.id;
+    let status = |caller: Caller| async move {
+        match Reviews::numbered(&**manager, &caller, workspace, 1)
+            .await
+            .unwrap()
+        {
+            Numbered::Here(review) => review.status(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(status(caller(&tree.child)).await, "pending");
+    assert_eq!(status(parent).await, "pending: 1 blocker");
+}
+
 /// A comment with a severity towards a workspace below starts its writer's
 /// review of it; towards the writer's coordinator it starts none.
 #[tokio::test]

@@ -587,7 +587,12 @@ impl NumberedItems for StandIn {
 impl Reviews for StandIn {
     /// Each review the stand-in numbers is a finished review of its
     /// workspace's committed work.
-    fn numbered<'a>(&'a self, space: &'a SpaceId, number: u32) -> BoxFuture<'a, Result<Numbered>> {
+    fn numbered<'a>(
+        &'a self,
+        _: &'a Caller,
+        space: &'a SpaceId,
+        number: u32,
+    ) -> BoxFuture<'a, Result<Numbered>> {
         if self.reviews_elsewhere.contains(space) {
             return ready(Numbered::Elsewhere);
         }
