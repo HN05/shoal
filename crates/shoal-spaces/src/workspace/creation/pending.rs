@@ -2,7 +2,7 @@
 //! one, which its preparation or the creation that recorded it creates.
 
 use super::super::checkpoints::RestoredFiles;
-use super::{Configured, WorkspaceSource};
+use super::{Configured, RecordedWorkspace, WorkspaceSource};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -15,6 +15,7 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Context, Result, bail, ensure};
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
@@ -204,16 +205,22 @@ impl Spaces {
         workspace: &SpaceSelector,
     ) -> Result<Workspace> {
         let workspace = self.workspace(workspace).await?;
-        if let Err(error) = self.settle_pending_base(daemon, &workspace).await {
-            return self.record_creation(&workspace, Err(error)).await;
-        }
+        let base = self.settle_pending_base(daemon, &workspace).await;
         let (repo, git) = daemon
             .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         // Read again under the Git gate, which a removal takes first.
         let workspace = self.workspace_by_id(&workspace.id).await?;
-        self.create_recorded_worktree(daemon, &repo, &workspace, git)
+        let recorded = self.claim_pending_worktree(&workspace).await?;
+        if let Err(error) = base {
+            let failed = self.record_creation(&workspace, Err(error)).await;
+            if let Some(creation) = recorded.creation {
+                creation.release().await?;
+            }
+            return failed;
+        }
+        self.create_recorded_worktree(daemon, &repo, recorded, git)
             .await
     }
 
@@ -224,6 +231,25 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
+        recorded: RecordedWorkspace,
+        git: gates::Gate,
+    ) -> Result<Workspace> {
+        let RecordedWorkspace {
+            workspace,
+            creation,
+        } = recorded;
+        let creation = creation.context("worktree creation requires a recorded claim")?;
+        let created = self
+            .create_claimed_worktree(daemon, repo, &workspace, git)
+            .await;
+        creation.release().await?;
+        created
+    }
+
+    async fn create_claimed_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
         workspace: &Workspace,
         git: gates::Gate,
     ) -> Result<Workspace> {
@@ -231,7 +257,8 @@ impl Spaces {
             source,
             git_profile,
             mode,
-        } = self.claim_pending_worktree(workspace).await?;
+        } = rows::read(&self.store.state(), &workspace.id)?
+            .context("the claimed worktree has no creation plan")?;
         let git_profile = git_profile.as_deref();
         let (workspace, creation) = match self.prepared_creation(repo, workspace, source).await {
             Ok(prepared) => prepared,
@@ -458,11 +485,17 @@ impl Spaces {
     /// The workspace goes back to preparing for the creation. Refuses one
     /// that has its worktree or that another operation, such as a removal,
     /// holds.
-    async fn claim_pending_worktree(&self, workspace: &Workspace) -> Result<PendingWorktree> {
+    pub(in crate::workspace) async fn claim_pending_worktree(
+        &self,
+        workspace: &Workspace,
+    ) -> Result<RecordedWorkspace> {
         let (id, name) = (workspace.id.clone(), workspace.name.clone());
-        self.store
-            .write(move |tx| {
-                let Some(plan) = rows::read(&tx.state(), &id)? else {
+        let workspace = workspace.clone();
+        let wanted = Wanted::exclusive(ClaimKind::Creation, [&id]);
+        let (creation, ()) = self
+            .claims
+            .try_take_recorded(wanted, move |tx, _| {
+                let Some(_plan) = rows::read(&tx.state(), &id)? else {
                     bail!("{name} already has its worktree");
                 };
                 let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
@@ -473,13 +506,18 @@ impl Spaces {
                     WorkspaceState::Preparing,
                     None,
                 )? {
-                    Transition::Moved => Ok(plan),
+                    Transition::Moved => Ok(Some(())),
                     Transition::Stale(_) | Transition::Gone => {
                         bail!("another operation holds {name}")
                     }
                 }
             })
-            .await
+            .await?
+            .context("another attempt is creating the workspace's worktree")?;
+        Ok(RecordedWorkspace {
+            workspace,
+            creation: Some(creation),
+        })
     }
 }
 

@@ -39,8 +39,12 @@ module lifecycle {
   // it, as when its work panics.
   type Outcome = Succeeded | Errored | EndedEarly
 
+  type Creation = NoCreation | GitWork | Seeding
+
   type State = {
     life: Life,
+    creation: Creation,
+    pendingWorktree: bool,
     ops: int -> Op,
     // The setup's execution is recorded and has not ended. Its wrapper is
     // a process of its own, which outlives the daemon.
@@ -91,6 +95,8 @@ module lifecycle {
     nondet life = Set(Ready, Preparing(P::AwaitingBlockers)).oneOf()
     s' = {
       life: life,
+      creation: NoCreation,
+      pendingWorktree: false,
       ops: OPS.mapBy(_ => Idle),
       setupRuns: false,
       moveRecorded: false,
@@ -108,6 +114,7 @@ module lifecycle {
   // only a ready one (`branch_change::reserve`), a removal also a
   // preparation whose setup never started (`RemovalRules::awaiting_setup`).
   def reservable(kind: Kind): bool = and {
+    s.creation == NoCreation,
     not(s.moveRecorded),
     match kind {
       | BranchChange => s.life == Ready
@@ -178,6 +185,8 @@ module lifecycle {
   // repository move is pending (`ExecutionKindExt::reserve`,
   // `setup::reserve`).
   action setupStarts = all {
+    s.creation == NoCreation,
+    not(s.pendingWorktree),
     not(s.setupRuns),
     not(s.moveRecorded),
     s.life == Ready or s.life == Failed or s.life == Preparing(P::AwaitingBlockers),
@@ -202,7 +211,50 @@ module lifecycle {
   // waiting to run.
   action workspaceRestored = all {
     s.life == Gone,
-    s' = ran({ ...s, life: Preparing(P::AwaitingBlockers) }),
+    s' = ran({ ...s, life: Preparing(P::AwaitingBlockers), pendingWorktree: true }),
+  }
+
+  // Workspace insertion records an immediate attempt and its claim together
+  // (`insert_workspace_as`); a deferred plan has no active claim.
+  action workspaceRecorded(immediate: bool): bool = all {
+    s.life == Gone,
+    not(s.setupRuns),
+    s' = ran({ ...s,
+      life: Preparing(P::AwaitingBlockers),
+      pendingWorktree: true,
+      creation: if (immediate) GitWork else NoCreation,
+    }),
+  }
+
+  // Taking the claim and moving to preparing share a transaction
+  // (`claim_pending_worktree`).
+  action creationStarts = all {
+    s.pendingWorktree,
+    s.creation == NoCreation,
+    not(s.setupRuns),
+    not(s.moveRecorded),
+    s.life == Failed or s.life == Preparing(P::AwaitingBlockers),
+    s' = ran({ ...s, life: Preparing(P::AwaitingBlockers), creation: GitWork }),
+  }
+
+  // Seeding releases the Git gate while retaining the claim
+  // (`settle_creation`, `settle_copy`).
+  action creationSeeds = all {
+    s.creation == GitWork,
+    s' = ran({ ...s, creation: Seeding }),
+  }
+
+  action creationEnds(outcome: Outcome): bool = all {
+    s.creation != NoCreation,
+    s' = ran({ ...s,
+      creation: NoCreation,
+      pendingWorktree: outcome != Succeeded,
+      life: match outcome {
+        | Succeeded => Ready
+        | Errored => Failed
+        | EndedEarly => s.life
+      },
+    }),
   }
 
   // ---- A repository move
@@ -212,6 +264,7 @@ module lifecycle {
   // operation holds or one that runs a command (`record_move`,
   // `movable_records`, `repository_move::reconcile`).
   action repositoryMoveStarts = all {
+    s.creation == NoCreation,
     not(s.moveRecorded),
     not(s.setupRuns),
     s.life == Ready or s.life == Failed,
@@ -247,7 +300,7 @@ module lifecycle {
   }
 
   action daemonRestarts(moveFinishes: bool): bool = all {
-    val quarantine = { ...s, life: quarantined(s.life), ops: OPS.mapBy(_ => Idle) }
+    val quarantine = { ...s, life: quarantined(s.life), ops: OPS.mapBy(_ => Idle), creation: NoCreation }
     val started = if (s.moveRecorded and moveFinishes)
       { ...quarantine, life: if (quarantine.life == Failed) s.moveReturnsTo else quarantine.life, moveRecorded: false }
       else quarantine
@@ -265,6 +318,10 @@ module lifecycle {
       setupStarts,
       setupEnds(flag),
       workspaceRestored,
+      workspaceRecorded(flag),
+      creationStarts,
+      creationSeeds,
+      creationEnds(outcome),
       repositoryMoveStarts,
       repositoryMoveEnds,
       daemonRestarts(flag),
@@ -303,7 +360,16 @@ module lifecycle {
   val aRestartLeavesNoneHeld =
     s.restarted implies (not(isTransient(s.life)) or s.life == Preparing(P::AwaitingBlockers))
 
+  val aCreationKeepsItsWorkspace =
+    s.creation != NoCreation implies and {
+      s.pendingWorktree,
+      s.life == Preparing(P::AwaitingBlockers),
+      not(s.setupRuns),
+      OPS.forall(o => not(holding(s.ops.get(o)))),
+    }
+
   val invariants = and {
+    aCreationKeepsItsWorkspace,
     oneHolderAtATime,
     anOperationKeepsWhatItHolds,
     aTransientStateHasItsHolder,
@@ -371,4 +437,30 @@ module lifecycle {
       .then(reserve(1, Removal))
       .then(operationEnds(1, EndedEarly, false))
       .then(all { assert(s.life == Failed), s' = s })
+  run creationExcludesSetupAndRemovalThroughSeedingTest =
+    init
+      .then(s' = { ...s, life: Gone })
+      .then(workspaceRecorded(true))
+      .then(creationSeeds)
+      .then(all { assert(not(reservable(Removal))), assert(s.creation == Seeding), s' = s })
+      .then(creationEnds(Succeeded))
+      .then(setupStarts)
+      .then(setupEnds(false))
+      .then(reserve(1, Removal))
+      .then(operationEnds(1, Succeeded, false))
+
+  run deferredCreationClaimsBeforeItRunsAndRetriesAfterCancellationTest =
+    init
+      .then(s' = { ...s, life: Gone })
+      .then(workspaceRecorded(false))
+      .then(all { assert(reservable(Removal)), s' = s })
+      .then(creationStarts)
+      .then(creationSeeds)
+      .then(creationEnds(EndedEarly))
+      .then(all { assert(reservable(Removal)), s' = s })
+      .then(creationStarts)
+      .then(daemonRestarts(false))
+      .then(creationStarts)
+      .then(creationEnds(Succeeded))
+
 }

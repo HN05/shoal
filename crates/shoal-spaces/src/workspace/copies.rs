@@ -241,9 +241,9 @@ impl Spaces {
             }
         };
         if new.pending {
-            return self.workspace_by_id(&workspace.id).await;
+            return self.workspace_by_id(&workspace.workspace.id).await;
         }
-        self.create_recorded_worktree(daemon, &repo, &workspace, git)
+        self.create_recorded_worktree(daemon, &repo, workspace, git)
             .await
     }
 
@@ -293,16 +293,14 @@ impl Spaces {
         materialized: Result<Configured>,
         git: gates::Gate,
     ) -> Result<Workspace> {
-        let creation = self.hold_creation(workspace, git).await?;
+        drop(git);
         let seeded = self
             .seed_worktree(daemon, repo, workspace, materialized)
             .await;
         let started = self
             .record_copy_start(daemon, workspace, source, seeded)
             .await;
-        let created = self.record_creation(workspace, started).await;
-        creation.release().await?;
-        created
+        self.record_creation(workspace, started).await
     }
 
     /// The workspace is live, or removed when the request names a checkpoint.
@@ -478,7 +476,7 @@ impl Spaces {
         source: &Source,
         place: CopyPlace,
         new: &NewWorkspace<'_>,
-    ) -> Result<Workspace> {
+    ) -> Result<super::creation::RecordedWorkspace> {
         // Without a name of its own, a copy is named after the branch it
         // asks for.
         let requested = match &place {
@@ -513,7 +511,7 @@ impl Spaces {
         (requested, at): (String, Option<CommitId>),
         copied: Copied,
         new: &NewWorkspace<'_>,
-    ) -> Result<Workspace> {
+    ) -> Result<super::creation::RecordedWorkspace> {
         let head = match at {
             None => {
                 shoal_refs::check_branch_name(&requested)?;
@@ -549,8 +547,14 @@ impl Spaces {
         record.disposable = new.options.disposable;
         let pending = PendingWorktree::copy(copied.source, copied.checkpoint, new.git_profile);
         let parent = self.parent_link(daemon, new.parent.clone()).await?;
-        self.insert_workspace(record, base_branch, parent, Some(pending), chosen)
-            .await
+        self.insert_workspace(
+            record,
+            base_branch,
+            parent,
+            super::creation::WorktreePlan::pending(pending, new.pending),
+            chosen,
+        )
+        .await
     }
 
     async fn materialize_copy_worktree(

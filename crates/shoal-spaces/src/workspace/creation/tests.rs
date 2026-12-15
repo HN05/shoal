@@ -68,6 +68,17 @@ async fn a_creation_that_fails_after_its_branch_stays_retryable() {
     let workspace = only_workspace(&manager).await;
     assert_eq!(workspace.state, WorkspaceState::Failed);
     assert!(workspace.checkout.is_pending());
+    assert!(
+        !manager
+            .spaces
+            .claims
+            .is_claimed(
+                shoal_daemon_base::claims::ClaimKind::Creation,
+                workspace.id.as_str(),
+            )
+            .await
+            .unwrap()
+    );
     // The branch Git created before the worktree failed is the one a retry
     // checks out.
     assert!(!git(&path, &["branch", "--list", "topic"]).trim().is_empty());

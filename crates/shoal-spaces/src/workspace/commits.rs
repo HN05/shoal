@@ -16,7 +16,7 @@ use shoal_store::workspace_records::{StoredBase, StoredHead};
 use super::super::workspace::{
     NewWorkspace,
     checkpoints::RestoredFiles,
-    creation::{Configured, PendingWorktree},
+    creation::{Configured, PendingWorktree, RecordedWorkspace, WorktreePlan},
 };
 use crate::{
     git,
@@ -43,13 +43,13 @@ pub(super) struct Start {
 /// Recorded before its worktree is checked out at the job's commit.
 pub struct RecordedJobWorkspace {
     repo: Repository,
-    workspace: Workspace,
+    workspace: RecordedWorkspace,
     git: gates::Gate,
 }
 
 impl RecordedJobWorkspace {
     pub fn id(&self) -> &SpaceId {
-        &self.workspace.id
+        &self.workspace.workspace.id
     }
 }
 
@@ -199,14 +199,17 @@ impl Spaces {
                 repo,
                 (&start.directory, name),
                 (start.at, start.diff_ref),
-                (new, PendingWorktree::commit(head)),
+                (
+                    new,
+                    WorktreePlan::pending(PendingWorktree::commit(head), pending),
+                ),
                 options,
             )
             .await?;
         if pending {
-            return self.workspace_by_id(&workspace.id).await;
+            return self.workspace_by_id(&workspace.workspace.id).await;
         }
-        self.create_recorded_worktree(daemon, repo, &workspace, git)
+        self.create_recorded_worktree(daemon, repo, workspace, git)
             .await
     }
 
@@ -232,6 +235,7 @@ impl Spaces {
             .await?;
         fetch_job_commit(&repo, commit, reference).await?;
         if let Some(workspace) = self.pending_job_workspace(space, &repo.id).await {
+            let workspace = self.claim_pending_worktree(&workspace).await?;
             return Ok(RecordedJobWorkspace {
                 repo,
                 workspace,
@@ -276,7 +280,7 @@ impl Spaces {
             workspace,
             git,
         } = recorded;
-        self.create_recorded_worktree(daemon, &repo, &workspace, git)
+        self.create_recorded_worktree(daemon, &repo, workspace, git)
             .await
     }
 
@@ -483,7 +487,7 @@ impl Spaces {
                 &repo,
                 (&directory, removed.name.clone()),
                 (at, diff_ref),
-                (new, plan),
+                (new, WorktreePlan::Create(plan)),
                 CreationOptions {
                     skip_setup: kept.setup_skipped,
                     disposable: removed.disposable,
@@ -491,7 +495,7 @@ impl Spaces {
                 },
             )
             .await?;
-        self.create_recorded_worktree(daemon, &repo, &workspace, git)
+        self.create_recorded_worktree(daemon, &repo, workspace, git)
             .await
     }
 
@@ -503,9 +507,9 @@ impl Spaces {
         repo: &Repository,
         (directory, name): (&str, SpaceName),
         (at, diff_ref): (StartingCommit, Option<String>),
-        (new, pending): (NewRecord, PendingWorktree),
+        (new, plan): (NewRecord, WorktreePlan),
         options: CreationOptions,
-    ) -> Result<Workspace> {
+    ) -> Result<RecordedWorkspace> {
         let path = self
             .new_workspace_path(daemon, repo, directory, None)
             .await?;
@@ -527,7 +531,7 @@ impl Spaces {
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
         let parent = self.parent_link(daemon, new.parent).await?;
-        self.insert_workspace(workspace, None, parent, Some(pending), true)
+        self.insert_workspace(workspace, None, parent, plan, true)
             .await
     }
 

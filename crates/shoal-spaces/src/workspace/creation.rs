@@ -4,6 +4,7 @@
 use super::super::workspace::{NewWorktreeOptions, branches, checkpoints, stack};
 use super::base_space::NamedBase;
 use insertion::{Inserted, Placement};
+pub(super) use insertion::{RecordedWorkspace, WorktreePlan};
 
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -19,7 +20,6 @@ use anyhow::{Context, Result, bail, ensure};
 pub use pending::pending_copy_source;
 pub(super) use pending::{PendingWorktree, start_on_space_branch};
 pub use pending::{awaits_seeded_worktree, pending_revisions};
-use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber,
@@ -295,19 +295,18 @@ impl Spaces {
         let record = Inserted {
             placement,
             chosen,
-            pending: Some(PendingWorktree::of(
-                (source, files, base_space),
-                git_profile,
-                mode,
-            )),
+            worktree: WorktreePlan::pending(
+                PendingWorktree::of((source, files, base_space), git_profile, mode),
+                pending,
+            ),
         };
         let workspace = self
             .insert_workspace_as(workspace, base_branch, record)
             .await?;
         if pending {
-            return self.workspace_by_id(&workspace.id).await;
+            return self.workspace_by_id(&workspace.workspace.id).await;
         }
-        self.create_recorded_worktree(daemon, repo, &workspace, git)
+        self.create_recorded_worktree(daemon, repo, workspace, git)
             .await
     }
 
@@ -323,7 +322,7 @@ impl Spaces {
         materialized: Result<Configured>,
         git: gates::Gate,
     ) -> Result<Workspace> {
-        let creation = self.hold_creation(workspace, git).await?;
+        drop(git);
         let materialized = self
             .seed_worktree(daemon, repo, workspace, materialized)
             .await;
@@ -331,22 +330,7 @@ impl Spaces {
         if created.is_ok() {
             self.release_carried(daemon, &repo.id).await;
         }
-        creation.release().await?;
         created
-    }
-
-    /// Replaces the repository's Git gate `git` with a claim on the
-    /// workspace's creation, so other starts' Git operations need not wait
-    /// for the seed clone while removal and setup still do.
-    pub(super) async fn hold_creation(
-        &self,
-        workspace: &Workspace,
-        git: gates::Gate,
-    ) -> Result<Claim> {
-        let wanted = Wanted::exclusive(ClaimKind::Creation, [&workspace.id]);
-        let creation = self.claims.take(wanted).await?;
-        drop(git);
-        Ok(creation)
     }
 
     /// Returns whether setup is still needed.

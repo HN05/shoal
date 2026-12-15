@@ -40,7 +40,7 @@ impl Spaces {
         source: &Workspace,
         place: CopyPlace,
         new: &NewWorkspace<'_>,
-    ) -> Result<Workspace> {
+    ) -> Result<super::super::creation::RecordedWorkspace> {
         ensure!(
             source.repository_id() == &repo.id,
             "workspace {} belongs to another repository",

@@ -31,3 +31,76 @@ fn a_worktree_takes_the_seed_unless_it_copies_a_live_or_outside_worktree() {
     };
     assert!(!takes(outside));
 }
+
+#[tokio::test]
+async fn a_pending_attempt_claims_its_transition_and_excludes_a_competitor() -> Result<()> {
+    use crate::stand_in::{Fixture, repository};
+    use crate::workspace::NewWorkspace;
+    use shoal_daemon_base::claims::records;
+    let fixture = Fixture::new().await;
+    let path = repository(fixture.root.path(), "repo");
+    let repo = fixture
+        .register_repository(path.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = fixture
+        .spaces
+        .create_workspace_with(
+            &*fixture,
+            &repo.id,
+            "topic".into(),
+            None,
+            NewWorkspace {
+                pending: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert!(!records::held(
+        &fixture.store.state(),
+        ClaimKind::Creation,
+        workspace.id.as_str()
+    ));
+    fixture
+        .spaces
+        .set_state(
+            &workspace.id,
+            WorkspaceState::Failed,
+            Some("interrupted".into()),
+        )
+        .await?;
+    let attempt = fixture.spaces.claim_pending_worktree(&workspace).await?;
+    let snapshot = fixture.store.state();
+    let state = shoal_store::lifecycle::lifecycle(&snapshot, &workspace.id)
+        .context("the worktree has a lifecycle")?;
+    assert_eq!(state.state, WorkspaceState::Preparing);
+    assert!(records::held(
+        &snapshot,
+        ClaimKind::Creation,
+        workspace.id.as_str()
+    ));
+    let plan = rows::read(&snapshot, &workspace.id)?;
+    let competing = fixture.spaces.claim_pending_worktree(&workspace).await;
+    assert!(competing.is_err(), "a competing attempt must be refused");
+    assert_eq!(rows::read(&fixture.store.state(), &workspace.id)?, plan);
+    let claim = attempt
+        .creation
+        .context("the pending attempt claims creation")?;
+    claim.release().await?;
+    let retry = fixture.spaces.claim_pending_worktree(&workspace).await?;
+    let interrupted = retry.creation.context("a retry claims creation")?;
+    std::mem::forget(interrupted);
+    let fixture = fixture.reopen().await;
+    fixture.spaces.claims.release_earlier_runs().await?;
+    assert!(!records::held(
+        &fixture.store.state(),
+        ClaimKind::Creation,
+        workspace.id.as_str()
+    ));
+    let created = fixture
+        .spaces
+        .create_pending_worktree(&*fixture, &SpaceSelector::id(&workspace.id))
+        .await?;
+    assert!(!created.checkout.is_pending());
+    fixture.store.shutdown().await;
+    Ok(())
+}

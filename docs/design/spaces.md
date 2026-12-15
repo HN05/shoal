@@ -792,6 +792,22 @@ retries the preparation, and `shoal rm`.
 The preparation is an [operation](daemon.md#operations), which a client
 follows by its ID.
 
+### Creation claims
+
+An active worktree creation holds an exclusive `Creation` claim keyed by its
+space ID. Immediate creation records the claim, workspace and worktree plan
+in one transaction. A deferred plan has no claim until a transaction checks
+the plan and moves the workspace to `Preparing`. A competing attempt leaves
+the active claim and plan intact. Adoption in place creates no worktree and
+needs no creation claim.
+
+The creator carries the claim through Git work, seeding, a copy's starting
+checkpoint, recording success or failure and cleanup. It releases the Git
+gate before seeding and never reacquires the gate while holding the claim.
+An early error or cancellation releases the claim too. Startup releases an
+earlier daemon run's claims through [claim recovery](daemon.md#claims);
+the pending plan remains available for retry.
+
 ### Preparations that wait
 
 A preparation that creates a new worktree first waits for the blockers of the

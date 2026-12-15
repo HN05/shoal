@@ -4,8 +4,8 @@
 
 use crate::Spaces;
 use crate::{state::WorkspaceState, store};
-use anyhow::{Result, anyhow, bail};
-use shoal_daemon_base::claims::require_resources_free;
+use anyhow::{Result, anyhow, bail, ensure};
+use shoal_daemon_base::claims::{ClaimKind, records as claims, require_resources_free};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::transitions::Transition;
@@ -201,6 +201,10 @@ impl Spaces {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
+                ensure!(
+                    !claims::held(&tx.state(), ClaimKind::Creation, id.as_str()),
+                    "the workspace's worktree is being created; wait for creation to finish"
+                );
                 check(&tx.read())?;
                 if rules.unattended {
                     let current = crate::spaces::snapshot::state(&tx.read(), &*records, &id)?;
@@ -295,3 +299,6 @@ pub struct RemovalRules {
     /// which setup starts.
     pub awaiting_setup: bool,
 }
+
+#[cfg(test)]
+mod tests;

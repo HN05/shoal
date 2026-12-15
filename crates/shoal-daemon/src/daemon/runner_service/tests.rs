@@ -1984,7 +1984,15 @@ async fn workspace_a_restart_caught_preparing(fixture: &Fixture) -> Workspace {
         .await
         .unwrap();
     let id = recorded.id().clone();
+    assert!(
+        manager
+            .claims
+            .is_claimed(shoal_daemon_base::claims::ClaimKind::Creation, id.as_str(),)
+            .await
+            .unwrap()
+    );
     drop(recorded);
+    manager.claims.released(shoal_daemon_base::claims::ClaimKind::Creation, id.as_str()).await.unwrap();
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert_eq!(workspace.state, crate::state::WorkspaceState::Preparing);
     workspace
@@ -2039,6 +2047,7 @@ async fn a_claim_a_crash_cut_off_before_recording_it_is_made_again_in_the_jobs_s
         .await
         .unwrap();
     drop(recorded);
+    manager.claims.released(shoal_daemon_base::claims::ClaimKind::Creation, space.as_str()).await.unwrap();
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
 
     claim_job(manager, entry).await;

@@ -3,7 +3,8 @@ use crate::fsutil::off_runtime;
 use crate::model::Workspace;
 use crate::workspace::{availability, ownership::claims_git_dir, stack};
 use crate::{Spaces, spaces, store, tree};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_refs::BranchName;
 
 impl Spaces {
@@ -12,13 +13,13 @@ impl Spaces {
         record: Workspace,
         base_branch: Option<BranchName>,
         parent: tree::Parent,
-        pending: Option<PendingWorktree>,
+        worktree: WorktreePlan,
         chosen: bool,
-    ) -> Result<Workspace> {
+    ) -> Result<RecordedWorkspace> {
         let inserted = Inserted {
             placement: Placement::Below(parent),
             chosen,
-            pending,
+            worktree,
         };
         self.insert_workspace_as(record, base_branch, inserted)
             .await
@@ -28,11 +29,11 @@ impl Spaces {
         &self,
         record: Workspace,
         pending: PendingWorktree,
-    ) -> Result<Workspace> {
+    ) -> Result<RecordedWorkspace> {
         let inserted = Inserted {
             placement: Placement::TakingTask,
             chosen: true,
-            pending: Some(pending),
+            worktree: WorktreePlan::Create(pending),
         };
         self.insert_workspace_as(record, None, inserted).await
     }
@@ -44,15 +45,15 @@ impl Spaces {
         Inserted {
             placement,
             chosen,
-            pending,
+            worktree,
         }: Inserted,
-    ) -> Result<Workspace> {
+    ) -> Result<RecordedWorkspace> {
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
             Placement::Below(_) | Placement::TakingTask => record,
         };
         ensure!(
-            pending.is_some() == record.checkout.is_pending(),
+            worktree.plan().is_some() == record.checkout.is_pending(),
             "a workspace records the plan of its worktree exactly while it is pending"
         );
         let marker = match record.checkout.git_dir().map(std::path::Path::to_owned) {
@@ -64,24 +65,41 @@ impl Spaces {
         };
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
         let records = self.records.clone();
+        let wanted = Wanted::exclusive(ClaimKind::Creation, [&record.id]);
+        let creating = matches!(worktree, WorktreePlan::Create(_));
         let inserted = Inserted {
             placement,
             chosen,
-            pending,
+            worktree,
         };
-        self.store
-            .write(move |tx| {
-                record_workspace(
-                    tx,
-                    record,
-                    base_branch,
-                    inserted,
-                    marker.as_deref(),
-                    &held,
-                    &*records,
-                )
+        let insert = move |tx: &shoal_store::Write<'_>| {
+            record_workspace(
+                tx,
+                record,
+                base_branch,
+                inserted,
+                marker.as_deref(),
+                &held,
+                &*records,
+            )
+        };
+        if creating {
+            let (creation, workspace) = self
+                .claims
+                .try_take_recorded(wanted, move |tx, _| insert(tx).map(Some))
+                .await?
+                .context("another attempt is creating the workspace's worktree")?;
+            Ok(RecordedWorkspace {
+                workspace,
+                creation: Some(creation),
             })
-            .await
+        } else {
+            let workspace = self.store.write(insert).await?;
+            Ok(RecordedWorkspace {
+                workspace,
+                creation: None,
+            })
+        }
     }
 }
 
@@ -92,7 +110,7 @@ fn record_workspace(
     Inserted {
         placement,
         chosen,
-        pending,
+        worktree,
     }: Inserted,
     marker: Option<&str>,
     held: &[crate::removing::Removing; 2],
@@ -135,12 +153,7 @@ fn record_workspace(
         tree::place_opened(tx, Some(record.repository_id()), &record.id, parent, held)?;
     }
     let mut record = record;
-    worktree_row::record_worktree(
-        tx,
-        &mut record,
-        base_worktree.as_ref(),
-        pending.as_ref(),
-    )?;
+    worktree_row::record_worktree(tx, &mut record, base_worktree.as_ref(), worktree.plan())?;
     // Named first, so a conversion's event names the worktree. A
     // new space's record names it from the start.
     spaces::records::work_in(tx, &record.id, Some(&record.repository.worktree.id));
@@ -178,11 +191,42 @@ fn record_workspace(
 pub(super) struct Inserted {
     pub(super) placement: Placement,
     pub(super) chosen: bool,
-    pub(super) pending: Option<PendingWorktree>,
+    pub(super) worktree: WorktreePlan,
 }
 
 pub(super) enum Placement {
     Below(tree::Parent),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask,
+}
+
+pub(in crate::workspace) struct RecordedWorkspace {
+    pub(in crate::workspace) workspace: Workspace,
+    pub(in crate::workspace) creation: Option<Claim>,
+}
+
+#[cfg(test)]
+mod tests;
+
+pub(in crate::workspace) enum WorktreePlan {
+    Adopted,
+    Create(PendingWorktree),
+    Deferred(PendingWorktree),
+}
+
+impl WorktreePlan {
+    pub(in crate::workspace) fn pending(plan: PendingWorktree, deferred: bool) -> Self {
+        if deferred {
+            Self::Deferred(plan)
+        } else {
+            Self::Create(plan)
+        }
+    }
+
+    fn plan(&self) -> Option<&PendingWorktree> {
+        match self {
+            Self::Adopted => None,
+            Self::Create(plan) | Self::Deferred(plan) => Some(plan),
+        }
+    }
 }
