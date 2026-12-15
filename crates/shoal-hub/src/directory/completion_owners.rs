@@ -1,6 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::hub::numbering::Revision;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
@@ -23,6 +24,7 @@ shoal_store::stored_record! {
     samples = vec![CompletionOwner {
         space_id: SpaceId::from("gone".to_owned()),
         member_id: MemberId::from("laptop".to_owned()),
+        claimed_in: Revision::default(),
     }];
 }
 
@@ -30,6 +32,7 @@ shoal_store::stored_record! {
 pub(crate) struct CompletionOwner {
     space_id: SpaceId,
     member_id: MemberId,
+    claimed_in: Revision,
 }
 
 pub(super) fn transfer(tx: &Write<'_>, id: &SpaceId, member: &MemberId) {
@@ -39,6 +42,7 @@ pub(super) fn transfer(tx: &Write<'_>, id: &SpaceId, member: &MemberId) {
         CompletionOwner {
             space_id: id.clone(),
             member_id: member.clone(),
+            claimed_in: super::space_claims::latest_revision(&tx.state()),
         },
     );
 }
@@ -52,4 +56,20 @@ pub(super) fn accepts(state: &State, id: &SpaceId, member: &MemberId) -> bool {
 
 pub(super) fn restored_offline(state: &State, id: &SpaceId, member: &MemberId) -> bool {
     super::space_claims::claimant(state, id).is_none() && !accepts(state, id, member)
+}
+
+pub(super) fn discard_stale(
+    state: &State,
+    member: &MemberId,
+    heard: Option<Revision>,
+    completed: &mut Vec<SpaceId>,
+) -> bool {
+    let count = completed.len();
+    completed.retain(|id| {
+        let owner = state.get::<CompletionOwnerKind>(&Key::new(id.as_str()));
+        owner.is_none_or(|owner| {
+            &owner.member_id != member || heard.is_some_and(|reply| reply > owner.claimed_in)
+        })
+    });
+    completed.len() != count
 }

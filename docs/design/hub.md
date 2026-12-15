@@ -1644,8 +1644,10 @@ placement chooses settles one it refuses under its own. Under
 
 Machines report completed removals by permanent ID with their records
 of removed spaces. A live listing takes precedence. A claim clears prior
-completion. The hub accepts the claimant’s completion report even while
-the claim remains. The hub remembers the latest claimant after both the
+completion. A report must carry a reply revision later than the claim
+to prove the machine took its completion snapshot afterward. Otherwise
+the hub asks for a fresh report. A fresh report can release a wait even
+while the claim remains. The hub remembers the latest claimant after both the
 claim and listing end. When the hub promotes a conflicting copy, that
 copy takes ownership of completion reports too. A delayed report from
 an earlier owner cannot release a wait. A joined machine uses only

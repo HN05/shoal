@@ -249,3 +249,44 @@ async fn an_offline_archive_claim_stays_in_reports_until_acknowledged_after_rest
         Vec::<SpaceId>::new()
     );
 }
+
+#[tokio::test]
+async fn a_completion_snapshot_before_a_restore_claim_cannot_release_dependents() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, Default::default()).await;
+    let own = hub.own_member().await.unwrap();
+    let daemon = crate::stand_in::StandIn::default();
+    let id = SpaceId::from("archive");
+    let report = async |held, heard| {
+        hub.record_report(
+            &daemon,
+            (&own, Report::Whole(Vec::new())),
+            (held, None),
+            heard,
+        )
+        .await
+        .unwrap()
+    };
+    let before = report(Held::default(), None).await;
+    let mut snapshot = Held::default();
+    snapshot.kept.completed.push(id.clone());
+    hub.record_restore_claim(&own, &id).await.unwrap();
+    let stale = report(snapshot.clone(), Some(before.answered_in)).await;
+    assert!(stale.refresh_completions);
+    assert!(!crate::directory::records::completed_removal(
+        &hub.store.state(),
+        &id
+    ));
+    let first = report(snapshot.clone(), None).await;
+    assert!(first.refresh_completions);
+    assert!(!crate::directory::records::completed_removal(
+        &hub.store.state(),
+        &id
+    ));
+    let fresh = report(snapshot, Some(first.answered_in)).await;
+    assert!(!fresh.refresh_completions);
+    assert!(crate::directory::records::completed_removal(
+        &hub.store.state(),
+        &id
+    ));
+}

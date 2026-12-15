@@ -337,6 +337,9 @@ impl Hub {
                 }
             }
         };
+        if numbering.refresh_completions {
+            self.reported.asked.notify_one();
+        }
         self.acknowledge_restores(std::mem::take(&mut numbering.accepted_restores))
             .await?;
         let answered = numbering.answered_in;

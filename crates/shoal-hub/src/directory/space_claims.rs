@@ -167,12 +167,15 @@ pub(super) fn abandoned(claims: Vec<Claim>, kept: &Kept<'_>) -> Vec<SpaceId> {
         .collect()
 }
 
-pub(super) fn next_revision(tx: &Write<'_>) -> Result<Revision> {
-    let latest = tx
-        .state()
+pub(super) fn latest_revision(state: &State) -> Revision {
+    state
         .get::<RevisionKind>(&Key::new(LATEST))
-        .map(|last| last.revision);
-    let revision = latest.unwrap_or_default().next();
+        .map(|last| last.revision)
+        .unwrap_or_default()
+}
+
+pub(super) fn next_revision(tx: &Write<'_>) -> Result<Revision> {
+    let revision = latest_revision(&tx.state()).next();
     tx.put(&RevisionWriter::new(), LastRevision { revision });
     Ok(revision)
 }

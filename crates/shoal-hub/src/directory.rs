@@ -100,13 +100,19 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         (member, report): (&MemberId, Report),
-        (held, repositories): (Held, Option<Vec<RegisteredRepository>>),
+        (mut held, repositories): (Held, Option<Vec<RegisteredRepository>>),
         heard: Option<Revision>,
     ) -> Result<Numbering> {
         let member = member.clone();
         let reported = reported_spaces(&report);
         let (conflicts, overlaps, numbering, arrivals) = (self.store)
             .write(move |tx| {
+                let refresh_completions = completion_owners::discard_stale(
+                    &tx.state(),
+                    &member,
+                    heard,
+                    &mut held.kept.completed,
+                );
                 numbers::reserve_held(tx, &member, &held.reserved)?;
                 let conflicts = records::apply(tx, &member, report)?;
                 if let Some(heard) = heard {
@@ -124,6 +130,7 @@ impl Hub {
                 let answered_in = space_claims::next_revision(tx)?;
                 let numbering = Numbering {
                     accepted_restores,
+                    refresh_completions,
                     repositories: repositories::numbers_of(&tx.state(), &member),
                     ..numbers::kept_for(tx, &member, answered_in)?
                 };

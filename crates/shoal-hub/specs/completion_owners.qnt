@@ -46,14 +46,17 @@ module completion_owners {
     listed' = true, completedBy' = "",
   }
 
-  action report(machine) = all {
+  action snapshot(machine, afterClaim) = all {
     pending' = pending,
     not(listed),
     owner' = owner, listed' = false,
-    completedBy' = if (machine == owner and not(pending)) machine else completedBy,
+    completedBy' = if (afterClaim and machine == owner and not(pending)) machine else completedBy,
   }
 
+  action report(machine) = snapshot(machine, true)
+
   action step = any {
+    snapshot("source", false), snapshot("destination", false),
     claim, restore, reconnectRestoredSource(true), reconnectRestoredSource(false),
     deferRestore, promoteCopy, removeUnfinished, report("source"), report("destination"),
   }
@@ -66,7 +69,8 @@ module completion_owners {
 
   run failedArchiveRestoreTest =
     init.then(claim).then(restore).then(removeUnfinished)
-      .then(claim).expect(owner == "source" and completedBy == "")
+      .then(claim).then(snapshot("source", false))
+      .expect(owner == "source" and completedBy == "")
 
   run restoredArchiveSourceTest =
     init.then(claim).then(restore).then(removeUnfinished)
