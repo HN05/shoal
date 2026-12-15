@@ -16,6 +16,7 @@ workspace = true
 wasm32 = true
 
 [dependencies]
+pulldown-cmark.workspace = true
 schemars.workspace = true
 serde.workspace = true
 shoal-ids.workspace = true

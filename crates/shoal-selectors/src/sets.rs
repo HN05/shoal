@@ -5,7 +5,7 @@ use std::str::FromStr;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{Filters, Kind, Refusal, Relation, Selector};
+use crate::{Filters, Kind, Reader, Refusal, Relation, Selector};
 
 /// A chain of steps, each from the set before it: `m1/s:-done/pr` is the
 /// PRs of the spaces on machine 1 that are not done. Without an entity to
@@ -132,6 +132,27 @@ impl Query {
         match self {
             Self::One(selector) => selector.kind(),
             Self::Set(set) => set.kind(),
+        }
+    }
+
+    /// It as `reader` names it, its owners left out where they are the
+    /// reader's.
+    pub fn read_by(&self, reader: &Reader) -> Self {
+        self.with_selector(|selector| reader.read(selector))
+    }
+
+    /// It in full, with the owners that `reader`, who wrote it, left out.
+    pub fn whole_for(&self, reader: &Reader) -> Self {
+        self.with_selector(|selector| reader.whole(selector))
+    }
+
+    fn with_selector(&self, map: impl Fn(Selector) -> Selector) -> Self {
+        match self {
+            Self::One(selector) => Self::One(map(*selector)),
+            Self::Set(set) => Self::Set(Set {
+                from: set.from.map(map),
+                ..set.clone()
+            }),
         }
     }
 }
