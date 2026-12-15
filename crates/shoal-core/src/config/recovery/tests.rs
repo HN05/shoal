@@ -508,3 +508,72 @@ fn diagnostic_reasons_redact_wrong_shaped_and_cross_layer_credentials() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn invalid_children_of_referenced_sections_skip_the_owning_reference() -> Result<()> {
+    use super::super::Config;
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    let text = "[sleep]\nenabled = false\n[modes]\nz = { same_as = 'a' }\n[modes.a]\nlabel = 'dup'\ninstructions = 'Keep this mode.'\n";
+    crate::test_support::write_global_config(&paths, text);
+    let original = std::fs::read_to_string(Config::path(&paths))?;
+    assert!(Config::parse(text, &paths).is_err());
+    let config = Config::load(&paths)?;
+    let settings = config.resolve(&Default::default())?;
+    assert!(!settings.sleep.enabled);
+    assert!(!settings.modes.contains_key("z"));
+    assert_eq!(
+        settings
+            .modes
+            .get("a")
+            .context("missing retained mode")?
+            .instructions,
+        "Keep this mode."
+    );
+    assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
+    assert_eq!(config.diagnostics[0].setting, ["modes", "z"]);
+    assert_eq!(std::fs::read_to_string(Config::path(&paths))?, original);
+    Ok(())
+}
+
+#[test]
+fn a_higher_layer_keeps_its_siblings_when_a_lower_reference_is_skipped() -> Result<()> {
+    use super::super::{Config, repo};
+    let root = tempfile::tempdir()?;
+    let file = root.path().join(".shoal.toml");
+    let text = "[modes]\nz = { same_as = 'a' }\n[modes.a]\nlabel = 'dup'\ninstructions = 'Keep this mode.'\n";
+    std::fs::write(&file, text)?;
+    let (worktree_file, worktree_template_files, diagnostics, _) = repo::read(root.path())?;
+    let layers = repo::ConfigLayers {
+        worktree_file,
+        worktree_template_files,
+        diagnostics,
+        worktree_path: Some(file.clone()),
+        local_config: repo::parse("[sleep]\nenabled = false\n[modes.local]\nworktree = false\n")?,
+        local_path: Some(root.path().join("local.toml")),
+        ..Default::default()
+    };
+    let settings = Config::default().resolve(&layers)?;
+    assert!(!settings.sleep.enabled);
+    assert!(
+        !settings
+            .modes
+            .get("local")
+            .context("missing local mode")?
+            .worktree
+    );
+    assert!(!settings.modes.contains_key("z"));
+    assert_eq!(
+        settings
+            .modes
+            .get("a")
+            .context("missing retained mode")?
+            .instructions,
+        "Keep this mode."
+    );
+    assert_eq!(settings.diagnostics.len(), 1, "{:?}", settings.diagnostics);
+    assert_eq!(settings.diagnostics[0].file, file);
+    assert_eq!(settings.diagnostics[0].setting, ["modes", "z"]);
+    assert_eq!(std::fs::read_to_string(&file)?, text);
+    Ok(())
+}

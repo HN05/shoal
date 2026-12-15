@@ -65,6 +65,8 @@ a shared command in either launches or `config show`.
 A layer's `same_as` references travel with the layer. Shoal takes them out of
 the file before it reads the options, and follows them once every layer is
 merged. An option thus takes the other option's final value.
+If validation rejects a child of a referenced section, runtime recovery skips
+the owning reference.
 
 ## Machine policy
 
