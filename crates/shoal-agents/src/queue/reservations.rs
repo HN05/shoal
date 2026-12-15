@@ -8,33 +8,46 @@ use super::{
 };
 use crate::{Agents, daemon::Records};
 
-pub(super) fn immediate_launches(state: &State) -> impl Iterator<Item = (Entry<'_>, &SpaceId)> {
-    store::waiting_launches(state).filter(|(entry, _)| entry.queued.entry().starts_at_once)
+pub(super) struct Reservation<'a> {
+    pub entry: Entry<'a>,
+    pub space: &'a SpaceId,
+    launch_blocked: bool,
+    space_blocked: bool,
 }
 
-pub(super) fn has_dependency(
-    state: &State,
+impl Reservation<'_> {
+    pub fn blocked(&self) -> bool {
+        self.launch_blocked || self.space_blocked
+    }
+
+    fn release(&self) -> Option<QueueEntryId> {
+        self.blocked().then(|| self.entry.id().clone())
+    }
+}
+
+pub(super) fn immediate_launches<'a>(
+    state: &'a State,
     records: &dyn Records,
-    entry: &QueueEntryId,
-    space: &SpaceId,
-) -> bool {
-    blockers::records::held(state, entry) || blockers::space_blocked(records, state, space)
+) -> impl Iterator<Item = Reservation<'a>> {
+    store::waiting_launches(state)
+        .filter(|(entry, _)| entry.queued.entry().starts_at_once)
+        .map(move |(entry, space)| Reservation {
+            launch_blocked: blockers::records::held(state, entry.id()),
+            space_blocked: blockers::space_blocked(records, state, space),
+            entry,
+            space,
+        })
 }
 
 impl Agents {
-    /// Run before requests on restart or under the admission gate. Once a
-    /// dependency holds a launch, clearing it cannot restore the reservation.
+    /// Once a dependency holds a launch, clearing it cannot restore the reservation.
     pub async fn release_blocked_reservations(&self) -> Result<()> {
-        let state = self.store.state();
-        let blocked = immediate_launches(&state)
-            .filter(|(entry, space)| has_dependency(&state, &*self.records, entry.id(), space))
-            .map(|(entry, _)| entry.id().clone())
-            .collect::<Vec<_>>();
-        if blocked.is_empty() {
-            return Ok(());
-        }
+        let records = self.records.clone();
         self.store
             .write(move |tx| {
+                let blocked = immediate_launches(&tx.state(), &*records)
+                    .filter_map(|reservation| reservation.release())
+                    .collect::<Vec<_>>();
                 for id in blocked {
                     record::update(tx, &id, |entry| entry.starts_at_once = false)?;
                 }

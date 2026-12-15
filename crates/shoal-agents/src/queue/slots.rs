@@ -123,12 +123,12 @@ fn persisted_slots(state: &State, records: &dyn Records) -> PersistedSlots {
 }
 
 fn waiting_at_once(state: &State, records: &dyn Records) -> Vec<AtOnce> {
-    reservations::immediate_launches(state)
-        .filter(|(entry, space)| !reservations::has_dependency(state, records, entry.id(), space))
-        .map(|(entry, space)| AtOnce {
-            space: space.clone(),
-            repository: entry.core.repository_id.clone(),
-            mode: entry.queued.entry().mode.clone(),
+    reservations::immediate_launches(state, records)
+        .filter(|reservation| !reservation.blocked())
+        .map(|reservation| AtOnce {
+            space: reservation.space.clone(),
+            repository: reservation.entry.core.repository_id.clone(),
+            mode: reservation.entry.queued.entry().mode.clone(),
         })
         .collect()
 }
