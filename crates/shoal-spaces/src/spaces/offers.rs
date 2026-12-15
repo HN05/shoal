@@ -148,7 +148,7 @@ impl Reached {
     /// Whether the caller meets the need for `space`. Every space listed for
     /// it reads is one it reads.
     fn takes(&self, space: &SpaceId) -> bool {
-        self.need == Need::Read
+        matches!(self.need, Need::Read(_))
             || (self.reached.as_ref()).is_none_or(|reached| reached.contains(space))
             || (self.need.reads() && self.read_worktrees.contains(space))
     }

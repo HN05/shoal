@@ -21,7 +21,9 @@ fn workspace(state: WorkspaceState) -> Space {
 /// The one offer `acting` makes of `space`.
 fn offer(acting: Operation, space: Space) -> Offer {
     let reached = Reached {
-        need: shoal_daemon_base::callers::reach::Need::Read,
+        need: shoal_daemon_base::callers::reach::Need::Read(
+            shoal_daemon_base::callers::reach::Reading::Only,
+        ),
         reached: None,
         read_worktrees: Vec::new(),
     };

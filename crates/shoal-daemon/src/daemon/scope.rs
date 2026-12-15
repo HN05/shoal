@@ -7,8 +7,8 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester;
-pub(crate) use shoal_daemon_base::callers::reach::Need;
 use shoal_daemon_base::callers::reach::Question;
+pub(crate) use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::devices::VouchedDevice;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -211,7 +211,11 @@ pub(crate) trait Scoped {
 
     /// What the request needs of the space it targets.
     fn need(&self) -> Need {
-        Need::of(self.question(), self.reads_space())
+        match (self.question(), self.reads_space()) {
+            (Question::Read, _) => Need::Read(Reading::Only),
+            (Question::Control, true) => Need::ReadControlled(Reading::Only),
+            (Question::Control, false) => Need::Control,
+        }
     }
 
     /// Whether the request changes nothing at all, which a read-only scope

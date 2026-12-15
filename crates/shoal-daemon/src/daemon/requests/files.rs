@@ -8,7 +8,7 @@ use anyhow::{Result, bail, ensure};
 use super::super::{
     Manager,
     answer::Answer,
-    scope::{Caller, Need, Scoped, confine_target},
+    scope::{Caller, Need, Reading, Scoped, confine_target},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, FileMethod};
@@ -159,7 +159,9 @@ impl Scoped for FileMethod {
                     .reached_space(manager, caller, to, Question::Control)
                     .await;
                 let read = match narrow_files(manager, caller, space, Question::Read).await {
-                    Ok(Some(source)) => confine_target(manager, caller, source, Need::Read).await,
+                    Ok(Some(source)) => {
+                        confine_target(manager, caller, source, Need::Read(Reading::Only)).await
+                    }
                     Ok(None) => Ok(()),
                     Err(error) => Err(error),
                 };

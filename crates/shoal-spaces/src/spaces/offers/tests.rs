@@ -1,4 +1,4 @@
-use shoal_daemon_base::callers::reach::Need;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{Offer, Space};
 
@@ -45,7 +45,7 @@ fn a_control_command_lacks_a_space_its_caller_does_not_control() {
 
 #[test]
 fn a_read_command_takes_every_space_listed_for_its_caller() {
-    let offered = offers(Need::Read, Some(&["own"]), &[]);
+    let offered = offers(Need::Read(Reading::Only), Some(&["own"]), &[]);
     assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
 }
 
@@ -59,6 +59,10 @@ fn a_caller_that_controls_every_space_is_offered_each() {
 /// space reads, though it asks the control question of it.
 #[test]
 fn a_reading_command_takes_a_space_whose_worktree_its_caller_reads() {
-    let offered = offers(Need::ReadsControlled, Some(&["own"]), &["other"]);
+    let offered = offers(
+        Need::ReadControlled(Reading::Only),
+        Some(&["own"]),
+        &["other"],
+    );
     assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
 }

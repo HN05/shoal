@@ -27,7 +27,7 @@ use shoal_spaces::daemon::CallerAgent;
 use crate::daemon::{
     Manager,
     alerts::AlertKind,
-    scope::{Caller, Need, confine_target},
+    scope::{Caller, Need, Reading, confine_target},
 };
 use shoal_agents::messages::Delivery;
 use shoal_daemon_base::blockers::Readiness;
@@ -56,7 +56,13 @@ impl shoal_spaces::daemon::Agents for Manager {
             // space its scope reaches.
             let mut space = space.clone();
             if !caller.controls_every_space() {
-                confine_target(self, caller, &mut space, Need::ReadsControlled).await?;
+                confine_target(
+                    self,
+                    caller,
+                    &mut space,
+                    Need::ReadControlled(Reading::Only),
+                )
+                .await?;
             }
             (self.agents)
                 .agent_session(self, &space, caller.execution_id())

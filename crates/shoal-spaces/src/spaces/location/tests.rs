@@ -235,6 +235,11 @@ fn an_unjudged_space_the_caller_only_reads_is_lacking_for_control() {
     assert_eq!(control.offers.get(&read_id), Some(&Offer::Lacking));
     assert_eq!(control.offers.get(&SpaceId::from("own".to_owned())), None);
     let mut read = unjudged_listing();
-    super::lacking_where_unjudged(&mut read, Need::Read);
+    super::lacking_where_unjudged(
+        &mut read,
+        shoal_daemon_base::callers::reach::Need::Read(
+            shoal_daemon_base::callers::reach::Reading::Only,
+        ),
+    );
     assert!(read.offers.is_empty(), "{:?}", read.offers);
 }
