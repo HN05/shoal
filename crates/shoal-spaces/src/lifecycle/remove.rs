@@ -505,8 +505,10 @@ impl Spaces {
                     .await?,
             );
         }
-        if let Some(worktree) = &worktree {
-            self.run_removal_hooks(daemon, worktree).await?;
+        match (&worktree, space.to_workspace()) {
+            (Some(worktree), _) => self.run_removal_hooks(daemon, worktree).await?,
+            (None, Some(kept)) => self.release_kept_worktree(daemon, &kept).await?,
+            (None, None) => {}
         }
         // After the hooks, so the final inspection and the checkpoint
         // include the files these processes write as they stop.
@@ -524,9 +526,6 @@ impl Spaces {
                 &cancelled,
             )
             .await?;
-        if let (Some(kept), None) = (space.to_workspace(), &worktree) {
-            self.release_kept_worktree(daemon, &kept).await?;
-        }
         // After its agents stopped, before the record goes with what usage
         // keeps of the space's sessions.
         if !removal.converts() {
