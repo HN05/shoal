@@ -100,6 +100,7 @@ impl<'de> Deserialize<'de> for RunLimit {
 #[derive(Debug, Default)]
 pub struct Config {
     pub diagnostics: Vec<recovery::Diagnostic>,
+    pub(crate) global_files: [Option<PathBuf>; 2],
     pub machine: Machine,
     pub repository: RepoConfig,
     pub(crate) template_files: modes::Files,
@@ -157,7 +158,11 @@ impl AutoCleanup {
 }
 
 pub(crate) fn validate_idle_minutes(key: &str, minutes: u64) -> Result<()> {
-    crate::config_error::ensure(key, minutes > 0 && minutes <= 525600, format_args!("{key} must be between 1 and 525600"))
+    crate::config_error::ensure(
+        key,
+        minutes > 0 && minutes <= 525600,
+        format_args!("{key} must be between 1 and 525600"),
+    )
 }
 
 impl Restore {
@@ -263,7 +268,7 @@ impl Config {
             own.is_some().then_some(own_directory),
         ];
         let own = own.unwrap_or_default();
-        let config = Self {
+        let mut config = Self {
             machine: Machine::layered(shared.machine.clone(), own.machine)?,
             repository: own.repository,
             shared: shared.repository.clone(),
@@ -281,8 +286,11 @@ impl Config {
                 layer.files = fill(&mut layer.config, &[directory])?;
             }
         }
-        let resolved = config.resolve_over(layers, &ConfigLayers::default())?;
+        let resolved = config.resolve_over(layers.clone(), &ConfigLayers::default())?;
         crate::config_error::at(&["modes"], modes::check(&resolved.modes, &resolved.rules))?;
+        let [shared, own] = layers;
+        config.shared_template_files = shared.files;
+        config.template_files = own.files;
         Ok(config)
     }
 
@@ -330,30 +338,16 @@ impl Config {
             &["machine", "skills"],
             machine.skills.validate(&machine.sources),
         )?;
-        for layer in layers {
-            for (path, name) in [
-                (&["git_profile"][..], &layer.git_profile),
-                (&["agents", "git_profile"][..], &layer.agents.git_profile),
-            ] {
-                if let Some(name) = name {
-                    crate::config_error::at(path, machine.git_profiles.profile(name))?;
-                }
-            }
-        }
         Ok(())
     }
 
-    pub fn resolve(&self, layers: &ConfigLayers) -> Result<Effective> {
-        self.resolve_over(self.global_layers(), layers)
-    }
-
-    pub fn resolve_with_template_files(
+    pub(crate) fn resolve_checked(
         &self,
         layers: &ConfigLayers,
         paths: &Paths,
     ) -> Result<Effective> {
-        let directories = template_directories(paths)?.map(Some);
-        let settings = self.resolve_over(self.filled_layers(directories)?, layers)?;
+        let global = self.filled_layers(template_directories(paths)?.map(Some))?;
+        let settings = self.resolve_over(global, layers)?;
         modes::check(&settings.modes, &settings.rules)?;
         Ok(settings)
     }
@@ -370,11 +364,25 @@ impl Config {
 
     fn resolve_over(&self, global: [GlobalLayer; 2], layers: &ConfigLayers) -> Result<Effective> {
         let settings = resolve::Stack::over(global, layers)?.resolve()?;
+        for (path, name) in [
+            (&["git_profile"][..], &settings.git_profile),
+            (&["agents", "git_profile"][..], &settings.agents.git_profile),
+        ] {
+            if let Some(name) = name {
+                crate::config_error::at(path, self.machine.git_profiles.profile(name))?;
+            }
+        }
         let agents = settings.agents.describe();
         crate::config_error::at(&["agents"], crate::ai::validate(&agents))?;
-        crate::config_error::at(&["agents"], crate::config::proxies::validate_references(&agents, &self.machine.proxies))?;
+        crate::config_error::at(
+            &["agents"],
+            crate::config::proxies::validate_references(&agents, &self.machine.proxies),
+        )?;
         let tools = crate::ai::tools(&agents);
-        crate::config_error::at(&["agents"], crate::config::proxies::validate_routes(&tools, &self.machine.proxies))?;
+        crate::config_error::at(
+            &["agents"],
+            crate::config::proxies::validate_routes(&tools, &self.machine.proxies),
+        )?;
         let proxies = crate::config::proxies::routes(&tools, &self.machine.proxies);
         let agent_secrets = resolve::agent_secrets(&settings, &self.triggers(), layers);
         Ok(Effective::new(settings, tools, proxies, agent_secrets))

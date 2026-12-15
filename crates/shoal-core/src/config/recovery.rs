@@ -128,6 +128,24 @@ impl Source {
         })
     }
 
+    pub(crate) fn repository(file: PathBuf, config: &super::repo::RepoConfig) -> Result<Self> {
+        let mut values = toml::Value::try_from(config)?;
+        values
+            .as_table_mut()
+            .context("repository config is a table")?
+            .remove("same_as");
+        config.same_as.restore(&mut values);
+        let original = crate::fsutil::read_optional(&file)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        Ok(Self {
+            file,
+            original,
+            values,
+        })
+    }
+
     fn contains(&self, path: &[String]) -> bool {
         lookup(&self.values, path).is_some()
     }

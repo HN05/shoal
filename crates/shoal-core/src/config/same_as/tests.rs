@@ -13,7 +13,8 @@ fn layers(worktree: &str, local: &str) -> ConfigLayers {
 }
 
 fn ports(global: &str, layers: &ConfigLayers) -> anyhow::Result<(u16, u16)> {
-    let settings = Config::from_toml(global)?.resolve(layers)?;
+    let config = Config::from_toml(global)?;
+    let settings = config.resolve_over(config.global_layers(), layers)?;
     Ok((settings.ports.start, settings.ports.end))
 }
 

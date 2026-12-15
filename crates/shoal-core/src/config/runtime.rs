@@ -1,5 +1,7 @@
 use anyhow::Result;
 
+mod layers;
+
 use super::{Config, Shared, modes, parse, recovery, template_directories};
 use crate::paths::Paths;
 
@@ -33,6 +35,7 @@ impl Config {
                 Ok((config, template_diagnostics))
             })?;
         diagnostics.extend(template_diagnostics);
+        config.global_files = [Some(Shared::path(paths)), Some(Self::path(paths))];
         config.diagnostics = diagnostics;
         Ok(config)
     }
