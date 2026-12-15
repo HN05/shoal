@@ -164,8 +164,8 @@ fn a_focused_remote_restore_attaches_the_callers_terminal_to_the_resumed_chat() 
 
     let (hub, laptop) = machines();
     let root = laptop.root.path();
-    std::fs::write(root.join("zmx-keep-sessions"), "").unwrap();
     let chat = removed_chat(&hub, &laptop, "talk");
+    std::fs::write(root.join("zmx-keep-sessions"), "").unwrap();
     let options = AnswerOptions {
         controlling_terminal: true,
         kill_on_timeout: true,

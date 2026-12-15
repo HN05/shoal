@@ -12,7 +12,8 @@ use super::support::{
 };
 
 const AGENT: &str = "machine.max_heavy_agents = 4\n\
-    [agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+    [agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n\
+    resume_command = ['sh', '-c', 'exec sleep 600']\n";
 
 const LAPTOP: &str = "machine.availability = 'intermittent'\n";
 

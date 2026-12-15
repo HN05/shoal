@@ -966,8 +966,13 @@ fn a_remote_restore_checks_the_callers_scope_on_the_keeper() {
         laptop,
         laptop_id,
         coordinator,
-        child,
+        child: parent,
     } = tree_across_machines();
+    let repo = laptop.root.path().join("clone");
+    let repo = repo.to_str().unwrap();
+    laptop.ok(&["create", repo, "--branch", "below", "--parent", &parent]);
+    let child = laptop.id("below");
+    listed(&hub, &child, &laptop_id);
     laptop.ok(&["rm", &child, "--wait", "--yes"]);
     super::directory::wait_for_keeper(&hub, &child, shoal_protocol::hub::directory::Keeps::Record);
     let other = workspace(&hub, "other");
@@ -979,9 +984,10 @@ fn a_remote_restore_checks_the_callers_scope_on_the_keeper() {
     let inside = scope_of(&hub, &coordinator);
     let mut command = hub.command();
     command.env("SHOAL_SCOPE_TOKEN", inside);
-    hub.ok_from(&mut command, &["restore", &child]);
+    let report = hub.ok_from(&mut command, &["restore", &child]);
+    assert_eq!(report["reopened"][0]["machine"], "laptop", "{report}");
     let reopened = listed(&hub, &child, &laptop_id);
-    assert_eq!(reopened["parent"], coordinator, "{reopened}");
+    assert_eq!(reopened["parent"], parent, "{reopened}");
 }
 
 #[test]
