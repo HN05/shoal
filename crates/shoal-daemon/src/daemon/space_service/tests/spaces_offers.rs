@@ -1,8 +1,8 @@
-use crate::daemon::spaces::offers::{Reached, judged};
+use crate::daemon::spaces::offers::judged;
 use crate::daemon::target_checks::Checked;
 use crate::daemon::target_checks::Facts;
 use crate::{model::Space, state::WorkspaceState};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reach, Reading};
 use shoal_protocol::{
     model::Offer,
     protocol::{AssignmentMethod, Operation, SpaceMethod, WorkspaceMethod},
@@ -20,14 +20,15 @@ fn workspace(state: WorkspaceState) -> Space {
 
 /// The one offer `acting` makes of `space`.
 fn offer(acting: Operation, space: Space) -> Offer {
-    let reached = Reached {
-        need: shoal_daemon_base::callers::reach::Need::Read(
-            shoal_daemon_base::callers::reach::Reading::Only,
-        ),
-        reached: None,
+    let reach = Reach {
+        need: Need::Read(Reading::Only),
+        own: shoal_ids::space_ids::SpaceId::root(),
+        root: None,
+        granted: Vec::new(),
+        within: None,
         read_worktrees: Vec::new(),
     };
-    let judged = judged(acting.target_check(), &[space], &Facts::default(), &reached);
+    let judged = judged(acting.target_check(), &[space], &Facts::default(), &reach);
     let [judged] = <[_; 1]>::try_from(judged).unwrap();
     judged.offer
 }

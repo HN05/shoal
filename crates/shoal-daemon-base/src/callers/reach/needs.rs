@@ -32,6 +32,15 @@ pub enum Reading {
 }
 
 impl Need {
+    /// The need of a request that only reads what `question` lets its
+    /// caller read, as a listing by that question shows.
+    pub fn reading(question: Question) -> Self {
+        match question {
+            Question::Read => Self::Read(Reading::Only),
+            Question::Control => Self::ReadControlled(Reading::Only),
+        }
+    }
+
     /// The question whose answer for the space lets its caller go on.
     pub fn question(self) -> Question {
         match self {

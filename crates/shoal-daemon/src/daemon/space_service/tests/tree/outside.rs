@@ -12,7 +12,7 @@ use crate::{
     protocol::{AgentMethod, AlertMethod, AlertTarget, ItemContext, ItemMethod, SpaceMethod},
     state::AgentState,
 };
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::space_names::SpaceSelector;
@@ -275,7 +275,7 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         .unwrap();
     let listed = manager
         .coordination
-        .visible_spaces(&*manager, &caller, Question::Control)
+        .visible_spaces(&*manager, &caller, Need::ReadControlled(Reading::Only))
         .await
         .unwrap();
     assert_eq!(listed.len(), 3);

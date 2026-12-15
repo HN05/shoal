@@ -5,7 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::Need;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
@@ -126,11 +126,11 @@ pub(super) enum Ceiling {
 
 impl Ceiling {
     pub(super) async fn of(daemon: &dyn Daemon, caller: &Caller) -> Result<Self> {
-        let root = daemon
+        let reach = daemon
             .coordination()
-            .reach_root(daemon.coordination_daemon(), caller, Question::Control)
+            .reach(daemon.coordination_daemon(), caller, Need::Control)
             .await?;
-        Ok(match (root, &caller.vouched) {
+        Ok(match (reach.root, &caller.vouched) {
             (None, _) => Self::Unrestricted,
             (Some(_), Some(vouched)) => Self::Remote(vouched.priority),
             (Some(id), None) => Self::Local(id),

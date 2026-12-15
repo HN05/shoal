@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::spaces::location::Lookup;
 use anyhow::{Context as _, Result};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::space_names::SpaceSelector;
@@ -40,7 +40,11 @@ impl Spaces {
             };
         let live = (daemon
             .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller, Question::Control)
+            .visible_spaces(
+                daemon.coordination_daemon(),
+                caller,
+                Need::ReadControlled(Reading::Only),
+            )
             .await?
             .into_iter())
         .filter_map(|space| space.into_workspace().ok())

@@ -271,61 +271,45 @@ impl Coordination {
         Ok(request)
     }
 
-    /// The spaces for which `caller` answers yes to `question`, running or
-    /// stopped: those below the space whose subtree it takes for the
-    /// question, its own first, since scoped commands without a target act
-    /// on the first one, then the spaces an approval of its command let it
-    /// take, and last the spaces whose worktrees its space reads and the
-    /// task spaces of the CI jobs it reaches; every space where it takes
-    /// every space. A read space removed since its relation was read is
-    /// left out, as its removal ends the relation.
+    /// The spaces for which `caller` meets `need`, running or stopped, its
+    /// own subtree first, since scoped commands without a target act on the
+    /// first one, with the task spaces of the CI jobs run for them; every
+    /// space where the need takes every space. A read space removed since
+    /// its relation was read is left out, as its removal ends the relation.
     pub async fn visible_spaces(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        question: Question,
+        need: Need,
     ) -> Result<Vec<Space>> {
-        let root = self.reach_root(daemon, caller, question).await?;
-        let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
-        if let Some(root) = &root {
-            for granted in caller.granted_roots(question) {
-                spaces.extend(daemon.spaces().spaces_within(Some(granted)).await?);
-            }
-            let reads = daemon.spaces().read_spaces(root).await?;
-            let jobs = reached_job_spaces(daemon, &spaces).await?;
-            for id in reads.into_iter().chain(jobs) {
-                if !spaces.iter().any(|space| space.id == id)
-                    && let Some(space) = daemon.spaces().find_space(&id).await?
-                {
-                    spaces.push(space);
-                }
-            }
+        let reach = self.reach(daemon, caller, need).await?;
+        let mut spaces = daemon.spaces().spaces_within(None).await?;
+        if !reach.every_space() {
+            let jobs = job_spaces(daemon, |run| reach.takes(run)).await?;
+            spaces.retain(|space| reach.takes(&space.id) || jobs.contains(&space.id));
         }
         own_subtree_first(&mut spaces, &caller.space_id);
         Ok(spaces)
     }
 
     /// The IDs of the spaces [`Self::visible_spaces`] gives, read without
-    /// the spaces' records; none where `caller` takes every space.
+    /// the spaces' records; none where the need takes every space.
     pub async fn visible_space_ids(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        question: Question,
+        need: Need,
     ) -> Result<Option<HashSet<SpaceId>>> {
-        let Some(root) = self.reach_root(daemon, caller, question).await? else {
+        let reach = self.reach(daemon, caller, need).await?;
+        let Some(within) = &reach.within else {
             return Ok(None);
         };
-        let reached = self.reached_spaces(daemon, caller, question).await?;
-        let mut ids: HashSet<SpaceId> = reached.unwrap_or_default().into_iter().collect();
-        ids.extend(daemon.spaces().read_spaces(&root).await?);
-        let entries = daemon.queue().queue_entries().await?;
-        let jobs = (entries.iter())
-            .filter(|entry| {
-                (entry.job.iter().flat_map(|job| &job.space_ids)).any(|run| ids.contains(run))
-            })
-            .filter_map(|entry| entry.space().cloned())
-            .collect::<Vec<_>>();
+        let mut ids: HashSet<SpaceId> = (within.iter())
+            .chain(&reach.read_worktrees)
+            .filter(|id| reach.takes(id))
+            .cloned()
+            .collect();
+        let jobs = job_spaces(daemon, |run| ids.contains(run)).await?;
         ids.extend(jobs);
         Ok(Some(ids))
     }
@@ -338,8 +322,8 @@ impl Coordination {
         caller: &Caller,
         mut agents: Vec<RunningAgent>,
     ) -> Result<Vec<RunningAgent>> {
-        let below = self.below_in_reach(daemon, caller).await?;
-        agents.retain(|agent| below(&agent.space_id));
+        let below = self.reach(daemon, caller, Need::Below).await?;
+        agents.retain(|agent| below.takes(&agent.space_id));
         Ok(agents)
     }
 
@@ -350,25 +334,9 @@ impl Coordination {
         caller: &Caller,
         mut spaces: Vec<Space>,
     ) -> Result<Vec<Space>> {
-        let below = self.below_in_reach(daemon, caller).await?;
-        spaces.retain(|space| below(&space.id));
+        let below = self.reach(daemon, caller, Need::Below).await?;
+        spaces.retain(|space| below.takes(&space.id));
         Ok(spaces)
-    }
-
-    /// Whether `caller`'s scope reaches a space other than its own, as a
-    /// test of space IDs.
-    async fn below_in_reach<'a>(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &'a Caller,
-    ) -> Result<impl Fn(&SpaceId) -> bool + 'a> {
-        let reached = self
-            .reached_spaces(daemon, caller, Question::Control)
-            .await?;
-        Ok(move |space: &SpaceId| {
-            space != &caller.space_id
-                && (reached.as_ref()).is_none_or(|reached| reached.contains(space))
-        })
     }
 
     /// The agent queue every caller sees: all of it, since positions,
@@ -389,10 +357,8 @@ impl Coordination {
     ) -> Result<Vec<QueueEntry>> {
         let mut entries = daemon.queue().queue_entries().await?;
         entries.retain(|entry| own_space_allows(entry, &caller.space_id));
-        let Some(reached) = self
-            .reached_spaces(daemon, caller, Question::Control)
-            .await?
-        else {
+        let reach = self.reach(daemon, caller, Need::Control).await?;
+        let Some(reached) = reach.within else {
             return Ok(entries);
         };
         let parents = daemon.queue().launch_parents(&entries);
@@ -435,10 +401,8 @@ impl Coordination {
         caller: &Caller,
         job: &QueuedJob,
     ) -> Result<()> {
-        let Some(reached) = self
-            .reached_spaces(daemon, caller, Question::Control)
-            .await?
-        else {
+        let reach = self.reach(daemon, caller, Need::Control).await?;
+        let Some(reached) = reach.within else {
             return Ok(());
         };
         let name = &job.job.name;
@@ -567,17 +531,13 @@ impl Coordination {
     }
 }
 
-/// The task spaces of the CI jobs whose runs are for one of `seen`, the
-/// spaces a caller sees, which reaches the jobs as it reaches their entries.
-/// The task spaces themselves sit below the system space, which no scope
-/// reaches.
-async fn reached_job_spaces(daemon: &dyn Daemon, seen: &[Space]) -> Result<Vec<SpaceId>> {
+/// The task spaces of the CI jobs whose runs are for a space `seen` takes,
+/// which a caller reaches as it reaches their entries. The task spaces
+/// themselves sit below the system space, which no scope reaches.
+async fn job_spaces(daemon: &dyn Daemon, seen: impl Fn(&SpaceId) -> bool) -> Result<Vec<SpaceId>> {
     let entries = daemon.queue().queue_entries().await?.into_iter();
     Ok(entries
-        .filter(|entry| {
-            (entry.job.iter().flat_map(|job| &job.space_ids))
-                .any(|run_space| seen.iter().any(|space| &space.id == run_space))
-        })
+        .filter(|entry| (entry.job.iter().flat_map(|job| &job.space_ids)).any(&seen))
         .filter_map(|entry| entry.space().cloned())
         .collect())
 }

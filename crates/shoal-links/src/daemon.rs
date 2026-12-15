@@ -6,7 +6,10 @@ use shoal_core::config::Effective;
 use shoal_daemon_base::{
     alerts::{About, Alert, AlertKind, NewAlert, Unread},
     blockers::{ChangedBlockers, IssueBlockerEdit},
-    callers::Caller,
+    callers::{
+        Caller,
+        reach::{Need, Reach},
+    },
     notifications::Coordinators,
     permitted_actions::Action,
 };
@@ -315,9 +318,8 @@ pub trait Routing: Send + Sync {
 /// The spaces a scoped caller reaches.
 #[interface]
 pub trait Scope: Send + Sync {
-    /// The topmost space `caller` controls, or none for one that controls
-    /// every space.
-    fn control_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+    /// The spaces for which `caller` meets `need`.
+    fn reach<'a>(&'a self, caller: &'a Caller, need: Need) -> BoxFuture<'a, Result<Reach>>;
 
     /// Whether `caller` controls the space `id`, here or on another machine.
     fn controls<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;

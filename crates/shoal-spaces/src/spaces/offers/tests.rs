@@ -1,8 +1,8 @@
-use shoal_daemon_base::callers::reach::{Need, Reading};
+use shoal_daemon_base::callers::reach::{Need, Reach, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{Offer, Space};
 
-use super::{Reached, judged};
+use super::judged;
 use crate::target_checks::Facts;
 
 fn chats(ids: &[&str]) -> Vec<Space> {
@@ -19,12 +19,16 @@ fn ids(ids: &[&str]) -> Vec<SpaceId> {
 }
 
 fn offers(need: Need, reached: Option<&[&str]>, read_worktrees: &[&str]) -> Vec<(String, Offer)> {
-    let reached = Reached {
+    let own = SpaceId::from("own".to_owned());
+    let reach = Reach {
         need,
-        reached: reached.map(ids),
+        own: own.clone(),
+        root: reached.is_some().then_some(own),
+        granted: Vec::new(),
+        within: reached.map(ids),
         read_worktrees: ids(read_worktrees),
     };
-    let judged = judged(None, &chats(&["own", "other"]), &Facts::default(), &reached);
+    let judged = judged(None, &chats(&["own", "other"]), &Facts::default(), &reach);
     (judged.into_iter())
         .map(|judged| (judged.space.to_string(), judged.offer))
         .collect()
@@ -65,4 +69,26 @@ fn a_reading_command_takes_a_space_whose_worktree_its_caller_reads() {
         &["other"],
     );
     assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
+}
+
+#[test]
+fn a_command_on_a_space_below_lacks_its_callers_own() {
+    assert_eq!(
+        offers(Need::Below, Some(&["own", "other"]), &[]),
+        [
+            ("own".to_owned(), Offer::Lacking),
+            ("other".to_owned(), Offer::Accepted),
+        ]
+    );
+}
+
+#[test]
+fn a_command_on_its_own_space_lacks_every_other() {
+    assert_eq!(
+        offers(Need::Own, None, &[]),
+        [
+            ("own".to_owned(), Offer::Accepted),
+            ("other".to_owned(), Offer::Lacking),
+        ]
+    );
 }

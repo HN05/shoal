@@ -2,7 +2,7 @@
 //! links ask for them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reach};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_links::daemon::{Permissions, Scope};
 
@@ -14,11 +14,8 @@ use crate::{
 };
 
 impl Scope for Manager {
-    fn control_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(
-            self.coordination
-                .reach_root(self, caller, Question::Control),
-        )
+    fn reach<'a>(&'a self, caller: &'a Caller, need: Need) -> BoxFuture<'a, Result<Reach>> {
+        Box::pin(self.coordination.reach(self, caller, need))
     }
 
     fn controls<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {

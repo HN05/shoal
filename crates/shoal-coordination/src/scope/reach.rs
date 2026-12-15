@@ -35,27 +35,6 @@ impl Coordination {
         }))
     }
 
-    /// The space whose subtree `caller` takes for `question`; none when it
-    /// takes every space, as space 0 does, one whose permission for the
-    /// question is `direct`, and one whose command an approval let take
-    /// space 0, whose subtree is every space.
-    pub async fn reach_root(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        question: Question,
-    ) -> Result<Option<SpaceId>> {
-        let root = Placement::of_root(caller.granted.as_ref());
-        // A grant takes the spaces whatever the caller's permissions, which
-        // its space need not still hold.
-        if root.within(question) {
-            return Ok(None);
-        }
-        let stances = self.stances(daemon, caller).await?;
-        let everywhere = stances.answer(question, root) == Answer::Yes;
-        Ok((!everywhere).then(|| caller.space_id.clone()))
-    }
-
     /// `caller` without the spaces an approval let its command take for a
     /// question once that question's permission no longer proposes, as a
     /// config change may revoke an approval's actions while its command
@@ -178,10 +157,23 @@ impl Coordination {
             return (self.enforce_verdict(daemon, &caller.space_id, &*selector, verdict)).await;
         }
         let space = daemon.spaces().space(selector).await?;
-        let verdict = self.meets(daemon, caller, &space.id, need).await?;
-        (self.enforce_verdict(daemon, &space.id, &space.label(), verdict)).await?;
+        (self.ensure_meets(daemon, caller, &space.id, need, &space.label())).await?;
         *selector = SpaceSelector::id(&space.id);
         Ok(())
+    }
+
+    /// Refuse `caller` the space `id`, named `named`, unless its request
+    /// meets `need` there.
+    pub async fn ensure_meets(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+        need: Need,
+        named: &impl std::fmt::Display,
+    ) -> Result<()> {
+        let verdict = self.meets(daemon, caller, id, need).await?;
+        self.enforce_verdict(daemon, id, named, verdict).await
     }
 
     /// What `verdict` lets a request in the space `id`, named `named`, do:
@@ -466,29 +458,6 @@ impl Coordination {
                 message
             }
         }
-    }
-
-    /// The IDs of this machine's spaces for which `caller` answers yes to
-    /// `question`, through spaces on other machines too; none when it
-    /// answers yes for every space.
-    pub async fn reached_spaces(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        question: Question,
-    ) -> Result<Option<Vec<SpaceId>>> {
-        let Some(root) = self.reach_root(daemon, caller, question).await? else {
-            return Ok(None);
-        };
-        let mut reached = Vec::new();
-        for root in std::iter::once(&root).chain(caller.granted_roots(question)) {
-            reached.extend(self.subtree(root).await?);
-            // This machine's spaces below it through spaces elsewhere.
-            for below in daemon.hub().reached_through_elsewhere(root).await {
-                reached.extend(self.subtree(&below).await?);
-            }
-        }
-        Ok(Some(reached))
     }
 }
 

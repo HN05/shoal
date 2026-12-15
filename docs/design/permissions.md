@@ -336,17 +336,47 @@ A request to control a space the caller reads but does not control is refused,
 naming who coordinates that space, such as "space 12 is outside this space's
 scope; space 4 coordinates it".
 
-Each request names the question its check asks of the space it targets.
+### What a request needs
+
+Each request declares one need of the space it targets:
+
+- to read it, which the read question answers;
+- to read what only a caller that controls the space reads, such as its
+  agent's updates;
+- to change it, which the control question answers;
+- to act for the caller's own space only, such as reporting its agent's state;
+- to act on a space below the caller's own, never its own, such as stopping,
+  restarting or removing it.
+
+A reading need also says whether the request records something on the way,
+such as marking alerts read or handing out a login. A read-only scope sends
+only a request that records nothing, so that follows from the need.
+
+One pure decision answers every need from the caller's stances, where the
+space lies for it, whether the space is the caller's own, and whether the
+caller's space reads its worktree. A request that only reads takes a space
+whose worktree the caller's space reads, and a change of that space is
+refused. The decision also words each refusal.
+
 `shoal status`, `log` and `list`, and the lookup of a workspace that status
-and other commands make, name the read question. So do the reads of a
-space's work: its diff, conflicts, changes and checkpoints, its linked and
-watched items, and what its demos show. So do the reads of what it holds:
-its threads, reviews, attached files and agent sessions. A request that
-names none asks the control question, such as linking or watching an item,
-restoring a checkpoint, and opening a demo or typing into one. `shoal read`
-and `start --read` ask the read question of the worktrees they read.
-`files add --from` asks it of its source, and the control question of the
-space it adds to.
+and other commands make, need a read. So do the reads of a space's work: its
+diff, conflicts, changes and checkpoints, its linked and watched items, and
+what its demos show. So do the reads of what it holds: its threads, reviews,
+attached files and agent sessions. A request that changes the space needs
+control, such as linking or watching an item, restoring a checkpoint, and
+opening a demo or typing into one. `shoal read` and `start --read` ask the
+read question of the worktrees they read. `files add --from` needs a read of
+its source and control of the space it adds to.
+
+### Listing what meets a need
+
+One operation lists the spaces that meet a need: the subtrees the caller
+takes for the need's question, this machine's spaces within them, and the
+spaces whose worktrees its space reads. Lists, pickers, the hub's view of
+other machines, alert routing and the log check all ask it, and the hub
+keeps the other machines' spaces below those subtrees. A list thus shows the
+spaces a request takes. A list of spaces also shows the task spaces of the
+CI jobs run for the spaces it lists.
 
 ### Reaching a worktree
 

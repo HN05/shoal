@@ -1,4 +1,4 @@
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -57,7 +57,11 @@ async fn a_reader_s_listing_leaves_out_a_read_space_removed_meanwhile() {
     fixture.reads(&reader.id, &gone, &read.path);
     let caller = Caller::of_space(reader.id.clone());
     let seen = (fixture.coordination)
-        .visible_spaces(&*fixture.daemon, &caller, Question::Control)
+        .visible_spaces(
+            &*fixture.daemon,
+            &caller,
+            Need::ReadControlled(Reading::Only),
+        )
         .await
         .unwrap();
     let seen: Vec<_> = seen.iter().map(|space| &space.id).collect();

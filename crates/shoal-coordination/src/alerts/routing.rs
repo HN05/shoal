@@ -1,7 +1,7 @@
 //! Whom an alert reaches. Every alert takes this decision.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::Need;
 
 use anyhow::bail;
 use shoal_store::tree::{self, OwnAgents, Receiver};
@@ -221,9 +221,14 @@ impl Coordination {
                 Ok(Recipients::Spaces(vec![(space, reader)]))
             }
             Route::All { caller, repository } => {
-                let below = self.reach_root(daemon, caller, Question::Control).await?;
+                let below = self.reach(daemon, caller, Need::Below).await?;
                 let spaces = self
-                    .agents_within(daemon, repository, below.as_ref(), Some(&caller.space_id))
+                    .agents_within(
+                        daemon,
+                        repository,
+                        below.root.as_ref(),
+                        Some(&caller.space_id),
+                    )
                     .await?;
                 Ok(Recipients::Spaces(spaces))
             }

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use anyhow::{Result, bail};
 use futures_util::future::join_all;
-use shoal_daemon_base::callers::reach::{Need, Question};
+use shoal_daemon_base::callers::reach::{Need, Question, Reach};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{Member, directory::HubView},
@@ -48,30 +48,14 @@ impl Spaces {
             None => Facts::default(),
         };
         let need = daemon.operations().need(acting);
-        let reached = self
-            .reached(daemon, caller, need)
+        let reach = (daemon.coordination())
+            .reach(daemon.coordination_daemon(), caller, need)
             .await
             .unwrap_or_else(|error| {
                 log!("a picker's spaces stay offered whatever the caller reaches: {error:#}");
-                Reached::every(need)
+                every_space(need, caller)
             });
-        judged(check, spaces, &facts, &reached)
-    }
-
-    /// The spaces for which `caller` meets `need`.
-    async fn reached(&self, daemon: &dyn Daemon, caller: &Caller, need: Need) -> Result<Reached> {
-        let reached = (daemon.coordination())
-            .reached_spaces(daemon.coordination_daemon(), caller, need.question())
-            .await?;
-        let read_worktrees = match need.reads() {
-            true => self.read_spaces(&caller.space_id).await?,
-            false => Vec::new(),
-        };
-        Ok(Reached {
-            need,
-            reached,
-            read_worktrees,
-        })
+        judged(check, spaces, &facts, &reach)
     }
 
     /// The daemon of each connected machine judges its own. A machine that
@@ -123,47 +107,34 @@ fn judging_machines(view: &HubView) -> impl Iterator<Item = &Member> {
     })
 }
 
-/// The spaces for which a picker's caller meets what its request needs of
-/// the space it targets.
-pub struct Reached {
-    pub need: Need,
-    /// Those for which it answers yes to the need's question; none where it
-    /// does for every space.
-    pub reached: Option<Vec<SpaceId>>,
-    /// The spaces whose worktrees its space reads, which a request that only
-    /// reads takes.
-    pub read_worktrees: Vec<SpaceId>,
+/// Every space for `need`, as for a caller whose reach could not be read.
+fn every_space(need: Need, caller: &Caller) -> Reach {
+    Reach {
+        need,
+        own: caller.space_id.clone(),
+        root: None,
+        granted: Vec::new(),
+        within: None,
+        read_worktrees: Vec::new(),
+    }
 }
 
-impl Reached {
-    /// Every space, as for a caller whose reach could not be read.
-    fn every(need: Need) -> Self {
-        Self {
-            need,
-            reached: None,
-            read_worktrees: Vec::new(),
-        }
-    }
-
-    /// Whether the caller meets the need for `space`. Every space listed for
-    /// it reads is one it reads.
-    fn takes(&self, space: &SpaceId) -> bool {
-        matches!(self.need, Need::Read(_))
-            || (self.reached.as_ref()).is_none_or(|reached| reached.contains(space))
-            || (self.need.reads() && self.read_worktrees.contains(space))
-    }
+/// Whether the caller meets the need for `space`. Every space listed for a
+/// caller that only reads is one it reads.
+fn takes(reach: &Reach, space: &SpaceId) -> bool {
+    matches!(reach.need, Need::Read(_)) || reach.takes(space)
 }
 
 pub fn judged(
     check: Option<TargetCheck>,
     spaces: &[Space],
     facts: &Facts,
-    reached: &Reached,
+    reach: &Reach,
 ) -> Vec<SpaceOffer> {
     (spaces.iter())
         .map(|space| SpaceOffer {
             space: space.id.clone(),
-            offer: match reached.takes(&space.id) {
+            offer: match takes(reach, &space.id) {
                 true => offer(check, space, facts),
                 false => Offer::Lacking,
             },

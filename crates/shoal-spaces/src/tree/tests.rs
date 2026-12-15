@@ -8,7 +8,7 @@ use crate::{
 };
 use shoal_core::test_support::repository;
 use shoal_daemon_base::callers::Access;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -236,7 +236,11 @@ async fn workspace_processes_list_their_subtree_with_their_own_workspace_first()
         names(
             manager
                 .coordination
-                .visible_spaces(&*manager, Caller::root(), Question::Control)
+                .visible_spaces(
+                    &*manager,
+                    Caller::root(),
+                    Need::ReadControlled(Reading::Only)
+                )
                 .await
                 .unwrap()
         ),
@@ -254,7 +258,7 @@ async fn workspace_processes_list_their_subtree_with_their_own_workspace_first()
         names(
             manager
                 .coordination
-                .visible_spaces(&*manager, &caller, Question::Control)
+                .visible_spaces(&*manager, &caller, Need::ReadControlled(Reading::Only))
                 .await
                 .unwrap()
         ),

@@ -1,9 +1,9 @@
 //! Reading and clearing alerts.
 use crate::{Coordination, daemon::Daemon};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_daemon_base::notifications::{chosen, merged};
 use shoal_daemon_base::permitted_actions::Action;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -75,13 +75,10 @@ impl Coordination {
             AlertsFor::Every => {}
         }
         let user = self.reads_users_alerts(daemon, caller).await;
-        let reached: Option<HashSet<SpaceId>> = (self
-            .reached_spaces(daemon, caller, Question::Control)
-            .await?)
-            .map(|spaces| spaces.into_iter().collect());
+        let reach = self.reach(daemon, caller, Need::Control).await?;
         let readable = |recipient: Option<&SpaceId>| match recipient {
             None => user,
-            Some(recipient) => reached.as_ref().is_none_or(|ids| ids.contains(recipient)),
+            Some(recipient) => reach.takes(recipient),
         };
         let here = kept.filter(|(recipient, _)| readable(recipient.as_ref()));
         let here = here.map(|(_, alert)| alert).collect();

@@ -2,7 +2,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_protocol::launches::Launch;
 
 use crate::{model::Workspace, scope::Caller};
@@ -35,7 +35,11 @@ impl Spaces {
     ) -> Result<Vec<Workspace>> {
         let spaces = daemon
             .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller, Question::Control)
+            .visible_spaces(
+                daemon.coordination_daemon(),
+                caller,
+                Need::ReadControlled(Reading::Only),
+            )
             .await?;
         Ok((spaces.into_iter())
             .filter_map(|space| space.into_workspace().ok())

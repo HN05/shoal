@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_daemon_base::callers::Requester;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::approvals::DecisionStatus;
 use shoal_protocol::subscriptions::changes::Member;
@@ -43,10 +43,10 @@ impl Sight {
         let (read, controlled) = match reads_spaces {
             true => (
                 coordination
-                    .visible_space_ids(manager, caller, Question::Read)
+                    .visible_space_ids(manager, caller, Need::Read(Reading::Only))
                     .await?,
                 coordination
-                    .visible_space_ids(manager, caller, Question::Control)
+                    .visible_space_ids(manager, caller, Need::ReadControlled(Reading::Only))
                     .await?,
             ),
             false => (Some(HashSet::new()), Some(HashSet::new())),

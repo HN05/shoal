@@ -2,7 +2,7 @@
 //! where those a request names run.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_daemon_base::callers::reach::{Answer, Need, Question};
+use shoal_daemon_base::callers::reach::{Answer, Need, Question, Reading};
 use std::collections::{HashSet, VecDeque};
 
 use anyhow::{Context as _, Result};
@@ -91,12 +91,12 @@ impl Spaces {
         if listed.is_empty() {
             return Ok(HashSet::new());
         }
-        let reached = (daemon.coordination())
-            .reached_spaces(daemon.coordination_daemon(), caller, Question::Control)
+        let reach = (daemon.coordination())
+            .reach(daemon.coordination_daemon(), caller, Need::Control)
             .await?;
         Ok((listed.iter())
             .map(|space| &space.id)
-            .filter(|id| (reached.as_ref()).is_none_or(|reached| reached.contains(id)))
+            .filter(|id| reach.takes(id))
             .cloned()
             .collect())
     }
@@ -196,7 +196,11 @@ impl Spaces {
             true => Tree {
                 here: daemon
                     .coordination()
-                    .visible_spaces(daemon.coordination_daemon(), caller, Question::Control)
+                    .visible_spaces(
+                        daemon.coordination_daemon(),
+                        caller,
+                        Need::ReadControlled(Reading::Only),
+                    )
                     .await?,
                 view: self.view_below(daemon, caller).await,
             },
@@ -267,7 +271,11 @@ impl Spaces {
     pub async fn reached_here(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Located>> {
         let visible = daemon
             .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller, Question::Control)
+            .visible_spaces(
+                daemon.coordination_daemon(),
+                caller,
+                Need::ReadControlled(Reading::Only),
+            )
             .await?;
         let reached = daemon
             .coordination()
@@ -286,7 +294,11 @@ impl Spaces {
     ) -> Result<Option<Space>> {
         let spaces = daemon
             .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller, Question::Read)
+            .visible_spaces(
+                daemon.coordination_daemon(),
+                caller,
+                Need::Read(Reading::Only),
+            )
             .await?;
         Ok((spaces.into_iter()).find(|space| selector.selects(&space.id, space.number)))
     }

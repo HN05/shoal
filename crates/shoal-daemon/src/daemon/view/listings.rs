@@ -1,7 +1,7 @@
 //! The listings that read the view: what the subscription topics carry,
 //! for one caller.
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_protocol::model::Workdir;
 use shoal_protocol::subscriptions::records::Record;
 
@@ -24,7 +24,7 @@ impl Manager {
     ) -> Result<Vec<Space>> {
         let current = self.view.current().await?;
         let visible = (self.coordination)
-            .visible_space_ids(self, caller, question)
+            .visible_space_ids(self, caller, Need::reading(question))
             .await?;
         let mut spaces: Vec<Space> = (current.records.members())
             .filter_map(|member| match &member.record {

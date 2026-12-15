@@ -1,5 +1,5 @@
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question};
 use std::collections::HashMap;
 
 use anyhow::{Result, bail, ensure};
@@ -107,13 +107,16 @@ impl Hub {
         id: &SpaceId,
         question: Question,
     ) -> Result<bool> {
-        let Some(root) = daemon.scopes().reach_root(caller, question).await? else {
+        let reach = daemon
+            .scopes()
+            .reach(caller, Need::reading(question))
+            .await?;
+        let Some(mut roots) = reach.roots() else {
             return Ok(true);
         };
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
             return Ok(false);
         };
-        let mut roots = std::iter::once(&root).chain(caller.granted_roots(question));
         Ok(roots.any(|root| reaches_in(&directory, root, id)))
     }
 

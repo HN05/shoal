@@ -6,15 +6,16 @@ use crate::model::Space;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Scope;
-use shoal_daemon_base::callers::reach::{Need, Question};
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Scope for Manager {
     fn visible_spaces<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>> {
-        Box::pin(
-            self.coordination
-                .visible_spaces(self, caller, Question::Control),
-        )
+        Box::pin(self.coordination.visible_spaces(
+            self,
+            caller,
+            Need::ReadControlled(Reading::Only),
+        ))
     }
 
     fn confine<'a>(

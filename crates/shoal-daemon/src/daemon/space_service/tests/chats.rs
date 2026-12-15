@@ -3,7 +3,7 @@ use crate::daemon::scope::Access;
 use crate::model::Repository;
 use crate::model::Space;
 use crate::model::Workspace;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 use shoal_store::agent_queue::EntryState;
 
@@ -661,7 +661,7 @@ async fn a_reader_reads_the_space_it_reads_but_does_not_change_it() {
         .await;
     let listed = manager
         .coordination
-        .visible_spaces(&*manager, &caller, Question::Control)
+        .visible_spaces(&*manager, &caller, Need::ReadControlled(Reading::Only))
         .await
         .unwrap();
     let names: Vec<_> = listed.into_iter().map(|listed| listed.name).collect();

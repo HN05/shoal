@@ -5,7 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
-use shoal_daemon_base::callers::reach::{Need, Question, Reading};
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::launches::{Launch, SpaceChoice, settling::SpacePurpose};
@@ -106,20 +106,18 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<SpaceId>> {
         let coordination = daemon.coordination();
-        let visible =
-            (coordination.visible_spaces(daemon.coordination_daemon(), caller, Question::Control))
-                .await?;
+        let visible = (coordination.visible_spaces(
+            daemon.coordination_daemon(),
+            caller,
+            Need::ReadControlled(Reading::Only),
+        ))
+        .await?;
         // A chat sees the workspace it is hosted in, which its scope does
         // not reach, so it starts in, copies and forks none of it.
-        let reached =
-            (coordination.reached_spaces(daemon.coordination_daemon(), caller, Question::Control))
-                .await?;
+        let reach =
+            (coordination.reach(daemon.coordination_daemon(), caller, Need::Control)).await?;
         let spaces: Vec<_> = (visible.into_iter())
-            .filter(|space| {
-                reached
-                    .as_ref()
-                    .is_none_or(|reached| reached.contains(&space.id))
-            })
+            .filter(|space| reach.takes(&space.id))
             .map(|space| (space.id.clone(), space.worktree().is_some()))
             .collect();
         let made_in = MadeIn {

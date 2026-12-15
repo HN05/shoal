@@ -1,7 +1,6 @@
 use anyhow::{Result, ensure};
-use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
+use shoal_daemon_base::callers::reach::{Need, Placement};
 use shoal_protocol::{
-    approvals::OutsideReach,
     config::permissions::{Acting, PermissionKey},
     hub::{directory::Directory, pool::PoolEntry, routing::Vouched},
     model::AgentResume,
@@ -146,13 +145,5 @@ pub(in crate::pool) fn ensure_reached(
             spaces.iter().any(reaches)
         })
     };
-    let message = format!("space {space} is outside this space's scope");
-    match Stances::vouched(vouched).answer(Question::Control, placement) {
-        Answer::Yes => Ok(None),
-        Answer::Ask(_) => {
-            let asking = OutsideReach::asking(Question::Control, pooled.clone(), &message);
-            Ok(Some(Body::OutsideReach(asking)))
-        }
-        Answer::No => Err(Refusal::new(Reason::NotFound, message).into()),
-    }
+    crate::routing::vouched_verdict(vouched, Need::Control, pooled, placement, space)
 }

@@ -3,7 +3,6 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    approvals::OutsideReach,
     hub::{
         Member,
         directory::{Directory, Keeps, Listed},
@@ -17,14 +16,14 @@ use shoal_protocol::{
     status::ReportedStatus,
 };
 
-use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
+use shoal_daemon_base::callers::reach::{Need, Placement};
 
 use crate::{
     Hub,
     daemon::Daemon,
     log,
     refusal::{Reason, Refusal},
-    routing::files_stay_here,
+    routing::{files_stay_here, vouched_verdict},
     session,
     streams::Answering,
     tree::reaches_in,
@@ -369,14 +368,8 @@ fn reported(
                     .any(|granted| reaches_in(directory, granted, id))
             })
         };
-        let message = format!("space {space} is outside this space's scope");
-        match Stances::vouched(vouched).answer(Question::Control, placement) {
-            Answer::Yes => {}
-            Answer::Ask(_) => {
-                let asking = OutsideReach::asking(Question::Control, id.clone(), &message);
-                return Ok(Body::OutsideReach(asking));
-            }
-            Answer::No => return Err(Refusal::new(Reason::NotFound, message).into()),
+        if let Some(asking) = vouched_verdict(vouched, Need::Control, id, placement, space)? {
+            return Ok(asking);
         }
     }
     Ok(Body::ReportedStatus(Box::new(ReportedStatus {

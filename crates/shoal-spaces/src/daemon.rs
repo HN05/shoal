@@ -1722,7 +1722,7 @@ pub trait Daemon: Send + Sync {
         Box::pin(async move {
             let daemon = self.coordination_daemon();
             self.coordination()
-                .visible_spaces(daemon, caller, question)
+                .visible_spaces(daemon, caller, Need::reading(question))
                 .await
         })
     }

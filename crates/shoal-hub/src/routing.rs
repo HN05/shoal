@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
 use anyhow::{Result, anyhow, bail};
+use shoal_daemon_base::callers::reach::{Need, Placement, Stances, Target, Verdict};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::hub::{
     Member,
     link::{Call, Reply},
-    routing::{Delivery, Expired, Forwarded, Told, Vouched},
+    routing::{Delivery, Expired, Forwarded, Told, Vouched, VouchedSpace},
 };
+use shoal_protocol::protocol::Body;
 use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{queue::Held, session::Calls, streams::Answering};
@@ -304,6 +307,36 @@ pub(super) fn machine_error(error: anyhow::Error) -> anyhow::Error {
         return error.context("the destination was unreachable. The request did not run");
     }
     error
+}
+
+/// What a request of `vouched` that needs `need` of the space `id`, named
+/// `named`, may do where the space lies at `placement`: go on, answer with
+/// the approval its command may ask for, or be refused as one it cannot
+/// find.
+pub(super) fn vouched_verdict(
+    vouched: &VouchedSpace,
+    need: Need,
+    id: &SpaceId,
+    placement: Placement,
+    named: &impl std::fmt::Display,
+) -> Result<Option<Body>> {
+    let target = Target {
+        placement,
+        own: id == &vouched.space,
+        reads_worktree: false,
+    };
+    match Stances::vouched(vouched).meets(need, target) {
+        Verdict::Yes => Ok(None),
+        Verdict::Ask(question, refusal) => {
+            let message = refusal.reason.message(named);
+            let asking = OutsideReach::asking(question, id.clone(), &message);
+            Ok(Some(Body::OutsideReach(asking)))
+        }
+        Verdict::No(refusal) => {
+            let message = refusal.reason.message(named);
+            Err(Refusal::new(Reason::NotFound, message).into())
+        }
+    }
 }
 
 pub(super) fn offline(machine: &Member) -> Refusal {

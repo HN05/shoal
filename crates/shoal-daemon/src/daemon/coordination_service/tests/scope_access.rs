@@ -1,6 +1,6 @@
 use crate::daemon::scope::Access;
 use serde_json::json;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_protocol::progress::Blocker;
 use shoal_store::agent_queue::EntryState;
 
@@ -136,7 +136,11 @@ async fn a_scope_reaches_jobs_and_launches_through_their_spaces() {
     );
     // It sees the task space of the job it reaches, so its number.
     let visible = (manager.coordination)
-        .visible_spaces(&*manager, &caller(&worker.id), Question::Control)
+        .visible_spaces(
+            &*manager,
+            &caller(&worker.id),
+            Need::ReadControlled(Reading::Only),
+        )
         .await
         .unwrap();
     let ids: Vec<&SpaceId> = visible.iter().map(|space| &space.id).collect();
@@ -664,12 +668,12 @@ async fn a_grant_of_space_zero_reaches_every_space() {
         }),
         ..caller(&SpaceId::from("lead".to_owned()))
     };
-    let root = (manager
+    let reach = (manager
         .coordination
-        .reach_root(&*manager, &granted, Question::Control))
+        .reach(&*manager, &granted, Need::Control))
     .await
     .unwrap();
-    assert_eq!(root, None);
+    assert!(reach.every_space(), "{reach:?}");
 }
 
 /// Under `control_any_space = "propose"`, a reader that changes the
@@ -1177,7 +1181,11 @@ async fn a_scope_reaching_every_space_sees_its_own_first() {
     let given = control_any_space(Acting::Direct);
     let reaching = given_chat(&manager, "z-reaching", "chat", Some(&repo), None, given).await;
     let visible = (manager.coordination)
-        .visible_spaces(&*manager, &caller(&reaching.id), Question::Control)
+        .visible_spaces(
+            &*manager,
+            &caller(&reaching.id),
+            Need::ReadControlled(Reading::Only),
+        )
         .await
         .unwrap();
     assert!(visible.len() > 1);

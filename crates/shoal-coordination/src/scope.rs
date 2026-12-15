@@ -2,6 +2,7 @@
 //! reaches, and what it sees of the rest. Scope is cooperative, not a
 //! security boundary against the OS user.
 mod access;
+mod listing;
 mod reach;
 
 pub use access::own_subtree_first;

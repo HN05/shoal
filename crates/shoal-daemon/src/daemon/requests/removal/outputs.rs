@@ -18,7 +18,12 @@ pub(in crate::daemon::requests) async fn authorize_named(
         checks.push(
             manager
                 .coordination
-                .ensure_reaches(manager, caller, &space, caller.output_reset_reach())
+                .ensure_reaches(
+                    manager,
+                    caller,
+                    &space,
+                    caller.output_reset_need().question(),
+                )
                 .await,
         );
     }
@@ -65,14 +70,13 @@ pub(in crate::daemon::requests) async fn controlled(
     selection: &Selection,
 ) -> Result<cleanup::Targets> {
     let mut targets = cleanup::Targets::of(manager, selection).await?;
-    let reached = manager
+    let reach = manager
         .coordination
-        .reached_spaces(manager, caller, caller.output_reset_reach())
+        .reach(manager, caller, caller.output_reset_need())
         .await?;
-    targets.spaces.retain(|space| {
-        reached.as_ref().is_none_or(|ids| ids.contains(&space.id))
-            && selection.outputs.covers_space(&space.id)
-    });
+    targets
+        .spaces
+        .retain(|space| reach.takes(&space.id) && selection.outputs.covers_space(&space.id));
     selection
         .outputs
         .ensure_known(targets.spaces.iter().map(|space| ("", space.id.as_str())))?;

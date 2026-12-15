@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Read;
 use std::path::Path;
@@ -63,12 +63,11 @@ impl Spaces {
         caller: &Caller,
         question: Question,
     ) -> Result<Vec<Space>> {
-        if daemon
-            .coordination()
-            .reach_root(daemon.coordination_daemon(), caller, question)
-            .await?
-            .is_some()
-        {
+        let need = Need::reading(question);
+        let reach = (daemon.coordination())
+            .reach(daemon.coordination_daemon(), caller, need)
+            .await?;
+        if !reach.every_space() {
             return Ok(Vec::new());
         }
         let (owner, records) = (self.root_dir_owner(), self.records.clone());

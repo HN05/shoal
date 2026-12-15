@@ -1,5 +1,5 @@
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question};
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, anyhow};
@@ -62,20 +62,17 @@ impl Hub {
         caller: &Caller,
         question: Question,
     ) -> Result<Option<HashSet<SpaceId>>> {
-        let Some(root) = daemon.scopes().reach_root(caller, question).await? else {
+        let reach = daemon
+            .scopes()
+            .reach(caller, Need::reading(question))
+            .await?;
+        let Some(within) = reach.within else {
             return Ok(None);
         };
-        let reached = daemon.spaces().spaces_within(Some(&root)).await?;
-        let mut reached: HashSet<SpaceId> = reached.into_iter().map(|space| space.id).collect();
         // The spaces an approval of its command let it take, wherever they
         // run, with this machine's below them, through which the other
         // machines' below those are reached.
-        for granted in caller.granted_roots(question) {
-            reached.insert(granted.clone());
-            let below = daemon.spaces().spaces_within(Some(granted)).await?;
-            reached.extend(below.into_iter().map(|space| space.id));
-        }
-        Ok(Some(reached))
+        Ok(Some(within.into_iter().chain(reach.granted).collect()))
     }
 
     pub async fn machines_seen(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Member>> {

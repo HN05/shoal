@@ -1,4 +1,4 @@
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reach};
 use shoal_store::{Read, State, Write, tree::OwnAgents};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -113,11 +113,8 @@ pub trait Signals: Send + Sync {
 
 #[interface]
 pub trait Scopes: Send + Sync {
-    fn reach_root<'a>(
-        &'a self,
-        caller: &'a Caller,
-        question: Question,
-    ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+    /// The spaces for which `caller` meets `need`.
+    fn reach<'a>(&'a self, caller: &'a Caller, need: Need) -> BoxFuture<'a, Result<Reach>>;
 }
 
 #[interface]

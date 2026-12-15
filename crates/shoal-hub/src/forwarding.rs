@@ -1,4 +1,4 @@
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::callers::{Access, Caller, Requester};
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::sync::Arc;
@@ -509,8 +509,10 @@ impl Hub {
             return Ok(Vouched::User);
         }
         let scopes = daemon.scopes();
-        let reads_every_space = scopes.reach_root(caller, Question::Read).await?.is_none();
-        let controls_every_space = (scopes.reach_root(caller, Question::Control).await?).is_none();
+        let reads = scopes.reach(caller, Need::Read(Reading::Only)).await?;
+        let controls = scopes.reach(caller, Need::Control).await?;
+        let (reads_every_space, controls_every_space) =
+            (reads.every_space(), controls.every_space());
         let space = daemon.spaces().space(&caller.space_id).await?;
         let repository = space.repository_id();
         let permissions = daemon
