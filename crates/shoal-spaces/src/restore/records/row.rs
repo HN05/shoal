@@ -107,7 +107,7 @@ fn put(db: &Write<'_>, removed: &RemovedSpace, sequence: i64) {
 pub(super) fn read(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
     let core = removed_spaces::removed(state, id)?;
     let row = state.get::<RemovalKind>(&Key::new(id.as_str()))?;
-    Some(joined(core, row))
+    Some(joined(core, row, removed_spaces::completed(state, id)))
 }
 
 /// Every removal record, expired or not, newest first.
@@ -144,6 +144,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         disposable,
         agent_started,
         worked_in,
+        completed: _,
     } = removed;
     let record = StoredRemoval {
         name,
@@ -175,7 +176,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
 }
 
 /// The removed space that `core` and `row` keep.
-fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
+fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedSpace {
     let StoredRemoval {
         name,
         parent,
@@ -197,6 +198,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
         worked_in,
     } = row.record.clone();
     RemovedSpace {
+        completed,
         space_id: core.space_id.clone(),
         repository_id: core.repository_id.clone(),
         name,

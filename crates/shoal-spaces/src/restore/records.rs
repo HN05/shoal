@@ -21,6 +21,12 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+pub(crate) fn forget_moved(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    forget(tx, id)?;
+    set_completion(tx, id, false);
+    Ok(())
+}
+
 pub(crate) fn set_completion(tx: &Write<'_>, id: &SpaceId, completed: bool) {
     use shoal_store::removed_spaces::{CompletedRemoval, CompletedRemovalWriter};
     let writer = CompletedRemovalWriter::new();
@@ -175,6 +181,7 @@ impl Spaces {
             disposable: space.disposable,
             agent_started,
             worked_in,
+            completed: false,
         })
     }
 
@@ -249,7 +256,7 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 for id in &ids {
-                    forget(tx, id)?;
+                    forget_moved(tx, id)?;
                 }
                 Ok(())
             })
@@ -319,6 +326,9 @@ pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// The newest record, which replaces one an earlier attempt left.
 pub fn record(db: &Write<'_>, removed: &RemovedSpace) {
+    if !shoal_store::spaces::exists(&db.state(), &removed.space_id) {
+        set_completion(db, &removed.space_id, removed.completed);
+    }
     row::put_newest(db, removed);
 }
 
@@ -336,6 +346,7 @@ pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// to the space that takes it. Returns the record, expired or not.
 pub(crate) fn take(db: &Write<'_>, id: &SpaceId) -> Option<RemovedSpace> {
     let taken = stored(&db.state(), id);
+    set_completion(db, id, false);
     delete(db, id);
     taken
 }

@@ -245,3 +245,31 @@ fn an_ordinary_removal_keeps_a_space_wait_failed_for_manual_resume() {
     let launch = super::for_removal(record).launch.unwrap();
     assert!(launch.failed.is_some(), "{launch:?}");
 }
+
+#[test]
+fn completion_moves_with_the_claimed_record_and_clears_on_restore() -> anyhow::Result<()> {
+    use crate::migrations::TESTED;
+    use shoal_store::{
+        removed_spaces::completed,
+        test_support::{migrated_with, write_with},
+    };
+
+    let mut source = migrated_with(TESTED)?;
+    let mut destination = migrated_with(TESTED)?;
+    let from = write_with(&mut source, TESTED)?;
+    let to = write_with(&mut destination, TESTED)?;
+    let chat = removed(
+        "chat",
+        serde_json::json!({"repository_id": null, "completed": true}),
+    );
+    let id = &chat.space_id;
+    super::record(&from, &chat);
+    let package = super::find(&from.state(), id).unwrap();
+    super::record(&to, &package);
+    super::forget_moved(&from, id)?;
+    assert!(!completed(&from.state(), id));
+    assert!(completed(&to.state(), id));
+    assert_eq!(super::take(&to, id).as_ref(), Some(&chat));
+    assert!(!completed(&to.state(), id));
+    Ok(())
+}

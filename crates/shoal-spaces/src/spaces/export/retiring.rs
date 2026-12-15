@@ -76,7 +76,7 @@ impl Spaces {
         // A removal cut off after the space went still left this.
         let id = id.clone();
         (self.store)
-            .write(move |db| crate::restore::records::forget(db, &id))
+            .write(move |db| crate::restore::records::forget_moved(db, &id))
             .await
     }
 

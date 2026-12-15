@@ -105,6 +105,8 @@ pub struct RemovedSpace {
     /// spaces that hold it. The restore works there again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worked_in: Option<shoal_ids::worktree_ids::WorktreeId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub completed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

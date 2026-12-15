@@ -101,7 +101,6 @@ fn insert(
         task: None,
         record,
     };
-    restore::records::set_completion(tx, space.id, false);
     tx.put(&SpaceWriter::new(), row);
     Ok(())
 }

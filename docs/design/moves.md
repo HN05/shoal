@@ -42,6 +42,9 @@ would fork from the one that continues there.
 
 A space already removed exports from its removal record, a chat's as a
 workspace's. The record stays, so the space stays restorable here.
+A move between joined machines carries verified completion with the record.
+Once the destination claims the record, the source forgets its completion.
+Restoring the space on the destination clears that evidence.
 
 ## What a package carries
 

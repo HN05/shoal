@@ -151,7 +151,7 @@ impl Spaces {
             .write(move |tx| {
                 for id in &ids {
                     if removed_operations::moves(&tx.state(), id, &ticket)? {
-                        crate::restore::records::forget(tx, id)?;
+                        crate::restore::records::forget_moved(tx, id)?;
                     }
                 }
                 Ok(())

@@ -704,6 +704,7 @@
     "removed": {
       "agent_started": true,
       "cause": "removed",
+      "completed": true,
       "disposable": true,
       "expires_at": 1795900000,
       "launch": {

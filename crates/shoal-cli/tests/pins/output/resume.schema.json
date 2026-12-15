@@ -4465,6 +4465,9 @@
         "cause": {
           "$ref": "#/$defs/EventCause"
         },
+        "completed": {
+          "type": "boolean"
+        },
         "disposable": {
           "type": "boolean"
         },
