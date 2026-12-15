@@ -219,6 +219,7 @@ async fn a_blocker_added_during_setup_returns_an_immediate_start_to_normal_admis
     limit_globally(&fixture, 1);
     add(&fixture, "first").await;
     let workspace = preparing(&fixture).await;
+    let api = fixture.workspace("api").await;
     let entry = awaiting_preparation(&fixture, &workspace, true).await;
     fixture.update_space(&workspace.id, |space| {
         space.progress = Some(Progress {
@@ -228,7 +229,7 @@ async fn a_blocker_added_during_setup_returns_an_immediate_start_to_normal_admis
             blockers: vec![RecordedBlocker {
                 kind: shoal_protocol::state::BlockerKind::Space,
                 name: "API".into(),
-                target: "api-id".into(),
+                target: api.id.to_string(),
                 reason: "Wait for the API".into(),
                 lookup_failed: None,
             }],
@@ -242,7 +243,7 @@ async fn a_blocker_added_during_setup_returns_an_immediate_start_to_normal_admis
     release(&fixture, &workspace).await;
     let waiting = listed(&fixture, &entry.id).await;
     assert_eq!(waiting.state, QueueState::Queued);
-    assert_eq!(waiting.blockers, ["api-id"]);
+    assert_eq!(waiting.blockers, [api.id.to_string()]);
     fixture.update_space(&workspace.id, |space| space.progress = None);
     dispatch(&fixture).await;
     assert_eq!(listed(&fixture, &entry.id).await.state, QueueState::Queued);
