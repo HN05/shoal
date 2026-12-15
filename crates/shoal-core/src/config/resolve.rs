@@ -19,6 +19,8 @@ use crate::config::{
 
 #[derive(Debug, Serialize)]
 pub struct Effective {
+    #[serde(skip)]
+    pub diagnostics: Vec<crate::config::recovery::Diagnostic>,
     #[serde(flatten)]
     settings: Settings,
     #[serde(skip)]
@@ -71,6 +73,15 @@ pub struct Stack {
 }
 
 impl Stack {
+    pub(crate) fn with_diagnostics(
+        mut self,
+        diagnostics: &[crate::config::recovery::Diagnostic],
+    ) -> Self {
+        self.warnings
+            .extend(diagnostics.iter().map(|diagnostic| diagnostic.message()));
+        self
+    }
+
     pub fn new(global: &Config, repository: &ConfigLayers) -> Result<Self> {
         Self::over(global.global_layers(), repository)
     }
@@ -270,6 +281,7 @@ impl Effective {
         let launchers = commands(|agent| &agent.command);
         let resume_commands = commands(|agent| &agent.resume_command);
         Self {
+            diagnostics: Vec::new(),
             agent_secrets,
             settings,
             tools,

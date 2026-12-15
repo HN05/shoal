@@ -168,7 +168,7 @@ fn combine(
         local_template_files,
         ..Default::default()
     };
-    match global.resolve_with_template_files(&layers, paths) {
+    match global.resolve_checked(&layers, paths) {
         Ok(_) => Outcome::Valid,
         Err(error) => Outcome::Invalid {
             error: format!("{error:#}"),

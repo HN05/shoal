@@ -111,6 +111,62 @@ fn broken_references_and_sections_preserve_other_settings() -> Result<()> {
 }
 
 #[test]
+fn repository_combinations_fall_back_and_a_repair_applies_on_the_next_read() -> Result<()> {
+    use super::super::{Config, repo};
+    let root = tempfile::tempdir()?;
+    let file = root.path().join(".shoal.toml");
+    let invalid = "[ports]\nend = 4000\n[sleep]\nenabled = false\n[agents.profiles.custom]\nbase = 'missing'\n[permissions]\npush = 'bad'\n";
+    std::fs::write(&file, invalid)?;
+    let (worktree_file, worktree_template_files, diagnostics) = repo::read(root.path())?;
+    let layers = repo::ConfigLayers {
+        worktree_file,
+        worktree_template_files,
+        diagnostics,
+        worktree_path: Some(file.clone()),
+        ..Default::default()
+    };
+    let config = Config::default();
+    let effective = config.resolve(&layers)?;
+    assert!(!effective.sleep.enabled);
+    assert_eq!(effective.ports.end, 65535);
+    assert!(
+        effective.diagnostics.len() >= 3,
+        "{:?}",
+        effective.diagnostics
+    );
+    assert_eq!(std::fs::read_to_string(&file)?, invalid);
+    assert!(repo::parse(invalid).is_err());
+    std::fs::write(&file, "[ports]\nend = 55000\n[sleep]\nenabled = false\n")?;
+    let (worktree_file, worktree_template_files, diagnostics) = repo::read(root.path())?;
+    let fixed = config.resolve(&repo::ConfigLayers {
+        worktree_file,
+        worktree_template_files,
+        diagnostics,
+        worktree_path: Some(file),
+        ..Default::default()
+    })?;
+    assert_eq!(fixed.ports.end, 55000);
+    assert!(fixed.diagnostics.is_empty(), "{:?}", fixed.diagnostics);
+    Ok(())
+}
+
+proptest::proptest! {
+    #![proptest_config(crate::test_support::properties::config())]
+    #[test]
+    fn recovery_preserves_valid_siblings(enabled in proptest::bool::ANY, port in 49152u16..=65535, unknown in "bad_[a-z]{1,8}") {
+        let text = format!("[sleep]\nenabled = {enabled}\n{unknown} = true\n[ports]\nend = {port}\nstart = 'invalid'\n");
+        let mut diagnostics = Vec::new();
+        let mut sources = [Source::new("config.toml".into(), text.clone(), &mut diagnostics)];
+        let config = recover(&mut sources, &mut diagnostics, |sources| sources[0].parse(super::super::repo::parse))
+            .map_err(|error| proptest::test_runner::TestCaseError::fail(format!("{error:#}")))?;
+        proptest::prop_assert_eq!(config.sleep.enabled, Some(enabled), "{:?}", diagnostics);
+        proptest::prop_assert_eq!(config.ports.end, Some(port));
+        proptest::prop_assert_eq!(&sources[0].original, &text);
+        proptest::prop_assert_eq!(diagnostics.len(), 2, "{:?}", diagnostics);
+    }
+}
+
+#[test]
 fn an_invalid_template_file_does_not_block_startup_or_valid_templates() -> Result<()> {
     let root = tempfile::tempdir()?;
     let paths = crate::paths::Paths::for_test(root.path());
@@ -148,20 +204,26 @@ fn an_invalid_template_file_does_not_block_startup_or_valid_templates() -> Resul
     Ok(())
 }
 
-proptest::proptest! {
-    #![proptest_config(crate::test_support::properties::config())]
-    #[test]
-    fn recovery_preserves_valid_siblings(enabled in proptest::bool::ANY, port in 49152u16..=65535, unknown in "bad_[a-z]{1,8}") {
-        let text = format!("[sleep]\nenabled = {enabled}\n{unknown} = true\n[ports]\nend = {port}\nstart = 'invalid'\n");
-        let mut diagnostics = Vec::new();
-        let mut sources = [Source::new("config.toml".into(), text.clone(), &mut diagnostics)];
-        let config = recover(&mut sources, &mut diagnostics, |sources| sources[0].parse(super::super::repo::parse))
-            .map_err(|error| proptest::test_runner::TestCaseError::fail(format!("{error:#}")))?;
-        proptest::prop_assert_eq!(config.sleep.enabled, Some(enabled), "{:?}", diagnostics);
-        proptest::prop_assert_eq!(config.ports.end, Some(port));
-        proptest::prop_assert_eq!(&sources[0].original, &text);
-        proptest::prop_assert_eq!(diagnostics.len(), 2, "{:?}", diagnostics);
-    }
+#[test]
+fn a_repository_override_can_invalidate_a_reference_in_a_global_layer() -> Result<()> {
+    let config = super::super::Config::from_toml(
+        "[agents]\ncommand = ['custom', '{directory}']\nadd_dir = { same_as = 'command' }\n",
+    )?;
+    let layers = super::super::repo::ConfigLayers {
+        worktree_file: super::super::repo::parse("[agents]\ncommand = ['custom']\n")?,
+        ..Default::default()
+    };
+    let settings = config.resolve(&layers)?;
+    assert!(
+        settings
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.setting == ["agents", "add_dir"]),
+        "{:?}",
+        settings.diagnostics
+    );
+    config.stack(&layers)?.report()?;
+    Ok(())
 }
 
 #[test]
@@ -203,6 +265,32 @@ fn an_invalid_combination_skips_the_written_value_and_preserves_its_siblings() -
                 == ["machine", "overload", "memory", "used_percent"]),
         "{:?}",
         config.diagnostics
+    );
+    Ok(())
+}
+
+#[test]
+fn repository_reads_keep_global_modes_whose_rules_come_from_files() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(&paths, "[modes.triage]\nrules = ['testing']\n");
+    crate::test_support::write_beside_global_config(
+        &paths,
+        "rules/testing.md",
+        "Run focused tests.",
+    );
+    let config = super::super::Config::load(&paths)?;
+    let layers = config.recover_layers(&Default::default())?;
+    assert!(layers.diagnostics.is_empty(), "{:?}", layers.diagnostics);
+    let settings = config.resolve(&layers)?;
+    assert!(
+        settings.diagnostics.is_empty(),
+        "{:?}",
+        settings.diagnostics
+    );
+    assert_eq!(
+        settings.modes.get("triage").context("missing mode")?.rules,
+        ["testing"]
     );
     Ok(())
 }

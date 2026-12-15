@@ -15,6 +15,12 @@ use super::RepoConfig;
 /// them separate lets callers explain where an effective value came from.
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
 pub struct ConfigLayers {
+    #[serde(default)]
+    pub diagnostics: Vec<crate::config::recovery::Diagnostic>,
+    #[serde(default)]
+    pub worktree_path: Option<PathBuf>,
+    #[serde(default)]
+    pub local_path: Option<PathBuf>,
     pub worktree_file: RepoConfig,
     /// The file in the repository's own directory, outside every Git tree.
     pub local_config: RepoConfig,
@@ -122,4 +128,59 @@ pub fn load(workspace_dir: &Path) -> Result<(RepoConfig, modes::Files)> {
         &[workspace_dir.to_owned(), workspace_dir.join(".shoal")],
     )?;
     Ok((config, files))
+}
+
+/// Read usable settings without changing a rejected value on disk.
+fn read_file(path: &Path) -> Result<(RepoConfig, Vec<crate::config::recovery::Diagnostic>)> {
+    let mut diagnostics = Vec::new();
+    let mut sources = [crate::config::recovery::Source::read(
+        path.to_owned(),
+        &mut diagnostics,
+    )?];
+    let config = crate::config::recovery::recover(&mut sources, &mut diagnostics, |sources| {
+        sources[0].parse(parse)
+    })?;
+    Ok((config, diagnostics))
+}
+
+pub fn read_local(
+    repository_dir: &Path,
+) -> Result<(
+    RepoConfig,
+    modes::Files,
+    Vec<crate::config::recovery::Diagnostic>,
+)> {
+    let (mut config, mut diagnostics) = read_file(&local_config_path(repository_dir))?;
+    let directory = repository_dir.join(LOCAL_DIR);
+    resolve_script_paths(&mut config, &directory);
+    let files = modes::fill_recovering(&mut config, &[directory], &mut diagnostics)?;
+    Ok((config, files, diagnostics))
+}
+
+pub fn read(
+    workspace_dir: &Path,
+) -> Result<(
+    RepoConfig,
+    modes::Files,
+    Vec<crate::config::recovery::Diagnostic>,
+)> {
+    if WORKTREE_FILES
+        .iter()
+        .filter(|name| workspace_dir.join(name).exists())
+        .count()
+        > 1
+    {
+        return Err(Rejected(
+            "both .shoal.toml and .shoal/config.toml exist; keep only one repository config".into(),
+        )
+        .into());
+    }
+    let path = worktree_config_path(workspace_dir);
+    let (mut config, mut diagnostics) = read_file(&path)?;
+    let files = modes::fill_recovering(
+        &mut config,
+        &[workspace_dir.to_owned(), workspace_dir.join(".shoal")],
+        &mut diagnostics,
+    )?;
+    Ok((config, files, diagnostics))
 }

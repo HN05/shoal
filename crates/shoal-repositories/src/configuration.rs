@@ -373,6 +373,7 @@ impl Repositories {
             local_template_files,
             rejected_worktree_file: None,
             signing_secrets: BTreeSet::new(),
+            ..Default::default()
         })
     }
 

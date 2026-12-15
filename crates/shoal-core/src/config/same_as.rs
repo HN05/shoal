@@ -30,6 +30,12 @@ impl References {
         Self(found)
     }
 
+    pub(crate) fn restore(&self, value: &mut toml::Value) {
+        for reference in &self.0 {
+            restore(value, &reference.key_path(), &reference.target);
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -48,6 +54,29 @@ impl References {
             .into_iter()
             .filter(|reference| !overridden(reference));
         Self(kept.chain(self.0.iter().cloned()).collect())
+    }
+}
+
+fn restore(value: &mut toml::Value, path: &[&str], target: &str) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    let Some(table) = value.as_table_mut() else {
+        return;
+    };
+    if rest.is_empty() {
+        table.insert(
+            (*first).to_owned(),
+            toml::Value::Table(toml::Table::from_iter([(
+                SAME_AS.to_owned(),
+                toml::Value::String(target.to_owned()),
+            )])),
+        );
+    } else {
+        let child = table
+            .entry((*first).to_owned())
+            .or_insert_with(|| toml::Value::Table(Default::default()));
+        restore(child, rest, target);
     }
 }
 
