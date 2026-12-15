@@ -4,7 +4,7 @@
 use anyhow::Result;
 use shoal_core::{
     agents,
-    config::{Config, Effective, repo::ConfigLayers, resolve::Stack},
+    config::{Config, Effective, repo::ConfigLayers},
 };
 use shoal_protocol::{
     agent::Agent,
@@ -43,7 +43,7 @@ pub(super) fn command_definitions(
     global: &Config,
     layers: &ConfigLayers,
 ) -> Result<Vec<CommandDefinition>> {
-    let stack = Stack::new(global, layers)?;
+    let stack = global.stack(layers)?;
     let definitions = stack.named(|config| &config.commands).into_iter();
     Ok(definitions
         .map(|(name, (argv, layer))| CommandDefinition { name, argv, layer })
@@ -53,7 +53,7 @@ pub(super) fn command_definitions(
 /// Every setting of `global` under `layers` with its layer, warning of a
 /// worktree file the layers ignore.
 pub(super) fn config_report(global: &Config, layers: &ConfigLayers) -> Result<ConfigReport> {
-    let stack = Stack::new(global, layers)?;
+    let stack = global.stack(layers)?;
     let mut warnings = stack.warnings().to_vec();
     warnings.extend(
         (layers.rejected_worktree_file.iter())

@@ -26,6 +26,7 @@ use shoal_protocol::{
 use crate::{Repositories, daemon::Daemon};
 
 mod copies;
+mod diagnostics;
 mod rejected;
 pub(crate) use rejected::RejectedConfigs;
 
@@ -70,19 +71,27 @@ impl Repositories {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<Effective> {
-        let layers = self.workspace_layers(daemon, workspace).await?;
-        self.config()
-            .resolve_with_template_files(&layers, &self.paths)
+        let config = self.config();
+        let layers = self
+            .workspace_layers_from(daemon, workspace, &config)
+            .await?;
+        config.resolve_with_template_files(&layers, &self.paths)
     }
 
-    /// The layers of `workspace`, without a worktree file the current format
-    /// rejects, which they name instead: a branch from before a format
-    /// change keeps its old file, and the other layers still settle what the
-    /// workspace does. The user hears of each new rejection once.
     pub async fn workspace_layers(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
+    ) -> Result<ConfigLayers> {
+        self.workspace_layers_from(daemon, workspace, &self.config())
+            .await
+    }
+
+    async fn workspace_layers_from(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        config: &Config,
     ) -> Result<ConfigLayers> {
         let (file, rejected) = match self.worktree_file(&workspace.path).await {
             Err(error) if Rejected::is(&error) => {
@@ -95,7 +104,9 @@ impl Repositories {
                 (file, None)
             }
         };
-        let layers = self.config_layers(workspace.repository_id(), file).await?;
+        let layers = self
+            .config_layers(config, workspace.repository_id(), &workspace.path, file)
+            .await?;
         let signing_secrets =
             (self.withheld_signing_secrets(workspace, &layers.local_config)).await;
         Ok(ConfigLayers {
@@ -138,7 +149,7 @@ impl Repositories {
         repository: &RepositoryId,
     ) -> Result<BTreeSet<String>> {
         let checkout = self.repository(repository).await?;
-        let (file, _) = self.worktree_file(&checkout.path).await?;
+        let (file, _, _) = self.worktree_file(&checkout.path).await?;
         Ok((file.triggers.values())
             .filter_map(|trigger| trigger.signing_secret().map(str::to_owned))
             .collect())
@@ -152,13 +163,22 @@ impl Repositories {
         daemon: &dyn Daemon,
         target: ConfigTarget,
     ) -> Result<ConfigLayers> {
+        self.config_layers_from(daemon, target, &self.config()).await
+    }
+
+    pub async fn config_layers_from(
+        &self,
+        daemon: &dyn Daemon,
+        target: ConfigTarget,
+        config: &Config,
+    ) -> Result<ConfigLayers> {
         match target {
             ConfigTarget::Global => Ok(ConfigLayers::default()),
             ConfigTarget::Space(selector) => {
                 let space = daemon.spaces().space(&selector).await?;
-                self.space_layers(daemon, &space, None).await
+                self.space_layers(daemon, &space, None, config).await
             }
-            ConfigTarget::Repository(selector) => self.checkout_layers(selector).await,
+            ConfigTarget::Repository(selector) => self.checkout_layers(selector, config).await,
         }
     }
 
@@ -197,11 +217,12 @@ impl Repositories {
         daemon: &dyn Daemon,
         space: &Space,
         repository: Option<&RepositoryId>,
+        config: &Config,
     ) -> Result<ConfigLayers> {
         match space.to_workspace() {
-            Some(workspace) => self.workspace_layers(daemon, &workspace).await,
+            Some(workspace) => self.workspace_layers_from(daemon, &workspace, config).await,
             None => {
-                self.repository_layers_in(space.repository_id().or(repository))
+                self.repository_layers_in(space.repository_id().or(repository), config)
                     .await
             }
         }
@@ -209,9 +230,13 @@ impl Repositories {
 
     /// The layers of a space outside a worktree in the repository `id`, with
     /// the file in its registered checkout; none for a space without one.
-    async fn repository_layers_in(&self, id: Option<&RepositoryId>) -> Result<ConfigLayers> {
+    async fn repository_layers_in(
+        &self,
+        id: Option<&RepositoryId>,
+        config: &Config,
+    ) -> Result<ConfigLayers> {
         match id {
-            Some(id) => self.checkout_layers(id.into()).await,
+            Some(id) => self.checkout_layers(id.into(), config).await,
             None => Ok(ConfigLayers::default()),
         }
     }
@@ -223,8 +248,9 @@ impl Repositories {
         daemon: &dyn Daemon,
         target: ConfigTarget,
     ) -> Result<Effective> {
-        let layers = self.config_layers_for(daemon, target).await?;
-        (self.config()).resolve_with_template_files(&layers, &self.paths)
+        let config = self.config();
+        let layers = self.config_layers_from(daemon, target, &config).await?;
+        config.resolve_with_template_files(&layers, &self.paths)
     }
 
     /// The settings of `space` after every layer of [`Self::space_layers`],
@@ -243,9 +269,11 @@ impl Repositories {
         space: &Space,
         repository: Option<&RepositoryId>,
     ) -> Result<Effective> {
-        let layers = self.space_layers(daemon, space, repository).await?;
-        self.config()
-            .resolve_with_template_files(&layers, &self.paths)
+        let config = self.config();
+        let layers = self
+            .space_layers(daemon, space, repository, &config)
+            .await?;
+        config.resolve_with_template_files(&layers, &self.paths)
     }
 
     /// The settings of `space` after every layer of [`Self::space_layers`],
@@ -258,27 +286,28 @@ impl Repositories {
         space: &Space,
         repository: Option<&RepositoryId>,
     ) -> Result<Effective> {
-        config.resolve(&self.space_layers(daemon, space, repository).await?)
+        config.resolve(&self.space_layers(daemon, space, repository, config).await?)
     }
 
     /// The settings of a space outside a worktree in the repository `id`, or
     /// the global config's alone for a space without one.
     pub async fn space_settings_in(&self, id: Option<&RepositoryId>) -> Result<Effective> {
-        self.config().resolve(&self.repository_layers_in(id).await?)
+        let config = self.config();
+        config.resolve(&self.repository_layers_in(id, &config).await?)
     }
 
     /// The layers of the repository `selector` names, with the file in its
     /// registered checkout.
-    async fn checkout_layers(&self, selector: Selector) -> Result<ConfigLayers> {
+    async fn checkout_layers(&self, selector: Selector, config: &Config) -> Result<ConfigLayers> {
         let repo = self.repository(&selector).await?;
         let file = self.worktree_file(&repo.path).await?;
-        self.config_layers(&repo.id, file).await
+        self.config_layers(config, &repo.id, &repo.path, file).await
     }
 
     /// The config file the checkout of `repository` tracks, as TOML, which
     /// another machine reads it by before it has the repository.
     pub async fn tracked_config(&self, repository: &Repository) -> Result<String> {
-        let (file, _) = self.worktree_file(&repository.path).await?;
+        let (file, _, _) = self.worktree_file(&repository.path).await?;
         Ok(toml::to_string(&file)?)
     }
 
@@ -310,7 +339,7 @@ impl Repositories {
     /// The config file and template files of the checkout or worktree at
     /// `path`, read under `FileAccess::checked`, since reading them waits
     /// on any privacy prompt for its volume.
-    async fn worktree_file(&self, path: &Path) -> Result<(RepoConfig, config::modes::Files)> {
+    async fn worktree_file(&self, path: &Path) -> Result<LoadedFile> {
         self.file_access
             .checked(&self.notifications, path, load_worktree_file(path))
             .await
@@ -355,26 +384,40 @@ impl Repositories {
 
     async fn config_layers(
         &self,
+        config: &Config,
         repository_id: &RepositoryId,
-        (worktree_file, worktree_template_files): (RepoConfig, config::modes::Files),
+        worktree: &Path,
+        (worktree_file, worktree_template_files, mut diagnostics): LoadedFile,
     ) -> Result<ConfigLayers> {
         let repository = self.repository(repository_id).await?;
-        let (local_config, local_template_files) =
-            match self.local_config_directory(repository).await? {
-                Some(directory) => {
-                    off_runtime::run(move || config::repo::load_local(&directory)).await?
-                }
-                None => Default::default(),
-            };
-        Ok(ConfigLayers {
+        let label = format!(
+            "repository {}, worktree {}",
+            repository.display_name(),
+            worktree.display()
+        );
+        let directory = self.local_config_directory(repository).await?;
+        let local_path = directory.as_deref().map(config::repo::local_config_path);
+        let (local_config, local_template_files, local_diagnostics) = match directory {
+            Some(directory) => {
+                off_runtime::run(move || config::repo::read_local(&directory)).await?
+            }
+            None => Default::default(),
+        };
+        diagnostics.extend(local_diagnostics);
+        let layers = ConfigLayers {
             worktree_file,
             local_config,
             worktree_template_files,
             local_template_files,
-            rejected_worktree_file: None,
-            signing_secrets: BTreeSet::new(),
+            diagnostics,
+            worktree_path: Some(config::repo::worktree_config_path(worktree)),
+            local_path,
             ..Default::default()
-        })
+        };
+        let layers = config.recover_layers(&layers)?;
+        self.report_config_diagnostics(&label, &layers, worktree)
+            .await;
+        Ok(layers)
     }
 
     /// The workspace's settings after every layer: the local config, the
@@ -396,7 +439,11 @@ impl Repositories {
         config: &Config,
         workspace: &Workspace,
     ) -> Result<Effective> {
-        config.resolve(&self.workspace_layers(daemon, workspace).await?)
+        config.resolve(
+            &self
+                .workspace_layers_from(daemon, workspace, config)
+                .await?,
+        )
     }
 
     /// The repository's settings after every layer, with the file in its
@@ -408,9 +455,9 @@ impl Repositories {
     /// [`Self::repository_settings`] with the mode and rule files beside the
     /// global config, which a launch's mode may come from.
     pub async fn repository_settings_with_templates(&self, id: &RepositoryId) -> Result<Effective> {
-        let layers = self.checkout_layers(id.into()).await?;
-        self.config()
-            .resolve_with_template_files(&layers, &self.paths)
+        let config = self.config();
+        let layers = self.checkout_layers(id.into(), &config).await?;
+        config.resolve_with_template_files(&layers, &self.paths)
     }
 
     /// [`Self::repository_settings`] over a global snapshot the caller also
@@ -420,14 +467,19 @@ impl Repositories {
         config: &Config,
         id: &RepositoryId,
     ) -> Result<Effective> {
-        config.resolve(&self.checkout_layers(id.into()).await?)
+        config.resolve(&self.checkout_layers(id.into(), config).await?)
     }
 }
 
-/// The config file and template files of the checkout or worktree at `path`.
-async fn load_worktree_file(path: &Path) -> Result<(RepoConfig, config::modes::Files)> {
+type LoadedFile = (
+    RepoConfig,
+    config::modes::Files,
+    Vec<config::recovery::Diagnostic>,
+);
+
+async fn load_worktree_file(path: &Path) -> Result<LoadedFile> {
     let path = path.to_owned();
-    off_runtime::run(move || config::repo::load(&path)).await
+    off_runtime::run(move || config::repo::read(&path)).await
 }
 
 #[cfg(test)]
