@@ -65,7 +65,10 @@ fn make_can_select_the_fifo_and_cargo_names_it_directly() {
     let (make, cargo) = job_options(Path::new("/tmp/job"), 7);
     assert_eq!(
         make,
-        "-j --jobserver-fds=7,7 $(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:/tmp/job )"
+        concat!(
+            "-j --jobserver-fds=7,7 --jobserver-auth=7,7 ",
+            "$(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:/tmp/job )"
+        )
     );
     assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/job");
 }

@@ -17,15 +17,15 @@ pub(super) fn environment(
 }
 
 fn job_options(path: &Path, fd: RawFd) -> (String, String) {
-    let descriptor = format!("-j --jobserver-fds={fd},{fd}");
+    // GCC 12 reads the first --jobserver-auth and expects descriptors.
+    let descriptor = format!("-j --jobserver-fds={fd},{fd} --jobserver-auth={fd},{fd}");
     let Some(cargo) = fifo_flags(path) else {
-        let flags = format!("{descriptor} --jobserver-auth={fd},{fd}");
-        return (flags.clone(), flags);
+        return (descriptor.clone(), descriptor);
     };
     // GNU make expands MAKEFLAGS before parsing it. Ninja reads the
     // whitespace-delimited --jobserver-auth option without expanding it.
     let make = if cargo.contains(['$', '(', ')', ',', '\\']) {
-        format!("{descriptor} --jobserver-auth={fd},{fd}")
+        descriptor
     } else {
         format!("{descriptor} {FIFO_IF_SUPPORTED}{} )", path.display())
     };

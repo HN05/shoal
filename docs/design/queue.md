@@ -776,7 +776,9 @@ says.
 For commands and seed builds, `CARGO_MAKEFLAGS` names the fifo by path.
 Cargo and rustc can reopen it even when a script closes inherited
 descriptors. They follow the jobserver over their own `-j`.
-`MAKEFLAGS` names the inherited descriptor with `--jobserver-fds`.
+`MAKEFLAGS` names the inherited descriptor with `--jobserver-fds` and
+numeric `--jobserver-auth`. GCC 12 reads the first `--jobserver-auth`
+and expects descriptors.
 GNU make expands a conditional in those flags before parsing them. When
 `.FEATURES` includes `jobserver-fifo` (make 4.4 and later), the conditional
 adds `--jobserver-auth=fifo:PATH`, which takes precedence. Older make
