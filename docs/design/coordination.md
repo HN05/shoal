@@ -55,6 +55,11 @@ them on request, in a picker, or as a followed stream that raises the terminal's
 own notifications (OSC 9). `shoal status` only counts them. Shoal has no desktop
 or push delivery of its own.
 
+A machine filter selects the recording machine before the daemon limits
+the list or delivers a batch to a follower. It uses the same local records
+and hub copies as `m2/a`. The sender and the space the alert describes
+can both move without changing which machine recorded the alert.
+
 ### Alerts and completion
 
 An alert is separate from completion. Telling the user a PR is ready neither

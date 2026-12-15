@@ -185,9 +185,10 @@ async fn an_alert_listing_from_the_view_keeps_an_alert_once_read() {
     let listed = async |unread_only| {
         let kept = manager.shown_alerts().await.unwrap();
         let asked = (AlertsFor::User, unread_only, 10);
-        let listed = manager
-            .coordination
-            .listed_alerts(&*manager, Caller::root(), asked, kept);
+        let listed =
+            manager
+                .coordination
+                .listed_alerts(&*manager, Caller::root(), asked, None, kept);
         let listed = listed.await.unwrap();
         listed.iter().map(|alert| alert.read).collect::<Vec<_>>()
     };
@@ -280,7 +281,7 @@ async fn an_alert_listing_keeps_a_space_agents_alert_once_read() {
     );
     let listed = manager
         .coordination
-        .listed_alerts(&*manager, Caller::root(), asked, kept);
+        .listed_alerts(&*manager, Caller::root(), asked, None, kept);
     let read: Vec<bool> = listed
         .await
         .unwrap()

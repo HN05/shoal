@@ -101,7 +101,7 @@ async fn other_machines_alerts_join_this_machine_s_in_the_order_they_were_record
     // A follow past the desk's 7 and this machine's 1 has only the desk's
     // 9 left, whose number another machine's alerts do not order.
     let after: AlertCursor = "1,desk=7".parse().unwrap();
-    let left = notifications.after(&after, 10).await.unwrap();
+    let left = notifications.after(&after, 10, None).await.unwrap();
     assert_eq!(left.iter().map(|alert| alert.id).collect::<Vec<_>>(), [9]);
     let dropped = AlertCopies::Dropped {
         machine: "desk".to_owned().into(),
@@ -125,7 +125,7 @@ async fn a_follow_cut_short_passes_none_of_a_machine_s_numbers_it_did_not_delive
     let mut cursor = AlertCursor::default();
     let mut delivered = Vec::new();
     loop {
-        let batch = notifications.after(&cursor, 1).await.unwrap();
+        let batch = notifications.after(&cursor, 1, None).await.unwrap();
         let Some(alert) = batch.first() else { break };
         cursor.deliver(alert);
         delivered.push(alert.id);
@@ -164,4 +164,26 @@ fn mark_read_where(db: &shoal_store::Write<'_>, marked: impl Fn(i64) -> bool) {
             kept.clone().marked_read().seed(db);
         }
     }
+}
+
+#[tokio::test]
+async fn a_machine_follow_skips_another_machines_backlog_before_limiting_delivery() {
+    use shoal_protocol::hub::Location;
+    let (_temp, notifications) = notifications().await;
+    let copies = vec![kept_on("desk", 1, 1), kept_on("laptop", 1, 2)];
+    notifications
+        .take_copies(AlertCopies::Whole(copies))
+        .await
+        .unwrap();
+    let mut cursor = AlertCursor::default();
+    let laptop = Location::Other("laptop".into());
+    let batch = notifications
+        .after(&cursor, 1, Some(&laptop))
+        .await
+        .unwrap();
+    assert_eq!(batch.len(), 1);
+    assert_eq!(batch[0].machine.as_ref().unwrap().name, "laptop");
+    cursor.deliver(&batch[0]);
+    let remaining = notifications.after(&cursor, 1, None).await.unwrap();
+    assert_eq!(remaining[0].machine.as_ref().unwrap().name, "desk");
 }

@@ -56,6 +56,7 @@ async fn issued_scopes_are_persistent_independent_and_untracked() {
         }),
         ExecutionMethod::CheckMerge.into(),
         AlertMethod::ListAlerts {
+            recorded_on: None,
             to: crate::protocol::AlertsFor::User,
             unread_only: true,
             limit: 50,

@@ -570,6 +570,7 @@ async fn proposing_control_any_space_refuses_an_outside_space_as_one_to_reach() 
         .issue_scope("scope".into(), caller(&proposing.id))
         .await;
     let mut list = AlertMethod::ListAlerts {
+        recorded_on: None,
         to: AlertsFor::Space {
             space: SpaceSelector::id(&top.id),
         },

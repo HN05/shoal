@@ -10,6 +10,7 @@ use shoal_ids::space_ids::SpaceId;
 fn method_names_are_their_protocol_tags() {
     assert_eq!(Method::from(DaemonMethod::Status).name(), "status");
     let watch = Method::from(AlertMethod::WatchAlerts {
+        recorded_on: None,
         keep_unread: false,
         after: Default::default(),
     });

@@ -116,6 +116,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         merge: None,
     };
     let watch = AlertMethod::WatchAlerts {
+        recorded_on: None,
         keep_unread: false,
         after: Default::default(),
     };

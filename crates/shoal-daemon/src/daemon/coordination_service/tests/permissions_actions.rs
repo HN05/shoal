@@ -158,6 +158,7 @@ async fn reading_the_user_s_notifications_follows_the_notifications_permission()
     let master = chat(&manager, "master", "orchestrate", None, None).await;
     let below = chat(&manager, "below", "chat", None, Some(&master.id)).await;
     let list = || AlertMethod::ListAlerts {
+        recorded_on: None,
         to: crate::protocol::AlertsFor::User,
         unread_only: false,
         limit: 10,

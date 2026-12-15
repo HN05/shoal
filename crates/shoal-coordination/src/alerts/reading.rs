@@ -37,7 +37,7 @@ impl Coordination {
         limit: u32,
     ) -> Result<Vec<Alert>> {
         let kept = self.store.read(kept_alerts).await?;
-        (self.listed_alerts(daemon, caller, (to, unread_only, limit), kept)).await
+        (self.listed_alerts(daemon, caller, (to, unread_only, limit), None, kept)).await
     }
 
     /// [`Self::alerts_for`], of `kept`, this machine's alerts in the order
@@ -48,9 +48,13 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         (to, unread_only, limit): (AlertsFor, bool, u32),
+        recorded_on: Option<&shoal_protocol::hub::Location>,
         kept: Vec<(Option<SpaceId>, Alert)>,
     ) -> Result<Vec<Alert>> {
-        let shown = |alert: &Alert| !unread_only || !alert.read;
+        let shown = |alert: &Alert| {
+            (!unread_only || !alert.read)
+                && recorded_on.is_none_or(|machine| alert.recorded_on(machine))
+        };
         let kept = kept.into_iter().filter(|(_, alert)| shown(alert));
         match to {
             AlertsFor::User => {

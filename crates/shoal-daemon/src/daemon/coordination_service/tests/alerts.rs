@@ -99,6 +99,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
     }
     for mut method in [
         AlertMethod::ListAlerts {
+            recorded_on: None,
             to: crate::protocol::AlertsFor::User,
             unread_only: true,
             limit: 50,

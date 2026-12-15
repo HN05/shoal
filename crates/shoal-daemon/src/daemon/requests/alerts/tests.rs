@@ -19,6 +19,7 @@ async fn a_long_notification_listing_goes_in_pages() {
     let answer = handle(
         &manager,
         AlertMethod::ListAlerts {
+            recorded_on: None,
             to: crate::protocol::AlertsFor::User,
             unread_only: true,
             limit: 200,

@@ -31,6 +31,7 @@ fn an_idempotent_change_repeats_and_another_change_does_not() {
 #[test]
 fn following_alerts_repeats_only_while_it_keeps_them_unread() {
     let watch = |keep_unread| AlertMethod::WatchAlerts {
+        recorded_on: None,
         keep_unread,
         after: crate::alerts::AlertCursor::default(),
     };

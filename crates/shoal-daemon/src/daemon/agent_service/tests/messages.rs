@@ -165,6 +165,7 @@ async fn workspace_processes_read_their_own_messages_but_cannot_send() {
         .await;
     for (target, allowed) in [(&workspace.id, true), (&other.id, false)] {
         let mut method = AlertMethod::ListAlerts {
+            recorded_on: None,
             to: AlertsFor::Space {
                 space: SpaceSelector::from(target),
             },

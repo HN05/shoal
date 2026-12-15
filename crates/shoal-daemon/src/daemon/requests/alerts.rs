@@ -24,14 +24,27 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        AlertMethod::WatchAlerts { keep_unread, after } => {
+        AlertMethod::WatchAlerts {
+            keep_unread,
+            after,
+            recorded_on,
+        } => {
             let manager = manager.clone();
             return Ok(Answer::connection(move |stream, request_id, guard| {
-                watch_alerts(stream, request_id, manager, keep_unread, after, guard)
+                watch_alerts(
+                    stream,
+                    request_id,
+                    manager,
+                    keep_unread,
+                    after,
+                    recorded_on,
+                    guard,
+                )
             }));
         }
         AlertMethod::ListAlerts {
             to,
+            recorded_on,
             unread_only,
             limit,
         } => {
@@ -41,7 +54,7 @@ pub(super) async fn handle(
                 let kept = manager.shown_alerts().await?;
                 let asked = (to, unread_only, limit);
                 (manager.coordination)
-                    .listed_alerts(&**manager, caller, asked, kept)
+                    .listed_alerts(&**manager, caller, asked, recorded_on.as_ref(), kept)
                     .await
             };
             return Ok(Answer::pages(listed.await, Body::Alerts));
@@ -191,6 +204,7 @@ async fn watch_alerts(
     manager: Arc<Manager>,
     keep_unread: bool,
     mut after: AlertCursor,
+    recorded_on: Option<shoal_protocol::hub::Location>,
     startup: OperationGuard,
 ) -> Result<()> {
     let mut changed = manager.notifications.watch();
@@ -199,7 +213,10 @@ async fn watch_alerts(
     let (mut reader, mut writer) = stream.split();
     loop {
         let operation = manager.gates.operation().await;
-        let batch = manager.notifications.after(&after, 100).await?;
+        let batch = manager
+            .notifications
+            .after(&after, 100, recorded_on.as_ref())
+            .await?;
         for alert in batch {
             after.deliver(&alert);
             let (marked, machine) = (MarkedAlert::of(&alert), alert.machine.clone());

@@ -11,6 +11,8 @@ pub enum AlertMethod {
     /// `unread_only`, so a backlog is shown in order across calls, otherwise
     /// the newest `limit`.
     ListAlerts {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recorded_on: Option<crate::hub::Location>,
         to: AlertsFor,
         unread_only: bool,
         limit: u32,
@@ -34,6 +36,8 @@ pub enum AlertMethod {
     /// [`super::Body::Alert`] response. Each is marked read on delivery
     /// unless `keep_unread`.
     WatchAlerts {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recorded_on: Option<crate::hub::Location>,
         keep_unread: bool,
         after: crate::alerts::AlertCursor,
     },

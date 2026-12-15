@@ -152,6 +152,16 @@ pub fn parse_number(text: &str) -> anyhow::Result<i64> {
 }
 
 impl Alert {
+    pub fn recorded_on(&self, location: &crate::hub::Location) -> bool {
+        match location {
+            crate::hub::Location::Here => self.machine.is_none(),
+            crate::hub::Location::Other(id) => self
+                .machine
+                .as_ref()
+                .is_some_and(|machine| &machine.id == id),
+        }
+    }
+
     pub fn files_kept_on(&mut self, machine: &str) {
         for file in &mut self.files {
             file.copy.kept_on(machine);

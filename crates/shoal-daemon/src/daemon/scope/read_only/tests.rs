@@ -42,6 +42,7 @@ async fn read_only_scope_reads_without_changing() {
             }),
             // Listing a space's alerts leaves them unread.
             Operation::Alert(crate::protocol::AlertMethod::ListAlerts {
+                recorded_on: None,
                 to: crate::protocol::AlertsFor::Space {
                     space: space.clone(),
                 },

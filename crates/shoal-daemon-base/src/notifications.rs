@@ -333,7 +333,12 @@ impl Notifications {
 
     /// The unread alerts to the user that `after` has not passed, this
     /// machine's and the other machines', oldest first.
-    pub async fn after(&self, after: &AlertCursor, limit: u32) -> Result<Vec<Alert>> {
+    pub async fn after(
+        &self,
+        after: &AlertCursor,
+        limit: u32,
+        recorded_on: Option<&shoal_protocol::hub::Location>,
+    ) -> Result<Vec<Alert>> {
         let since = after.here;
         let here = self
             .store
@@ -345,7 +350,11 @@ impl Notifications {
             .await?;
         let elsewhere = self.copies().into_iter();
         let unread = elsewhere.filter(|alert| !alert.read && !after.passed(alert));
-        let ordered = in_each_machines_order(merged(here, unread));
+        let mut selected = merged(here, unread);
+        if let Some(machine) = recorded_on {
+            selected.retain(|alert| alert.recorded_on(machine));
+        }
+        let ordered = in_each_machines_order(selected);
         Ok(chosen(ordered, true, limit))
     }
 

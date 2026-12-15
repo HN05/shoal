@@ -355,6 +355,7 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
     assert!(merging.is_err());
     // A master session reads the user's notifications.
     let mut notifications = AlertMethod::ListAlerts {
+        recorded_on: None,
         to: crate::protocol::AlertsFor::User,
         unread_only: true,
         limit: 10,

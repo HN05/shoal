@@ -2,6 +2,7 @@ use shoal_protocol::alerts::{
     Alert, AlertCursor, Cleared, ListedOn, MarkedAlert, MarkedOn, Sent, ShownAlert,
 };
 
+use shoal_protocol::hub::Location;
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
@@ -29,7 +30,18 @@ pub async fn list(
     unread_only: bool,
     limit: u32,
 ) -> Result<Vec<Alert>> {
+    list_from(daemon, to, unread_only, limit, None).await
+}
+
+pub async fn list_from(
+    daemon: &impl Daemon,
+    to: AlertsFor,
+    unread_only: bool,
+    limit: u32,
+    recorded_on: Option<Location>,
+) -> Result<Vec<Alert>> {
     let method = AlertMethod::ListAlerts {
+        recorded_on,
         to,
         unread_only,
         limit,
@@ -132,6 +144,7 @@ pub async fn withdraw(
 pub struct Watch {
     stream: BufReader<Stream>,
     keep_unread: bool,
+    recorded_on: Option<Location>,
     delivered: AlertCursor,
 }
 
@@ -141,11 +154,22 @@ impl Watch {
         keep_unread: bool,
         after: AlertCursor,
     ) -> Result<Self> {
-        let (stream, body) = open_buffered(daemon, watch(keep_unread, after.clone())).await?;
+        Self::from_machine(daemon, keep_unread, after, None).await
+    }
+
+    pub async fn from_machine(
+        daemon: &impl Daemon,
+        keep_unread: bool,
+        after: AlertCursor,
+        recorded_on: Option<Location>,
+    ) -> Result<Self> {
+        let method = watch(keep_unread, after.clone(), recorded_on.clone());
+        let (stream, body) = open_buffered(daemon, method).await?;
         <()>::try_from(body)?;
         Ok(Self {
             stream,
             keep_unread,
+            recorded_on,
             delivered: after,
         })
     }
@@ -160,8 +184,10 @@ impl Watch {
                 Ok(response) => response,
                 Err(error) if stream_closed(&error) => {
                     let (keep_unread, after) = (self.keep_unread, self.delivered.clone());
-                    let (stream, body) =
-                        reconnect(daemon, || watch(keep_unread, after.clone())).await?;
+                    let (stream, body) = reconnect(daemon, || {
+                        watch(keep_unread, after.clone(), self.recorded_on.clone())
+                    })
+                    .await?;
                     <()>::try_from(body)?;
                     self.stream = stream;
                     continue;
@@ -175,6 +201,10 @@ impl Watch {
     }
 }
 
-fn watch(keep_unread: bool, after: AlertCursor) -> AlertMethod {
-    AlertMethod::WatchAlerts { keep_unread, after }
+fn watch(keep_unread: bool, after: AlertCursor, recorded_on: Option<Location>) -> AlertMethod {
+    AlertMethod::WatchAlerts {
+        keep_unread,
+        after,
+        recorded_on,
+    }
 }
