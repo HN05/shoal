@@ -145,6 +145,7 @@ impl Kept {
             && self.space == alert.about.name
             && self.kind == alert.kind
             && self.message == alert.message
+            && self.references == alert.references
             && relayed::sent(&self.relayed_files) == alert.relayed
     }
 
