@@ -44,7 +44,11 @@ async fn checked(moved_away: bool, claimed: Reply) -> (Result<()>, Vec<Call>) {
     .await;
     let daemon = crate::stand_in::StandIn::default();
     let id = SpaceId::from("a".to_owned());
-    let checked = machine.refuse_live_elsewhere(&daemon, &id).await;
+    let checked = async {
+        machine.refuse_live_elsewhere(&daemon, &id).await?;
+        machine.claim_restored(&daemon, &id).await
+    }
+    .await;
     let heard = heard.lock().unwrap().clone();
     (checked, heard)
 }

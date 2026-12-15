@@ -254,7 +254,12 @@ fn record(
         }
         // A claim is spent once its machine owns the space, however it
         // came to: the machine it moved from may have ended it first.
-        _ => {
+        previous => {
+            if previous.is_none()
+                && super::completion_owners::restored_offline(&tx.state(), &space.id, member)
+            {
+                super::completion_owners::transfer(tx, &space.id, member);
+            }
             take_claim(tx, &space.id, member)?;
             own(tx, member, &space.id, &summary, now)?;
             Ok(None)

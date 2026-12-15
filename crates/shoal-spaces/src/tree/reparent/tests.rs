@@ -300,6 +300,10 @@ impl Hub for Far {
         Alone.refuse_live_elsewhere(id)
     }
 
+    fn claim_restored<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Alone.claim_restored(id)
+    }
+
     fn repository_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,

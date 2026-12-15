@@ -637,19 +637,44 @@ fn an_archive_source_keeps_waiting_when_the_importer_removes_unfinished_work() {
     restores(&desk, &archive, &work);
     assert!(keeps_removed(&laptop, &work));
     listed(&laptop, &work, &desk_id);
-    let dependent = workspace(&laptop, "dependent");
-    laptop.ok(&[
+    check_unfinished_removal(&laptop, &desk, &work);
+}
+
+#[test]
+fn restoring_the_archive_source_invalidates_the_importers_completion() {
+    let (hub, laptop, desk, laptop_id, desk_id) = machines("");
+    give_origin(&laptop);
+    let work = workspace(&laptop, "work");
+    listed(&hub, &work, &laptop_id);
+    laptop.ok(&["rm", &work, "--wait", "--yes"]);
+    wait_for_keeper(&hub, &work, Keeps::Record);
+    let archive = laptop.root.path().join("work.shoal");
+    laptop.ok(&["move", &work, "-o", archive.to_str().unwrap()]);
+    restores(&desk, &archive, &work);
+    assert!(keeps_removed(&laptop, &work));
+    listed(&laptop, &work, &desk_id);
+    desk.ok(&["done", &work]);
+    desk.ok(&["rm", &work, "--wait", "--yes"]);
+    wait_for_keeper(&hub, &work, Keeps::Completion);
+    laptop.ok(&["restore", &work, "--no-resume"]);
+    listed(&hub, &work, &laptop_id);
+    check_unfinished_removal(&hub, &laptop, &work);
+}
+
+fn check_unfinished_removal(observer: &Base, owner: &Base, work: &str) {
+    let dependent = workspace(observer, "dependent");
+    observer.ok(&[
         "set",
         &dependent,
         "--add-blocker",
-        &work,
+        work,
         "--reason",
         "Wait for work",
     ]);
-    desk.ok(&["rm", &work, "--wait", "--yes"]);
+    owner.ok(&["rm", work, "--wait", "--yes"]);
     let command = format!("shoal set {dependent} --remove-blocker {work}");
-    wait_for("the archive source to show the unfinished removal", || {
-        let progress = laptop.ok(&["progress", "--space", &dependent]);
+    wait_for("the observer to show the unfinished removal", || {
+        let progress = observer.ok(&["progress", "--space", &dependent]);
         let blocker = &progress["blockers"][0];
         blocker["name"].as_str()?.contains(&command).then_some(())
     });

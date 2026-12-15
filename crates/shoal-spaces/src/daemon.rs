@@ -1018,6 +1018,8 @@ pub trait Hub: Send + Sync {
 
     fn refuse_live_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
+    fn claim_restored<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+
     fn repository_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,

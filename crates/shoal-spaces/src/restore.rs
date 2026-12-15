@@ -18,6 +18,11 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::CloseCause;
 
+enum Source {
+    Local,
+    Import,
+}
+
 impl Spaces {
     /// Refuses a space the hub lists on another machine, except one that
     /// machine reported moved away, and one whose machine is offline: that
@@ -42,7 +47,8 @@ impl Spaces {
             daemon.hub().refuse_live_elsewhere(id).await?;
             self.refuse_kept_elsewhere(daemon, id).await?;
         }
-        self.reopen_space(daemon, selector, parent, caller).await
+        self.reopen_space(daemon, selector, parent, caller, Source::Local)
+            .await
     }
 
     async fn reopen_space(
@@ -51,6 +57,7 @@ impl Spaces {
         selector: &SpaceSelector,
         parent: Option<&SpaceSelector>,
         caller: &Caller,
+        source: Source,
     ) -> Result<RestoredSpace> {
         // Held until the space is back, so a move of its record to another
         // machine waits.
@@ -66,6 +73,9 @@ impl Spaces {
         let mut warnings = Vec::new();
         let parent =
             (self.restored_parent(daemon, &removed, parent, caller, &mut warnings)).await?;
+        if matches!(source, Source::Local) {
+            daemon.hub().claim_restored(&removed.space_id).await?;
+        }
         (self.reopen_record(daemon, &removed, parent, &mut warnings)).await?;
         let id = &removed.space_id;
         self.give_priority(id, removed.priority).await?;

@@ -49,3 +49,7 @@ pub(super) fn accepts(state: &State, id: &SpaceId, member: &MemberId) -> bool {
         None => super::records::holder(state, id).is_none_or(|owner| &owner == member),
     }
 }
+
+pub(super) fn restored_offline(state: &State, id: &SpaceId, member: &MemberId) -> bool {
+    super::space_claims::claimant(state, id).is_none() && !accepts(state, id, member)
+}

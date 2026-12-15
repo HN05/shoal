@@ -75,6 +75,7 @@ impl Spaces {
             &SpaceSelector::id(&id),
             chosen.as_ref(),
             Caller::root(),
+            super::Source::Import,
         ))
         .await
         .with_context(|| {

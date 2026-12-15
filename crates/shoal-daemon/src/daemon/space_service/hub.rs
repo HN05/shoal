@@ -132,6 +132,10 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.refuse_live_elsewhere(self, id))
     }
 
+    fn claim_restored<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.hub.claim_restored(self, id))
+    }
+
     fn repository_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,

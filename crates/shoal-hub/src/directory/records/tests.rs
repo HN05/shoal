@@ -469,3 +469,25 @@ fn a_promoted_copy_can_report_completion_after_the_original_owner_leaves() {
     keep(&tx, &copy, &report).unwrap();
     assert!(completed_removal(&tx.state(), &id));
 }
+
+#[test]
+fn a_restored_listing_after_reconnection_supersedes_a_previous_claimant() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let id = SpaceId::from("work".to_owned());
+    let importer = MemberId::from("desk".to_owned());
+    let source = MemberId::from("laptop".to_owned());
+    let report = KeptRemoved {
+        completed: vec![id.clone()],
+        ..Default::default()
+    };
+    claim(&tx, &importer, &id).unwrap();
+    for member in [&importer, &source] {
+        apply(&tx, member, Report::Whole(vec![space("work", "restored")])).unwrap();
+        apply(&tx, member, Report::Whole(Vec::new())).unwrap();
+        keep(&tx, &importer, &report).unwrap();
+        assert_eq!(completed_removal(&tx.state(), &id), member == &importer);
+    }
+    keep(&tx, &source, &report).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+}

@@ -1651,6 +1651,10 @@ copy takes ownership of completion reports too. A delayed report from
 an earlier owner cannot release a wait. A joined machine uses only
 completion reports the hub accepted, even for its own removed spaces.
 An archive import can leave a removal record on the previous owner.
+When that machine restores its record, it claims the ID before reopening
+the space even if the hub lists no owner. If the machine restores offline,
+its first live listing after reconnection takes over completion reports
+when no other machine holds a claim or listing.
 Neither machine reports completion while its transfer awaits settlement.
 Cancellation of a pooled start supplies no completion, so dependents
 keep waiting when its listing disappears.

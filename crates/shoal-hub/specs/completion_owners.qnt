@@ -18,6 +18,11 @@ module completion_owners {
     owner' = owner, listed' = true, completedBy' = "",
   }
 
+  action reconnectRestoredSource = all {
+    not(listed),
+    owner' = "source", listed' = true, completedBy' = "",
+  }
+
   action removeUnfinished = all {
     listed,
     owner' = owner, listed' = false, completedBy' = "",
@@ -36,10 +41,16 @@ module completion_owners {
   }
 
   action step = any {
-    claim, restore, promoteCopy, removeUnfinished, report("source"), report("destination"),
+    claim, restore, reconnectRestoredSource, promoteCopy, removeUnfinished, report("source"), report("destination"),
   }
 
   val invariants = completedBy == "" or (not(listed) and completedBy == owner)
+
+  run restoredArchiveSourceTest =
+    init.then(claim).then(restore).then(removeUnfinished)
+      .then(report("destination")).expect(completedBy == "destination")
+      .then(reconnectRestoredSource).then(removeUnfinished)
+      .then(report("destination")).expect(completedBy == "")
 
   run promotedCopyReportsCompletionTest =
     init.then(restore).then(promoteCopy).then(removeUnfinished)

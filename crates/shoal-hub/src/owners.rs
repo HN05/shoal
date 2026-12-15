@@ -40,8 +40,6 @@ impl Hub {
     /// then on two machines shows as a conflict once both report it. A
     /// machine that last reported the space moved away runs it no longer,
     /// though the hub lists it there until that machine reports its end.
-    /// This machine then [claims the space](Self::claim_restored), so its
-    /// report takes the ID over as an import's does.
     pub async fn refuse_live_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let owner = match self.owner_elsewhere(daemon, id).await {
             Ok(owner) => owner,
@@ -51,10 +49,10 @@ impl Hub {
             }
         };
         match owner {
-            None => Ok(()),
-            Some(SpaceOwner {
+            None
+            | Some(SpaceOwner {
                 moved_away: true, ..
-            }) => self.claim_restored(daemon, id).await,
+            }) => Ok(()),
             Some(SpaceOwner { machine, space, .. }) => {
                 let name = &machine.name;
                 bail!(
@@ -65,7 +63,10 @@ impl Hub {
     }
 
     /// A hub that cannot be asked takes no claim, and the restore goes on.
-    async fn claim_restored(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+    pub async fn claim_restored(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
+            return Ok(());
+        }
         let claimed = match self.is_hub(daemon) {
             true => {
                 let own = self.own_member().await?;
