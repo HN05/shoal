@@ -1,5 +1,9 @@
 use rustix::process::{Pid, Signal};
-use std::{fs, io::Read as _, process::Stdio};
+use std::{
+    fs,
+    io::{Read as _, Write as _},
+    process::Stdio,
+};
 
 use shoal_client::{attaching::attach, places::record_owned_place};
 use shoal_protocol::{
@@ -332,37 +336,61 @@ fn a_space_s_process_is_refused_an_attach_on_another_machine() {
 
 #[test]
 fn remote_attach_resets_keyboard_modes_before_forwarding_ctrl_x() {
-    use std::io::Write as _;
-
     let hub = machine(true, "app");
     let (laptop, space, mut agent) = laptop_agent(&hub);
-    let RemoteClient {
-        mut viewer,
-        mut master,
-        slave: _slave,
-        initial,
-    } = remote_client(
+    let mut client = remote_client(
         &hub,
         &laptop,
         &space,
         "xterm-256color",
-        r"dd bs=1 count=2 2>/dev/null
-printf '\033]52;c;YQ==\007'",
+        "dd bs=1 count=2 2>/dev/null",
     );
-    let mut transcript = Vec::new();
+    let initial = &client.initial;
     let before = initial.split_once("ready for keys").unwrap().0;
     let (_, primary) = before
         .split_once("\x1b[?47h\x1b[=0u\x1b[?47l")
         .unwrap_or_else(|| panic!("{initial:?}"));
     assert!(primary.contains("\x1b[=0u"), "{initial:?}");
     assert!(primary.contains("\x1b[>4;0m"), "{initial:?}");
-    master.write_all(b"\x18!").unwrap();
-    let status = wait_for("the remote client to exit", || viewer.try_wait().unwrap());
-    let _ = master.read_to_end(&mut transcript);
-    let shown = String::from_utf8_lossy(&transcript);
-    assert!(status.success(), "{status} {shown:?}");
+    client.master.write_all(b"\x18!").unwrap();
+    let shown = client.finish();
     assert!(shown.contains("\x18!"), "{shown:?}");
-    assert_eq!(shown.matches("\x1b]52;c;YQ==\x07").count(), 1, "{shown:?}");
+    agent.kill().unwrap();
+    agent.wait().unwrap();
+}
+
+#[test]
+fn remote_attach_relays_each_mouse_report_and_each_copy_on_release_once() {
+    let hub = machine(true, "app");
+    let (laptop, space, mut agent) = laptop_agent(&hub);
+    let mut client = remote_client(
+        &hub,
+        &laptop,
+        &space,
+        "xterm-256color",
+        r#"python3 -c '
+import os
+while True:
+    byte = os.read(0, 1)
+    if byte in (b"", b"!"):
+        break
+    os.write(1, byte)
+    if byte == b"m":
+        os.write(1, b"\033]52;c;YWJj\007")
+'"#,
+    );
+    let drag = "\x1b[<0;1;2M\x1b[<32;2;2M\x1b[<32;3;2M";
+    let release = "\x1b[<0;3;2m";
+    let hover = "\x1b[<35;4;2M";
+    let copy = "\x1b]52;c;YWJj\x07";
+    for _ in 0..2 {
+        write!(client.master, "{drag}{release}{hover}").unwrap();
+    }
+    client.master.write_all(b"!").unwrap();
+    let shown = client.finish();
+    let expected = format!("{drag}{release}{copy}{hover}").repeat(2);
+    assert!(shown.starts_with(&expected), "{shown:?}");
+    assert_eq!(shown.matches(copy).count(), 2, "{shown:?}");
     agent.kill().unwrap();
     agent.wait().unwrap();
 }
@@ -372,6 +400,19 @@ struct RemoteClient {
     master: fs::File,
     slave: fs::File,
     initial: String,
+}
+
+impl RemoteClient {
+    fn finish(mut self) -> String {
+        let status = wait_for("the remote client to exit", || {
+            self.viewer.try_wait().unwrap()
+        });
+        let mut transcript = Vec::new();
+        let _ = self.master.read_to_end(&mut transcript);
+        let shown = String::from_utf8(transcript).unwrap();
+        assert!(status.success(), "{status} {shown:?}");
+        shown
+    }
 }
 
 fn remote_client(hub: &Base, laptop: &Base, space: &str, term: &str, script: &str) -> RemoteClient {
