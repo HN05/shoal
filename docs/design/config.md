@@ -100,7 +100,10 @@ completion and its terminal host, as `scripts/cli_decisions.toml` lists.
 ## Repository config
 
 Shoal reads repository config on each request. A change therefore needs no
-restart and leaves existing leases alone.
+restart and leaves existing leases alone. Repository readers load and resolve
+owned config snapshots on the blocking pool. File reads and the large
+intermediate values therefore stay off the asynchronous workers' stacks,
+including during recursive workspace removal.
 
 ### Local config
 

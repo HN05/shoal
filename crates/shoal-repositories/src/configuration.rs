@@ -28,6 +28,7 @@ use crate::{Repositories, daemon::Daemon};
 mod copies;
 mod diagnostics;
 mod rejected;
+mod resolution;
 pub(crate) use rejected::RejectedConfigs;
 
 impl Repositories {
@@ -75,7 +76,7 @@ impl Repositories {
         let layers = self
             .workspace_layers_from(daemon, workspace, &config)
             .await?;
-        config.resolve_with_template_files(&layers, &self.paths)
+        resolution::with_templates(&config, layers, &self.paths).await
     }
 
     pub async fn workspace_layers(
@@ -251,7 +252,7 @@ impl Repositories {
     ) -> Result<Effective> {
         let config = self.config();
         let layers = self.config_layers_from(daemon, target, &config).await?;
-        config.resolve_with_template_files(&layers, &self.paths)
+        resolution::with_templates(&config, layers, &self.paths).await
     }
 
     /// The settings of `space` after every layer of [`Self::space_layers`],
@@ -274,7 +275,7 @@ impl Repositories {
         let layers = self
             .space_layers(daemon, space, repository, &config)
             .await?;
-        config.resolve_with_template_files(&layers, &self.paths)
+        resolution::with_templates(&config, layers, &self.paths).await
     }
 
     /// The settings of `space` after every layer of [`Self::space_layers`],
@@ -287,14 +288,18 @@ impl Repositories {
         space: &Space,
         repository: Option<&RepositoryId>,
     ) -> Result<Effective> {
-        config.resolve(&self.space_layers(daemon, space, repository, config).await?)
+        resolution::settings(
+            config,
+            self.space_layers(daemon, space, repository, config).await?,
+        )
+        .await
     }
 
     /// The settings of a space outside a worktree in the repository `id`, or
     /// the global config's alone for a space without one.
     pub async fn space_settings_in(&self, id: Option<&RepositoryId>) -> Result<Effective> {
         let config = self.config();
-        config.resolve(&self.repository_layers_in(id, &config).await?)
+        resolution::settings(&config, self.repository_layers_in(id, &config).await?).await
     }
 
     /// The layers of the repository `selector` names, with the file in its
@@ -415,7 +420,7 @@ impl Repositories {
             local_path,
             ..Default::default()
         };
-        let layers = config.recover_layers(&layers)?;
+        let layers = resolution::recover_layers(config, layers).await?;
         self.report_config_diagnostics(&label, &layers, worktree)
             .await;
         Ok(layers)
@@ -440,11 +445,10 @@ impl Repositories {
         config: &Config,
         workspace: &Workspace,
     ) -> Result<Effective> {
-        config.resolve(
-            &self
-                .workspace_layers_from(daemon, workspace, config)
-                .await?,
-        )
+        let layers = self
+            .workspace_layers_from(daemon, workspace, config)
+            .await?;
+        resolution::settings(config, layers).await
     }
 
     /// The repository's settings after every layer, with the file in its
@@ -458,7 +462,7 @@ impl Repositories {
     pub async fn repository_settings_with_templates(&self, id: &RepositoryId) -> Result<Effective> {
         let config = self.config();
         let layers = self.checkout_layers(id.into(), &config).await?;
-        config.resolve_with_template_files(&layers, &self.paths)
+        resolution::with_templates(&config, layers, &self.paths).await
     }
 
     /// [`Self::repository_settings`] over a global snapshot the caller also
@@ -468,7 +472,7 @@ impl Repositories {
         config: &Config,
         id: &RepositoryId,
     ) -> Result<Effective> {
-        config.resolve(&self.checkout_layers(id.into(), config).await?)
+        resolution::settings(config, self.checkout_layers(id.into(), config).await?).await
     }
 }
 
