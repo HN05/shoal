@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::validate;
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct Git {
     pub(crate) profiles: BTreeMap<String, Profile>,

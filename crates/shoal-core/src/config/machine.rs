@@ -11,7 +11,7 @@ use super::{
     overload, same_as,
 };
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Machine {
     pub(crate) root_dir: Option<PathBuf>,
@@ -124,7 +124,7 @@ impl<'de> Deserialize<'de> for MachineLimit {
     }
 }
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Webhooks {
     #[serde(skip_serializing_if = "Option::is_none")]

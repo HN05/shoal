@@ -11,15 +11,15 @@ use crate::paths::Paths;
 use super::deduplicate;
 
 struct ResolvedLayers {
-    settings: Effective,
-    repository: ConfigLayers,
-    global: [GlobalLayer; 2],
+    settings: Box<Effective>,
+    repository: Box<ConfigLayers>,
+    global: Box<[GlobalLayer; 2]>,
 }
 
 impl Config {
     pub fn resolve(&self, layers: &ConfigLayers) -> Result<Effective> {
-        self.resolve_recovering(self.global_layers(), layers)
-            .map(|resolved| resolved.settings)
+        self.resolve_recovering(Box::new(self.global_layers()), layers)
+            .map(|resolved| *resolved.settings)
     }
 
     pub fn resolve_with_template_files(
@@ -27,38 +27,39 @@ impl Config {
         layers: &ConfigLayers,
         paths: &Paths,
     ) -> Result<Effective> {
-        let mut global = self.global_layers();
+        let mut global = Box::new(self.global_layers());
         let mut diagnostics = Vec::new();
         for (layer, directory) in global.iter_mut().zip(template_directories(paths)?) {
             layer.files =
                 modes::fill_recovering(&mut layer.config, &[directory], &mut diagnostics)?;
         }
-        let mut settings = self.resolve_recovering(global, layers)?.settings;
+        let mut settings = *self.resolve_recovering(global, layers)?.settings;
         settings.diagnostics.extend(diagnostics);
         deduplicate(&mut settings.diagnostics);
         Ok(settings)
     }
 
     pub fn recover_layers(&self, layers: &ConfigLayers) -> Result<ConfigLayers> {
-        self.resolve_recovering(self.global_layers(), layers)
-            .map(|resolved| resolved.repository)
+        self.resolve_recovering(Box::new(self.global_layers()), layers)
+            .map(|resolved| *resolved.repository)
     }
 
     pub fn stack(&self, layers: &ConfigLayers) -> Result<Stack> {
-        let resolved = self.resolve_recovering(self.global_layers(), layers)?;
-        Ok(Stack::over(resolved.global, &resolved.repository)?
+        let resolved = self.resolve_recovering(Box::new(self.global_layers()), layers)?;
+        Ok(Stack::over(*resolved.global, &resolved.repository)?
             .with_diagnostics(&resolved.settings.diagnostics))
     }
 
     fn resolve_recovering(
         &self,
-        global: [GlobalLayer; 2],
+        global: Box<[GlobalLayer; 2]>,
         layers: &ConfigLayers,
     ) -> Result<ResolvedLayers> {
-        let mut resolved = match self.resolve_checked_layers(global.clone(), layers.clone()) {
-            Ok(resolved) => resolved,
-            Err(_) => self.recover_resolved_layers(global, layers)?,
-        };
+        let mut resolved =
+            match self.resolve_checked_layers(global.clone(), Box::new(layers.clone())) {
+                Ok(resolved) => resolved,
+                Err(_) => self.recover_resolved_layers(global, layers)?,
+            };
         resolved.settings.diagnostics = self
             .diagnostics
             .iter()
@@ -71,10 +72,10 @@ impl Config {
 
     fn resolve_checked_layers(
         &self,
-        global: [GlobalLayer; 2],
-        repository: ConfigLayers,
+        global: Box<[GlobalLayer; 2]>,
+        repository: Box<ConfigLayers>,
     ) -> Result<ResolvedLayers> {
-        let settings = self.resolve_over(global.clone(), &repository)?;
+        let settings = self.resolve_over(global.as_ref().clone(), &repository)?;
         let defines_rule = |rule: &str| {
             let key = format!("rules.{rule}.text");
             settings.rules.contains_key(rule)
@@ -87,7 +88,7 @@ impl Config {
             modes::check_rules(&settings.modes, defines_rule),
         )?;
         Ok(ResolvedLayers {
-            settings,
+            settings: Box::new(settings),
             repository,
             global,
         })
@@ -95,7 +96,7 @@ impl Config {
 
     fn recover_resolved_layers(
         &self,
-        global: [GlobalLayer; 2],
+        global: Box<[GlobalLayer; 2]>,
         layers: &ConfigLayers,
     ) -> Result<ResolvedLayers> {
         let mut diagnostics = layers.diagnostics.clone();
@@ -113,11 +114,11 @@ impl Config {
         global: &[GlobalLayer; 2],
         layers: &ConfigLayers,
     ) -> Result<ResolvedLayers> {
-        let mut global = global.clone();
+        let mut global = Box::new(global.clone());
         for (layer, source) in global.iter_mut().zip(&sources[..2]) {
             layer.config = source.parse(global_repository)?;
         }
-        let mut layers = layers.clone();
+        let mut layers = Box::new(layers.clone());
         layers.worktree_file = sources[2].parse(repo::parse)?;
         layers.local_config = sources[3].parse(repo::parse)?;
         self.resolve_checked_layers(global, layers)

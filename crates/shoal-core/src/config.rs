@@ -97,7 +97,7 @@ impl<'de> Deserialize<'de> for RunLimit {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Config {
     pub diagnostics: Vec<recovery::Diagnostic>,
     pub(crate) global_files: [Option<PathBuf>; 2],

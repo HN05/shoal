@@ -34,7 +34,11 @@ impl Spaces {
     ) -> Result<Option<PathBuf>> {
         let layers = daemon.settings().workspace_layers(workspace).await?;
         ensure_lease_hook_readable(kind, layers.rejected_worktree_file.as_deref())?;
-        let settings = self.config.current().resolve(&layers)?;
+        let config = self.config.current();
+        let layers = Box::new(layers);
+        let settings =
+            shoal_core::fsutil::off_runtime::run(move || config.resolve(&layers).map(Box::new))
+                .await?;
         let Some(command) = kind.command(&settings) else {
             return Ok(None);
         };
