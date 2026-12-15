@@ -1,0 +1,44 @@
+use super::*;
+use crate::model::Protection;
+use shoal_daemon_base::stops::{Save, StopRequest};
+use shoal_protocol::agent_ends::EndCause;
+
+fn critical() -> Protection {
+    Protection {
+        cause: EndCause::DiskSpace {
+            path: "/state".into(),
+            free_bytes: 0,
+            stop_gib: 2,
+            resume_gib: 5,
+        },
+        between_turns: false,
+    }
+}
+
+#[test]
+fn disk_stop_preserves_an_existing_manual_stop() {
+    let mut records = Records {
+        tracked: Some(None),
+        stop: Some(StopRequest::manual()),
+        ..Records::default()
+    };
+    apply_disk_stop(&mut records, critical());
+    assert_eq!(records.stop_request(), Some(StopRequest::manual()));
+    assert_eq!(records.protection(), None);
+}
+
+#[test]
+fn disk_stop_protects_an_agent_and_keeps_a_command_for_manual_resume() {
+    let mut records = Records {
+        tracked: Some(None),
+        ..Records::default()
+    };
+    apply_disk_stop(&mut records, critical());
+    assert_eq!(records.protection(), Some(critical()));
+    let mut command = Records::default();
+    apply_disk_stop(&mut command, critical());
+    assert_eq!(
+        command.stop_request(),
+        Some(StopRequest::requested(critical().cause, Save::Everything))
+    );
+}

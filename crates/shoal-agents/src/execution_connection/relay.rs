@@ -328,3 +328,6 @@ fn name(event: &Event) -> &'static str {
         Event::WakeDue => "wake_due",
     }
 }
+
+#[cfg(test)]
+mod tests;
