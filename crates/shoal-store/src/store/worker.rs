@@ -301,7 +301,7 @@ pub(super) fn publish_sequence(db: &Connection, published: &watch::Sender<Sequen
 }
 
 fn connect(path: &Path, syncs: Syncs) -> Result<Connection> {
-    let db = Connection::open(path).context("open Shoal state database")?;
+    let db = super::open_database(path).context("open Shoal state database")?;
     db.busy_timeout(Duration::from_secs(5))?;
     db.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
     crate::journal::register(&db)?;

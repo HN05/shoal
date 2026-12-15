@@ -389,7 +389,13 @@ recovery.
 A full database, filesystem or quota wakes the disk monitor directly from
 the store worker. This signal requires no commit.
 
-SQLite runs in WAL mode. One dedicated blocking thread holds the one reusable
+SQLite runs in WAL mode. Every store connection uses SQLite's `unix-excl`
+VFS. It locks the database for the process and shares a heap WAL index
+between connections. The index needs no writable file mapping that could
+fault when the filesystem fills. Other processes must wait until the
+daemon closes the database. The database and WAL still live on disk.
+
+One dedicated blocking thread holds the one reusable
 connection that writes, and a query-only connection for reads. Its queue holds
 128 operations, and callers wait for space in it. A read runs after every
 write queued before it, so it reads what they committed. An admitted

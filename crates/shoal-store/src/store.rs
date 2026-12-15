@@ -2,7 +2,11 @@
 //! a blocking worker owns, the read-only connections that read the log
 //! beside it, the live state its writes publish, and the transactions
 //! operations run in on them.
-use std::{panic::Location, path::PathBuf, sync::Arc};
+use std::{
+    panic::Location,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use anyhow::{Context, Result};
 use rusqlite::Connection;
@@ -38,6 +42,10 @@ pub struct Store {
     /// The task that takes a snapshot once the log's tail outgrows the
     /// last one, until shutdown or the last handle goes.
     snapshots: Arc<snapshotting::Snapshots>,
+}
+
+fn open_database(path: &Path) -> rusqlite::Result<Connection> {
+    Connection::open_with_flags_and_vfs(path, rusqlite::OpenFlags::default(), "unix-excl")
 }
 
 impl Store {
