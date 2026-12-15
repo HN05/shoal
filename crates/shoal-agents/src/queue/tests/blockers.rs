@@ -30,7 +30,7 @@ async fn space(fixture: &Fixture, name: &str) -> Blocker {
 }
 
 #[tokio::test]
-async fn a_launch_blocker_follows_the_workspace_it_opens_until_removal() {
+async fn a_launch_blocker_survives_removal_of_the_workspace_it_opens() {
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 1);
     let daemon = &*fixture.daemon;
@@ -48,11 +48,9 @@ async fn a_launch_blocker_follows_the_workspace_it_opens_until_removal() {
         .await
         .unwrap();
     assert_eq!(entry(&fixture, &second.id).await.blockers, ["first"]);
-    // A removed blocker leaves nothing to wait for, so the launch starts
-    // in the slot the removal freed.
     fixture.remove(&opened.id).await;
     dispatch(&fixture).await;
-    assert!(started(&second.id));
+    assert!(!started(&second.id));
 }
 
 #[tokio::test]
@@ -101,14 +99,14 @@ async fn blockers_name_existing_work_other_than_the_launch() {
 }
 
 #[tokio::test]
-async fn a_space_blocker_of_a_space_without_a_repository_clears_once_that_space_goes() {
+async fn a_missing_space_still_blocks_a_chat_without_a_repository() {
     let fixture = Fixture::new().await;
     let space = crate::state::BlockerKind::Space;
     let cleared = (fixture.agents)
         .cleared_locally(&*fixture.daemon, None, space, "removed-space-id")
         .await
         .unwrap();
-    assert!(cleared.is_some());
+    assert_eq!(cleared, None);
 }
 
 #[tokio::test]
@@ -160,7 +158,7 @@ async fn a_chat_without_a_repository_waits_for_a_space_of_any_repository() {
 
     fixture.remove(&blocking.id).await;
     dispatch(&fixture).await;
-    assert!(started(&waiting.id));
+    assert!(!started(&waiting.id));
 }
 
 /// List `listed` in the hub's directory, as the spaces of other machines
@@ -176,9 +174,6 @@ pub(super) fn list_elsewhere(
     });
 }
 
-/// A space another machine claimed and has yet to report, as one it took
-/// from the hub's pool, blocks a launch here by its number until the
-/// directory places it nowhere.
 #[tokio::test]
 async fn a_launch_waits_for_a_space_another_machine_claimed_before_its_first_report() {
     let fixture = Fixture::new().await;
@@ -198,7 +193,7 @@ async fn a_launch_waits_for_a_space_another_machine_claimed_before_its_first_rep
     assert!(!started(&blocked.id));
     list_elsewhere(&fixture, Vec::new());
     dispatch(&fixture).await;
-    assert!(started(&blocked.id));
+    assert!(!started(&blocked.id));
 }
 
 #[tokio::test]
@@ -251,11 +246,23 @@ async fn a_launch_takes_a_space_another_machine_runs_by_its_number() {
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 1000);
     let working = crate::queue::blockers::elsewhere::tests::listed("desk work", false, false);
+    let id = working.space.id.clone();
     let number = shoal_selectors::Selector::from(working.space.number).to_string();
     list_elsewhere(&fixture, vec![working]);
     let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space(number)]).await;
-    // Once the directory lists it nowhere, it was removed.
-    list_elsewhere(&fixture, Vec::new());
+    let reused = crate::queue::blockers::elsewhere::tests::listed("other", false, true);
+    list_elsewhere(&fixture, vec![reused]);
+    dispatch(&fixture).await;
+    assert!(!started(&blocked.id));
+    fixture
+        .recorded
+        .spaces_away
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .completed
+        .push(id);
     dispatch(&fixture).await;
     assert!(started(&blocked.id));
 }
@@ -321,7 +328,7 @@ async fn a_handed_over_launch_waits_for_its_blocker_on_another_machine() -> Resu
     dispatch(&destination).await;
     assert_eq!(
         entry(&destination, &queued.id).await.state,
-        QueueState::Starting
+        QueueState::Queued
     );
     Ok(())
 }

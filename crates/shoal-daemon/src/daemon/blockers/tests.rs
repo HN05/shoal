@@ -59,7 +59,7 @@ async fn blockers(manager: &Manager, space: &Workspace) -> Vec<RecordedBlocker> 
 }
 
 #[tokio::test]
-async fn a_space_blocker_clears_once_that_space_is_done_or_removed() {
+async fn removal_releases_only_completed_space_blockers() {
     let (temp, manager) = manager().await;
     let [blocked, api, docs] = workspaces(&manager, &temp, ["blocked", "api", "docs"]).await;
     block(&manager, &blocked, Blocker::Space(api.id.to_string())).await;
@@ -87,7 +87,7 @@ async fn a_space_blocker_clears_once_that_space_is_done_or_removed() {
         .spaces
         .remove_selected(
             &*manager,
-            &SpaceSelector::id(&docs.id),
+            &SpaceSelector::id(&api.id),
             crate::removal::UnsavedWork::default(),
             crate::removal::InspectionPolicy::IncludeDirectoryProcesses,
         )
@@ -98,8 +98,11 @@ async fn a_space_blocker_clears_once_that_space_is_done_or_removed() {
         .clear_progress_blockers(&*manager, &none)
         .await
         .unwrap();
-    assert_eq!(cleared[0].cleared.len(), 2);
-    assert!(blockers(&manager, &blocked).await.is_empty());
+    assert_eq!(cleared[0].cleared.len(), 1);
+    assert_eq!(
+        blockers(&manager, &blocked).await[0].target,
+        docs.id.to_string()
+    );
 }
 
 #[test]

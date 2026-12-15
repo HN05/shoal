@@ -13,6 +13,7 @@ use shoal_protocol::{progress::Progress, space_names::SpaceSelector};
 use shoal_daemon_base::blockers::Target;
 
 mod assignments;
+mod display;
 mod issue_edits;
 
 impl Manager {

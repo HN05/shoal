@@ -108,9 +108,7 @@ pub(super) async fn handle(
                 .report_progress(&**manager, &caller.space_id, &space, change)
                 .await?,
         ),
-        AgentMethod::Progress { space } => {
-            Body::Progress(manager.spaces.space_progress(&space).await?)
-        }
+        AgentMethod::Progress { space } => Body::Progress(manager.visible_progress(&space).await?),
         AgentMethod::Sleep {
             space,
             sleep,

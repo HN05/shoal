@@ -1137,21 +1137,24 @@ can then wait for work without building on it, and builds on another space's
 work only where its `--base` names that space. Its new branch starts from the
 default branch or from that base, as any start's does.
 
-A launch that blocks another becomes its workspace once it opens one. Removed
-work clears, since nothing is left to wait for.
+A launch that blocks another becomes its workspace once it opens one. If the
+launch never opened one, cancellation leaves its entry ID blocked. For
+a space, [removal](cleanup.md#the-removal-path) preserves completion.
+The queue keeps waiting on the permanent ID of unfinished work, even
+after another space takes its number. Restoration under that ID lets
+preparation and admission follow the restored space again.
 
 A machine's queue waits for a space of any machine of the network, and for
 one that waits in the hub's [pool](hub.md#the-pool). The hub's directory
 says how a space this machine does not hold stands: a pooled one is not
 done, and neither is one that another machine claimed and has yet to report,
-such as a pooled start it just recorded. One the directory places nowhere
-was removed. One its machine
+such as a pooled start it just recorded. A missing entry clears only with a completion report. One its machine
 records done counts as done only once that machine says its completion holds
 at its current HEAD, which the directory does not show. Admission reads the
 directory once a pass, and the blocker poll wakes it, so such a blocker
 clears within that poll. While the hub cannot be reached, it blocks. A start
 held on a space therefore goes wherever [Placement](hub.md#placement) sends
-it, and the blocker goes along by the space's ID or number. A queued
+it, and the blocker goes along by the space's permanent ID. A queued
 agent's entry ID means something only on its machine, so a start that
 leaves that machine waits for the entry's space instead.
 
@@ -1576,8 +1579,8 @@ The hub does not remove targets based on one machine's observations.
 
 A claim records the start's launch with the blockers that still hold it as
 admission judges them: without the forge items found cleared for it, and
-the spaces done or removed, since removed work clears. The recorded launch
-keeps its slot and memory through setup alone. A dependency on the launch
+the spaces that finished, including those removed after completion.
+The recorded launch keeps its slot and memory through setup alone. A dependency on the launch
 or its space releases both. The daemon clears the immediate start on the
 queue entry, including on restart, and keeps the assignment and blockers.
 Once the dependency clears, the launch waits for normal admission.

@@ -179,7 +179,7 @@ impl Spaces {
     }
 
     /// `blockers`, of which the machine that claims a pooled start leaves
-    /// out those its admission found cleared, such as the spaces removed
+    /// out those its admission found cleared, such as the spaces completed
     /// while it waited in the pool.
     async fn claim_left(
         &self,

@@ -141,6 +141,10 @@ its item clears. No edit on the forge lifts it.
 
 ### Editing space blockers
 
+[Removing unfinished work](queue.md#blockers) leaves its ID in progress.
+A restore follows that ID again. A coordinator can release or replace the
+wait in one edit, even after Shoal reuses the removed space's number.
+
 The owner combines progress blockers with the non-setup waits of the
 queued or failed launch. Each target appears once by kind and stable ID
 or URL. A queued agent names the space it opens as soon as the queue

@@ -22,8 +22,9 @@ impl Agents {
         space_blocked(&*self.records, state, space)
     }
 
-    pub(super) fn hold_launches(
+    pub(super) async fn hold_launches(
         &self,
+        directory: &super::Directory<'_>,
         state: &State,
         readiness: &mut HashMap<QueueEntryId, Readiness>,
     ) {
@@ -38,7 +39,12 @@ impl Agents {
                 let wait = readiness
                     .entry(entry.id.clone())
                     .or_insert(Readiness::Ready);
-                hold(wait, blocker.target);
+                let label = if super::labels::removed(state, directory, &blocker).await {
+                    shoal_protocol::progress::removed_blocker(space, &blocker.target)
+                } else {
+                    blocker.target
+                };
+                hold(wait, label);
             }
         }
     }

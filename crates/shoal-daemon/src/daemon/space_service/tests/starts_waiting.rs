@@ -861,3 +861,101 @@ async fn swapping_a_pending_prerequisite_keeps_the_queue_and_downstream_wait() {
     assert!(manager.operations.runs_in(id));
     assert!(manager.spaces.space_blocked(id).await.unwrap());
 }
+
+#[tokio::test]
+async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes() {
+    use shoal_protocol::protocol::SpaceChange;
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let api = create(&manager, &repo, "api").await;
+    let ui = start(
+        &manager,
+        &repo,
+        "ui",
+        vec![Blocker::Space(api.id.to_string())],
+    )
+    .await;
+    let id = &ui.workspace.id;
+    let later = start(
+        &manager,
+        &repo,
+        "later",
+        vec![Blocker::Space(id.to_string())],
+    )
+    .await;
+    done(&manager, &api).await;
+    std::fs::write(api.path.join("more"), "more").unwrap();
+    commit(&api.path, "more");
+    manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &SpaceSelector::id(&api.id),
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .start_waiting_preparations(&manager.daemon())
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert!(!manager.operations.runs_in(id));
+    let entries = manager.agents.queue_entries(&*manager).await.unwrap();
+    let pending = entries
+        .iter()
+        .find(|e| e.id == ui.entry.as_ref().unwrap().id)
+        .unwrap();
+    assert_eq!(pending.state, QueueState::Queued);
+    let command = format!("shoal set {id} --remove-blocker {}", api.id);
+    let progress = manager
+        .visible_progress(&SpaceSelector::id(id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(progress.blockers[0].name.contains(&command), "{progress:?}");
+    assert!(
+        pending
+            .blockers
+            .iter()
+            .any(|label| label.contains(&command)),
+        "{pending:?}"
+    );
+    let replacement = create(&manager, &repo, "replacement").await;
+    let change = SpaceChange {
+        remove_blocker: vec![api.id.to_string()],
+        add_blocker: vec![replacement.id.to_string()],
+        ..Default::default()
+    };
+    manager
+        .spaces
+        .set_space(&*manager, Caller::root(), &SpaceSelector::id(id), change)
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .start_waiting_preparations(&manager.daemon())
+        .await
+        .unwrap();
+    assert!(!manager.operations.runs_in(id));
+    done(&manager, &replacement).await;
+    manager.poll_blockers().await.unwrap();
+    manager
+        .spaces
+        .start_waiting_preparations(&manager.daemon())
+        .await
+        .unwrap();
+    assert!(manager.operations.runs_in(id));
+    assert!(!manager.operations.runs_in(&later.workspace.id));
+    assert_eq!(
+        read(&manager, &later.workspace)
+            .await
+            .progress
+            .unwrap()
+            .blockers[0]
+            .target,
+        id.as_str()
+    );
+}

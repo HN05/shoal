@@ -43,13 +43,14 @@ pub(super) enum Found<'a> {
     Claimed(&'a Claimed),
     /// Nowhere, or the machine is in no hub.
     Nowhere,
+    CompletedRemoval,
 }
 
 impl Found<'_> {
     pub(super) fn listed(&self) -> Option<&Listed> {
         match self {
             Self::Listed(listed) => Some(listed),
-            Self::Claimed(_) | Self::Nowhere => None,
+            Self::Claimed(_) | Self::Nowhere | Self::CompletedRemoval => None,
         }
     }
 
@@ -57,7 +58,7 @@ impl Found<'_> {
         match self {
             Self::Listed(listed) => Some(&listed.space.id),
             Self::Claimed(claimed) => Some(&claimed.space),
-            Self::Nowhere => None,
+            Self::Nowhere | Self::CompletedRemoval => None,
         }
     }
 }
@@ -88,6 +89,13 @@ impl<'a> Directory<'a> {
         Ok(match (listed, claimed()) {
             (Some(listed), _) => Found::Listed(listed),
             (None, Some(claimed)) => Found::Claimed(claimed),
+            (None, None)
+                if selector
+                    .given_id()
+                    .is_some_and(|id| away.completed.contains(id)) =>
+            {
+                Found::CompletedRemoval
+            }
             (None, None) => Found::Nowhere,
         })
     }
@@ -97,12 +105,12 @@ impl<'a> Directory<'a> {
 /// directory lists it, `found`: done once its machine records it done, and
 /// waiting while it works or waits in the hub's pool, whose start has done
 /// nothing yet. One that another machine claimed and has yet to report
-/// waits too. A space the directory places nowhere was removed, which
-/// leaves nothing to wait for. One the hub cannot be asked about waits.
+/// waits too.
 pub(super) fn progress(id: &SpaceId, found: Result<Found<'_>>) -> Progress {
     let listed = match found {
         Err(_) | Ok(Found::Claimed(_)) => return Progress::Waiting(id.to_string()),
-        Ok(Found::Nowhere) => return Progress::Complete,
+        Ok(Found::Nowhere) => return Progress::Removed(id.to_string()),
+        Ok(Found::CompletedRemoval) => return Progress::Complete,
         Ok(Found::Listed(listed)) => &listed.space,
     };
     let name = listed.name.to_string();

@@ -25,6 +25,7 @@ mod admission;
 pub mod assignments;
 pub mod editing;
 pub(crate) mod elsewhere;
+mod labels;
 pub(crate) mod records;
 
 pub(super) use admission::space_blocked;
@@ -45,6 +46,18 @@ enum Progress {
     /// The workspace of this name is done at its current HEAD.
     Done(String),
     Waiting(String),
+    Removed(String),
+}
+
+impl Progress {
+    fn for_dependent(self, dependent: &SpaceId) -> Self {
+        match self {
+            Self::Removed(id) => {
+                Self::Waiting(shoal_protocol::progress::removed_blocker(dependent, &id))
+            }
+            other => other,
+        }
+    }
 }
 
 /// A recorded blocker of a waiting launch or a space in `repository`, or in
@@ -267,7 +280,7 @@ impl Agents {
         for blocker in blockers {
             let claimed = (repository, &entry, revision);
             let progress = (self.pooled_progress(daemon, &directory, claimed, &blocker)).await?;
-            if let Progress::Waiting(_) = progress {
+            if let Progress::Waiting(_) | Progress::Removed(_) = progress {
                 left.push(blocker);
             }
         }
@@ -302,15 +315,15 @@ impl Agents {
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
         let state = self.store.state();
-        let recorded = waiting_blockers(&state);
+        let directory = Directory::new(daemon);
         let mut readiness = HashMap::new();
-        for (entry, progress) in self.entry_progress(daemon, recorded).await? {
+        for (entry, progress) in self.entry_progress(daemon, &state, &directory).await? {
             let groups = super::store::record::get(&state, &entry)
                 .and_then(|queued| queued.launch())
                 .map_or(&[][..], |launch| launch.assignment_blockers.as_slice());
             readiness.insert(entry, launch_readiness(groups, progress));
         }
-        self.hold_launches(&state, &mut readiness);
+        self.hold_launches(&directory, &state, &mut readiness).await;
         Ok(readiness)
     }
 
@@ -330,7 +343,11 @@ impl Agents {
         let directory = Directory::new(daemon);
         let mut progress = Vec::new();
         for blocker in &recorded {
-            progress.push(self.progress(daemon, &directory, blocker).await?);
+            progress.push(
+                self.progress(daemon, &directory, blocker)
+                    .await?
+                    .for_dependent(&workspace),
+            );
         }
         Ok(Some(readiness_of(progress)))
     }
@@ -356,9 +373,10 @@ impl Agents {
     async fn entry_progress(
         &self,
         daemon: &dyn Daemon,
-        recorded: Vec<(QueueEntryId, Recorded)>,
+        state: &State,
+        directory: &Directory<'_>,
     ) -> Result<HashMap<QueueEntryId, Vec<CheckedBlocker>>> {
-        let directory = Directory::new(daemon);
+        let recorded = waiting_blockers(state);
         let mut known = HashMap::new();
         let mut entries: HashMap<QueueEntryId, Vec<CheckedBlocker>> = HashMap::new();
         for (entry, blocker) in recorded {
@@ -366,7 +384,7 @@ impl Agents {
             let progress = match known.get(&blocker) {
                 Some(progress) => progress,
                 None => {
-                    let mut found = self.progress(daemon, &directory, &blocker).await?;
+                    let mut found = self.progress(daemon, directory, &blocker).await?;
                     if blocker.kind != BlockerKind::Setup
                         && let Progress::Waiting(label) = &mut found
                         && label != &target
@@ -376,10 +394,16 @@ impl Agents {
                     known.entry(blocker).or_insert(found)
                 }
             };
-            entries.entry(entry).or_default().push(CheckedBlocker {
-                target,
-                progress: progress.clone(),
-            });
+            let dependent =
+                shoal_store::agent_queue::get(state, &entry).and_then(|row| row.space_id.as_ref());
+            let progress = match dependent {
+                Some(id) => progress.clone().for_dependent(id),
+                None => progress.clone(),
+            };
+            entries
+                .entry(entry)
+                .or_default()
+                .push(CheckedBlocker { target, progress });
         }
         Ok(entries)
     }
@@ -398,7 +422,7 @@ impl Agents {
         match kind {
             BlockerKind::Launch => {
                 let name = launch_name(&self.store.state(), &target);
-                Ok(name.map_or(Progress::Complete, Progress::Waiting))
+                Ok(name.map_or(Progress::Removed(target), Progress::Waiting))
             }
             BlockerKind::Space => {
                 let id = SpaceId::from(target);
@@ -498,6 +522,11 @@ impl Agents {
         id: &SpaceId,
     ) -> Progress {
         let found = directory.find(&SpaceSelector::id(id)).await;
+        if matches!(found, Ok(elsewhere::Found::Nowhere))
+            && shoal_store::removed_spaces::completed(&self.store.state(), id)
+        {
+            return Progress::Complete;
+        }
         let listed = (found.as_ref().ok()).and_then(|found| found.listed().cloned());
         match (elsewhere::progress(id, found), listed) {
             (Progress::Done(name), Some(listed)) => {
@@ -512,7 +541,7 @@ impl Agents {
 
     /// What cleared the space or issue blocker `target` of a space in
     /// `repository`, as admission decides for a launch: a space done at its
-    /// current HEAD or removed, or an issue done in a workspace that links
+    /// current HEAD, or an issue done in a workspace that links
     /// it; none while it blocks, or for the other kinds, which only the
     /// forge clears.
     pub async fn cleared_locally(
@@ -535,9 +564,9 @@ impl Agents {
         };
         let directory = Directory::new(daemon);
         Ok(match self.progress(daemon, &directory, &recorded).await? {
-            Progress::Complete => Some("it is done or removed".into()),
+            Progress::Complete => Some("it is done".into()),
             Progress::Done(name) => Some(format!("{name} is done")),
-            Progress::Waiting(_) => None,
+            Progress::Waiting(_) | Progress::Removed(_) => None,
         })
     }
 
@@ -601,7 +630,11 @@ impl Agents {
             let (entry, mut progress) = (offer.entry_id(), Vec::new());
             for blocker in &offer.blockers {
                 let pooled = (offer.repository.as_ref(), &entry, offer.blocker_revision);
-                progress.push((self.pooled_progress(daemon, &directory, pooled, blocker)).await?);
+                progress.push(
+                    (self.pooled_progress(daemon, &directory, pooled, blocker))
+                        .await?
+                        .for_dependent(&offer.space),
+                );
             }
             readiness.insert(entry, readiness_of(progress));
         }
@@ -792,7 +825,10 @@ struct CheckedBlocker {
 fn launch_readiness(groups: &[Vec<String>], blockers: Vec<CheckedBlocker>) -> Readiness {
     let free = groups.iter().any(|group| {
         !blockers.iter().any(|blocker| {
-            matches!(blocker.progress, Progress::Waiting(_)) && group.contains(&blocker.target)
+            matches!(
+                blocker.progress,
+                Progress::Waiting(_) | Progress::Removed(_)
+            ) && group.contains(&blocker.target)
         })
     });
     let required = blockers
@@ -807,6 +843,7 @@ fn readiness_of(progress: Vec<Progress>) -> Readiness {
         .filter_map(|blocker| match blocker {
             Progress::Complete | Progress::Done(_) => None,
             Progress::Waiting(label) => Some(label),
+            Progress::Removed(id) => Some(format!("removed {id}")),
         })
         .collect();
     match waiting.is_empty() {

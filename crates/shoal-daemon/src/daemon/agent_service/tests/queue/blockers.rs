@@ -99,7 +99,7 @@ async fn launches_start_once_a_blocker_is_done_at_its_head() {
 }
 
 #[tokio::test]
-async fn launches_blocked_by_a_chat_start_once_it_is_done_or_removed() {
+async fn only_a_completed_chat_releases_a_launch() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(
@@ -125,7 +125,6 @@ async fn launches_blocked_by_a_chat_start_once_it_is_done_or_removed() {
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&ui.id));
 
-    // A removed chat no longer blocks.
     let talk = crate::daemon::test_support::chat(&manager, "talk", "chat", Some(&repo), None).await;
     let blocker = Blocker::Space(talk.id.to_string());
     let docs = add_blocked(&manager, &repo, "docs", vec![blocker]).await;
@@ -138,6 +137,26 @@ async fn launches_blocked_by_a_chat_start_once_it_is_done_or_removed() {
             UnsavedWork::default(),
             InspectionPolicy::GitOnly,
         )
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert!(!started(&docs.id));
+    let selector = SpaceSelector::id(&talk.id);
+    manager
+        .spaces
+        .restore_space(
+            &*manager,
+            &selector,
+            None,
+            crate::daemon::scope::Caller::root(),
+        )
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert!(!started(&docs.id));
+    manager
+        .spaces
+        .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
         .await
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();

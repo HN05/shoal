@@ -25,7 +25,7 @@ pub(crate) fn listed(name: &str, pooled: bool, done: bool) -> Listed {
 fn name(progress: &Progress) -> Option<&str> {
     match progress {
         Progress::Complete => None,
-        Progress::Done(name) | Progress::Waiting(name) => Some(name),
+        Progress::Removed(name) | Progress::Done(name) | Progress::Waiting(name) => Some(name),
     }
 }
 
@@ -54,10 +54,14 @@ fn a_pooled_space_is_not_done() {
 }
 
 #[test]
-fn a_space_the_directory_lists_nowhere_leaves_nothing_to_wait_for() {
+fn a_missing_space_needs_completion_evidence() {
     let id = SpaceId::generate();
     assert!(matches!(
         progress(&id, Ok(Found::Nowhere)),
+        Progress::Removed(_)
+    ));
+    assert!(matches!(
+        progress(&id, Ok(Found::CompletedRemoval)),
         Progress::Complete
     ));
 }

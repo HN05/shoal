@@ -180,6 +180,9 @@ async fn admission_bids_for_a_blocked_pooled_start_once_its_space_elsewhere_is_d
     offer_blocked(&fixture, "pooled", (None, 2), vec![blocker]).await;
     dispatch(&fixture).await;
     assert!(bids(&fixture).is_empty());
+    super::blockers::list_elsewhere(&fixture, Vec::new());
+    dispatch(&fixture).await;
+    assert!(bids(&fixture).is_empty());
     super::blockers::list_elsewhere(&fixture, vec![done]);
     dispatch(&fixture).await;
     assert_eq!(bids(&fixture), ["pooled"]);
@@ -293,10 +296,8 @@ async fn a_claimed_start_leaves_out_the_issues_found_closed_for_it_alone() {
     assert_eq!(claimed("other").await, blockers);
 }
 
-/// A claimed start waits for no space it was found to wait for no longer
-/// when its machine bid: one done or one no machine lists any longer.
 #[tokio::test]
-async fn a_claimed_start_leaves_out_the_spaces_done_or_removed() {
+async fn a_claimed_start_keeps_missing_space_blockers() {
     use crate::queue::blockers::elsewhere::tests::listed;
     use shoal_protocol::progress::Blocker;
     let fixture = Fixture::new().await;
@@ -308,6 +309,7 @@ async fn a_claimed_start_leaves_out_the_spaces_done_or_removed() {
         space(&SpaceId::generate()),
     ];
     let kept = space(&working.space.id);
+    let missing = blockers[2].clone();
     super::blockers::list_elsewhere(&fixture, vec![working, done]);
     let repository = Some(fixture.repository().await.id);
     let pooled = SpaceId::from("pooled".to_owned());
@@ -320,7 +322,7 @@ async fn a_claimed_start_leaves_out_the_spaces_done_or_removed() {
         )
         .await
         .unwrap();
-    assert_eq!(left, [kept]);
+    assert_eq!(left, [kept, missing]);
 }
 
 /// A light agent's start, such as a light copy of a pooled workspace,
