@@ -174,7 +174,11 @@ fn a_focused_remote_restore_attaches_the_callers_terminal_to_the_resumed_chat() 
     let mut command = hub.command();
     command.args(["restore", &chat, "--focus"]);
     let (output, transcript) = prompt::answer(&mut command, "", options);
-    assert!(output.status.success(), "{}\n{transcript}", printed(&output));
+    assert!(
+        output.status.success(),
+        "{}\n{transcript}",
+        printed(&output)
+    );
     assert!(
         transcript.contains("as chat") && transcript.contains("on laptop"),
         "{transcript}"
