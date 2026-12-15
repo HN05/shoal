@@ -60,9 +60,11 @@ pub(super) fn spawn(
         // The caller's environment lacks what the daemon hands down.
         command.envs(shoal_core::env::git::system_config_variable());
     }
-    // The worker outlives its caller: no execution's process inventory may
-    // count it, or that execution's end would stop it as a survivor.
-    command.env_remove(shoal_core::env::EXECUTION_ID);
+    // The worker can outlive its caller and runs outside the caller's process
+    // tree and work scope.
+    command
+        .env_remove(shoal_core::env::EXECUTION_ID)
+        .env_remove(shoal_core::env::ADMITTED_RUN);
     match token {
         Some(token) => command.env(shoal_core::env::SCOPE_TOKEN, token.expose()),
         None => command.env_remove(shoal_core::env::SCOPE_TOKEN),

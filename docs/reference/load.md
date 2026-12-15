@@ -229,9 +229,10 @@ the stop.
 
 ## Work slice
 
-On Linux, the agents and the work Shoal starts run in `shoal-work.slice`, each
-command in a transient systemd scope of its own with `OOMPolicy=continue`. The
-slice holds one slice for each tier below the daemon's:
+On Linux, Shoal runs agents and their work in transient systemd scopes in
+`shoal-work.slice` with `OOMPolicy=continue`. Each command gets its own scope
+unless it [shares an enclosing run's admission](../design/execution.md#work-commands).
+The slice holds one slice for each tier below the daemon's:
 
 - `shoal-work-agent.slice` holds every agent a wrapper starts, a
   [reviewer](reviews.md#the-reviewer) among them, and the gate's one-shot

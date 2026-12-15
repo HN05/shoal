@@ -137,6 +137,12 @@ terminal but leaves the host's control group for one Shoal controls. The slice
 holds Shoal's work, and only that, for the
 [memory limit](protection.md#memory-limit) and the kernel's accounting.
 
+A `shoal run` inside an admitted command or CI job shares the enclosing
+command's work scope so its [admission](queue.md#memory-admission) counts
+the work once. A `shoal setup` request goes through a detached
+[operation worker](daemon.md#operations), which starts setup in its own
+scope in `shoal-work-task.slice`.
+
 The wrapper also starts the command at its tier's nice value and I/O priority,
 on every platform.
 

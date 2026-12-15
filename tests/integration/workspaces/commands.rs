@@ -500,3 +500,72 @@ fn changing_an_inferred_worktree_requires_terminal_confirmation() {
         assert!(output.status.success(), "{args:?}: {}", printed(&output));
     }
 }
+
+fn install_scope_launcher(fixture: &Fixture) {
+    install_test_script(
+        fixture.root.path().join("bin/systemd-run"),
+        r##"#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --version) echo 'systemd 254'; exit ;;
+        --slice=*) slice=${1#--slice=} ;;
+        --unit=*) unit=${1#--unit=} ;;
+        --) shift; break ;;
+    esac
+    shift
+done
+export TEST_SCOPE="$slice/$unit"
+exec "$@"
+"##,
+    );
+}
+
+#[test]
+fn detached_setup_gets_its_own_work_scope_while_nested_runs_share_one() {
+    let fixture = Fixture::new();
+    install_scope_launcher(&fixture);
+    let workspace = fixture.add("work");
+    let path = Path::new(workspace["path"].as_str().unwrap());
+    install_test_script(
+        path.join("setup.sh"),
+        r#"#!/bin/sh
+echo "$TEST_SCOPE" > setup-scope
+printf %s "${SHOAL_ADMITTED_RUN+set}" > setup-admission
+"#,
+    );
+    fs::write(path.join(".shoal.toml"), "setup.command = 'setup.sh'\n").unwrap();
+    let script = r#"
+        echo "$TEST_SCOPE" > outer-scope
+        "$0" run -- printenv TEST_SCOPE > inner-scope
+        "$0" setup
+    "#;
+    let output = fixture.output(
+        fixture
+            .command()
+            .env("SHOAL_DEV_USER_FILES", "1")
+            .current_dir(path)
+            .args(["run", "--", "sh", "-ec", script, support::shoal_binary()]),
+    );
+    assert!(output.status.success(), "{}", printed(&output));
+    let read = |name| fs::read_to_string(path.join(name)).unwrap();
+    let outer = read("outer-scope");
+    let setup = read("setup-scope");
+    assert_eq!(outer, read("inner-scope"));
+    assert_ne!(outer, setup);
+    for group in [outer, setup] {
+        assert!(group.starts_with("shoal-work-task.slice/shoal-"), "{group}");
+    }
+    assert_eq!(read("setup-admission"), "");
+    assert_one_admission(&fixture, &fixture.id("work"));
+}
+
+fn assert_one_admission(fixture: &Fixture, space: &str) {
+    let log = fixture.run(&["log", space, "--json"]);
+    assert!(log.status.success(), "{}", printed(&log));
+    let entries = String::from_utf8(log.stdout).unwrap();
+    let runs = entries
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|entry| entry["kind"] == "command_ran");
+    assert_eq!(runs.count(), 1, "{entries}");
+}

@@ -282,9 +282,11 @@ client follows it again by its ID from any event. A restart forgets it, and
 setup and merges fail with their daemon.
 
 The worker acts with the caller's scope. From the CLI, it also takes the
-caller's environment, without the secrets an agent launch exported. It runs
-the tracked executions and hooks the CLI ran, under the same checks. What it
-and its processes write becomes the operation's output.
+caller's environment, without the secrets an agent launch exported. The daemon
+clears the caller's execution ID and admission marker because the worker runs
+outside the caller's process tree. The worker runs tracked executions and
+hooks under the same checks as the CLI. What the worker and its processes
+write becomes the operation's output.
 
 A scoped process follows an operation of any space its scope reaches. It also
 follows one its own space started, whatever became of the space the operation
