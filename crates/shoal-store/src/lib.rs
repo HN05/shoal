@@ -44,6 +44,7 @@ pub mod thread_numbers;
 pub mod transitions;
 pub mod tree;
 pub mod turn_retries;
+pub mod watches;
 pub mod workspace_records;
 mod write;
 

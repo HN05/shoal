@@ -611,14 +611,28 @@ the store, such as Git, simctl and file writes, and the daemon's exits.
 
 ### Announced changes
 
-Each commit that changes a record announces the change. The announcement wakes
-every wait on the store's changes, such as the agent queue and the hub
-report. A transaction that only takes or releases claims announces
-nothing: a wait for a claim wakes through `Signals`, and no wait on the store's
-changes reads claims. Claims change far more often than what those waits
-read, so announcing them would keep the waits running with nothing to do. A
-transaction that writes a claim beside other records, such as an operation's
-step, announces them as any other commit does.
+After SQLite commits and the store publishes the new state, the store
+routes the [batch](#the-view) of changed records to interested watches
+before replying to the writer. The store indexes interests by kind and
+key. Only matching watches wake. A rollback, a put that leaves a record
+unchanged and a history entry contribute no keys. Claim waits use
+[their own signal](#claims). The store skips claims even in a batch that
+also changes other records and routes those other changes as usual.
+
+A loop calls `Store::watch_records` before its first read. It uses
+`Interest::all` for a kind or `Interest::one` for a single key. Before
+each later pass, `Watch::changed` waits for work and drains it, or the
+loop calls `Watch::drain` to take pending work without waiting. The loop
+rechecks the distinct keys in `Changes::Keys` against current state.
+Changes during the pass stay pending for the next pass. Once a watch
+collects more than 512 distinct keys, its next drain returns
+`Changes::Rebuild`. The loop then reads all its inputs again. Dropping
+the watch removes its registrations.
+
+The [subscription view](#the-view) keeps its ordered batch stream.
+During migration, loops that still call `Store::watch_changes` wake
+together on writes that change rows, except for the unannounced writes
+that take or release claims.
 
 A pass of a background loop, such as the agent queue's, a watch's poll or a
 cleanup sweep, reads first whether it has anything to change, and claims

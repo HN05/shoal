@@ -12,6 +12,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 use shoal_protocol::profile::{self, Kind, Source};
 
+use crate::watches::{Interest, Watch};
 use crate::{Read, Schemas, Write, log::Sequence, state::State};
 use tokio::sync::watch;
 use worker::{Access, Announce};
@@ -296,6 +297,12 @@ impl Store {
         let (result, timing) = self.worker.run(access, operation).await?;
         count(caller, timing);
         result
+    }
+
+    /// Register before reading the initial state. Drain the watch before
+    /// each subsequent read so a change during the read stays pending.
+    pub fn watch_records(&self, interests: impl IntoIterator<Item = Interest>) -> Watch {
+        self.live.watchers.register(interests)
     }
 
     /// Changed after each commit that changed a row, except one that

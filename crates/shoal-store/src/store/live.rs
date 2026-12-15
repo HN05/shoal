@@ -13,6 +13,7 @@ use crate::kinds::KindInfo;
 use crate::log::Sequence;
 use crate::schema::Schema;
 use crate::state::State;
+use crate::watches::Watchers;
 use crate::write::Committed;
 
 /// The fewest bytes of state entries that make a snapshot due, whatever
@@ -31,6 +32,7 @@ pub(crate) struct Live {
     /// one.
     pub due: Arc<Notify>,
     pub batches: Batches,
+    pub watchers: Watchers,
 }
 
 impl Live {
@@ -45,6 +47,7 @@ impl Live {
             snapshot: Mutex::new(snapshot),
             due: Arc::new(Notify::new()),
             batches: Batches::new(),
+            watchers: Watchers::default(),
         }
     }
 
@@ -94,6 +97,7 @@ impl Live {
         let state = Arc::new(committed.state);
         self.state.store(state.clone());
         let changed = committed.changed;
+        self.watchers.publish(&changed);
         self.batches.publish(Batch { state, changed });
         let tail = self.tail.fetch_add(committed.bytes, Ordering::Relaxed) + committed.bytes;
         let snapshot = self.snapshot.lock().unwrap().bytes;
