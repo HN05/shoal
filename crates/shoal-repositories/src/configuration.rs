@@ -163,7 +163,8 @@ impl Repositories {
         daemon: &dyn Daemon,
         target: ConfigTarget,
     ) -> Result<ConfigLayers> {
-        self.config_layers_from(daemon, target, &self.config()).await
+        self.config_layers_from(daemon, target, &self.config())
+            .await
     }
 
     pub async fn config_layers_from(

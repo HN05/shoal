@@ -129,4 +129,3 @@ fn markdown_files(
     }
     Ok(found)
 }
-

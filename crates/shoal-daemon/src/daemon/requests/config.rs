@@ -94,7 +94,9 @@ async fn global_and_layers(
 ) -> Result<(Config, ConfigLayers)> {
     let repositories = &manager.repositories;
     let global = Config::load_with_templates(&manager.paths)?;
-    let layers = repositories.config_layers_from(&**manager, target, &global).await?;
+    let layers = repositories
+        .config_layers_from(&**manager, target, &global)
+        .await?;
     Ok((global, layers))
 }
 
