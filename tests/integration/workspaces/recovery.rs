@@ -256,10 +256,7 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
             "evicted": [{"id": "recorded-device", "installed_apps": null, "udid": null}]
         })
     };
-    let mut db =
-        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-            .unwrap();
-    fixture.restart_after(|| {
+    fixture.edit_database(|mut db| {
         for (state, workspace) in states.iter().zip(&workspaces) {
             let id = workspace["id"].as_str().unwrap();
             let state: shoal_protocol::state::WorkspaceState =
@@ -345,6 +342,7 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
             fixture.ok(&["leases", "resource", "--space", &fixture.id("preparing")])["leases"][0],
             resource
         );
+        let db = fixture.database();
         let simulators = shoal_store::test_support::kept_records(&db, "simulators").unwrap();
         assert_eq!(simulators, [("simulator".to_owned(), simulator.clone())]);
         let audits =
@@ -398,8 +396,7 @@ fn reconcile_repairs_interrupted_state_and_preserves_work_and_leases() {
         fixture.ok(&["status", &fixture.id("interrupted")])["workspace"]["state"],
         "failed"
     );
-    let mut db = fixture.database();
-    fixture.restart_after(|| {
+    fixture.edit_database(|mut db| {
         shoal_store::test_support::seeded(&mut db, |tx| {
             shoal_store::test_support::seeds::set_workspace_error(tx, &interrupted.into(), None)
         })

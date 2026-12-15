@@ -20,7 +20,7 @@ exec python3 "$0" "$@"
 import json
 import os
 import plistlib
-import sqlite3
+import subprocess
 from pathlib import Path
 import sys
 import uuid
@@ -39,9 +39,9 @@ if (root / 'sim-observe-db').exists() and command in {
     # the test decodes through the store.
     events = root / 'sim-persistence-events'
     observed = f'sim-observed-{len(events.read_text().splitlines()) if events.exists() else 0}.db'
-    with sqlite3.connect(f"file:{root / 'state/state.db'}?mode=ro", uri=True) as db, \
-            sqlite3.connect(root / observed) as copy:
-        db.backup(copy)
+    binary = (root / 'sim-observe-db').read_text()
+    subprocess.run([binary, '--state-dir', root / 'state', 'daemon', 'dump',
+                    '--database', root / observed], check=True, timeout=60)
     with events.open('a') as log:
         log.write(json.dumps({'command': command, 'args': args, 'database': observed}) + '\n')
 failure = root / 'sim-fail'

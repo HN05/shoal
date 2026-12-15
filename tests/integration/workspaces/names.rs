@@ -293,9 +293,6 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             "--space",
             &fixture.id("original"),
         ]);
-        let mut db =
-            shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-                .unwrap();
         if branch != "original" {
             git(path, &["branch", "-m", branch]);
         }
@@ -305,7 +302,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             )
             .unwrap();
         }
-        fixture.restart_after(|| {
+        fixture.edit_database(|mut db| {
             let reconciling = shoal_protocol::state::WorkspaceState::Reconciling;
             shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, reconciling)
                 .unwrap();
@@ -314,7 +311,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         if branch == "unrelated" {
             recovery_report(&fixture, &[id, "--repair"]);
-            assert_eq!(renames(&db), 1);
+            assert_eq!(renames(&fixture.database()), 1);
             git(path, &["branch", "-m", "original"]);
         }
         let repair_args = if branch == "new/topic" {
@@ -341,7 +338,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             fs::read_to_string(path.join("dirty")).unwrap(),
             "preserve\n"
         );
-        assert_eq!(renames(&db), 0);
+        assert_eq!(renames(&fixture.database()), 0);
     }
 }
 
@@ -352,15 +349,12 @@ fn work_rename_finishes_an_interrupted_rename() {
         let workspace = fixture.add("original");
         let path = Path::new(workspace["path"].as_str().unwrap());
         let id = workspace["id"].as_str().unwrap();
-        let mut db =
-            shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-                .unwrap();
         if git_branch != "original" {
             git(path, &["branch", "-m", git_branch]);
         }
         let mut leftover = shoal_protocol::test_support::execution("leftover", id);
         leftover.state = shoal_protocol::state::ExecutionState::Unknown;
-        fixture.restart_after(|| {
+        fixture.edit_database(|mut db| {
             let seed = |tx: &shoal_store::Write<'_>| {
                 shoal_store::test_support::seeds::execution(tx, &leftover)
             };
@@ -378,7 +372,7 @@ fn work_rename_finishes_an_interrupted_rename() {
         let renamed = fixture.ok(&["branch", "rename", id, requested]);
         assert_eq!(renamed["branch"], "new/topic");
         assert_eq!(renamed["state"], "ready");
-        assert_eq!(renames(&db), 0);
+        assert_eq!(renames(&fixture.database()), 0);
     }
 }
 
@@ -400,12 +394,9 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
         &fixture.id("original"),
     ]);
     let id = workspace["id"].as_str().unwrap();
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    fixture.restart_after(|| interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap()));
+    fixture.edit_database(|db| interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap()));
     fixture.put_workspace(id, shoal_protocol::state::WorkspaceState::Failed);
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
-    drop(db);
     let removal = fixture.run(&["rm", "--wait", id]);
     if !removal.status.success() {
         let refused = printed(&removal).to_string();

@@ -220,8 +220,7 @@ fn restore_lists_removed_workspaces_beyond_one_protocol_frame() {
     fixture.ok(&["rm", "--wait", &fixture.id("scratch"), "--yes"]);
     // Copies of the record with long checkpoint names add up to more than
     // the 64 KiB frame.
-    let db = fixture.database();
-    fixture.restart_after(|| {
+    fixture.edit_database(|db| {
         let kept = |kind| shoal_store::test_support::kept_records(&db, kind).unwrap();
         let [(_, removed)] = kept("removed_spaces").try_into().unwrap();
         let [(_, mut record)] = kept("removal_records").try_into().unwrap();

@@ -43,10 +43,7 @@ pub(super) fn join(machine: &Base, hub: &Base, name: &str) -> String {
 }
 
 fn numbers_from_hub(machine: &Base) -> bool {
-    let database =
-        shoal_store::test_support::open_database(machine.root.path().join("state/state.db"))
-            .unwrap();
-    let numbering = shoal_store::test_support::kept_keys(&database, "hub_numbering");
+    let numbering = shoal_store::test_support::kept_keys(&machine.database(), "hub_numbering");
     !numbering.unwrap().is_empty()
 }
 
@@ -72,10 +69,9 @@ pub(super) fn listed(machine: &Base, id: &str, of: &str) -> Value {
 }
 
 pub(super) fn wait_for_keeper(hub: &Base, space: &str, keeps: Keeps) {
-    let database =
-        shoal_store::test_support::open_database(hub.root.path().join("state/state.db")).unwrap();
     wait_for("the hub to record what the other machine kept", || {
-        let kept = shoal_store::test_support::kept_records(&database, "hub_kept_removed").unwrap();
+        let kept =
+            shoal_store::test_support::kept_records(&hub.database(), "hub_kept_removed").unwrap();
         kept.iter()
             .any(|(_, row)| row["space_id"] == space && row["keeps"] == keeps.as_str())
             .then_some(())
@@ -86,12 +82,7 @@ fn copied(machine: &Base) -> Home {
     let copy = home();
     fs::create_dir_all(copy.path().join("state")).unwrap();
     let copied = copy.path().join("state/state.db");
-    let database =
-        shoal_store::test_support::open_database(machine.root.path().join("state/state.db"))
-            .unwrap();
-    database
-        .execute("VACUUM INTO ?1", [copied.to_str().unwrap()])
-        .unwrap();
+    machine.copy_store(&copied);
     let copied = shoal_store::test_support::open_database(Path::new(&copied)).unwrap();
     shoal_store::test_support::remove_kept(&copied, "hub_membership", "membership").unwrap();
     copy

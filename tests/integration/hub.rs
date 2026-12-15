@@ -225,12 +225,9 @@ fn the_hub_refuses_a_copy_of_a_machines_credential() {
     laptop.connected();
     let copy = Home::new();
     fs::create_dir_all(copy.path().join("state")).unwrap();
-    let database = laptop.root.path().join("state/state.db");
     let copied = copy.path().join("state/state.db");
-    shoal_store::test_support::open_database(&database)
-        .unwrap()
-        .execute("VACUUM INTO ?1", [copied.to_str().unwrap()])
-        .unwrap();
+    let output = laptop.run(&["daemon", "dump", "--database", copied.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", support::printed(&output));
     let config = fs::read_to_string(laptop.root.path().join(".config/shoal/config.toml")).unwrap();
     let copy = Machine::start_in(copy, &config);
     let role = copy.role_once(|role| {
