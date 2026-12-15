@@ -31,7 +31,7 @@ module machineCleanup {
     st' = { ...st, phase: Sent, sends: st.sends + 1 },
   }
 
-  action finish(reply: bool) = all {
+  action finish(reply: bool): bool = all {
     st.phase == Sent,
     st' = {
       ...st, phase: if (reply) Answered else Unknown,
