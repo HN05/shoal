@@ -32,10 +32,11 @@ module worktreeRemovals {
   // it, or take it with the removal record of the space it names.
   type Fate = Untouched | Stays | Goes(int)
 
-  // What a removal record keeps of the space's ties to the worktree.
-  type Kept = { tree: bool, workedIn: bool, access: Access, hold: bool }
+  // What a removal record keeps of the space's ties to the worktree: the
+  // worktree's checkpoint, whether the space worked there, and its access.
+  type Kept = { tree: bool, worker: bool, access: Access, hold: bool }
 
-  pure val NOTHING_KEPT: Kept = { tree: false, workedIn: false, access: NoAccess, hold: false }
+  pure val NOTHING_KEPT: Kept = { tree: false, worker: false, access: NoAccess, hold: false }
 
   type State = {
     life: int -> Life,
@@ -169,7 +170,7 @@ module worktreeRemovals {
       val takes = now == Goes(s)
       val record = {
         tree: takes,
-        workedIn: w.worker == s and not(takes),
+        worker: w.worker == s,
         access: w.access.get(s),
         hold: w.hold.get(s),
       }
@@ -179,7 +180,7 @@ module worktreeRemovals {
         worker: if (w.worker == s) 0 else w.worker,
         access: if (takes) w.access.keys().mapBy(_ => NoAccess) else w.access.set(s, NoAccess),
         hold: if (takes) w.hold.keys().mapBy(_ => false) else w.hold.set(s, false),
-        kept: w.kept.set(s, if (takes or record.workedIn) record else NOTHING_KEPT),
+        kept: w.kept.set(s, if (takes or record.worker) record else NOTHING_KEPT),
       },
     }
   }
@@ -206,18 +207,18 @@ module worktreeRemovals {
   // A restore reopens `s` below a parent that is here. Its record's
   // worktree comes back with its access and hold; a space that worked in a
   // worktree that stayed takes its access back and works there again,
-  // which a gone worktree refuses (`restore`).
+  // which a gone worktree or another worker refuses (`restore`).
   action restores(s: int): bool = {
     val k = w.kept.get(s)
     all {
       gone(w.life.get(s)),
       parentOf(s) == 0 or w.life.get(parentOf(s)) == Alive,
       not(k.tree) or w.tree == Gone,
-      not(k.workedIn) or (w.tree == Present and w.worker == 0),
+      k.tree or not(k.worker) or (w.tree == Present and w.worker == 0),
       w' = { ...w,
         life: w.life.set(s, Alive),
         tree: if (k.tree) Present else w.tree,
-        worker: if (k.workedIn) s else w.worker,
+        worker: if (k.worker) s else w.worker,
         access: w.access.set(s, k.access),
         hold: w.hold.set(s, k.hold),
         kept: w.kept.set(s, NOTHING_KEPT),
@@ -292,7 +293,7 @@ module worktreeRemovals {
       .then(stepBegins(3))
       .then(stepEnds(3))
       .expect(w.tree == Present and w.worker == 0 and w.hold.get(1)
-        and w.kept.get(3).workedIn)
+        and w.kept.get(3).worker and not(w.kept.get(3).tree))
 
   // The worker's removal, then the removal of the worktree's last holder.
   run workerThenHolderRemoved =
@@ -334,4 +335,19 @@ module worktreeRemovals {
   // and refuses.
   run theLastOfConcurrentRemovalsRefusesTest =
     concurrentRemovalsOfWorkerAndHolder.then(stepEnds(1)).fail()
+
+  // A worker whose worktree went with it comes back as its worker, and
+  // its next removal takes the worktree again.
+  run aRestoredWorkerIsRemovedAgainWithItsWorktreeTest =
+    start(3, Set())
+      .then(begins(3))
+      .then(stepBegins(3))
+      .then(stepEnds(3))
+      .expect(w.tree == Gone)
+      .then(restores(3))
+      .expect(w.worker == 3 and w.tree == Present)
+      .then(begins(3))
+      .then(stepBegins(3))
+      .then(stepEnds(3))
+      .expect(w.tree == Gone and w.kept.get(3).tree)
 }
