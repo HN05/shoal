@@ -69,6 +69,7 @@ pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result
     let mut sources = Sources {
         agents,
         incoming,
+        disk: agents.agent_queue.disk_stops(),
         pending: VecDeque::new(),
         task: None,
         wake: None,
@@ -116,7 +117,14 @@ async fn handle<'a>(
 ) -> Result<Option<Ended>> {
     let execution = &mut *actions.execution;
     let ids = (&execution.id, &execution.space.id);
-    let records = records_for(actions.agents, actions.controls, ids, &event).await;
+    let mut records = records_for(actions.agents, actions.controls, ids, &event).await;
+    if matches!(
+        event,
+        Event::StopAsked | Event::Paused(_) | Event::AgentSaved(_)
+    ) && let Some(protection) = sources.disk.borrow().clone()
+    {
+        apply_disk_stop(&mut records, protection);
+    }
     let connection = std::mem::replace(&mut execution.connection, Connection::registered());
     let Decision {
         connection,
@@ -142,7 +150,20 @@ async fn handle<'a>(
     }
 }
 
+fn apply_disk_stop(records: &mut Records, protection: crate::model::Protection) {
+    if records.stop_request().is_some() || records.restarting() {
+        return;
+    }
+    if records.tracked.is_some() {
+        records.protection.get_or_insert(protection);
+    } else {
+        use shoal_daemon_base::stops::{Save, StopRequest};
+        records.stop = Some(StopRequest::requested(protection.cause, Save::Everything));
+    }
+}
+
 struct Sources<'a> {
+    disk: watch::Receiver<Option<crate::model::Protection>>,
     incoming: &'a mut mpsc::Receiver<Result<ExecutionEvent>>,
     agents: &'a Agents,
     pending: VecDeque<Event>,
@@ -179,6 +200,12 @@ impl<'a> Sources<'a> {
         loop {
             tokio::select! {
                 biased;
+                changed = self.disk.changed(), if matches!(execution.connection.phase, decide::Phase::Running { .. }) => {
+                    changed?;
+                    if self.disk.borrow_and_update().is_some() {
+                        return Ok(Event::StopAsked);
+                    }
+                }
                 event = self.incoming.recv(), if listen.wrapper => {
                     return Ok(match event {
                         Some(Ok(event)) => event.into(),
@@ -250,17 +277,11 @@ async fn records_for(
     }
 }
 
-/// What the store and the daemon hold of execution `id` of the space
-/// `space`, read in one transaction. One the store cannot read reads as
-/// nothing recorded.
 async fn read_records(agents: &Agents, id: &ExecutionId, space: &SpaceId) -> Records {
     let tracked = (agents.executions)
         .with_agent(id, |agent| agent.unrecorded_stop.clone())
         .await;
-    let (execution, space) = (id.clone(), space.clone());
-    let recorded = (agents.store)
-        .read(move |db| super::records::recorded(db, &execution, &space))
-        .await;
+    let recorded = super::records::recorded(&agents.store.state(), id, space);
     let recorded = recorded.unwrap_or_else(|error| {
         crate::log!("records of execution {id} unreadable: {error:#}");
         Records::default()

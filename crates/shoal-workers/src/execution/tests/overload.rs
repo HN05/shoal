@@ -2339,6 +2339,8 @@ async fn a_waiting_terminal_wrapper_allows_a_disk_reset_and_restore() -> Result<
     bounded(monitor.check(&manager, now + Duration::from_secs(30), available)).await?;
     assert!(!extra.exists());
     assert!(workspace.path.join("out/seed").is_dir());
+    assert!(!manager.config_state.disk_space_recovered());
+    bounded(monitor.check(&manager, now + Duration::from_secs(31), available)).await?;
     assert!(manager.config_state.disk_space_recovered());
     publish_recovery(&manager);
     assert_eq!(bounded(agent).await??, 0);

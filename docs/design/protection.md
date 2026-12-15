@@ -526,9 +526,12 @@ removal path and repository settings as idle cleanup.
 The monitor checks daemon state before listing workspaces. Below the stop
 threshold it holds queue admission and signals running seed builds and
 one-shot agents before warnings or cleanup. A later complete sample at or
-above the cleanup threshold releases the hold. Disk protection stops agents
-as load protection does, and every
-other execution as `shoal stop` does, since any of them may be writing.
+above the cleanup threshold releases the hold. The daemon watches state space
+and full-store errors independently of the cleanup pass. Connected wrappers
+receive a stop through an in-memory channel and consult the current record
+snapshot without joining the SQLite queue. A wrapper waiting to restore
+an agent ignores this signal. The runner requests reruns for interrupted
+local CI jobs.
 
 A stop leaves more workspaces idle for the next reset pass. Agents
 restore once space reaches the cleanup threshold, so restores cannot

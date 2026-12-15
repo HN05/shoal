@@ -232,7 +232,7 @@ fn record(
     let held = ExitRecords {
         records: decide::Records {
             tracked,
-            ..super::records::recorded(&tx.read(), id, space)?
+            ..super::records::recorded(&tx.state(), id, space)?
         },
         space_done: records.spaces().space_done(&tx.state(), space),
         takes_restore: exiting.gated

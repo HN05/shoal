@@ -5,6 +5,18 @@ use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{agent_ends::EndCause, space_names::SpaceSelector};
 use shoal_selectors::Selector;
 
+pub(super) fn protection(settings: &Disk, path: &std::path::Path, free_bytes: u64) -> Protection {
+    Protection {
+        cause: EndCause::DiskSpace {
+            path: path.to_owned(),
+            free_bytes,
+            stop_gib: settings.stop_free_gib,
+            resume_gib: settings.cleanup_free_gib,
+        },
+        between_turns: false,
+    }
+}
+
 pub(super) async fn stop_executions(
     manager: &Manager,
     settings: &Disk,
@@ -16,15 +28,7 @@ pub(super) async fn stop_executions(
         filesystem.path.display(),
         filesystem.free as f64 / f64::from(1 << 30)
     );
-    let protection = Protection {
-        cause: EndCause::DiskSpace {
-            path: filesystem.path.clone(),
-            free_bytes: filesystem.free,
-            stop_gib: settings.stop_free_gib,
-            resume_gib: settings.cleanup_free_gib,
-        },
-        between_turns: false,
-    };
+    let protection = protection(settings, &filesystem.path, filesystem.free);
     for agent in manager
         .agents
         .stop_agents_for_disk_space(manager, &protection)

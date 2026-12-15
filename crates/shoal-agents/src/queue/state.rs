@@ -67,6 +67,7 @@ pub struct AgentQueue {
     /// until it fully wakes, so a dark wake starts nothing.
     asleep: AtomicBool,
     disk_emergency: AtomicBool,
+    disk_stop: watch::Sender<Option<crate::model::Protection>>,
     /// Admission waits while the user is away from a machine whose
     /// `keep_awake` admits nothing new then.
     away: AtomicBool,
@@ -1036,7 +1037,26 @@ impl AgentQueue {
         }
     }
 
+    pub fn signal_disk_stop(&self, protection: crate::model::Protection) {
+        self.stop_for_disk_space();
+        self.disk_stop.send_if_modified(|stop| {
+            if stop.is_some() {
+                return false;
+            }
+            *stop = Some(protection);
+            true
+        });
+    }
+
+    pub(crate) fn disk_stops(&self) -> watch::Receiver<Option<crate::model::Protection>> {
+        let mut receiver = self.disk_stop.subscribe();
+        receiver.mark_changed();
+        receiver
+    }
+
     pub fn end_disk_emergency(&self) {
+        self.disk_stop
+            .send_if_modified(|stop| stop.take().is_some());
         if self.disk_emergency.swap(false, Ordering::SeqCst) {
             self.wake();
         }
