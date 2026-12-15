@@ -50,8 +50,10 @@ setting. Shoal leaves the file intact.
 The daemon alerts you about each skipped setting with its file, field or
 section, position when available, reason and any migration hint. It reports an
 unresolved error once while it runs, and reports a new occurrence after a
-fix. `shoal config show` includes the diagnostics. Run `shoal config check`,
-repair the file, then reload global files with `shoal config reload`.
+fix. `shoal config show` includes the diagnostics. `shoal config reload`
+prints the current errors on every call, even when an alert already reported
+them. Run `shoal config check`, repair the file, then reload global files with
+`shoal config reload`.
 Repository and worktree repairs apply on the next read. Config checks and
 explicit key edits stay strict: invalid config fails validation.
 

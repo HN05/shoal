@@ -23,6 +23,8 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+mod config;
+
 /// The daemon's own requests, which read how it runs.
 pub(super) async fn handle(
     server: &Server,
@@ -31,10 +33,7 @@ pub(super) async fn handle(
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         DaemonMethod::Status => Body::Status(status(server).await?),
-        DaemonMethod::ReloadConfig => {
-            server.manager.reload_config_and_recheck().await?;
-            Body::Ok
-        }
+        DaemonMethod::ReloadConfig => Body::ConfigReloaded(config::reload(&server.manager).await?),
         DaemonMethod::SlowUnits { since, machine } => Body::SlowUnits(
             server
                 .manager

@@ -31,3 +31,8 @@ pub struct ConfigReport {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ReloadReport {
+    pub diagnostics: Vec<String>,
+}

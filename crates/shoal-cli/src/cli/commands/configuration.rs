@@ -1,5 +1,5 @@
 use crate::cli::ui::Acting;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::reach::Question;
 use std::path::PathBuf;
 
@@ -13,7 +13,6 @@ use crate::{
             ConfigCheckArgs, ConfigReferenceArgs, ConfigReloadArgs, ConfigSetArgs, ConfigShowArgs,
             ConfigUnsetArgs,
         },
-        client,
         context::{CommandContext, Context},
         leaf::{Effect, LeafCommand, Prints},
         output::{Palette, Style},
@@ -162,10 +161,10 @@ async fn ensure_edits_held(ctx: &Context, changes: &[Change]) -> Result<()> {
 }
 
 pub(super) async fn reload(ctx: &CommandContext<ConfigReloadArgs>) -> Result<i32> {
-    ensure!(
-        client::reload_config(&ctx.paths).await?,
-        "the daemon will read the new settings when it starts"
-    );
+    let report = crate::client::config::reload(&ctx.paths)
+        .await?
+        .context("the daemon will read the new settings when it starts")?;
+    print_diagnostics(&report.diagnostics);
     ctx.emit_styled(
         Style::Success,
         "Daemon reloaded the global and shared config",
@@ -177,14 +176,25 @@ pub(super) async fn reload(ctx: &CommandContext<ConfigReloadArgs>) -> Result<i32
 /// Apply a saved global file to a running daemon. The file is already saved,
 /// so a daemon that cannot reload it is a warning rather than a failure.
 pub(super) async fn reload_daemon(ctx: &Context) -> bool {
-    client::reload_config(&ctx.paths)
-        .await
-        .unwrap_or_else(|error| {
+    match crate::client::config::reload(&ctx.paths).await {
+        Ok(Some(report)) => {
+            print_diagnostics(&report.diagnostics);
+            true
+        }
+        Ok(None) => false,
+        Err(error) => {
             eprintln!(
-                "warning: the daemon could not apply the new settings ({error:#}). The previous settings remain active. Retry with `shoal config reload`"
+                "warning: the daemon could not apply the new settings ({error:#}). Retry with shoal config reload"
             );
             false
-        })
+        }
+    }
+}
+
+fn print_diagnostics(diagnostics: &[String]) {
+    for diagnostic in diagnostics {
+        eprintln!("warning: {diagnostic}");
+    }
 }
 
 pub(super) fn reload_message(message: String, reloaded: bool) -> String {
