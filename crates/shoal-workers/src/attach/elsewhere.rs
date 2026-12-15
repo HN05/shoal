@@ -57,7 +57,12 @@ pub async fn for_viewer(
     let (mut target, mut session) = match (&viewer.again, &viewer.started) {
         (Some(place), _) => super::sessions::session_again(paths, target, place).await?,
         (None, Some(entry)) => steps.started_session(entry).await?,
-        (None, None) => (steps.awake_session(target, viewer.session.clone())).await?,
+        (None, None) => {
+            let sessions = target.sessions(paths).await?;
+            steps
+                .awake_session(target, viewer.session.clone(), sessions)
+                .await?
+        }
     };
     let open = loop {
         let shown = (&target, &session);

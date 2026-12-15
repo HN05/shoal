@@ -71,7 +71,8 @@ pub async fn here(
         steps.show_conversation(&target).await?;
         return Ok(true);
     }
-    let (mut target, mut session) = steps.awake_session(target, session).await?;
+    let sessions = target.sessions(paths).await?;
+    let (mut target, mut session) = steps.awake_session(target, session, sessions).await?;
     loop {
         let number = Selector::from(target.number()).to_string();
         if crate::terminal::attach(&number, &session, caller.env).await? {

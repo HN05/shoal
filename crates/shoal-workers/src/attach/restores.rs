@@ -50,7 +50,8 @@ impl<A: Attaching> Steps<'_, A> {
     pub(super) async fn started_session(&self, entry: &QueueEntry) -> Result<(Target, Session)> {
         let (workspace, session) = entry_session(self.paths, entry, None).await?;
         let target = Target::by_id(self.paths, workspace).await?;
-        self.awake_session(target, Some(session)).await
+        let sessions = target.sessions(self.paths).await?;
+        self.awake_session(target, Some(session), sessions).await
     }
 
     /// Wait for the starting launch in `space`, refusing one that remains

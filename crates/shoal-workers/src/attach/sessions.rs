@@ -31,8 +31,8 @@ impl<A: Attaching> Steps<'_, A> {
         &self,
         target: Target,
         named: Option<String>,
+        sessions: Vec<Session>,
     ) -> Result<(Target, Session)> {
-        let sessions = target.sessions(self.paths).await?;
         let shows_agent = sessions.iter().any(|session| session.agent.is_some());
         if named.is_none() && !shows_agent && self.wake(&target, sessions.is_empty()).await? {
             return self.awaited(target, None).await;
