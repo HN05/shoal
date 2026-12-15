@@ -573,3 +573,27 @@ async fn live_status_tracks_failed_readings_cleanup_shortfalls_and_recovery() {
     assert_eq!(*manager.disk_status.borrow(), None);
     assert!(manager.config_state.disk_space_recovered());
 }
+
+#[tokio::test]
+async fn each_disk_recovery_writes_a_new_notice_while_the_first_is_unread() {
+    let (_root, manager) = manager().await;
+    let mut monitor = Monitor::default();
+    let now = Instant::now();
+    for _ in 0..2 {
+        monitor.check(&manager, now, |_| Ok(0)).await.unwrap();
+        assert!(!manager.config_state.disk_space_recovered());
+        for _ in 0..2 {
+            monitor
+                .check(&manager, now, |_| Ok(u64::MAX))
+                .await
+                .unwrap();
+            assert!(manager.config_state.disk_space_recovered());
+        }
+    }
+    let alerts = manager.notifications.list(true, 20).await.unwrap();
+    let recoveries = alerts
+        .iter()
+        .filter(|alert| alert.message.contains("Disk space recovered"))
+        .count();
+    assert_eq!(recoveries, 2, "{alerts:?}");
+}

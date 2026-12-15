@@ -39,14 +39,15 @@ impl Alerts {
     ) -> bool {
         let previous = manager.disk_status.borrow().clone();
         if recovered {
-            if previous.is_none() {
+            let Some(incident) = previous else {
                 return true;
-            }
-            let message = format!(
-                "Disk space recovered on {}",
-                shoal_core::process::machine::hostname()
-            );
-            if !record(manager, message).await {
+            };
+            if manager
+                .notifications
+                .record_disk_recovery(incident.machine)
+                .await
+                .is_err()
+            {
                 publish(
                     manager,
                     settings,

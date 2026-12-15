@@ -288,6 +288,20 @@ impl Notifications {
         }
     }
 
+    pub async fn record_disk_recovery(&self, machine: String) -> Result<()> {
+        let alert = NewAlert::shoal(
+            AlertKind::LoadWarning,
+            About::default(),
+            format!("Disk space recovered on {machine}"),
+        );
+        // Each recovery must commit a write even if the previous notice is unread.
+        self.store
+            .write(move |tx| alerts::insert(tx, None, &alert, false, false))
+            .await?;
+        self.recorded();
+        Ok(())
+    }
+
     /// Record `alert` for the user, wake watchers when it is new, and return
     /// its ID.
     pub async fn record_for_user(&self, alert: NewAlert) -> Result<i64> {
