@@ -114,9 +114,12 @@ fn print_restorable(restorable: &Restorable) {
     }
 }
 
+/// Listed removed spaces, each with what shows for it.
+type Listed<'a, T> = Vec<(&'a RemovedSpace, T)>;
+
 /// The `listed` spaces whose agents worked in a worktree, and the others.
 pub(super) fn by_worktree<'a, T>(
     listed: impl Iterator<Item = (&'a RemovedSpace, T)>,
-) -> (Vec<(&'a RemovedSpace, T)>, Vec<(&'a RemovedSpace, T)>) {
+) -> (Listed<'a, T>, Listed<'a, T>) {
     listed.partition(|(space, _)| space.had_worktree())
 }
