@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use pulldown_cmark::{Event, Tag};
+
 use crate::{Current, Query, Refusal};
 
 const OPEN: &str = "[[";
@@ -50,20 +52,23 @@ pub fn references(text: &str) -> Result<Vec<Written>, Refusal> {
 /// and the selector it encloses. A selector is nonempty and holds no
 /// whitespace and no bracket, so other bracketed text is no reference.
 pub fn reference_spans(text: &str) -> impl Iterator<Item = (Range<usize>, &str)> {
+    let code = code_ranges(text);
     let mut at = 0;
     std::iter::from_fn(move || {
-        while at < text.len() {
-            let rest = &text[at..];
-            if rest.starts_with('`') {
-                at += code_len(rest);
+        while let Some(found) = text[at..].find(OPEN) {
+            let start = at + found;
+            if let Some(range) = code.iter().find(|range| range.contains(&start)) {
+                at = range.end;
                 continue;
             }
-            if let Some(found) = reference_at(rest) {
-                let span = at..at + found.len();
-                at = span.end;
-                return Some((span, &found[OPEN.len()..found.len() - CLOSE.len()]));
+            match reference_at(&text[start..]) {
+                Some(reference) => {
+                    at = start + reference.len();
+                    let selector = &reference[OPEN.len()..reference.len() - CLOSE.len()];
+                    return Some((start..at, selector));
+                }
+                None => at = start + 1,
             }
-            at += rest.chars().next().map_or(1, char::len_utf8);
         }
         None
     })
@@ -76,20 +81,15 @@ fn reference_at(text: &str) -> Option<&str> {
     (end > 0 && inner[end..].starts_with(CLOSE)).then(|| &text[..OPEN.len() + end + CLOSE.len()])
 }
 
-/// The length of the code span that starts `text` with a run of backticks,
-/// through the next run of as many: the run alone where none closes it.
-fn code_len(text: &str) -> usize {
-    let fence = text.len() - text.trim_start_matches('`').len();
-    let mut at = fence;
-    while let Some(found) = text[at..].find('`') {
-        let start = at + found;
-        let run = text[start..].len() - text[start..].trim_start_matches('`').len();
-        if run == fence {
-            return start + run;
-        }
-        at = start + run;
-    }
-    fence
+/// The byte ranges of `text` that Markdown reads as code: code spans,
+/// fenced code blocks and indented code blocks.
+fn code_ranges(text: &str) -> Vec<Range<usize>> {
+    let parser = pulldown_cmark::Parser::new(text).into_offset_iter();
+    (parser.filter_map(|(event, range)| match event {
+        Event::Code(_) | Event::Start(Tag::CodeBlock(_)) => Some(range),
+        _ => None,
+    }))
+    .collect()
 }
 
 #[cfg(test)]

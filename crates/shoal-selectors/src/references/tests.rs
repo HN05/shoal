@@ -45,6 +45,17 @@ fn references_in_markdown_code_are_text() {
 }
 
 #[test]
+fn references_in_tilde_fenced_and_indented_code_are_text() {
+    let text = "Run\n\n~~~\nshoal view [[pr42]]\n~~~\n\nor\n\n    shoal view [[t5]]\n\nfor [[i7]].";
+    assert_eq!(selectors(text), ["i7"]);
+}
+
+#[test]
+fn a_list_items_continuation_is_no_code() {
+    assert_eq!(selectors("- Fix:\n\n    see [[pr42]]"), ["pr42"]);
+}
+
+#[test]
 fn an_unclosed_backtick_leaves_the_rest_readable() {
     assert_eq!(selectors("a ` then [[s3]]"), ["s3"]);
 }
