@@ -69,28 +69,6 @@ fn a_jobserver_takes_back_tokens_beyond_a_smaller_grant_as_they_return() {
 }
 
 #[test]
-fn inherited_make_flags_keep_all_but_their_job_options() {
-    let jobserver = "-j --jobserver-auth=3,3";
-    let kept = with_jobserver(
-        Some("n -j8 --jobserver-auth=fifo:/x -- CC=clang"),
-        jobserver,
-    );
-    assert_eq!(kept, "n -j --jobserver-auth=3,3 -- CC=clang");
-    assert_eq!(with_jobserver(None, jobserver), jobserver);
-    let assignments_only = with_jobserver(Some("-- FOO=bar"), jobserver);
-    assert_eq!(assignments_only, "-j --jobserver-auth=3,3 -- FOO=bar");
-}
-
-#[test]
-fn make_variables_keep_job_options_in_their_values() {
-    let jobserver = "-j --jobserver-auth=3,3";
-    let inherited = r"n -I\ my\ dir -- BUILD_FLAGS=--release\ -j8";
-    let kept = with_jobserver(Some(inherited), jobserver);
-    let expected = r"n -I\ my\ dir -j --jobserver-auth=3,3 -- BUILD_FLAGS=--release\ -j8";
-    assert_eq!(kept, expected);
-}
-
-#[test]
 fn the_fifo_goes_with_its_jobserver() {
     let parent = tempfile::tempdir().unwrap();
     drop(Jobserver::create_in(parent.path()).unwrap());
@@ -107,19 +85,6 @@ fn a_fifo_at_a_path_replaces_what_is_there_and_goes_with_its_jobserver() {
     assert!(fs::metadata(&path).unwrap().file_type().is_fifo());
     drop(jobserver);
     assert!(!path.exists());
-}
-
-#[test]
-fn fifo_flags_name_only_a_path_clients_can_read() {
-    let flags = fifo_flags(Path::new("/tmp/job/jobserver"));
-    assert_eq!(
-        flags.as_deref(),
-        Some("-j --jobserver-auth=fifo:/tmp/job/jobserver")
-    );
-    assert_eq!(
-        fifo_flags(Path::new("/Application Support/jobserver")),
-        None
-    );
 }
 
 /// The packages of the cargo workspace [`cargo_workspace`] writes, each a
@@ -169,7 +134,6 @@ fn cargo_workspace(root: &Path) {
 fn cargo_build(root: &Path, marks: &Path, jobserver: &Jobserver) -> Child {
     let mut command = cargo_command(root, marks);
     command.envs(jobserver.environment(|_| None));
-    jobserver.pass_to(&mut command);
     command.spawn().unwrap()
 }
 
@@ -183,7 +147,7 @@ fn cargo_command(root: &Path, marks: &Path) -> Command {
     ] {
         command.env_remove(variable);
     }
-    for variable in super::VARIABLES {
+    for variable in ["MAKEFLAGS", "CARGO_MAKEFLAGS"] {
         command.env_remove(variable);
     }
     command
@@ -251,8 +215,10 @@ fn runs_as_many_jobs_as_granted(
     wait_for_observations(&marks, 1);
     jobserver.grant(2).unwrap();
     wait_for_observations(&marks, 3);
+    let tokens = jobserver.follow().unwrap();
     fs::write(marks.join("released"), "").unwrap();
     assert!(child.wait().unwrap().success(), "the build failed");
+    assert_eq!(tokens.idle, 0, "{tokens:?}");
     let before_release: Vec<_> = (seen(&marks).into_iter())
         .filter(|(_, _, released)| !released)
         .collect();
@@ -261,7 +227,7 @@ fn runs_as_many_jobs_as_granted(
 }
 
 #[test]
-fn cargo_runs_as_many_jobs_as_tokens_added_mid_run_allow() {
+fn cargo_follows_token_grants_without_inheriting_descriptors() {
     let root = tempfile::tempdir().unwrap();
     cargo_workspace(root.path());
     runs_as_many_jobs_as_tokens_allow(root.path(), |marks, jobserver| {

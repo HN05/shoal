@@ -771,16 +771,22 @@ own, which its wrapper holds. A seed build's steps share one, which the
 daemon holds, since it runs them. A CI job's steps share one that its
 wrapper holds, which only `CARGO_MAKEFLAGS` names, as
 [A job's steps reach its jobserver](runner.md#a-jobs-steps-reach-its-jobserver)
-says. A jobserver is a fifo, which `MAKEFLAGS` and `CARGO_MAKEFLAGS` name. Cargo and rustc follow it over their own `-j`,
-and GNU make and GCC's LTO follow it unless `-j` gives them a number of
-jobs, so one mechanism covers them with no code per tool.
+says.
 
-Make before 4.4 opens no fifo by its path, so the build inherits a
-descriptor on the fifo, which the flags name, as cargo names its own. Ninja
-reads only a fifo's path, so it runs as many jobs as it chooses. The build
-keeps the flags it inherits, such as make's `n`, but for their job options,
-which the jobserver's replace. Its holder counts the idle tokens by taking
-them all and putting back those the grant keeps, since macOS counts no bytes
+For commands and seed builds, `CARGO_MAKEFLAGS` names the fifo by path.
+Cargo and rustc can reopen it even when a script closes inherited
+descriptors. They follow the jobserver over their own `-j`.
+`MAKEFLAGS` names the inherited descriptor with `--jobserver-fds`.
+GNU make expands a conditional in those flags before parsing them. When
+`.FEATURES` includes `jobserver-fifo` (make 4.4 and later), the conditional
+adds `--jobserver-auth=fifo:PATH`, which takes precedence. Older make
+versions keep the descriptor. Ninja 1.13 reads the path directly from the
+unexpanded flags. GNU make and GCC's LTO follow the jobserver unless
+`-j` gives them a number of jobs.
+
+The build keeps the flags it inherits, such as make's `n`, except for
+job options, which Shoal replaces. The jobserver counts idle tokens
+by taking them all and putting back those the grant keeps, since macOS counts no bytes
 waiting in a fifo.
 
 Each token in the fifo lets the build run one more job beside the one each

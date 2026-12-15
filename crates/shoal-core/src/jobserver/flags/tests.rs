@@ -1,0 +1,71 @@
+use super::*;
+
+#[test]
+fn inherited_make_flags_keep_all_but_their_job_options() {
+    let jobserver = "-j --jobserver-auth=3,3";
+    let kept = with_jobserver(
+        Some("n -j8 --jobserver-auth=fifo:/x -- CC=clang"),
+        jobserver,
+    );
+    assert_eq!(kept, "n -j --jobserver-auth=3,3 -- CC=clang");
+    assert_eq!(with_jobserver(None, jobserver), jobserver);
+    let assignments_only = with_jobserver(Some("-- FOO=bar"), jobserver);
+    assert_eq!(assignments_only, "-j --jobserver-auth=3,3 -- FOO=bar");
+}
+
+#[test]
+fn make_variables_keep_job_options_in_their_values() {
+    let jobserver = "-j --jobserver-auth=3,3";
+    let inherited = r"n -I\ my\ dir -- BUILD_FLAGS=--release\ -j8";
+    let kept = with_jobserver(Some(inherited), jobserver);
+    let expected = r"n -I\ my\ dir -j --jobserver-auth=3,3 -- BUILD_FLAGS=--release\ -j8";
+    assert_eq!(kept, expected);
+}
+
+#[test]
+fn fifo_flags_name_only_a_path_clients_can_read() {
+    let flags = fifo_flags(Path::new("/tmp/job/jobserver"));
+    assert_eq!(
+        flags.as_deref(),
+        Some("-j --jobserver-auth=fifo:/tmp/job/jobserver")
+    );
+    assert_eq!(
+        fifo_flags(Path::new("/Application Support/jobserver")),
+        None
+    );
+}
+
+#[test]
+fn replacing_a_jobserver_removes_its_make_conditional() {
+    let old = environment(Path::new("/tmp/old"), 3, |_| None);
+    let new = environment(Path::new("/tmp/new"), 4, |name| {
+        old.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.clone())
+    });
+    assert_eq!(new, environment(Path::new("/tmp/new"), 4, |_| None));
+}
+
+#[test]
+fn unreadable_paths_keep_descriptor_access() {
+    let (make, cargo) = job_options(Path::new("/tmp/a b"), 7);
+    assert_eq!(make, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
+    assert_eq!(cargo, make);
+}
+
+#[test]
+fn make_metacharacters_stay_out_of_makeflags() {
+    let (make, cargo) = job_options(Path::new("/tmp/$x"), 7);
+    assert_eq!(make, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
+    assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/$x");
+}
+
+#[test]
+fn make_can_select_the_fifo_and_cargo_names_it_directly() {
+    let (make, cargo) = job_options(Path::new("/tmp/job"), 7);
+    assert_eq!(
+        make,
+        "-j --jobserver-fds=7,7 $(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:/tmp/job )"
+    );
+    assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/job");
+}

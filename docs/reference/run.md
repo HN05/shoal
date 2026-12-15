@@ -118,8 +118,11 @@ While memory protection reads memory, a command whose estimate is known runs
 under a make jobserver of its own, which `MAKEFLAGS` and `CARGO_MAKEFLAGS`
 name. Cargo and rustc follow it over their own `-j`. GNU make and GCC's LTO
 follow it unless `-j` gives them a number of jobs, which they then run on
-their own. Ninja runs as many jobs as it chooses, since it reads only a
-jobserver named by a fifo's path. The command starts with one job, so it waits only until one job fits,
+their own. Cargo, rustc, GNU make 4.4 and later, and Ninja 1.13 and later
+can reach the jobserver by path even through scripts that close inherited
+descriptors. Older GNU make needs the inherited descriptor.
+
+The command starts with one job, so it waits only until one job fits,
 and Shoal adds a job at a time while memory leaves room for it, highest
 priority first, up to one on each core. As memory tightens, Shoal takes jobs
 back as they end, and halves them at once when memory passes a warning. A

@@ -569,7 +569,7 @@ async fn a_build_s_steps_act_with_its_task_space_s_token_at_this_daemon() {
 /// A step that blocks reading a token from the descriptor `MAKEFLAGS`
 /// names, then gives it back.
 const TAKES_A_TOKEN: &str = r#"#!/bin/sh
-fd=$(echo "$MAKEFLAGS" | sed -n 's/.*--jobserver-auth=\([0-9]*\),.*/\1/p')
+fd=$(echo "$MAKEFLAGS" | sed -n 's/.*--jobserver-fds=\([0-9]*\),.*/\1/p')
 [ -n "$fd" ] || exit 2
 token=$(dd bs=1 count=1 2>/dev/null <&"$fd")
 [ "$token" = "+" ] || exit 3
