@@ -1,5 +1,7 @@
 //! The daemon's answers to [`MachineMethod`] requests. Only the user sends
 //! those that act on every space of a machine.
+mod cleanup;
+
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -22,6 +24,9 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
+        MachineMethod::CleanMachine(request) => {
+            Body::Cleanup(cleanup::run(manager, caller, *request).await?)
+        }
         MachineMethod::PauseMachine { machine } => {
             Body::MachinePaused(manager.pause(machine.as_deref()).await?)
         }
@@ -48,7 +53,8 @@ pub(super) async fn handle(
 impl Checked for MachineMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::PauseMachine { .. }
+            Self::CleanMachine(_)
+            | Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
@@ -82,7 +88,9 @@ fn users_only(method: &MachineMethod) -> Option<&'static str> {
         MachineMethod::CaffeinateMachine { .. } | MachineMethod::ReadKeepAwake { .. } => {
             "only the user caffeinates a machine, since a laptop kept awake in a bag drains its battery and heats up"
         }
-        MachineMethod::ListSkills { .. } | MachineMethod::ChangeSkill(_) => return None,
+        MachineMethod::CleanMachine(_)
+        | MachineMethod::ListSkills { .. }
+        | MachineMethod::ChangeSkill(_) => return None,
     };
     Some(reason)
 }

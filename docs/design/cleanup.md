@@ -488,7 +488,26 @@ of both rules, kept branches and shared caches. It offers the candidates
 without their idle periods, and also where their rules are disabled. It lists
 everything with nothing selected, since deleting a kept branch loses its
 commits, and removes what the user picks. Naming a kind acts on that kind
-alone. Scoped callers run it as their `admin` permission allows.
+alone. Scoped callers reset [outputs](repositories.md#resetting-outputs)
+in spaces they control. Other cleanup requires their `admin` permission.
+
+### Cleanup on a joined machine
+
+The daemon sends an online request with the [original caller's
+permissions](hub.md#vouching-for-callers). The destination plans output
+resets or shared cache cleanup. It reads the state filesystem and those of
+the selected resources. The plan names eligible resources by stable IDs
+and paths. Cache estimates count allocated bytes of singly linked files.
+Sharing extents can reduce the actual savings.
+
+The client returns the plan on confirmation, as the
+[cleanup spec](../../crates/shoal-daemon/specs/machineCleanup.qnt) models. The destination checks its
+machine identity, access, selection and eligibility again. Only the
+confirmed worktrees and output paths or cache directories can change.
+A new execution can still block each action. The destination samples free
+space again even after individual failures. A store failure never grants
+permission to discard data. [Disk protection](protection.md#disk-protection)
+continues to decide when work resumes.
 
 ## Failures
 

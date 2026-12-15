@@ -6,6 +6,7 @@ use super::{Forwarding, Target};
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MachineMethod {
+    CleanMachine(Box<crate::cleanup::machine::Request>),
     /// Pause the machine: it admits no new work and hands what it has over,
     /// until unpaused. Answers with [`super::Body::MachinePaused`].
     PauseMachine {
@@ -49,7 +50,8 @@ pub enum MachineMethod {
 impl MachineMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::PauseMachine { .. }
+            Self::CleanMachine(_)
+            | Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ChangeSkill(_) => false,
@@ -59,6 +61,7 @@ impl MachineMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
+            Self::CleanMachine(request) => request.confirmed.is_none(),
             Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
@@ -73,7 +76,11 @@ impl MachineMethod {
     /// answers through the hub while it is online.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::PauseMachine { .. }
+            Self::CleanMachine(request) if request.machine.is_some() || request.requester != 0 => {
+                Forwarding::Never
+            }
+            Self::CleanMachine(_)
+            | Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
@@ -85,7 +92,8 @@ impl MachineMethod {
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::PauseMachine { .. }
+            Self::CleanMachine(_)
+            | Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
