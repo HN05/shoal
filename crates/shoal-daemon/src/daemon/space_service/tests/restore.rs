@@ -484,7 +484,10 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
         .save_removal_record(
             &*manager,
             &workspace.id,
-            Some(removal_checkpoint(&manager, &workspace).await),
+            (
+                Some(removal_checkpoint(&manager, &workspace).await),
+                Vec::new(),
+            ),
             EventCause::Manual,
             None,
         )
@@ -525,7 +528,10 @@ async fn a_removal_interrupted_after_deleting_files_stays_restorable() {
         .save_removal_record(
             &*manager,
             &workspace.id,
-            Some(removal_checkpoint(&manager, &workspace).await),
+            (
+                Some(removal_checkpoint(&manager, &workspace).await),
+                Vec::new(),
+            ),
             EventCause::Idle,
             None,
         )
