@@ -1,0 +1,176 @@
+use crate::daemon::SeedAdmission;
+use anyhow::{Context, Result};
+use shoal_core::{
+    jobserver::Jobserver,
+    process::usage::{TreeUsage, tree_usage},
+};
+use shoal_curves::{CpuCounter, Curve, READ_STEP, Reading, Recording};
+use std::os::unix::process::ExitStatusExt as _;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+};
+use std::{process::ExitStatus, time::Duration};
+use tokio::{sync::watch, time::Instant};
+
+/// How often a running step's process tree is read.
+const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+
+/// What a running seed build holds, which its admission hears, and the
+/// most it held, with its memory and CPU over time.
+pub(in crate::seed) struct BuildMemory<'a> {
+    pub(super) admission: &'a dyn SeedAdmission,
+    peak: AtomicU64,
+    /// When the build started, from which its curve's steps count.
+    started: Instant,
+    curve: Mutex<Recording>,
+    /// A step ended other than by itself: a signal, its deadline, a cancel
+    /// or protection's stop.
+    cut_short: AtomicBool,
+    /// The kernel's OOM killer killed a step.
+    oom_killed: AtomicBool,
+    /// Every step of the build shares it.
+    jobs: Option<SeedJobs>,
+}
+
+struct SeedJobs {
+    jobserver: Jobserver,
+    grants: watch::Receiver<u32>,
+}
+
+impl<'a> BuildMemory<'a> {
+    /// Fails rather than build uncontrolled where the daemon counts the
+    /// build's jobs.
+    pub(in crate::seed) fn new(admission: &'a dyn SeedAdmission) -> Result<Self> {
+        let jobs = admission.jobserver_grants().map(|grants| {
+            let jobserver = Jobserver::create().context("make the seed build's jobserver")?;
+            anyhow::Ok(SeedJobs { jobserver, grants })
+        });
+        Ok(Self {
+            admission,
+            peak: AtomicU64::new(0),
+            started: Instant::now(),
+            curve: Mutex::new(Recording::new(READ_STEP)),
+            cut_short: AtomicBool::new(false),
+            oom_killed: AtomicBool::new(false),
+            jobs: jobs.transpose()?,
+        })
+    }
+
+    pub(super) fn jobserver(&self) -> Option<&Jobserver> {
+        self.jobs.as_ref().map(|jobs| &jobs.jobserver)
+    }
+
+    /// The most the build held.
+    pub(in crate::seed) fn peak(&self) -> u64 {
+        self.peak.load(Ordering::Relaxed)
+    }
+
+    /// The build's memory, CPU and programs over time.
+    pub(in crate::seed) fn curve(&self) -> Curve {
+        self.curve.lock().expect("curve reads do not panic").curve()
+    }
+
+    /// Whether a step ended other than by itself.
+    pub(in crate::seed) fn cut_short(&self) -> bool {
+        self.cut_short.load(Ordering::Relaxed)
+    }
+
+    /// Whether the kernel's OOM killer killed a step.
+    pub(in crate::seed) fn oom_killed(&self) -> bool {
+        self.oom_killed.load(Ordering::Relaxed)
+    }
+
+    /// Record how a step ended: with `status`, `stopped` early, or with an
+    /// OOM kill its control group counted between its start and its end,
+    /// `kills`. The kill may hit a process below the step, such as `rustc`
+    /// under a `cargo` that then exits by itself.
+    pub(super) fn step_ended(
+        &self,
+        status: ExitStatus,
+        stopped: bool,
+        kills: (Option<u64>, Option<u64>),
+    ) {
+        let oom = matches!(kills, (Some(before), Some(after)) if after > before);
+        if oom && !stopped {
+            self.oom_killed.store(true, Ordering::Relaxed);
+        } else if stopped || status.signal().is_some() {
+            self.cut_short.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Read what the step `pid` and the processes below it hold and used,
+    /// every [`SAMPLE_INTERVAL`] until dropped.
+    pub(super) async fn follow(&self, pid: u32) -> ! {
+        let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
+        let mut cpu = self.step_counter();
+        let mut grants = self.jobs.as_ref().map(|jobs| jobs.grants.clone());
+        // A grant can come before the step, or before the build's first.
+        if let Some(granted) = grants.as_mut().map(|grants| *grants.borrow_and_update()) {
+            self.grant(granted);
+        }
+        loop {
+            tokio::select! {
+                _ = interval.tick() => {
+                    let read = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
+                    if let Ok(Ok(usage)) = read {
+                        self.add_read(usage, &mut cpu);
+                    }
+                }
+                tokens = next_grant(&mut grants) => self.grant(tokens),
+            }
+        }
+    }
+
+    fn grant(&self, tokens: u32) {
+        if let Some(jobserver) = self.jobserver()
+            && let Ok(held) = jobserver.grant(tokens)
+        {
+            self.admission.jobserver_holds(held);
+        }
+    }
+
+    /// Returns the jobs the build runs, none without a jobserver or where
+    /// its fifo cannot be read.
+    fn follow_jobs(&self) -> Option<u32> {
+        let held = self.jobserver()?.follow().ok()?;
+        self.admission.jobserver_holds(held);
+        Some(held.jobs())
+    }
+
+    /// The counter of the CPU time of a step that starts now, which counts
+    /// from the step's start.
+    fn step_counter(&self) -> CpuCounter {
+        CpuCounter::starting(self.started.elapsed())
+    }
+
+    /// Count a read of a step's tree, which found it holding, using and
+    /// running `usage`, its CPU time counted by `cpu`.
+    fn add_read(&self, usage: TreeUsage, cpu: &mut CpuCounter) {
+        self.peak.fetch_max(usage.memory, Ordering::Relaxed);
+        self.admission.using(usage.memory);
+        let at = self.started.elapsed();
+        let reading = Reading {
+            at,
+            memory: usage.memory,
+            cpu: cpu.used(at, usage.cpu),
+            concurrency: self.follow_jobs(),
+            programs: usage.programs,
+        };
+        (self.curve.lock().expect("curve reads do not panic")).record(reading);
+    }
+}
+
+/// Resolves with each grant; never without a jobserver.
+async fn next_grant(grants: &mut Option<watch::Receiver<u32>>) -> u32 {
+    let Some(grants) = grants else {
+        return std::future::pending().await;
+    };
+    match grants.changed().await {
+        Ok(()) => *grants.borrow_and_update(),
+        Err(_) => std::future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod tests;
