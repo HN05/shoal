@@ -550,6 +550,7 @@ impl Spaces {
         let common_dir = worktree.as_ref().and_then(WorktreeStage::common_dir);
         self.stop_removed_processes(daemon, space, ties, common_dir)
             .await?;
+        self.stop_held_processes(daemon, &held, removal).await?;
         let last = self
             .check_space_and_worktree(
                 daemon,

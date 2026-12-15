@@ -71,6 +71,18 @@ mod row;
 
 pub(crate) use row::{RemovalKind, keeps_worktree};
 
+/// The worktree `worktree` as the removal record of `id` keeps it among
+/// those the space held, as an earlier attempt at its removal wrote it.
+pub(crate) fn kept_held(
+    state: &shoal_store::State,
+    id: &SpaceId,
+    worktree: &shoal_ids::worktree_ids::WorktreeId,
+) -> Option<crate::model::KeptHeldWorktree> {
+    let removed = row::read(state, id)?;
+    (removed.held_worktrees.into_iter())
+        .find(|held| held.worktree.checkpoint.worktree_id == *worktree)
+}
+
 impl Spaces {
     /// Records the space, with its worktree at `checkpoint`, which the
     /// caller took before deleting any of the worktree's files, so an

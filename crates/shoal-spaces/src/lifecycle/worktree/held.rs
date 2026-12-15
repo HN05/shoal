@@ -72,6 +72,8 @@ impl Spaces {
     }
 
     /// A checkpoint of each held worktree, with the holder's access to it.
+    /// One whose directory an earlier attempt already deleted keeps the
+    /// checkpoint that attempt's record kept, if any.
     pub(in crate::lifecycle) async fn keep_held_worktrees(
         &self,
         daemon: &dyn Daemon,
@@ -79,6 +81,17 @@ impl Spaces {
     ) -> Result<Vec<KeptHeldWorktree>> {
         let mut kept = Vec::new();
         for worktree in &held.0 {
+            if !worktree.present() {
+                let workspace = worktree.workspace();
+                let state = self.store.state();
+                let id = &workspace.repository.worktree.id;
+                kept.extend(crate::restore::records::kept_held(
+                    &state,
+                    &workspace.id,
+                    id,
+                ));
+                continue;
+            }
             let checkpoint = self.removal_checkpoint(daemon, worktree).await?;
             let access = self.held_access(worktree);
             let worktree = worktree.workspace();
@@ -91,6 +104,22 @@ impl Spaces {
             });
         }
         Ok(kept)
+    }
+
+    /// Stops the processes tied to each held worktree, after its hooks ran,
+    /// so its final inspection and checkpoint include what they write.
+    pub(in crate::lifecycle) async fn stop_held_processes(
+        &self,
+        daemon: &dyn Daemon,
+        held: &HeldStages,
+        removal: Removal<'_>,
+    ) -> Result<()> {
+        for worktree in &held.0 {
+            let space = crate::model::Space::from(worktree.workspace().clone());
+            let ties = worktree.ties(removal.of_child());
+            (self.stop_removed_processes(daemon, &space, ties, worktree.common_dir())).await?;
+        }
+        Ok(())
     }
 
     /// Deletes each held worktree once its checkpoint in `kept` keeps its
@@ -106,7 +135,10 @@ impl Spaces {
         let mut removed = Vec::new();
         for (index, worktree) in held.0.iter().enumerate() {
             let check = checks.get(index).and_then(Option::as_ref);
-            let kept = kept.get(index).map(|held| &held.worktree);
+            let id = &worktree.workspace().repository.worktree.id;
+            let kept = (kept.iter())
+                .find(|held| held.worktree.checkpoint.worktree_id == *id)
+                .map(|held| &held.worktree);
             let deleted = self.delete_worktree(daemon, worktree, removal.of_child(), check, kept);
             removed.push(deleted.await?);
         }
