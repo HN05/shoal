@@ -17,6 +17,7 @@ use shoal_store::{
     log::{self, Change, NewEntry},
 };
 
+use super::destination::EditThread;
 use crate::daemon::Records;
 use crate::time::UnixTime;
 use body::StoredEntry;
@@ -212,7 +213,8 @@ pub(super) fn of_thread<T>(
 ) -> Result<Vec<T>> {
     let edits = of_threads(read, &[thread], &mut FromLog)?;
     let made = edits.into_iter().filter(|edit| {
-        edit.thread == Some(thread) && since.is_none_or(|since| edit.made_at >= since)
+        edit.thread == Some(EditThread::Local(thread))
+            && since.is_none_or(|since| edit.made_at >= since)
     });
     shown(read, &made.collect::<Vec<_>>(), map)
 }
@@ -222,7 +224,7 @@ fn of_threads(read: &Read<'_>, threads: &[i64], bodies: &mut dyn Bodies) -> Resu
     let edits = loading::load_with(read, index::of_threads(read.state(), threads), bodies)?;
     let kept = edits
         .into_iter()
-        .filter(|edit| edit.thread.is_some_and(|thread| threads.contains(&thread)));
+        .filter(|edit| matches!(&edit.thread, Some(EditThread::Local(id)) if threads.contains(id)));
     Ok(kept.collect())
 }
 
@@ -258,7 +260,7 @@ pub(crate) fn entries(
     let mut names = Names::new(read);
     let mut by_thread: HashMap<i64, Vec<Counted>> = HashMap::new();
     for edit in of_threads(read, threads, bodies)? {
-        let Some(thread) = edit.thread else {
+        let Some(EditThread::Local(thread)) = edit.thread else {
             continue;
         };
         let counted = Counted::from(&edit.edit(&mut names)?);

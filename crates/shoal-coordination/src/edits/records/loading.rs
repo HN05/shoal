@@ -18,6 +18,7 @@ use shoal_store::log::{self, Sequence};
 use super::body::{StoredEdit, StoredEntry, StoredFile};
 use super::index::Indexed;
 use super::states::{self, Stated};
+use crate::edits::destination::EditThread;
 use crate::time::UnixTime;
 
 /// An edit as its entry recorded it, with what its state record changed.
@@ -34,8 +35,7 @@ pub(in crate::edits) struct Recorded {
     pub size: Option<u64>,
     pub number: u32,
     pub author: EditAuthor,
-    /// The record ID of the thread it is for.
-    pub thread: Option<i64>,
+    pub thread: Option<EditThread>,
     pub hunk: Option<Hunk>,
     pub original: CodeAt,
     pub latest: CodeAt,
@@ -46,7 +46,7 @@ impl Recorded {
     /// What its state record keeps: the thread it is for and the rest.
     pub(super) fn stated(&self) -> Stated {
         Stated {
-            thread: self.thread,
+            thread: self.thread.clone(),
             author: self.author,
             latest: self.latest.clone(),
             state: self.state,
@@ -65,7 +65,11 @@ impl Recorded {
             made_at: self.made_at,
             turn: self.turn,
             execution: self.execution.clone(),
-            thread: names.thread(self.thread)?,
+            thread: match &self.thread {
+                Some(EditThread::Remote(remote)) => Some(remote.number),
+                Some(EditThread::Local(id)) => names.thread(*id),
+                None => None,
+            },
             commit: self.commit.clone(),
             original: self.original.clone(),
             latest: self.latest.clone(),
@@ -119,13 +123,13 @@ impl Loaded {
         let (author, thread, latest, state) = match stated {
             Some(stated) => (
                 stated.author,
-                stated.thread,
+                stated.thread.clone(),
                 stated.latest.clone(),
                 stated.state,
             ),
             None => (
                 edit.author,
-                recorded_thread,
+                recorded_thread.map(EditThread::Local),
                 original.clone(),
                 CodeState::Unchanged,
             ),
@@ -275,12 +279,9 @@ impl<'a> Names<'a> {
     }
 
     /// The thread whose record ID is `id` by its number, while it has one.
-    fn thread(&mut self, id: Option<i64>) -> Result<Option<ItemNumber>> {
-        let Some(id) = id else {
-            return Ok(None);
-        };
+    fn thread(&mut self, id: i64) -> Option<ItemNumber> {
         if let Some(number) = self.threads.get(&id) {
-            return Ok(*number);
+            return *number;
         }
         let numbered = shoal_store::thread_numbers::get(self.db.state(), id);
         let number = numbered.and_then(|numbered| {
@@ -290,7 +291,7 @@ impl<'a> Names<'a> {
             })
         });
         self.threads.insert(id, number);
-        Ok(number)
+        number
     }
 }
 

@@ -26,7 +26,13 @@ fn summed(edits: Vec<Recorded>) -> Vec<(u32, EditAuthor, Option<i64>, String, Co
     (edits.into_iter())
         .map(|edit| {
             let at = edit.latest.to_string();
-            (edit.number, edit.author, edit.thread, at, edit.state)
+            (
+                edit.number,
+                edit.author,
+                edit.thread.as_ref().and_then(EditThread::local),
+                at,
+                edit.state,
+            )
         })
         .collect()
 }
@@ -74,7 +80,7 @@ fn an_edit_leaves_the_thread_it_was_recorded_for_once_the_thread_is_gone() {
 #[test]
 fn a_state_record_says_who_made_an_edit_its_thread_and_where_it_went() {
     let claimed = Stated {
-        thread: Some(5),
+        thread: Some(EditThread::Local(5)),
         author: EditAuthor::Agent,
         latest: CodeAt {
             path: "logo.png".into(),

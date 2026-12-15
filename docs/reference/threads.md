@@ -511,6 +511,10 @@ Editors show a thread `working` while its holder's agent has switched to it.
 An edit belongs to at most one thread. `thread add` puts edits into a
 thread and out of any other. `thread remove` takes them out.
 
+For a thread on another machine, use `shoal edits` in your workspace to see
+which edits belong to it. The thread history, `edits --thread` and
+`diff --thread` show the edits on the machine that keeps the thread.
+
 ### A thread's edits
 
 Between its posts, a thread's history shows one entry per turn and agent, with

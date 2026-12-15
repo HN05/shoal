@@ -470,6 +470,55 @@ fn a_child_s_thread_reaches_its_coordinator_on_another_machine() {
     message_with(&laptop, &child, "SQLite");
 }
 
+fn record_file(machine: &Base, space: &str, file: &str) -> Value {
+    let status = machine.ok(&["status", space]);
+    let root = PathBuf::from(status["workspace"]["path"].as_str().unwrap());
+    let scope = scope_of(machine, space);
+    let report = |kind: &str| {
+        let edit = json!({"kind": kind, "call": file});
+        let reply = machine.request_as(json!({"record_edit": {"edit": edit}}), Some(&scope));
+        assert_ne!(reply["type"], "error", "{reply}");
+    };
+    report("starts");
+    std::fs::write(root.join(file), "change\n").unwrap();
+    report("ends");
+    let edits = ok_in(machine, space, &["edits"]);
+    (edits.as_array().unwrap().iter())
+        .find(|edit| edit["original"]["path"] == file)
+        .unwrap_or_else(|| panic!("{edits}"))
+        .clone()
+}
+
+#[test]
+fn a_coordinator_assigns_its_edits_to_a_remote_thread() {
+    let Tree {
+        hub,
+        laptop,
+        coordinator,
+        child,
+        ..
+    } = tree_across_machines();
+    working(&laptop, &child);
+    let parent = |args: &[&str]| ok_in(&hub, &coordinator, args);
+    let local = parent(&["thread", "open", "Which database?"]);
+    let asked = ask(&laptop, &child);
+    record_file(&hub, &coordinator, "database.txt");
+    let edit = parent(&["edits", "claim", "1", "--thread", &asked]);
+    let edit = &edit[0];
+    assert_eq!(
+        edit["thread"]["space_number"],
+        listed_number(&hub, &child),
+        "{edit}"
+    );
+    assert_eq!(edit["thread"]["item"], 1, "{edit}");
+    let removed = parent(&["thread", "remove", &asked, "1"]);
+    assert!(removed[0].get("thread").is_none(), "{removed}");
+    let added = parent(&["thread", "add", &asked, "1"]);
+    assert_eq!(added[0]["thread"], edit["thread"], "{added}");
+    let own = parent(&["edits", "--thread", local["selector"].as_str().unwrap()]);
+    assert_eq!(own, json!([]));
+}
+
 #[test]
 fn a_coordinator_opens_a_thread_with_its_child_on_another_machine() {
     let Tree {

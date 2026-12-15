@@ -44,7 +44,7 @@ impl Coordination {
 
     /// The full number `number` names for `caller`: a bare number names a
     /// thread of the caller's own space, which the user has none of.
-    pub(super) async fn thread_number(
+    pub(crate) async fn thread_number(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,

@@ -50,7 +50,7 @@ mod user_turns;
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
 pub use delivery::Elsewhere;
-pub(crate) use location::ThreadLocation;
+pub(crate) use location::{LocatedThread, ThreadLocation};
 pub(crate) use party_numbers::PartyNumberKind;
 pub(crate) use post_files::PostFileKind;
 pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces, waiting_openers};

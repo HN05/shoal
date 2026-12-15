@@ -11,9 +11,9 @@ use shoal_protocol::{
     threads::{Thread, ThreadNumber},
 };
 
-use super::records;
+use super::{destination::EditThread, records};
 use crate::scope::Caller;
-use crate::threads::rechecks;
+use crate::threads::{LocatedThread, rechecks};
 use shoal_store::Write;
 
 impl Coordination {
@@ -29,11 +29,12 @@ impl Coordination {
     ) -> Result<Vec<Edit>> {
         let named = self.named_edits(daemon, caller, space, numbers).await?;
         let thread = match thread {
-            Some(number) => Some(
-                self.receiving_thread(daemon, caller, number, spaces(&named))
-                    .await?
-                    .id,
-            ),
+            Some(number) => {
+                let read = self
+                    .receiving_thread(daemon, caller, number, spaces(&named))
+                    .await?;
+                Some(EditThread::of(&read))
+            }
             None => None,
         };
         (self.store)
@@ -64,10 +65,10 @@ impl Coordination {
         numbers: &[EditNumber],
     ) -> Result<Vec<Edit>> {
         let named = self.named_edits(daemon, caller, space, numbers).await?;
-        let thread = self
+        let read = self
             .receiving_thread(daemon, caller, number, spaces(&named))
-            .await?
-            .id;
+            .await?;
+        let thread = EditThread::of(&read);
         (self.store).write(move |tx| add(tx, &named, thread)).await
     }
 
@@ -82,8 +83,9 @@ impl Coordination {
         numbers: &[EditNumber],
     ) -> Result<Vec<Edit>> {
         let named = self.named_edits(daemon, caller, space, numbers).await?;
-        let thread = self.readable_thread(daemon, caller, number).await?;
-        let (id, label) = (thread.id, thread.number);
+        let label = self.thread_number(daemon, caller, number).await?;
+        let read = self.thread_anywhere(daemon, caller, label).await?;
+        let id = EditThread::of(&read);
         (self.store)
             .write(move |tx| remove(tx, &named, id, &label.thread().to_string()))
             .await
@@ -101,10 +103,11 @@ impl Coordination {
     ) -> Result<Option<Thread>> {
         let space = daemon.spaces().space(selector).await?.id;
         let thread = match number {
-            Some(number) => Some(
-                self.receiving_thread(daemon, caller, number, [&space])
-                    .await?,
-            ),
+            Some(number) => {
+                let thread = self.readable_thread(daemon, caller, number).await?;
+                rechecks::ensure_receives(&thread, [&space])?;
+                Some(thread)
+            }
             None => None,
         };
         let id = thread.as_ref().map(|thread| thread.id);
@@ -172,10 +175,11 @@ impl Coordination {
         caller: &Caller,
         number: ThreadNumber,
         spaces: impl IntoIterator<Item = &SpaceId>,
-    ) -> Result<Thread> {
-        let thread = self.readable_thread(daemon, caller, number).await?;
-        rechecks::ensure_receives(&thread, spaces)?;
-        Ok(thread)
+    ) -> Result<LocatedThread> {
+        let number = self.thread_number(daemon, caller, number).await?;
+        let read = self.thread_anywhere(daemon, caller, number).await?;
+        rechecks::ensure_receives(&read.thread, spaces)?;
+        Ok(read)
     }
 }
 
@@ -184,14 +188,16 @@ impl Coordination {
 pub(super) fn claim(
     tx: &Write<'_>,
     named: &[(SpaceId, u32)],
-    thread: Option<i64>,
+    thread: Option<EditThread>,
 ) -> Result<Vec<Edit>> {
-    if let Some(thread) = thread {
+    if let Some(EditThread::Local(thread)) = thread {
         rechecks::ensure_receiving(tx, thread, spaces(named))?;
     }
     restate(tx, records::named(&tx.read(), named)?, |edit| {
         edit.author = EditAuthor::Agent;
-        edit.thread = thread.or(edit.thread);
+        if thread.is_some() {
+            edit.thread.clone_from(&thread);
+        }
     })
 }
 
@@ -205,19 +211,32 @@ fn unclaim(tx: &Write<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Edit>> {
 
 /// Put the edits `named` into `thread`, which must still take them, out
 /// of any other.
-pub(super) fn add(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64) -> Result<Vec<Edit>> {
-    rechecks::ensure_receiving(tx, thread, spaces(named))?;
+pub(super) fn add(
+    tx: &Write<'_>,
+    named: &[(SpaceId, u32)],
+    thread: EditThread,
+) -> Result<Vec<Edit>> {
+    if let EditThread::Local(id) = thread {
+        rechecks::ensure_receiving(tx, id, spaces(named))?;
+    }
     restate(tx, records::named(&tx.read(), named)?, |edit| {
-        edit.thread = Some(thread);
+        edit.thread = Some(thread.clone());
     })
 }
 
 /// Take the edits `named`, which each must be in the thread `thread`,
 /// labelled `label`, out of it.
-fn remove(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64, label: &str) -> Result<Vec<Edit>> {
+fn remove(
+    tx: &Write<'_>,
+    named: &[(SpaceId, u32)],
+    thread: EditThread,
+    label: &str,
+) -> Result<Vec<Edit>> {
     let found = records::named(&tx.read(), named)?;
     ensure!(
-        found.iter().all(|edit| edit.thread == Some(thread)),
+        found
+            .iter()
+            .all(|edit| edit.thread.as_ref() == Some(&thread)),
         "an edit named is not in thread {label}"
     );
     restate(tx, found, |edit| edit.thread = None)

@@ -572,6 +572,14 @@ at edits as it points at code, which moves nothing between threads.
 
 ### Where edits are kept
 
+The machine with the worktree keeps the edits. A local thread has a record
+ID on that machine. For a remote thread, the edit's state record keeps the
+canonical number, the ID of the space that gave it that number and the thread
+ID on that space's machine. Only local IDs enter the local thread index or
+keep entries from expiring. A remote assignment appears in the workspace's
+edit list. The thread's machine shows only its own edits in the history and
+in queries by thread.
+
 Each tool call's edits are one edit entry of the store's
 [change log](daemon.md#change-log). The entry holds the call's turn,
 execution and commit once, then each file with its kind, size and version,

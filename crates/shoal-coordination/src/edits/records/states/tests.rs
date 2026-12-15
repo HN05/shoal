@@ -9,7 +9,7 @@ pub(super) fn samples() -> Vec<StoredState> {
         StoredState {
             space_id: "work".into(),
             number: 1,
-            thread_id: Some(1),
+            thread_id: Some(EditThread::Local(1)),
             author: EditAuthor::Agent,
             latest: CodeAt {
                 path: "src/main.rs".into(),
@@ -41,6 +41,20 @@ pub(super) fn samples() -> Vec<StoredState> {
                 blob: None,
             },
             state: CodeState::Outdated,
+        },
+        StoredState {
+            space_id: "other".into(),
+            number: 1,
+            thread_id: Some(EditThread::Remote(
+                crate::edits::destination::RemoteThread::sample(),
+            )),
+            author: EditAuthor::Agent,
+            latest: CodeAt {
+                path: "remote.rs".into(),
+                lines: None,
+                blob: None,
+            },
+            state: CodeState::Unchanged,
         },
     ]
 }

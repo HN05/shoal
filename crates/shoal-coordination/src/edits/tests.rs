@@ -10,7 +10,7 @@ use shoal_protocol::{
 
 use shoal_store::Write;
 
-use super::attribution;
+use super::{attribution, destination::EditThread};
 use crate::{scope::Caller, stand_in, time::UnixTime};
 
 /// A workspace in a Git worktree whose agent's edits Shoal records.
@@ -214,7 +214,9 @@ async fn a_claim_for_a_thread_resolved_since_it_was_checked_is_refused() {
     fixture.command("1", "lib.rs", "a\nb\n").await;
     fixture.resolve(&thread).await;
     let (named, id) = (vec![(fixture.workspace.id.clone(), 1)], thread.id);
-    let refused = (fixture.refusal(move |tx| attribution::claim(tx, &named, Some(id)))).await;
+    let refused = (fixture
+        .refusal(move |tx| attribution::claim(tx, &named, Some(EditThread::Local(id)))))
+    .await;
     assert!(refused.contains("is resolved"), "{refused}");
     assert!(fixture.of_thread(&thread).await.is_empty());
 }
@@ -227,7 +229,8 @@ async fn an_addition_to_a_thread_resolved_since_it_was_checked_is_refused() {
     fixture.command("1", "lib.rs", "a\nb\n").await;
     fixture.resolve(&thread).await;
     let (named, id) = (vec![(fixture.workspace.id.clone(), 1)], thread.id);
-    let refused = (fixture.refusal(move |tx| attribution::add(tx, &named, id))).await;
+    let refused =
+        (fixture.refusal(move |tx| attribution::add(tx, &named, EditThread::Local(id)))).await;
     assert!(refused.contains("is resolved"), "{refused}");
     assert!(fixture.of_thread(&thread).await.is_empty());
 }
