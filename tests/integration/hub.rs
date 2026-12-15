@@ -7,6 +7,7 @@ mod directory;
 mod files;
 mod following;
 mod link_calls;
+mod listings;
 mod merges;
 mod moves;
 mod names;

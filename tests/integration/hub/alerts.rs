@@ -263,3 +263,63 @@ fn a_space_s_listing_marks_and_withdraws_only_on_the_machine_that_answered_it() 
     let kept = space_alerts(&desk, &work);
     assert!(!kept.is_empty() && kept.iter().all(|alert| alert["read"] == false));
 }
+
+#[test]
+fn a_machine_listing_marks_only_the_users_shown_alerts_and_keeps_offline_copies() {
+    let hub = machine(true, "app");
+    let laptop = machine(false, "app");
+    join(&laptop, &hub, "laptop");
+    let local = workspace(&hub, "here");
+    let remote = workspace(&laptop, "there");
+    send_up(&hub, &local, "local");
+    send_up(&laptop, &remote, "first");
+    shown(&hub, "first");
+    send_up(&laptop, &remote, "second");
+    shown(&hub, "second");
+
+    let all = hub.ok(&["alert", "list", "--machine", "m2", "--all"]);
+    assert_eq!(all["machine"]["name"], "laptop", "{all}");
+    assert!(
+        all["listing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|alert| alert["machine"]["name"] == "laptop"),
+        "{all}"
+    );
+    let one = hub.ok(&[
+        "alert",
+        "list",
+        "--machine",
+        "m2",
+        "--unread",
+        "--limit",
+        "1",
+    ]);
+    assert_eq!(one["listing"][0]["message"], "first", "{one}");
+    own_once(&laptop, "first", |alert| {
+        alert.is_some_and(|a| a["read"] == true)
+    });
+    assert_eq!(shown(&hub, "local")["read"], false);
+    assert_eq!(shown(&laptop, "second")["read"], false);
+
+    super::selection::offline(&hub, &laptop);
+    let copies = hub.ok(&["alert", "list", "--machine", "m2", "--keep-unread"]);
+    assert_eq!(copies["machine"]["online"], false, "{copies}");
+    assert!(
+        copies["listing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|alert| alert["message"] == "second"),
+        "{copies}"
+    );
+    for command in ["leases", "queue", "log"] {
+        let output = hub.run(&[command, "--machine", "m2", "--json"]);
+        assert!(!output.status.success(), "{}", super::printed(&output));
+        let error: Value = serde_json::from_slice(&output.stderr)
+            .unwrap_or_else(|_| panic!("{}", super::printed(&output)));
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.contains("machine laptop is offline"), "{message}");
+    }
+}

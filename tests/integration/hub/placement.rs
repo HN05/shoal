@@ -274,6 +274,25 @@ fn a_start_that_reopens_a_workspace_here_stays_and_waits_for_its_blocker_elsewhe
         blockers.contains(&serde_json::json!(format!("child ({child})"))),
         "{entry}"
     );
+
+    let selected = machines.server.ok(&["queue", "--machine", "m1"]);
+    let remote = queued_entries(selected["listing"].clone());
+    assert!(
+        remote
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|listed| listed["space_id"] == topic.as_str()),
+        "{selected}"
+    );
+    let unrelated = machines
+        .server
+        .ok(&["queue", "--machine", "m1", "--repo", "notes"]);
+    assert_eq!(
+        unrelated["listing"]["entries"],
+        serde_json::json!([]),
+        "{unrelated}"
+    );
 }
 
 #[test]

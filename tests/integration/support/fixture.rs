@@ -161,6 +161,16 @@ impl Base {
         args: &[&str],
         prepare: impl FnOnce(&mut Command),
     ) -> (std::process::Child, String) {
+        self.run_chat_mode("chat", name, args, prepare)
+    }
+
+    pub fn run_chat_mode(
+        &self,
+        mode: &str,
+        name: &str,
+        args: &[&str],
+        prepare: impl FnOnce(&mut Command),
+    ) -> (std::process::Child, String) {
         // Agents already running keep the script they started with.
         support::install_test_script(self.root.path().join("bin/claude"), CHAT_AGENT);
         // A launch from a terminal runs in a session of the default host,
@@ -180,7 +190,7 @@ impl Base {
             );
         }
         command.current_dir(&self.repo).args([
-            "start", "--mode", "chat", "--here", "--agent", "claude", "--name", name,
+            "start", "--mode", mode, "--here", "--agent", "claude", "--name", name,
         ]);
         prepare(&mut command);
         let (master, slave) = support::pty::open();
