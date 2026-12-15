@@ -49,6 +49,9 @@ module lifecycle {
     // The setup's execution is recorded and has not ended. Its wrapper is
     // a process of its own, which outlives the daemon.
     setupRuns: bool,
+    // The merge or unmerge connection holds the repository's Git gate
+    // (`PreparedExecution::lifetime_guard`).
+    executionHoldsGit: bool,
     // A repository move holds the workspace, recorded in the repository's
     // operations, and the state it returns the workspace to.
     moveRecorded: bool,
@@ -99,6 +102,7 @@ module lifecycle {
       pendingWorktree: false,
       ops: OPS.mapBy(_ => Idle),
       setupRuns: false,
+      executionHoldsGit: false,
       moveRecorded: false,
       moveReturnsTo: Ready,
       restarted: false,
@@ -118,8 +122,9 @@ module lifecycle {
     not(s.moveRecorded),
     match kind {
       | BranchChange => s.life == Ready
-      | Removal => s.life == Ready or s.life == Failed
-          or s.life == Preparing(P::AwaitingBlockers) and not(s.setupRuns)
+      | Removal => not(s.pendingWorktree and s.executionHoldsGit) and (
+          s.life == Ready or s.life == Failed
+          or s.life == Preparing(P::AwaitingBlockers) and not(s.setupRuns))
       | _ => s.life == Ready or s.life == Failed
     },
   }
@@ -167,6 +172,7 @@ module lifecycle {
   action operationEnds(o: int, outcome: Outcome, failsAfter: bool): bool = all {
     holding(s.ops.get(o)),
     val op = s.ops.get(o)
+    not(kindOf(op) == Removal and outcome == Succeeded and s.executionHoldsGit),
     val held = heldFor(kindOf(op), previousOf(op))
     s' = ran({ ...s,
       life: match outcome {
@@ -185,6 +191,7 @@ module lifecycle {
   // repository move is pending (`ExecutionKindExt::reserve`,
   // `setup::reserve`).
   action setupStarts = all {
+    not(s.executionHoldsGit),
     s.creation == NoCreation,
     not(s.pendingWorktree),
     not(s.setupRuns),
@@ -257,6 +264,32 @@ module lifecycle {
     }),
   }
 
+  // A merge or unmerge keeps the Git gate until its connection ends
+  // (`prepare_execution_kind`, `StartedExecution`).
+  action executionTakesGit = all {
+    s.life == Ready,
+    not(s.pendingWorktree),
+    s.creation == NoCreation,
+    not(s.executionHoldsGit),
+    not(s.setupRuns),
+    not(s.moveRecorded),
+    s' = ran({ ...s, executionHoldsGit: true }),
+  }
+
+  action executionReleasesGit = all {
+    s.executionHoldsGit,
+    s' = ran({ ...s, executionHoldsGit: false }),
+  }
+
+  // Removal reserves a created worktree before stopping its execution,
+  // which releases the gate (`reserve_worktree`, `stop_for_removal`).
+  action removalStopsExecution(o: int): bool = all {
+    holding(s.ops.get(o)),
+    kindOf(s.ops.get(o)) == Removal,
+    s.executionHoldsGit,
+    s' = ran({ ...s, executionHoldsGit: false }),
+  }
+
   // ---- A repository move
 
   // The move records the state each workspace returns to and holds it as
@@ -264,6 +297,7 @@ module lifecycle {
   // operation holds or one that runs a command (`record_move`,
   // `movable_records`, `repository_move::reconcile`).
   action repositoryMoveStarts = all {
+    not(s.executionHoldsGit),
     s.creation == NoCreation,
     not(s.moveRecorded),
     not(s.setupRuns),
@@ -300,7 +334,7 @@ module lifecycle {
   }
 
   action daemonRestarts(moveFinishes: bool): bool = all {
-    val quarantine = { ...s, life: quarantined(s.life), ops: OPS.mapBy(_ => Idle), creation: NoCreation }
+    val quarantine = { ...s, life: quarantined(s.life), ops: OPS.mapBy(_ => Idle), creation: NoCreation, executionHoldsGit: false }
     val started = if (s.moveRecorded and moveFinishes)
       { ...quarantine, life: if (quarantine.life == Failed) s.moveReturnsTo else quarantine.life, moveRecorded: false }
       else quarantine
@@ -322,6 +356,9 @@ module lifecycle {
       creationStarts,
       creationSeeds,
       creationEnds(outcome),
+      executionTakesGit,
+      executionReleasesGit,
+      removalStopsExecution(o),
       repositoryMoveStarts,
       repositoryMoveEnds,
       daemonRestarts(flag),
@@ -368,7 +405,15 @@ module lifecycle {
       OPS.forall(o => not(holding(s.ops.get(o)))),
     }
 
+  val aGitHolderHasACreatedWorktree = s.executionHoldsGit implies and {
+    not(s.pendingWorktree),
+    s.creation == NoCreation,
+    not(s.setupRuns),
+    s.life != Gone,
+  }
+
   val invariants = and {
+    aGitHolderHasACreatedWorktree,
     aCreationKeepsItsWorkspace,
     oneHolderAtATime,
     anOperationKeepsWhatItHolds,
@@ -462,5 +507,14 @@ module lifecycle {
       .then(daemonRestarts(false))
       .then(creationStarts)
       .then(creationEnds(Succeeded))
+
+  run removalStopsTheExecutionThatHoldsGitTest =
+    init
+      .then(s' = { ...s, life: Ready })
+      .then(executionTakesGit)
+      .then(reserve(1, Removal))
+      .then(removalStopsExecution(1))
+      .then(operationEnds(1, Succeeded, false))
+      .then(all { assert(s.life == Gone), not(s.executionHoldsGit), s' = s })
 
 }

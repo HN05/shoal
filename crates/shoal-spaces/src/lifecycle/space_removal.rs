@@ -9,6 +9,7 @@ use crate::forge::items::reference::ItemRef;
 use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::claims;
+use shoal_daemon_base::gates::Gate;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::threads::CloseCause;
@@ -249,15 +250,11 @@ impl Spaces {
                 ..
             }
         );
-        let mut workspace = Cow::Borrowed(workspace);
-        let _created = if manual && !holds_git {
-            (self.claims).wait_for_creation(&workspace.id).await?;
-            let created = self.gates.lock_git(workspace.repository_id()).await;
-            self.claims.wait_for_creation(&workspace.id).await?;
-            workspace = Cow::Owned(self.workspace_by_id(&workspace.id).await?);
-            Some(created)
+        let (workspace, _creation_git) = if manual && !holds_git {
+            let (workspace, git) = self.settle_removal_creation(workspace).await?;
+            (Cow::Owned(workspace), git)
         } else {
-            None
+            (Cow::Borrowed(workspace), None)
         };
         let rules = RemovalRules {
             unattended: removal.unattended(),
@@ -265,6 +262,21 @@ impl Spaces {
             awaiting_setup: manual && workspace.state == WorkspaceState::Preparing,
         };
         self.reserve_lifecycle_for_removal(&workspace, rules).await
+    }
+
+    async fn settle_removal_creation(
+        &self,
+        workspace: &Workspace,
+    ) -> Result<(Workspace, Option<Gate>)> {
+        self.claims.wait_for_creation(&workspace.id).await?;
+        let workspace = self.workspace_by_id(&workspace.id).await?;
+        if !workspace.checkout.is_pending() {
+            return Ok((workspace, None));
+        }
+        let git = self.gates.lock_git(workspace.repository_id()).await;
+        self.claims.wait_for_creation(&workspace.id).await?;
+        let workspace = self.workspace_by_id(&workspace.id).await?;
+        Ok((workspace, Some(git)))
     }
 
     /// `cause` goes to the space's journal. A worktree returns to the

@@ -808,9 +808,13 @@ An early error or cancellation releases the claim too. Startup releases an
 earlier daemon run's claims through [claim recovery](daemon.md#claims);
 the pending plan remains available for retry.
 
-Setup and manual removal wait for the claim, take their Git gate, check the
-claim again and read the workspace again. The second check covers a deferred
-creator that started after the first check and released the gate to seed.
+Setup waits for the claim, takes its Git gate, checks the claim again and
+reads the workspace again. Manual removal waits for the claim and reads the
+workspace again. Only a pending worktree needs the Git gate and a second
+claim check: a deferred creator may start after the first check and release
+the gate to seed. A created worktree has no creation left to start. Its
+removal reserves the lifecycle before stopping executions, since a merge or
+unmerge can hold the Git gate until that stop.
 Lifecycle reservations refuse an active creation in their write transaction.
 Repository removal holds the Git gate, drains every workspace's creation
 claim, then stops the paused seed. Waiting reads claims through the store

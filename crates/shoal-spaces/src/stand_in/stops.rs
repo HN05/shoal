@@ -38,3 +38,38 @@ impl Stops for Stopped {
         Stops::stop_space_agent_executions(&Absent, id, request)
     }
 }
+
+#[derive(Clone, Default)]
+pub(crate) struct ReleasingGit {
+    pub(crate) git: std::sync::Arc<tokio::sync::Mutex<Option<shoal_daemon_base::gates::Gate>>>,
+}
+
+impl Stops for ReleasingGit {
+    fn forget_workspace_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Stopped.forget_workspace_executions(id)
+    }
+
+    fn forget_execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<()>> {
+        Stopped.forget_execution(id)
+    }
+
+    fn stop_executions<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: StopPolicy,
+        _: &'a StopRequest,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            drop(self.git.lock().await.take());
+            Ok(())
+        })
+    }
+
+    fn stop_space_agent_executions<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        request: &'a StopRequest,
+    ) -> BoxFuture<'a, Result<()>> {
+        Stopped.stop_space_agent_executions(id, request)
+    }
+}

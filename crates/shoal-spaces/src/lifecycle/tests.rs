@@ -2214,7 +2214,21 @@ async fn a_conversion_keeps_the_space_s_hold_on_another_worktree() {
 #[tokio::test]
 async fn manual_removal_rechecks_creation_after_taking_the_git_gate() -> anyhow::Result<()> {
     use shoal_daemon_base::claims::{ClaimKind, Wanted};
-    let (manager, workspace) = fixture().await;
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let workspace = manager
+        .spaces
+        .create_workspace_with(
+            &*manager,
+            &repo.id,
+            "pending".into(),
+            None,
+            crate::workspace::NewWorkspace {
+                pending: true,
+                ..Default::default()
+            },
+        )
+        .await?;
     let git = manager.gates.lock_git(workspace.repository_id()).await;
     let selector = SpaceSelector::id(&workspace.id);
     let removing = manager.spaces.remove_selected(
@@ -2242,6 +2256,30 @@ async fn manual_removal_rechecks_creation_after_taking_the_git_gate() -> anyhow:
     creation.release().await?;
     let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
     assert!(removed.removed);
+    assert!(!workspace.path.exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn manual_removal_stops_work_that_holds_the_git_gate() -> anyhow::Result<()> {
+    let stopping = crate::stand_in::stops::ReleasingGit::default();
+    let supplied = stopping.clone();
+    let (manager, workspace) = fixture_supplying(move |daemon| {
+        Supplied::alone(daemon);
+        daemon.stops = Box::new(supplied.clone());
+    })
+    .await;
+    *stopping.git.lock().await = Some(manager.gates.lock_git(workspace.repository_id()).await);
+    let selector = SpaceSelector::id(&workspace.id);
+    let removing = manager.spaces.remove_selected(
+        &*manager,
+        &selector,
+        UnsavedWork::default(),
+        InspectionPolicy::GitOnly,
+    );
+    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    assert!(removed.removed);
+    assert!(stopping.git.lock().await.is_none());
     assert!(!workspace.path.exists());
     Ok(())
 }
