@@ -7,6 +7,7 @@ pub mod lifecycle;
 mod python;
 pub mod records;
 pub mod reregistration;
+mod setup;
 mod skills;
 pub mod stopping;
 pub(crate) mod tier;
@@ -15,9 +16,7 @@ use crate::Agents;
 use crate::config::repo::Cache;
 use crate::daemon::Daemon;
 use crate::follow_ups::{Call, FollowUps};
-use crate::hooks::HookKind;
 use crate::log;
-use crate::model::CopiedFrom;
 use crate::model::CopyIgnored;
 use crate::model::Execution;
 use crate::model::ExecutionPlan;
@@ -37,7 +36,7 @@ use crate::refusal::{Reason, Refusal};
 use crate::state::ExecutionState;
 use anyhow::{Context, Result, bail, ensure};
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::claims::{Claim, ClaimMode};
+use shoal_daemon_base::claims::Claim;
 use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
@@ -776,56 +775,7 @@ impl Agents {
                     ..Default::default()
                 })
             }
-            ExecutionKind::Setup => {
-                // Not before the seed build, which creation applies last.
-                (self.claims)
-                    .wait_for_creation(&self.gates, workspace.repository_id(), &workspace.id)
-                    .await?;
-                let git_guard = self.gates.lock_git(workspace.repository_id()).await;
-                daemon
-                    .lifecycles()
-                    .ensure_no_pending_rename(&workspace.id)
-                    .await?;
-                let setup_cmd = daemon
-                    .hooks()
-                    .workspace_hook(workspace, HookKind::Setup)
-                    .await?;
-                let pre_setup = daemon
-                    .hooks()
-                    .workspace_hook(workspace, HookKind::PreSetup)
-                    .await?;
-                // A copy of a workspace's files has that workspace's ignored
-                // files instead.
-                let setup = &daemon.settings().workspace_settings(workspace).await?.setup;
-                let copy_ignored = (setup.copy_ignored
-                    && !(workspace.copied_from.as_ref()).is_some_and(CopiedFrom::took_files))
-                .then(|| CopyIgnored {
-                    exclude: setup.copy_ignored_exclude.clone(),
-                });
-                // One that skipped setup runs it to clear that and run the
-                // hooks around it, whatever the setup does.
-                ensure!(
-                    setup_cmd.is_some()
-                        || pre_setup.is_some()
-                        || copy_ignored.is_some()
-                        || workspace.setup_skipped,
-                    "no setup configured; set setup.command, hooks.pre_setup or setup.copy_ignored"
-                );
-                let mode = if pre_setup.is_some() {
-                    ClaimMode::Exclusive
-                } else {
-                    ClaimMode::Shared
-                };
-                let resources = self.claims.space_resources([&workspace.id], mode).await?;
-                Ok(PreparedExecution {
-                    setup_cmd,
-                    copy_ignored,
-                    pre_setup,
-                    registration_guard: Some(git_guard),
-                    resources: Some(resources),
-                    ..Default::default()
-                })
-            }
+            ExecutionKind::Setup => self.prepare_setup(daemon, workspace).await,
         }
     }
 

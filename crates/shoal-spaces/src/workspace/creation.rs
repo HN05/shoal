@@ -1,23 +1,18 @@
 //! Recording a new workspace, and creating, configuring and settling its
 //! worktree.
 
-use super::super::{
-    tree,
-    workspace::{
-        NewWorktreeOptions, availability, branches, checkpoints, ownership::claims_git_dir, stack,
-    },
-};
+use super::super::workspace::{NewWorktreeOptions, branches, checkpoints, stack};
 use super::base_space::NamedBase;
+use insertion::{Inserted, Placement};
+
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
     config::{Config, modes::ModeName},
-    fsutil::off_runtime,
     git::{self, default_branch::DefaultBranchLookup},
     model::{Head, Repository, Workspace},
     protocol::CreationOptions,
     state::WorkspaceState,
-    {spaces, store},
 };
 use anyhow::{Context, Result, bail, ensure};
 #[cfg(any(test, feature = "test-support"))]
@@ -392,160 +387,6 @@ impl Spaces {
         self.workspace_by_id(&workspace.id).await
     }
 
-    /// Stacks the workspace on the workspace that owns `base_branch`.
-    /// `pending` is the worktree it is still to get, or none for a worktree
-    /// it adopts. Refuses a parent chat being removed, which takes no new
-    /// workspace, and, when `chosen`, a directory Shoal chose whose name
-    /// another workspace took meanwhile. Returns the record with the number
-    /// it took.
-    pub(super) async fn insert_workspace(
-        &self,
-        record: Workspace,
-        base_branch: Option<BranchName>,
-        parent: tree::Parent,
-        pending: Option<PendingWorktree>,
-        chosen: bool,
-    ) -> Result<Workspace> {
-        let inserted = Inserted {
-            placement: Placement::Below(parent),
-            chosen,
-            pending,
-        };
-        self.insert_workspace_as(record, base_branch, inserted)
-            .await
-    }
-
-    /// Records `record` in the CI job's task space whose ID it takes, which
-    /// keeps its number, name and parent and becomes the job's workspace.
-    /// `pending` is the worktree it is still to get.
-    pub(super) async fn insert_in_task(
-        &self,
-        record: Workspace,
-        pending: PendingWorktree,
-    ) -> Result<Workspace> {
-        let inserted = Inserted {
-            placement: Placement::TakingTask,
-            chosen: true,
-            pending: Some(pending),
-        };
-        self.insert_workspace_as(record, None, inserted).await
-    }
-
-    /// `inserted` says whether it goes below a parent, in place of the chat
-    /// it converts or in the task space it takes.
-    async fn insert_workspace_as(
-        &self,
-        record: Workspace,
-        base_branch: Option<BranchName>,
-        Inserted {
-            placement,
-            chosen,
-            pending,
-        }: Inserted,
-    ) -> Result<Workspace> {
-        let record = match &placement {
-            Placement::Replacing(converting) => converting.workspace(record),
-            Placement::Below(_) | Placement::TakingTask => record,
-        };
-        ensure!(
-            pending.is_some() == record.checkout.is_pending(),
-            "a workspace records the plan of its worktree exactly while it is pending"
-        );
-        let marker = match record.checkout.git_dir().map(std::path::Path::to_owned) {
-            Some(git_dir) => {
-                off_runtime::run(move || shoal_daemon_base::ownership::marked_owner(&git_dir))
-                    .await?
-            }
-            None => None,
-        };
-        let held = [self.space_removals.clone(), self.completed_owners.clone()];
-        let records = self.records.clone();
-        self.store
-            .write(move |tx| {
-                let replaced = match &placement {
-                    Placement::Replacing(_) => Some(&record.id),
-                    Placement::Below(_) | Placement::TakingTask => None,
-                };
-                availability::ensure_branch_available(
-                    &tx.state(),
-                    record.repository_id(),
-                    record.branch().map(BranchName::as_str),
-                    replaced,
-                )?;
-                store::ensure_path_unrecorded(&tx.state(), &record.path)?;
-                if chosen {
-                    availability::ensure_directory_free(&tx.state(), &record.path)?;
-                }
-                let destinations = records.repositories().move_destinations(&tx.state())?;
-                availability::ensure_path_outside_moves(&destinations, &record.path)?;
-                let workspaces = shoal_store::spaces::workspaces_among(&tx.state(), None)?;
-                for workspace in workspaces {
-                    let claimed = record.checkout.git_dir().is_some_and(|git_dir| {
-                        claims_git_dir(&workspace, git_dir, marker.as_deref())
-                    });
-                    ensure!(
-                        !claimed,
-                        "Git worktree is already owned by {}; restore its recorded path",
-                        workspace.name
-                    );
-                }
-                let base_worktree = match &base_branch {
-                    Some(branch) => stack::base_on(&tx.state(), record.repository_id(), branch),
-                    None => None,
-                };
-                // Recorded first, so the workspace's creation names it.
-                if let Placement::Below(parent) = &placement {
-                    tree::place_opened(
-                        tx,
-                        Some(record.repository_id()),
-                        &record.id,
-                        parent,
-                        &held,
-                    )?;
-                }
-                let mut record = record;
-                worktree_row::record_worktree(
-                    tx,
-                    &mut record,
-                    base_worktree.as_ref(),
-                    pending.as_ref(),
-                )?;
-                // Named first, so a conversion's event names the worktree. A
-                // new space's record names it from the start.
-                spaces::records::work_in(tx, &record.id, Some(&record.repository.worktree.id));
-                let number = match &placement {
-                    Placement::Replacing(converting) => {
-                        converting.replace_chat(tx)?;
-                        record.number
-                    }
-                    Placement::TakingTask => crate::tasks::take_for_workspace(tx, &record.id)?,
-                    Placement::Below(_) => spaces::records::record(
-                        tx,
-                        &*records,
-                        &spaces::records::NewSpace {
-                            id: &record.id,
-                            repository_id: Some(record.repository_id()),
-                            name: &record.name,
-                            number: record.number,
-                            mode: record.mode.as_ref(),
-                            narrowing: &record.narrowing,
-                            created_at: crate::time::UnixTime::now(),
-                            root_dir: None,
-                            worktree: Some(&record.repository.worktree.id),
-                            disposable: record.disposable,
-                            hidden: false,
-                        },
-                    )?,
-                };
-                records
-                    .repositories()
-                    .touch_repository(tx, record.repository_id())?;
-                record.parent = tree::parent(&tx.read(), &record.id)?;
-                Ok(Workspace { number, ..record })
-            })
-            .await
-    }
-
     /// A restore's `files` go in before the workspace can be used.
     pub(super) async fn materialize_worktree(
         &self,
@@ -774,19 +615,6 @@ impl Spaces {
     }
 }
 
-struct Inserted {
-    placement: Placement,
-    chosen: bool,
-    pending: Option<PendingWorktree>,
-}
-
-enum Placement {
-    Below(tree::Parent),
-    Replacing(Box<dyn ReplacedChat>),
-    /// In the CI job's task space whose ID the workspace takes.
-    TakingTask,
-}
-
 /// Its removal would delete a branch the user had before. A restore's
 /// branch counts as new: a disposable restore reserves a name no branch
 /// has, which its worktree's creation makes.
@@ -914,6 +742,7 @@ pub async fn existing_base(repo: &crate::model::Repository, branch: &BranchName)
     )
 }
 
+mod insertion;
 pub(crate) mod pending;
 mod worktree_row;
 
