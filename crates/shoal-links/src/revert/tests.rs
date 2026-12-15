@@ -1,7 +1,10 @@
 use shoal_forge_types::items::attach::Attachment;
 use shoal_forge_types::items::create::PullOptions;
+use shoal_forge_types::items::item::{Item, ItemState, Opened};
+use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::revert::MergeFacts;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::links::OpenOutcome;
 
 use super::record::{GitRevert, RevertRecord};
 
@@ -91,4 +94,24 @@ fn merged() -> MergeFacts {
         commits: vec!["2222222222222222222222222222222222222222".into()],
         head_ref: Some("refs/pull/4/head".to_owned()),
     }
+}
+
+pub(crate) fn opened() -> OpenOutcome {
+    OpenOutcome::Opened(Box::new(Opened {
+        item: Item {
+            kind: ItemKind::Pr,
+            number: 9,
+            url: "https://forge.example/team/repo/pulls/9".parse().unwrap(),
+            title: "Revert \"Fix\"".to_owned(),
+            state: ItemState::Open,
+            labels: Vec::new(),
+            assignees: Vec::new(),
+            milestone: None,
+            pr: None,
+        },
+        created: true,
+        linked: true,
+        warnings: Vec::new(),
+        blockers: Vec::new(),
+    }))
 }

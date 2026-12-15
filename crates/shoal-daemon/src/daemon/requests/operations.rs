@@ -197,9 +197,7 @@ pub(super) async fn handle(
             // Recorded first, so the end the interrupt brings finds the
             // conversion or the revert cancelled. A revert whose PR opens
             // finishes, so its worker goes on.
-            let revert = (manager.links)
-                .cancel_revert(&**manager, &operation.id)
-                .await?;
+            let revert = (manager.links).cancel_revert(&operation.id).await?;
             (manager.spaces)
                 .cancel_conversion_waiting_on(&**manager, &entry.workspace, &operation.id)
                 .await?;
@@ -215,7 +213,7 @@ pub(super) async fn handle(
             env,
         } => Body::OperationStarted(Started {
             id: (manager.links)
-                .start_revert(&**manager, &space, (pr, options), env, caller)
+                .start_revert(manager.clone(), &space, (pr, options), env, caller)
                 .await?,
         }),
         OperationMethod::StepRevert {

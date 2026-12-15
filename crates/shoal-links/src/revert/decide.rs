@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, bail};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::links::OpenOutcome;
-use shoal_protocol::links::revert::{RevertAction, RevertEnd, RevertEvent, RevertStep};
+use shoal_protocol::links::revert::{RevertAction, RevertEvent, RevertStep};
 use shoal_selectors::Selector;
 
 use super::record::{RevertRecord, RevertState};
@@ -14,9 +14,10 @@ pub enum Event<'a> {
     /// Its worker reported what a step did, or that it began.
     Worker(&'a RevertEvent),
     Cancel,
-    /// The daemon restarted, and a new worker resumes the revert.
-    /// `created` is the workspace on the revert's branch, which a creation
-    /// the restart cut off made.
+    Lost {
+        created: Option<&'a SpaceId>,
+        opened: Option<&'a OpenOutcome>,
+    },
     Restarted {
         created: Option<&'a SpaceId>,
     },
@@ -92,31 +93,53 @@ pub fn first(record: &RevertRecord) -> RevertState {
 /// How `event` changes the revert of `record` that stands at `state`.
 pub fn decide(state: RevertState, record: &RevertRecord, event: &Event<'_>) -> Result<Decision> {
     match event {
-        Event::Restarted { created } => Ok(restarted(state, record, *created)),
+        Event::Restarted { created } => {
+            let restarted = RevertRecord {
+                resumed: true,
+                worker: None,
+                ..record.clone()
+            };
+            Ok(recover(
+                state,
+                &restarted,
+                *created,
+                None,
+                "the daemon restarted",
+            ))
+        }
+        Event::Lost { created, opened } => Ok(recover(
+            state,
+            record,
+            *created,
+            *opened,
+            "the worker exited",
+        )),
         Event::Cancel => Ok(cancelled(state, record)),
         Event::Worker(event) => reported(state, record, event),
     }
 }
 
-/// A new worker resumes each step but the forge's, which may have made the
-/// revert without saying so: asking again could open a second one. A
-/// workspace that a cut-off creation made counts as created.
-fn restarted(state: RevertState, record: &RevertRecord, created: Option<&SpaceId>) -> Decision {
-    let record = RevertRecord {
-        resumed: true,
-        worker: None,
-        ..record.clone()
-    };
-    match (state, created) {
-        (RevertState::Asking, _) => {
+fn recover(
+    state: RevertState,
+    record: &RevertRecord,
+    created: Option<&SpaceId>,
+    opened: Option<&OpenOutcome>,
+    interruption: &str,
+) -> Decision {
+    match state {
+        RevertState::Asking => {
             let message = format!(
-                "the daemon restarted while the forge reverted {}; check the forge for a revert it opened before you run shoal pr revert again",
+                "{interruption} while the forge reverted {}. Check the forge for a revert it opened before you run shoal pr revert again",
                 record.pr
             );
-            Decision::end(Ending::Failed { message }).with(record)
+            Decision::end(Ending::Failed { message }).with(record.clone())
         }
-        (RevertState::Creating, Some(workspace)) => with_workspace(&record, workspace),
-        _ => Decision::stay().with(record),
+        RevertState::Creating if let Some(workspace) = created => with_workspace(record, workspace),
+        RevertState::Creating if record.cancelled => {
+            Decision::end(Ending::Cancelled).with(record.clone())
+        }
+        RevertState::Opening if let Some(outcome) = opened => published(record, outcome),
+        _ => Decision::stay().with(record.clone()),
     }
 }
 
@@ -174,7 +197,13 @@ fn reported(state: RevertState, record: &RevertRecord, event: &RevertEvent) -> R
     Ok(match (state, event) {
         (_, RevertEvent::Failed { message, .. }) => failed(state, record, message),
         (Asking, RevertEvent::Opened { .. }) => Decision::end(Ending::Opened { warning: None }),
-        (Creating, RevertEvent::Created { workspace }) => with_workspace(record, workspace),
+        (Creating, RevertEvent::Created { workspace }) => {
+            anyhow::ensure!(
+                record.git.as_ref().is_some_and(|git| git.id == *workspace),
+                "the worker reported a workspace this revert did not reserve"
+            );
+            with_workspace(record, workspace)
+        }
         (Preparing, RevertEvent::Prepared { start }) => {
             Decision::to(Next::Move(Reverting)).with(RevertRecord {
                 start: Some(start.clone()),
@@ -182,12 +211,7 @@ fn reported(state: RevertState, record: &RevertRecord, event: &RevertEvent) -> R
             })
         }
         (Reverting, RevertEvent::Reverted) => Decision::to(Next::Move(Opening)),
-        (Opening, RevertEvent::Opened { outcome }) => {
-            Decision::to(Next::Move(Finishing)).with(RevertRecord {
-                opened: Some(opened_line(outcome)),
-                ..record.clone()
-            })
-        }
+        (Opening, RevertEvent::Opened { outcome }) => published(record, outcome),
         (Finishing, RevertEvent::Finished) => Decision::end(Ending::Opened { warning: None }),
         (Removing, RevertEvent::Removed) => Decision::end(undone(record)),
         (state, event) => bail!("a revert {state} never takes {event:?}"),
@@ -262,6 +286,13 @@ fn created_or_not(record: &RevertRecord, message: String) -> Decision {
     })
 }
 
+fn published(record: &RevertRecord, outcome: &OpenOutcome) -> Decision {
+    Decision::to(Next::Move(RevertState::Finishing)).with(RevertRecord {
+        opened: Some(opened_line(outcome)),
+        ..record.clone()
+    })
+}
+
 /// What the PR opening left: the PR's URL, or the approval request that
 /// proposes it.
 fn opened_line(outcome: &OpenOutcome) -> String {
@@ -321,6 +352,7 @@ pub fn action(
         }
         RevertState::Preparing => RevertAction::Prepare {
             workspace: workspace()?,
+            operation: None,
         },
         RevertState::Reverting => RevertAction::Revert {
             workspace: workspace()?,
@@ -341,14 +373,14 @@ pub fn action(
     })
 }
 
-/// How the revert of `record` that `ending` ended reads, its workspace
-/// having `number` where it has one.
-pub fn end(ending: Ending, record: &RevertRecord, number: Option<Selector>) -> RevertEnd {
+pub enum RevertEnd {
+    Opened { warning: Option<String> },
+    Failed { message: String },
+}
+
+pub fn end(ending: Ending, number: Option<Selector>) -> RevertEnd {
     match ending {
-        Ending::Opened { warning } => RevertEnd::Opened {
-            workspace: record.workspace.clone(),
-            warning,
-        },
+        Ending::Opened { warning } => RevertEnd::Opened { warning },
         Ending::Failed { message } => RevertEnd::Failed { message },
         Ending::Unopened { message } => {
             let space = number.map_or_else(|| "the revert workspace".to_owned(), |n| n.to_string());

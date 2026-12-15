@@ -25,11 +25,10 @@ impl Links {
     /// Start reverting the merged PR `input` names, or the space's linked
     /// PR, from the space `selector` names, as `caller`: through the forge
     /// where it reverts PRs, and else with Git in a new workspace below the
-    /// space. Its worker runs in `env`. Returns the ID of the worker's
-    /// operation, which callers follow.
+    /// space. Callers follow the same operation across worker replacements.
     pub async fn start_revert(
         self: &Arc<Self>,
-        daemon: &dyn Daemon,
+        daemon: Arc<dyn Daemon>,
         selector: &SpaceSelector,
         (input, options): (Option<ItemInput>, PullOptions),
         env: Option<BTreeMap<String, String>>,
@@ -39,18 +38,18 @@ impl Links {
             options.base.is_none(),
             "a revert targets the reverted PR's base branch"
         );
-        let space = self.link_space(daemon, selector).await?;
+        let space = self.link_space(&*daemon, selector).await?;
         daemon.spaces().verify_space(&space).await?;
         let forge = forges::of_space(&self.forges, &space).await?;
         let pr = (self.named_or_linked(input, Some(&space.id), &forge, ItemKind::Pr)).await?;
         let repository = space.repository_id().clone();
         let revert =
-            (self.git_revert_unless_forge(daemon, (&forge, &repository), &pr, options)).await?;
+            (self.git_revert_unless_forge(&*daemon, (&forge, &repository), &pr, options)).await?;
         let (git, options) = revert;
         let kept = self.keep_revert_files(&space.id, options).await?;
         let files = kept.1.clone();
         let record = begun(pr, (&space.id, &caller.space_id), kept, git);
-        let started = (self.record_revert(&repository, record, (env, caller))).await;
+        let started = (self.record_revert(daemon, &repository, record, (env, caller))).await;
         if started.is_err()
             && let Some(files) = files
         {
@@ -62,8 +61,9 @@ impl Links {
     /// Record the revert of `record` in `repository`, claimed, and start
     /// its worker, as `caller` in `env`, forgetting the revert when the
     /// worker does not start.
-    async fn record_revert(
+    pub(super) async fn record_revert(
         self: &Arc<Self>,
+        daemon: Arc<dyn Daemon>,
         repository: &RepositoryId,
         record: RevertRecord,
         (env, caller): (Option<BTreeMap<String, String>>, &Caller),
@@ -78,7 +78,7 @@ impl Links {
             .await?;
         let (claim, id) = claimed.context("the new revert was not claimed")?;
         let started = self
-            .start_revert_worker(id, claim, &from, (env, caller))
+            .start_revert_worker(daemon, id, claim, &from, (env, caller))
             .await;
         if started.is_err() {
             self.forget_revert(id).await;
@@ -86,28 +86,21 @@ impl Links {
         started
     }
 
-    /// Start a worker for the revert `id`, which this run holds `claim`
-    /// for, that acts as `caller` in `env` from the space `from`, and
-    /// record it as the revert's. The claim lasts until the worker ends.
     pub(super) async fn start_revert_worker(
         self: &Arc<Self>,
+        daemon: Arc<dyn Daemon>,
         id: OperationId,
         claim: Claim,
         from: &SpaceId,
         (env, caller): (Option<BTreeMap<String, String>>, &Caller),
     ) -> Result<String> {
+        let carrier = claim.id();
         let recorded = self
             .operations
             .record_revert(from.clone(), id, claim, caller)
             .await?;
-        let (worker, claim) = recorded.start(env).await?;
-        let operations = self.operations.clone();
-        let ended = worker.clone();
-        tokio::spawn(async move {
-            operations.ended(&ended).await;
-            drop(claim);
-        });
-        Ok(worker)
+        let owner = super::owner::RevertOwner::register(self, daemon, id, carrier);
+        recorded.start_supervised(env, owner).await
     }
 
     /// What a revert of `pr` with Git in `repository` takes, with the

@@ -72,7 +72,8 @@ pub async fn run(caller: Caller<'_>) -> Result<i32> {
         cancelled: cancellation()?,
     };
     let ended = match work(caller, order.spec, &reporter).await {
-        Ok(outcome) => Ended::Succeeded(Box::new(outcome)),
+        Ok(Some(outcome)) => Ended::Succeeded(Box::new(outcome)),
+        Ok(None) => return Ok(0),
         Err(error) => Ended::Failed(crate::following::failure(error)),
     };
     reporter.report(Report::Ended(ended)).await?;
@@ -97,8 +98,12 @@ fn cancellation() -> Result<watch::Receiver<bool>> {
     Ok(crate::execution::cancellation())
 }
 
-async fn work(caller: Caller<'_>, spec: OperationSpec, reporter: &Reporter<'_>) -> Result<Outcome> {
-    match spec {
+async fn work(
+    caller: Caller<'_>,
+    spec: OperationSpec,
+    reporter: &Reporter<'_>,
+) -> Result<Option<Outcome>> {
+    let outcome = match spec {
         OperationSpec::Prepare { workspace, steps } => {
             prepare::prepare(caller, workspace, steps, reporter)
                 .await
@@ -132,10 +137,12 @@ async fn work(caller: Caller<'_>, spec: OperationSpec, reporter: &Reporter<'_>) 
         OperationSpec::FinishMove { record } => crate::moves::finish(caller, *record, reporter)
             .await
             .map(Outcome::Moved),
-        OperationSpec::Revert { revert } => revert::revert(caller, revert, reporter)
-            .await
-            .map(|reverted| Outcome::Reverted(Box::new(reverted))),
-    }
+        OperationSpec::Revert { revert } => {
+            revert::revert(caller, revert, reporter).await?;
+            return Ok(None);
+        }
+    }?;
+    Ok(Some(outcome))
 }
 
 /// A move reports its steps for followers only, so a daemon that restarted

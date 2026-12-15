@@ -24,6 +24,7 @@ async fn a_failed_revert_assignment_starts_no_worker_and_forgets_the_revert() {
         .unwrap();
     let error = links
         .record_revert(
+            std::sync::Arc::new(fixture.daemon),
             workspace.repository_id(),
             forge_revert(),
             (None, Caller::root()),

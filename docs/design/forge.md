@@ -356,36 +356,49 @@ merge with Git in a new workspace, which opens the PR and goes once it merges.
 The daemon picks the path, so `shoal pr revert` only starts the revert and
 follows it.
 
-A revert is one of `shoal-links`' operation records, which keeps the PR, the
-options, the space it is opened from, the caller's scope and what each step
-made. The daemon records each step before a worker takes it, and answers each
-report with the next step. After a restart it starts a new worker from the
-recorded step, which runs in the daemon's environment, not the caller's, and
-tells the caller how the revert ended. The forge's revert is one step; a
-restart during it ends the revert failed and asks the caller to check the
-forge, since Shoal cannot tell whether it opened a PR. A Git revert creates
-its workspace below the space it is opened from, prepares it, reverts, opens
-the PR and marks the workspace done. Each step is safe to repeat. The revert
-picks the workspace's ID when it begins, and its branch from the names no
-branch, workspace or other revert takes. It creates the workspace with that
-ID on exactly that branch, so a restart finds a workspace its creation made
-by its ID. It also reads what
-the merge left when it begins, so the revert step asks the forge nothing that
-could fail after the commit. The revert step aborts a half-made `git revert`,
-and makes none when HEAD is already the revert commit on the recorded start
-commit. The revert keeps its attachments in a directory
-of its own under the state directory until it ends.
+The daemon records each step in a `shoal-links` operation before a worker
+takes it. If a worker exits early, the daemon [replaces the worker](daemon.md#replacing-a-lost-worker)
+and keeps the caller connected to the same operation. The daemon checks
+the claim and worker ID on each report. It gives the caller the final
+result even if the worker exits before getting the reply.
 
-A failure before the revert commit removes the workspace. A failure after it
-keeps the workspace and names the `shoal pr open` that opens its PR. A cancel
-removes the workspace, with any commit, until the PR starts to open, since
-nothing has left the machine yet. From then on, the revert finishes.
+A daemon restart loses the caller's connection. The daemon resumes from
+the same record in its own environment with the original caller's scope.
+Only a restart makes Shoal send an alert when the revert ends.
 
-`crates/shoal-links/specs/reverts.qnt` models a revert: its steps, the
-worker's reports, failures, cancels and daemon restarts. Its invariants keep
-a revert to one workspace, one PR and one ask of the forge, and leave no
-workspace behind a revert that failed or was cancelled. They also keep the
-workspace of an opened PR, and the commit of one that failed to open.
+The forge's native revert takes one request. If the worker or daemon exits
+before recording the answer, Shoal fails the revert and asks the caller
+to check the forge. A second request could open a second PR.
+
+A Git revert creates a workspace below the space that asked for the revert.
+It reserves the workspace ID and a free branch name before creation.
+Recovery finds the workspace by that ID. While the daemon stays up, it
+keeps the preparation ID so a replacement can follow the same setup and
+post-setup hook.
+
+Shoal records the merge facts before it starts and the workspace's HEAD
+after setup. The Git step aborts a half-made `git revert` and recognizes
+the revert commit on that starting HEAD. It needs no forge lookup after
+committing.
+
+The workspace opens a PR or proposes one, then marks its work done. The
+daemon keeps the full opening result in memory before replying to the
+worker. Even if that reply never arrives, the next worker only has to mark
+the workspace done. The record keeps the PR URL or approval request number
+for the alert after a restart. If opening runs again, it looks up the
+branch's PR and reuses an identical pending proposal. Shoal keeps copies
+of attachments under the state directory until the revert ends.
+
+A failure before the revert commit removes the workspace. A failure to
+open the PR keeps the commit and names the `shoal pr open` command to try.
+Cancellation before opening stops preparation and removes any workspace
+and commit. From opening onward the revert finishes. An interrupted removal
+resumes with the original failure or cancellation reason.
+
+`crates/shoal-links/specs/reverts.qnt` models the steps, their effects
+and reports, failures, cancellation, worker loss and daemon restart.
+Its invariants limit a revert to one workspace, one commit, one publication
+and one native forge request. They check which endings keep the workspace.
 
 The daemon runs the Git revert under the workspace's lifecycle reservation
 and the repository's Git gate, after it verifies the worktree and its branch.

@@ -391,7 +391,7 @@ pub async fn run(
         &mut background,
         &manager,
         "interrupted reverts",
-        |manager| async move { manager.links.resume_reverts(&*manager).await },
+        |manager| async move { manager.links.resume_reverts(manager.clone()).await },
     );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)

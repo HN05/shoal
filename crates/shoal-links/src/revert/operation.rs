@@ -1,5 +1,8 @@
 use anyhow::{Context, Result, bail, ensure};
-use shoal_daemon_base::claims::ClaimId;
+use shoal_daemon_base::{
+    claims::ClaimId,
+    operations::supervision::{Binding, worker_id},
+};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::links::revert::RevertAction;
 use shoal_refs::BranchName;
@@ -63,10 +66,15 @@ pub(super) fn all(state: &State) -> Result<Vec<Revert>> {
         .collect()
 }
 
-/// The revert whose worker is the operation `worker`.
-pub(super) fn of_worker(state: &State, worker: &str) -> Result<Option<Revert>> {
-    let mut reverts = all(state)?.into_iter();
-    Ok(reverts.find(|revert| revert.record.worker.as_deref() == Some(worker)))
+pub(super) fn of_operation(state: &State, operation: &str) -> Result<Option<Revert>> {
+    for revert in all(state)? {
+        if let Some(worker) = &revert.record.worker
+            && worker_id(worker)?.0 == operation
+        {
+            return Ok(Some(revert));
+        }
+    }
+    Ok(None)
 }
 
 /// The branches the Git reverts of `repository` hold for the workspaces
@@ -142,6 +150,13 @@ pub(super) fn restart(
 }
 
 pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> Result<()> {
+    let mut record = claimed(tx, id, claim)?.record;
+    ensure!(record.worker.is_none(), "revert {id} already has a worker");
+    record.worker = Some(worker.to_owned());
+    LinkOperations::rewrite(tx, id, LinkOperation::Revert(record))
+}
+
+fn claimed(tx: &Write<'_>, id: OperationId, claim: ClaimId) -> Result<Revert> {
     let state = tx.state();
     let operation = operation_kinds::get::<LinkOperations>(&state, id)
         .with_context(|| format!("no revert {id} runs"))?;
@@ -149,33 +164,38 @@ pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> 
         operation.claim_key() == Some(shoal_store::claims::key(claim)),
         "the worker does not hold the claim for revert {id}"
     );
-    let mut record = Revert::read(operation)?.record;
-    ensure!(record.worker.is_none(), "revert {id} already has a worker");
-    record.worker = Some(worker.to_owned());
+    Revert::read(operation)
+}
+
+fn bound(tx: &Write<'_>, id: OperationId, binding: &Binding) -> Result<Revert> {
+    let revert = claimed(tx, id, binding.claim)?;
+    ensure!(
+        revert.record.worker.as_deref() == Some(&binding.worker),
+        "worker {} no longer carries out revert {id}",
+        binding.worker
+    );
+    Ok(revert)
+}
+
+pub(super) fn replace(
+    tx: &Write<'_>,
+    id: OperationId,
+    previous: &Binding,
+    next: &str,
+) -> Result<()> {
+    let mut record = bound(tx, id, previous)?.record;
+    record.worker = Some(next.to_owned());
     LinkOperations::rewrite(tx, id, LinkOperation::Revert(record))
 }
 
-/// Decide what `event` from the worker `worker` changes of the revert `id`,
-/// record it, and return what follows. Refuses a worker other than the one
-/// the revert records, such as one an earlier daemon run started.
 pub(super) fn step(
     tx: &Write<'_>,
     id: OperationId,
-    worker: &str,
+    binding: &Binding,
     event: &Event<'_>,
-) -> Result<Stepped> {
-    let revert = recorded(&tx.state(), id)?.with_context(|| format!("no revert {id} runs"))?;
-    let recorded = revert
-        .record
-        .worker
-        .as_deref()
-        .with_context(|| format!("no worker carries out the revert {id}"))?;
-    ensure!(
-        recorded == worker,
-        "the revert {id} is carried out by operation {recorded}, not {worker}"
-    );
-    let decision = decide::decide(revert.state, &revert.record, event)?;
-    apply(tx, &revert, decision)
+) -> Result<(Decision, Stepped)> {
+    let revert = bound(tx, id, binding)?;
+    change(tx, &revert, event)
 }
 
 /// Decide what `event`, an event of the daemon's, changes of `revert`,

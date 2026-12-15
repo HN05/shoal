@@ -4,9 +4,7 @@
 use anyhow::{Result, anyhow};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::links::revert::{
-    RevertAction, RevertEnd, RevertEvent, RevertOutcome, RevertStep,
-};
+use shoal_protocol::links::revert::{RevertAction, RevertEvent, RevertStep};
 use shoal_refs::BranchName;
 
 use super::Reporter;
@@ -15,26 +13,20 @@ use crate::{
     client::connection::CommandPaths,
     client::preparation::{self, NewWorkspace, Preparing},
     model::Workspace,
-    protocol::operations::{OperationRef, Preparation, WorkspaceStart},
+    protocol::operations::{OperationRef, Preparation, StartedWorkspace, WorkspaceStart},
     repository::Selector,
 };
 use shoal_protocol::forge::items::revert::MergeFacts;
-use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::reach::Question;
 use shoal_protocol::removal::UnsavedWork;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Carry out the revert `revert` a step at a time, as the daemon answers.
-pub(super) async fn revert(
-    caller: Caller<'_>,
-    revert: i64,
-    reporter: &Reporter<'_>,
-) -> Result<RevertOutcome> {
+pub(super) async fn revert(caller: Caller<'_>, revert: i64, reporter: &Reporter<'_>) -> Result<()> {
     let mut worker = Worker {
         caller,
         reporter,
         preparing: None,
-        opened: None,
     };
     let mut event = RevertEvent::Begun;
     loop {
@@ -45,7 +37,7 @@ pub(super) async fn revert(
                 step,
                 message: format!("{error:#}"),
             }),
-            None => return worker.ended(action).await,
+            None => return Ok(()),
         };
     }
 }
@@ -57,8 +49,6 @@ struct Worker<'a> {
     /// The preparation the workspace's creation started, which the next
     /// step follows.
     preparing: Option<Preparing<'a, CommandPaths>>,
-    /// What the PR opening returned, which the revert ends with.
-    opened: Option<OpenOutcome>,
 }
 
 impl<'a> Worker<'a> {
@@ -76,7 +66,10 @@ impl<'a> Worker<'a> {
                 let new = revert_workspace((id, parent), repository, name, &base);
                 self.create(new).await
             }
-            RevertAction::Prepare { workspace } => self.prepare(&workspace).await,
+            RevertAction::Prepare {
+                workspace,
+                operation,
+            } => self.prepare(&workspace, operation).await,
             RevertAction::Revert {
                 workspace,
                 merged,
@@ -89,7 +82,7 @@ impl<'a> Worker<'a> {
             RevertAction::Open { workspace, options } => self.open(&workspace, options).await,
             RevertAction::Finish { workspace } => self.finish(&workspace).await,
             RevertAction::Remove { workspace } => self.remove(&workspace).await,
-            RevertAction::End(_) => Err(anyhow!("a revert that ended takes no step")),
+            RevertAction::End => Err(anyhow!("a revert that ended takes no step")),
         }
     }
 
@@ -101,7 +94,9 @@ impl<'a> Worker<'a> {
     ) -> Result<RevertEvent> {
         let paths = self.caller.paths;
         let asking = crate::client::items::revert_pull(SpaceSelector::Id(space), Some(pr), options);
-        self.opened(asking.send(paths).await?)
+        Ok(RevertEvent::Opened {
+            outcome: asking.send(paths).await?,
+        })
     }
 
     async fn create(&mut self, new: NewWorkspace) -> Result<RevertEvent> {
@@ -112,24 +107,40 @@ impl<'a> Worker<'a> {
         Ok(RevertEvent::Created { workspace })
     }
 
-    /// Follow the preparation the creation started, or start one where a
-    /// worker before this one started it, and report the HEAD setup left.
-    /// A cancel stops the preparation, whose end this still waits for.
-    async fn prepare(&mut self, id: &SpaceId) -> Result<RevertEvent> {
+    async fn preparation(
+        &mut self,
+        id: &SpaceId,
+        operation: Option<String>,
+    ) -> Result<Preparing<'a, CommandPaths>> {
+        if let Some(preparing) = self.preparing.take()
+            && preparing.workspace().id == *id
+        {
+            return Ok(preparing);
+        }
         let paths = self.caller.paths;
-        let preparing = match self.preparing.take() {
-            Some(preparing) if preparing.workspace().id == *id => preparing,
-            _ => {
-                let workspace = inspect(paths, id).await?;
-                let steps = Preparation {
-                    setup: true,
-                    post_setup: true,
-                    ..Default::default()
-                };
-                let env = crate::env::without_secrets(self.caller.env);
-                preparation::prepare(paths, &workspace, steps, env).await?
-            }
+        let workspace = inspect(paths, id).await?;
+        if let Some(operation) = operation {
+            let started = StartedWorkspace {
+                workspace: Box::new(workspace),
+                operation: Some(operation),
+                reused: true,
+                entry: None,
+                warnings: Vec::new(),
+            };
+            return Preparing::follow(paths, started).await;
+        }
+        let steps = Preparation {
+            setup: true,
+            post_setup: true,
+            ..Default::default()
         };
+        let env = crate::env::without_secrets(self.caller.env);
+        preparation::prepare(paths, &workspace, steps, env).await
+    }
+
+    async fn prepare(&mut self, id: &SpaceId, operation: Option<String>) -> Result<RevertEvent> {
+        let paths = self.caller.paths;
+        let preparing = self.preparation(id, operation).await?;
         let operation = preparing.operation().clone();
         let set_up = crate::preparation::set_up(self.caller, preparing);
         tokio::pin!(set_up);
@@ -163,12 +174,9 @@ impl<'a> Worker<'a> {
         let workspace = SpaceSelector::id(id);
         let opening =
             super::open_pull::push_and_open(self.caller, workspace, options, self.reporter);
-        self.opened(opening.await?)
-    }
-
-    fn opened(&mut self, outcome: OpenOutcome) -> Result<RevertEvent> {
-        self.opened = Some(outcome.clone());
-        Ok(RevertEvent::Opened { outcome })
+        Ok(RevertEvent::Opened {
+            outcome: opening.await?,
+        })
     }
 
     /// Mark the workspace done, so cleanup removes it once its PR merges.
@@ -192,25 +200,6 @@ impl<'a> Worker<'a> {
             crate::client::removal::remove(paths, space, UnsavedWork::All).await?;
         }
         Ok(RevertEvent::Removed)
-    }
-
-    /// What the operation ends with, as the daemon's `action` ended the
-    /// revert.
-    async fn ended(&mut self, action: RevertAction) -> Result<RevertOutcome> {
-        let (workspace, warning) = match action {
-            RevertAction::End(RevertEnd::Failed { message }) => return Err(anyhow!(message)),
-            RevertAction::End(RevertEnd::Opened { workspace, warning }) => (workspace, warning),
-            action => return Err(anyhow!("the revert has a step left: {action:?}")),
-        };
-        let workspace = match workspace {
-            Some(id) => Some(Box::new(inspect(self.caller.paths, &id).await?)),
-            None => None,
-        };
-        Ok(RevertOutcome {
-            outcome: self.opened.take(),
-            workspace,
-            warning,
-        })
     }
 }
 
@@ -241,7 +230,7 @@ fn step_of(action: &RevertAction) -> Option<RevertStep> {
         RevertAction::Open { .. } => RevertStep::Open,
         RevertAction::Finish { .. } => RevertStep::Finish,
         RevertAction::Remove { .. } => RevertStep::Remove,
-        RevertAction::End(_) => return None,
+        RevertAction::End => return None,
     })
 }
 

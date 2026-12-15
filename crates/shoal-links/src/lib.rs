@@ -66,6 +66,7 @@ pub struct Links {
     file_access: Arc<FileAccess>,
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
+    reverts: revert::Active,
     records: Arc<dyn daemon::Records>,
     /// This machine's side of the polls the hub's machines share.
     shared_polls: Arc<SharedPolls>,
@@ -110,6 +111,7 @@ impl Links {
             file_access,
             forges,
             operations,
+            reverts: Default::default(),
             records,
             shared_polls,
             poll_history: Default::default(),

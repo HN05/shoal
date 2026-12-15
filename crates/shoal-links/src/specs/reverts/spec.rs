@@ -16,7 +16,7 @@ pub struct Spec {
     pub reported_at: Recorded,
     pub git: bool,
     pub workspaces: i64,
-    pub committed: bool,
+    pub commits: i64,
     pub prs: i64,
     pub done: bool,
     pub asked: i64,

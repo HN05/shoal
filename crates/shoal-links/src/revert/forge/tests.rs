@@ -32,14 +32,20 @@ async fn reverts_keep_the_reverted_base_and_skip_workspaces_being_removed() {
 async fn a_chat_reverts_from_its_repositorys_checkout() {
     let mut fixture = Fixture::new("").await;
     let chat = fixture.chat("chat", Some("repo"), "chat").await;
-    let (links, daemon) = (&fixture.links, &fixture.daemon);
+    let (links, daemon) = (&fixture.links, std::sync::Arc::new(fixture.daemon));
     let selector = SpaceSelector::id(&chat.id);
     // The chat reaches its checkout's forge, which this repository lacks,
     // rather than being refused as no workspace.
     let pull = || Some("7".parse().unwrap());
     let options = PullOptions::default;
-    let reverted = links.revert_pull(daemon, &selector, pull(), options(), Caller::root());
-    let started = links.start_revert(daemon, &selector, (pull(), options()), None, Caller::root());
+    let reverted = links.revert_pull(&*daemon, &selector, pull(), options(), Caller::root());
+    let started = links.start_revert(
+        daemon.clone(),
+        &selector,
+        (pull(), options()),
+        None,
+        Caller::root(),
+    );
     for error in [reverted.await.unwrap_err(), started.await.unwrap_err()] {
         assert!(
             format!("{error:#}").contains("need an origin remote"),

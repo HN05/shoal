@@ -4,15 +4,12 @@
 //! spec delivers it.
 use anyhow::{Context, Result};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
-use shoal_forge_types::items::item::{Item, ItemState, Opened};
-use shoal_forge_types::items::link::ItemKind;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::links::revert::{RevertEvent, RevertStep};
 
 use crate::revert::decide::{self, Decision, Ending, Event, Next};
 use crate::revert::record::{RevertRecord, RevertState};
-use crate::revert::tests::{forge_revert, git_revert};
+use crate::revert::tests::{forge_revert, git_revert, opened};
 
 mod spec;
 
@@ -24,7 +21,7 @@ pub fn replay() -> Replay<Code, Spec> {
 }
 
 /// Each of the spec's actions, by name.
-pub fn actions() -> [(&'static str, Action<Code>); 15] {
+pub fn actions() -> [(&'static str, Action<Code>); 16] {
     [
         ("init", init),
         ("begin", begin),
@@ -44,6 +41,7 @@ pub fn actions() -> [(&'static str, Action<Code>); 15] {
         ("reportIgnored", report_arrives),
         ("cancel", cancel),
         ("daemonRestarts", daemon_restarts),
+        ("workerLost", worker_lost),
     ]
 }
 
@@ -59,7 +57,7 @@ pub struct Code {
     /// The worker's report of the step of the state it names.
     report: Option<(RevertState, RevertEvent)>,
     workspaces: i64,
-    committed: bool,
+    commits: i64,
     prs: i64,
     done: bool,
     asked: i64,
@@ -74,7 +72,7 @@ impl Default for Code {
             working: false,
             report: None,
             workspaces: 0,
-            committed: false,
+            commits: 0,
             prs: 0,
             done: false,
             asked: 0,
@@ -85,26 +83,6 @@ impl Default for Code {
 /// The workspace the creation makes.
 fn workspace() -> SpaceId {
     SpaceId::from("revert-4")
-}
-
-fn opened() -> OpenOutcome {
-    OpenOutcome::Opened(Box::new(Opened {
-        item: Item {
-            kind: ItemKind::Pr,
-            number: 9,
-            url: "https://forge.example/team/repo/pulls/9".parse().unwrap(),
-            title: "Revert \"Fix\"".to_owned(),
-            state: ItemState::Open,
-            labels: Vec::new(),
-            assignees: Vec::new(),
-            milestone: None,
-            pr: None,
-        },
-        created: true,
-        linked: true,
-        warnings: Vec::new(),
-        blockers: Vec::new(),
-    }))
 }
 
 impl Code {
@@ -188,7 +166,7 @@ fn workspace_prepared(code: &mut Code, _: &Picks) -> Result<()> {
 }
 
 fn merge_reverted(code: &mut Code, _: &Picks) -> Result<()> {
-    code.committed = true;
+    code.commits = code.commits.max(1);
     code.took(RevertEvent::Reverted)
 }
 
@@ -204,7 +182,6 @@ fn workspace_finished(code: &mut Code, _: &Picks) -> Result<()> {
 
 fn workspace_removed(code: &mut Code, _: &Picks) -> Result<()> {
     code.workspaces = 0;
-    code.committed = false;
     code.took(RevertEvent::Removed)
 }
 
@@ -223,6 +200,18 @@ fn report_arrives(code: &mut Code, _: &Picks) -> Result<()> {
 
 fn cancel(code: &mut Code, _: &Picks) -> Result<()> {
     code.decide(&Event::Cancel)
+}
+
+fn worker_lost(code: &mut Code, _: &Picks) -> Result<()> {
+    let report = code.report.take();
+    let opened = match &report {
+        Some((_, RevertEvent::Opened { outcome })) => Some(outcome),
+        _ => None,
+    };
+    code.decide(&Event::Lost {
+        created: (code.workspaces > 0).then_some(&workspace()),
+        opened,
+    })
 }
 
 fn daemon_restarts(code: &mut Code, _: &Picks) -> Result<()> {
@@ -263,7 +252,7 @@ fn observe(code: &Code) -> Spec {
         reported_at,
         git: code.record.git.is_some(),
         workspaces: code.workspaces,
-        committed: code.committed,
+        commits: code.commits,
         prs: code.prs,
         done: code.done,
         asked: code.asked,

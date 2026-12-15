@@ -62,8 +62,7 @@ pub struct RevertRecord {
     /// commits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<CommitId>,
-    /// The ID of the worker operation that carries it out, whose cancel
-    /// cancels the revert and whose reports alone it takes.
+    /// The operation ID until assignment, then the current worker attempt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker: Option<String>,
     /// What its PR opening left: the PR's URL, or the approval request

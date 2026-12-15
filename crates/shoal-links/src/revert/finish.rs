@@ -2,28 +2,50 @@ use std::path::PathBuf;
 
 use shoal_daemon_base::{alerts::About, log};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{alerts::AlertKind, links::revert::RevertEnd};
+use shoal_protocol::{
+    alerts::AlertKind,
+    links::{OpenOutcome, revert::RevertOutcome},
+    protocol::operations::{Ended, Failure, Outcome},
+};
 use shoal_selectors::Selector;
 
 use super::{
-    decide::{self, Ending},
+    decide::{self, Ending, RevertEnd},
     record::RevertRecord,
 };
 use crate::daemon::Daemon;
 
-pub(super) async fn ended(daemon: &dyn Daemon, record: &RevertRecord, ending: Ending) -> RevertEnd {
-    let number = match &record.workspace {
-        Some(id) => workspace_number(daemon, id).await,
+pub(super) async fn ended(
+    daemon: &dyn Daemon,
+    record: &RevertRecord,
+    ending: Ending,
+    outcome: Option<OpenOutcome>,
+) -> Ended {
+    let workspace = match &record.workspace {
+        Some(id) => daemon.spaces().workspace_by_id(id).await.ok().map(Box::new),
         None => None,
     };
-    let end = decide::end(ending, record, number);
+    let number = workspace
+        .as_ref()
+        .map(|workspace| Selector::from(workspace.number));
+    let end = decide::end(ending, number);
     if let Some(files) = record.files.clone() {
         remove_files(files).await;
     }
     if record.resumed {
         tell_caller(daemon, record, resumed_end(record, &end, number)).await;
     }
-    end
+    match end {
+        RevertEnd::Opened { warning } => {
+            let result = RevertOutcome {
+                workspace,
+                outcome,
+                warning,
+            };
+            Ended::Succeeded(Box::new(Outcome::Reverted(Box::new(result))))
+        }
+        RevertEnd::Failed { message } => Ended::Failed(Failure::Failed { message }),
+    }
 }
 
 /// Remove `files`, a revert's copies of the files its PR attaches.
@@ -34,17 +56,12 @@ pub(super) async fn remove_files(files: PathBuf) {
     }
 }
 
-async fn workspace_number(daemon: &dyn Daemon, id: &SpaceId) -> Option<Selector> {
-    let space = daemon.spaces().find_space(id).await.ok().flatten()?;
-    Some(Selector::from(space.number))
-}
-
 /// What the caller of a revert a restarted daemon resumed hears of its
 /// end.
 fn resumed_end(record: &RevertRecord, end: &RevertEnd, number: Option<Selector>) -> String {
     let pr = &record.pr;
     match end {
-        RevertEnd::Opened { warning, .. } => {
+        RevertEnd::Opened { warning } => {
             let opened = record.opened.as_deref().unwrap_or("its PR");
             let from =
                 number.map_or_else(String::new, |number| format!(" from workspace {number}"));

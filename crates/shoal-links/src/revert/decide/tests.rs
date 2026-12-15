@@ -1,10 +1,8 @@
-use shoal_forge_types::items::item::{Item, ItemState, Opened};
-use shoal_forge_types::items::link::ItemKind;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_refs::CommitId;
 
 use super::*;
-use crate::revert::tests::{forge_revert, git_revert};
+use crate::revert::tests::{forge_revert, git_revert, opened};
 use RevertState::{Asking, Creating, Finishing, Opening, Preparing, Removing, Reverting};
 
 fn workspace() -> SpaceId {
@@ -25,26 +23,6 @@ fn at(state: RevertState) -> RevertRecord {
         start: prepared.then(start),
         ..git_revert()
     }
-}
-
-fn opened() -> OpenOutcome {
-    OpenOutcome::Opened(Box::new(Opened {
-        item: Item {
-            kind: ItemKind::Pr,
-            number: 9,
-            url: "https://forge.example/team/repo/pulls/9".parse().unwrap(),
-            title: "Revert \"Fix\"".to_owned(),
-            state: ItemState::Open,
-            labels: Vec::new(),
-            assignees: Vec::new(),
-            milestone: None,
-            pr: None,
-        },
-        created: true,
-        linked: true,
-        warnings: Vec::new(),
-        blockers: Vec::new(),
-    }))
 }
 
 fn reported(state: RevertState, record: &RevertRecord, event: RevertEvent) -> Decision {
@@ -255,7 +233,7 @@ fn a_restart_resumes_every_step_but_the_forges() {
     let Next::End(Ending::Failed { message }) = asking.next else {
         panic!("a restart while the forge reverts ends the revert");
     };
-    assert!(message.contains("check the forge"), "{message}");
+    assert!(message.contains("Check the forge"), "{message}");
     assert!(asking.record.is_some_and(|record| record.resumed));
 }
 
@@ -326,19 +304,54 @@ fn a_pr_that_failed_to_open_names_the_workspace_that_keeps_the_commit() {
     let unopened = Ending::Unopened {
         message: "push failed".to_owned(),
     };
-    let RevertEnd::Failed { message } = end(unopened, &at(Opening), number) else {
+    let RevertEnd::Failed { message } = end(unopened, number) else {
         panic!("a PR that failed to open fails the revert");
     };
     assert!(
         message.contains("shoal pr open --workspace s12"),
         "{message}"
     );
-    let opened = end(Ending::Opened { warning: None }, &at(Finishing), None);
-    assert!(matches!(
-        opened,
-        RevertEnd::Opened {
-            workspace: Some(_),
-            ..
-        }
-    ));
+}
+
+#[test]
+fn loss_keeps_the_attempt_until_reassignment_and_only_a_restart_requests_an_alert() {
+    for resumed in [false, true] {
+        let record = RevertRecord {
+            resumed,
+            worker: Some("revert/1".into()),
+            ..at(Opening)
+        };
+        let outcome = opened();
+        let lost = Event::Lost {
+            created: None,
+            opened: Some(&outcome),
+        };
+        let recovered = decide(Opening, &record, &lost).unwrap();
+        assert_eq!(
+            recovered,
+            reported(
+                Opening,
+                &record,
+                RevertEvent::Opened {
+                    outcome: outcome.clone()
+                }
+            )
+        );
+        let finishing = recovered.record.unwrap();
+        assert_eq!(finishing.worker, record.worker);
+        assert_eq!(finishing.resumed, resumed);
+        assert_eq!(
+            decide(Finishing, &finishing, &lost).unwrap().next,
+            Next::Stay
+        );
+    }
+}
+
+#[test]
+fn creation_refuses_a_workspace_other_than_the_reserved_one() {
+    let created = RevertEvent::Created {
+        workspace: "other".into(),
+    };
+    let error = decide(Creating, &at(Creating), &Event::Worker(&created)).unwrap_err();
+    assert!(error.to_string().contains("reserve"), "{error}");
 }

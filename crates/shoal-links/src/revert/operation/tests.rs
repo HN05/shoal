@@ -19,7 +19,11 @@ fn begun(tx: &Write<'_>) -> OperationId {
 }
 
 fn report(tx: &Write<'_>, id: OperationId, worker: &str, event: RevertEvent) -> Result<Stepped> {
-    step(tx, id, worker, &Event::Worker(&event))
+    let binding = Binding {
+        claim: ClaimId::for_test(1),
+        worker: worker.into(),
+    };
+    step(tx, id, &binding, &Event::Worker(&event)).map(|(_, stepped)| stepped)
 }
 
 #[test]
@@ -27,7 +31,7 @@ fn a_revert_records_its_worker_and_hears_from_it_alone() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = begun(&tx);
-    let found = of_worker(&tx.state(), "worker-1").unwrap().unwrap();
+    let found = of_operation(&tx.state(), "worker-1").unwrap().unwrap();
     assert_eq!((found.id, found.state), (id, RevertState::Creating));
     assert!(found.claimed);
     let Stepped::Next(RevertAction::Create { name, .. }) =
@@ -37,7 +41,7 @@ fn a_revert_records_its_worker_and_hears_from_it_alone() {
     };
     assert_eq!(name, "revert-4");
     let error = report(&tx, id, "worker-0", RevertEvent::Begun).unwrap_err();
-    assert!(error.to_string().contains("not worker-0"), "{error}");
+    assert!(error.to_string().contains("worker-0"), "{error}");
 }
 
 #[test]
@@ -48,7 +52,7 @@ fn each_step_records_its_state_before_its_worker_takes_it() {
     let created = RevertEvent::Created {
         workspace: "revert-4".into(),
     };
-    let Stepped::Next(RevertAction::Prepare { workspace }) =
+    let Stepped::Next(RevertAction::Prepare { workspace, .. }) =
         report(&tx, id, "worker-1", created).unwrap()
     else {
         panic!("a created workspace is prepared");
@@ -137,4 +141,27 @@ fn restart_recovery_leaves_a_revert_this_run_claimed() {
     let revert = recorded(&tx.state(), id).unwrap().unwrap();
     assert!(!revert.record.resumed);
     assert_eq!(revert.record.worker.as_deref(), Some("worker-1"));
+}
+
+#[test]
+fn only_the_current_claim_and_attempt_can_replace_or_advance_a_worker() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = begun(&tx);
+    let first = Binding {
+        claim: ClaimId::for_test(1),
+        worker: "worker-1".into(),
+    };
+    let wrong = Binding {
+        claim: ClaimId::for_test(2),
+        ..first.clone()
+    };
+    assert!(replace(&tx, id, &wrong, "worker-1/1").is_err());
+    assert!(step(&tx, id, &wrong, &Event::Cancel).is_err());
+    replace(&tx, id, &first, "worker-1/1").unwrap();
+    assert!(replace(&tx, id, &first, "worker-1/2").is_err());
+    assert!(step(&tx, id, &first, &Event::Cancel).is_err());
+    let current = of_operation(&tx.state(), "worker-1").unwrap().unwrap();
+    assert_eq!(current.record.worker.as_deref(), Some("worker-1/1"));
+    assert!(!current.record.cancelled);
 }

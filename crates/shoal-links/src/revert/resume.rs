@@ -15,14 +15,14 @@ impl Links {
     /// state it recorded, with a new worker that acts with the scope of
     /// the space that asked for it, in the daemon's environment. One that
     /// fails is logged, and the others go on.
-    pub async fn resume_reverts(self: &Arc<Self>, daemon: &dyn Daemon) {
+    pub async fn resume_reverts(self: &Arc<Self>, daemon: Arc<dyn Daemon>) {
         let reverts = match operation::all(&self.store.state()) {
             Ok(reverts) => reverts,
             Err(error) => return log!("interrupted reverts not read: {error:#}"),
         };
         for revert in reverts.into_iter().filter(|revert| !revert.claimed) {
             let id = revert.id;
-            if let Err(error) = self.resume_revert(daemon, revert).await {
+            if let Err(error) = self.resume_revert(daemon.clone(), revert).await {
                 log!("revert {id} not resumed: {error:#}");
             }
         }
@@ -30,9 +30,13 @@ impl Links {
 
     /// Resume `revert` under a claim of this run, once its write re-reads
     /// it and finds it still unclaimed.
-    async fn resume_revert(self: &Arc<Self>, daemon: &dyn Daemon, revert: Revert) -> Result<()> {
+    async fn resume_revert(
+        self: &Arc<Self>,
+        daemon: Arc<dyn Daemon>,
+        revert: Revert,
+    ) -> Result<()> {
         let id = revert.id;
-        let created = created_workspace(daemon, &revert).await?;
+        let created = created_workspace(&*daemon, &revert).await?;
         let wanted = Wanted::exclusive(ClaimKind::OperationStep, [format!("revert:{id}")]);
         let restarted = (self.claims)
             .try_take_recorded(wanted, move |tx, claim| {
@@ -42,22 +46,23 @@ impl Links {
         let Some((claim, (revert, stepped))) = restarted else {
             return Ok(());
         };
-        if let Stepped::Ended { .. } = stepped {
+        if let Stepped::Ended { record, ending } = stepped {
             drop(claim);
-            self.followed(daemon, stepped).await;
+            super::finish::ended(&*daemon, &record, ending, None).await;
             return Ok(());
         }
         let caller = Caller::of_space(revert.record.scope.clone());
         let from = &revert.record.from;
-        (self.start_revert_worker(id, claim, from, (None, &caller)))
+        (self.start_revert_worker(daemon, id, claim, from, (None, &caller)))
             .await
             .map(drop)
     }
 }
 
-/// The workspace a creation the restart cut off made for `revert`, by the
-/// ID the revert recorded for it.
-async fn created_workspace(daemon: &dyn Daemon, revert: &Revert) -> Result<Option<SpaceId>> {
+pub(super) async fn created_workspace(
+    daemon: &dyn Daemon,
+    revert: &Revert,
+) -> Result<Option<SpaceId>> {
     let (RevertState::Creating, Some(git)) = (revert.state, &revert.record.git) else {
         return Ok(None);
     };

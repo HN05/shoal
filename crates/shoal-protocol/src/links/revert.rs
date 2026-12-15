@@ -72,6 +72,7 @@ pub enum RevertAction {
     },
     Prepare {
         workspace: SpaceId,
+        operation: Option<String>,
     },
     /// Commit the revert of `merged` with `message` on `start`.
     Revert {
@@ -90,29 +91,12 @@ pub enum RevertAction {
     Remove {
         workspace: SpaceId,
     },
-    End(RevertEnd),
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "end", rename_all = "snake_case")]
-pub enum RevertEnd {
-    /// The PR opened or was proposed, as the worker's `Opened` reported,
-    /// from `workspace` where Git made the revert. `warning` says what
-    /// went wrong after it opened.
-    Opened {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        workspace: Option<SpaceId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        warning: Option<String>,
-    },
-    Failed {
-        message: String,
-    },
+    End,
 }
 
 /// What a revert's operation ends with: the PR it opened or proposed, and
-/// the workspace Git made it in. A worker that a restarted daemon started
-/// after the PR opened knows no outcome; an alert names the PR instead.
+/// the workspace Git made it in. After a restart only the alert
+/// needs to identify an earlier publication.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RevertOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]

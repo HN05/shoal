@@ -1,6 +1,6 @@
 // A revert of a merged PR, as its operation records it and its decisions in
-// `revert/decide.rs` carry it on, across its worker's reports, cancels and
-// daemon restarts. docs/design/forge.md (Reverts) describes the revert.
+// `revert/decide.rs` carry it on, across its worker's reports, cancels,
+// worker losses and daemon restarts. docs/design/forge.md (Reverts) describes the revert.
 module reverts {
   // ---- What the store records
 
@@ -31,7 +31,6 @@ module reverts {
   // What the worker did and has yet to report.
   type Report = NoReport | Did | StepFailed
 
-  // A worker carries the revert out. A restart ends it.
   var working: bool
   var report: Report
   // The state whose step the report is about.
@@ -43,7 +42,7 @@ module reverts {
   var git: bool
   // The workspaces on the revert's branch.
   var workspaces: int
-  var committed: bool
+  var commits: int
   var prs: int
   var done: bool
   // The times Shoal asked the forge to revert.
@@ -61,7 +60,7 @@ module reverts {
     reportedAt' = NoRevert,
     git' = false,
     workspaces' = 0,
-    committed' = false,
+    commits' = 0,
     prs' = 0,
     done' = false,
     asked' = 0,
@@ -78,7 +77,7 @@ module reverts {
 
   action unchangedWorld = all {
     workspaces' = workspaces,
-    committed' = committed,
+    commits' = commits,
     prs' = prs,
     done' = done,
     asked' = asked,
@@ -101,7 +100,7 @@ module reverts {
     resumed' = false,
     ending' = NotEnded,
     workspaces' = 0,
-    committed' = false,
+    commits' = 0,
     prs' = 0,
     done' = false,
     asked' = 0,
@@ -133,7 +132,7 @@ module reverts {
       asked' = asked + 1,
       prs' = prs + 1,
       workspaces' = workspaces,
-      committed' = committed,
+      commits' = commits,
       done' = done,
     }),
   }
@@ -144,7 +143,7 @@ module reverts {
     recorded == Creating,
     took(all {
       workspaces' = workspaces + 1,
-      committed' = committed,
+      commits' = commits,
       prs' = prs,
       done' = done,
       asked' = asked,
@@ -163,7 +162,7 @@ module reverts {
     mayTakeStep,
     recorded == Reverting,
     took(all {
-      committed' = true,
+      commits' = if (commits == 0) 1 else commits,
       workspaces' = workspaces,
       prs' = prs,
       done' = done,
@@ -178,7 +177,7 @@ module reverts {
     took(all {
       prs' = if (prs == 0) 1 else prs,
       workspaces' = workspaces,
-      committed' = committed,
+      commits' = commits,
       done' = done,
       asked' = asked,
     }),
@@ -190,7 +189,7 @@ module reverts {
     took(all {
       done' = true,
       workspaces' = workspaces,
-      committed' = committed,
+      commits' = commits,
       prs' = prs,
       asked' = asked,
     }),
@@ -201,7 +200,7 @@ module reverts {
     recorded == Removing,
     took(all {
       workspaces' = 0,
-      committed' = false,
+      commits' = commits,
       prs' = prs,
       done' = done,
       asked' = asked,
@@ -219,7 +218,7 @@ module reverts {
     working' = working,
     git' = git,
     workspaces' = workspaces + 1,
-    committed' = committed,
+    commits' = commits,
     prs' = prs,
     done' = done,
     asked' = asked,
@@ -329,19 +328,27 @@ module reverts {
     unchangedWorld,
   }
 
-  // The daemon restarts, which ends the worker and what it held.
-  // `decide::restarted` resumes the revert with a new worker, takes on a
-  // workspace a cut-off creation made, and ends the forge's revert failed,
-  // since asking again could open a second PR.
-  action daemonRestarts = all {
+  // A lost worker leaves the caller connected. A restarted daemon
+  // knows only the record and what it finds on disk and on the forge.
+  action recover(restart: bool): bool = all {
     recorded != NoRevert,
     if (recorded == Asking) all {
       recorded' = NoRevert,
       ending' = Failed,
       knowsWorkspace' = knowsWorkspace,
       working' = false,
+    } else if (recorded == Creating and cancelled and workspaces == 0) all {
+      recorded' = NoRevert,
+      ending' = Cancelled,
+      knowsWorkspace' = false,
+      working' = false,
     } else if (recorded == Creating and workspaces > 0) all {
       recorded' = if (cancelled) Removing else Preparing,
+      ending' = ending,
+      knowsWorkspace' = true,
+      working' = true,
+    } else if (recorded == Opening and not(restart) and report == Did) all {
+      recorded' = Finishing,
       ending' = ending,
       knowsWorkspace' = true,
       working' = true,
@@ -351,7 +358,7 @@ module reverts {
       knowsWorkspace' = knowsWorkspace,
       working' = true,
     },
-    resumed' = true,
+    resumed' = (resumed or restart),
     report' = NoReport,
     reportedAt' = NoRevert,
     cancelled' = cancelled,
@@ -359,6 +366,9 @@ module reverts {
     git' = git,
     unchangedWorld,
   }
+
+  action daemonRestarts = recover(true)
+  action workerLost = recover(false)
 
   action step = any {
     begin,
@@ -374,6 +384,7 @@ module reverts {
     reportArrives,
     cancel,
     daemonRestarts,
+    workerLost,
   }
 
   // ---- Invariants
@@ -383,7 +394,9 @@ module reverts {
   // The revert makes one workspace, however often its creation runs.
   val oneWorkspace = workspaces <= 1
 
-  // It opens one PR, however often its opening runs.
+  val oneCommit = commits <= 1
+
+  // A publication is a PR or a proposal.
   val onePr = prs <= 1
 
   // It asks the forge once: a restart while the forge answers ends it.
@@ -398,7 +411,7 @@ module reverts {
 
   // A PR that failed to open leaves the workspace with its commit.
   val unopenedKeepsTheCommit =
-    (ended and ending == Unopened) implies (workspaces == 1 and committed)
+    (ended and ending == Unopened) implies (workspaces == 1 and commits == 1)
 
   val anEndedRevertHasNoWorker = recorded == NoRevert implies not(working)
 
@@ -409,6 +422,7 @@ module reverts {
 
   val invariants = and {
     oneWorkspace,
+    oneCommit,
     onePr,
     asksOnce,
     undoneLeavesNothing,
@@ -450,10 +464,24 @@ module reverts {
       .then(mergeReverted)
       .then(cancel)
       .then(reportArrives)
-      .expect(recorded == Removing and committed)
+      .expect(recorded == Removing and commits == 1)
       .then(workspaceRemoved)
       .then(reportArrives)
       .expect(ending == Cancelled and workspaces == 0 and prs == 0 and invariants)
+
+  run aLostWorkerKeepsTheCallerAndPublicationTest =
+    init.then(beginWith(true)).then(workerLost)
+      .then(workspaceCreated).then(workerLost)
+      .then(workspacePrepared).then(reportArrives)
+      .then(mergeReverted).then(workerLost).then(mergeReverted).then(reportArrives)
+      .then(prOpened).then(workerLost).then(cancel).then(workerLost)
+      .expect(recorded == Finishing and not(resumed))
+      .then(workspaceFinished).then(reportArrives)
+      .expect(ending == Opened and prs == 1 and commits == 1 and done and invariants)
+
+  run aLostWorkerDoesNotCreateACancelledWorkspaceTest =
+    init.then(beginWith(true)).then(cancel).then(workerLost)
+      .expect(ending == Cancelled and workspaces == 0 and invariants)
 
   // A restart while the forge reverts ends the revert without asking again.
   run aRestartWhileTheForgeRevertsEndsItTest =
