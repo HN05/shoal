@@ -378,13 +378,21 @@ fn a_pooled_start_blocked_on_spaces_of_two_machines_is_claimed_once_both_are_don
 }
 
 #[test]
-fn a_pooled_start_blocked_on_a_space_removed_while_it_waits_is_claimed() {
+fn a_pooled_start_waits_for_explicit_release_after_unfinished_removal() {
     let machines = machines();
     let sibling = workspace(&machines.hub, "sibling");
     let blocker = ["--branch", "child", "--add-blocker", &sibling];
     pooled_start(&started(&machines, &blocker));
-    listed_pooled(&machines, "child");
-    machines.hub.ok(&["rm", &sibling]);
+    let child = listed_pooled(&machines, "child");
+    let id = child["id"].as_str().unwrap();
+    machines.hub.ok(&["rm", &sibling, "--wait"]);
+    let command = format!("shoal set {id} --remove-blocker {sibling}");
+    wait_for("the hub to report the removed blocker", || {
+        let progress = machines.hub.ok(&["progress", "--space", id]);
+        let name = progress["blockers"][0]["name"].as_str()?;
+        name.contains(&command).then_some(())
+    });
+    machines.hub.ok(&["set", id, "--remove-blocker", &sibling]);
     let claimed = running_on_server(&machines, "child");
     let status = machines.server.ok(&["status", &claimed]);
     assert_eq!(status["workspace"]["state"], "ready", "{status}");
