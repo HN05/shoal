@@ -410,6 +410,7 @@ impl Repositories {
             None => Default::default(),
         };
         diagnostics.extend(local_diagnostics);
+        let parsed_diagnostics = diagnostics.clone();
         let layers = ConfigLayers {
             worktree_file,
             local_config,
@@ -421,7 +422,7 @@ impl Repositories {
             ..Default::default()
         };
         let layers = resolution::recover_layers(config, layers).await?;
-        self.report_config_diagnostics(&label, &layers, worktree)
+        self.report_config_diagnostics(&label, &layers, worktree, &parsed_diagnostics)
             .await;
         Ok(layers)
     }

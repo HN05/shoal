@@ -52,6 +52,14 @@ impl ConfigState {
         self.reported_config.changed(files, diagnostics)
     }
 
+    pub fn new_file_diagnostics(
+        &self,
+        directories: impl IntoIterator<Item = std::path::PathBuf>,
+        diagnostics: &[shoal_core::config::recovery::Diagnostic],
+    ) -> Vec<shoal_core::config::recovery::Diagnostic> {
+        self.reported_config.changed_files(directories, diagnostics)
+    }
+
     /// How the daemon reads settings' values.
     pub fn values(&self) -> &Arc<Values> {
         &self.values
