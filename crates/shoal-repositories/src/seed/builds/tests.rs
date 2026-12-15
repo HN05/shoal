@@ -416,6 +416,9 @@ async fn the_first_refresh_removes_an_earlier_daemon_s_container_before_any_buil
     // No seed to plan, so nothing but the recovery reaches the runtime.
     let checkout = repository(fixture.root.path(), "repo");
     let repo = fixture.register(checkout.display()).await;
+    let layout = Layout::of(&repo);
+    layout.claim().unwrap();
+    fs::write(layout.container_marker(), "unix:///run/podman.sock").unwrap();
     refresh(&fixture).await;
     refresh(&fixture).await;
     let removed = runtime.removed.lock().unwrap().clone();

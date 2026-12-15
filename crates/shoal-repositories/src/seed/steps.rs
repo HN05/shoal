@@ -244,6 +244,9 @@ impl<'a> Steps<'a> {
     /// and return how it exited. Whatever it leaves in its process group,
     /// or of its container, is gone before this returns.
     async fn wait(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
+        if let Some(container) = self.container {
+            container.record_launch()?;
+        }
         let waited = self.wait_in_group(step, stdout).await;
         if let Some(container) = self.container {
             container.remove().await;

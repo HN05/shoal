@@ -136,12 +136,37 @@ impl Containers for Refusing {
     }
 }
 
+/// A seed directory of the repository `r1` in a temporary directory.
+fn seed_layout(root: &Path) -> Layout {
+    let layout = Layout::new(root, &"r1".into());
+    layout.claim().unwrap();
+    layout
+}
+
 #[tokio::test(start_paused = true)]
-async fn a_leftover_container_is_removed_again_until_the_runtime_confirms_it_gone() {
+async fn a_recorded_container_is_removed_again_until_its_api_confirms_it_gone() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = seed_layout(root.path());
+    // An earlier daemon recorded the launch, and its API refuses at first,
+    // as a runtime's service that has not come back yet does.
+    fs::write(layout.container_marker(), "unix:///run/podman.sock").unwrap();
     let runtime = Refusing {
         failures: std::sync::Mutex::new(3),
         attempts: std::sync::Mutex::new(0),
     };
-    remove_leftover(&runtime, &"r1".into()).await;
+    remove_leftover(&runtime, (&"r1".into(), &layout)).await;
     assert_eq!(*runtime.attempts.lock().unwrap(), 4);
+    assert!(!layout.container_marker().exists());
+}
+
+#[tokio::test]
+async fn without_a_recorded_launch_no_container_is_left_to_remove() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = seed_layout(root.path());
+    let runtime = Refusing {
+        failures: std::sync::Mutex::new(0),
+        attempts: std::sync::Mutex::new(0),
+    };
+    remove_leftover(&runtime, (&"r1".into(), &layout)).await;
+    assert_eq!(*runtime.attempts.lock().unwrap(), 0);
 }

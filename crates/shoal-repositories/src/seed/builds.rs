@@ -201,8 +201,7 @@ impl Repositories {
 
     async fn refresh_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
         if self.seeds.first_refresh(&repo.id) {
-            self.remove_earlier_daemons_container(daemon, &repo.id)
-                .await;
+            self.remove_earlier_daemons_container(daemon, repo).await;
         }
         let layout = Layout::of(repo);
         let Some(plan) = self
@@ -227,14 +226,10 @@ impl Repositories {
     /// refresh plans or waits for a build, either of which a registry or
     /// memory pressure may hold up. Within one daemon's run, every build
     /// removes its containers before it ends.
-    async fn remove_earlier_daemons_container(
-        &self,
-        daemon: &dyn Daemon,
-        repository: &RepositoryId,
-    ) {
-        let slot = self.seeds.slot(repository);
+    async fn remove_earlier_daemons_container(&self, daemon: &dyn Daemon, repo: &Repository) {
+        let slot = self.seeds.slot(&repo.id);
         let _build = slot.gate().lock().await;
-        remove_leftover(daemon.containers(), repository).await;
+        remove_leftover(daemon.containers(), (&repo.id, &Layout::of(repo))).await;
     }
 
     /// The build the default branch's tip asks for under `plan`, or `None`
@@ -391,7 +386,7 @@ impl Repositories {
         let tip = &build.0;
         // Before the checkout, which a step's container left running by an
         // earlier build could write over.
-        remove_leftover(daemon.containers(), &repo.id).await;
+        remove_leftover(daemon.containers(), (&repo.id, layout)).await;
         {
             let _git = self.gates.lock_git(&repo.id).await;
             self.ensure_available(&repo.id).await?;
@@ -412,10 +407,10 @@ impl Repositories {
             StepIdentity::prepare(&self.paths, admission.scope_token(), &layout.worktree()).await?;
         let container = match &plan.image {
             Some(image) => {
-                let worktree = layout.worktree();
                 let mounts = caches.into_values();
                 let containers = daemon.containers();
-                Some(StepContainer::prepare(image, &repo.id, &worktree, mounts, containers).await?)
+                let seed = (&repo.id, layout);
+                Some(StepContainer::prepare(image, seed, mounts, containers).await?)
             }
             None => None,
         };

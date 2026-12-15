@@ -5,18 +5,22 @@
 use std::{
     collections::BTreeMap,
     ffi::OsString,
+    fs,
     path::{Path, PathBuf},
 };
 
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use backon::ExponentialBuilder;
-use shoal_core::process::usage::TreeUsage;
+use shoal_core::{
+    fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically},
+    process::usage::TreeUsage,
+};
 use shoal_daemon_base::log;
 use shoal_ids::repository_ids::RepositoryId;
 
-use super::image::SeedImage;
+use super::{Layout, image::SeedImage};
 use crate::daemon::Containers;
 
 /// The container a seed build's steps run in, one at a time under one name.
@@ -26,28 +30,46 @@ pub(super) struct StepContainer<'a> {
     /// The directories of the host it mounts, each at its host path.
     mounts: Vec<PathBuf>,
     containers: &'a dyn Containers,
+    /// Where the build records that a step's container may run.
+    marker: PathBuf,
 }
 
 impl<'a> StepContainer<'a> {
-    /// The container the steps of the seed of `repository` run in, in
-    /// `image`, through `containers`. It mounts the seed `worktree`, the
-    /// repository's Git directory and `caches`.
+    /// The container the steps of the seed of `repository`, in `layout`,
+    /// run in, in `image`, through `containers`. It mounts the seed
+    /// worktree, the repository's Git directory and `caches`.
     pub(super) async fn prepare(
         image: &'a SeedImage,
-        repository: &RepositoryId,
-        worktree: &Path,
+        (repository, layout): (&RepositoryId, &Layout),
         caches: impl IntoIterator<Item = PathBuf>,
         containers: &'a dyn Containers,
     ) -> Result<Self> {
-        let git = shoal_git::common_dir(worktree).await?;
-        let mut mounts = vec![worktree.to_owned(), git];
+        let worktree = layout.worktree();
+        let git = shoal_git::common_dir(&worktree).await?;
+        let mut mounts = vec![worktree, git];
         mounts.extend(caches);
         Ok(Self {
             image,
             name: container_name(repository),
             mounts,
             containers,
+            marker: layout.container_marker(),
         })
+    }
+
+    /// Record the runtime's API before a step starts the container, so a
+    /// daemon's end before its removal leaves the next daemon where to
+    /// remove it, even while no runtime answers discovery.
+    pub(super) fn record_launch(&self) -> Result<()> {
+        let docker_host = &self.image.runtime.docker_host;
+        // Whole or not at all: a record cut short by a full disk would name
+        // no API, and its removal would never succeed.
+        let options = ReplaceOptions {
+            permissions: Permissions::Temporary,
+            sync: true,
+        };
+        (replace_atomically(&self.marker, docker_host.as_bytes(), options))
+            .with_context(|| format!("write {}", self.marker.display()))
     }
 
     /// `argv` as the runtime's CLI runs it in this container, in
@@ -92,19 +114,32 @@ impl<'a> StepContainer<'a> {
     pub(super) async fn remove(&self) {
         let docker_host = &self.image.runtime.docker_host;
         remove_until_gone(self.containers, docker_host, &self.name).await;
+        forget_launch(&self.marker);
     }
 }
 
-/// Remove the container of a step of the seed of `repository` that a build
-/// left running, as when the daemon's end cut it short. The name is the same
-/// for every build of the repository, so nothing records it. Without a
-/// runtime, no container is left.
-pub(super) async fn remove_leftover(containers: &dyn Containers, repository: &RepositoryId) {
-    let Some(runtime) = containers.job_runtime().await else {
+/// Remove the container of a step of the seed of `repository`, in
+/// `layout`, that an earlier daemon's end left running, on the API its
+/// record names. The name is the same for every build of the repository.
+/// Without a record, every container a build started has gone.
+pub(super) async fn remove_leftover(
+    containers: &dyn Containers,
+    (repository, layout): (&RepositoryId, &Layout),
+) {
+    let marker = layout.container_marker();
+    let Ok(docker_host) = fs::read_to_string(&marker) else {
         return;
     };
-    let name = container_name(repository);
-    remove_until_gone(containers, &runtime.docker_host, &name).await;
+    remove_until_gone(containers, &docker_host, &container_name(repository)).await;
+    forget_launch(&marker);
+}
+
+/// Delete the record of a launch whose container is gone; one left behind
+/// only costs a removal of a container that has gone.
+fn forget_launch(marker: &Path) {
+    if let Err(error) = shoal_core::shoal_dirs::remove_file(marker) {
+        log!("{}: {error:#}", marker.display());
+    }
 }
 
 /// Remove the container `name` on the API at `docker_host`, trying again

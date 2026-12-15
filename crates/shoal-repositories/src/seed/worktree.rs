@@ -16,8 +16,8 @@ impl Repositories {
     /// running in its worktree. The caller holds a [`SeedStop`] and the
     /// repository's Git gate.
     pub(crate) async fn remove_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
-        super::container::remove_leftover(daemon.containers(), &repo.id).await;
         let layout = Layout::of(repo);
+        super::container::remove_leftover(daemon.containers(), (&repo.id, &layout)).await;
         let worktree = layout.worktree();
         if worktree.symlink_metadata().is_ok() {
             ensure_seed_worktree(repo, &layout).await?;

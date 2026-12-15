@@ -118,7 +118,14 @@ impl Layout {
             remove_tree(&directory, &[])?;
         }
         remove_file(&self.log())?;
+        remove_file(&self.container_marker())?;
         self.dir.unmark()
+    }
+
+    /// The `DOCKER_HOST` of the API a build in an image started a step's
+    /// container on, until a removal confirms the container gone.
+    pub(super) fn container_marker(&self) -> PathBuf {
+        self.root().join("container")
     }
 
     /// Output of the latest seed build, for diagnosing a failure.

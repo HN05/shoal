@@ -383,8 +383,10 @@ directory and its shared caches, each at its host path, and the build's
 `[env]`. Its output goes to `.seed/build.log` as on the host. Each build
 removes the step's container before it checks the worktree out and after
 each step, and tries a removal that fails again until the container is gone.
-The daemon's first check of each repository's seed after it starts removes
-one an earlier daemon left. Removing the seed removes the container too.
+The build records the runtime's API in `.seed/container` while a step's
+container may run. The daemon's first check of each repository's seed after
+it starts removes the container that record names, as does removing the
+seed.
 
 The build pulls the image when the runtime lacks it, and again every hour,
 so a tag pushed again rebuilds the seed. When a later pull fails, the build
