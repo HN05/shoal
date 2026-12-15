@@ -91,4 +91,27 @@ module diskEmergency {
       paused(stop(stop(Working, false), false)) == Recovering and
       stop(paused(stop(Working, false)), true) == Cancelled
     )
+
+  type Job = Preparing | Launching | Launched | Deferred
+  type Plan = WatchLaunch | Rerun | Released
+
+  pure def afterSnapshot(job: Job): Job =
+    match job {
+      | Preparing => Deferred
+      | Launching => Launched
+      | _ => job
+    }
+
+  pure def settle(plan: Plan, job: Job): Plan =
+    if (plan != WatchLaunch) plan
+    else if (job == Launched) Rerun
+    else if (job == Deferred) Released
+    else WatchLaunch
+
+  run anInFlightLaunchKeepsItsRerunTest =
+    init.expect(
+      settle(WatchLaunch, Launching) == WatchLaunch and
+      settle(WatchLaunch, afterSnapshot(Launching)) == Rerun and
+      settle(WatchLaunch, afterSnapshot(Preparing)) == Released
+    )
 }

@@ -472,8 +472,7 @@ stop. The wrapper runs apart from the daemon's service, as
 service stop leaves it running too.
 
 A job ends only on the forge's word. Stopping a job, as `shoal daemon stop`
-does, therefore cancels its run on the forge. Disk protection leaves jobs
-running.
+does, therefore cancels its run on the forge.
 
 ### Cut-off jobs rerun
 
@@ -482,10 +481,12 @@ announced sleep, the stop before a system shutdown, and a logout's or
 shutdown's signal to the job's wrapper. These end the job without cancelling
 its run, since that would end the run's other jobs too.
 
-Disk protection snapshots running claims in memory before it signals wrappers.
+Disk protection snapshots running and starting claims before it signals
+wrappers. A claim checks admission again after preparing the command.
+If a launch is already in progress, the stop plan waits for the claim to
+finish and keeps the rerun even if the wrapper has already exited.
 The runner keeps each claim until it records the rerun or reports that it
-cannot identify the job. If the wrapper exits first, the runner still uses
-that claim to request a rerun. A daemon crash before persistence loses the
+cannot identify the job. A daemon crash before persistence loses the
 in-memory plan.
 
 For other stops, before it signals anything, Shoal reports that job alone cancelled through the

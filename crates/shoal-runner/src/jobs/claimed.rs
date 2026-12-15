@@ -47,6 +47,7 @@ impl Runner {
         id: &QueueEntryId,
         execution: ExecutionId,
     ) -> Result<()> {
+        self.note_disk_launch(id);
         let (id, now) = (id.to_owned(), UnixTime::now());
         self.store
             .write(move |tx| {

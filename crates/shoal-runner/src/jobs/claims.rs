@@ -207,11 +207,10 @@ impl Runner {
         if daemon.queue().queue_suspended() {
             return Ok(Claim::Suspended);
         }
-        self.take_over_entry(&claim.entry.id).await?;
         let (command, backend, jobserver) = self.job_command(daemon, &claim, job).await?;
         let runner = command.runner;
         let launched = (self.launch_claimed(daemon, &claim, command, (backend, jobserver))).await;
-        if launched.is_err()
+        if !matches!(launched, Ok(Claim::Started))
             && let Some(runner) = runner
             && let Err(error) = claim
                 .forge
@@ -220,7 +219,7 @@ impl Runner {
         {
             log!("runner: {error:#}");
         }
-        launched.map(|()| Claim::Started)
+        launched
     }
 
     /// Put in place what `command` needs and run it for `claim`'s job on
@@ -232,7 +231,7 @@ impl Runner {
         claim: &Claimed<'_>,
         command: JobCommand,
         (backend, jobserver): (Backend, Option<PathBuf>),
-    ) -> Result<()> {
+    ) -> Result<Claim> {
         if let Some(runner) = command.runner {
             self.record_job_runner(&claim.entry.id, runner).await?;
         }
@@ -244,12 +243,18 @@ impl Runner {
             let _files = self.jobs.job_files().await;
             prepare_job_files(claim.workspace, &command).await?;
         }
+        if daemon.queue().queue_suspended() {
+            return Ok(Claim::Suspended);
+        }
+        self.take_over_entry(&claim.entry.id).await?;
         let log = self.job_directory(&claim.entry.id).join("job.log");
         let execution = daemon
             .executions()
             .launch_job_command(claim.workspace, (log, jobserver), command)
             .await?;
-        self.record_job_execution(&claim.entry.id, execution).await
+        self.record_job_execution(&claim.entry.id, execution)
+            .await?;
+        Ok(Claim::Started)
     }
 
     /// Record the job of `entry` as claimed in `workspace`, with the

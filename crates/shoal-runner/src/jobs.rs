@@ -138,7 +138,7 @@ fn read_due(read: Option<Instant>, interval: Duration, now: Instant) -> bool {
 /// failed to change or found its permits all held, and the jobs being claimed.
 #[derive(Default)]
 pub struct Runners {
-    disk_stops: Mutex<HashMap<QueueEntryId, (ClaimedJob, JobStop)>>,
+    disk_stops: Mutex<HashMap<QueueEntryId, disk::Pending>>,
     failures: Mutex<HashMap<RepositoryId, Instant>>,
     permits_busy: Mutex<HashMap<RepositoryId, Instant>>,
     /// When the forge's waiting jobs were last read.

@@ -1784,6 +1784,52 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
 }
 
 #[tokio::test]
+async fn disk_stop_keeps_a_job_that_launches_after_the_snapshot() {
+    let fixture = fixture(vec![job("h6", 8, 6)], "").await;
+    let manager = &fixture.manager;
+    refresh_waiting_jobs(manager).await;
+    manager.agents.dispatch_queue(&**manager).await.unwrap();
+    let entry = admitted_jobs(manager).await.remove(0);
+    let claiming = manager
+        .runner
+        .begin_claim(&entry.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let forge = crate::forge::ForgeRepo::resolve(
+        &format!("http://{}/team/repo", fixture.server.host),
+        &manager.forges.hosts(),
+    )
+    .await
+    .unwrap();
+    manager
+        .runner
+        .create_claimed_workspace(&**manager, &entry, &forge, entry.job.as_deref().unwrap())
+        .await
+        .unwrap();
+    let stop = JobStop::DiskSpace {
+        path: "/state".into(),
+        free_bytes: 0,
+        stop_gib: 2,
+        resume_gib: 5,
+    };
+    manager.runner.plan_disk_stops(stop.clone());
+    assert!(!manager.runner.finish_disk_stops(&**manager).await);
+    assert!(logged_stops(manager).is_empty());
+    manager
+        .runner
+        .record_job_execution(&entry.id, ExecutionId::generate())
+        .await
+        .unwrap();
+    claiming.release().await.unwrap();
+    finish_ended_jobs(manager).await;
+    assert!(manager.runner.finish_disk_stops(&**manager).await);
+    assert_eq!(logged_stops(manager), [stop]);
+    manager.runner.rerun_stopped_jobs().await.unwrap();
+    assert_eq!(reruns(&fixture, 8), 1);
+}
+
+#[tokio::test]
 async fn disk_stop_keeps_the_rerun_when_the_runner_exits_before_persistence() {
     let fixture = fixture(vec![job("h6", 8, 6)], "").await;
     let manager = &fixture.manager;
