@@ -21,12 +21,31 @@ fn listing() -> String {
 
 #[test]
 fn each_simulator_holds_its_launchd_sims_tree() {
+    let pids = |members: &Vec<Member>| {
+        let mut pids: Vec<_> = members.iter().map(|member| member.pid).collect();
+        pids.sort_unstable();
+        pids
+    };
+    let booted = simulators(&listing());
+    let found: BTreeMap<_, _> = booted
+        .iter()
+        .map(|(device, members)| (device.as_str(), pids(members)))
+        .collect();
     assert_eq!(
-        simulators(&listing()),
-        BTreeMap::from([
-            (CLONE.to_owned(), (30000 + 400000 + 100000) * 1024),
-            (DEVICE.to_owned(), (20000 + 300000) * 1024),
-        ])
+        found,
+        BTreeMap::from([(CLONE, vec![600, 601, 602]), (DEVICE, vec![500, 501])])
+    );
+}
+
+#[test]
+fn a_simulator_holds_each_process_s_footprint_else_its_resident_size() {
+    let booted = simulators(&listing());
+    // The footprint counts compressed and swapped pages; process 602 ended
+    // since `ps` listed it.
+    let footprint = |pid: u32| (pid != 602).then_some(u64::from(pid) << 20);
+    assert_eq!(
+        held(&booted[CLONE], footprint),
+        (600 << 20) + (601 << 20) + 100000 * 1024
     );
 }
 

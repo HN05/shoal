@@ -908,8 +908,10 @@ without a jobserver at its whole estimate, since the wrapper reports no N.
 On macOS, parallel testing boots simulator clones of a GB or more each,
 which run under CoreSimulatorService and launchd outside the run's tree.
 The `xcode` tool reads `ps` with each read of the tree, and the run holds
-what each simulator's `launchd_sim` and the processes below it hold, for
-each simulator booted after the run began. One that another run boots
+the physical footprint of each simulator's `launchd_sim` and the processes
+below it, for each simulator booted after the run began. The footprint
+counts compressed and swapped pages, which `ps`'s resident size leaves
+out. One that another run boots
 meanwhile counts for both, which errs high. Linux runs commands in scopes
 and boots no simulators, so it reads nothing outside them.
 

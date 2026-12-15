@@ -1,6 +1,7 @@
 //! The simulators a run boots, as `ps` lists their processes: each booted
 //! device runs under a `launchd_sim` of its own, whose arguments name the
-//! device's folder.
+//! device's folder. Each process holds its physical footprint, which
+//! counts compressed and swapped pages that `ps`'s resident size leaves out.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::Result;
@@ -31,14 +32,36 @@ impl MemoryOutside for Booted {
     fn read(&mut self) -> Result<u64> {
         let booted = simulators(&list()?).into_iter();
         let since = booted.filter(|(device, _)| !self.before.contains(device));
-        Ok(since.map(|(_, bytes)| bytes).sum())
+        Ok(since
+            .map(|(_, processes)| held(&processes, footprint))
+            .sum())
     }
+}
+
+fn footprint(pid: u32) -> Option<u64> {
+    let reading = crate::process::usage::read(pid).ok().flatten();
+    reading.map(|reading| reading.memory)
+}
+
+/// What `processes` hold by `footprint`, or by their resident size where
+/// it does not read, as for a process that ended since `ps` listed it.
+fn held(processes: &[Member], footprint: impl Fn(u32) -> Option<u64>) -> u64 {
+    (processes.iter())
+        .map(|member| footprint(member.pid).unwrap_or(member.resident))
+        .sum()
 }
 
 fn list() -> Result<String> {
     let program = crate::tools::Tool::Ps.program();
     let output = std::process::Command::new(program).args(LISTING).output();
     shoal_subprocess::checked_output(program, output)
+}
+
+/// A process of a simulator, with its resident size in bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Member {
+    pid: u32,
+    resident: u64,
 }
 
 struct Process<'a> {
@@ -69,9 +92,9 @@ fn field(text: &str) -> Option<(&str, &str)> {
     Some((&text[..end], text[end..].trim_start()))
 }
 
-/// Each booted simulator's device folder with what its processes hold, in
-/// bytes, from `listing`, as `ps` prints it with [`LISTING`].
-fn simulators(listing: &str) -> BTreeMap<String, u64> {
+/// Each booted simulator's device folder with the processes of its
+/// `launchd_sim`'s tree, from `listing`, as `ps` prints it with [`LISTING`].
+fn simulators(listing: &str) -> BTreeMap<String, Vec<Member>> {
     let processes: Vec<Process> = listing.lines().filter_map(Process::parse).collect();
     let mut children: HashMap<u32, Vec<&Process>> = HashMap::new();
     for process in &processes {
@@ -80,21 +103,28 @@ fn simulators(listing: &str) -> BTreeMap<String, u64> {
     let mut booted = BTreeMap::new();
     for process in &processes {
         if let Some(device) = launched_device(process.command) {
-            *booted.entry(device.to_owned()).or_default() += tree_bytes(process, &children);
+            let members = tree(process, &children);
+            booted
+                .entry(device.to_owned())
+                .or_insert_with(Vec::new)
+                .extend(members);
         }
     }
     booted
 }
 
-fn tree_bytes(root: &Process, children: &HashMap<u32, Vec<&Process>>) -> u64 {
-    let mut kib = 0;
+fn tree(root: &Process, children: &HashMap<u32, Vec<&Process>>) -> Vec<Member> {
+    let mut members = Vec::new();
     let mut pending = vec![root];
     while let Some(process) = pending.pop() {
-        kib += process.kib;
+        members.push(Member {
+            pid: process.pid,
+            resident: process.kib * 1024,
+        });
         let below = children.get(&process.pid).into_iter().flatten();
         pending.extend(below.filter(|child| child.pid != process.pid));
     }
-    kib * 1024
+    members
 }
 
 /// The device folder a `launchd_sim` command names, under CoreSimulator's
