@@ -26,7 +26,6 @@ pub(crate) struct SharedFiles;
 #[derive(Default)]
 pub(crate) struct Files {
     sharing: Sharing,
-    problem: std::sync::Mutex<Option<String>>,
 }
 
 impl Kind for SharedFiles {
@@ -77,17 +76,11 @@ impl Kind for SharedFiles {
     }
 
     fn sendable<'a>(
-        hub: &'a Hub,
-        daemon: &'a dyn Daemon,
+        _: &'a Hub,
+        _: &'a dyn Daemon,
         edits: Vec<Edit<Self>>,
     ) -> BoxFuture<'a, Vec<Edit<Self>>> {
-        async move {
-            match hub.shared_files_valid(daemon, !edits.is_empty()).await {
-                true => edits,
-                false => Vec::new(),
-            }
-        }
-        .boxed()
+        futures_util::future::ready(edits).boxed()
     }
 
     fn take<'a>(
@@ -127,7 +120,7 @@ impl Hub {
     async fn reload_shared(&self, daemon: &dyn Daemon) {
         if let Err(error) = daemon.global_config().reload_config().await {
             let message = format!(
-                "The shared config the hub sent does not load on this machine, which keeps its previous settings: {error:#}; fix it, then run shoal config reload"
+                "Shoal could not apply the shared files from the hub: {error:#}. Check the named file and run shoal config reload"
             );
             log!("hub: {message}");
             (self.notify(
@@ -155,41 +148,6 @@ impl Hub {
             message,
         ))
         .await;
-    }
-
-    /// Without edits they hold the copies agreed on, which loaded,
-    /// so the problem the user last heard of is gone.
-    async fn shared_files_valid(&self, daemon: &dyn Daemon, edited: bool) -> bool {
-        let problem_told = &self.shared_files.problem;
-        if !edited {
-            *problem_told.lock().unwrap() = None;
-            return true;
-        }
-        let paths = self.paths.clone();
-        let loaded = tokio::task::spawn_blocking(move || Shared::load(&paths)).await;
-        let problem = match loaded {
-            Ok(Ok(_)) => None,
-            Ok(Err(error)) => Some(format!("{error:#}")),
-            Err(error) => Some(format!("{error:#}")),
-        };
-        let told = std::mem::replace(&mut *problem_told.lock().unwrap(), problem.clone());
-        let Some(problem) = problem else {
-            return true;
-        };
-        if told.as_ref() != Some(&problem) {
-            let message = format!(
-                "The shared config is invalid, so this machine sends the hub none of its edits: {problem}; fix it, then run shoal config reload"
-            );
-            log!("hub: {message}");
-            (self.notify(
-                daemon,
-                About::named(None),
-                AlertKind::EnvironmentProblem,
-                message,
-            ))
-            .await;
-        }
-        false
     }
 }
 
