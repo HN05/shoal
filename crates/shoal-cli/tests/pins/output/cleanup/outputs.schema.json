@@ -74,6 +74,32 @@
       ],
       "type": "object"
     },
+    "CachePlan": {
+      "properties": {
+        "device": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inodes": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "device",
+        "inodes"
+      ],
+      "type": "object"
+    },
     "CleanupReason": {
       "oneOf": [
         {
@@ -463,6 +489,39 @@
     "CommitId": {
       "type": "string"
     },
+    "Disk": {
+      "properties": {
+        "device": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "free_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "pressure": {
+          "$ref": "#/$defs/Pressure"
+        }
+      },
+      "required": [
+        "path",
+        "device",
+        "free_bytes",
+        "pressure"
+      ],
+      "type": "object"
+    },
     "Kept": {
       "properties": {
         "reason": {
@@ -518,6 +577,24 @@
         "subject"
       ],
       "type": "object"
+    },
+    "Machine": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
     },
     "OutputCleanup": {
       "properties": {
@@ -676,6 +753,105 @@
         }
       ]
     },
+    "OutputTarget": {
+      "properties": {
+        "device": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outputs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "worktree": {
+          "$ref": "#/$defs/WorktreeId"
+        }
+      },
+      "required": [
+        "worktree",
+        "path",
+        "device",
+        "outputs"
+      ],
+      "type": "object"
+    },
+    "Plan": {
+      "properties": {
+        "caches": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CachePlan"
+          },
+          "type": "object"
+        },
+        "machine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Machine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/OutputTarget"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "machine",
+        "outputs",
+        "caches"
+      ],
+      "type": "object"
+    },
+    "Pressure": {
+      "enum": [
+        "unknown",
+        "disabled",
+        "stop",
+        "cleanup",
+        "warning",
+        "reset",
+        "clear"
+      ],
+      "type": "string"
+    },
+    "Recovery": {
+      "properties": {
+        "cache_estimates": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "disks": {
+          "items": {
+            "$ref": "#/$defs/Disk"
+          },
+          "type": "array"
+        },
+        "plan": {
+          "$ref": "#/$defs/Plan"
+        }
+      },
+      "required": [
+        "plan",
+        "cache_estimates",
+        "disks"
+      ],
+      "type": "object"
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -716,6 +892,9 @@
         "failed"
       ],
       "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -749,6 +928,16 @@
         "$ref": "#/$defs/OutputCleanup"
       },
       "type": "array"
+    },
+    "recovery": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Recovery"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "removed": {
       "items": {

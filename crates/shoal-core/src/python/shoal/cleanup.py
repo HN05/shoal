@@ -51,6 +51,7 @@ def caches(
     dry_run: bool = False,
     repo: Optional[Text] = None,
     yes: bool = False,
+    machine: Optional[Union[bool, Text]] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Report:
     return _runtime.call(
@@ -59,6 +60,7 @@ def caches(
             _runtime.switch("--dry-run", dry_run),
             _runtime.value("--repo", repo),
             _runtime.switch("--yes", yes),
+            _runtime.optional_value("--machine", machine),
         ],
         stdin=stdin,
     )
@@ -69,6 +71,7 @@ def outputs(
     dry_run: bool = False,
     repo: Optional[Text] = None,
     yes: bool = False,
+    machine: Optional[Union[bool, Text]] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
@@ -79,6 +82,7 @@ def outputs(
             _runtime.switch("--dry-run", dry_run),
             _runtime.value("--repo", repo),
             _runtime.switch("--yes", yes),
+            _runtime.optional_value("--machine", machine),
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
         ],

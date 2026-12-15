@@ -169,6 +169,80 @@
         "space": "space 10"
       }
     ],
+    "recovery": {
+      "cache_estimates": {
+        "8399cf16-eaf4-4b70-8fa5-d29d48557f96": 4096
+      },
+      "disks": [
+        {
+          "device": null,
+          "free_bytes": null,
+          "path": "/disk/0",
+          "pressure": "unknown"
+        },
+        {
+          "device": 1,
+          "free_bytes": 1073741824,
+          "path": "/disk/1",
+          "pressure": "stop"
+        },
+        {
+          "device": 2,
+          "free_bytes": 2147483648,
+          "path": "/disk/2",
+          "pressure": "cleanup"
+        },
+        {
+          "device": 3,
+          "free_bytes": 3221225472,
+          "path": "/disk/3",
+          "pressure": "warning"
+        },
+        {
+          "device": 4,
+          "free_bytes": 4294967296,
+          "path": "/disk/4",
+          "pressure": "reset"
+        },
+        {
+          "device": 5,
+          "free_bytes": 5368709120,
+          "path": "/disk/5",
+          "pressure": "clear"
+        },
+        {
+          "device": 6,
+          "free_bytes": 6442450944,
+          "path": "/disk/6",
+          "pressure": "disabled"
+        }
+      ],
+      "plan": {
+        "caches": {
+          "8399cf16-eaf4-4b70-8fa5-d29d48557f96": {
+            "device": 1,
+            "inodes": {
+              "shared/go": 42
+            },
+            "path": "/work/.caches"
+          }
+        },
+        "machine": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f60",
+          "name": "laptop"
+        },
+        "outputs": {
+          "8399cf16-eaf4-4b70-8fa5-d29d48557f00": {
+            "device": 1,
+            "outputs": [
+              "target"
+            ],
+            "path": "/work/app",
+            "worktree": "8399cf16-eaf4-4b70-8fa5-d29d48557f61"
+          }
+        }
+      }
+    },
     "removed": [],
     "removed_ids": [],
     "retained": []
@@ -241,6 +315,15 @@
       }
     ],
     "outputs": [],
+    "recovery": {
+      "cache_estimates": {},
+      "disks": [],
+      "plan": {
+        "caches": {},
+        "machine": null,
+        "outputs": {}
+      }
+    },
     "removed": [],
     "removed_ids": [],
     "retained": []

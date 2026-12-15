@@ -452,6 +452,13 @@ class CacheCleanupFailed:
 
 
 @dataclass(frozen=True)
+class CachePlan:
+    path: str
+    device: int
+    inodes: Dict[str, int]
+
+
+@dataclass(frozen=True)
 class Caffeine:
     since: UnixTime
     level: KeepAwake
@@ -1744,6 +1751,14 @@ class DiscardedAgents:
     launches: Optional[List[QueueEntry]] = _runtime.field(absent=None)
     skipped: Optional[List[Skipped2]] = _runtime.field(absent=None)
     failed: List[Failure]
+
+
+@dataclass(frozen=True)
+class Disk:
+    path: str
+    device: Optional[int]
+    free_bytes: Optional[int]
+    pressure: Pressure
 
 
 @dataclass(frozen=True)
@@ -5327,6 +5342,14 @@ class OutputSkipTracked:
 
 
 @dataclass(frozen=True)
+class OutputTarget:
+    worktree: WorktreeId
+    path: str
+    device: int
+    outputs: List[str]
+
+
+@dataclass(frozen=True)
 class Overview:
     pools: List[PoolStatus]
     leases: List[ResourceLease]
@@ -5499,6 +5522,13 @@ class PermissionsConfig:
     read_any_space: Optional[Acting] = _runtime.field(absent=None)
     control_any_space: Optional[Acting] = _runtime.field(absent=None)
     agent_tool_calls: Optional[ToolCalls] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class Plan:
+    machine: Optional[Machine]
+    outputs: Dict[str, OutputTarget]
+    caches: Dict[str, CachePlan]
 
 
 @dataclass(frozen=True)
@@ -6013,6 +6043,13 @@ class RecordedBlocker:
 
 
 @dataclass(frozen=True)
+class Recovery:
+    plan: Plan
+    cache_estimates: Dict[str, int]
+    disks: List[Disk]
+
+
+@dataclass(frozen=True)
 class RefWorktree:
     branch: Optional[BranchName] = _runtime.field(absent=None)
 
@@ -6186,6 +6223,7 @@ class Reparented:
 @dataclass(frozen=True)
 class Report:
     dry_run: bool
+    recovery: Optional[Recovery] = _runtime.field(absent=None)
     removed: List[str]
     removed_ids: List[SpaceId]
     retained: List[Retained]
@@ -9040,6 +9078,7 @@ Presence = Union[
     PresenceMoving,
 ]
 Preset = Literal["server", "web", "simulator"]
+Pressure = Literal["unknown", "disabled", "stop", "cleanup", "warning", "reset", "clear"]
 PressureReading = Union[
     PressureReadingInUse,
     PressureReadingFullStall,
