@@ -55,7 +55,9 @@ fn caches_are_created_emptied_and_removed_only_when_owned() {
     fs::create_dir(&dropped).unwrap();
 
     assert_eq!(layout.list().unwrap(), ["dropped", "go", "sccache"]);
-    let moved = layout.move_aside().unwrap();
+    let plan = layout.plan().unwrap().unwrap();
+    layout.move_aside(&plan).unwrap();
+    let moved: Vec<_> = plan.inodes.into_keys().collect();
     assert_eq!(moved, ["dropped", "go", "sccache"]);
     assert!(layout.list().unwrap().is_empty());
     assert!(!dropped.exists());
@@ -66,13 +68,13 @@ fn caches_are_created_emptied_and_removed_only_when_owned() {
 
     let other = Layout::new(root.path(), &"other".into());
     assert!(other.prepare(&configured(&["go"])).is_err());
-    assert!(other.move_aside().is_err());
+    assert!(other.plan().is_err());
     other.remove().unwrap();
     assert!(directories["sccache"].is_dir());
 
     layout.remove().unwrap();
     assert!(!directory.exists());
-    assert!(layout.move_aside().unwrap().is_empty());
+    assert!(layout.plan().unwrap().is_none());
 }
 
 #[test]
@@ -88,7 +90,7 @@ fn emptying_keeps_the_caches_of_preset_files() {
         ]))
         .unwrap();
     assert_eq!(layout.list().unwrap(), ["go", presets::XCODE_CACHE]);
-    assert_eq!(layout.move_aside().unwrap(), ["go", presets::XCODE_CACHE]);
+    layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap();
     layout.purge().unwrap();
     assert!(!directories["go"].exists());
     assert!(!directories[presets::XCODE_CACHE].exists());
@@ -101,4 +103,21 @@ fn emptying_keeps_the_caches_of_preset_files() {
     assert!(xcode.join(presets::xcode::XCCONFIG).is_file());
     assert!(xcode.join(presets::xcode::BIN).join("xcodebuild").is_file());
     assert!(layout.list().unwrap().is_empty());
+}
+
+#[test]
+fn a_changed_cache_set_keeps_every_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    let original = layout.prepare(&configured(&["go"])).unwrap();
+    let plan = layout.plan().unwrap().unwrap();
+    let added = layout.prepare(&configured(&["new"])).unwrap();
+    assert!(layout.move_aside(&plan).is_err());
+    assert!(added["new"].is_dir());
+    assert!(original["go"].is_dir());
+    fs::rename(&added["new"], root.path().join("new")).unwrap();
+    fs::rename(&original["go"], root.path().join("old")).unwrap();
+    layout.prepare(&configured(&["go"])).unwrap();
+    assert!(layout.move_aside(&plan).is_err());
+    assert!(original["go"].is_dir());
 }

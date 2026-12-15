@@ -106,3 +106,10 @@ impl Selection {
         self.spaces == Pick::None && self.caches == Pick::None && self.outputs != Pick::None
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CachePlan {
+    pub path: std::path::PathBuf,
+    pub device: u64,
+    pub inodes: std::collections::BTreeMap<String, u64>,
+}

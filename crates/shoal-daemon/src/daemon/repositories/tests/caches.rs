@@ -119,7 +119,7 @@ async fn caches_empty_only_while_nothing_uses_them() {
     // A pass interrupted before purging leaves nothing behind for long.
     let layout = Layout::of(&repo);
     crate::caches::directories(&repo, &configured).unwrap();
-    assert_eq!(layout.move_aside().unwrap(), ["go"]);
+    layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap();
     let trash = layout.root().join("trash");
     assert!(trash.is_dir());
     assert_eq!(

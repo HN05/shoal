@@ -371,7 +371,7 @@ async fn cleanup_reads_space_again_after_purging_leftover_caches() {
     crate::caches::directories(&repo, &caches).unwrap();
     // A pass interrupted after moving the caches aside.
     let layout = Layout::of(&repo);
-    layout.move_aside().unwrap();
+    layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap();
     let readings = AtomicUsize::new(0);
     let critical = manager.config().machine.overload.disk.stop_free_bytes() - 1;
     let available = |_: &Path| {

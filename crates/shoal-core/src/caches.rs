@@ -9,7 +9,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
+use shoal_protocol::cleanup::CachePlan;
+use std::os::unix::fs::MetadataExt;
 
 use crate::{
     config::repo::Cache,
@@ -97,25 +99,50 @@ impl Layout {
         Ok(names)
     }
 
-    /// Callers keep tracked executions from starting meanwhile.
-    pub fn move_aside(&self) -> Result<Vec<String>> {
+    pub fn plan(&self) -> Result<Option<CachePlan>> {
         let names = self.list()?;
         if names.is_empty() {
-            return Ok(names);
+            return Ok(None);
         }
         self.dir.ensure_own()?;
+        let path = self.root().join(SHARED);
+        let device = self.root().metadata()?.dev();
+        let mut inodes = BTreeMap::new();
+        for name in names {
+            let cache = self
+                .owned(&name)
+                .with_context(|| format!("cannot verify ownership of cache {name}"))?;
+            let metadata = cache.symlink_metadata()?;
+            ensure!(
+                metadata.dev() == device,
+                "cache {name} is on another filesystem"
+            );
+            inodes.insert(name, metadata.ino());
+        }
+        Ok(Some(CachePlan {
+            path,
+            device,
+            inodes,
+        }))
+    }
+
+    pub fn move_aside(&self, plan: &CachePlan) -> Result<()> {
+        ensure!(
+            self.plan()?.as_ref() == Some(plan),
+            "shared caches changed since preview. Preview cleanup again"
+        );
         let batch = self
             .root()
             .join(TRASH)
             .join(uuid::Uuid::new_v4().to_string());
         fs::create_dir_all(&batch)?;
         let shared = self.root().join(SHARED);
-        for name in &names {
+        for name in plan.inodes.keys() {
             let cache = shared.join(name);
             fs::rename(&cache, batch.join(name))
                 .with_context(|| format!("move {} aside", cache.display()))?;
         }
-        Ok(names)
+        Ok(())
     }
 
     pub fn purge(&self) -> Result<()> {

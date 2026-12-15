@@ -570,7 +570,9 @@ A cache is disposable, so `shoal cleanup caches` and disk space cleanup empty
 it. They do so only while no tracked execution or seed build of the
 repository runs. Registering an execution prepares the directories in the
 transaction that records it. So emptying under the store's write lock cannot
-race a start.
+race a start. A preview only reads the execution records. Before moving
+anything, cleanup checks that the shared directory still holds the same
+cache names and inodes on the same device and that Shoal owns them.
 
 ## Superseded CI
 

@@ -1,65 +1,67 @@
-//! Emptying a repository's shared tool caches, which only happens while
-//! nothing Shoal started can be using them.
 use anyhow::Result;
-use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::State;
-
 use shoal_core::caches::Layout;
-use shoal_protocol::{cleanup::Emptying, model::Repository};
+use shoal_protocol::{
+    cleanup::{CachePlan, Emptying},
+    model::Repository,
+};
 
-use crate::Repositories;
+use crate::{Repositories, contents::repository_has_executions};
 
 impl Repositories {
-    /// Empty the repository's shared caches unless a tracked execution in one
-    /// of its workspaces or its seed build is running; `None` when it has none.
     pub async fn empty_caches(&self, repo: &Repository, dry_run: bool) -> Result<Option<Emptying>> {
         let layout = Layout::of(repo);
         if !dry_run {
-            // An interrupted pass may have left emptied caches behind.
-            let purging = layout.clone();
-            tokio::task::spawn_blocking(move || purging.purge()).await??;
+            purge(layout.clone()).await?;
         }
-        let caches = layout.list()?;
-        if caches.is_empty() {
+        let Some(plan) = layout.plan()? else {
             return Ok(None);
-        }
-        let Some(_seed) = self.pause_idle_seed(&repo.id) else {
-            return Ok(Some(Emptying::Busy { caches }));
         };
-        let (repository_id, moving) = (repo.id.clone(), layout.clone());
+        self.clean_caches(repo, plan, dry_run).await.map(Some)
+    }
+
+    pub async fn clean_caches(
+        &self,
+        repo: &Repository,
+        plan: CachePlan,
+        dry_run: bool,
+    ) -> Result<Emptying> {
+        let caches = plan.inodes.keys().cloned().collect();
+        let Some(_seed) = self.pause_idle_seed(&repo.id) else {
+            return Ok(Emptying::Busy { caches });
+        };
+        let idle = if dry_run {
+            !repository_has_executions(&self.store.state(), &repo.id)
+        } else {
+            self.move_idle_caches(repo, plan).await?
+        };
+        Ok(if idle {
+            Emptying::Emptied { caches }
+        } else {
+            Emptying::Busy { caches }
+        })
+    }
+
+    async fn move_idle_caches(&self, repo: &Repository, plan: CachePlan) -> Result<bool> {
+        let id = repo.id.clone();
+        let layout = Layout::of(repo);
+        // Execution registration prepares its caches under the same writer.
         let moved = self
             .store
-            .write(move |tx| move_unless_running(&tx.state(), &repository_id, &moving, dry_run))
+            .write(move |tx| {
+                if repository_has_executions(&tx.state(), &id) {
+                    return Ok(false);
+                }
+                layout.move_aside(&plan)?;
+                Ok(true)
+            })
             .await?;
-        let Some(caches) = moved else {
-            return Ok(Some(Emptying::Busy {
-                caches: layout.list()?,
-            }));
-        };
-        if !dry_run {
-            tokio::task::spawn_blocking(move || layout.purge()).await??;
+        if moved {
+            purge(Layout::of(repo)).await?;
         }
-        Ok(Some(Emptying::Emptied { caches }))
+        Ok(moved)
     }
 }
 
-/// Move the repository's caches aside, or with `dry_run` list them, unless
-/// one of its tracked executions is running; `None` when one is. Registering
-/// an execution prepares the caches under the same write lock, so none can
-/// start in between.
-fn move_unless_running(
-    state: &State,
-    repository_id: &RepositoryId,
-    layout: &Layout,
-    dry_run: bool,
-) -> Result<Option<Vec<String>>> {
-    if crate::contents::repository_has_executions(state, repository_id) {
-        return Ok(None);
-    }
-    let caches = if dry_run {
-        layout.list()?
-    } else {
-        layout.move_aside()?
-    };
-    Ok(Some(caches))
+async fn purge(layout: Layout) -> Result<()> {
+    tokio::task::spawn_blocking(move || layout.purge()).await?
 }
