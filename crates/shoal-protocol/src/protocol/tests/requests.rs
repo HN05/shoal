@@ -11,6 +11,7 @@ const REQUESTS: &[&str] = &[
     r#"{"slow_units":{"since":1795900000,"machine":"desk"}}"#,
     r#"{"change_log":{"after":81234,"space":"3","class":"journal","limit":500}}"#,
     r#""change_log_records""#,
+    r#"{"copy_store":{"destination":"/tmp/snapshot.db"}}"#,
     r#""list_repositories""#,
     r#""repositories_elsewhere""#,
     r#""repository_listing""#,
