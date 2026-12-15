@@ -60,8 +60,8 @@ pub(super) struct Numbered {
     pub(super) number: u32,
 }
 
-/// The review `review` names; a bare number is one of the workspace
-/// `space` names, else of the one this runs in, else of one picked.
+/// The review `review` names; a bare number is one of the space `space`
+/// names, else of the chat or workspace this runs in, else of one picked.
 pub(super) async fn numbered(
     ctx: &Context,
     review: Selector,
@@ -75,7 +75,7 @@ pub(super) async fn numbered(
         bail!("{review} is a review on the forge, which shoal review does not act on");
     };
     let named = workspace.map(SpaceSelector::Number).or(space);
-    let workspace = ui::select_workspace(ctx, named, Fallback::Picker(&showing())).await?;
+    let workspace = ui::select_space(ctx, named, Fallback::Picker(&showing())).await?;
     Ok(Numbered { workspace, number })
 }
 
@@ -138,3 +138,6 @@ async fn chat_reviews(ctx: &Context, chat: &Space) -> Result<Vec<Review>> {
         })
         .collect())
 }
+
+#[cfg(test)]
+mod tests;
