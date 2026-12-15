@@ -115,6 +115,7 @@ states!(
     Sleep {
         Turn => "turn",
         Permanent => "permanent",
+        Manual => "manual",
     }
 );
 states!(TurnFailure {

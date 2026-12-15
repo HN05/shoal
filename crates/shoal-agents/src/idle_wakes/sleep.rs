@@ -39,6 +39,7 @@ shoal_store::stored_record! {
     samples = vec![
         StoredSleep { space_id: SpaceId::from("space-0"), sleep: Sleep::Turn },
         StoredSleep { space_id: SpaceId::from("space-1"), sleep: Sleep::Permanent },
+        StoredSleep { space_id: SpaceId::from("space-2"), sleep: Sleep::Manual },
     ];
 }
 

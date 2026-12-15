@@ -413,6 +413,7 @@ fn render_sleep(out: &mut Text, sleep: Option<crate::state::Sleep>, wake_at: Opt
     }
     let until = match sleep {
         Some(crate::state::Sleep::Turn) => "until the next turn",
+        Some(crate::state::Sleep::Manual) => "manual (shoal sleep --undo)",
         Some(crate::state::Sleep::Permanent) => "permanent",
         None => "awake",
     };
