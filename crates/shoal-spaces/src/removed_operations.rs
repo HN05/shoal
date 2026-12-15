@@ -118,6 +118,10 @@ pub enum Step {
     Move(RecordMoveState),
 }
 
+pub fn settled(state: &State, id: &SpaceId) -> bool {
+    operation_kinds::of_subject::<RemovedOperations>(state, id).is_empty()
+}
+
 /// The operations on the record of the space `id`, oldest first. Refuses a
 /// state its kind lacks.
 pub fn of_record(state: &State, id: &SpaceId) -> Result<Vec<Pending>> {

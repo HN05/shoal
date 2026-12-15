@@ -37,6 +37,10 @@ impl SpaceRecords for AgentRecords {
         Ok(())
     }
 
+    fn removal_settled(&self, state: &State, id: &SpaceId) -> bool {
+        shoal_spaces::removed_operations::settled(state, id)
+    }
+
     fn space_done(&self, state: &State, id: &SpaceId) -> bool {
         spaces::done::is_done(state, id)
     }

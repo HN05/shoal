@@ -88,14 +88,14 @@ impl<'a> Directory<'a> {
         };
         Ok(match (listed, claimed()) {
             (Some(listed), _) => Found::Listed(listed),
-            (None, Some(claimed)) => Found::Claimed(claimed),
-            (None, None)
+            (None, _)
                 if selector
                     .given_id()
                     .is_some_and(|id| away.completed.contains(id)) =>
             {
                 Found::CompletedRemoval
             }
+            (None, Some(claimed)) => Found::Claimed(claimed),
             (None, None) => Found::Nowhere,
         })
     }

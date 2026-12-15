@@ -44,6 +44,10 @@ impl SpaceRecords for Recorded {
     }
 
     /// A space is done once its record holds a completion.
+    fn removal_settled(&self, _: &State, _: &SpaceId) -> bool {
+        true
+    }
+
     fn space_done(&self, _: &State, id: &SpaceId) -> bool {
         let spaces = self.spaces.lock().unwrap();
         spaces

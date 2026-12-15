@@ -86,9 +86,15 @@ fn a_space_the_hub_cannot_be_asked_about_waits_under_its_id() {
     assert_eq!(name(&unread), Some(id.as_str()));
 }
 
-pub(crate) fn admission(present: bool, completed: bool) -> bool {
+pub(crate) fn admission(present: bool, completed: bool, transferring: bool) -> bool {
     let space = listed("api", false, completed);
+    let claim = Claimed {
+        machine: space.machine.clone(),
+        space: space.space.id.clone(),
+        number: None,
+    };
     let found = match (present, completed) {
+        _ if transferring => Found::Claimed(&claim),
         (true, _) => Found::Listed(&space),
         (false, true) => Found::CompletedRemoval,
         (false, false) => Found::Nowhere,

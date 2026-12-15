@@ -336,6 +336,9 @@ pub fn record(db: &Write<'_>, removed: &RemovedSpace) {
 /// its record again, what it kept of the space: its threads, changes and
 /// handoffs.
 pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    if !crate::removed_operations::settled(&db.state(), id) {
+        set_completion(db, id, false);
+    }
     if delete(db, id) && !crate::spaces::records::exists(&db.state(), id) {
         forget_kept(db, id)?;
     }

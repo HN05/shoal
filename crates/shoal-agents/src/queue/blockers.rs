@@ -522,10 +522,14 @@ impl Agents {
         id: &SpaceId,
     ) -> Progress {
         let found = directory.find(&SpaceSelector::id(id)).await;
-        if matches!(found, Ok(elsewhere::Found::Nowhere))
-            && shoal_store::removed_spaces::completed(&self.store.state(), id)
-        {
-            return Progress::Complete;
+        if matches!(found, Ok(elsewhere::Found::Nowhere)) {
+            let state = self.store.state();
+            if !self.records.spaces().removal_settled(&state, id) {
+                return Progress::Waiting(id.to_string());
+            }
+            if shoal_store::removed_spaces::completed(&state, id) {
+                return Progress::Complete;
+            }
         }
         let listed = (found.as_ref().ok()).and_then(|found| found.listed().cloned());
         match (elsewhere::progress(id, found), listed) {

@@ -20,13 +20,13 @@ impl Agents {
         let directory = Directory::new(daemon);
         let state = self.store.state();
         for blocker in &mut progress.blockers {
-            if removed(&state, &directory, blocker).await {
+            if removed(self.records.spaces(), &state, &directory, blocker).await {
                 blocker.name = removed_blocker(dependent, &blocker.target);
             }
         }
         for (index, step) in progress.steps.iter_mut().enumerate() {
             for blocker in &mut step.blockers {
-                if removed(&state, &directory, blocker).await {
+                if removed(self.records.spaces(), &state, &directory, blocker).await {
                     blocker.name = format!(
                         "removed {}. Release with shoal progress --space {dependent} --step {} --remove-blocker {}",
                         blocker.target,
@@ -40,6 +40,7 @@ impl Agents {
 }
 
 pub(super) async fn removed(
+    spaces: &dyn crate::daemon::SpaceRecords,
     state: &State,
     directory: &Directory<'_>,
     blocker: &RecordedBlocker,
@@ -49,6 +50,7 @@ pub(super) async fn removed(
         BlockerKind::Space => {
             let id = SpaceId::from(blocker.target.clone());
             shoal_store::spaces::facts(state, &id).is_none()
+                && spaces.removal_settled(state, &id)
                 && !shoal_store::removed_spaces::completed(state, &id)
                 && matches!(
                     directory.find(&SpaceSelector::id(&id)).await,

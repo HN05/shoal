@@ -393,3 +393,27 @@ fn completion_outlives_the_restore_record_until_the_space_returns() {
     update(&mut db, &KeptRemoved::default());
     assert!(kept_removed(&mut db).is_empty());
 }
+
+#[test]
+fn a_claim_invalidates_prior_completion_and_accepts_only_the_claimants_report() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let id = SpaceId::generate();
+    let source = MemberId::from("desk".to_owned());
+    let destination = MemberId::from("laptop".to_owned());
+    let report = KeptRemoved {
+        completed: vec![id.clone()],
+        records: vec![id.clone()],
+        ..Default::default()
+    };
+    keep(&tx, &source, &report).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+    claim(&tx, &destination, &id).unwrap();
+    assert!(!completed_removal(&tx.state(), &id));
+    keep(&tx, &source, &report).unwrap();
+    assert!(!completed_removal(&tx.state(), &id));
+    keep(&tx, &destination, &report).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+    keep(&tx, &destination, &KeptRemoved::default()).unwrap();
+    assert!(!completed_removal(&tx.state(), &id));
+}

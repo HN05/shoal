@@ -39,11 +39,14 @@ impl Agents {
                 let wait = readiness
                     .entry(entry.id.clone())
                     .or_insert(Readiness::Ready);
-                let label = if super::labels::removed(state, directory, &blocker).await {
-                    shoal_protocol::progress::removed_blocker(space, &blocker.target)
-                } else {
-                    blocker.target
-                };
+                let label =
+                    if super::labels::removed(self.records.spaces(), state, directory, &blocker)
+                        .await
+                    {
+                        shoal_protocol::progress::removed_blocker(space, &blocker.target)
+                    } else {
+                        blocker.target
+                    };
                 hold(wait, label);
             }
         }

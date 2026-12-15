@@ -962,6 +962,8 @@ pub trait PoolRecords: Send + Sync {
 /// The spaces' records.
 #[interface]
 pub trait SpaceRecords: Send + Sync {
+    fn removal_settled(&self, state: &State, id: &SpaceId) -> bool;
+
     fn opened_chat(&self, tx: &Write<'_>, entry: &str, chat: &SpaceId);
 
     fn progress(&self, state: &State, id: &SpaceId) -> Option<Progress>;

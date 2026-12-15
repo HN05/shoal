@@ -115,6 +115,16 @@ pub(super) fn read(state: &State) -> (Vec<Listed>, Vec<Conflict>) {
     (spaces, conflicts(state))
 }
 
+pub(super) fn invalidate_completion(tx: &Write<'_>, id: &SpaceId) {
+    let state = tx.state();
+    for row in state
+        .all::<KeptRemovedKind>()
+        .filter(|row| row.keeps == Keeps::Completion && &row.space_id == id)
+    {
+        tx.remove(&KeptRemovedWriter::new(), &KeptRemovedKind::key(row));
+    }
+}
+
 pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Result<()> {
     let state = tx.state();
     let mut previous: HashSet<_> = state
@@ -123,6 +133,13 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Res
         .collect();
     for keeps in Keeps::ALL {
         for space in kept.of(*keeps) {
+            if *keeps == Keeps::Completion
+                && super::space_claims::claimant(&state, space)
+                    .or_else(|| holder(&state, space))
+                    .is_some_and(|owner| &owner != member)
+            {
+                continue;
+            }
             let kept = StoredKept {
                 space_id: space.clone(),
                 member_id: member.clone(),

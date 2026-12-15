@@ -128,3 +128,17 @@ pub(super) fn operations() -> Vec<RemovedOperationRecord> {
         .claimed_by(7),
     ]
 }
+
+#[test]
+fn completion_stays_hidden_while_a_lost_reply_leaves_ownership_unsettled() {
+    let mut db = store();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let ticket = MoveTicket::generate();
+    crate::restore::records::set_completion(&tx, &id(), true);
+    delivering(&tx, &id(), &to(&ticket, "laptop"));
+    assert!(!settled(&tx.state(), &id()));
+    settling(&tx, &id(), &ticket).unwrap();
+    assert!(!settled(&tx.state(), &id()));
+    crate::restore::records::forget(&tx, &id()).unwrap();
+    assert!(!shoal_store::removed_spaces::completed(&tx.state(), &id()));
+}

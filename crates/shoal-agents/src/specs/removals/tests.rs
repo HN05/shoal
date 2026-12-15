@@ -6,11 +6,12 @@ use std::path::Path;
 struct Snapshot {
     present: bool,
     completed: bool,
+    transferring: bool,
     admitted: bool,
 }
 
 fn replay() -> Replay<Snapshot, Snapshot> {
-    let actions: [(&str, Action<Snapshot>); 6] = [
+    let actions: [(&str, Action<Snapshot>); 8] = [
         ("init", |s, _| {
             *s = Snapshot {
                 present: true,
@@ -35,9 +36,20 @@ fn replay() -> Replay<Snapshot, Snapshot> {
             s.completed = false;
             Ok(())
         }),
+        ("claim", |s, _| {
+            s.transferring = true;
+            Ok(())
+        }),
+        ("report", |s, _| {
+            s.transferring = false;
+            Ok(())
+        }),
         ("poll", |s, _| {
-            s.admitted =
-                crate::queue::blockers::elsewhere::tests::admission(s.present, s.completed);
+            s.admitted = crate::queue::blockers::elsewhere::tests::admission(
+                s.present,
+                s.completed,
+                s.transferring,
+            );
             Ok(())
         }),
     ];

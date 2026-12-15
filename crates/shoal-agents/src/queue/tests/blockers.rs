@@ -186,14 +186,22 @@ async fn a_launch_waits_for_a_space_another_machine_claimed_before_its_first_rep
     *fixture.recorded.spaces_away.lock().unwrap() = Some(SpacesAway {
         completed: Vec::new(),
         listed: Vec::new(),
-        claimed: vec![claimed],
+        claimed: vec![claimed.clone()],
     });
     let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space("s9".into())]).await;
     dispatch(&fixture).await;
     assert!(!started(&blocked.id));
-    list_elsewhere(&fixture, Vec::new());
+    fixture
+        .recorded
+        .spaces_away
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .completed
+        .push(claimed.space);
     dispatch(&fixture).await;
-    assert!(!started(&blocked.id));
+    assert!(started(&blocked.id));
 }
 
 #[tokio::test]

@@ -1643,7 +1643,10 @@ placement chooses settles one it refuses under its own. Under
 `local`, no start goes to the pool.
 
 Machines report completed removals by permanent ID with their records
-of removed spaces. A live listing or pending claim takes precedence.
+of removed spaces. A live listing takes precedence. A claim clears prior
+completion. The hub accepts the claimant’s completion report even while
+the claim remains. Neither machine uses its local evidence while its
+transfer awaits settlement.
 Cancellation of a pooled start supplies no completion, so dependents
 keep waiting when its listing disappears.
 
