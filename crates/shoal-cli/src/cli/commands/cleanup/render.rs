@@ -12,38 +12,43 @@ pub(super) fn show<C: Prints<Report>>(ctx: &CommandContext<C>, report: Report) -
         true => 0,
         false => 1,
     };
-    ctx.show(report, |report| {
-        let cleanup = &report.cleanup;
-        if cleanup.dry_run {
-            show_listing(report);
-        } else {
-            show_outcome(report, ctx.json);
-        }
-        outputs::show(cleanup);
-        show_kept(cleanup);
-        let palette = Palette::stderr(ctx.json);
-        for retained in &cleanup.retained {
+    ctx.show(report, |report| render(report, ctx.json))?;
+    Ok(code)
+}
+
+pub(super) fn render(report: &Report, json: bool) {
+    let cleanup = &report.cleanup;
+    if let Some(recovery) = &cleanup.recovery {
+        super::recovery::details(recovery);
+    }
+    if cleanup.dry_run {
+        show_listing(report);
+    } else {
+        show_outcome(report, json);
+    }
+    outputs::show(cleanup);
+    show_kept(cleanup);
+    let palette = Palette::stderr(json);
+    for retained in &cleanup.retained {
+        eprintln!(
+            "{}",
+            palette.paint(
+                Style::Error,
+                format!("Retained {}: {}", retained.space, retained.error)
+            )
+        );
+    }
+    for caches in &cleanup.caches {
+        if let Emptying::Failed { error } = &caches.emptying {
             eprintln!(
                 "{}",
                 palette.paint(
                     Style::Error,
-                    format!("Retained {}: {}", retained.space, retained.error)
+                    format!("Could not empty caches of {}: {error}", caches.repository)
                 )
             );
         }
-        for caches in &cleanup.caches {
-            if let Emptying::Failed { error } = &caches.emptying {
-                eprintln!(
-                    "{}",
-                    palette.paint(
-                        Style::Error,
-                        format!("Could not empty caches of {}: {error}", caches.repository)
-                    )
-                );
-            }
-        }
-    })?;
-    Ok(code)
+    }
 }
 
 fn show_listing(report: &Report) {

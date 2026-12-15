@@ -638,9 +638,43 @@ it the same way. It reports those that stay in `kept`, and any it retained in
 `retained`. `--repo` limits each kind to one
 repository.
 
-Removals record the `manual` event cause. Scoped processes run
-`shoal cleanup` as their space's
-[`admin` permission](modes.md#permitted-actions) allows.
+Removals record the `manual` event cause. Scoped processes need control
+of each space for `cleanup outputs`. Other forms of `cleanup` follow
+their space's [`admin` permission](modes.md#permitted-actions).
+
+### Cleanup on a joined machine
+
+```sh
+shoal cleanup outputs --machine m2 --dry-run
+shoal cleanup outputs --machine m2
+shoal cleanup caches --machine m2 --repo project --dry-run
+shoal cleanup caches --machine m2 --repo project --yes
+```
+
+Select a [joined machine](network.md) by number, name or ID. A bare
+`--machine` selects this machine. The destination resolves `--repo`.
+You can run these commands from a chat without a repository. Space removal,
+kept branches and the combined picker stay local.
+
+The destination previews eligible worktrees or cache directories, estimates
+savings and reports what it skips. With `--dry-run`, Shoal stops here.
+Otherwise it asks before applying the plan. Pass `--yes` to accept the
+current invocation's plan without a prompt, including with `--json`.
+The destination checks access and activity again and skips newly busy
+resources. It never adds a target after confirmation.
+
+Check the reported free bytes and disk pressure after cleanup. In JSON,
+`recovery` gives the plan, cache estimates and filesystem readings.
+Individual failures can leave some actions complete. An offline destination
+receives no queued cleanup. If the connection drops after sending the action,
+the result may be unknown. Run another dry run before deciding whether to
+try again.
+
+The same permissions apply on every machine. Inspection access and
+orchestrator mode alone grant no cleanup rights. To stop leftover processes
+in a space you control, use [`shoal stop --leftovers <space>`](daemon.md#untracked-processes).
+Only the user can [pause or unpause a machine](machine.md).
+Cleanup leaves holds and [disk protection](load.md) in effect.
 
 ### Build outputs
 

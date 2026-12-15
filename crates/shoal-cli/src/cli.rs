@@ -287,6 +287,9 @@ impl Command {
             self,
             Command::Service(ServiceCommand::Daemon {
                 command: DaemonCommand::Slow(_) | DaemonCommand::Dump(_),
+            }) | Command::Lifecycle(LifecycleCommand::Cleanup {
+                kind: Some(args::lifecycle::CleanupKind::Outputs(_)),
+                ..
             })
         )
     }
@@ -308,6 +311,10 @@ impl Command {
                     ),
                 ..
             }) => repository.as_deref(),
+            Command::Lifecycle(LifecycleCommand::Cleanup {
+                kind: Some(args::lifecycle::CleanupKind::Caches(caches)),
+                ..
+            }) if caches.machine.is_some() => None,
             Command::Lifecycle(LifecycleCommand::Cleanup { args, .. }) => args.repo.as_deref(),
             _ => None,
         }
@@ -319,6 +326,10 @@ impl Command {
             Command::Service(ServiceCommand::Daemon { command }) => {
                 command.serves_the_daemon().then_some(PermissionKey::Daemon)
             }
+            Command::Lifecycle(LifecycleCommand::Cleanup {
+                kind: Some(args::lifecycle::CleanupKind::Outputs(_)),
+                ..
+            }) => None,
             Command::Create(CreateCommand::Contribute(_))
             | Command::Repository(RepositoryCommand::Repo {
                 command:

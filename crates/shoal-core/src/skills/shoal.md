@@ -1148,6 +1148,8 @@ shoal cleanup --dry-run
 shoal cleanup caches
 shoal cleanup outputs --dry-run
 shoal cleanup outputs s3
+shoal cleanup outputs --machine m2 --dry-run
+shoal cleanup caches --machine m2 --repo project --dry-run
 shoal move <space> --machine <machine> --yes
 shoal move <space> --ssh <host> --yes
 shoal move <space> -o - --yes | ssh <host> shoal restore --from -
@@ -1187,6 +1189,11 @@ space. The spaces below keep their parents from the package.
 largest first, from 1 GiB of estimated savings. Name spaces to include smaller
 or missing outputs. Your own agent session can keep running during a reset.
 Use `--dry-run` to see sizes and what keeps a worktree busy.
+
+Use `--machine m2` on `cleanup outputs` or `cleanup caches` to preview or
+apply cleanup on a joined machine. Check the paths, savings, skip reasons
+and free bytes with `--dry-run`. Without a terminal, `--yes` accepts a fresh
+plan. If the result is unknown after disconnect, preview again before retrying.
 
 Other forms of `cleanup`, `restore --from`, `move --ssh` and `move -o` follow the space's
 `admin` permission. `move --machine` needs none, except for a `--keep` copy of

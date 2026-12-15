@@ -97,6 +97,9 @@ pub enum CleanupKind {
 
 #[derive(Debug, Args)]
 pub struct CleanupOutputsArgs {
+    /// Preview or apply cleanup on a joined machine by number, name or ID. Omit the value for this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
     pub spaces: Vec<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -118,7 +121,11 @@ pub struct CleanupBranchesArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct CleanupCachesArgs {}
+pub struct CleanupCachesArgs {
+    /// Preview or apply cleanup on a joined machine by number, name or ID. Omit the value for this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
+}
 
 #[derive(Debug, Args)]
 pub struct CleanupArgs {
@@ -128,7 +135,7 @@ pub struct CleanupArgs {
     /// Limit cleanup to a repository by number, name or ID.
     #[arg(short = 'r', long, global = true)]
     pub repo: Option<String>,
-    /// Delete kept branches, and act on each member of a set, without asking.
+    /// Confirm branch deletion, actions on sets and cleanup on the selected machine.
     #[arg(short = 'y', long, global = true)]
     pub yes: bool,
 }

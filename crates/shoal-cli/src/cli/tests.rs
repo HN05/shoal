@@ -563,3 +563,30 @@ fn machine_without_a_value_names_this_machine() {
     };
     assert_eq!(pause.machine, Some(MachineSelector::This));
 }
+
+#[test]
+fn machine_cleanup_asks_for_admin_only_for_shared_caches() {
+    for option in ["--dry-run", "--yes"] {
+        let parse = |resource| {
+            Cli::try_parse_from([
+                "shoal",
+                "cleanup",
+                resource,
+                "--machine",
+                "m2",
+                "--repo",
+                "app",
+                option,
+            ])
+            .unwrap()
+            .command
+            .unwrap()
+        };
+        let outputs = parse("outputs");
+        assert_eq!(outputs.permission(), None);
+        assert!(outputs.needs_scope_token());
+        let caches = parse("caches");
+        assert_eq!(caches.permission(), Some(PermissionKey::Admin));
+        assert_eq!(caches.repository(), None);
+    }
+}

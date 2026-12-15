@@ -7,7 +7,7 @@ use shoal_protocol::{
     absorb::{Absorb, Absorbed},
     cleanup::{ManualCleanup, Selection},
     model::{LocatedRemoved, RemovedSpace, RestoredSpace},
-    protocol::RemovalMethod,
+    protocol::{MachineMethod, RemovalMethod},
     transfer::Carrying,
 };
 
@@ -56,6 +56,13 @@ pub async fn clean_up(
     selection: Selection,
 ) -> Result<ManualCleanup> {
     request(daemon, RemovalMethod::Cleanup { dry_run, selection }).await
+}
+
+pub async fn clean_machine(
+    daemon: &impl Daemon,
+    cleanup: shoal_protocol::cleanup::machine::Request,
+) -> Result<ManualCleanup> {
+    request(daemon, MachineMethod::CleanMachine(Box::new(cleanup))).await
 }
 
 pub async fn removed(daemon: &impl Daemon) -> Result<Vec<RemovedSpace>> {

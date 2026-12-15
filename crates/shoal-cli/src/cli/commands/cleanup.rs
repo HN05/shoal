@@ -19,7 +19,9 @@ use super::branches;
 use crate::client::output::cleanup::Report;
 use shoal_protocol::space_names::SpaceSelector;
 
+mod machine;
 mod outputs;
+mod recovery;
 mod render;
 use render::show;
 
@@ -69,11 +71,19 @@ pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupAr
             let ctx = ctx
                 .answering(Some(args.yes || args.dry_run))
                 .typed(&outputs);
+            if let Some(machine) = outputs.machine {
+                let given = ui::given_spaces(&ctx, outputs.spaces, outputs.by_item).await?;
+                let resource = machine::Resource::Outputs(output_ids(&ctx, &given).await?);
+                return machine::run(&ctx, &args, machine, resource).await;
+            }
             let pick = space_pick(&ctx, &args, outputs.spaces, outputs.by_item, output_ids).await?;
             run_selection(&ctx, &args, selection(&args, Pick::None, Pick::None, pick)).await
         }
         Some(CleanupKind::Caches(caches)) => {
             let ctx = ctx.typed(&caches);
+            if let Some(machine) = caches.machine {
+                return machine::run(&ctx, &args, machine, machine::Resource::Caches).await;
+            }
             run_selection(
                 &ctx,
                 &args,
@@ -109,7 +119,7 @@ async fn space_pick(
     args: &CleanupArgs,
     spaces: Vec<crate::cli::args::space_arg::SpaceArg>,
     by_item: crate::cli::args::space_arg::ItemSpace,
-    resolve: impl AsyncFnOnce(&Context, &[SpaceSelector]) -> Result<Vec<String>>,
+    resolve: impl AsyncFnOnce(&Context, &[SpaceSelector]) -> Result<Vec<shoal_ids::space_ids::SpaceId>>,
 ) -> Result<Pick> {
     if let Some(repo) = &args.repo {
         super::items::named_repository(ctx, repo).await?;
@@ -118,7 +128,13 @@ async fn space_pick(
     if named.is_empty() {
         Ok(Pick::All)
     } else {
-        Ok(Pick::Only(resolve(ctx, &named).await?))
+        Ok(Pick::Only(
+            resolve(ctx, &named)
+                .await?
+                .into_iter()
+                .map(|id| id.to_string())
+                .collect(),
+        ))
     }
 }
 
@@ -132,23 +148,29 @@ fn selection(args: &CleanupArgs, spaces: Pick, caches: Pick, outputs: Pick) -> S
     }
 }
 
-async fn output_ids(ctx: &Context, selectors: &[SpaceSelector]) -> Result<Vec<String>> {
+async fn output_ids(
+    ctx: &Context,
+    selectors: &[SpaceSelector],
+) -> Result<Vec<shoal_ids::space_ids::SpaceId>> {
     let mut ids = Vec::new();
     for selector in selectors {
         let located = crate::client::spaces::locate(&ctx.paths, selector.clone()).await?;
-        ids.push(located.id().to_string());
+        ids.push(located.id().clone());
     }
     Ok(ids)
 }
 
-async fn space_ids(ctx: &Context, selectors: &[SpaceSelector]) -> Result<Vec<String>> {
+async fn space_ids(
+    ctx: &Context,
+    selectors: &[SpaceSelector],
+) -> Result<Vec<shoal_ids::space_ids::SpaceId>> {
     let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     (selectors.iter())
         .map(|selector| {
             let space = spaces
                 .find(selector)
                 .with_context(|| format!("no space {selector}"))?;
-            Ok(space.id.to_string())
+            Ok(space.id.clone())
         })
         .collect()
 }
