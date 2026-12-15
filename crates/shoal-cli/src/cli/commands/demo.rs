@@ -4,6 +4,7 @@ mod lookup;
 mod open;
 mod presets;
 mod screen;
+mod send;
 mod start;
 mod stop;
 
@@ -18,7 +19,6 @@ use crate::cli::{
     ui::{self, Acting},
 };
 use crate::client::output::demo::Forwarding;
-use shoal_protocol::demos::DemoUse;
 
 /// Opening a demo of another machine forwards it here; one of this machine
 /// opens in its place.
@@ -77,12 +77,12 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
         Some(DemoCommand::Screen(args)) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
-            screen::screen(&ctx, workspace, &args.name, args.lines).await
+            screen::screen(&ctx, workspace, args.name, args.lines).await
         }
         Some(DemoCommand::Send(args)) => {
             let ctx = ctx.typed(&args);
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
-            screen::send(&ctx, workspace, &args.name, &args.keys).await
+            send::send(&ctx, workspace, &args.name, &args.keys).await
         }
     }
 }
@@ -92,8 +92,8 @@ pub(super) fn acting(command: Option<&DemoCommand>) -> Option<Acting> {
     match command {
         Some(DemoCommand::Start(_)) => Some(start::starting()),
         Some(DemoCommand::Stop(_)) => Some(stop::stopping()),
-        Some(DemoCommand::Screen(_)) => Some(lookup::looking(DemoUse::Watch)),
-        Some(DemoCommand::Send(_)) => Some(lookup::looking(DemoUse::Operate)),
+        Some(DemoCommand::Screen(args)) => Some(screen::reading(&args.name, args.lines)),
+        Some(DemoCommand::Send(_)) => Some(send::sending()),
         Some(DemoCommand::Ls(_)) | None => None,
     }
 }

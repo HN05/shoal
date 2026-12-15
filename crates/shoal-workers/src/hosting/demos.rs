@@ -120,8 +120,6 @@ pub async fn open_demo(launch: &Launch, env: &Environment) -> Result<()> {
         .await
 }
 
-/// Type `keys` into the demo `launch` describes, where it runs as
-/// [`demo_screen`] reads it.
 pub async fn send_demo_keys(launch: &Launch, keys: &str) -> Result<()> {
     let place = launch.origin.clone().into_typed();
     named(place.host)

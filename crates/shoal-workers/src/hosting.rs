@@ -8,7 +8,6 @@ mod naming;
 mod session;
 mod shell;
 
-pub use crate::terminal::demo_screen;
 pub use add_place::{Place, follows_caller, host_space, open_shell};
 pub use demos::{open_demo, send_demo_keys, show_for_viewer, start_demo};
 pub use here::{

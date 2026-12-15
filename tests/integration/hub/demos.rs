@@ -23,6 +23,7 @@ use super::{
     directory::{join, listed, machine, workspace},
     following::app,
     numbers::reroute,
+    routing::{scope_of, tree_across_machines},
     support::{
         fixture::{Base, home},
         install_test_script, ports, printed, pty,
@@ -209,6 +210,51 @@ fn opening_a_demo_on_an_offline_machine_fails_at_once_naming_it() {
     let refused = runtime.block_on(open(&app(&hub), &space));
     let error = format!("{:#}", refused.err().expect("a refusal"));
     assert!(error.contains("machine laptop is offline"), "{error}");
+}
+
+#[test]
+fn a_coordinator_reads_the_same_demo_screen_as_the_workspace_machine() {
+    let tree = tree_across_machines();
+    let laptop = &tree.laptop;
+    install_test_script(laptop.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
+    crate::support::zmx::prepare_ownership_lock(laptop.root.path());
+    laptop.ok(&[
+        "demo",
+        "start",
+        "tui",
+        "--workspace",
+        &tree.child,
+        "--",
+        "sh",
+        "-c",
+        "echo starting; echo ready; exec sleep 600",
+    ]);
+    let args = [
+        "demo",
+        "screen",
+        "tui",
+        "--workspace",
+        &tree.child,
+        "--lines",
+        "1",
+    ];
+    let local = wait_for("the demo to print ready", || {
+        let screen = laptop.ok(&args);
+        (screen["screen"] == "ready").then_some(screen)
+    });
+    let hub = &tree.hub;
+    install_test_script(
+        hub.root.path().join("bin/zmx"),
+        "#!/bin/sh\necho 'no local session' >&2\nexit 1\n",
+    );
+    let mut command = hub.command();
+    command.env("SHOAL_SCOPE_TOKEN", scope_of(hub, &tree.coordinator));
+    assert_eq!(hub.ok_from(&mut command, &args), local);
+
+    let desk = machine(false, "app");
+    join(&desk, hub, "desk");
+    listed(&desk, &tree.child, &tree.laptop_id);
+    assert_eq!(desk.ok(&args), local);
 }
 
 #[test]

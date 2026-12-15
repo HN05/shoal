@@ -109,9 +109,11 @@ when the hub last saw it.
 demo has its `kind`: `terminal`, `server`, `web` or `simulator`. A web demo
 adds its `url`, and a simulator demo its `viewer`.
 
-`shoal demo screen NAME [--lines N]` prints the end of what a demo shows.
-`shoal demo send NAME KEYS` types into it. Together they let an agent see and
-drive the screen you are looking at.
+`shoal demo screen NAME [--lines N] [--workspace W]` prints the last `N` lines
+of the demo's screen (50 by default). You can read a demo on another joined
+machine without a local terminal session.
+
+`shoal demo send NAME KEYS` types into the demo.
 
 A scoped caller lists the demos of any workspace it [reads](../design/permissions.md#reaching-any-space) and
 reads their screens. It opens a demo, and types into one, only in the
