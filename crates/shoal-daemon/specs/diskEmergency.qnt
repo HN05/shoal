@@ -74,4 +74,21 @@ module diskEmergency {
     init.then(emergency).then(beginSample).then(finishSample(false))
       .then(beginSample).then(finishSample(true)).then(admit)
       .expect(seed == Running and reserve and invariants)
+
+  type Wrapper = Working | Pausing | Recovering | Cancelled
+
+  pure def stop(wrapper: Wrapper, manual: bool): Wrapper =
+    if (manual) Cancelled
+    else if (wrapper == Working) Pausing
+    else wrapper
+
+  pure def paused(wrapper: Wrapper): Wrapper =
+    if (wrapper == Pausing) Recovering else wrapper
+
+  run delayedDiskStopKeepsRecoveryTest =
+    init.expect(
+      stop(paused(stop(Working, false)), false) == Recovering and
+      paused(stop(stop(Working, false), false)) == Recovering and
+      stop(paused(stop(Working, false)), true) == Cancelled
+    )
 }

@@ -118,6 +118,11 @@ async fn handle<'a>(
     let execution = &mut *actions.execution;
     let ids = (&execution.id, &execution.space.id);
     let mut records = records_for(actions.agents, actions.controls, ids, &event).await;
+    if matches!(event, Event::StopAsked)
+        && duplicate_disk_stop(&execution.connection.phase, &records)
+    {
+        return Ok(None);
+    }
     if matches!(
         event,
         Event::StopAsked | Event::Paused(_) | Event::AgentSaved(_)
@@ -148,6 +153,18 @@ async fn handle<'a>(
         Some(End::Detached) => Ok(Some(Ended::Detached)),
         Some(End::Failed(error)) => anyhow::bail!(error),
     }
+}
+
+fn duplicate_disk_stop(phase: &decide::Phase, records: &Records) -> bool {
+    use shoal_protocol::agent_ends::EndCause;
+    let decide::Phase::Waiting(decide::Wait::Recovery(recovery)) = phase else {
+        return false;
+    };
+    !records.shutting_down
+        && matches!(recovery.protection.cause, EndCause::DiskSpace { .. })
+        && records
+            .protection()
+            .is_some_and(|stop| matches!(stop.cause, EndCause::DiskSpace { .. }))
 }
 
 fn apply_disk_stop(records: &mut Records, protection: crate::model::Protection) {

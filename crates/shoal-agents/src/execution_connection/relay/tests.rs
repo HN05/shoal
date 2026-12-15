@@ -42,3 +42,23 @@ fn disk_stop_protects_an_agent_and_keeps_a_command_for_manual_resume() {
         Some(StopRequest::requested(critical().cause, Save::Everything))
     );
 }
+
+#[test]
+fn delayed_protection_delivery_keeps_disk_recovery_until_a_manual_stop() {
+    let mut records = Records {
+        tracked: Some(None),
+        ..Records::default()
+    };
+    let running = decide::Phase::Running { prior: None };
+    assert!(!duplicate_disk_stop(&running, &records));
+    apply_disk_stop(&mut records, critical());
+    let waiting = decide::Phase::Waiting(decide::Wait::Recovery(decide::Recovery {
+        protection: records.protection().unwrap(),
+        step: decide::RecoveryStep::Proving,
+        setback: None,
+    }));
+    records.protection = Some(critical());
+    assert!(duplicate_disk_stop(&waiting, &records));
+    records.stop = Some(StopRequest::manual());
+    assert!(!duplicate_disk_stop(&waiting, &records));
+}
