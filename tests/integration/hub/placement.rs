@@ -357,6 +357,7 @@ fn a_start_that_waits_for_a_space_on_another_machine_waits_in_the_pool_until_it_
     round.unwrap();
     let placement = placed(&machines, &["--branch", "later", "--add-blocker", &child]);
     assert!(placement["machine"].is_null(), "{placement}");
+    ready_at(&machines.hub, &child, &machines.server_id);
     machines.hub.ok(&["done", &child]);
     wait_for("the start claimed", || {
         let listed = machines.hub.ok(&["list"]);
