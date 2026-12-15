@@ -1321,3 +1321,37 @@ fn removing_a_parent_does_not_skip_another_target_its_child_shares_a_name_with()
     let left = fixture.ok(&["list"]);
     assert_eq!(left.as_array().unwrap().len(), 0, "{left}");
 }
+
+#[test]
+fn removal_releases_only_the_direct_wait_the_user_accepts() {
+    let fixture = Fixture::new();
+    for name in ["api", "data", "ui", "docs"] {
+        fixture.add(name);
+    }
+    let api = fixture.id("api");
+    let data = fixture.id("data");
+    let ui = fixture.id("ui");
+    let docs = fixture.id("docs");
+    for (space, target) in [(&ui, &api), (&ui, &data), (&docs, &ui)] {
+        fixture.ok(&[
+            "set",
+            space,
+            "--add-blocker",
+            target,
+            "--reason",
+            "needs work",
+        ]);
+    }
+    for (target, answer) in [(&api, "\n"), (&data, "y\n")] {
+        let (output, transcript) = fixture.interactive(&["rm", target, "--wait"], answer);
+        assert!(output.status.success(), "{} {transcript}", printed(&output));
+        assert!(transcript.contains("(ui) waits for"), "{transcript}");
+        assert!(!transcript.contains("(docs)"), "{transcript}");
+    }
+    for (space, target) in [(&ui, &api), (&docs, &ui)] {
+        let progress = fixture.ok(&["progress", "--space", space]);
+        let blockers = progress["blockers"].as_array().unwrap();
+        assert_eq!(blockers.len(), 1, "{progress}");
+        assert_eq!(blockers[0]["target"], target.as_str(), "{progress}");
+    }
+}

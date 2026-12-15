@@ -232,7 +232,9 @@ shoal set s90 --add-blocker s91 --reason "Wait for the new prerequisite"
 `shoal progress --space s119` shows the targets for removal. Removing an issue
 dependency here affects only this space. A replacement holds the launch
 throughout. Preparation already running and a working turn can finish.
-Removing unfinished work keeps its dependents blocked. Use the removed
+Removing unfinished work keeps its dependents blocked. Interactive
+`shoal rm` offers to release direct waits. Enter and `--yes` keep them.
+Use the removed
 space's permanent ID from progress, even if another space has its number.
 Use `shoal set s123 --remove-blocker <id> --add-blocker s130` to replace it
 or omit the addition to release the wait.

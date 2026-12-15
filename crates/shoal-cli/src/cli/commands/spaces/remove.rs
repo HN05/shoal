@@ -20,6 +20,9 @@ use shoal_protocol::model::SpaceRef;
 use shoal_protocol::removal::RemovalChecked;
 use shoal_protocol::space_names::{self, SpaceName, SpaceSelector};
 
+mod dependencies;
+use dependencies::Releases;
+
 impl LeafCommand for RmArgs {
     const PATH: &'static [&'static str] = &["rm"];
     const EFFECT: Effect = Effect::Action;
@@ -53,13 +56,15 @@ pub(in crate::cli::commands) async fn remove(
     let selected = ui::select_spaces(ctx, names, true, &removing()).await?;
     let (checks, pooled) = check_removals(ctx, selected, yes).await?;
     confirm_removals(ctx, &checks, &sets, yes)?;
+    let releases = Releases::offer(ctx, &checks, &pooled, yes).await?;
+    let wait = wait || releases.has_waits();
     if let ([], [pooled]) = (checks.as_slice(), pooled.as_slice()) {
-        return remove_pooled_one(ctx, pooled).await;
+        return remove_pooled_one(ctx, pooled, &releases).await;
     }
     match <[SpaceRemovalCheck; 1]>::try_from(checks) {
-        Ok([check]) if pooled.is_empty() => remove_one(ctx, check, wait).await,
-        Ok(checks) => remove_each(ctx, (checks.into(), pooled), wait).await,
-        Err(checks) => remove_each(ctx, (checks, pooled), wait).await,
+        Ok([check]) if pooled.is_empty() => remove_one(ctx, check, wait, &releases).await,
+        Ok(checks) => remove_each(ctx, (checks.into(), pooled), wait, &releases).await,
+        Err(checks) => remove_each(ctx, (checks, pooled), wait, &releases).await,
     }
 }
 
@@ -107,8 +112,12 @@ async fn check_removals(
     Ok((checks, pooled))
 }
 
-async fn remove_pooled_one(ctx: &CommandContext<RmArgs>, pooled: &PoolAnswer) -> Result<i32> {
-    let removed = remove_pooled(ctx, pooled).await?;
+async fn remove_pooled_one(
+    ctx: &CommandContext<RmArgs>,
+    pooled: &PoolAnswer,
+    releases: &Releases,
+) -> Result<i32> {
+    let removed = remove_pooled(ctx, pooled, releases).await?;
     let message = removal_message(&pooled.space.space.name, &removed);
     ctx.emit_styled(Style::Success, &message, removed)?;
     Ok(0)
@@ -116,10 +125,11 @@ async fn remove_pooled_one(ctx: &CommandContext<RmArgs>, pooled: &PoolAnswer) ->
 
 /// Take the start that waits in the hub's pool out of it, which records
 /// nothing else of the space.
-async fn remove_pooled(ctx: &Context, pooled: &PoolAnswer) -> Result<Removed> {
+async fn remove_pooled(ctx: &Context, pooled: &PoolAnswer, releases: &Releases) -> Result<Removed> {
     let selector = SpaceSelector::id(&pooled.space.space.id);
     let unsaved = shoal_protocol::removal::NOTHING.clone();
     let result = crate::client::removal::remove(&ctx.paths, selector, unsaved).await?;
+    releases.apply(ctx, &pooled.space.space.id).await;
     Ok(Removed {
         space: Some(pooled.space.space.name.clone()),
         removal: Some(result),
@@ -133,8 +143,9 @@ async fn remove_one(
     ctx: &CommandContext<RmArgs>,
     check: SpaceRemovalCheck,
     wait: bool,
+    releases: &Releases,
 ) -> Result<i32> {
-    let removed = remove_checked(ctx, &check, None, wait).await?;
+    let removed = remove_checked(ctx, &check, None, wait, releases).await?;
     let message = removal_message(&check.space.name, &removed);
     ctx.emit_styled(Style::Success, &message, removed)?;
     Ok(0)
@@ -146,6 +157,7 @@ async fn remove_each(
     ctx: &CommandContext<RmArgs>,
     (checks, pooled): (Vec<SpaceRemovalCheck>, Vec<PoolAnswer>),
     wait: bool,
+    releases: &Releases,
 ) -> Result<i32> {
     let checks = ancestors_first(checks);
     // Names repeat, so what a removal took is told by ID.
@@ -156,7 +168,7 @@ async fn remove_each(
     let mut report = ui::Report::new("remove");
     for pooled in &pooled {
         let name = &pooled.space.space.name;
-        match remove_pooled(ctx, pooled).await {
+        match remove_pooled(ctx, pooled, releases).await {
             Ok(removed) => report.done(ctx, &removal_message(name, &removed), removed),
             Err(error) => report.failed(ctx, name, &error),
         }
@@ -167,7 +179,7 @@ async fn remove_each(
             continue;
         }
         let below = check.children.iter().map(|child| child.id.clone());
-        match remove_checked(ctx, &check, Some(name), wait).await {
+        match remove_checked(ctx, &check, Some(name), wait, releases).await {
             Ok(removed) => {
                 taken.extend(below);
                 report.done(ctx, &removal_message(name, &removed), removed);
@@ -208,11 +220,16 @@ async fn remove_checked(
     check: &SpaceRemovalCheck,
     name: Option<&SpaceName>,
     wait: bool,
+    releases: &Releases,
 ) -> Result<Removed> {
     let (removal, background) = match wait {
         true => (Some(finish_removal(ctx, check).await?), None),
         false => (None, Some(start_removal(ctx, check).await?)),
     };
+    releases.apply(ctx, &check.space.id).await;
+    for child in &check.children {
+        releases.apply(ctx, &child.id).await;
+    }
     Ok(Removed {
         space: name.cloned(),
         removal,

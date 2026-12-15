@@ -24,6 +24,11 @@ Other spaces [waiting for this work](progress.md#when-a-blocker-clears)
 stay blocked if you remove it unfinished. A start cancelled in the hub's
 pool also leaves its dependents blocked.
 
+In a terminal, `shoal rm` offers to release direct waits in spaces you
+control. Press Enter to keep them. If you accept, Shoal waits for removal
+to succeed before releasing the listed waits. Other blockers stay in place.
+With `--yes` or without a terminal, Shoal keeps waits on unfinished work.
+
 The command returns once Shoal has reserved the space and checked that it can
 go. A refusal fails the command and leaves the space as it was. Shoal refuses,
 for example, unsaved work it was not told to delete, a hold, or another
