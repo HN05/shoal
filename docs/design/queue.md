@@ -649,7 +649,9 @@ has no expected duration either.
 A job reaches its peak late, while it builds and runs tests. Until it ends, it
 therefore reserves what it has yet to use: its expected memory less what its
 workspace uses now. Counting it only while it is young would let each pass
-admit another job against memory the running ones will soon need.
+admit another job against memory the running ones will soon need. Once its
+curve matches earlier runs of its job, its expected memory is what they
+predict it still needs, as [Prediction](#prediction) says.
 
 What the workspace uses is read as its peaks are, from its scopes' working
 set. A usage sample counts no page cache, so a job at its peak would still
@@ -729,7 +731,9 @@ A command reserves what it has yet to use until it ends, as a job does, from
 its own reports of what it holds. Its reservation counts its whole estimate
 from its start, or the jobs it runs under a jobserver or took as it started,
 as [Concurrency](#concurrency) and
-[Concurrency at start](#concurrency-at-start) say, so it needs no stagger. It holds no slot, since no count of
+[Concurrency at start](#concurrency-at-start) say, so it needs no stagger.
+Once its curve matches earlier runs of its key, it counts at what they
+predict it still needs, as [Prediction](#prediction) says. It holds no slot, since no count of
 builds fits every machine.
 
 With no job, command or seed build running, one starts whatever its estimate,
@@ -846,6 +850,8 @@ waiting job counts at one job only then. Admitted, it counts at one job until it
 runner starts, and by its jobs once its wrapper registers the jobserver.
 Between the two, for the moment the wrapper takes to start, it counts at
 its whole estimate, as after a daemon restart.
+A running build whose curve matches earlier runs costs each job what
+[Prediction](#prediction) predicts from then on instead.
 
 Each pass, after it weighs the waiting entries, grants tokens in rank order,
 from the stop order's running commands, seed builds and CI jobs, so the
@@ -1477,6 +1483,76 @@ its CPU time with it, and the tree's counts again once it passes that total.
 
 `scripts/run_curves.py` writes one key's runs, with their curves, from a copy
 of a machine's store, as a fixture for tests that replay them.
+
+### Prediction
+
+A build's memory is its concurrency times what one job costs, and that cost
+repeats from run to run where the whole run's peak does not. A warm build
+peaks far below a cold one, and a build in its long test tail needs little
+of what it reached while it compiled. So a running command, seed build or CI
+job counts at what the earlier runs of its key whose curves match its own
+predict it still needs per job, rather than at its whole estimate until it
+ends.
+
+The daemon keeps each running command's and seed build's curve from the
+reports it receives: a command's wrapper sends its CPU time with its memory.
+A CI job's curve is its claim's. A run's admission reads the curves of its
+key's latest whole runs that the OOM killer did not hit, as many as its
+central prediction reads. A daemon that restarted while a command ran missed
+its start, so it predicts nothing of it.
+
+Matching reads each step's memory and cores per unit of concurrency, each
+on a log scale. A build that reads no jobserver runs a job on each core at
+one unit, so a difference of cores would otherwise outweigh any of memory.
+Runs at another concurrency thus compare, and a
+run that goes slower at lower concurrency only stretches in time, which
+dynamic time warping absorbs. Open-end warping aligns the run's curve so
+far with the start of each earlier run and finds the step of that run it
+has reached, with the mean distance of the alignment. Each step the run
+completes adds one row of the alignment per earlier run, rather than
+starting over. Where steps are equally close, the run reaches the latest,
+so a run in a level stretch reaches as far into it as it matches.
+
+The closest earlier runs within a mean distance of 0.35, at most 5, are the
+run's neighbours. Each neighbour's cost per job is first widened in time:
+each step takes the highest within a twentieth of the run's length on each
+side, so a run going slower stays covered. For each step ahead, the
+prediction is the median of the neighbours' widened costs from the step
+each reached on, the higher middle one of an even count. The highest of
+those is the cost per job the run is predicted to reach. The run counts at
+that cost times its jobs, plus its key's margin, so it reserves that less
+what it holds now, and never less than nothing. A prediction only lowers
+what a run counts at: a run without a jobserver counts at no more than its
+estimate, and a run under one costs each job no more than its key's runs
+say of any job.
+
+A run counts at its estimate, as before, while its key has fewer than 3
+whole runs with curves, while it has fewer than 3 steps with a reading, while
+no earlier run lies within the bound, and once it has run past the end of
+every neighbour: it reached each one's last step and has more steps than
+it. A run that turns heavier than its neighbours leaves them as its
+distance grows, and counts at its estimate again. Until then, memory
+protection covers it, as it covers any run that passes its estimate.
+
+The programs each step ran do not join the distance. A replay of recorded
+curves would show whether they improve the match.
+
+A replay of the recorded runs of the repository's `test` command, each
+matched against the whole runs before it, shows the prediction per job
+following each run: a run that peaks at 3 GiB is predicted about that as
+it starts, and about 600 MiB in its test tail, against an estimate of 16
+GiB. That key's peaks range from 43 MiB to 16 GiB, so its margin is 9 to
+12 GiB, and the prediction lowers what its runs count at by about a
+twentieth.
+A margin from the prediction's own misses would count them at about a third
+of the estimate, but would leave a fifth of the predicted steps short of
+what the run still needed, where the key's margin leaves none that its
+estimate covered.
+
+`shoal queue` lists the commands, seed builds and CI jobs its machine runs,
+above the waiting entries, each with what it holds, what it reserves beyond
+that and how many earlier runs its prediction read. A command's run in `shoal log` names the least its prediction counted
+it at.
 
 ### Replay
 
