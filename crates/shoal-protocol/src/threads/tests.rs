@@ -333,3 +333,18 @@ fn only_an_outcome_that_disputes_a_finding_is_disputed_and_reads_back() {
     }
     assert_eq!(Disputed::of(&Outcome::Fixed), None);
 }
+
+#[test]
+fn a_notice_renders_the_references_of_the_post_it_quotes() {
+    let mut said = post(1, Side::Holder);
+    said.post.text = "Ask [[s3]]".into();
+    let mentioned = serde_json::json!({
+        "written": "s3", "selector": "s3", "total": 1,
+        "entities": [{"selector": "s3", "kind": "space", "name": "parser", "state": "working"}],
+    });
+    let mention = serde_json::from_value(mentioned).unwrap();
+    said.references = vec![crate::references::Reference::Entities(mention)];
+    let thread = thread(Sender::Space, Holder::User, vec![said]);
+    let notice = thread.notice();
+    assert!(notice.contains(": Ask s3 (parser, working)"), "{notice}");
+}

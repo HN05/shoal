@@ -208,12 +208,12 @@ async fn an_approval_request_outlives_the_space_that_made_it() {
 }
 
 #[tokio::test]
-async fn a_post_s_line_names_its_sender_and_its_first_line() {
+async fn a_post_s_line_names_its_sender_and_its_first_line_with_its_references() {
     let expected = Line::Post(PostLine {
         from: Party::Space {
             selector: "s6".parse().unwrap(),
         },
-        text: "Postgres or SQLite?".into(),
+        text: "Postgres like s4 (four, working)?".into(),
     });
     assert_eq!(line("s3/t2/post1").await, expected);
 }

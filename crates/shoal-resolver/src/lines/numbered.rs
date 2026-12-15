@@ -23,7 +23,9 @@ impl Describing<'_> {
             .with_context(|| format!("{} has no post {number}", thread.thread()))?;
         Ok(PostLine {
             from: self.sender_party(post.sender, post.space.as_ref()),
-            text: post.post.text.lines().next().unwrap_or_default().to_owned(),
+            text: (post.rendered_text().lines().next())
+                .unwrap_or_default()
+                .to_owned(),
         })
     }
 

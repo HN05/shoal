@@ -793,8 +793,8 @@ impl Thread {
     /// The notice is cut to the length of other alerts, so a batch of them
     /// still fits one response.
     pub fn notice(&self) -> String {
-        let said = self.last_post().map(|post| post.post.text.as_str());
-        self.notice_saying(said.unwrap_or_default())
+        let said = self.last_post().map(Post::rendered_text);
+        self.notice_saying(&said.unwrap_or_default())
     }
 
     /// [`Self::notice`], with `said` as its last post's text.

@@ -275,7 +275,7 @@ pub(crate) fn stand_in() -> StandIn {
             three.id.clone(),
             vec![
                 Thread {
-                    posts: vec![post(1, "Postgres or SQLite?")],
+                    posts: vec![post_naming_four(1, "Postgres like [[s4]]?")],
                     ..thread((3, 2), "three", "six")
                 },
                 thread((4, 9), "four", "three"),
@@ -348,6 +348,20 @@ fn post(number: u32, text: &str) -> Post {
         "space": {"id": "six", "number": 6},
     });
     serde_json::from_value(post).expect("a post's JSON reads back")
+}
+
+/// The post `number` of a thread, whose `text` references space 4 as
+/// `[[s4]]`.
+fn post_naming_four(number: u32, text: &str) -> Post {
+    let four = serde_json::json!({
+        "target": "entities", "written": "s4", "selector": "s4", "total": 1,
+        "entities": [{"selector": "s4", "kind": "space", "name": "four", "state": "working"}],
+    });
+    let references = vec![serde_json::from_value(four).expect("a reference's JSON reads back")];
+    Post {
+        references,
+        ..post(number, text)
+    }
 }
 
 impl StandIn {

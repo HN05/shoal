@@ -142,7 +142,7 @@ fn details(thread: &Thread) -> String {
         let _ = write!(details, "; changed {}", files.join(", "));
     }
     if let Some(post) = thread.last_post() {
-        let line = post.post.text.replace(['\n', '\t'], " ");
+        let line = post.rendered_text().replace(['\n', '\t'], " ");
         let line: String = line.chars().take(LATEST_POST_CHARS).collect();
         let _ = write!(details, "; latest post: {line}");
     }
