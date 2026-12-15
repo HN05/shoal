@@ -2,6 +2,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import store_copy
 
@@ -32,3 +33,32 @@ class CopyStoreTests(unittest.TestCase):
                 store_copy.copy_store(store, store)
 
             self.assertTrue(store.exists())
+
+    def test_a_live_store_uses_its_daemon(self):
+        with tempfile.TemporaryDirectory() as directory, patch("store_copy.Path.is_socket", return_value=True):
+            root = Path(directory).resolve()
+            copy = root / "copy.db"
+
+            def dump(command, check):
+                self.assertTrue(check)
+                self.assertEqual(command[:-1], [
+                    "shoal", "--state-dir", str(root), "daemon", "dump", "--database"])
+                Path(command[-1]).write_bytes(b"snapshot")
+
+            with patch("store_copy.subprocess.run", side_effect=dump):
+                store_copy.copy_store(root / "state.db", copy)
+            self.assertEqual(copy.read_bytes(), b"snapshot")
+
+    def test_a_locked_offline_copy_fails_without_replacing_the_previous_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store, copy = root / "offline.db", root / "copy.db"
+            copy.write_bytes(b"previous")
+            db = sqlite3.connect(store)
+            try:
+                db.execute("BEGIN EXCLUSIVE")
+                with self.assertRaisesRegex(ValueError, "locked"):
+                    store_copy.copy_store(store, copy)
+            finally:
+                db.close()
+            self.assertEqual(copy.read_bytes(), b"previous")
