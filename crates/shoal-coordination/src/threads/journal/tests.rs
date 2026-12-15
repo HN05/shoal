@@ -101,7 +101,7 @@ fn post_of(text: &str, forwarded_to: Option<Holder>) -> Post {
             ..NewPost::default()
         },
         files: Vec::new(),
-        code: Vec::new(),
+        references: Vec::new(),
         edits: Vec::new(),
         in_chat: false,
         forwarded_to,

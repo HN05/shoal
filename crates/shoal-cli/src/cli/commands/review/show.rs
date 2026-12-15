@@ -245,7 +245,7 @@ fn render_thread(thread: &Thread, palette: Palette) {
             post.author(),
             post.created_at.local_minutes()
         );
-        print_indented(&post.post.text, 6);
+        print_indented(&post.rendered_text(), 6);
     }
 }
 

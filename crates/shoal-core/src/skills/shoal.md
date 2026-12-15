@@ -981,6 +981,13 @@ also ends `shoal watch pr` with an `alerts` array, and `shoal alert list`
 shows them. Each alert is shown once, with an `Attached file:` line for each
 file attached to it.
 
+An alert's or a post's text names an entity with its selector in double
+brackets, such as `[[t5]]`, `[[pr42]]`, `[[s3/s]]` or `[[.]]`. Shoal resolves
+each reference in your space when you send it, and refuses the text when one
+names no entity. Each reader sees it in its own numbering, with the entity's
+name and state, such as `pr42 (Fix login, open)`. Bare text and selectors in
+Markdown code stay text.
+
 `--in-chat` sends your turn's final message as the alert once the turn ends,
 for an agent with Shoal's hooks. It names whom the alert goes to, and
 `shoal log` shows the alert's number once it is sent. A prompt the user

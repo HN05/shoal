@@ -316,8 +316,9 @@ pub struct Post {
     pub post: NewPost,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<crate::files::SentFile>,
+    /// The entities its text names and the places in code it points at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub code: Vec<crate::code::CodeRef>,
+    pub references: Vec<crate::references::Reference>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edits: Vec<crate::edits::EditDiff>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -343,6 +344,25 @@ impl Post {
 
     pub fn speaks(&self) -> bool {
         self.forwarded_to.is_none()
+    }
+
+    /// The places in code it points at.
+    pub fn code(&self) -> impl Iterator<Item = &crate::code::CodeRef> {
+        self.references
+            .iter()
+            .filter_map(crate::references::Reference::code)
+    }
+
+    /// The entities its text references.
+    pub fn mentions(&self) -> impl Iterator<Item = &crate::references::Mention> {
+        self.references
+            .iter()
+            .filter_map(crate::references::Reference::mention)
+    }
+
+    /// Its text with each entity reference in plain text.
+    pub fn rendered_text(&self) -> String {
+        crate::references::rendered(&self.post.text, &self.references)
     }
 }
 
@@ -588,6 +608,16 @@ impl Thread {
         self
     }
 
+    /// It with the entities its posts reference numbered as `reader`
+    /// numbers them, from their whole selectors.
+    pub fn mentions_read_by(mut self, reader: &shoal_selectors::Reader) -> Self {
+        for post in &mut self.posts {
+            let references = std::mem::take(&mut post.references);
+            post.references = crate::references::read_by(references, reader);
+        }
+        self
+    }
+
     pub fn files_kept_on(&mut self, machine: &str) {
         for file in self.posts.iter_mut().flat_map(|post| &mut post.files) {
             file.copy.kept_on(machine);
@@ -738,7 +768,7 @@ impl Thread {
     }
 
     pub fn about(&self) -> Option<&crate::code::CodeRef> {
-        self.posts.first()?.code.first()
+        self.posts.first()?.code().next()
     }
 
     pub fn finding_line(&self) -> String {

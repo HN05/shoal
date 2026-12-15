@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::{AlertKind, Sender};
+use shoal_protocol::references::Mention;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
@@ -92,6 +93,9 @@ pub struct Kept {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     subject: Option<String>,
     message: String,
+    /// The entities its message references, by their whole selectors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    references: Vec<Mention>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -125,6 +129,7 @@ impl Kept {
             space: alert.about.name.clone(),
             subject: alert.about.subject.clone(),
             message: alert.message.clone(),
+            references: alert.references.clone(),
             attachments: alert.attachments.clone(),
             relayed_files: relayed::stored(&alert.relayed),
         }
@@ -149,6 +154,10 @@ impl Kept {
 
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    pub fn references(&self) -> &[Mention] {
+        &self.references
     }
 
     /// The key of the request it asks about.
@@ -220,6 +229,7 @@ impl Kept {
                 subject: None,
             },
             message: self.message,
+            references: self.references,
             attachments: self.attachments,
             relayed: relayed::sent(&self.relayed_files),
             delivery: None,

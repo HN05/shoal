@@ -6,6 +6,12 @@ fn finding(item: u32, path: &str, severity: Severity) -> Thread {
     crate::stand_in::finding(item, path, severity, "It breaks.")
 }
 
+fn first_code(thread: &mut Thread) -> &mut shoal_protocol::code::CodeRef {
+    (thread.posts[0].references.iter_mut())
+        .find_map(shoal_protocol::references::Reference::code_mut)
+        .unwrap()
+}
+
 fn review(threads: Vec<Thread>) -> Review {
     Review {
         id: ReviewId(9),
@@ -79,7 +85,7 @@ fn a_review_of_a_moved_head_puts_every_finding_in_the_body() {
 #[test]
 fn a_comment_on_another_version_than_the_reviewed_commit_goes_in_the_body() {
     let mut written = finding(1, "src/a.rs", Severity::Blocker);
-    written.posts[0].code[0].commit = Some("fedcba9876543210".into());
+    first_code(&mut written).commit = Some("fedcba9876543210".into());
     let review = review(vec![written]);
     let posted = new_review(&review, |_| true, None);
     assert!(posted.comments.is_empty());
@@ -97,7 +103,7 @@ fn a_clean_review_posts_its_summary_without_the_note() {
 #[test]
 fn a_review_of_one_commit_names_it_and_comments_on_its_lines() {
     let mut finding = finding(1, "src/a.rs", Severity::Blocker);
-    finding.posts[0].code[0].commit = Some("c1c1c1c1c1c1".into());
+    first_code(&mut finding).commit = Some("c1c1c1c1c1c1".into());
     let mut review = review(vec![finding]);
     review.head = Some("c1c1c1c1c1c1".into());
     review.part = Some(crate::reviews::CommitPart {

@@ -24,7 +24,7 @@ fn on(id: i64, side: Option<Side>) -> Post {
             ..NewPost::default()
         },
         files: Vec::new(),
-        code: Vec::new(),
+        references: Vec::new(),
         edits: Vec::new(),
         in_chat: false,
         forwarded_to: None,

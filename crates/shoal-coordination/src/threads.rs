@@ -230,11 +230,17 @@ impl Coordination {
             return Ok(None);
         };
         let code = self.new_code(daemon, caller, opening.code).await?;
+        let mentions = self.mentions(daemon, caller, &text).await?;
         // The opener's side is checked against no holder.
         let poster = self
             .poster(daemon, caller, Some(Side::Opener), &Holder::User)
             .await?;
-        Ok(Some(Opening { poster, text, code }))
+        Ok(Some(Opening {
+            poster,
+            text,
+            code,
+            mentions,
+        }))
     }
 
     /// The party that takes what `source` passes up from the space `id`,

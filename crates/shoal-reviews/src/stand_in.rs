@@ -9,6 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::code::{CodeAt, CodeRef, CodeState};
 use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::references::Reference;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{
@@ -342,7 +343,7 @@ impl StandInRecords {
                 ..NewPost::default()
             },
             files: Vec::new(),
-            code,
+            references: code.into_iter().map(Reference::Code).collect(),
             edits: Vec::new(),
             in_chat: false,
             forwarded_to: None,

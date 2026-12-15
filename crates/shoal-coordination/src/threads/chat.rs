@@ -117,6 +117,7 @@ pub fn record_replies(
                 post: &reply,
                 files: &[],
                 code: &[],
+                mentions: &[],
                 in_chat: true,
                 forwards: None,
                 invited: &[],

@@ -3386,6 +3386,22 @@
     },
     "Kind": {
       "enum": [
+        "space",
+        "machine",
+        "repository",
+        "alert",
+        "issue",
+        "pr",
+        "ci",
+        "thread",
+        "approval",
+        "post",
+        "review"
+      ],
+      "type": "string"
+    },
+    "Kind2": {
+      "enum": [
         "terminal",
         "server",
         "web",
@@ -3806,6 +3822,72 @@
       "required": [
         "used_percent",
         "stall_percent"
+      ],
+      "type": "object"
+    },
+    "Mention": {
+      "properties": {
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/Mentioned"
+          },
+          "type": "array"
+        },
+        "selector": {
+          "$ref": "#/$defs/Query"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "written": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "written",
+        "selector",
+        "total"
+      ],
+      "type": "object"
+    },
+    "Mentioned": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "numbers": {
+          "items": {
+            "$ref": "#/$defs/Selector"
+          },
+          "type": "array"
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        },
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "selector",
+        "kind"
       ],
       "type": "object"
     },
@@ -4757,12 +4839,6 @@
             }
           ]
         },
-        "code": {
-          "items": {
-            "$ref": "#/$defs/CodeRef"
-          },
-          "type": "array"
-        },
         "created_at": {
           "$ref": "#/$defs/UnixTime"
         },
@@ -4805,6 +4881,12 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "type": "array"
         },
         "sender": {
           "$ref": "#/$defs/Sender"
@@ -5340,6 +5422,9 @@
       ],
       "type": "string"
     },
+    "Query": {
+      "type": "string"
+    },
     "QueueEntry": {
       "properties": {
         "agent": {
@@ -5643,6 +5728,36 @@
         }
       },
       "type": "object"
+    },
+    "Reference": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Mention",
+          "properties": {
+            "target": {
+              "const": "entities",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/CodeRef",
+          "properties": {
+            "target": {
+              "const": "code",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "RepositoryId": {
       "type": "string"
@@ -6064,7 +6179,7 @@
           ]
         },
         "kind": {
-          "$ref": "#/$defs/Kind"
+          "$ref": "#/$defs/Kind2"
         },
         "machine": {
           "anyOf": [
@@ -6200,6 +6315,9 @@
         "tools"
       ],
       "type": "object"
+    },
+    "Selector": {
+      "type": "string"
     },
     "Sender": {
       "enum": [

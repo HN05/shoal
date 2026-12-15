@@ -76,6 +76,7 @@ pub(crate) struct SuppliedToCoordination {
     pub(crate) review_records: Box<dyn shoal_coordination::daemon::ReviewRecords>,
     pub(crate) turn_records: Box<dyn shoal_coordination::daemon::TurnRecords>,
     pub(crate) alert_records: Box<dyn shoal_coordination::daemon::AlertRecords>,
+    pub(crate) entities: Box<dyn shoal_coordination::daemon::Entities>,
 }
 
 impl Supplied {
@@ -141,6 +142,7 @@ impl Supplied {
                 review_records: Box::new(Absent),
                 turn_records: Box::new(Absent),
                 alert_records: Box::new(recorded.clone()),
+                entities: Box::new(Absent),
             },
             recorded: recorded.clone(),
         }

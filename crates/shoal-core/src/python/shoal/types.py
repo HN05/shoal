@@ -185,6 +185,7 @@ class Alert:
     space_id: Optional[SpaceId] = _runtime.field(absent=None)
     number: Optional[SpaceNumber] = _runtime.field(absent=None)
     message: str
+    references: Optional[List[Mention]] = _runtime.field(absent=None)
     read: bool
     files: Optional[List[SentFile]] = _runtime.field(absent=None)
     machine: Optional[Machine] = _runtime.field(absent=None)
@@ -3760,7 +3761,7 @@ class KeptWorktreeBranch:
 
 @dataclass(frozen=True)
 class KindTime:
-    kind: Kind
+    kind: Kind2
     ms: float
 
 
@@ -5195,6 +5196,24 @@ class MemoryLevel:
 
 
 @dataclass(frozen=True)
+class Mention:
+    written: str
+    selector: Query
+    entities: Optional[List[Mentioned]] = _runtime.field(absent=None)
+    total: int
+
+
+@dataclass(frozen=True)
+class Mentioned:
+    selector: Selector
+    numbers: Optional[List[Selector]] = _runtime.field(absent=None)
+    kind: Kind
+    name: Optional[str] = _runtime.field(absent=None)
+    state: Optional[str] = _runtime.field(absent=None)
+    url: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class MergeEvent:
     pr: Optional[str] = _runtime.field(absent=None)
     commit: CommitId
@@ -5744,7 +5763,7 @@ class Post:
     ui: Optional[Surface] = _runtime.field(absent=None)
     answer: Optional[Answer] = _runtime.field(absent=None)
     files: Optional[List[SentFile]] = _runtime.field(absent=None)
-    code: Optional[List[CodeRef]] = _runtime.field(absent=None)
+    references: Optional[List[Reference2]] = _runtime.field(absent=None)
     edits: Optional[List[EditDiff]] = _runtime.field(absent=None)
     in_chat: Optional[bool] = _runtime.field(absent=None)
     forwarded_to: Optional[Holder] = _runtime.field(absent=None)
@@ -6188,6 +6207,27 @@ class Reference:
 
 
 @dataclass(frozen=True)
+class Reference2Code:
+    target: Literal["code"]
+    id: int
+    space: ThreadSpace
+    commit: Optional[CommitId] = _runtime.field(absent=None)
+    original: CodeAt
+    snippet: Optional[str] = _runtime.field(absent=None)
+    latest: CodeAt
+    state: CodeState
+
+
+@dataclass(frozen=True)
+class Reference2Entities:
+    target: Literal["entities"]
+    written: str
+    selector: Query
+    entities: Optional[List[Mentioned]] = _runtime.field(absent=None)
+    total: int
+
+
+@dataclass(frozen=True)
 class Refreshed:
     workspace: Space
     target: str
@@ -6233,7 +6273,7 @@ class Registration:
 
 @dataclass(frozen=True)
 class RelationSummary:
-    step: Kind3
+    step: Kind
     total: int
     noted: Optional[int] = _runtime.field(absent=None)
 
@@ -6844,7 +6884,7 @@ class Running2:
     execution_id: ExecutionId
     started_at: UnixTime
     has_run: bool
-    kind: Kind2
+    kind: Kind3
     url: Optional[str] = _runtime.field(absent=None)
     viewer: Optional[Viewer] = _runtime.field(absent=None)
     id: str
@@ -7334,7 +7374,7 @@ class SliceMemoryCap:
 
 @dataclass(frozen=True)
 class SlowStep:
-    kind: Kind
+    kind: Kind2
     source: str
     ms: float
 
@@ -9073,9 +9113,7 @@ KeepAwake = Literal["off", "handover", "finish", "on"]
 KeptHeldWorktree = Union[KeptHeldWorktreeBranch, KeptHeldWorktreeAt]
 KeptKind = Literal["simulator", "containers", "resource"]
 KeptWorktree = Union[KeptWorktreeBranch, KeptWorktreeAt]
-Kind = Literal["store_queue", "store_run", "gate_wait", "gate_hold", "subprocess", "hub_call"]
-Kind2 = Literal["terminal", "server", "web", "simulator"]
-Kind3 = Literal[
+Kind = Literal[
     "space",
     "machine",
     "repository",
@@ -9088,6 +9126,8 @@ Kind3 = Literal[
     "post",
     "review",
 ]
+Kind2 = Literal["store_queue", "store_run", "gate_wait", "gate_hold", "subprocess", "hub_call"]
+Kind3 = Literal["terminal", "server", "web", "simulator"]
 LabelSource = Literal["repository", "inherited"]
 Last = Literal["seed_build"]
 LaunchBlocker = Union[ItemRef, LaunchBlockerVariant1]
@@ -9310,10 +9350,12 @@ PressureReading = Union[
 Priority = int
 Publication = Union[PublicationSending, PublicationPublished, PublicationFailed]
 Pushes = Literal["deny", "propose", "gate", "direct"]
+Query = str
 Queue = Union[ListingOfQueues, QueueEntry, PooledEntry, Granted]
 QueueEntryId = str
 QueueKind = Literal["launch", "restore", "job", "command", "seed_build"]
 QueueState = Literal["queued", "starting", "failed"]
+Reference2 = Union[Reference2Entities, Reference2Code]
 RefusalCode = Literal["resource_busy", "simulator_busy", "approval_pending", "approval_denied"]
 Relation = Literal["assigned", "opened", "related"]
 Removal = Union[Removals, Removed, QueueEntry]

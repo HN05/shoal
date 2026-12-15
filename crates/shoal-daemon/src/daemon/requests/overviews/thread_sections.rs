@@ -55,9 +55,9 @@ impl<'a> ThreadReads<'a> {
                     bail!("the thread's read changed its kind");
                 };
                 let thread = manager.coordination.thread(manager, caller, thread).await?;
-                let references = thread.posts.into_iter().flat_map(|post| post.code);
+                let references = thread.posts.iter().flat_map(|post| post.code());
                 Ok(Content::Code {
-                    references: references.collect(),
+                    references: references.cloned().collect(),
                 })
             }
             section @ (Section::Progress

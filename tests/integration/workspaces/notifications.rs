@@ -1435,11 +1435,14 @@ fn a_request_about_code_shows_it_where_it_went_and_ends_done() {
         ],
     );
     let id = opened["selector"].as_str().unwrap().to_owned();
-    assert_eq!(opened["posts"][0]["code"][0]["latest"]["path"], "parse.rs");
+    assert_eq!(
+        opened["posts"][0]["references"][0]["latest"]["path"],
+        "parse.rs"
+    );
 
     fs::write(root.join("parse.rs"), "use x;\n\nfn parse() {\n    1\n}\n").unwrap();
     let viewed = fixture.ok(&["view", &id]);
-    let code = &viewed["posts"][0]["code"][0];
+    let code = &viewed["posts"][0]["references"][0];
     assert_eq!(
         code["latest"]["lines"],
         serde_json::json!({"start": 2, "end": 5})

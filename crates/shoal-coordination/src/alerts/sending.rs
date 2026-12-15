@@ -12,6 +12,7 @@ use crate::{
 };
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
+use shoal_protocol::references::Mention;
 use shoal_protocol::{
     alerts::{AlertKind, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
     hub::Member,
@@ -19,6 +20,22 @@ use shoal_protocol::{
     protocol::{AlertMethod, AlertTarget, Operation},
     space_names::SpaceSelector,
 };
+
+/// What an alert says: its message, and the entities the message
+/// references.
+#[derive(Clone)]
+struct Said {
+    message: String,
+    mentions: Vec<Mention>,
+}
+
+impl Said {
+    /// The message with each reference in plain text by whole selectors,
+    /// for a machine that cannot resolve them where they were written.
+    fn whole_text(&self) -> String {
+        shoal_protocol::references::rendered_mentions(&self.message, &self.mentions)
+    }
+}
 
 /// An alert to another machine's space `space`, which `machine` runs.
 struct AlertElsewhere<'a> {
@@ -29,6 +46,12 @@ struct AlertElsewhere<'a> {
 }
 
 impl Coordination {
+    /// What `message` from `caller` says, with the entities it references.
+    async fn said(&self, daemon: &dyn Daemon, caller: &Caller, message: String) -> Result<Said> {
+        let mentions = self.mentions(daemon, caller, &message).await?;
+        Ok(Said { message, mentions })
+    }
+
     /// Send `message` with `attachments` from `caller`, or from the user
     /// without one, to `to`; where it went.
     pub async fn send_alert(
@@ -79,6 +102,7 @@ impl Coordination {
             crate::validate::message(&message)?;
         }
         shoal_protocol::files::check_sent(&attachments)?;
+        let mentions = self.mentions(daemon, caller, &message).await?;
         let space = daemon
             .spaces()
             .space(&SpaceSelector::id(&caller.space_id))
@@ -93,8 +117,11 @@ impl Coordination {
             attachments,
             caller,
             |files| async move {
-                self.record_sent(daemon, sent_alert(about, message, &files))
-                    .await
+                let alert = NewAlert {
+                    references: mentions,
+                    ..sent_alert(about, message, &files)
+                };
+                self.record_sent(daemon, alert).await
             },
         ))
         .await?;
@@ -113,6 +140,7 @@ impl Coordination {
         message: String,
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
+        let said = self.said(daemon, caller, message).await?;
         // Its sender's reach was checked, and it may be a space of another
         // machine that forwarded the alert here.
         if let Located::Elsewhere { space, machine } =
@@ -121,13 +149,13 @@ impl Coordination {
             let alert = AlertElsewhere {
                 space: &space.space.id,
                 machine: &machine,
-                message,
+                message: said.whole_text(),
                 attachments,
             };
             return self.send_elsewhere(daemon, caller, alert).await;
         }
         let route = Route::Space(selector);
-        self.send_down(daemon, caller, route, message, attachments, true)
+        self.send_down(daemon, caller, route, said, attachments, true)
             .await
     }
 
@@ -172,8 +200,9 @@ impl Coordination {
         message: String,
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
+        let said = self.said(daemon, caller, message).await?;
         let route = Route::All { caller, repository };
-        self.send_down(daemon, caller, route, message, attachments, false)
+        self.send_down(daemon, caller, route, said, attachments, false)
             .await
     }
 
@@ -186,7 +215,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         route: Route<'_>,
-        message: String,
+        said: Said,
         attachments: Vec<NewFile>,
         refusals_fail: bool,
     ) -> Result<Sent> {
@@ -196,7 +225,7 @@ impl Coordination {
         let sender = self.sender(daemon, caller).await?;
         let mut sent = Sent::default();
         for (space, reader) in spaces {
-            let (text, files) = (message.clone(), attachments.clone());
+            let (text, files) = (said.clone(), attachments.clone());
             let queued = match self
                 .send_to(daemon, space.clone(), &sender, text, files, caller)
                 .await
@@ -213,31 +242,32 @@ impl Coordination {
             && !sent.alerts.is_empty()
         {
             let alerts = sent.alerts.clone();
-            crate::events::record_alert(&self.store, &id, message, alerts).await;
+            crate::events::record_alert(&self.store, &id, said.message, alerts).await;
         }
         Ok(sent)
     }
 
-    /// Queue `message` from `sender` for the agent of `space`, with copies
-    /// of the files `attachments`, attached by `caller`; without text,
-    /// the files are the message. An identical unread alert is not
+    /// Queue what `said` says from `sender` for the agent of `space`, with
+    /// copies of the files `attachments`, attached by `caller`; without
+    /// text, the files are the message. An identical unread alert is not
     /// repeated. Returns the alert's ID.
     async fn send_to(
         &self,
         daemon: &dyn Daemon,
         space: Space,
         sender: &(Sender, About),
-        message: String,
+        said: Said,
         attachments: Vec<NewFile>,
         caller: &Caller,
     ) -> Result<i64> {
-        if !message.is_empty() || attachments.is_empty() {
-            crate::validate::agent_message(&message)?;
+        if !said.message.is_empty() || attachments.is_empty() {
+            crate::validate::agent_message(&said.message)?;
         }
         let id = space.id.clone();
         let alert = NewAlert {
             sender: sender.0,
-            ..NewAlert::shoal(AlertKind::Message, sender.1.clone(), message)
+            references: said.mentions,
+            ..NewAlert::shoal(AlertKind::Message, sender.1.clone(), said.message)
         };
         if attachments.is_empty() {
             return daemon.messages().queue_alert(&id, alert, false).await;

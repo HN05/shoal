@@ -279,7 +279,7 @@ async fn follow(
 /// and ignored by terminals without it. Control characters would end or
 /// corrupt the sequence, so they are dropped from the text.
 fn terminal_notification(alert: &Alert) -> String {
-    let text: String = format!("Shoal {}: {}", sender(alert), alert.message)
+    let text: String = format!("Shoal {}: {}", sender(alert), alert.rendered_message())
         .chars()
         .filter(|c| !c.is_control())
         .collect();
@@ -311,7 +311,7 @@ fn cells(alert: &Alert, now: crate::time::UnixTime) -> [ui::Cell; 5] {
         ),
         (sender(alert), Some(Style::Heading)),
         (recipient, Some(Style::Muted)),
-        (alert.message.clone(), None),
+        (alert.rendered_message(), None),
     ]
 }
 

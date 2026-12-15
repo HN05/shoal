@@ -371,7 +371,8 @@ new state with a new post.
 A surface uses only the components of A2UI's basic catalog, so every app
 renders every surface. Its images name files attached to the post. Code and
 edits stay on the post as `--code` and `--edits`, which Shoal follows as
-code moves.
+code moves, and entities stay in its text as
+[references](#entity-references).
 
 The daemon checks a surface when its post arrives, and refuses one it cannot
 render, naming what is wrong. [Surfaces](../reference/threads.md#surfaces) lists
@@ -497,15 +498,53 @@ findings while it exists. The review goes with its workspace, so the findings
 outlast a reviewer that was removed before the work it reviewed. `shoal view`
 lists a thread's holds.
 
-## Code references
+## References
 
-### References belong to posts
+A post's references are what it points at: entities its text names, and
+places in code. An alert's references are the entities its message names.
+`shoal-protocol`'s `Reference` type holds either target, so a client reads
+a post's references in one list.
 
-A post may point at code: a file or its lines in the worktree of a space the
-poster's scope reaches, or of one its space reads. A reference only reads
-the worktree.
+### Entity references
 
-References belong to posts rather than threads. A request about several places,
+A post's or an alert's text names an entity with a selector between double
+brackets: `[[t5]]`, `[[r12/pr42]]`, `[[s3/s:-done]]` or `[[pr.]]`. Bare text,
+and a selector inside Markdown code, is never a reference, so a writer can
+still quote the syntax. `shoal-selectors` parses them.
+
+Shoal resolves the references when the text is written, through
+`shoal-resolver` in the writer's context: `t5` is the writer's space's thread,
+and `.` the writer's space. A reference to one entity that names none refuses
+the post or the alert, as an unknown or misspelled selector does. A set keeps
+its first 20 members of that moment, counts the rest and keeps its selector.
+A reference never follows later changes.
+
+Each entity keeps its whole selector, its kind, its name, its state when the
+text was written and its URL, if it has one. A thread also keeps the number
+each space that numbered it then gives it. Each reader gets the references
+beside the text in its own numbering: `pr42` for a reader in that
+repository, else `r12/pr42`, and a thread by the reader's own number where its
+space numbers the thread. A thread's reader gets them when it reads the
+thread, and an alert's recipient when it reads the alert.
+
+`shoal-protocol` renders a text with its references as plain text, which the
+CLI, Quay and the hooks that deliver alerts to agents share: each `[[selector]]`
+becomes the selector the reader reads, with what it named, such as
+`pr42 (Fix login, open)`. An alert sent to another machine's space, which
+cannot resolve the writer's context, goes there rendered with whole
+selectors.
+
+The forge's comments keep plain text. So do a reviewer's findings and a post
+made from a turn's final message: Shoal records them without resolving their
+references.
+
+### Code references belong to posts
+
+A post may point at code with `--code`: a file or its lines in the worktree of
+a space the poster's scope reaches, or of one its space reads. A reference
+only reads the worktree.
+
+Code references belong to posts rather than threads. A request about several places,
 a reply that points elsewhere and an answer that says where something should go
 all attach code mid-conversation. The opening post's references are the
 thread's place in code.

@@ -134,6 +134,7 @@ fn alert(text: &str) -> Alert {
         space_id: None,
         number: None,
         message: text.into(),
+        references: Vec::new(),
         read: false,
         files: Vec::new(),
         machine: None,

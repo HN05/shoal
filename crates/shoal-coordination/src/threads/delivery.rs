@@ -8,6 +8,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::Located,
+    references::Mention,
     space_names::{SpaceName, SpaceSelector},
     threads::{Holder, Post, Sender, Side, Thread},
 };
@@ -112,6 +113,7 @@ fn alert(thread: &Thread, post: Option<&Post>, kind: AlertKind, message: String)
             subject: Some(subject(thread)),
             ..about
         },
+        references: post.map_or_else(Vec::new, |post| post.mentions().cloned().collect()),
         ..NewAlert::shoal(kind, About::default(), message)
     };
     alert.with_files(post.map_or(&[], |post| &post.files))
@@ -144,11 +146,13 @@ pub(super) fn deliver(
             Ok(Some(recorded.id))
         }
         Party::Space(id) if !here(&tx.state(), id) => {
+            let mentions: Vec<Mention> =
+                post.map_or_else(Vec::new, |post| post.mentions().cloned().collect());
             follow_ups.add(FollowUp::PassUp(Elsewhere {
                 to: id.clone(),
                 from: thread.space_id.clone(),
                 name: thread.space.clone(),
-                texts,
+                texts: texts.rendered(&mentions),
                 files: post.map(|post| post.files.clone()).unwrap_or_default(),
             }));
             Ok(None)

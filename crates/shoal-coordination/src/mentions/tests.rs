@@ -1,0 +1,117 @@
+use anyhow::{Result, bail};
+use futures_util::future::BoxFuture;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::protocol::AlertTarget;
+use shoal_protocol::references::{Mention, Mentioned};
+use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::threads::Thread;
+use shoal_selectors::{Selector, Written};
+
+use crate::daemon::Entities;
+use crate::scope::Caller;
+use crate::stand_in::Fixture;
+use crate::threads::tests::{Tree, caller, full, open, post, tree_supplying};
+
+/// Entities in which only `pr42` names something: PR 42 of repository 12.
+struct OnePr;
+
+impl Entities for OnePr {
+    fn mention<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: Option<&'a SpaceId>,
+        written: Written,
+    ) -> BoxFuture<'a, Result<Mention>> {
+        Box::pin(async move {
+            if written.selector != "pr42" {
+                bail!("{} names no entity", written.selector);
+            }
+            let selector: Selector = "r12/pr42".parse()?;
+            Ok(Mention {
+                written: written.selector,
+                selector: selector.into(),
+                entities: vec![Mentioned {
+                    selector,
+                    numbers: Vec::new(),
+                    kind: selector.kind(),
+                    name: Some("Fix login".into()),
+                    state: Some("open".into()),
+                    url: None,
+                }],
+                total: 1,
+            })
+        })
+    }
+}
+
+async fn one_pr_tree() -> Tree {
+    tree_supplying(|supplied| supplied.entities = Box::new(OnePr)).await
+}
+
+async fn post_as(tree: &Tree, thread: &Thread, text: &str) -> Result<Thread> {
+    tree.fixture
+        .coordination
+        .post_to_thread(
+            &*tree.fixture.daemon,
+            &caller(&tree.child),
+            full(thread),
+            post(text),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .await
+}
+
+/// How many entity references each unread alert of `id` carries.
+fn references_of(fixture: &Fixture, id: &SpaceId) -> Vec<usize> {
+    let state = fixture.store().state();
+    let kept = shoal_daemon_base::alerts::of_recipient(&state, Some(id)).into_iter();
+    let unread = kept.filter(|kept| !kept.read);
+    unread.map(|kept| kept.references().len()).collect()
+}
+
+#[tokio::test]
+async fn a_post_keeps_what_its_text_references_and_its_alert_carries_it() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    let posted = post_as(&tree, &thread, "See [[pr42]], not `[[pr7]]`.").await;
+    let posted = posted.unwrap();
+    let last = posted.posts.last().unwrap();
+    assert_eq!(last.mentions().count(), 1, "{last:?}");
+    assert_eq!(
+        last.rendered_text(),
+        "See r12/pr42 (Fix login, open), not `[[pr7]]`."
+    );
+    assert_eq!(references_of(&tree.fixture, &tree.parent.id), [1]);
+}
+
+#[tokio::test]
+async fn a_post_whose_reference_names_nothing_is_refused() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    let refused = post_as(&tree, &thread, "Fixed in [[pr7]]")
+        .await
+        .unwrap_err();
+    assert!(format!("{refused:#}").contains("[[pr7]]"), "{refused:#}");
+    let misspelt = post_as(&tree, &thread, "Ask [[space3]]").await.unwrap_err();
+    assert!(format!("{misspelt:#}").contains("s3"), "{misspelt:#}");
+}
+
+#[tokio::test]
+async fn an_alert_sent_down_keeps_what_its_text_references() {
+    let tree = one_pr_tree().await;
+    let to = AlertTarget::Space {
+        space: SpaceSelector::id(&tree.child.id),
+    };
+    let parent = caller(&tree.parent);
+    let sent = tree.fixture.coordination.send_alert(
+        &*tree.fixture.daemon,
+        &parent,
+        to,
+        "Rebase onto [[pr42]]".into(),
+        Vec::new(),
+    );
+    sent.await.unwrap();
+    assert_eq!(references_of(&tree.fixture, &tree.child.id), [1]);
+}

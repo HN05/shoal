@@ -157,6 +157,7 @@ pub(super) fn posts() -> Vec<StoredPost> {
         sender_name: None,
         sender_number: None,
         text: "Postgres?".into(),
+        mentions: Vec::new(),
         ui: None,
         answer: None,
         in_chat: false,
@@ -188,6 +189,7 @@ pub(super) fn posts() -> Vec<StoredPost> {
             forwarded_number: Some(SpaceNumber::new(2)),
             alert_id: Some(5),
             alert_seq: Some(7),
+            mentions: shoal_protocol::test_support::references::mentions(),
             ..bare(1)
         },
         StoredPost {

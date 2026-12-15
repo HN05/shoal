@@ -66,6 +66,7 @@ fn kept_on(machine: &str, id: i64, created_at: i64) -> Alert {
         space_id: None,
         number: None,
         message: format!("from {machine}"),
+        references: Vec::new(),
         read: false,
         files: Vec::new(),
         machine: Some(shoal_protocol::hub::Machine {

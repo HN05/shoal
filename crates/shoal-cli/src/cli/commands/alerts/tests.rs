@@ -13,6 +13,7 @@ fn terminal_notification_is_one_osc_9_sequence_without_control_characters() {
         number: None,
         kind: shoal_protocol::alerts::AlertKind::AgentExited,
         message: "claude exited\x07 with code 0\n".into(),
+        references: Vec::new(),
         read: false,
         files: Vec::new(),
         machine: None,
@@ -36,6 +37,7 @@ fn listed_alerts_name_the_files_sent_with_them() {
         number: None,
         kind: shoal_protocol::alerts::AlertKind::Message,
         message: "Which layout?".into(),
+        references: Vec::new(),
         read: false,
         files: vec![shoal_protocol::files::SentFile {
             id: 3,
@@ -67,6 +69,7 @@ fn another_machine_s_alert_names_that_machine() {
         number: None,
         kind: shoal_protocol::alerts::AlertKind::AgentExited,
         message: "claude exited".into(),
+        references: Vec::new(),
         read: false,
         files: Vec::new(),
         machine: Some(shoal_protocol::hub::Machine {

@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::references::Mention;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::subscriptions::changes::Affected;
 use shoal_protocol::threads::{OutcomeKind, Sender, Side, ThreadKind};
@@ -268,6 +269,10 @@ pub(crate) struct StoredPost {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sender_number: Option<SpaceNumber>,
     pub(crate) text: String,
+    /// The entities its text references, as they stood when it was
+    /// written, by their whole selectors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) mentions: Vec<Mention>,
     /// The surface it offers: an A2UI `createSurface` message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ui: Option<Value>,

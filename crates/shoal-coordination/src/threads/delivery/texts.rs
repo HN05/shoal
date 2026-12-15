@@ -1,5 +1,6 @@
 use shoal_protocol::{
     edits::EditSize,
+    references::{Mention, rendered_mentions},
     threads::{Post, Sender, Side, Thread, ThreadKind, ThreadSpace},
 };
 
@@ -24,6 +25,14 @@ impl Texts {
         if workspace {
             self.agent.push_str(&self.switch_reminder);
         }
+        self
+    }
+
+    /// It with the references `mentions` stand for written out, for a
+    /// reader that cannot read them beside its text.
+    pub(super) fn rendered(mut self, mentions: &[Mention]) -> Self {
+        self.agent = rendered_mentions(&self.agent, mentions);
+        self.user = rendered_mentions(&self.user, mentions);
         self
     }
 
@@ -207,7 +216,7 @@ impl Texts {
 fn code_lines(post: &Post, reader: Option<&Party>) -> String {
     let mut lines = String::new();
     let elsewhere = |space: &ThreadSpace| reader != Some(&Party::Space(space.id.clone()));
-    for code in &post.code {
+    for code in post.code() {
         lines.push_str(&format!("\nCode: {}", code.place()));
         if elsewhere(&code.space) {
             lines.push_str(&format!(" in {}", code.space.label()));

@@ -7,6 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     code::NewCodeRef,
     edits::EditNumber,
+    references::Mention,
     space_names::SpaceSelector,
     threads::{Answer, Holder, MAX_POST_LEN, NewPost, Post, Sender, Side, Thread, ThreadSpace},
 };
@@ -156,21 +157,23 @@ impl Poster {
     }
 }
 
-/// What a post carries besides its text: copies of files, places in code
-/// and edits, by their space and number.
+/// What a post carries besides its text: copies of files, places in code,
+/// the entities its text references, and edits, by their space and number.
 #[derive(Clone, Copy, Default)]
 pub struct Attached<'a> {
     pub(super) files: &'a [SentFile],
     pub(super) code: &'a [NewCode],
+    pub(super) mentions: &'a [Mention],
     pub(super) edits: &'a [(SpaceId, u32)],
 }
 
 /// The opening post of a thread: who posts it, its text, and the places in
-/// code it carries.
+/// code and the entities it references.
 pub(super) struct Opening {
     pub(super) poster: Poster,
     pub(super) text: String,
     pub(super) code: Vec<NewCode>,
+    pub(super) mentions: Vec<Mention>,
 }
 
 impl Opening {
@@ -189,6 +192,7 @@ impl Opening {
         };
         let attached = Attached {
             code: &self.code,
+            mentions: &self.mentions,
             ..Attached::default()
         };
         record_post(tx, id, &self.poster, &post, attached, false, outside)
@@ -241,6 +245,7 @@ pub fn record_post(
             post,
             files: attached.files,
             code: attached.code,
+            mentions: attached.mentions,
             in_chat,
             forwards: None,
             invited: &[],
@@ -297,6 +302,7 @@ impl Coordination {
             .collect();
         let post = interacting(&thread, side, post, &attached)?;
         validate_text(&post.text)?;
+        let mentions = self.mentions(daemon, caller, &post.text).await?;
         let poster = self.poster(daemon, caller, side, &thread.holder).await?;
         let files_space = self.files_space(daemon, &poster, &thread).await?;
         let text = post.text.clone();
@@ -313,6 +319,7 @@ impl Coordination {
                     let attached = Attached {
                         files: &files,
                         code: &code,
+                        mentions: &mentions,
                         edits: &edits,
                     };
                     record_post(tx, id, &poster, &post, attached, false, &*outside)

@@ -2,7 +2,7 @@ use crate::scope::Caller;
 use std::{fs, path::PathBuf};
 
 use shoal_protocol::{
-    code::{CodeState, Lines, NewCodeRef},
+    code::{CodeRef, CodeState, Lines, NewCodeRef},
     model::Workspace,
     threads::{ThreadKind, ThreadNumber, ThreadOpening},
 };
@@ -51,7 +51,7 @@ async fn followed(tree: &Tree, number: ThreadNumber) -> (String, CodeState) {
     let user = Caller::root();
     let thread = fixture.coordination.thread(&**fixture, user, number);
     let thread = thread.await.unwrap();
-    let code = &thread.posts[0].code[0];
+    let code = thread.posts[0].code().next().unwrap();
     (code.latest.to_string(), code.state)
 }
 
@@ -139,7 +139,10 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
         panic!("{:?}", opened.posts)
     };
     assert_eq!(opening.post.text, "Implement lex");
-    assert_eq!(opening.code[0].snippet.as_deref(), Some("    todo!()"));
+    assert_eq!(
+        opening.code().next().unwrap().snippet.as_deref(),
+        Some("    todo!()")
+    );
     // The holder's own worktree needs no space named.
     let received = alerts(fixture, &tree.child).await;
     assert!(received[0].contains("Code: lexer.rs:2\n"), "{received:?}");
@@ -148,7 +151,7 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
         Caller::root(),
         ThreadNumber::Full(opened.number),
     );
-    assert_eq!(shown.await.unwrap().posts[0].code.len(), 1);
+    assert_eq!(shown.await.unwrap().posts[0].code().count(), 1);
 }
 
 #[tokio::test]
@@ -178,7 +181,7 @@ async fn a_reference_follows_its_code_through_edits_step_by_step() {
         .await
         .unwrap();
     assert_eq!(
-        thread.posts[0].code[0].snippet.as_deref(),
+        thread.posts[0].code().next().unwrap().snippet.as_deref(),
         Some("fn tokens() {}")
     );
 }
@@ -205,7 +208,7 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
         .await
         .unwrap();
     // The version the first was last followed to is gone from Git.
-    let broken = posted.posts[0].code[0].clone();
+    let broken = posted.posts[0].code().next().unwrap().clone();
     fixture
         .store()
         .write(move |tx| {
@@ -224,8 +227,9 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
         .thread(&**fixture, Caller::root(), full(&thread))
         .await
         .unwrap();
-    let [lexed, parsed] = &thread.posts[0].code[..] else {
-        panic!("{:?}", thread.posts[0].code)
+    let code: Vec<&CodeRef> = thread.posts[0].code().collect();
+    let [lexed, parsed] = code[..] else {
+        panic!("{code:?}")
     };
     assert_eq!(lexed.latest.to_string(), "lexer.rs:1");
     assert_eq!(parsed.latest.to_string(), "parse.rs:6");
@@ -281,7 +285,12 @@ async fn a_listing_follows_only_the_threads_it_returns() {
     assert!(for_user.threads.is_empty());
     let recorded = tree.fixture.coordination.open_threads().await.unwrap();
     assert_eq!(
-        recorded[0].posts[0].code[0].latest.to_string(),
+        recorded[0].posts[0]
+            .code()
+            .next()
+            .unwrap()
+            .latest
+            .to_string(),
         "parse.rs:5"
     );
     let listed = tree
@@ -291,7 +300,12 @@ async fn a_listing_follows_only_the_threads_it_returns() {
         .await
         .unwrap();
     assert_eq!(
-        listed.threads[0].posts[0].code[0].latest.to_string(),
+        listed.threads[0].posts[0]
+            .code()
+            .next()
+            .unwrap()
+            .latest
+            .to_string(),
         "parse.rs:6"
     );
     assert_eq!(followed(&tree, number).await.0, "parse.rs:6");

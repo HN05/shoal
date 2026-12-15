@@ -29,6 +29,7 @@ pub(super) fn alerts() -> Vec<Kept> {
     });
     let from_user = Kept {
         sender: Sender::User,
+        references: shoal_protocol::test_support::references::mentions(),
         ..Kept::seeded(100, SpaceId::ROOT, "Rebase onto main")
     };
     [named, from_user].into_iter().chain(each_kind).collect()

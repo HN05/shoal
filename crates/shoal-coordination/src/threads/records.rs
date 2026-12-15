@@ -24,6 +24,7 @@ use crate::item_numbers::{self, ItemKind, ItemNumber};
 use crate::time::UnixTime;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::files::SentFile;
+use shoal_protocol::references::{Mention, Reference};
 
 /// The number core keeps for each of the threads `ids`, space 0 for one
 /// of a space without a number.
@@ -206,8 +207,9 @@ fn party_id(sender: Sender, space: Option<&SpaceId>) -> Option<SpaceId> {
     }
 }
 
-/// `stored`, without the files, code and edits it names, the space a
-/// forward passed its thread to named as this machine names it now.
+/// `stored`, with the entities it references but without the files, code
+/// and edits it names, the space a forward passed its thread to named as
+/// this machine names it now.
 fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
     let space = match stored.sender_id.clone().and_then(SpaceId::unless_root) {
         None => None,
@@ -246,7 +248,9 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
             answer: stored.answer.clone().map(post_columns::read_answer),
         },
         files: Vec::new(),
-        code: Vec::new(),
+        references: (stored.mentions.iter().cloned())
+            .map(Reference::Entities)
+            .collect(),
         edits: Vec::new(),
         in_chat: stored.in_chat,
         forwarded_to,
@@ -286,7 +290,9 @@ fn query_with<'a>(
     for thread in &mut threads {
         for post in &mut thread.posts {
             post.files = files.remove(&post.id).unwrap_or_default();
-            post.code = code.remove(&post.id).unwrap_or_default();
+            let code = code.remove(&post.id).unwrap_or_default();
+            post.references
+                .extend(code.into_iter().map(Reference::Code));
             post.edits = pointed.remove(&post.id).unwrap_or_default();
         }
         thread.edits = edits.remove(&thread.id).unwrap_or_default();
@@ -688,6 +694,7 @@ pub(super) struct NewRecord<'a> {
     pub(super) post: &'a NewPost,
     pub(super) files: &'a [SentFile],
     pub(super) code: &'a [NewCode],
+    pub(super) mentions: &'a [Mention],
     pub(super) in_chat: bool,
     pub(super) forwards: Option<Option<&'a ThreadSpace>>,
     pub(super) invited: &'a [Holder],
@@ -733,6 +740,7 @@ fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
             sender_name: sender.and_then(|space| space.name.clone()),
             sender_number: sender.and_then(|space| space.number),
             text: new.post.text.clone(),
+            mentions: new.mentions.to_vec(),
             ui: (new.post.ui.as_ref()).map(post_columns::stored_surface),
             answer: (new.post.answer.as_ref()).map(post_columns::stored_answer),
             in_chat: new.in_chat,
@@ -1208,6 +1216,7 @@ pub(crate) fn seed_post(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Result<
         post: &post,
         files: &[],
         code: &[],
+        mentions: &[],
         in_chat: false,
         forwards: None,
         invited: &[],

@@ -12,6 +12,7 @@ use std::{
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::references::Reference;
 use shoal_protocol::{
     code::{self, CodeAt, CodeRef, CodeState, Lines},
     edits::Edit,
@@ -114,7 +115,8 @@ impl Coordination {
             .flat_map(|thread| thread.posts.iter_mut());
         let mut followed: Vec<&mut dyn Followed> = Vec::new();
         for post in posts {
-            followed.extend(post.code.iter_mut().map(|code| code as &mut dyn Followed));
+            let code = post.references.iter_mut().filter_map(Reference::code_mut);
+            followed.extend(code.map(|code| code as &mut dyn Followed));
             let edits = post.edits.iter_mut().map(|diff| &mut diff.edit);
             followed.extend(edits.map(|edit| edit as &mut dyn Followed));
         }

@@ -218,6 +218,7 @@ fn record_reviewer_post(
         post: &post,
         files: &[],
         code,
+        mentions: &[],
         in_chat: false,
         forwards: None,
         invited: &[],

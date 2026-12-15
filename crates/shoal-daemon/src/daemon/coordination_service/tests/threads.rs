@@ -36,7 +36,7 @@ pub(super) struct Tree {
     pub(super) manager: Arc<Manager>,
     pub(super) parent: Workspace,
     pub(super) child: Workspace,
-    sibling: Workspace,
+    pub(super) sibling: Workspace,
     pub(super) beside: Workspace,
     /// The execution the parent's agent runs as.
     agent: ExecutionId,

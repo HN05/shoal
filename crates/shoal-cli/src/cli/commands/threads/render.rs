@@ -33,7 +33,7 @@ pub(in crate::cli) fn summary(thread: &Thread) -> String {
         thread.one_line()
     );
     if let Some(post) = thread.last_post() {
-        let text = post.post.text.replace(['\n', '\t'], " ");
+        let text = post.rendered_text().replace(['\n', '\t'], " ");
         line.push_str(&format!("  {}: {text}", post.author()));
     }
     line
@@ -51,7 +51,7 @@ pub(super) fn row(thread: &Thread, palette: Palette) -> String {
         lines.push(format!(
             "  {}: {}",
             post.author(),
-            hanging_indent(&post.post.text, "    ")
+            hanging_indent(&post.rendered_text(), "    ")
         ));
     }
     lines.join("\n")
@@ -175,13 +175,14 @@ pub(super) fn post_lines(
         (None, Some(_)) => format!("#{number} {author}"),
     };
     let mut lines = vec![format!("  {}", palette.paint(Style::Muted, heading))];
-    lines.extend((post.post.text.lines()).map(|line| format!("    {line}").trim_end().to_owned()));
+    let text = post.rendered_text();
+    lines.extend((text.lines()).map(|line| format!("    {line}").trim_end().to_owned()));
     let interaction = thread.interaction_lines(post).into_iter();
     lines.extend(interaction.map(|line| format!("    {line}").trim_end().to_owned()));
     for file in &post.files {
         lines.push(format!("    Attached file: {}", file.shown()));
     }
-    lines.extend(post.code.iter().flat_map(code_lines));
+    lines.extend(post.code().flat_map(code_lines));
     lines.extend(post.edits.iter().flat_map(edit_lines));
     lines
 }
