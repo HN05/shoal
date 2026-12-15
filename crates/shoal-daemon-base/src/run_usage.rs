@@ -23,12 +23,14 @@ use crate::time::UnixTime;
 
 mod calibration;
 mod commands;
+mod curves;
 mod estimates;
 mod history;
 mod jobs;
 mod lower_bounds;
 pub use calibration::{COVERED, overrun_bound};
 use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
+pub use curves::{earlier_curves, predicted_memory};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
 pub use jobs::{Jobs, RecordedJobCost, expected_jobs};

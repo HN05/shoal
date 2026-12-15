@@ -504,3 +504,33 @@ fn runs_read_back_with_their_key_estimate_pauses_and_stop() {
     };
     assert_eq!(runs, [expected]);
 }
+
+#[test]
+fn a_running_run_is_matched_against_the_curves_of_whole_runs_the_latest_first() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let with_curve = |ended_at, peak| RunUsage {
+        curve: curve(),
+        ..run(ended_at, peak)
+    };
+    let killed = RunUsage {
+        oom_killed: true,
+        ..with_curve(4, 4 * GIB)
+    };
+    let cut_short = RunUsage {
+        curve: curve(),
+        ..stopped(3, 3 * GIB)
+    };
+    record(
+        db,
+        [
+            with_curve(1, GIB),
+            run(2, GIB),
+            cut_short,
+            killed,
+            with_curve(5, GIB),
+        ],
+    );
+    let curves = earlier_curves(&db.state(), &repository(), &job("rust"));
+    assert_eq!(curves, [curve(), curve()]);
+}
