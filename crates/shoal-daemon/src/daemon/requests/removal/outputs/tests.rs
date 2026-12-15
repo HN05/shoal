@@ -3,39 +3,28 @@ use crate::daemon::test_support::{manager, seeds::output_seed};
 use shoal_protocol::{
     cleanup::{OutputOutcome, OutputSkip},
     executions::ExecutionKind,
-    model::Access,
     space_names::SpaceSelector,
     test_support::execution,
 };
 use shoal_store::test_support::seeds;
 
 #[tokio::test]
-async fn a_terminal_and_agent_leave_outputs_eligible_but_a_shared_run_blocks_them() -> Result<()> {
+async fn a_terminal_and_agent_leave_outputs_eligible_but_a_run_blocks_them() -> Result<()> {
     use std::{fs, process::Stdio};
     let (temp, manager) = manager().await;
     let repo = output_seed(&manager, temp.path()).await;
     let ws = manager
         .create_workspace(&repo.id, "feature".into(), None, None, None)
         .await?;
-    let mut other = ws.clone();
-    other.id = "other".into();
-    other.name = "other".into();
-    other.accesses.clear();
     let selection = Selection {
         outputs: Pick::Only(vec![ws.id.to_string()]),
         ..Default::default()
     };
     let mut agent = execution("agent", ws.id.as_str());
     agent.agent = Some("codex".parse()?);
-    let tree = ws.repository.worktree.id.clone();
-    let writer = other.id.clone();
     manager
         .store
-        .write(move |tx| {
-            seeds::worker(tx, &other)?;
-            shoal_spaces::accesses::records::grant(tx, &other.id, &tree, Access::Write, false);
-            seeds::execution(tx, &agent)
-        })
+        .write(move |tx| seeds::execution(tx, &agent))
         .await?;
     let mut terminal = tokio::process::Command::new("sh")
         .args(["-c", "sh -c 'cat; :' ; :"])
@@ -56,7 +45,7 @@ async fn a_terminal_and_agent_leave_outputs_eligible_but_a_shared_run_blocks_the
         .agents
         .begin_execution_placed(
             &*manager,
-            &SpaceSelector::id(&writer),
+            &SpaceSelector::id(&ws.id),
             None,
             ExecutionKind::Command,
             Caller::root(),

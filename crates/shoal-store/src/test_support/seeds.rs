@@ -210,10 +210,20 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
 /// Record `execution` in place of its earlier record, or else after the
 /// executions recorded before it.
 pub fn execution(tx: &Write<'_>, execution: &Execution) -> Result<()> {
+    record_execution(tx, execution, false)
+}
+
+pub fn shoal_run(tx: &Write<'_>, execution: &Execution) -> Result<()> {
+    record_execution(tx, execution, true)
+}
+
+fn record_execution(tx: &Write<'_>, execution: &Execution, shoal_run: bool) -> Result<()> {
     let writer = ExecutionWriter::new();
     let earlier = crate::executions::get(&tx.state(), &execution.id).map(|earlier| earlier.number);
     let number = earlier.unwrap_or_else(|| crate::kind_ids::next(tx, &writer));
-    tx.put(&writer, RecordedExecution::of(execution, number));
+    let mut recorded = RecordedExecution::of(execution, number);
+    recorded.details.shoal_run = shoal_run;
+    tx.put(&writer, recorded);
     Ok(())
 }
 

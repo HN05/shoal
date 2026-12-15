@@ -50,3 +50,21 @@ fn disk_resets_stop_at_the_target_even_with_more_to_gain() {
     assert!(disk::next(&mut plans, target, target).is_none());
     assert_eq!(plans.len(), 1);
 }
+
+#[test]
+fn a_run_in_another_worker_of_the_worktree_blocks_the_swap() -> Result<()> {
+    use shoal_store::test_support::{self, seeds};
+
+    let mut db = test_support::migrated()?;
+    let tx = test_support::write(&mut db)?;
+    let ws = seeds::ready_workspace(&tx, "repo", "first", "topic")?;
+    let mut other = ws.clone();
+    other.id = "second".into();
+    other.name = "second".into();
+    seeds::worker(&tx, &other)?;
+    let run = shoal_protocol::test_support::execution("build", other.id.as_str());
+    seeds::shoal_run(&tx, &run)?;
+    let result = Activity::new(None).check(&tx.state(), &ws, WorkspaceState::Ready);
+    assert!(matches!(result, Err(Skip::Execution(_))), "{result:?}");
+    Ok(())
+}
