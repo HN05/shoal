@@ -5760,6 +5760,7 @@ name = "shoal-terminal"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "backon",
  "futures-util",
  "hex",
  "lzma-rust2",

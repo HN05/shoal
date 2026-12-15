@@ -15,6 +15,7 @@ test-support = []
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
@@ -28,7 +29,7 @@ shoal-ids.workspace = true
 shoal-protocol.workspace = true
 shoal-subprocess.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 
 [dev-dependencies]
 shoal-core = { workspace = true, features = ["test-support"] }

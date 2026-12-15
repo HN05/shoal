@@ -1,4 +1,7 @@
 mod release;
+mod server;
+
+pub use server::{Endpoint, connect};
 #[cfg(test)]
 mod tests;
 

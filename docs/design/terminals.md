@@ -563,12 +563,33 @@ caller's session, or splits the caller's block with
 `terminal.rex.placement = "split"`. Rex keeps sessions running without a
 connected client, so agents run in place in their block.
 
+### Dedicated server
+
+`shoal_terminal::managed_rex` starts one server on demand for a state
+directory. The server runs in its own process group with its own
+`rex/init.lua`, snapshots under `rex/state` and one owner-only Unix socket
+at `rex/control`. Shoal strips inherited terminal selectors, Shoal scope
+and secret exports. Rex opens no network listener.
+
+A startup lock serializes callers through readiness. A second lock follows
+the server through its standard input. Before spawning Rex the launcher
+writes the selected executable's digest into that file. If the launcher
+dies before the spawn, both locks release. After the spawn Rex holds the
+second lock until exit, even across a daemon restart. A caller that finds
+the lock held verifies that executable and asks the server for its API
+revision and listeners. A failed probe leaves the server and socket alone.
+Only a caller holding both locks can replace a refused socket.
+
+Rex decides when to exit with `--exit-empty`. Every session keeps the
+server alive, even without a viewer. Once the last session and control
+connection close, the next natural start can pick up a staged update.
+`crates/shoal-terminal/specs/rex_server.qnt` models the lock handoff,
+lost connections, restarts and upgrade boundary.
+
 ### Managed Rex binary
 
-The dedicated server planned in #5669 uses `shoal_terminal::managed_rex`.
-The existing Rex host still connects to the user's server. Only a request
-for the dedicated server calls `prepare`. The caller supplies a running
-server's API revision or a confirmed stop.
+Only a request for the dedicated server calls `prepare`. The caller
+supplies a running server's API revision or a confirmed stop.
 
 Shoal pins Rex 1.0.1 (API revision 31) for Intel and ARM64 Macs and for
 x86-64 and ARM64 Linux. It downloads the publisher's stable disk image
