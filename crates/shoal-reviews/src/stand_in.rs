@@ -95,6 +95,7 @@ impl Fixture {
             messages: Mutex::default(),
             notices: Mutex::default(),
             threads_changed: Default::default(),
+            in_chat: Default::default(),
         }));
         Self {
             root,
@@ -166,6 +167,8 @@ pub(crate) struct State {
     /// How many times reviews told what waits for threads that theirs
     /// changed.
     pub(crate) threads_changed: std::sync::atomic::AtomicUsize,
+    /// Whether the workspace became a chat, which keeps its reviews.
+    pub(crate) in_chat: std::sync::atomic::AtomicBool,
 }
 
 impl State {

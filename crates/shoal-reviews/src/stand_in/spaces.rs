@@ -1,5 +1,7 @@
-//! The fixture's one workspace, while it exists.
-use anyhow::{Context, Result};
+//! The fixture's one workspace, while it exists, which may become a chat.
+use std::sync::atomic::Ordering;
+
+use anyhow::{Context, Result, ensure};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -11,10 +13,13 @@ use crate::model::{Space, Workspace};
 impl Spaces for Recorded {
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>> {
         Box::pin(async move {
-            let selected = *selector == SpaceSelector::id(&self.workspace.id);
-            selected
-                .then(|| self.workspace.clone())
-                .with_context(|| format!("no workspace {selector}"))
+            let space = Spaces::selected_space(self, selector).await?;
+            ensure!(
+                !self.in_chat.load(Ordering::Relaxed),
+                "{} is a chat",
+                space.name
+            );
+            Ok(self.workspace.clone())
         })
     }
 
@@ -30,7 +35,12 @@ impl Spaces for Recorded {
     }
 
     fn selected_space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
-        Box::pin(async move { Ok(Spaces::workspace(self, selector).await?.into()) })
+        Box::pin(async move {
+            let selected = *selector == SpaceSelector::id(&self.workspace.id);
+            selected
+                .then(|| self.workspace.clone().into())
+                .with_context(|| format!("no space {selector}"))
+        })
     }
 
     fn pull_owner<'a>(

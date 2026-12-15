@@ -111,16 +111,17 @@ impl Reviews {
             .await
     }
 
-    /// The review numbered `number` in the workspace `selector` names.
+    /// The review numbered `number` in the space `selector` names, which
+    /// keeps its reviews once it becomes a chat.
     pub async fn by_number(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         number: u32,
     ) -> Result<ReviewId> {
-        let workspace = daemon.spaces().workspace(selector).await?;
-        let found = self.numbered(workspace.id.clone(), number).await?;
-        found.with_context(|| format!("{} has no review{number}", workspace.name))
+        let space = daemon.spaces().selected_space(selector).await?;
+        let found = self.numbered(space.id.clone(), number).await?;
+        found.with_context(|| format!("{} has no review{number}", space.name))
     }
 
     /// Review `id` as stored, without what its workspace says of it.

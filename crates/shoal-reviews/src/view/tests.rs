@@ -32,3 +32,17 @@ fn a_review_is_outdated_once_head_moves_past_what_its_request_asked_for() {
     assert!(!is_outdated(&review("a", Some("b")), &head));
     assert!(is_outdated(&review("a", Some("a")), &head));
 }
+
+#[tokio::test]
+async fn a_review_is_found_by_its_number_once_its_workspace_becomes_a_chat() {
+    let fixture = crate::stand_in::Fixture::new(tempfile::tempdir().unwrap(), "").await;
+    let workspace = fixture.workspace.id.clone();
+    let started = (fixture.reviews.store).write(move |tx| {
+        crate::written::store::joined(tx, &workspace, &crate::written::Writer::User, true)
+    });
+    let id = started.await.unwrap().unwrap();
+    (fixture.recorded.in_chat).store(true, std::sync::atomic::Ordering::Relaxed);
+    let chat = fixture.selector();
+    let found = (fixture.reviews).by_number(&*fixture.daemon, &chat, 1);
+    assert_eq!(found.await.unwrap(), id);
+}
