@@ -97,15 +97,18 @@ pub async fn beside(
     repo: &Repo<'_>,
     cwd: &Path,
 ) -> Result<Option<Origin>> {
-    match host
+    let near = host
         .host
         .places()
-        .and_then(|places| places.origin(caller.env))
-        .filter(|origin| host.accepts_origin(&caller.paths.state, origin))
+        .and_then(|places| places.origin(caller.env));
+    if let Some(origin) = &near
+        && let Some(local) = host
+            .launch_origin(&caller.paths.state, origin, caller.env, caller.http)
+            .await?
     {
-        Some(origin) => Ok(Some(origin)),
-        None => configured(caller, host, None, repo, cwd).await,
+        return Ok(Some(local));
     }
+    configured(caller, host, near.as_ref(), repo, cwd).await
 }
 
 /// Run `start` in the first host that opens a queued start from `origin`,
@@ -124,10 +127,16 @@ pub async fn first_queued<T>(
     let mut tried = Vec::new();
     for fallback in fallbacks(settings, origin) {
         let group = match &fallback.group {
-            Group::Origin(origin) if !fallback.host.accepts_origin(&caller.paths.state, origin) => {
-                continue;
+            Group::Origin(origin) => {
+                let Some(local) = fallback
+                    .host
+                    .launch_origin(&caller.paths.state, origin, caller.env, caller.http)
+                    .await?
+                else {
+                    continue;
+                };
+                Some(local)
             }
-            Group::Origin(origin) => Some((*origin).clone()),
             Group::Configured(near) => {
                 match configured(caller, &fallback.host, *near, repo, cwd).await {
                     Ok(group) => group,

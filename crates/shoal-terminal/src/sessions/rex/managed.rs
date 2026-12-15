@@ -23,9 +23,8 @@ impl Rex {
         })
     }
 
-    pub(crate) fn local(state: &Path, data: &BTreeMap<String, String>) -> bool {
-        data.get(SERVER)
-            .is_some_and(|server| Path::new(server) == state.join("rex/control"))
+    pub(crate) fn managed_state(data: &BTreeMap<String, String>) -> Option<&Path> {
+        managed_socket(data.get(SERVER)?)?.parent()?.parent()
     }
 
     pub(super) fn resolve(server: Option<&str>, directory: Option<PathBuf>) -> Result<Self> {

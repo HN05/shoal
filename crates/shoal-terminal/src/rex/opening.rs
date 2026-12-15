@@ -33,23 +33,30 @@ fn opened(origin: &Origin, block: String) -> Origin {
 }
 
 impl crate::Dedicated for super::Rex {
-    fn local(&self, state: &Path, origin: &Origin) -> bool {
-        Server::local(state, &origin.data)
+    fn state<'a>(&self, origin: &'a Origin) -> Option<&'a Path> {
+        Server::managed_state(&origin.data)
     }
 
-    fn group<'a>(
+    fn connect<'a>(
         &'a self,
         state: &'a Path,
-        label: &'a str,
-        association: &'a Path,
+        destination: crate::Destination<'a>,
         env: &'a Environment,
         http: &'a shoal_http::LazyClient,
     ) -> futures_util::future::BoxFuture<'a, Result<Origin>> {
         Box::pin(async move {
             let endpoint = crate::managed_rex::connect(state, http.get()?, env).await?;
             let server = Server::managed(endpoint)?;
-            let session = server.managed_session(label, association).await?;
-            Ok(group(&server, session))
+            match destination {
+                crate::Destination::Origin(origin) => Ok(Origin {
+                    data: server.data(),
+                    ..origin.clone()
+                }),
+                crate::Destination::Configured { label, association } => {
+                    let session = server.managed_session(label, association).await?;
+                    Ok(group(&server, session))
+                }
+            }
         })
     }
 }

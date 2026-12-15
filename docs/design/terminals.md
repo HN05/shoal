@@ -574,8 +574,9 @@ and secret exports. Rex opens no network listener.
 Selecting Rex as the default host opts into the dedicated server. The
 terminal layer passes the state directory and HTTP client to the host's
 `Dedicated` callback. It excludes origins on other servers, including
-another state directory's Rex. Other defaults retain the existing
-integration inside a personal Rex block.
+another state directory's Rex. A launch from a managed block reconnects
+through the local state directory even after the default changes. Other
+defaults retain the existing integration inside a personal Rex block.
 
 Under the configured group's lock, Shoal records its Rex session ID
 beside that lock. A session without that association is manual, even

@@ -151,17 +151,39 @@ fn a_default_host_config_turns_off_leaves_queued_starts_no_host() {
     }
 }
 
-#[test]
-fn the_default_rex_host_ignores_origins_on_other_servers() {
+#[tokio::test]
+async fn a_foreign_managed_origin_cannot_redirect_a_launch_after_a_default_change() {
     let mut block = origin(HostName::Rex);
     let default = Configured::named(&settings("terminal.default_host = 'rex'"), HostName::Rex);
+    let other = Configured::named(&settings(""), HostName::Rex);
     let state = std::path::Path::new("/state");
-    assert!(!default.accepts_origin(state, &block));
+    let env = crate::env::Environment::default();
+    let http = shoal_http::LazyClient::default();
     block.data.insert("server".into(), "/personal".into());
-    assert!(!default.accepts_origin(state, &block));
-    assert!(Configured::named(&settings(""), HostName::Rex).accepts_origin(state, &block));
+    assert!(
+        default
+            .launch_origin(state, &block, &env, &http)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        other
+            .launch_origin(state, &block, &env, &http)
+            .await
+            .unwrap(),
+        Some(block.clone())
+    );
     block
         .data
-        .insert("server".into(), "/state/rex/control".into());
-    assert!(default.accepts_origin(state, &block));
+        .insert("server".into(), "/other/rex/control".into());
+    for host in [default, other] {
+        assert!(
+            host.launch_origin(state, &block, &env, &http)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(host.dedicated_for(Some(&block)).is_some());
+    }
 }

@@ -41,8 +41,8 @@ pub use here::{current_origin, current_place, origin_here, with_instance};
 pub use host::Closes;
 pub(crate) use host::Sessions;
 pub use host::{
-    Attaches, Dedicated, Demo, DemoWorker, Demos, Elsewhere, Host, Nested, PlaceState, Places,
-    Start, Watched, Watches,
+    Attaches, Dedicated, Demo, DemoWorker, Demos, Destination, Elsewhere, Host, Nested, PlaceState,
+    Places, Start, Watched, Watches,
 };
 pub(crate) use hosts::enabled_host;
 pub use hosts::{

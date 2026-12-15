@@ -28,9 +28,13 @@ pub async fn labelled_group(
     };
     let path = lock_path(state, &host.host.name().to_string(), label);
     let _lock = lock(path.clone()).await?;
-    if let Some(server) = host.dedicated {
+    if let Some(server) = host.dedicated_for(near) {
+        let destination = crate::Destination::Configured {
+            label,
+            association: &path.with_extension("id"),
+        };
         return server
-            .group(state, label, &path.with_extension("id"), env, http)
+            .connect(state, destination, env, http)
             .await
             .map(Some);
     }

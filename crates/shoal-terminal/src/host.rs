@@ -83,14 +83,21 @@ pub trait Host: Sync {
     }
 }
 
-pub trait Dedicated: Sync {
-    fn local(&self, state: &Path, origin: &Origin) -> bool;
-
-    fn group<'a>(
-        &'a self,
-        state: &'a Path,
+pub enum Destination<'a> {
+    Origin(&'a Origin),
+    Configured {
         label: &'a str,
         association: &'a Path,
+    },
+}
+
+pub trait Dedicated: Sync {
+    fn state<'a>(&self, origin: &'a Origin) -> Option<&'a Path>;
+
+    fn connect<'a>(
+        &'a self,
+        state: &'a Path,
+        destination: Destination<'a>,
         env: &'a Environment,
         http: &'a shoal_http::LazyClient,
     ) -> BoxFuture<'a, Result<Origin>>;

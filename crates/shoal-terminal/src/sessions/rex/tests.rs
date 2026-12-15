@@ -402,6 +402,8 @@ fn a_dedicated_server_never_substitutes_a_personal_binary() {
     let server = Rex::here(&env).unwrap();
     assert_eq!(server.program, Path::new("/state/rex/releases/pinned/rex"));
     assert_eq!(Rex::recorded(&server.data()).unwrap(), server);
-    assert!(Rex::local(Path::new("/state"), &server.data()));
-    assert!(!Rex::local(Path::new("/other"), &server.data()));
+    assert_eq!(
+        Rex::managed_state(&server.data()),
+        Some(Path::new("/state"))
+    );
 }

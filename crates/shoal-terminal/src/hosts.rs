@@ -112,9 +112,31 @@ impl Configured {
         }
     }
 
-    pub fn accepts_origin(&self, state: &std::path::Path, origin: &Origin) -> bool {
-        self.dedicated
-            .is_none_or(|server| server.local(state, origin))
+    pub(crate) fn dedicated_for(&self, near: Option<&Origin>) -> Option<&dyn super::Dedicated> {
+        self.dedicated.or_else(|| {
+            let server = self.host.dedicated()?;
+            server.state(near?)?;
+            Some(server)
+        })
+    }
+
+    pub async fn launch_origin(
+        &self,
+        state: &std::path::Path,
+        origin: &Origin,
+        env: &Environment,
+        http: &shoal_http::LazyClient,
+    ) -> anyhow::Result<Option<Origin>> {
+        let Some(server) = self.dedicated_for(Some(origin)) else {
+            return Ok(Some(origin.clone()));
+        };
+        if server.state(origin) != Some(state) {
+            return Ok(None);
+        }
+        server
+            .connect(state, super::Destination::Origin(origin), env, http)
+            .await
+            .map(Some)
     }
 
     pub fn all(settings: &Effective) -> impl Iterator<Item = Self> + '_ {
