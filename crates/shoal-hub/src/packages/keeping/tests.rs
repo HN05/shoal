@@ -103,9 +103,9 @@ async fn revoking_a_machine_deletes_its_packages() {
 #[tokio::test]
 async fn a_hub_whose_disk_is_low_refuses_packages_and_alerts_once() {
     let root = tempfile::tempdir().unwrap();
-    // No test machine's disk has a PiB free.
-    let low = "[machine.overload.warning]\ndisk_free_gib = 1048576\n";
-    let hub = hub(&root, low, &["laptop"]).await;
+    let threshold = "[machine.overload.warning]\ndisk_free_gib = 10\n";
+    let hub = hub(&root, threshold, &["laptop"]).await;
+    hub.packages.fix_free_bytes(9 << 30);
     report(&hub, "laptop", &["plan"]).await;
     for _ in 0..2 {
         assert!(send(&hub, "laptop", "plan", b"plan").await.is_err());

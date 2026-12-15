@@ -61,7 +61,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
     .await
     .unwrap();
     let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
-    Arc::new(Hub::new(
+    let hub = Arc::new(Hub::new(
         store.clone(),
         Arc::new(Gates::default()),
         Default::default(),
@@ -73,7 +73,9 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
         shoal_http::Client::new(&Default::default()).unwrap(),
         Default::default(),
         Default::default(),
-    ))
+    ));
+    hub.packages.fix_free_bytes(u64::MAX);
+    hub
 }
 
 pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
