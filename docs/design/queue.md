@@ -795,9 +795,10 @@ including `env cargo build` and simple shell commands such as
 `sh -c 'cargo build'`. For compound commands and scripts, Shoal keeps
 the fifo path because an intermediate process may close descriptors.
 
-Make before 4.4 stops exporting `CARGO_MAKEFLAGS` when it expands
-Shoal's conditional. Cargo in a recursive recipe then reads the descriptors
-from make's own `MAKEFLAGS`.
+When make keeps the descriptor, it stops exporting `CARGO_MAKEFLAGS`.
+Cargo in a recursive recipe then reads the descriptors from make's own
+`MAKEFLAGS`. This keeps numeric authentication through Cargo and CMake
+even when the inner make is older than the outer one.
 
 When a script starts Cargo and a build script forwards the fifo options,
 GNU make 4.0 through 4.3 can replace them with the inherited descriptor

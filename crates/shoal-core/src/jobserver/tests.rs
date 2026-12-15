@@ -370,12 +370,7 @@ fn check_forwarding(build: impl FnOnce(&Path) -> Command) {
     assert!(command.status().unwrap().success());
     let flags = fs::read_to_string(dir.join("flags")).unwrap();
     let fd = jobserver.fifo.for_clients.as_raw_fd();
-    let fifo = jobserver.fifo.place.path();
-    assert!(
-        flags.contains(&format!("={fd},{fd}"))
-            || flags.contains(&format!("fifo:{}", fifo.display())),
-        "{flags}"
-    );
+    assert!(flags.contains(&format!("={fd},{fd}")), "{flags}");
 }
 
 #[cfg(target_os = "linux")]

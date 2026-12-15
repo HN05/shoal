@@ -4,9 +4,9 @@ mod cargo;
 
 use cargo::runs_cargo;
 
-const FIFO_IF_SUPPORTED: &str = "$(if $(filter jobserver-fifo,$(.FEATURES)),$(if $(filter ";
+const FIFO_IF_SUPPORTED: &str = "$(if $(if $(filter jobserver-fifo,$(.FEATURES)),$(if $(filter ";
 
-const CARGO_FROM_MAKE: &str = " ),$(eval unexport CARGO_MAKEFLAGS))";
+const CARGO_FROM_MAKE: &str = " ,$(eval unexport CARGO_MAKEFLAGS))";
 
 pub(super) fn environment(
     command: &Command,
@@ -68,7 +68,7 @@ fn job_options(command: &Command, path: &Path, fd: RawFd) -> (String, String) {
     } else {
         let fifo = path.display();
         format!(
-            "{descriptor} {FIFO_IF_SUPPORTED}{fifo},$(realpath /dev/fd/{fd})),, \
+            "{descriptor} {FIFO_IF_SUPPORTED}{fifo},$(realpath /dev/fd/{fd})),,yes)), \
              --jobserver-auth=fifo:{fifo}{CARGO_FROM_MAKE}"
         )
     };
