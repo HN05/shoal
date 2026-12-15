@@ -759,7 +759,9 @@ fn save(
     records: &dyn Records,
     report: &Report,
 ) -> Result<(Option<AgentStatus>, FollowUps)> {
-    if !takes_report(&tx.state(), &report.space) {
+    if !takes_report(&tx.state(), &report.space)
+        || (report.woken && crate::idle_wakes::sleep::manual(&tx.state(), &report.space))
+    {
         return Ok((None, FollowUps::default()));
     }
     let recorded = store::recorded(&tx.state(), &report.space);

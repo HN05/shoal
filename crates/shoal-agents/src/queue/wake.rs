@@ -208,6 +208,9 @@ impl Agents {
         execution: &ExecutionId,
         automatic: bool,
     ) -> Result<(Wake, Option<HeldBy>)> {
+        if crate::idle_wakes::sleep::manual(&self.store.state(), id) {
+            return Ok((Wake::Update { due: false }, None));
+        }
         if !automatic {
             return Ok((Wake::Slot, None));
         }
@@ -318,6 +321,9 @@ impl Agents {
         id: &SpaceId,
         stopped: Stopped,
     ) -> Result<UpdateCheck> {
+        if crate::idle_wakes::sleep::manual(&self.store.state(), id) {
+            return Ok(UpdateCheck::Waiting);
+        }
         if !self.restore_disk_ready() {
             return Ok(UpdateCheck::DiskRecovery);
         }

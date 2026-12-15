@@ -269,3 +269,27 @@ async fn a_turn_whose_agent_runs_in_no_place_is_refused_and_left_running() {
         (Some(AgentState::Working), false)
     );
 }
+
+#[tokio::test]
+async fn manual_sleep_interrupts_a_working_turn_once_and_leaves_an_idle_agent_alone() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture, "fix").await;
+    let place = Origin::created(HostName::Zmx, "fix".into());
+    let id = placed_agent(&fixture, &workspace, place).await;
+    working(&fixture, &workspace, &id).await;
+    let selected = SpaceSelector::id(&workspace.id);
+    let manual = Some(crate::state::Sleep::Manual);
+    for _ in 0..2 {
+        fixture
+            .agents
+            .request_sleep(&*fixture.daemon, &selected, manual, None, true)
+            .await
+            .unwrap();
+        assert!(fixture.agents.wakes_held(&workspace.id).await.unwrap());
+        assert_eq!(
+            turn(&fixture, &workspace).await,
+            (Some(AgentState::Idle), true)
+        );
+    }
+    assert_eq!(fixture.recorded.typed.lock().unwrap().len(), 1);
+}

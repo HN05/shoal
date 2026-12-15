@@ -519,3 +519,42 @@ fn a_ci_job_ranked_above_a_command_takes_a_job_s_room_first() {
     };
     assert_eq!(jobs.grants(room, &[]).tokens, [(job, 2)]);
 }
+
+#[tokio::test]
+async fn manual_sleep_after_selection_holds_both_automatic_and_explicit_restores() -> Result<()> {
+    use crate::queue::tests::{live, stopped_agents};
+    use shoal_protocol::space_names::SpaceSelector;
+    let fixture = crate::stand_in::Fixture::new().await;
+    let ws = fixture.workspace("selected").await;
+    let _agents = stopped_agents(&fixture, &[&ws]).await;
+    let entries = live(&fixture).await;
+    let restore = &entries[0];
+    let space = SpaceSelector::id(&ws.id);
+    fixture
+        .agents
+        .sleep(
+            &*fixture.daemon,
+            &space,
+            Some(crate::state::Sleep::Manual),
+            None,
+        )
+        .await?;
+    let leaving = Leaving {
+        entries: HashMap::new(),
+        oneshots: Vec::new(),
+    };
+    fixture
+        .agents
+        .mark_starting(vec![restore.id.clone()], leaving, UnixTime::now())
+        .await?;
+    assert!(
+        fixture
+            .agents
+            .mark_requested_starting(restore)
+            .await
+            .is_err()
+    );
+    let entries = live(&fixture).await;
+    assert_eq!(entries[0].state, QueueState::Queued, "{entries:?}");
+    Ok(())
+}
