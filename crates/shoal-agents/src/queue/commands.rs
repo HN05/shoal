@@ -113,8 +113,11 @@ pub async fn admit_command(
     let (grants, granted) = mpsc::unbounded_channel();
     let mut admission = agents.request_command(&admitting, &request, stops).await?;
     admission.pauses_with(move |pausing| drop(pauses.send(pausing)));
-    if admitting.takes_concurrency() {
-        admission.takes_concurrency(started_with(&request.admit_as));
+    // A running command's tools keep the jobs they started with, even where
+    // its presets changed since.
+    let started_with = started_with(&request.admit_as);
+    if admitting.takes_concurrency() || started_with.is_some() {
+        admission.takes_concurrency(started_with);
     }
     if admitting.jobserver() {
         let known = match request.admit_as {

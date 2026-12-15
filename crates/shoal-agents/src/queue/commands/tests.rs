@@ -625,7 +625,9 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
 async fn a_restarted_daemon_counts_a_running_command_at_its_earlier_start_jobs() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
-    let command = CommandKey::Argv(vec!["xcodebuild".into(), "test".into()]);
+    // No tool reaches it now, as when its repository dropped the xcode
+    // preset after it started.
+    let command = CommandKey::Argv(vec!["scripts/test.sh".into()]);
     for report in ["first", "second"] {
         let mut wrapper = admit_command_key(&fixture, &workspace, command.clone(), true).await;
         wrapper.frame().await;
