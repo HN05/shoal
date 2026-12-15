@@ -13,5 +13,10 @@
     "keeps": "completion",
     "member_id": "laptop",
     "space_id": "gone"
+  },
+  {
+    "keeps": "pending_restore",
+    "member_id": "laptop",
+    "space_id": "gone"
   }
 ]

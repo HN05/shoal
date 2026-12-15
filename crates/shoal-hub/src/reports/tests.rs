@@ -235,6 +235,8 @@ async fn an_offline_restore_stays_in_reports_until_acknowledged_after_restart() 
     let hub = crate::stand_in::hub(&root, Default::default()).await;
     let held = hub.held().await.unwrap();
     assert_eq!(held.kept.restored, [id]);
+    hub.acknowledge_restores(Vec::new()).await.unwrap();
+    assert_eq!(hub.held().await.unwrap().kept.restored, held.kept.restored);
     hub.acknowledge_restores(held.kept.restored).await.unwrap();
     assert_eq!(
         hub.held().await.unwrap().kept.restored,

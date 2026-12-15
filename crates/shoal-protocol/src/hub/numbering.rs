@@ -7,6 +7,8 @@ use shoal_ids::{
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Numbering {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accepted_restores: Vec<SpaceId>,
     /// The numbers the machine gives its new spaces, smallest first.
     pub spares: Vec<SpaceNumber>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

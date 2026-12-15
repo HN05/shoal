@@ -80,7 +80,7 @@ pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result
 
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     super::space_claims::forget(tx, member)?;
-    keep(tx, member, &KeptRemoved::default())?;
+    keep(tx, member, &KeptRemoved::default());
     numbers::forget(tx, member)?;
     repositories::forget(tx, member)?;
     for space in held(&tx.state(), member) {
@@ -125,12 +125,22 @@ pub(super) fn invalidate_completion(tx: &Write<'_>, id: &SpaceId) {
     }
 }
 
-pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Result<()> {
-    for id in &kept.restored {
-        if super::restore_claims::can_claim(&tx.state(), member, id) {
-            super::completion_owners::transfer(tx, id, member);
-        }
+pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Vec<SpaceId> {
+    let state = tx.state();
+    let accepted: Vec<_> = kept
+        .restored
+        .iter()
+        .filter(|id| super::restore_claims::can_claim(&state, member, id))
+        .cloned()
+        .collect();
+    for id in &accepted {
+        super::completion_owners::transfer(tx, id, member);
     }
+    replace_kept(tx, member, kept, &accepted);
+    accepted
+}
+
+fn replace_kept(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved, accepted: &[SpaceId]) {
     let state = tx.state();
     let mut previous: HashSet<_> = state
         .find::<KeptRemovedKind>(&KEPT_BY_MEMBER, &Key::new(member.as_str()))
@@ -138,6 +148,9 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Res
         .collect();
     for keeps in Keeps::ALL {
         for space in kept.of(*keeps) {
+            if *keeps == Keeps::PendingRestore && accepted.contains(space) {
+                continue;
+            }
             if *keeps == Keeps::Completion
                 && !super::completion_owners::accepts(&state, space, member)
             {
@@ -156,17 +169,29 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Res
     for stale in previous {
         tx.remove(&KeptRemovedWriter::new(), &stale);
     }
-    Ok(())
+}
+
+fn visible_removals(state: &State) -> impl Iterator<Item = &StoredKept> {
+    let pending: HashSet<_> = state
+        .all::<KeptRemovedKind>()
+        .filter(|row| row.keeps == Keeps::PendingRestore)
+        .map(|row| &row.space_id)
+        .collect();
+    state
+        .all::<KeptRemovedKind>()
+        .filter(move |row| match row.keeps {
+            Keeps::PendingRestore => false,
+            Keeps::Completion => !pending.contains(&row.space_id),
+            Keeps::Files | Keeps::Record => true,
+        })
 }
 
 pub(crate) fn completed_removal(state: &State, space: &SpaceId) -> bool {
-    state
-        .all::<KeptRemovedKind>()
-        .any(|row| row.keeps == Keeps::Completion && row.space_id == *space)
+    visible_removals(state).any(|row| row.keeps == Keeps::Completion && row.space_id == *space)
 }
 
 pub(super) fn kept(state: &State) -> Vec<Kept> {
-    let mut kept: Vec<Kept> = (state.all::<KeptRemovedKind>())
+    let mut kept: Vec<Kept> = visible_removals(state)
         .map(|kept| Kept {
             space: kept.space_id.clone(),
             machine: kept.member_id.clone(),

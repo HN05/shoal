@@ -145,6 +145,7 @@ pub(super) fn kept_for(
     }
     spares.sort();
     Ok(Numbering {
+        accepted_restores: Vec::new(),
         spares,
         renumbered: renumbered(&tx.state(), member),
         reserved: renumbered_reserved(&tx.state(), member),

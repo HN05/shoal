@@ -1655,10 +1655,12 @@ Before claiming the ID, the restoring machine discards its retained
 completion. Even a failed restore could otherwise report the previous
 completion under the new claim. The machine claims the ID before reopening
 the space even if the hub lists no owner. If the machine restores offline,
-it records the ID until the hub acknowledges a report carrying the restore.
+it records the ID until the hub accepts that specific restore.
 While that report is pending, the machine ignores earlier completion for
 the ID. The hub transfers completion ownership even if the restored space
-has already ended, unless another machine still runs or claims the space.
+has already ended. If another machine still runs or claims the space,
+the hub hides completion from all dependents until a later report settles
+the restore. The hub names each accepted ID in its reply.
 Neither machine reports completion while its transfer awaits settlement.
 Cancellation of a pooled start supplies no completion, so dependents
 keep waiting when its listing disappears.

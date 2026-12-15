@@ -280,6 +280,7 @@ shoal_states::states! {
         Record => "record",
         Files => "files",
         Completion => "completion",
+        PendingRestore => "pending_restore",
     }
 }
 
@@ -315,6 +316,7 @@ impl KeptRemoved {
             Keeps::Record => &self.records,
             Keeps::Files => &self.files,
             Keeps::Completion => &self.completed,
+            Keeps::PendingRestore => &self.restored,
         }
     }
 }

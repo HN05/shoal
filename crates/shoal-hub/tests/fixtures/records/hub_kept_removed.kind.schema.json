@@ -4,7 +4,8 @@
       "enum": [
         "record",
         "files",
-        "completion"
+        "completion",
+        "pending_restore"
       ],
       "type": "string"
     },

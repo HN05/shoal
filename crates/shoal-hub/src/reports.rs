@@ -312,8 +312,7 @@ impl Hub {
         if let Some(unmeasured) = unmeasured {
             self.tell_unreported(sink, unmeasured).await;
         }
-        let restored = held.kept.restored.clone();
-        let numbering = match sink {
+        let mut numbering = match sink {
             Sink::Hub(own) => {
                 self.capacities
                     .keep((own, None), &report, capacity, medians);
@@ -338,7 +337,8 @@ impl Hub {
                 }
             }
         };
-        self.acknowledge_restores(restored).await?;
+        self.acknowledge_restores(std::mem::take(&mut numbering.accepted_restores))
+            .await?;
         let answered = numbering.answered_in;
         let renumbered = (numbering.renumbered.iter())
             .map(|renumbering| (renumbering.space.clone(), renumbering.number))

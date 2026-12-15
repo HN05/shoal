@@ -311,7 +311,7 @@ fn report_kept(db: &mut Connection, member: &str, records: &[&str], files: &[&st
         files: ids(files),
     };
     let tx = crate::test_support::write(db).unwrap();
-    keep(&tx, &MemberId::from(member.to_owned()), &kept).unwrap();
+    keep(&tx, &MemberId::from(member.to_owned()), &kept);
     tx.commit().unwrap();
 }
 
@@ -367,6 +367,7 @@ pub(super) fn kept_removed_samples() -> Vec<StoredKept> {
         kept(Keeps::Record),
         kept(Keeps::Files),
         kept(Keeps::Completion),
+        kept(Keeps::PendingRestore),
     ]
 }
 
@@ -381,7 +382,7 @@ fn completion_outlives_the_restore_record_until_the_space_returns() {
     };
     let update = |db: &mut Connection, report: &KeptRemoved| {
         let tx = crate::test_support::write(db).unwrap();
-        keep(&tx, &MemberId::from("desk"), report).unwrap();
+        keep(&tx, &MemberId::from("desk"), report);
         tx.commit().unwrap();
     };
     update(&mut db, &report);
@@ -407,15 +408,15 @@ fn a_claim_invalidates_prior_completion_and_accepts_only_the_claimants_report() 
         records: vec![id.clone()],
         ..Default::default()
     };
-    keep(&tx, &source, &report).unwrap();
+    keep(&tx, &source, &report);
     assert!(completed_removal(&tx.state(), &id));
     claim(&tx, &destination, &id).unwrap();
     assert!(!completed_removal(&tx.state(), &id));
-    keep(&tx, &source, &report).unwrap();
+    keep(&tx, &source, &report);
     assert!(!completed_removal(&tx.state(), &id));
-    keep(&tx, &destination, &report).unwrap();
+    keep(&tx, &destination, &report);
     assert!(completed_removal(&tx.state(), &id));
-    keep(&tx, &destination, &KeptRemoved::default()).unwrap();
+    keep(&tx, &destination, &KeptRemoved::default());
     assert!(!completed_removal(&tx.state(), &id));
 }
 
@@ -440,10 +441,10 @@ fn a_delayed_completion_from_the_source_cannot_release_work_after_the_destinatio
     apply(&tx, &destination, Report::Whole(Vec::new())).unwrap();
     assert!(super::super::space_claims::claimant(&tx.state(), &id).is_none());
     assert!(holder(&tx.state(), &id).is_none());
-    keep(&tx, &source, &delayed).unwrap();
+    keep(&tx, &source, &delayed);
     assert!(!completed_removal(&tx.state(), &id));
     claim(&tx, &source, &id).unwrap();
-    keep(&tx, &source, &delayed).unwrap();
+    keep(&tx, &source, &delayed);
     assert!(completed_removal(&tx.state(), &id));
 }
 
@@ -465,9 +466,9 @@ fn a_promoted_copy_can_report_completion_after_the_original_owner_leaves() {
         completed: vec![id.clone()],
         ..Default::default()
     };
-    keep(&tx, &original, &report).unwrap();
+    keep(&tx, &original, &report);
     assert!(!completed_removal(&tx.state(), &id));
-    keep(&tx, &copy, &report).unwrap();
+    keep(&tx, &copy, &report);
     assert!(completed_removal(&tx.state(), &id));
 }
 
@@ -486,10 +487,10 @@ fn a_restored_listing_after_reconnection_supersedes_a_previous_claimant() {
     for member in [&importer, &source] {
         apply(&tx, member, Report::Whole(vec![space("work", "restored")])).unwrap();
         apply(&tx, member, Report::Whole(Vec::new())).unwrap();
-        keep(&tx, &importer, &report).unwrap();
+        keep(&tx, &importer, &report);
         assert_eq!(completed_removal(&tx.state(), &id), member == &importer);
     }
-    keep(&tx, &source, &report).unwrap();
+    keep(&tx, &source, &report);
     assert!(completed_removal(&tx.state(), &id));
 }
 
@@ -509,18 +510,23 @@ fn a_restore_removed_offline_supersedes_the_importers_completion_on_reconnection
         ..Default::default()
     };
     claim(&tx, &importer, &id).unwrap();
-    keep(&tx, &importer, &completed).unwrap();
-    keep(&tx, &source, &restored).unwrap();
-    assert!(completed_removal(&tx.state(), &id));
-    apply(&tx, &importer, Report::Whole(vec![space("work", "import")])).unwrap();
-    apply(&tx, &importer, Report::Whole(Vec::new())).unwrap();
-    keep(&tx, &importer, &completed).unwrap();
-    assert!(completed_removal(&tx.state(), &id));
-    keep(&tx, &source, &restored).unwrap();
+    keep(&tx, &importer, &completed);
+    assert_eq!(keep(&tx, &source, &restored), Vec::<SpaceId>::new());
     assert!(!completed_removal(&tx.state(), &id));
-    keep(&tx, &importer, &completed).unwrap();
+    apply(&tx, &importer, Report::Whole(vec![space("work", "import")])).unwrap();
+    let other = SpaceId::from("other");
+    restored.restored.push(other.clone());
+    assert_eq!(keep(&tx, &source, &restored), [other]);
+    restored.restored.pop();
+    apply(&tx, &importer, Report::Whole(Vec::new())).unwrap();
+    keep(&tx, &importer, &completed);
+    assert!(!completed_removal(&tx.state(), &id));
+    assert_eq!(kept(&tx.state()), Vec::new());
+    assert_eq!(keep(&tx, &source, &restored), [id.clone()]);
+    assert!(!completed_removal(&tx.state(), &id));
+    keep(&tx, &importer, &completed);
     assert!(!completed_removal(&tx.state(), &id));
     restored.completed.push(id.clone());
-    keep(&tx, &source, &restored).unwrap();
+    keep(&tx, &source, &restored);
     assert!(completed_removal(&tx.state(), &id));
 }

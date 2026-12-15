@@ -118,11 +118,12 @@ impl Hub {
                 }
                 numbers::replace_held(tx, &member)?;
                 numbers::settle_reserved(tx, &member)?;
-                records::keep(tx, &member, &held.kept)?;
+                let accepted_restores = records::keep(tx, &member, &held.kept);
                 let (listed, _) = records::read(&tx.state());
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let answered_in = space_claims::next_revision(tx)?;
                 let numbering = Numbering {
+                    accepted_restores,
                     repositories: repositories::numbers_of(&tx.state(), &member),
                     ..numbers::kept_for(tx, &member, answered_in)?
                 };
