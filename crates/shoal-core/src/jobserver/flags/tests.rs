@@ -69,15 +69,11 @@ fn make_metacharacters_stay_out_of_makeflags() {
 #[test]
 fn make_can_select_the_fifo_and_cargo_names_it_directly() {
     let (make, cargo) = job_options(&Command::new("sh"), Path::new("/tmp/job"), 7);
-    assert_eq!(
-        make,
-        concat!(
-            "-j --jobserver-fds=7,7 --jobserver-auth=7,7 ",
-            "$(if $(if $(filter jobserver-fifo,$(.FEATURES)),",
-            "$(if $(filter /tmp/job,$(realpath /dev/fd/7)),,yes)), --jobserver-auth=fifo:/tmp/job ",
-            ",$(eval unexport CARGO_MAKEFLAGS))"
-        )
+    assert!(
+        make.starts_with("-j --jobserver-fds=7,7 --jobserver-auth=7,7 "),
+        "{make}"
     );
+    assert!(make.contains(" --jobserver-auth=fifo:/tmp/job "), "{make}");
     assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/job");
 }
 
@@ -99,5 +95,34 @@ fn scripts_that_may_close_descriptors_keep_fifo_access() {
         command.args(["-c", script]);
         let (_, cargo) = job_options(&command, Path::new("/tmp/job"), 7);
         assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/job", "{script}");
+    }
+}
+
+#[test]
+fn make_recognizes_the_fifo_only_when_the_descriptor_survives() {
+    use super::super::Jobserver;
+    use std::os::fd::AsRawFd;
+
+    let jobs = Jobserver::create().unwrap();
+    let fd = jobs.fifo.for_clients.as_raw_fd();
+    let check = descriptor_match(&jobs.fifo.place.path(), fd);
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("Makefile"),
+        format!("inherited := $(if {check},yes,no)\nall:\n\t@echo $(inherited) > result\n"),
+    )
+    .unwrap();
+    for (pass, expected) in [(true, "yes"), (false, "no")] {
+        let mut make = Command::new("make");
+        make.current_dir(root.path())
+            .env_remove("MAKEFLAGS")
+            .env_remove("GNUMAKEFLAGS")
+            .env_remove("MFLAGS");
+        if pass {
+            jobs.pass_to(&mut make);
+        }
+        assert!(make.status().unwrap().success(), "{check}");
+        let result = std::fs::read_to_string(root.path().join("result")).unwrap();
+        assert_eq!(result.trim(), expected, "{check}");
     }
 }

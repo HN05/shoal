@@ -4,7 +4,7 @@ mod cargo;
 
 use cargo::runs_cargo;
 
-const FIFO_IF_SUPPORTED: &str = "$(if $(if $(filter jobserver-fifo,$(.FEATURES)),$(if $(filter ";
+const FIFO_IF_SUPPORTED: &str = "$(if $(if $(filter jobserver-fifo,$(.FEATURES)),$(if ";
 
 const CARGO_FROM_MAKE: &str = " ,$(eval unexport CARGO_MAKEFLAGS))";
 
@@ -66,13 +66,35 @@ fn job_options(command: &Command, path: &Path, fd: RawFd) -> (String, String) {
     let make = if cargo.contains(['$', '(', ')', ',', '\\']) {
         descriptor
     } else {
-        let fifo = path.display();
+        let inherited = descriptor_match(path, fd);
         format!(
-            "{descriptor} {FIFO_IF_SUPPORTED}{fifo},$(realpath /dev/fd/{fd})),,yes)), \
-             --jobserver-auth=fifo:{fifo}{CARGO_FROM_MAKE}"
+            "{descriptor} {FIFO_IF_SUPPORTED}{inherited},,yes)), \
+             --jobserver-auth=fifo:{}{CARGO_FROM_MAKE}",
+            path.display()
         )
     };
     (make, cargo)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn descriptor_match(path: &Path, fd: RawFd) -> String {
+    format!("$(filter {},$(realpath /dev/fd/{fd}))", path.display())
+}
+
+#[cfg(target_os = "macos")]
+fn descriptor_match(path: &Path, fd: RawFd) -> String {
+    use std::os::unix::fs::MetadataExt;
+
+    let Ok(fifo) = path.metadata() else {
+        return String::new();
+    };
+    // Darwin opens /dev/fd/N as a duplicate. With no file argument,
+    // stat reports the object on standard input.
+    format!(
+        "$(filter {}:{},$(shell /usr/bin/stat -f %Ud:%Ui 2>/dev/null </dev/fd/{fd}))",
+        fifo.dev(),
+        fifo.ino()
+    )
 }
 
 /// Make reads a first word without a dash as single-letter flags, such as

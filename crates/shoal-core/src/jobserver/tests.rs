@@ -373,7 +373,6 @@ fn check_forwarding(build: impl FnOnce(&Path) -> Command) {
     assert!(flags.contains(&format!("={fd},{fd}")), "{flags}");
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn recursive_make_recipe_keeps_the_descriptors_gcc_12_reads() {
     let jobs = Jobserver::create().unwrap();
@@ -381,7 +380,7 @@ fn recursive_make_recipe_keeps_the_descriptors_gcc_12_reads() {
     let root = tempfile::tempdir().unwrap();
     fs::write(
         root.path().join("Makefile"),
-        format!("all:\n\t+@test -p /proc/self/fd/{fd} && echo \"$$MAKEFLAGS\" > flags\n"),
+        format!("all:\n\t+@echo \"$$MAKEFLAGS\" > flags < /dev/fd/{fd}\n"),
     )
     .unwrap();
     let mut command = Command::new("make");

@@ -781,7 +781,10 @@ numeric `--jobserver-auth`. GCC 12 reads the first `--jobserver-auth`
 and expects descriptors.
 GNU make expands a conditional in those flags before parsing them. When
 `.FEATURES` includes `jobserver-fifo` (make 4.4 and later), make checks
-whether `/dev/fd/N` resolves to the fifo. If so, make keeps numeric
+whether the descriptor still names the fifo. On Linux, make resolves
+`/dev/fd/N`. On macOS, opening that path duplicates the descriptor, so
+make compares the device and inode that `stat` reads on standard input
+with those of the fifo. If they match, make keeps numeric
 authentication for recursive recipes such as GCC 12 LTO links. Otherwise
 make uses `--jobserver-auth=fifo:PATH` to reopen the fifo. Older make
 versions keep the descriptor. Ninja 1.13 reads the path directly from
