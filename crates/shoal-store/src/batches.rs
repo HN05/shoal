@@ -40,8 +40,8 @@ impl Batches {
 
     /// Publish `batch` to every consumer, none of which may have
     /// subscribed yet.
-    pub fn publish(&self, batch: Batch) {
-        let _ = self.0.send(Arc::new(batch));
+    pub fn publish(&self, batch: Arc<Batch>) {
+        let _ = self.0.send(batch);
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<Batch>> {

@@ -629,6 +629,17 @@ collects more than 512 distinct keys, its next drain returns
 `Changes::Rebuild`. The loop then reads all its inputs again. Dropping
 the watch removes its registrations.
 
+The owner of a record kind can implement `Route` to map a change to
+other keys. For example, a queue entry that moves between spaces can
+affect both spaces. The owner supplies the source kind, target kind and
+a pure function of the changed key and the states before and after the
+commit. The function accounts for both owners and for removals, including
+cascades. It runs on the store thread and must do no I/O. The store runs
+each registered mapping once per changed source record, then looks up
+watches by target key. Both `Interest::one` and `Interest::all` take a
+route in place of a kind. The watch receives target kinds and keys.
+If a mapping panics, its watches rebuild.
+
 The [subscription view](#the-view) keeps its ordered batch stream.
 During migration, loops that still call `Store::watch_changes` wake
 together on writes that change rows, except for the unannounced writes

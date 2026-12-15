@@ -5,8 +5,8 @@ use anyhow::Result;
 use tempfile::TempDir;
 
 use super::*;
-use crate::claims::{ClaimId, ClaimKind, ClaimMode, StoredClaim};
-use crate::test_kinds::{Hosts, Note, NoteWriter, Notes, SCHEMAS};
+use crate::claims::{ClaimId, ClaimKind, ClaimMode, ClaimsKind, StoredClaim};
+use crate::test_kinds::{Host, HostWriter, Hosts, Note, NoteWriter, Notes, SCHEMAS};
 use crate::test_support::seeds;
 use crate::{Store, Write};
 
@@ -182,6 +182,100 @@ fn dropping_a_watch_releases_all_its_registrations() {
     drop(watch);
     let registry = watchers.0.lock().unwrap();
     assert!(registry.pending.is_empty());
-    assert_eq!(registry.index.matching(Notes::NAME, &"a".into()).count(), 0);
-    assert_eq!(registry.index.matching(Hosts::NAME, &"b".into()).count(), 0);
+    assert!(registry.index.is_empty());
+}
+
+enum NoteHosts {}
+
+impl Route for NoteHosts {
+    type Source = Notes;
+    type Target = Hosts;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key> {
+        [before, after]
+            .into_iter()
+            .filter_map(|state| state.get::<Notes>(key)?.host.as_deref().map(Key::from))
+            .collect()
+    }
+}
+
+fn hosted(host: &str) -> Note {
+    Note {
+        host: Some(host.into()),
+        ..Note::new("note")
+    }
+}
+
+fn hosts(ids: &[&str]) -> Changes {
+    Changes::Keys(ids.iter().map(|id| (Hosts::NAME, Key::from(*id))).collect())
+}
+
+#[tokio::test]
+async fn a_move_wakes_both_owners_and_a_cascade_wakes_the_last_owner() -> Result<()> {
+    let (_dir, store) = store().await?;
+    store
+        .write(|tx| {
+            for id in ["first", "second", "other"] {
+                tx.put(&HostWriter, Host { id: id.into() });
+            }
+            tx.put(&NoteWriter, hosted("first"));
+            Ok(())
+        })
+        .await?;
+    let owner = |id: &str| store.watch_records([Interest::one::<NoteHosts>(Key::from(id))]);
+    let mut first = owner("first");
+    let mut second = owner("second");
+    let mut other = owner("other");
+    let mut all = store.watch_records([Interest::all::<NoteHosts>()]);
+    let mut source = store.watch_records([Interest::one::<Notes>("note".into())]);
+    let (waiting, wakes) = wait(&mut other);
+
+    store
+        .write(|tx| {
+            tx.put(&NoteWriter, hosted("second"));
+            Ok(())
+        })
+        .await?;
+    assert_eq!(first.drain(), Some(hosts(&["first"])));
+    assert_eq!(second.drain(), Some(hosts(&["second"])));
+    assert_eq!(all.drain(), Some(hosts(&["first", "second"])));
+    assert_eq!(source.drain(), Some(notes(&["note"])));
+
+    store
+        .write(|tx| {
+            tx.remove(&HostWriter, &Key::from("second"));
+            Ok(())
+        })
+        .await?;
+    assert_eq!(first.drain(), None);
+    assert_eq!(second.drain(), Some(hosts(&["second"])));
+    assert_eq!(all.drain(), Some(hosts(&["second"])));
+    assert_eq!(source.drain(), Some(notes(&["note"])));
+    assert_eq!(wakes.0.load(Ordering::Relaxed), 0);
+    drop(waiting);
+    Ok(())
+}
+
+enum Faulty {}
+
+impl Route for Faulty {
+    type Source = Notes;
+    type Target = Hosts;
+
+    fn affected(_: &State, _: &State, _: &Key) -> Vec<Key> {
+        panic!("failed to map a note")
+    }
+}
+
+#[tokio::test]
+async fn a_panicking_route_only_forces_its_own_watches_to_rebuild() -> Result<()> {
+    let (_dir, store) = store().await?;
+    let mut batches = store.batches();
+    let mut faulty = store.watch_records([Interest::one::<Faulty>("one".into())]);
+    let mut notes_watch = store.watch_records([Interest::all::<Notes>()]);
+    store.write(|tx| put_notes(tx, &["a"])).await?;
+    assert_eq!(faulty.drain(), Some(Changes::Rebuild));
+    assert_eq!(notes_watch.drain(), Some(notes(&["a"])));
+    assert_eq!(batches.try_recv()?.changed, [(Notes::NAME, "a".into())]);
+    Ok(())
 }

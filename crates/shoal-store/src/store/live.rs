@@ -94,12 +94,18 @@ impl Live {
     /// records it changed, and wake the snapshot task when the tail outgrew
     /// the last snapshot.
     pub fn publish(&self, committed: Committed) {
-        let state = Arc::new(committed.state);
-        self.state.store(state.clone());
-        let changed = committed.changed;
-        self.watchers.publish(&changed);
-        self.batches.publish(Batch { state, changed });
-        let tail = self.tail.fetch_add(committed.bytes, Ordering::Relaxed) + committed.bytes;
+        let batch = Arc::new(Batch {
+            state: Arc::new(committed.state),
+            changed: committed.changed,
+        });
+        let before = self.state.swap(batch.state.clone());
+        self.batches.publish(batch.clone());
+        self.watchers.publish(&before, &batch);
+        self.count_tail(committed.bytes);
+    }
+
+    fn count_tail(&self, bytes: u64) {
+        let tail = self.tail.fetch_add(bytes, Ordering::Relaxed) + bytes;
         let snapshot = self.snapshot.lock().unwrap().bytes;
         if tail > snapshot.max(SNAPSHOT_FLOOR) {
             self.due.notify_one();

@@ -3,31 +3,48 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::Notify;
 
-use crate::Key;
-use crate::claims::ClaimsKind;
 use crate::kinds::Kind;
+use crate::{Batch, Key, State};
 
 mod index;
-use index::Index;
+use index::{Impact, Index, Mapping};
 
 const MAX_PENDING: usize = 512;
 
+/// The source kind's owner maps a change to target keys using both
+/// snapshots. This runs on the store thread and must perform no I/O.
+pub trait Route: 'static {
+    type Source: Kind;
+    type Target: Kind;
+
+    fn affected(before: &State, after: &State, key: &Key) -> Vec<Key>;
+}
+
+impl<K: Kind> Route for K {
+    type Source = K;
+    type Target = K;
+
+    fn affected(_: &State, _: &State, key: &Key) -> Vec<Key> {
+        vec![key.clone()]
+    }
+}
+
 pub struct Interest {
-    kind: &'static str,
+    mapping: Mapping,
     key: Option<Key>,
 }
 
 impl Interest {
-    pub fn all<K: Kind>() -> Self {
+    pub fn all<R: Route>() -> Self {
         Self {
-            kind: K::NAME,
+            mapping: Mapping::of::<R>(),
             key: None,
         }
     }
 
-    pub fn one<K: Kind>(key: Key) -> Self {
+    pub fn one<R: Route>(key: Key) -> Self {
         Self {
-            kind: K::NAME,
+            mapping: Mapping::of::<R>(),
             key: Some(key),
         }
     }
@@ -46,19 +63,25 @@ struct Pending {
 }
 
 impl Pending {
-    fn record(&mut self, kind: &'static str, key: &Key) -> Option<Arc<Notify>> {
+    fn record(&mut self, impact: Impact<'_>) -> Option<Arc<Notify>> {
+        let wake = self.changes.is_none();
+        match impact {
+            Impact::Key(kind, key) => self.insert(kind, key),
+            Impact::Rebuild => self.changes = Some(Changes::Rebuild),
+        }
+        wake.then(|| self.ready.clone())
+    }
+
+    fn insert(&mut self, kind: &'static str, key: &Key) {
         let changes = self
             .changes
             .get_or_insert_with(|| Changes::Keys(HashSet::new()));
-        let Changes::Keys(keys) = changes else {
-            return None;
-        };
-        let wake = keys.is_empty();
-        keys.insert((kind, key.clone()));
-        if keys.len() > MAX_PENDING {
-            *changes = Changes::Rebuild;
+        if let Changes::Keys(keys) = changes {
+            keys.insert((kind, key.clone()));
+            if keys.len() > MAX_PENDING {
+                *changes = Changes::Rebuild;
+            }
         }
-        wake.then(|| self.ready.clone())
     }
 }
 
@@ -70,17 +93,12 @@ struct Registry {
 }
 
 impl Registry {
-    fn route(&mut self, changed: &[(&'static str, Key)]) -> Vec<Arc<Notify>> {
+    fn route(&mut self, before: &State, batch: &Batch) -> Vec<Arc<Notify>> {
         let mut wake = Vec::new();
-        for (kind, key) in changed {
-            if *kind == ClaimsKind::NAME {
-                continue;
-            }
-            for id in self.index.matching(kind, key) {
-                let pending = self.pending.get_mut(id).expect("registered watch");
-                wake.extend(pending.record(kind, key));
-            }
-        }
+        self.index.route(before, batch, |id, impact| {
+            let pending = self.pending.get_mut(&id).expect("registered watch");
+            wake.extend(pending.record(impact));
+        });
         wake
     }
 }
@@ -106,8 +124,8 @@ impl Watchers {
         }
     }
 
-    pub fn publish(&self, changed: &[(&'static str, Key)]) {
-        let wake = self.0.lock().unwrap().route(changed);
+    pub fn publish(&self, before: &State, batch: &Batch) {
+        let wake = self.0.lock().unwrap().route(before, batch);
         for ready in wake {
             ready.notify_one();
         }
