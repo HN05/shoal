@@ -1,41 +1,12 @@
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
-use super::{Access, Caller, Need, Reading, Refused, authorize, refused};
+use super::{Access, Caller, authorize};
 use crate::config::permissions::{Acting, PermissionsConfig};
-use crate::daemon::test_support::{chat, given_chat, manager, repository};
-use crate::protocol::{SpaceMethod, WorkspaceMethod};
-
-#[test]
-fn a_request_goes_on_where_its_caller_answers_yes() {
-    for need in [
-        Need::Control,
-        Need::ReadControlled(Reading::Only),
-        Need::Read(Reading::Only),
-    ] {
-        assert_eq!(refused(need, true, false), None);
-    }
-}
-
-#[test]
-fn a_reader_reads_the_space_whose_worktree_it_reads_and_changes_nothing_there() {
-    assert_eq!(refused(Need::Read(Reading::Only), false, true), None);
-    assert_eq!(
-        refused(Need::ReadControlled(Reading::Only), false, true),
-        None
-    );
-    assert_eq!(refused(Need::Control, false, true), Some(Refused::Reader));
-}
-
-#[test]
-fn a_request_is_refused_outside_what_its_caller_answers_yes_for() {
-    for need in [
-        Need::Control,
-        Need::ReadControlled(Reading::Only),
-        Need::Read(Reading::Only),
-    ] {
-        assert_eq!(refused(need, false, false), Some(Refused::Outside));
-    }
-}
+use crate::daemon::test_support::{chat, given_chat, manager, repository, workspace_below};
+use crate::protocol::{
+    AgentMethod, MergingMethod, Operation, RepositoryMethod, SpaceMethod, WorkspaceMethod,
+};
 
 /// A space's process looks up the status of a space outside its subtree as
 /// its `read_any_space` permission lets it, and renames none there.
@@ -95,4 +66,102 @@ async fn a_scope_reads_a_space_outside_its_subtree_as_read_any_space_allows() {
     assert!(!allowed("reading", rename()).await);
     assert!(!allowed("narrow", status()).await);
     assert!(!allowed("narrow", inspect()).await);
+}
+
+fn caller(space: &SpaceId, access: Access) -> Caller {
+    Caller {
+        space_id: space.clone(),
+        execution: None,
+        granted: None,
+        access,
+        vouched: None,
+        device: None,
+    }
+}
+
+/// A read-only scope reads the spaces below its own, and is refused what
+/// the same scope may otherwise do there: a read that changes the agent's
+/// watch, and a change.
+#[tokio::test]
+async fn read_only_scope_reads_without_changing() {
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    let repository = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let parent = manager
+        .create_workspace(&repository.id, "parent".into(), None, None, None)
+        .await
+        .unwrap();
+    let child = workspace_below(&manager, &repository, "child", &parent.id, None).await;
+    let operations = |space: &SpaceId| {
+        let space = SpaceSelector::id(space);
+        [
+            Operation::Space(SpaceMethod::SpaceStatus {
+                space: space.clone(),
+            }),
+            // Listing a space's alerts leaves them unread.
+            Operation::Alert(crate::protocol::AlertMethod::ListAlerts {
+                recorded_on: None,
+                to: crate::protocol::AlertsFor::Space {
+                    space: space.clone(),
+                },
+                unread_only: true,
+                limit: 50,
+            }),
+            Operation::Agent(AgentMethod::AgentUpdates {
+                space: space.clone(),
+            }),
+            Operation::Alert(crate::protocol::AlertMethod::MarkAlertsRead {
+                alerts: Vec::new(),
+                elsewhere: Default::default(),
+                on: None,
+            }),
+            // Its review gate may queue a review.
+            Operation::Merging(MergingMethod::PreviewMerge {
+                workspace: space,
+                push: Some(false),
+                method: None,
+                message: None,
+            }),
+        ]
+    };
+    for access in [Access::Full, Access::ReadOnly] {
+        let token = manager.operations.issue(&caller(&parent.id, access));
+        let mut allowed = Vec::new();
+        for mut operation in operations(&child.id) {
+            let authorized = authorize(&manager, Some(&token), &mut operation).await;
+            allowed.push(authorized.is_ok());
+        }
+        let expected = match access {
+            Access::Full => [true, true, true, true, true],
+            _ => [true, true, false, false, false],
+        };
+        assert_eq!(allowed, expected, "{access:?}");
+    }
+}
+
+/// Every scope lists the repositories it sees, as `shoal repo ls` does,
+/// however little else it may do.
+#[tokio::test]
+async fn every_scope_lists_repositories() {
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    let repository = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repository.id, "listing".into(), None, None, None)
+        .await
+        .unwrap();
+    for access in [Access::ReadOnly] {
+        let token = (manager.operations).issue(&caller(&workspace.id, access));
+        let mut listing = Operation::Repository(RepositoryMethod::RepositoryListing);
+        let authorized = authorize(&manager, Some(&token), &mut listing).await;
+        assert!(authorized.is_ok(), "{access:?}: {authorized:?}");
+    }
 }

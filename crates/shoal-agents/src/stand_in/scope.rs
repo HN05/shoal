@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{
     Absent,
-    callers::{Caller, Requester},
+    callers::{Caller, Requester, reach::Need},
 };
 use shoal_protocol::model::{QueueEntry, Space};
 use shoal_protocol::space_names::SpaceSelector;
@@ -30,12 +30,12 @@ impl Scope for Recorded {
         })
     }
 
-    fn workspace_below<'a>(
+    fn confine<'a>(
         &'a self,
         caller: &'a Caller,
         space: &'a mut SpaceSelector,
-        refusal: &'a str,
+        need: Need,
     ) -> BoxFuture<'a, Result<()>> {
-        Absent.workspace_below(caller, space, refusal)
+        Absent.confine(caller, space, need)
     }
 }

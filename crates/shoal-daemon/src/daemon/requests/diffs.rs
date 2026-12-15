@@ -12,7 +12,7 @@ use super::super::{
 };
 use super::items::{own_context, read_context_space};
 use crate::protocol::{Body, DiffMethod};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{diffs::DiffOutput, model::DiffRun};
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
@@ -101,13 +101,8 @@ impl Scoped for DiffMethod {
         })
     }
 
-    fn question(&self) -> Question {
-        match self {
-            DiffMethod::DiffBase { .. }
-            | DiffMethod::Conflicts { .. }
-            | DiffMethod::Diff { .. }
-            | DiffMethod::PullDiff { .. } => Question::Read,
-        }
+    fn need(&self) -> Need {
+        Need::Read(Reading::Only)
     }
 }
 

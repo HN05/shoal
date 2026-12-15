@@ -1,5 +1,6 @@
 //! The daemon's answers to [`SubscriptionMethod`] requests, who may send them,
 //! and what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Need;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::sync::Arc;
 
@@ -71,5 +72,9 @@ impl Scoped for SubscriptionMethod {
             manager.narrow_to_log(caller, &mut log.space).await?;
         }
         Ok(None)
+    }
+
+    fn need(&self) -> Need {
+        Need::Control
     }
 }

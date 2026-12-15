@@ -1,5 +1,6 @@
 //! The daemon's answers to [`OverviewMethod`] requests: what `view` shows
 //! of one entity.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -317,8 +318,8 @@ impl Scoped for OverviewMethod {
         Ok(None)
     }
 
-    fn question(&self) -> shoal_daemon_base::callers::reach::Question {
-        shoal_daemon_base::callers::reach::Question::Read
+    fn need(&self) -> Need {
+        Need::Read(Reading::Only)
     }
 }
 

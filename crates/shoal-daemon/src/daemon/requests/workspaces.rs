@@ -1,6 +1,6 @@
 //! The daemon's answers to [`WorkspaceMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
 
@@ -376,29 +376,29 @@ impl Scoped for WorkspaceMethod {
         })
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
-            WorkspaceMethod::InspectWorkspace { .. } => Question::Read,
+            WorkspaceMethod::InspectWorkspace { .. } => Need::Read(Reading::Only),
+            WorkspaceMethod::UntrackedWorktrees
+            | WorkspaceMethod::CheckBaseWorkspace { .. }
+            | WorkspaceMethod::CopyOrigin { .. } => Need::ReadControlled(Reading::Only),
             WorkspaceMethod::OpenBranch { .. }
             | WorkspaceMethod::CreateWorkspace { .. }
             | WorkspaceMethod::ReopenWorkspace { .. }
-            | WorkspaceMethod::AdoptWorkspace { .. }
             | WorkspaceMethod::CreateChild { .. }
             | WorkspaceMethod::CreateCommitWorkspace { .. }
             | WorkspaceMethod::OpenPullHead { .. }
+            | WorkspaceMethod::AdoptWorkspace { .. }
             | WorkspaceMethod::RenameBranch { .. }
             | WorkspaceMethod::CreateBranch { .. }
-            | WorkspaceMethod::UntrackedWorktrees
-            | WorkspaceMethod::CheckBaseWorkspace { .. }
             | WorkspaceMethod::SetBaseWorkspace { .. }
-            | WorkspaceMethod::CopyOrigin { .. }
             | WorkspaceMethod::VerifyWorkspace { .. }
             | WorkspaceMethod::FastForwardWorkspace { .. }
             | WorkspaceMethod::RevertMerge { .. }
             | WorkspaceMethod::RefreshWorkspace { .. }
             | WorkspaceMethod::KeepAgentEnvironment { .. }
             | WorkspaceMethod::CreatePendingWorktree { .. }
-            | WorkspaceMethod::WorkspaceHook { .. } => Question::Control,
+            | WorkspaceMethod::WorkspaceHook { .. } => Need::Control,
         }
     }
 }

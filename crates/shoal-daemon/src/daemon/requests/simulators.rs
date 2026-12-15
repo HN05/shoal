@@ -1,5 +1,6 @@
 //! The daemon's answers to [`SimulatorMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -86,5 +87,17 @@ impl Scoped for SimulatorMethod {
                 Some(caller.own_by_default(workspace))
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            SimulatorMethod::SimCatalog { .. }
+            | SimulatorMethod::SimOverview { .. }
+            | SimulatorMethod::SimList { .. }
+            | SimulatorMethod::SimHistory { .. } => Need::ReadControlled(Reading::Only),
+            SimulatorMethod::SimAcquire { .. } | SimulatorMethod::SimRelease { .. } => {
+                Need::Control
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 //! The daemon's answers to [`ApprovalMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
 
@@ -203,18 +204,15 @@ impl Scoped for ApprovalMethod {
             }
             ApprovalMethod::DecideApproval { number, shown, .. } => {
                 let number = approval_number(manager, caller, *number).await?;
-                shown.get_or_insert(Box::new(manager.coordination.routed_approval(manager, caller, number).await?));
+                shown.get_or_insert(Box::new(
+                    manager
+                        .coordination
+                        .routed_approval(manager, caller, number)
+                        .await?,
+                ));
                 None
             }
-            ApprovalMethod::EscalateApproval { space, .. } => Some(
-                manager
-                    .coordination.own_workspace(manager,
-                        caller,
-                        space,
-                        "workspace processes pass up only the approval requests routed to their own workspace",
-                    )
-                    .await?,
-            ),
+            ApprovalMethod::EscalateApproval { space, .. } => Some(space),
             ApprovalMethod::WithdrawApproval { space, .. } => Some(space),
             ApprovalMethod::RequestPush { workspace, .. } => Some(workspace),
             // The caller's own permission decides it, for a space it may
@@ -227,6 +225,23 @@ impl Scoped for ApprovalMethod {
             // Only another machine's daemon sends it, as the user.
             ApprovalMethod::PassOnMoved { .. } => return Err(denied()),
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            ApprovalMethod::ListApprovals { .. } | ApprovalMethod::ShowApproval { .. } => {
+                Need::ReadControlled(Reading::Only)
+            }
+            ApprovalMethod::DecideApproval { .. }
+            | ApprovalMethod::WithdrawApproval { .. }
+            | ApprovalMethod::RequestPush { .. }
+            | ApprovalMethod::AuthorizeAction { .. }
+            | ApprovalMethod::AskToolCall { .. }
+            | ApprovalMethod::AuthorizeReach { .. }
+            | ApprovalMethod::FinishPush { .. }
+            | ApprovalMethod::PassOnMoved { .. } => Need::Control,
+            ApprovalMethod::EscalateApproval { .. } => Need::Own,
+        }
     }
 }
 

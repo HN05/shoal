@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 
 use super::super::{
     Manager,
@@ -139,19 +139,18 @@ impl Scoped for ConfigMethod {
         })
     }
 
-    /// The demos a space configures are read with its running ones.
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
-            ConfigMethod::Demos { .. } => Question::Read,
+            ConfigMethod::Demos { .. } => Need::Read(Reading::Only),
             ConfigMethod::TrackedConfig { .. }
             | ConfigMethod::LayeredConfig { .. }
-            | ConfigMethod::ConfigValue { .. }
             | ConfigMethod::AgentAbilities { .. }
             | ConfigMethod::NamedCommand { .. }
             | ConfigMethod::Commands { .. }
             | ConfigMethod::Report { .. }
             | ConfigMethod::ConfigFiles { .. }
-            | ConfigMethod::InstalledAgents { .. } => Question::Control,
+            | ConfigMethod::InstalledAgents { .. } => Need::ReadControlled(Reading::Only),
+            ConfigMethod::ConfigValue { .. } => Need::Control,
         }
     }
 }

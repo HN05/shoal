@@ -1,6 +1,7 @@
 //! The daemon's answers to [`DeviceMethod`] requests from callers other
 //! than the gateway, and who may send them. The gateway's own come through
 //! `gateway`.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -100,6 +101,20 @@ impl Scoped for DeviceMethod {
             | Self::SignOutDevice
             | Self::ListDevices
             | Self::RevokeDevices { .. } => Ok(None),
+        }
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            DeviceMethod::GatewayClient { .. } | DeviceMethod::ListDevices => {
+                Need::ReadControlled(Reading::Only)
+            }
+            DeviceMethod::ApproveClient { .. }
+            | DeviceMethod::SignInDevice { .. }
+            | DeviceMethod::RenewDevice { .. }
+            | DeviceMethod::RenewConnection { .. }
+            | DeviceMethod::SignOutDevice
+            | DeviceMethod::RevokeDevices { .. } => Need::Control,
         }
     }
 }

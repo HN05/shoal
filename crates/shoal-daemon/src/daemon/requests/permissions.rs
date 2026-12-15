@@ -1,5 +1,6 @@
 //! The daemon's answers to [`PermissionMethod`] requests, who may send them,
 //! and what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Need;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -66,5 +67,9 @@ impl Scoped for PermissionMethod {
             // The handler answers with the caller's own space's.
             PermissionMethod::HeldPermissions { .. } => None,
         })
+    }
+
+    fn need(&self) -> Need {
+        Need::Control
     }
 }

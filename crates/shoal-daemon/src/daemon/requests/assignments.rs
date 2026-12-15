@@ -1,5 +1,6 @@
 //! The daemon's answers to [`AssignmentMethod`] requests, who may send them,
 //! and what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Need;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -7,7 +8,7 @@ use anyhow::Result;
 use super::super::{
     Manager,
     answer::Answer,
-    scope::{Caller, Scoped},
+    scope::{Caller, Scoped, confine_target},
     stopped_work::PermissionTargets,
     target_checks::{Checked, TargetCheck},
 };
@@ -100,17 +101,7 @@ impl Scoped for AssignmentMethod {
             | AssignmentMethod::UndoDone { space }
             | AssignmentMethod::MarkReady { space, .. }
             | AssignmentMethod::ClearReady { space, .. } => Some(space),
-            AssignmentMethod::DiscardStoppedAgent { space, .. } => Some(
-                manager
-                    .coordination
-                    .workspace_below(
-                        manager,
-                        caller,
-                        space,
-                        "scoped processes discard stopped agents only in the spaces below theirs",
-                    )
-                    .await?,
-            ),
+            AssignmentMethod::DiscardStoppedAgent { space, .. } => Some(space),
             // Every agent and launch is checked before the handler changes
             // any.
             AssignmentMethod::ChangeStoppedPermissions {
@@ -119,19 +110,24 @@ impl Scoped for AssignmentMethod {
                 // A launch waiting for a failed setup or a failed launch is
                 // a space's restore, as a stopped agent is.
                 for agent in agents {
-                    manager
-                        .coordination
-                        .stopped_below(manager, caller, &mut agent.workspace)
-                        .await?;
+                    confine_target(manager, caller, &mut agent.workspace, Need::Below).await?;
                 }
                 for space in launches {
-                    manager
-                        .coordination
-                        .stopped_below(manager, caller, space)
-                        .await?;
+                    confine_target(manager, caller, space, Need::Below).await?;
                 }
                 None
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            AssignmentMethod::MarkDone { .. }
+            | AssignmentMethod::UndoDone { .. }
+            | AssignmentMethod::MarkReady { .. }
+            | AssignmentMethod::ClearReady { .. }
+            | AssignmentMethod::ChangeStoppedPermissions { .. } => Need::Control,
+            AssignmentMethod::DiscardStoppedAgent { .. } => Need::Below,
+        }
     }
 }

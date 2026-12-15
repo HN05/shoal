@@ -1,5 +1,6 @@
 //! The daemon's answers to [`MergingMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -63,5 +64,12 @@ impl Scoped for MergingMethod {
             MergingMethod::MergePath { space } => Some(space),
             MergingMethod::PreviewMerge { workspace, .. } => Some(workspace),
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            MergingMethod::MergePath { .. } => Need::ReadControlled(Reading::Only),
+            MergingMethod::PreviewMerge { .. } => Need::Control,
+        }
     }
 }

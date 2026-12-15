@@ -3,6 +3,7 @@
 pub(in crate::daemon) mod contributions;
 mod listing;
 
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
 
@@ -419,6 +420,33 @@ impl Scoped for RepositoryMethod {
             .administer(manager, caller, self, repository)
             .await?;
         Ok(None)
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            RepositoryMethod::ListRepositories
+            | RepositoryMethod::RepositoryListing
+            | RepositoryMethod::WorktreeRepository { .. }
+            | RepositoryMethod::ListBranches { .. }
+            | RepositoryMethod::KeptBranches { .. } => Need::ReadControlled(Reading::Only),
+            RepositoryMethod::RepositoriesElsewhere
+            | RepositoryMethod::RegisterRepository { .. }
+            | RepositoryMethod::RegisterContribution { .. }
+            | RepositoryMethod::HoldContribution { .. }
+            | RepositoryMethod::RenameRepository { .. }
+            | RepositoryMethod::ShareRepository { .. }
+            | RepositoryMethod::LocalConfigPath { .. }
+            | RepositoryMethod::EditLocalConfig { .. }
+            | RepositoryMethod::RemoveRepository { .. }
+            | RepositoryMethod::PreviewRepositoryRemoval { .. }
+            | RepositoryMethod::PlanRepositoryMoves { .. }
+            | RepositoryMethod::MoveRepositories { .. }
+            | RepositoryMethod::SyncRepository { .. }
+            | RepositoryMethod::FailingSyncs
+            | RepositoryMethod::DeleteKeptBranches { .. }
+            | RepositoryMethod::KeepRepositoryAgentEnvironment { .. }
+            | RepositoryMethod::ReceiveCommits { .. } => Need::Control,
+        }
     }
 }
 

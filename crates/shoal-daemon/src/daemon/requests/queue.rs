@@ -2,6 +2,7 @@
 //! what each requires of the space it acts on.
 mod listing;
 
+use shoal_daemon_base::callers::reach::Reading;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
@@ -361,6 +362,29 @@ impl Scoped for QueueMethod {
                 None
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            QueueMethod::ListQueue
+            | QueueMethod::ListMachineQueue(_)
+            | QueueMethod::ListQueueEverywhere
+            | QueueMethod::QueuedPlan { .. }
+            | QueueMethod::BlockerDone { .. } => Need::ReadControlled(Reading::Only),
+            QueueMethod::QueueAgent { .. }
+            | QueueMethod::OpenStart { .. }
+            | QueueMethod::QueueRemove { .. }
+            | QueueMethod::QueueStart { .. }
+            | QueueMethod::QueueClaim { .. }
+            | QueueMethod::StartedLaunch { .. }
+            | QueueMethod::QueueHold { .. }
+            | QueueMethod::QueueAttach { .. }
+            | QueueMethod::QueueFail { .. }
+            | QueueMethod::QueueRetry { .. }
+            | QueueMethod::CancelPooled { .. }
+            | QueueMethod::GrantPooled { .. }
+            | QueueMethod::AdmitCommand { .. } => Need::Control,
+        }
     }
 }
 

@@ -8,7 +8,7 @@ use crate::{
     transfer::MoveDestination,
 };
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Question, Reading};
 use shoal_protocol::{approvals::OutsideReach, space_names::SpaceSelector};
 
 impl Scoped for RemovalMethod {
@@ -17,7 +17,6 @@ impl Scoped for RemovalMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        const REFUSAL: &str = "scoped processes remove only the spaces below their own; finish their own with shoal done";
         if moves_to_joined_machine(manager, caller, self).await? {
             return Ok(administered(self));
         }
@@ -34,11 +33,7 @@ impl Scoped for RemovalMethod {
             }
             // The removal takes the user's holds where it releases them.
             RemovalMethod::RemoveSpace { space, .. }
-            | RemovalMethod::StartRemoval { space, .. } => manager
-                .coordination
-                .workspace_below(manager, caller, space, REFUSAL)
-                .await
-                .map(Some),
+            | RemovalMethod::StartRemoval { space, .. } => Ok(Some(space)),
             // Into a space its scope reaches, the user's holds taken where
             // it may release them. Both spaces are refused together, so that
             // the command asks to reach both at once.
@@ -51,30 +46,14 @@ impl Scoped for RemovalMethod {
                         Question::Control,
                     )
                     .await;
-                const ABSORB: &str = "scoped processes absorb only the spaces below their own";
-                let absorbed = (manager.coordination)
-                    .workspace_below(manager, caller, &mut absorb.space, ABSORB)
-                    .await;
-                let absorbed = match absorbed {
-                    Ok(space) => confine_target(manager, caller, space, Need::Control)
-                        .await
-                        .map(|()| space),
-                    Err(error) => Err(error),
-                };
+                let absorbed = confine_target(manager, caller, &mut absorb.space, Need::Below)
+                    .await
+                    .map(|()| &mut absorb.space);
                 OutsideReach::alongside(absorbed, [into]).map(Some)
             }
             // Its answer confines the spaces to those below the caller's.
             RemovalMethod::StopTargets => Ok(None),
-            RemovalMethod::StopSpace { space, .. } => manager
-                .coordination
-                .workspace_below(
-                    manager,
-                    caller,
-                    space,
-                    "scoped processes stop only the spaces below theirs",
-                )
-                .await
-                .map(Some),
+            RemovalMethod::StopSpace { space, .. } => Ok(Some(space)),
             // Its own processes too: a scoped caller's shells and their
             // commands descend from its execution, which keeps them.
             RemovalMethod::StopProcesses { space, .. } => Ok(Some(space)),
@@ -139,6 +118,41 @@ impl Scoped for RemovalMethod {
             | RemovalMethod::ReleaseHeldMove { .. }
             | RemovalMethod::ImportPackage(_)
             | RemovalMethod::ReceiveMove { .. } => administer(manager, caller, self).await,
+        }
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            RemovalMethod::RemovedSpaces
+            | RemovalMethod::RemovedSpace { .. }
+            | RemovalMethod::LocateRemovedSpace { .. } => Need::ReadControlled(Reading::Only),
+            RemovalMethod::CheckRemoval { .. } | RemovalMethod::CheckStop { .. } => {
+                Need::ReadControlled(Reading::Recording)
+            }
+            RemovalMethod::StopTargets
+            | RemovalMethod::StopProcesses { .. }
+            | RemovalMethod::Cleanup { .. }
+            | RemovalMethod::RestoreSpace { .. }
+            | RemovalMethod::DropRestoredSessions { .. }
+            | RemovalMethod::ExportRemovedSpace { .. }
+            | RemovalMethod::CopySpace { .. }
+            | RemovalMethod::ExportMovingSpace { .. }
+            | RemovalMethod::EndMovedSpace { .. }
+            | RemovalMethod::AbandonMove { .. }
+            | RemovalMethod::ImportPackage(_)
+            | RemovalMethod::DeliverMove { .. }
+            | RemovalMethod::DeliverCopy { .. }
+            | RemovalMethod::ReadHeldPackage { .. }
+            | RemovalMethod::ReleaseHeldMove { .. }
+            | RemovalMethod::SettleMove { .. }
+            | RemovalMethod::TakenRecords { .. }
+            | RemovalMethod::DeliverRemovedSpace { .. }
+            | RemovalMethod::SettleRemovedMove { .. }
+            | RemovalMethod::ReceiveMove { .. } => Need::Control,
+            RemovalMethod::StopSpace { .. }
+            | RemovalMethod::RemoveSpace { .. }
+            | RemovalMethod::StartRemoval { .. }
+            | RemovalMethod::AbsorbSpace(_) => Need::Below,
         }
     }
 }

@@ -1,5 +1,6 @@
 //! The daemon's answers to [`CiMethod`] requests, who may send them, and what
 //! each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -144,5 +145,19 @@ impl Scoped for CiMethod {
                 Some(super::items::change_context_space(manager, caller, context).await?)
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            CiMethod::CheckLog { .. }
+            | CiMethod::ViewCiRun { .. }
+            | CiMethod::CiRunJobs { .. }
+            | CiMethod::CiRunJobLog { .. }
+            | CiMethod::ListCiRuns { .. } => Need::ReadControlled(Reading::Only),
+            CiMethod::CiAction { .. }
+            | CiMethod::CiRunAction { .. }
+            | CiMethod::ApproveCiRuns { .. }
+            | CiMethod::StartCiRun { .. } => Need::Control,
+        }
     }
 }

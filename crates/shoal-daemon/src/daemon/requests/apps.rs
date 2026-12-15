@@ -1,4 +1,5 @@
 //! The daemon's answers to [`AppMethod`] requests, and who may send them.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -183,5 +184,15 @@ impl Scoped for AppMethod {
             | AppMethod::DeleteAppEntry { .. }
             | AppMethod::WatchAppEntries { .. } => None,
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            AppMethod::ReadAppConfig { .. }
+            | AppMethod::ReadAppEntry { .. }
+            | AppMethod::ListAppEntries { .. }
+            | AppMethod::WatchAppEntries { .. } => Need::ReadControlled(Reading::Only),
+            AppMethod::WriteAppEntry { .. } | AppMethod::DeleteAppEntry { .. } => Need::Control,
+        }
     }
 }

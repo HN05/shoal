@@ -9,7 +9,7 @@ use crate::daemon::Daemon;
 use crate::execution::recovery::{LastSession, SavedKind};
 use crate::model::Space;
 use crate::refusal::{Reason, Refusal};
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, reach::Need};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -98,11 +98,9 @@ impl Agents {
         replaces: bool,
     ) -> Result<()> {
         if replaces {
-            const REFUSAL: &str =
-                "scoped processes replace stopped agents only in the spaces below theirs";
             daemon
                 .scope()
-                .workspace_below(caller, selector, REFUSAL)
+                .confine(caller, selector, Need::Below)
                 .await?;
         }
         Ok(())

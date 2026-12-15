@@ -2,6 +2,7 @@
 //! send them.
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_protocol::scope_tokens::ScopeToken;
 use tokio::net::UnixStream;
@@ -84,6 +85,16 @@ impl Scoped for DaemonMethod {
             }
         })
     }
+
+    fn need(&self) -> Need {
+        match self {
+            DaemonMethod::ReloadConfig | DaemonMethod::CopyStore { .. } => Need::Control,
+            DaemonMethod::Status
+            | DaemonMethod::SlowUnits { .. }
+            | DaemonMethod::ChangeLog(_)
+            | DaemonMethod::ChangeLogRecords => Need::ReadControlled(Reading::Only),
+        }
+    }
 }
 
 /// Stopping or restarting the daemon is the `daemon` permission's.
@@ -99,6 +110,10 @@ impl Scoped for ExitRequest {
             .authorize_action(manager, caller, action)
             .await?;
         Ok(None)
+    }
+
+    fn need(&self) -> Need {
+        Need::Control
     }
 }
 

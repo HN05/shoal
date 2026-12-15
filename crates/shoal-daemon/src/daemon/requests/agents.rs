@@ -8,7 +8,7 @@ use anyhow::{Result, bail, ensure};
 use super::super::{
     Manager,
     answer::Answer,
-    scope::{Caller, Scoped},
+    scope::{Caller, Need, Reading, Scoped, confine_target},
     target_checks::{AgentEvent, Checked, TargetCheck},
 };
 use crate::{
@@ -360,72 +360,77 @@ impl Scoped for AgentMethod {
                 space: workspace, ..
             }
             | AgentMethod::StartWokenTurn { workspace }
-            | AgentMethod::ReportTurnFailure { workspace, .. } => Some(
-                manager
-                    .coordination.own_workspace(manager,
-                        caller,
-                        workspace,
-                        "workspace processes report agent state only for their own workspace",
-                    )
-                    .await?,
-            ),
-            // A coordinator removes what blocks a space below its own.
-            AgentMethod::SetProgress {
-                space,
-                change: ProgressChange::RemoveBlocker { .. },
-            } => Some(space),
-            AgentMethod::SetProgress { space, .. } => Some(
-                manager
-                    .coordination.own_workspace(manager,
-                        caller,
-                        space,
-                        "scoped processes set progress only for their own space",
-                    )
-                    .await?,
-            ),
-            // A scoped process lists and interrupts the agents below its own.
+            | AgentMethod::ReportTurnFailure { workspace, .. } => Some(workspace),
+            // A coordinator removes what blocks a space below its own; a
+            // space sets the rest of its progress itself.
+            AgentMethod::SetProgress { space, .. } => Some(space),
+            // A scoped process lists, interrupts and restarts the agents
+            // below its own.
             AgentMethod::SpaceAgents { space }
             | AgentMethod::CheckInterrupt { space }
             | AgentMethod::InterruptTurns { space }
             | AgentMethod::ReportTyping {
                 workspace: space, ..
-            } => Some(
-                manager
-                    .coordination.workspace_below(manager,
-                        caller,
-                        space,
-                        "scoped processes interrupt and continue only the agents of the spaces below theirs",
-                    )
-                    .await?,
-            ),
-            AgentMethod::RestartAgent { space, .. } | AgentMethod::CancelRestart { space } => Some(
-                manager
-                    .coordination.workspace_below(manager,
-                        caller,
-                        space,
-                        "scoped processes restart only the agents of the spaces below their own",
-                    )
-                    .await?,
-            ),
+            }
+            | AgentMethod::RestartAgent { space, .. }
+            | AgentMethod::CancelRestart { space } => Some(space),
             // Whoever stopped them, as the restores it queues.
             AgentMethod::ResumeAgent { space, resume } => {
-                let target = (manager.coordination)
-                    .stopped_below(manager, caller, space)
-                    .await?;
+                confine_target(manager, caller, space, Need::Below).await?;
                 if resume.now {
                     (manager.coordination)
-                        .authorize_start_ahead_of_queue(manager, caller, "resume", target)
+                        .authorize_start_ahead_of_queue(manager, caller, "resume", space)
                         .await?;
                 } else if resume.alone {
                     // A last session it resumes alone starts past the limits
                     // only where it may without asking.
                     resume.alone = (manager.coordination)
-                        .starts_ahead_of_queue(manager, caller, target)
+                        .starts_ahead_of_queue(manager, caller, space)
                         .await?;
                 }
-                Some(target)
+                Some(space)
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            AgentMethod::UpdatesWaiting { .. }
+            | AgentMethod::Progress { .. }
+            | AgentMethod::ListAgents => Need::ReadControlled(Reading::Only),
+            AgentMethod::AgentUpdates { .. } | AgentMethod::GitCredential { .. } => {
+                Need::ReadControlled(Reading::Recording)
+            }
+            AgentMethod::SetProgress {
+                change: ProgressChange::RemoveBlocker { .. },
+                ..
+            }
+            | AgentMethod::Sleep { .. }
+            | AgentMethod::ReportSubagentRequest { .. }
+            | AgentMethod::ReportWakeEnd { .. }
+            | AgentMethod::ReportProxyRetry { .. }
+            | AgentMethod::ReportUpstreamReset { .. }
+            | AgentMethod::ReportUpstreamLimit { .. }
+            | AgentMethod::ReportUpstreamAnswered { .. }
+            | AgentMethod::ReportInput { .. }
+            | AgentMethod::ReportAttach { .. }
+            | AgentMethod::AwaitAgentWake { .. }
+            | AgentMethod::AgentSession { .. }
+            | AgentMethod::WaitAgentUpdates { .. }
+            | AgentMethod::AcknowledgePrUpdates { .. } => Need::Control,
+            AgentMethod::SetProgress { .. }
+            | AgentMethod::SetAgentState { .. }
+            | AgentMethod::StartWokenTurn { .. }
+            | AgentMethod::ReportTurnFailure { .. }
+            | AgentMethod::ReportSubagent { .. } => Need::Own,
+            AgentMethod::ReportTyping { .. }
+            | AgentMethod::SpaceAgents { .. }
+            | AgentMethod::CheckInterrupt { .. }
+            | AgentMethod::InterruptTurns { .. }
+            | AgentMethod::RestartAgent { .. }
+            | AgentMethod::CancelRestart { .. }
+            | AgentMethod::ResumeAgent { .. } => Need::Below,
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 //! The daemon's answers to [`ThreadMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -327,7 +327,7 @@ impl Scoped for ThreadMethod {
                 *to = SpaceSelector::id(
                     &manager
                         .coordination
-                        .reached_space(manager, caller, to, Question::Control)
+                        .reached_space(manager, caller, to, Need::Control)
                         .await?,
                 );
                 None
@@ -362,12 +362,13 @@ impl Scoped for ThreadMethod {
         })
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
             ThreadMethod::ListThreads { .. }
             | ThreadMethod::ShowThread { .. }
-            | ThreadMethod::AnsweredOffer { .. }
-            | ThreadMethod::AwaitPost { .. } => Question::Read,
+            | ThreadMethod::AnsweredOffer { .. } => Need::Read(Reading::Only),
+            ThreadMethod::AwaitPost { .. } => Need::Read(Reading::Recording),
+            ThreadMethod::CurrentThread { .. } => Need::ReadControlled(Reading::Only),
             ThreadMethod::OpenThread { .. }
             | ThreadMethod::OpenComment { .. }
             | ThreadMethod::CloseOpened { .. }
@@ -381,9 +382,8 @@ impl Scoped for ThreadMethod {
             | ThreadMethod::LinkThread { .. }
             | ThreadMethod::UnlinkThread { .. }
             | ThreadMethod::SwitchThread { .. }
-            | ThreadMethod::CurrentThread { .. }
             | ThreadMethod::AddEdits { .. }
-            | ThreadMethod::RemoveEdits { .. } => Question::Control,
+            | ThreadMethod::RemoveEdits { .. } => Need::Control,
         }
     }
 }

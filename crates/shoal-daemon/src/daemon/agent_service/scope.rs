@@ -6,7 +6,7 @@ use crate::model::Space;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Scope;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Scope for Manager {
@@ -17,18 +17,13 @@ impl Scope for Manager {
         )
     }
 
-    fn workspace_below<'a>(
+    fn confine<'a>(
         &'a self,
         caller: &'a Caller,
         space: &'a mut SpaceSelector,
-        refusal: &'a str,
+        need: Need,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            self.coordination
-                .workspace_below(self, caller, space, refusal)
-                .await?;
-            Ok(())
-        })
+        Box::pin(self.coordination.confine(self, caller, space, need))
     }
 
     fn reachable_queue<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {

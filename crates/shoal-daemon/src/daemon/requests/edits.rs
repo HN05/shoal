@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 
 use super::super::{
     Manager,
@@ -104,13 +104,15 @@ impl Scoped for EditMethod {
         })
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
-            EditMethod::ListEdits { .. } | EditMethod::EditDiffs { .. } => Question::Read,
+            EditMethod::ListEdits { .. } | EditMethod::EditDiffs { .. } => {
+                Need::Read(Reading::Only)
+            }
             EditMethod::RecordEdit { .. }
             | EditMethod::ClaimEdits { .. }
             | EditMethod::ReportEdits { .. }
-            | EditMethod::UnclaimEdits { .. } => Question::Control,
+            | EditMethod::UnclaimEdits { .. } => Need::Control,
         }
     }
 }

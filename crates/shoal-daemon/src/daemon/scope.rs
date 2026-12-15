@@ -1,10 +1,7 @@
 //! The scope of the daemon's callers. It is cooperative: the daemon checks
 //! every scoped request, but scope is no security boundary against the OS
 //! user.
-use crate::{
-    daemon::Manager,
-    protocol::{ItemMethod, Operation},
-};
+use crate::{daemon::Manager, protocol::Operation};
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::callers::reach::Question;
@@ -13,8 +10,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::devices::VouchedDevice;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
-
-mod read_only;
 
 #[cfg(test)]
 pub(crate) use shoal_coordination::scope::ScopedExecution;
@@ -69,22 +64,22 @@ pub(crate) async fn confine(
     if caller.controls_every_space() {
         return Ok(caller);
     }
-    permitted(caller.access, method)?;
     let need = method.need();
+    permitted(caller.access, need)?;
     if let Some(target) = method.scope(manager, &caller).await? {
         confine_target(manager, &caller, target, need).await?;
     }
     Ok(caller)
 }
 
-/// Refuse `method` to a caller of `access` that may not change what it
-/// would.
-fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
+/// Refuse a request that needs `need` to a caller of `access` that may
+/// not change what it would.
+fn permitted(access: Access, need: Need) -> Result<()> {
     match access {
         Access::Full => Ok(()),
         Access::ReadOnly => {
             ensure!(
-                method.changes_nothing(),
+                need.changes_nothing(),
                 "a read-only scope only reads; this request would change something"
             );
             Ok(())
@@ -92,68 +87,17 @@ fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
     }
 }
 
-/// Why a space may not change a space whose worktree it reads.
-const READER_READS: &str = "a reader changes nothing in the space whose worktree it reads";
-
-/// Why a request may not go on in the space it targets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Refused {
-    /// The space is one whose worktree the caller's space reads, which the
-    /// request would change.
-    Reader,
-    /// The space is outside what the caller's answer to the question reaches.
-    Outside,
-}
-
-/// Whether a request that needs `need` of a space goes on: where its caller
-/// `answered` yes to the question for it, and where it only reads a space
-/// whose worktree the caller's space `reads_worktree`.
-fn refused(need: Need, answered: bool, reads_worktree: bool) -> Option<Refused> {
-    match (answered, reads_worktree, need.reads()) {
-        (true, _, _) | (false, true, true) => None,
-        (false, true, false) => Some(Refused::Reader),
-        (false, false, _) => Some(Refused::Outside),
-    }
-}
-
-/// Refuse a `target` for which `caller` does not answer yes to `need`'s
-/// question, except a space whose worktree the caller's space reads for a
-/// request that only reads it, and name it by ID. A caller's own space on
-/// another machine, which vouches for it, is its own.
+/// Refuse a `target` whose request needs `need` there unless `caller`
+/// meets it, and name it by ID.
 pub(in crate::daemon) async fn confine_target(
     manager: &Manager,
     caller: &Caller,
     target: &mut SpaceSelector,
     need: Need,
 ) -> Result<()> {
-    if caller.names_vouched_own(target) {
-        return Ok(());
-    }
-    let space = manager.spaces.space(target).await?;
-    let id = space.id.to_owned();
-    let answered = (manager.coordination)
-        .reaches(manager, caller, &id, need.question())
-        .await?;
-    let reads_worktree = match answered {
-        true => false,
-        false => manager
-            .spaces
-            .read_spaces(&caller.space_id)
-            .await?
-            .contains(&id),
-    };
-    let refusal = match refused(need, answered, reads_worktree) {
-        None => None,
-        Some(Refused::Reader) => Some(READER_READS.to_owned()),
-        Some(Refused::Outside) => Some(unreached(&space.label())),
-    };
-    if let Some(refusal) = refusal {
-        let refused =
-            (manager.coordination).outside_scope(manager, caller, &id, refusal, need.question());
-        return Err(refused.await?);
-    }
-    *target = SpaceSelector::id(&id);
-    Ok(())
+    (manager.coordination)
+        .confine(manager, caller, target, need)
+        .await
 }
 
 /// Refuse `caller` giving the space `reader` read access to the worktree
@@ -189,40 +133,17 @@ pub(in crate::daemon) async fn confine_read(
 /// A request whose access a scoped caller's scope decides.
 pub(crate) trait Scoped {
     /// Refuse what `caller`'s scope does not allow and narrow the rest to
-    /// it, returning the space the request targets, which must be the
-    /// caller's own or one below it.
+    /// it, returning the space the request targets, for which the caller
+    /// must meet the request's need.
     async fn scope(
         &mut self,
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>>;
 
-    /// Whether the request only reads the space it targets, which a space
-    /// may do in one whose worktree it reads.
-    fn reads_space(&self) -> bool {
-        false
-    }
-
-    /// The question whose answer lets the caller target a space: whether
-    /// it reads the space, or whether it controls it.
-    fn question(&self) -> Question {
-        Question::Control
-    }
-
-    /// What the request needs of the space it targets.
-    fn need(&self) -> Need {
-        match (self.question(), self.reads_space()) {
-            (Question::Read, _) => Need::Read(Reading::Only),
-            (Question::Control, true) => Need::ReadControlled(Reading::Only),
-            (Question::Control, false) => Need::Control,
-        }
-    }
-
-    /// Whether the request changes nothing at all, which a read-only scope
-    /// may send.
-    fn changes_nothing(&self) -> bool {
-        false
-    }
+    /// What the request needs of the space it targets, which also says
+    /// whether a read-only scope may send it.
+    fn need(&self) -> Need;
 }
 
 impl Scoped for Operation {
@@ -277,62 +198,51 @@ impl Scoped for Operation {
         }
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
-            Operation::Daemon(method) => method.question(),
-            Operation::Repository(method) => method.question(),
-            Operation::Workspace(method) => method.question(),
-            Operation::Space(method) => method.question(),
-            Operation::Place(method) => method.question(),
-            Operation::Permission(method) => method.question(),
-            Operation::Config(method) => method.question(),
-            Operation::Diff(method) => method.question(),
-            Operation::Merging(method) => method.question(),
-            Operation::Removal(method) => method.question(),
-            Operation::Recovery(method) => method.question(),
-            Operation::Execution(method) => method.question(),
-            Operation::Assignment(method) => method.question(),
-            Operation::Agent(method) => method.question(),
-            Operation::Chat(method) => method.question(),
-            Operation::Conversion(method) => method.question(),
-            Operation::Launch(method) => method.question(),
-            Operation::Queue(method) => method.question(),
-            Operation::Hold(method) => method.question(),
-            Operation::Overview(method) => method.question(),
-            Operation::Demo(method) => method.question(),
-            Operation::File(method) => method.question(),
-            Operation::Item(method) => method.question(),
-            Operation::Ci(method) => method.question(),
-            Operation::Branch(method) => method.question(),
-            Operation::Alert(method) => method.question(),
-            Operation::Operations(method) => method.question(),
-            Operation::Thread(method) => method.question(),
-            Operation::Edit(method) => method.question(),
-            Operation::Review(method) => method.question(),
-            Operation::Approval(method) => method.question(),
-            Operation::Port(method) => method.question(),
-            Operation::Secret(method) => method.question(),
-            Operation::Resource(method) => method.question(),
-            Operation::Simulator(method) => method.question(),
-            Operation::Container(method) => method.question(),
-            Operation::Subscription(method) => method.question(),
-            Operation::Trigger(method) => method.question(),
-            Operation::Hub(method) => method.question(),
-            Operation::App(method) => method.question(),
-            Operation::Machine(method) => method.question(),
-            Operation::Device(method) => method.question(),
+            Operation::Daemon(method) => method.need(),
+            Operation::Repository(method) => method.need(),
+            Operation::Workspace(method) => method.need(),
+            Operation::Space(method) => method.need(),
+            Operation::Place(method) => method.need(),
+            Operation::Permission(method) => method.need(),
+            Operation::Config(method) => method.need(),
+            Operation::Diff(method) => method.need(),
+            Operation::Merging(method) => method.need(),
+            Operation::Removal(method) => method.need(),
+            Operation::Recovery(method) => method.need(),
+            Operation::Execution(method) => method.need(),
+            Operation::Assignment(method) => method.need(),
+            Operation::Agent(method) => method.need(),
+            Operation::Chat(method) => method.need(),
+            Operation::Conversion(method) => method.need(),
+            Operation::Launch(method) => method.need(),
+            Operation::Queue(method) => method.need(),
+            Operation::Hold(method) => method.need(),
+            Operation::Overview(method) => method.need(),
+            Operation::Demo(method) => method.need(),
+            Operation::File(method) => method.need(),
+            Operation::Item(method) => method.need(),
+            Operation::Ci(method) => method.need(),
+            Operation::Branch(method) => method.need(),
+            Operation::Alert(method) => method.need(),
+            Operation::Operations(method) => method.need(),
+            Operation::Thread(method) => method.need(),
+            Operation::Edit(method) => method.need(),
+            Operation::Review(method) => method.need(),
+            Operation::Approval(method) => method.need(),
+            Operation::Port(method) => method.need(),
+            Operation::Secret(method) => method.need(),
+            Operation::Resource(method) => method.need(),
+            Operation::Simulator(method) => method.need(),
+            Operation::Container(method) => method.need(),
+            Operation::Subscription(method) => method.need(),
+            Operation::Trigger(method) => method.need(),
+            Operation::Hub(method) => method.need(),
+            Operation::App(method) => method.need(),
+            Operation::Machine(method) => method.need(),
+            Operation::Device(method) => method.need(),
         }
-    }
-
-    /// The requests that only read state, and the selection of a space's
-    /// items to look up, which may record what a forge host serves but
-    /// changes nothing of the space.
-    fn reads_space(&self) -> bool {
-        self.reads_only() || matches!(self, Operation::Item(ItemMethod::SelectItems { .. }))
-    }
-
-    fn changes_nothing(&self) -> bool {
-        read_only::allows(self)
     }
 }
 

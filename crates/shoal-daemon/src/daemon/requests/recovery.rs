@@ -1,6 +1,6 @@
 //! The daemon's answers to [`RecoveryMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -138,27 +138,24 @@ impl Scoped for RecoveryMethod {
             // `DiscardStoppedAgent` makes.
             RecoveryMethod::ClaimSaved { space, .. }
             | RecoveryMethod::ReleaseSaved { space, .. }
-            | RecoveryMethod::TakeCommands { space, .. } => Some(
-                (manager.coordination)
-                    .stopped_below(manager, caller, space)
-                    .await?,
-            ),
+            | RecoveryMethod::TakeCommands { space, .. } => Some(space),
             RecoveryMethod::Reconcile { workspace, .. } => workspace.as_mut(),
             RecoveryMethod::SavedSummaries => None,
         })
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
-            RecoveryMethod::Checkpoints { .. } => Question::Read,
+            RecoveryMethod::Checkpoints { .. } => Need::Read(Reading::Only),
+            RecoveryMethod::Saved { .. } | RecoveryMethod::SavedSummaries => {
+                Need::ReadControlled(Reading::Only)
+            }
             RecoveryMethod::Checkpoint { .. }
             | RecoveryMethod::RestoreCheckpoint { .. }
-            | RecoveryMethod::Saved { .. }
-            | RecoveryMethod::ClaimSaved { .. }
+            | RecoveryMethod::Reconcile { .. } => Need::Control,
+            RecoveryMethod::ClaimSaved { .. }
             | RecoveryMethod::ReleaseSaved { .. }
-            | RecoveryMethod::TakeCommands { .. }
-            | RecoveryMethod::SavedSummaries
-            | RecoveryMethod::Reconcile { .. } => Question::Control,
+            | RecoveryMethod::TakeCommands { .. } => Need::Below,
         }
     }
 }

@@ -1,5 +1,6 @@
 //! The daemon's answers to [`PortMethod`] requests, who may send them, and what
 //! each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -63,5 +64,14 @@ impl Scoped for PortMethod {
             | PortMethod::PortOverview { workspace }
             | PortMethod::PortCatalog { workspace } => Some(workspace),
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            PortMethod::PortOverview { .. } | PortMethod::PortCatalog { .. } => {
+                Need::ReadControlled(Reading::Only)
+            }
+            PortMethod::PortAcquire { .. } | PortMethod::PortRelease { .. } => Need::Control,
+        }
     }
 }

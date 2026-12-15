@@ -1,6 +1,6 @@
 //! The daemon's answers to [`PlaceMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -117,5 +117,9 @@ impl Scoped for PlaceMethod {
             | PlaceMethod::WatchPlace { workspace, .. } => Some(workspace),
             PlaceMethod::OwnedPlaces => return Err(denied()),
         })
+    }
+
+    fn need(&self) -> Need {
+        Need::Control
     }
 }

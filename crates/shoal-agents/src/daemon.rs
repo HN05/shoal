@@ -19,7 +19,7 @@ use shoal_core::{
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
     attestations::Attestable,
-    callers::Caller,
+    callers::{Caller, reach::Need},
     jobs::{JobCost, JobStop},
     stops::HandoverHold,
 };
@@ -523,13 +523,13 @@ pub trait Scope: Send + Sync {
     /// The spaces `caller`'s scope reaches, every space for the user.
     fn visible_spaces<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>>;
 
-    /// Refuse `caller` unless `space` names a space below its own, which
-    /// it then names by ID; `refusal` says why otherwise.
-    fn workspace_below<'a>(
+    /// Refuse `caller` the space `space` names unless its request meets
+    /// `need` there, and name the space by ID.
+    fn confine<'a>(
         &'a self,
         caller: &'a Caller,
         space: &'a mut SpaceSelector,
-        refusal: &'a str,
+        need: Need,
     ) -> BoxFuture<'a, Result<()>>;
 
     /// The queue entries `caller`'s scope reaches, every entry for the user.

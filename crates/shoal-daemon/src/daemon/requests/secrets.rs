@@ -1,5 +1,6 @@
 //! The daemon's answers to [`SecretMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -60,5 +61,14 @@ impl Scoped for SecretMethod {
             | SecretMethod::SecretRelease { workspace, .. }
             | SecretMethod::SecretCatalog { workspace } => Some(workspace),
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            SecretMethod::SecretCatalog { .. } => Need::ReadControlled(Reading::Only),
+            SecretMethod::SecretAcquire { .. } | SecretMethod::SecretRelease { .. } => {
+                Need::Control
+            }
+        }
     }
 }

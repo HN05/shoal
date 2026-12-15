@@ -1,5 +1,6 @@
 //! The daemon's answers to [`ExecutionMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
@@ -155,6 +156,17 @@ impl Scoped for ExecutionMethod {
                 Some(space)
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            ExecutionMethod::CheckMerge | ExecutionMethod::CheckUnmerge => {
+                Need::ReadControlled(Reading::Recording)
+            }
+            ExecutionMethod::Execute { .. } | ExecutionMethod::SessionSignalled { .. } => {
+                Need::Control
+            }
+        }
     }
 }
 

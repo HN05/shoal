@@ -1,6 +1,7 @@
 //! The daemon's answers to [`LaunchMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 
 use super::super::{
     Manager,
@@ -129,6 +130,17 @@ impl Scoped for LaunchMethod {
                 None
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            LaunchMethod::LaunchModes { .. } | LaunchMethod::Entering { .. } => {
+                Need::ReadControlled(Reading::Recording)
+            }
+            LaunchMethod::Settle { .. }
+            | LaunchMethod::Launch { .. }
+            | LaunchMethod::ReceiveSession { .. } => Need::Control,
+        }
     }
 }
 

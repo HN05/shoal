@@ -2,7 +2,7 @@
 //! scope allows.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, ensure};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Target, Verdict};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -21,11 +21,6 @@ use crate::{
 use shoal_protocol::{
     approvals::ApprovalRequest, hub::directory::HubView, space_names::SpaceSelector,
 };
-
-/// Why a scoped caller cannot start the worker of a workspace outside its
-/// tree.
-const WORKER_REFUSAL: &str =
-    "workspace processes can start agents only in the workspaces below theirs";
 
 impl Coordination {
     /// Put a space `caller` starts below the space `parent` names, which
@@ -57,7 +52,7 @@ impl Coordination {
     ) -> Result<()> {
         let id = match named.selects_root() {
             true => self.reached_root(daemon, caller).await?,
-            false => (self.reached_space(daemon, caller, named, Question::Control)).await?,
+            false => (self.reached_space(daemon, caller, named, Need::Control)).await?,
         };
         *named = SpaceSelector::id(&id);
         Ok(())
@@ -77,33 +72,30 @@ impl Coordination {
         }
     }
 
-    /// The ID of the space `named`, for which `caller` must answer yes to
-    /// `question`: one here, or one another joined machine runs, as the hub
-    /// lists the tree.
+    /// The ID of the space `named`, for which `caller` must meet `need`:
+    /// one here, or one another joined machine runs, as the hub lists the
+    /// tree.
     pub async fn reached_space(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         named: &SpaceSelector,
-        question: Question,
+        need: Need,
     ) -> Result<SpaceId> {
         if caller.names_vouched_own(named) {
+            let verdict = need.settled(&Target::own()).unwrap_or(Verdict::Yes);
+            (self.enforce_verdict(daemon, &caller.space_id, named, verdict)).await?;
             return Ok(caller.space_id.clone());
         }
         let id = daemon.spaces().space_anywhere(named).await?.id().clone();
         match daemon.spaces().find_space(&id).await? {
             Some(space) => {
-                self.ensure_reaches(daemon, caller, &space, question)
-                    .await?
+                let verdict = self.meets(daemon, caller, &id, need).await?;
+                (self.enforce_verdict(daemon, &id, &space.label(), verdict)).await?
             }
-            None if daemon
-                .hub()
-                .reaches_elsewhere(caller, &id, question)
-                .await? => {}
             None => {
-                return Err(self
-                    .outside_scope(daemon, caller, &id, unreached(named), question)
-                    .await?);
+                let verdict = self.meets_elsewhere(daemon, caller, &id, need).await?;
+                (self.enforce_verdict(daemon, &id, named, verdict)).await?
             }
         }
         Ok(id)
@@ -187,63 +179,6 @@ impl Coordination {
             })
             .await?;
         recorded.with_context(|| format!("no recorded space: {}", caller.space_id))
-    }
-
-    /// `space`, which must be the caller's own; `refusal` says why
-    /// another is refused.
-    pub async fn own_workspace<'a>(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        space: &'a mut SpaceSelector,
-        refusal: &str,
-    ) -> Result<&'a mut SpaceSelector> {
-        if !caller.names_vouched_own(space) {
-            ensure!(
-                daemon.spaces().space(space).await?.id == caller.space_id,
-                "{refusal}"
-            );
-        }
-        Ok(space)
-    }
-
-    /// `space`, which must not be the caller's own. It checks nothing else:
-    /// the caller confines it to the spaces its scope reaches, as
-    /// [`Self::stopped_below`] does. `refusal` says why the caller's own is
-    /// refused.
-    pub async fn workspace_below<'a>(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        space: &'a mut SpaceSelector,
-        refusal: &str,
-    ) -> Result<&'a mut SpaceSelector> {
-        ensure!(
-            daemon.spaces().space(space).await?.id != caller.space_id,
-            "{refusal}"
-        );
-        Ok(space)
-    }
-
-    /// `space`, which must be one the caller's scope reaches other than its
-    /// own, whose stopped agent the caller restores, whoever stopped it.
-    pub async fn stopped_below<'a>(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        space: &'a mut SpaceSelector,
-    ) -> Result<&'a mut SpaceSelector> {
-        const REFUSAL: &str =
-            "scoped processes restore the agents of the spaces below their own, not their own";
-        let space = self.workspace_below(daemon, caller, space, REFUSAL).await?;
-        self.ensure_reaches(
-            daemon,
-            caller,
-            &daemon.spaces().space(space).await?,
-            Question::Control,
-        )
-        .await?;
-        Ok(space)
     }
 
     /// Whether removing the space `selector` names at `caller`'s request
@@ -585,30 +520,11 @@ impl Coordination {
         use crate::protocol::operations::WorkspaceStart;
         match start {
             WorkspaceStart::Workspace(workspace) => {
-                self.reopened_below(daemon, caller, workspace).await
+                self.confine(daemon, caller, workspace, Need::Below).await
             }
             WorkspaceStart::Copy { source, .. } => self.copy_within(daemon, caller, source).await,
             _ => Ok(()),
         }
-    }
-
-    /// Name by ID the existing workspace `workspace` that `caller`'s launch
-    /// reopens for its agent, which must be one its scope reaches other
-    /// than its own.
-    pub async fn reopened_below(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        workspace: &mut SpaceSelector,
-    ) -> Result<()> {
-        let workspace = self
-            .workspace_below(daemon, caller, workspace, WORKER_REFUSAL)
-            .await?;
-        let space = daemon.spaces().space(workspace).await?;
-        self.ensure_reaches(daemon, caller, &space, Question::Control)
-            .await?;
-        *workspace = SpaceSelector::id(&space.id);
-        Ok(())
     }
 
     /// The workspace below `caller`'s own space, which its scope reaches,
@@ -625,18 +541,9 @@ impl Coordination {
         let mode = mode
             .cloned()
             .unwrap_or(crate::config::modes::ModeName::DEFAULT);
-        let target = self
-            .workspace_below(daemon, caller, workspace, WORKER_REFUSAL)
-            .await?;
-        self.ensure_reaches(
-            daemon,
-            caller,
-            &daemon.spaces().space(target).await?,
-            Question::Control,
-        )
-        .await?;
-        (self.ensure_agent_held(daemon, caller, target, &mode, given)).await?;
-        Ok(target)
+        self.confine(daemon, caller, workspace, Need::Below).await?;
+        (self.ensure_agent_held(daemon, caller, workspace, &mode, given)).await?;
+        Ok(workspace)
     }
 
     /// The caller's own repository, which `repository` must select, or

@@ -1,5 +1,6 @@
 //! The daemon's answers to [`TriggerMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -61,5 +62,12 @@ impl Scoped for TriggerMethod {
         // decides the rest, whichever repository the request names, since
         // a trigger acts for the user rather than in the caller's tree.
         Ok(None)
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            TriggerMethod::ListTriggers { .. } => Need::ReadControlled(Reading::Only),
+            TriggerMethod::PauseTrigger { .. } | TriggerMethod::RunTrigger { .. } => Need::Control,
+        }
     }
 }

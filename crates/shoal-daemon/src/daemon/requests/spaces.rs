@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::Reading;
 use tokio::net::UnixStream;
 
 use super::super::{
@@ -413,37 +413,37 @@ impl Scoped for SpaceMethod {
         })
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
-            SpaceMethod::SpaceStatus { .. }
-            | SpaceMethod::Resolve { .. }
+            SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
+            | SpaceMethod::SpaceStatus { .. }
             | SpaceMethod::SpaceSessions { .. }
             | SpaceMethod::FollowSession { .. }
             | SpaceMethod::FollowSessionEvents { .. }
             | SpaceMethod::ReadSessionPage { .. }
             | SpaceMethod::ReadSessionBody { .. }
-            | SpaceMethod::ReadSessionFile { .. } => Question::Read,
+            | SpaceMethod::ReadSessionFile { .. } => Need::Read(Reading::Only),
             SpaceMethod::ListSpaces { .. }
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }
-            | SpaceMethod::FindSpaces { .. }
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. }
-            | SpaceMethod::SpaceLog { .. }
-            | SpaceMethod::SetSpace { .. }
-            | SpaceMethod::ReparentSpace { .. }
+            | SpaceMethod::FindSpaces { .. }
+            | SpaceMethod::EnterSpace { .. }
+            | SpaceMethod::SpaceLog { .. } => Need::ReadControlled(Reading::Only),
+            SpaceMethod::SetSpace { .. }
             | SpaceMethod::ReadWorktrees { .. }
             | SpaceMethod::UnreadWorktrees { .. }
             | SpaceMethod::IssueScope { .. }
             | SpaceMethod::RevokeScope { .. }
             | SpaceMethod::SpaceEnvironment { .. }
-            | SpaceMethod::EnterSpace { .. }
-            | SpaceMethod::WatchSpaceEvents { .. }
-            | SpaceMethod::AttachSession { .. } => Question::Control,
+            | SpaceMethod::AttachSession { .. }
+            | SpaceMethod::WatchSpaceEvents { .. } => Need::Control,
+            SpaceMethod::ReparentSpace { .. } => Need::Below,
         }
     }
 }
@@ -457,17 +457,10 @@ async fn confine_reparent(
     space: &mut SpaceSelector,
     parent: &mut SpaceSelector,
 ) -> Result<()> {
-    const REFUSAL: &str = "scoped processes move only the spaces below their own";
     let placed = (manager.coordination)
         .reached_parent(manager, caller, parent)
         .await;
-    let moved = match (manager.coordination)
-        .workspace_below(manager, caller, space, REFUSAL)
-        .await
-    {
-        Ok(space) => confine_target(manager, caller, space, Need::Control).await,
-        Err(error) => Err(error),
-    };
+    let moved = confine_target(manager, caller, space, Need::Below).await;
     OutsideReach::together([moved, placed])
 }
 

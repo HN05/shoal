@@ -2,6 +2,7 @@
 //! those that act on every space of a machine.
 mod cleanup;
 
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -79,6 +80,19 @@ impl Scoped for MachineMethod {
             // hold is no space's; the `skills` permission governs a change.
             None => Ok(None),
             Some(reason) => Err(Refusal::new(Reason::NotReady, reason).into()),
+        }
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            MachineMethod::SelectMachine(_)
+            | MachineMethod::ReadKeepAwake { .. }
+            | MachineMethod::ListSkills { .. } => Need::ReadControlled(Reading::Only),
+            MachineMethod::CleanMachine(_)
+            | MachineMethod::PauseMachine { .. }
+            | MachineMethod::UnpauseMachine { .. }
+            | MachineMethod::CaffeinateMachine { .. }
+            | MachineMethod::ChangeSkill(_) => Need::Control,
         }
     }
 }

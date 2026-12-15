@@ -5,7 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::launches::{Launch, SpaceChoice, settling::SpacePurpose};
@@ -32,15 +32,17 @@ impl Spaces {
         let in_workspace = launch.in_workspace.as_ref();
         let fork_from = launch.fork_from.as_ref();
         let mut checks = vec![
-            named_space_reached(daemon, in_workspace, caller, Question::Control).await,
+            named_space_reached(daemon, in_workspace, caller, Need::Control).await,
             self.named_copy_reached(daemon, launch, caller).await,
             named_parent_reached(daemon, launch, caller).await,
-            named_space_reached(daemon, fork_from, caller, Question::Control).await,
+            named_space_reached(daemon, fork_from, caller, Need::Control).await,
         ];
         // The new space reads only spaces the caller reads.
         for read in &launch.reads {
             let read = SpaceChoice::Space(read.clone());
-            checks.push(named_space_reached(daemon, Some(&read), caller, Question::Read).await);
+            checks.push(
+                named_space_reached(daemon, Some(&read), caller, Need::Read(Reading::Only)).await,
+            );
         }
         OutsideReach::together(checks.into_iter().map(outside_only))
     }
@@ -217,18 +219,18 @@ async fn named_parent_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Cal
     (coordination.parent_below(daemon.coordination_daemon(), caller, &mut parent)).await
 }
 
-/// Refuses the space `choice` names unless `caller` answers yes to
-/// `question` for it; a bare flag names one the start was made in.
+/// Refuses the space `choice` names unless `caller` meets `need` there; a
+/// bare flag names one the start was made in.
 async fn named_space_reached(
     daemon: &dyn Daemon,
     choice: Option<&SpaceChoice>,
     caller: &Caller,
-    question: Question,
+    need: Need,
 ) -> Result<()> {
     let Some(named) = choice.and_then(SpaceChoice::named) else {
         return Ok(());
     };
     let coordination = daemon.coordination();
-    let reached = coordination.reached_space(daemon.coordination_daemon(), caller, named, question);
+    let reached = coordination.reached_space(daemon.coordination_daemon(), caller, named, need);
     reached.await.map(drop)
 }

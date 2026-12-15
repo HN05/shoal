@@ -1,7 +1,7 @@
 //! Sending alerts and withdrawing unread ones.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::Need;
 use shoal_store::Write;
 
 use super::{About, Alert, NewAlert, Reader, Recipients, Route, Sender, Sent};
@@ -260,10 +260,7 @@ impl Coordination {
         const REFUSAL: &str = "scoped processes send alerts down only to the spaces below theirs";
         match to {
             AlertTarget::Space { space } => {
-                let id = self
-                    .reached_space(daemon, caller, space, Question::Control)
-                    .await?;
-                ensure!(id != caller.space_id, "{REFUSAL}");
+                let id = (self.reached_space(daemon, caller, space, Need::Below)).await?;
                 *space = SpaceSelector::id(&id);
             }
             AlertTarget::All {

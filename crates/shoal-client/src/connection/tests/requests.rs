@@ -409,7 +409,7 @@ async fn a_scoped_start_reopens_only_a_workspace_below_its_own() {
     let agent = daemon.scoped(&existing).await;
     let own = connection::request::<StartedWorkspace>(&agent, reopen(&existing)).await;
     let refusal = format!("{:#}", own.unwrap_err());
-    assert!(refusal.contains("below theirs"), "{refusal}");
+    assert!(refusal.contains("below their own"), "{refusal}");
     let started: StartedWorkspace = connection::request(&agent, reopen(&child)).await.unwrap();
     assert!(started.reused);
     assert_eq!(started.workspace.id, child.id);

@@ -345,6 +345,10 @@ impl Scoped for OperationMethod {
             OperationMethod::StartRevert { space, .. } => Some(space),
         })
     }
+
+    fn need(&self) -> Need {
+        Need::Control
+    }
 }
 
 /// Who follows an operation: the scope token it sent, which must stay

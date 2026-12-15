@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester as _;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 
 use super::super::{
     Manager,
@@ -236,16 +236,16 @@ impl Scoped for ReviewMethod {
         })
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
             ReviewMethod::ListReviews { .. }
             | ReviewMethod::ShowReview { .. }
-            | ReviewMethod::AwaitReview { .. } => Question::Read,
+            | ReviewMethod::AwaitReview { .. } => Need::Read(Reading::Recording),
+            ReviewMethod::PendingReviews => Need::ReadControlled(Reading::Only),
             ReviewMethod::RequestReview { .. }
-            | ReviewMethod::PendingReviews
             | ReviewMethod::SubmitReview { .. }
             | ReviewMethod::CancelReview { .. }
-            | ReviewMethod::VouchReview { .. } => Question::Control,
+            | ReviewMethod::VouchReview { .. } => Need::Control,
         }
     }
 }

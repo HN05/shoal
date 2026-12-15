@@ -2,6 +2,7 @@
 //! each requires of the space it acts on.
 use crate::model::Actor;
 use shoal_daemon_base::callers::Requester;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -77,5 +78,12 @@ impl Scoped for HoldMethod {
             | HoldMethod::HoldRelease { space, .. }
             | HoldMethod::HoldAcquire { space, .. } => space,
         }))
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            HoldMethod::HoldList { .. } => Need::ReadControlled(Reading::Only),
+            HoldMethod::HoldAcquire { .. } | HoldMethod::HoldRelease { .. } => Need::Control,
+        }
     }
 }

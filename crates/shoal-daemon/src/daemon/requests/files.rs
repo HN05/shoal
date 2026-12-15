@@ -148,7 +148,7 @@ impl Scoped for FileMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        let question = self.question();
+        let question = self.need().question();
         match self {
             FileMethod::AddFiles { space, .. } => Ok(Some(space)),
             // The space that takes the files may run on another machine. It
@@ -156,7 +156,7 @@ impl Scoped for FileMethod {
             // to reach both at once.
             FileMethod::AddFilesFrom { space, to, .. } => {
                 let reached = (manager.coordination)
-                    .reached_space(manager, caller, to, Question::Control)
+                    .reached_space(manager, caller, to, Need::Control)
                     .await;
                 let read = match narrow_files(manager, caller, space, Question::Read).await {
                     Ok(Some(source)) => {
@@ -196,16 +196,16 @@ impl Scoped for FileMethod {
         }
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
             FileMethod::ListFiles { .. }
             | FileMethod::ReadFile { .. }
-            | FileMethod::FileRecord { .. }
-            | FileMethod::FetchedDirectory { .. } => Question::Read,
+            | FileMethod::FileRecord { .. } => Need::Read(Reading::Only),
+            FileMethod::FetchedDirectory { .. } => Need::Read(Reading::Recording),
             FileMethod::AddFiles { .. }
             | FileMethod::AddFilesFrom { .. }
             | FileMethod::ReceiveFile { .. }
-            | FileMethod::RemoveFiles { .. } => Question::Control,
+            | FileMethod::RemoveFiles { .. } => Need::Control,
         }
     }
 }

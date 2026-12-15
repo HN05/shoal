@@ -1,5 +1,6 @@
 //! The daemon's answers to [`HubMethod`] requests, and who may send them.
 use shoal_daemon_base::callers::Requester;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
 
@@ -159,6 +160,20 @@ impl Scoped for HubMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         // The hub's machines belong to no space.
         Ok(None)
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            HubMethod::HubMembers => Need::ReadControlled(Reading::Only),
+            HubMethod::PairHub
+            | HubMethod::JoinHub { .. }
+            | HubMethod::LeaveHub
+            | HubMethod::UpdateHub { .. }
+            | HubMethod::Revoke { .. }
+            | HubMethod::RenameHubMember { .. }
+            | HubMethod::ServePlacement
+            | HubMethod::AnswerPlacement { .. } => Need::Control,
+        }
     }
 }
 

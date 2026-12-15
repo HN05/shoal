@@ -1,5 +1,6 @@
 //! The daemon's answers to [`AlertMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -192,6 +193,18 @@ impl Scoped for AlertMethod {
             | AlertMethod::MarkAlertsRead { .. }
             | AlertMethod::WithdrawAlert { .. } => None,
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            AlertMethod::ListAlerts { .. } => Need::ReadControlled(Reading::Only),
+            AlertMethod::MarkAlertsRead { .. }
+            | AlertMethod::ClearAlerts
+            | AlertMethod::WatchAlerts { .. }
+            | AlertMethod::SendAlert { .. }
+            | AlertMethod::AlertInChat { .. }
+            | AlertMethod::WithdrawAlert { .. } => Need::Control,
+        }
     }
 }
 

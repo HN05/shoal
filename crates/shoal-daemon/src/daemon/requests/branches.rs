@@ -1,5 +1,6 @@
 //! The daemon's answers to [`BranchMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -72,6 +73,14 @@ impl Scoped for BranchMethod {
                 let context = own_context(caller, target);
                 Ok(Some(change_context_space(manager, caller, context).await?))
             }
+        }
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            BranchMethod::ListForgeBranches { .. }
+            | BranchMethod::PlanMergedBranchDeletion { .. } => Need::ReadControlled(Reading::Only),
+            BranchMethod::DeleteForgeBranches { .. } => Need::Control,
         }
     }
 }

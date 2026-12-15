@@ -4,7 +4,9 @@
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_daemon_base::callers::reach::worktrees::{AccessedWorktree, Decision, Giving};
-use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
+use shoal_daemon_base::callers::reach::{
+    Answer, Need, Placement, Question, Reason, Stances, Target, Verdict,
+};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::Access;
@@ -14,6 +16,7 @@ use crate::config::permissions::Acting;
 use crate::model::Space;
 use crate::notifications::Source;
 use shoal_protocol::approvals::{OutsideReach, Reached};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadSpace;
 
 impl Coordination {
@@ -103,6 +106,106 @@ impl Coordination {
         }
         let elsewhere = self.placement_elsewhere(daemon, caller, id).await;
         Ok(stances.answer(question, here.or(elsewhere)))
+    }
+
+    /// What a request of `caller` that needs `need` of the space `id` may
+    /// do there, through the spaces above it on other machines too.
+    pub async fn meets(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+        need: Need,
+    ) -> Result<Verdict> {
+        // Its own subtree and its grants first, which take no permission.
+        let mut target = Target {
+            placement: self.placement_here(caller, id).await?,
+            own: id == &caller.space_id,
+            reads_worktree: false,
+        };
+        if let Some(settled) = need.settled(&target) {
+            return Ok(settled);
+        }
+        let stances = self.stances(daemon, caller).await?;
+        if stances.meets(need, target) == Verdict::Yes {
+            return Ok(Verdict::Yes);
+        }
+        target.placement =
+            (target.placement).or(self.placement_elsewhere(daemon, caller, id).await);
+        target.reads_worktree = (daemon.spaces().read_spaces(&caller.space_id).await?).contains(id);
+        Ok(stances.meets(need, target))
+    }
+
+    /// What a request of `caller` that needs `need` of the space `id`,
+    /// which another joined machine runs, may do there, as the hub lists the
+    /// tree.
+    pub(super) async fn meets_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+        need: Need,
+    ) -> Result<Verdict> {
+        let within = (daemon.hub())
+            .reaches_elsewhere(caller, id, need.question())
+            .await?;
+        let target = Target {
+            placement: Placement {
+                own_subtree: within,
+                ..Placement::default()
+            },
+            own: id == &caller.space_id,
+            reads_worktree: false,
+        };
+        match need.settled(&target) {
+            Some(settled) => Ok(settled),
+            None => self.meets(daemon, caller, id, need).await,
+        }
+    }
+
+    /// Refuse `caller` the space `selector` names unless its request meets
+    /// `need` there, and name the space by ID. A caller's own space on
+    /// another machine, which vouches for it, is its own.
+    pub async fn confine(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        selector: &mut SpaceSelector,
+        need: Need,
+    ) -> Result<()> {
+        if caller.names_vouched_own(selector) {
+            let verdict = need.settled(&Target::own()).unwrap_or(Verdict::Yes);
+            return (self.enforce_verdict(daemon, &caller.space_id, &*selector, verdict)).await;
+        }
+        let space = daemon.spaces().space(selector).await?;
+        let verdict = self.meets(daemon, caller, &space.id, need).await?;
+        (self.enforce_verdict(daemon, &space.id, &space.label(), verdict)).await?;
+        *selector = SpaceSelector::id(&space.id);
+        Ok(())
+    }
+
+    /// What `verdict` lets a request in the space `id`, named `named`, do:
+    /// go on, or be refused as one its command may ask to take where the
+    /// verdict asks, else naming who coordinates a space the caller reads
+    /// but may not control.
+    pub(super) async fn enforce_verdict(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        named: &impl std::fmt::Display,
+        verdict: Verdict,
+    ) -> Result<()> {
+        let (asks, refusal) = match verdict {
+            Verdict::Yes => return Ok(()),
+            Verdict::Ask(question, refusal) => (Some(question), refusal),
+            Verdict::No(refusal) => (None, refusal),
+        };
+        let message = refusal.reason.message(named);
+        Err(match (asks, refusal.names_coordinator) {
+            (Some(question), _) => OutsideReach::asking(question, id.clone(), &message).into(),
+            (None, true) => anyhow::Error::msg(self.naming_coordinator(daemon, id, message).await),
+            (None, false) => anyhow::Error::msg(message),
+        })
     }
 
     /// Whether `caller` answers yes to `question` for `reached`: a space,
@@ -264,7 +367,7 @@ impl Coordination {
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        selector: Option<&mut shoal_protocol::space_names::SpaceSelector>,
+        selector: Option<&mut SpaceSelector>,
         question: Question,
     ) -> Result<()> {
         match selector {
@@ -424,7 +527,7 @@ pub fn unreached_worktree(named: &impl std::fmt::Display) -> String {
 
 /// That the space a request names `named` is outside the caller's scope.
 pub fn unreached(named: &impl std::fmt::Display) -> String {
-    format!("space {named} is outside this space's scope")
+    Reason::Outside.message(named)
 }
 
 #[cfg(test)]

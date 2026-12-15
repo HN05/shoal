@@ -1,6 +1,6 @@
 //! The daemon's answers to [`ItemMethod`] requests, who may send them, and what
 //! each requires of the space it acts on.
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_daemon_base::{callers::Requester, permitted_actions};
 use std::sync::Arc;
 
@@ -494,23 +494,21 @@ impl Scoped for ItemMethod {
         })
     }
 
-    /// A space's items, and the forge's reads from its repository, are
-    /// read wherever its caller reads it; a merge's warning is a step of
-    /// the merge.
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
             ItemMethod::ListItems { .. }
             | ItemMethod::Labels { .. }
+            | ItemMethod::Reviewers { .. }
             | ItemMethod::Capabilities { .. }
             | ItemMethod::Reactions { .. }
-            | ItemMethod::Reviewers { .. }
             | ItemMethod::ReviewThread { .. }
             | ItemMethod::NumberKind { .. }
-            | ItemMethod::SelectItems { .. }
-            | ItemMethod::ViewItems { .. }
             | ItemMethod::IssueDetails { .. }
             | ItemMethod::IssueBlockers { .. }
-            | ItemMethod::PullRequest { .. } => Question::Read,
+            | ItemMethod::PullRequest { .. }
+            | ItemMethod::ViewItems { .. }
+            | ItemMethod::SelectItems { .. } => Need::Read(Reading::Only),
+            ItemMethod::ForgeDownload { .. } => Need::ReadControlled(Reading::Recording),
             ItemMethod::LinkItem { .. }
             | ItemMethod::RelinkSpace { .. }
             | ItemMethod::UnlinkItems { .. }
@@ -524,8 +522,7 @@ impl Scoped for ItemMethod {
             | ItemMethod::EditIssueBlockers { .. }
             | ItemMethod::MergeWarning { .. }
             | ItemMethod::ItemAction { .. }
-            | ItemMethod::ForgeApi { .. }
-            | ItemMethod::ForgeDownload { .. } => Question::Control,
+            | ItemMethod::ForgeApi { .. } => Need::Control,
         }
     }
 }

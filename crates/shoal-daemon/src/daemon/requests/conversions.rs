@@ -1,5 +1,6 @@
 //! The daemon's answers to [`ConversionMethod`] requests, who may send them,
 //! and what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Need;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -95,5 +96,9 @@ impl Scoped for ConversionMethod {
             }
             | ConversionMethod::ConvertAgent { space, .. } => Some(space),
         })
+    }
+
+    fn need(&self) -> Need {
+        Need::Control
     }
 }

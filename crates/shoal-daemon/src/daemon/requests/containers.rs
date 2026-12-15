@@ -1,5 +1,6 @@
 //! The daemon's answers to [`ContainerMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -89,5 +90,16 @@ impl Scoped for ContainerMethod {
                 Some(caller.own_by_default(workspace))
             }
         })
+    }
+
+    fn need(&self) -> Need {
+        match self {
+            ContainerMethod::ContainerCatalog { .. }
+            | ContainerMethod::ContainerOverview { .. } => Need::ReadControlled(Reading::Only),
+            ContainerMethod::ContainerAcquire { .. }
+            | ContainerMethod::ContainerRelease { .. }
+            | ContainerMethod::ContainerSetUp { .. }
+            | ContainerMethod::ContainerAgentStart { .. } => Need::Control,
+        }
     }
 }

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_protocol::{demos::DemoUse, protocol::DemoMethod, space_names::SpaceSelector};
 
 use crate::daemon::{
@@ -35,13 +35,13 @@ impl Scoped for DemoMethod {
         })
     }
 
-    fn question(&self) -> Question {
+    fn need(&self) -> Need {
         match self {
             DemoMethod::ListDemos {
                 purpose: DemoUse::Watch,
                 ..
             }
-            | DemoMethod::ReadDemoScreen { .. } => Question::Read,
+            | DemoMethod::ReadDemoScreen { .. } => Need::Read(Reading::Only),
             DemoMethod::ListDemos {
                 purpose: DemoUse::Operate,
                 ..
@@ -50,7 +50,7 @@ impl Scoped for DemoMethod {
             | DemoMethod::RecordDemoPlace { .. }
             | DemoMethod::FailDemoStart { .. }
             | DemoMethod::StopDemos { .. }
-            | DemoMethod::OpenDemoStream { .. } => Question::Control,
+            | DemoMethod::OpenDemoStream { .. } => Need::Control,
         }
     }
 }
