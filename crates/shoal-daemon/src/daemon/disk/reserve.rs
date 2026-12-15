@@ -23,6 +23,12 @@ impl Reserve {
         }
     }
 
+    pub(crate) fn make_startup_room(&self, state: &Path) {
+        if available_bytes(state).is_ok_and(|free| free < self.bytes) {
+            self.release_or_log();
+        }
+    }
+
     pub(crate) fn ready(&self, settings: &Disk) -> bool {
         self.maintain(settings).unwrap_or_else(|error| {
             log!("cannot maintain {}: {error}", self.path.display());

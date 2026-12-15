@@ -223,6 +223,7 @@ pub async fn run(
         handoff.reap_inherited_children();
     }
     let mut ownership = Ownership::acquire(&paths, managed, handoff)?;
+    disk::Reserve::new(&paths.state).make_startup_room(&paths.state);
     crate::executable_link::point(&paths.state)
         .context("point the state directory's shoal link")?;
     let startup = startup::Startup::begin(ownership.listen()?);
