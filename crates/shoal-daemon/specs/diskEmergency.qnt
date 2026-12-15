@@ -46,12 +46,12 @@ module diskEmergency {
     reserve' = reserve,
   }
 
-  action finishSample(healthy: bool) = all {
+  action finishSample(healthy: bool): bool = all {
     sample != Idle,
     sample' = Idle,
     seed' = seed,
-    held' = held and not(healthy and sample == Reading),
-    reserve' = reserve or (healthy and sample == Reading),
+    held' = (held and not(healthy and sample == Reading)),
+    reserve' = (reserve or (healthy and sample == Reading)),
   }
 
   action step = any {
