@@ -23,6 +23,7 @@ use super::{
     builds::Plan,
 };
 mod memory;
+mod scope;
 pub(super) use memory::BuildMemory;
 
 /// Longest a seed build may run before it is killed and reported.
@@ -216,46 +217,55 @@ impl<'a> Steps<'a> {
         })
     }
 
+    async fn until_stopped<T>(
+        &mut self,
+        step: &Step,
+        work: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        tokio::select! {
+            biased;
+            _ = self.cancel.wait_for(|cancelled| *cancelled) => bail!("seed build cancelled"),
+            _ = self.stop.wait_for(|stopped| *stopped) => Err(SeedStopped.into()),
+            _ = tokio::time::sleep_until(self.deadline) => bail!(
+                "the seed build timed out after {} minutes in {}; output is in {}",
+                BUILD_TIMEOUT.as_secs() / 60, step.label, self.log.display()
+            ),
+            result = work => result,
+        }
+    }
+
     /// Run `step`, its standard output to `stdout` and its errors to the
     /// log, until it exits, the build's deadline passes or `cancel` is set,
     /// and return how it exited. Whatever it leaves in its process group is
     /// killed before this returns.
     async fn wait(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
-        let mut child = step_command(
+        let mut command = step_command(
             step,
             (self.plan, self.inherited),
             (self.identity, self.memory.jobserver()),
             self.worktree,
             stdout,
             &self.output,
-        )?
-        .spawn()
-        .with_context(|| format!("launch {}", step.label))?;
+        )?;
+        let prepare = scope::Scope::for_step(&mut command, self.inherited);
+        let scope = self.until_stopped(step, prepare).await?;
+        let mut child = command
+            .spawn()
+            .with_context(|| format!("launch {}", step.label))?;
         let group = child.id().context("seed build process ID unavailable")? as i32;
         // Dropping the build, as daemon shutdown does, kills its whole group.
         let mut guard = GroupGuard(Some(group));
         self.memory.admission.runs_in(Some(group as u32));
-        // Read before the step is reaped, whose PID then names no group.
-        let control_group = shoal_core::process::oom::group_of(group as u32)
-            .ok()
-            .flatten();
-        let kills_before = oom_kills(control_group.as_deref());
-        let stopped = tokio::select! {
-            exited = tokio::time::timeout_at(self.deadline, exited(group)) => match exited {
-                Ok(exited) => Ok(exited?),
-                Err(_) => Err(anyhow::anyhow!(
-                    "the seed build timed out after {} minutes in {}; output is in {}",
-                    BUILD_TIMEOUT.as_secs() / 60,
-                    step.label,
-                    self.log.display()
-                )),
-            },
-            _ = self.cancel.wait_for(|cancelled| *cancelled) => {
-                Err(anyhow::anyhow!("seed build cancelled"))
+        let path = scope.as_ref().map(|scope| scope.path.as_path());
+        let kills = memory::Kills::baseline(group as u32, path);
+        let memory = self.memory;
+        let running = async {
+            tokio::select! {
+                result = exited(group) => result,
+                never = memory.follow(group as u32, path) => never,
             }
-            _ = self.stop.wait_for(|stopped| *stopped) => Err(SeedStopped.into()),
-            never = self.memory.follow(group as u32) => never,
         };
+        let stopped = self.until_stopped(step, running).await;
         // The leader is not reaped yet, so its ID still names this group
         // alone: nothing else can have taken it.
         kill_group(group);
@@ -263,21 +273,13 @@ impl<'a> Steps<'a> {
         // its ID and the build's OOM score with it.
         self.memory.admission.runs_in(None);
         let status = child.wait().await?;
-        let kills = (kills_before, oom_kills(control_group.as_deref()));
-        self.memory.step_ended(status, stopped.is_err(), kills);
+        self.memory
+            .step_ended(status, stopped.is_err(), kills.counts());
         group_gone(group).await;
         guard.0 = None;
         stopped?;
         Ok(status)
     }
-}
-
-/// How many processes the kernel's OOM killer killed in `group`, a step's
-/// control group and the daemon's own, where it can be read.
-fn oom_kills(group: Option<&std::path::Path>) -> Option<u64> {
-    shoal_core::process::control_group::oom_kills(group?)
-        .ok()
-        .flatten()
 }
 
 /// `step` as its own process group in the seed worktree, with the

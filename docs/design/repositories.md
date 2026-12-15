@@ -399,7 +399,16 @@ settings.
 
 While a build waits or runs, it has a [task space](spaces.md#task-spaces)
 below [the system space](spaces.md#the-system-space), whose number selects its
-entry. It reads its steps' process trees every second for its peak.
+entry. On Linux with [systemd scopes](execution.md#systemd-scopes), the
+daemon starts a helper in a fresh scope under `shoal-work-task.slice` for
+each preset or custom step. The child joins that scope before exec, keeping
+its jobserver descriptors. The helper keeps the scope alive until the daemon
+reads its OOM count. The daemon kills remaining scope members on step exit
+or interruption. Separate container runtimes control their own workloads.
+
+The daemon samples the scope's [working set](protection.md#work-usage)
+every second for the build's peak. Without a launcher the daemon runs the
+step directly and samples its process tree.
 Protection stops it as the [stop order](protection.md#rank) ranks it. A
 stopped build is no failure, and builds again once readings recover.
 

@@ -112,10 +112,9 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
         self.stopped.clone()
     }
 
-    fn using(&self, memory: u64) {
-        // A seed build's step reads as its process tree's sum, which shows
-        // none of it in RAM.
-        self.admission.using(memory, memory);
+    fn using(&self, memory: u64, swapped: u64, cached: u64) {
+        self.admission.using(memory, swapped);
+        self.admission.caching(cached);
     }
 
     fn runs_in(&self, group: Option<u32>) {

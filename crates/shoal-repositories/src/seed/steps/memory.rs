@@ -1,11 +1,13 @@
 use crate::daemon::SeedAdmission;
 use anyhow::{Context, Result};
+use shoal_core::process::{control_group, oom, programs::programs};
 use shoal_core::{
     jobserver::Jobserver,
     process::usage::{TreeUsage, tree_usage},
 };
 use shoal_curves::{CpuCounter, Curve, READ_STEP, Reading, Recording};
 use std::os::unix::process::ExitStatusExt as _;
+use std::path::Path;
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -101,7 +103,7 @@ impl<'a> BuildMemory<'a> {
 
     /// Read what the step `pid` and the processes below it hold and used,
     /// every [`SAMPLE_INTERVAL`] until dropped.
-    pub(super) async fn follow(&self, pid: u32) -> ! {
+    pub(super) async fn follow(&self, pid: u32, scope: Option<&Path>) -> ! {
         let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
         let mut cpu = self.step_counter();
         let mut grants = self.jobs.as_ref().map(|jobs| jobs.grants.clone());
@@ -112,7 +114,8 @@ impl<'a> BuildMemory<'a> {
         loop {
             tokio::select! {
                 _ = interval.tick() => {
-                    let read = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
+                    let path = scope.map(Path::to_owned);
+                    let read = tokio::task::spawn_blocking(move || sample(pid, path.as_deref())).await;
                     if let Ok(Ok(usage)) = read {
                         self.add_read(usage, &mut cpu);
                     }
@@ -146,9 +149,14 @@ impl<'a> BuildMemory<'a> {
 
     /// Count a read of a step's tree, which found it holding, using and
     /// running `usage`, its CPU time counted by `cpu`.
-    fn add_read(&self, usage: TreeUsage, cpu: &mut CpuCounter) {
+    fn add_read(&self, sample: Sample, cpu: &mut CpuCounter) {
+        let Sample {
+            usage,
+            swapped,
+            cached,
+        } = sample;
         self.peak.fetch_max(usage.memory, Ordering::Relaxed);
-        self.admission.using(usage.memory);
+        self.admission.using(usage.memory, swapped, cached);
         let at = self.started.elapsed();
         let reading = Reading {
             at,
@@ -159,6 +167,70 @@ impl<'a> BuildMemory<'a> {
         };
         (self.curve.lock().expect("curve reads do not panic")).record(reading);
     }
+}
+
+pub(super) struct Kills {
+    group: Option<std::path::PathBuf>,
+    before: Option<u64>,
+}
+
+impl Kills {
+    pub(super) fn baseline(pid: u32, scope: Option<&Path>) -> Self {
+        if let Some(path) = scope {
+            return Self {
+                group: Some(path.to_owned()),
+                before: Some(0),
+            };
+        }
+        let group = oom::group_of(pid).ok().flatten();
+        Self {
+            before: Self::read(group.as_deref()),
+            group,
+        }
+    }
+
+    fn read(group: Option<&Path>) -> Option<u64> {
+        control_group::oom_kills(group?).ok().flatten()
+    }
+
+    pub(super) fn counts(&self) -> (Option<u64>, Option<u64>) {
+        (self.before, Self::read(self.group.as_deref()))
+    }
+}
+
+struct Sample {
+    usage: TreeUsage,
+    swapped: u64,
+    cached: u64,
+}
+
+impl From<TreeUsage> for Sample {
+    fn from(usage: TreeUsage) -> Self {
+        Self {
+            swapped: usage.memory,
+            cached: 0,
+            usage,
+        }
+    }
+}
+
+fn sample(pid: u32, scope: Option<&Path>) -> Result<Sample> {
+    if let Some(path) = scope
+        && let Ok(Some(memory)) = control_group::working_set(path)
+    {
+        let processes = oom::scope_processes(path).unwrap_or_default();
+        let usage = TreeUsage {
+            memory,
+            cpu: control_group::cpu_time(path)?.unwrap_or_default(),
+            programs: programs(processes),
+        };
+        return Ok(Sample {
+            usage,
+            swapped: control_group::swapped(path)?.unwrap_or_default(),
+            cached: control_group::active_cache(path)?.unwrap_or_default(),
+        });
+    }
+    tree_usage(pid).map(Into::into)
 }
 
 /// Resolves with each grant; never without a jobserver.
