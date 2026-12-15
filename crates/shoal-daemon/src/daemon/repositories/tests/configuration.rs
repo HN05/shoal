@@ -212,3 +212,128 @@ async fn a_malformed_checkout_file_withholds_local_webhook_secrets() {
 
     assert_eq!(secret_names(&manager, &workspace.id).await, ["API_KEY"]);
 }
+
+#[tokio::test]
+async fn skipped_release_hooks_keep_the_permit_until_config_is_repaired() -> anyhow::Result<()> {
+    use crate::daemon::resources::ResourceRequest;
+    use shoal_daemon_base::allocation::Allocation;
+    let (root, manager) = test_support::manager().await;
+    test_support::configure(&manager, "[resources.lock]\n").await;
+    let checkout = test_support::repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await?;
+    let workspace = manager
+        .create_workspace(&repo.id, "held".into(), None, None, None)
+        .await?;
+    let other = manager
+        .create_workspace(&repo.id, "waiting".into(), None, None, None)
+        .await?;
+    let selector = SpaceSelector::id(&workspace.id);
+    let other_selector = SpaceSelector::id(&other.id);
+    let worktree_file = workspace.path.join(".shoal.toml");
+    let local_file = manager.repositories.local_config_path(&repo.id).await?;
+    std::fs::create_dir_all(
+        local_file
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("local config has no parent"))?,
+    )?;
+    let global_file = crate::config::Config::path(&manager.paths);
+    let valid = "hooks.pre_resource_release = 'release.sh'\n";
+    std::fs::write(&worktree_file, valid)?;
+    test_support::install_test_script(
+        workspace.path.join("release.sh"),
+        "#!/bin/sh\ntouch cleanup-done\n",
+    );
+    let request = || ResourceRequest {
+        mode: None,
+        kind: None,
+        pool: "lock".into(),
+        name: "held".into(),
+        resource: None,
+        reason: None,
+        queue: false,
+    };
+    let acquired = manager
+        .leases
+        .acquire_resource(&*manager, &selector, request(), Caller::root())
+        .await?;
+    match acquired {
+        Allocation::Granted(_) => {}
+        Allocation::Busy(reason) => {
+            anyhow::bail!("initial permit is busy: {reason}")
+        }
+        Allocation::Approval(request) => {
+            anyhow::bail!("unexpected approval: {request:?}")
+        }
+    }
+    for (file, broken, repaired) in [
+        (&worktree_file, "[hooks\n", valid),
+        (&worktree_file, "hooks.pre_resource_release = 7\n", valid),
+        (&worktree_file, "hooks = 'broken'\n", valid),
+        (&local_file, "hooks.pre_resource_release = 7\n", ""),
+        (
+            &global_file,
+            "[resources.lock]\n[hooks]\npre_resource_release = 7\n",
+            "[resources.lock]\n",
+        ),
+    ] {
+        std::fs::write(file, broken)?;
+        if file == &global_file {
+            manager.reload_config().await?;
+        }
+        let released = manager
+            .leases
+            .release_resource(&*manager, &selector, "lock".into(), "held".into())
+            .await;
+        let error = released.expect_err("release must retain the permit");
+        let error = format!("{error:#}");
+        assert!(error.contains("config recovery ignored"), "{error}");
+        assert_eq!(
+            manager
+                .leases
+                .list_resources(&*manager, Some(&selector))
+                .await?
+                .len(),
+            1
+        );
+        assert!(!workspace.path.join("cleanup-done").exists());
+        std::fs::write(file, repaired)?;
+        if file == &global_file {
+            manager.reload_config().await?;
+        }
+    }
+    let busy = manager
+        .leases
+        .acquire_resource(&*manager, &other_selector, request(), Caller::root())
+        .await?;
+    match busy {
+        Allocation::Busy(_) => {}
+        Allocation::Granted(lease) => {
+            anyhow::bail!("permit {} was granted before cleanup", lease.name)
+        }
+        Allocation::Approval(request) => {
+            anyhow::bail!("unexpected approval: {request:?}")
+        }
+    }
+    manager
+        .leases
+        .release_resource(&*manager, &selector, "lock".into(), "held".into())
+        .await?;
+    assert!(workspace.path.join("cleanup-done").exists());
+    let acquired = manager
+        .leases
+        .acquire_resource(&*manager, &other_selector, request(), Caller::root())
+        .await?;
+    match acquired {
+        Allocation::Granted(_) => {}
+        Allocation::Busy(reason) => {
+            anyhow::bail!("permit is still busy after cleanup: {reason}")
+        }
+        Allocation::Approval(request) => {
+            anyhow::bail!("unexpected approval: {request:?}")
+        }
+    }
+    Ok(())
+}
