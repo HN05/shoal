@@ -23,6 +23,14 @@ impl<'c> Read<'c> {
         Self { db, state }
     }
 
+    pub fn backup_to(&self, destination: &std::path::Path) -> rusqlite::Result<()> {
+        self.db.backup(
+            rusqlite::MAIN_DB,
+            destination,
+            rusqlite::backup::NO_PROGRESS,
+        )
+    }
+
     /// The records as of the commit the log shows.
     pub fn state(&self) -> &State {
         &self.state

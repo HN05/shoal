@@ -207,12 +207,18 @@ shoal daemon dump                        # Every entry
 shoal daemon dump --since 81234          # The entries after sequence number 81234
 shoal daemon dump --space 3 --class journal
 shoal daemon dump --records              # Every record the store holds now
+shoal daemon dump --database copy.db     # Save a consistent SQLite copy
 ```
 
 `--class` takes `state`, `journal`, `edit` or `usage`. `--space` takes a
 space's number or ID, and a removed space's ID while its journal keeps it.
 Only the user reads the log: it holds every space's records, whatever a
 scope reaches.
+
+`--database FILE` saves a private copy of the local database while the
+daemon runs. The destination must be new. Only the user can request a copy.
+The database contains records from every space and may contain credentials.
+Keep the file private. This command prints no entries.
 
 `--records` prints the [records the store holds](../design/daemon.md#live-state)
 instead. Its first line holds the `sequence` number of the last state entry

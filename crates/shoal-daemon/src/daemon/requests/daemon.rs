@@ -44,6 +44,10 @@ pub(super) async fn handle(
         DaemonMethod::ChangeLog(query) => {
             Body::ChangeLogEntries(server.manager.change_log(query).await?)
         }
+        DaemonMethod::CopyStore { destination } => {
+            server.manager.copy_store(destination).await?;
+            Body::Ok
+        }
         DaemonMethod::ChangeLogRecords => Body::ChangeLogRecords(server.manager.live_records()?),
     }))
 }
@@ -55,7 +59,8 @@ impl Checked for DaemonMethod {
             | Self::ReloadConfig
             | Self::SlowUnits { .. }
             | Self::ChangeLog(_)
-            | Self::ChangeLogRecords => None,
+            | Self::ChangeLogRecords
+            | Self::CopyStore { .. } => None,
         }
     }
 }
@@ -69,7 +74,9 @@ impl Scoped for DaemonMethod {
             DaemonMethod::Status | DaemonMethod::ReloadConfig | DaemonMethod::SlowUnits { .. } => {
                 None
             }
-            DaemonMethod::ChangeLog(_) | DaemonMethod::ChangeLogRecords => {
+            DaemonMethod::ChangeLog(_)
+            | DaemonMethod::ChangeLogRecords
+            | DaemonMethod::CopyStore { .. } => {
                 ensure!(
                     caller.reads_change_log(),
                     "only the user reads the change log, which holds every space's records"

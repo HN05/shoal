@@ -1,7 +1,7 @@
 //! Reading this machine's change log for the user, a page of entries at a
 //! time, each body decoded from MessagePack, and the records its live
 //! state holds.
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use shoal_protocol::change_log::{
     Entry, EntryClass, EntryQuery, Record, RecordLine, Sequence, StateAt,
 };
@@ -13,6 +13,26 @@ use super::Manager;
 const LARGEST_PAGE: u32 = 1000;
 
 impl Manager {
+    pub(super) async fn copy_store(&self, destination: std::path::PathBuf) -> Result<()> {
+        ensure!(
+            destination.is_absolute(),
+            "the database copy needs an absolute path"
+        );
+        self.store
+            .read_log(move |read| {
+                let parent = destination
+                    .parent()
+                    .context("missing database copy directory")?;
+                let directory = tempfile::tempdir_in(parent)?;
+                let file = tempfile::NamedTempFile::new_in(directory.path())?;
+                read.backup_to(file.path())?;
+                file.persist_noclobber(&destination)
+                    .with_context(|| format!("save database copy at {}", destination.display()))?;
+                Ok(())
+            })
+            .await
+    }
+
     /// The entries of the log that `query` returns, of the space it names
     /// whether that space exists or was removed.
     pub(super) async fn change_log(&self, query: EntryQuery) -> Result<Vec<Entry>> {

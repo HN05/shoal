@@ -15,6 +15,7 @@ def dump(
     issue: Optional[Text] = None,
     class_: Optional[Literal["state", "journal", "edit", "usage"]] = None,
     records: bool = False,
+    database: Optional[PathArg] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Dumped]:
     return _runtime.call(
@@ -26,6 +27,7 @@ def dump(
             _runtime.value("--issue", issue),
             _runtime.value("--class", class_),
             _runtime.switch("--records", records),
+            _runtime.value("--database", database),
         ],
         stdin=stdin,
     )

@@ -208,6 +208,9 @@ pub struct DaemonDumpArgs {
     /// change they hold, instead of the entries.
     #[arg(long, conflicts_with_all = ["since", "space", "ItemSpace", "class"])]
     pub records: bool,
+    /// Save a consistent SQLite copy of this machine's store to a new file.
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["since", "space", "ItemSpace", "class", "records"])]
+    pub database: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]

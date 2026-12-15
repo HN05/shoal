@@ -27,7 +27,7 @@ hex = { workspace = true, optional = true }
 imbl.workspace = true
 rmp-serde.workspace = true
 rmpv.workspace = true
-rusqlite = { workspace = true, features = ["bundled", "functions"] }
+rusqlite = { workspace = true, features = ["backup", "bundled", "functions"] }
 schemars.workspace = true
 serde.workspace = true
 serde_bytes.workspace = true

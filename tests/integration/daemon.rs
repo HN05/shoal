@@ -63,6 +63,27 @@ impl Daemon {
 }
 
 #[test]
+fn a_live_database_copy_is_private_and_never_overwrites_a_file() {
+    let daemon = Daemon::start();
+    let copy = daemon.root.path().join("copy.db");
+    let args = ["daemon", "dump", "--database", copy.to_str().unwrap()];
+    let output = daemon.run(&args);
+    assert!(output.status.success(), "{}", printed(&output));
+    let mode = copy.metadata().unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0);
+    let db = shoal_store::test_support::open_database(&copy).unwrap();
+    let check: String = db
+        .query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(check, "ok");
+    drop(db);
+    fs::write(&copy, "keep").unwrap();
+    let refused = daemon.run(&args);
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    assert_eq!(fs::read_to_string(copy).unwrap(), "keep");
+}
+
+#[test]
 fn daemon_guard_reaps_child_when_a_test_panics() {
     let root = Home::new();
     let pid = std::cell::Cell::new(None);

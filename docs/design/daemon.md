@@ -394,6 +394,9 @@ VFS. It locks the database for the process and shares a heap WAL index
 between connections. The index needs no writable file mapping that could
 fault when the filesystem fills. Other processes must wait until the
 daemon closes the database. The database and WAL still live on disk.
+For [live copies](../reference/daemon.md#the-change-log), the daemon runs
+SQLite's backup API on a pooled reader. It publishes the completed file
+without overwriting an existing destination.
 
 One dedicated blocking thread holds the one reusable
 connection that writes, and a query-only connection for reads. Its queue holds

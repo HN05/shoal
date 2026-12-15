@@ -29,6 +29,9 @@ pub enum DaemonMethod {
     /// last entry whose change it holds, for the user alone. Answers with
     /// [`super::Body::ChangeLogRecords`].
     ChangeLogRecords,
+    CopyStore {
+        destination: std::path::PathBuf,
+    },
 }
 
 /// Ask the daemon to exit. Daemons answer it before their protocol check, so
@@ -163,7 +166,10 @@ impl DaemonMethod {
     pub(super) fn controls_daemon(&self) -> bool {
         match self {
             Self::Status | Self::ReloadConfig => true,
-            Self::SlowUnits { .. } | Self::ChangeLog(_) | Self::ChangeLogRecords => false,
+            Self::SlowUnits { .. }
+            | Self::ChangeLog(_)
+            | Self::ChangeLogRecords
+            | Self::CopyStore { .. } => false,
         }
     }
 
@@ -172,7 +178,7 @@ impl DaemonMethod {
             Self::Status | Self::SlowUnits { .. } | Self::ChangeLog(_) | Self::ChangeLogRecords => {
                 true
             }
-            Self::ReloadConfig => false,
+            Self::ReloadConfig | Self::CopyStore { .. } => false,
         }
     }
 
@@ -183,6 +189,7 @@ impl DaemonMethod {
             | Self::ReloadConfig
             | Self::ChangeLog(_)
             | Self::ChangeLogRecords => true,
+            Self::CopyStore { .. } => false,
         }
     }
 }
@@ -193,9 +200,11 @@ impl DaemonMethod {
     /// read there, through the hub, while it is online.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Status | Self::ReloadConfig | Self::ChangeLog(_) | Self::ChangeLogRecords => {
-                Forwarding::Never
-            }
+            Self::Status
+            | Self::ReloadConfig
+            | Self::ChangeLog(_)
+            | Self::ChangeLogRecords
+            | Self::CopyStore { .. } => Forwarding::Never,
             Self::SlowUnits { .. } => Forwarding::Online,
         }
     }
@@ -206,7 +215,8 @@ impl DaemonMethod {
             | Self::ReloadConfig
             | Self::SlowUnits { .. }
             | Self::ChangeLog(_)
-            | Self::ChangeLogRecords => None,
+            | Self::ChangeLogRecords
+            | Self::CopyStore { .. } => None,
         }
     }
 }
