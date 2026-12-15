@@ -288,9 +288,20 @@ async fn verifying_a_worktree_leaves_a_marker_that_names_it_alone() -> Result<()
     let repo = manager
         .register_repository(checkout.to_string_lossy().into_owned().into(), None, None)
         .await?;
-    let workspace = manager
-        .create_workspace(&repo.id, "settled".into(), None, None, None)
+    // A migrated worktree keeps its space's ID, so its marker names both.
+    let id = shoal_ids::space_ids::SpaceId::generate();
+    let new = crate::workspace::NewWorkspace {
+        id: Some(id.clone()),
+        worktree: Some(id.as_str().into()),
+        ..Default::default()
+    };
+    let workspace = (manager.spaces)
+        .create_workspace_with(&*manager.daemon, &repo.id, "settled".into(), None, new)
         .await?;
+    assert_eq!(
+        workspace.id.as_str(),
+        workspace.repository.worktree.id.as_str()
+    );
     let marker = git::git_dir(&workspace.path).await?.join(OWNER_MARKER);
     let before = fs::metadata(&marker)?.ino();
 
