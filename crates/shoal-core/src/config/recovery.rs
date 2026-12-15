@@ -86,8 +86,8 @@ impl Source {
                         setting
                             .paths
                             .iter()
-                            .find(|path| self.contains(path))
-                            .cloned()
+                            .find_map(|path| self.owning_setting(path))
+                            .map(<[String]>::to_vec)
                     })
                 });
             match setting {
@@ -123,8 +123,18 @@ impl Source {
         })
     }
 
-    fn contains(&self, path: &[String]) -> bool {
-        lookup(&self.values, path).is_some()
+    fn owning_setting<'a>(&self, path: &'a [String]) -> Option<&'a [String]> {
+        let mut value = &self.values;
+        for (index, key) in path.iter().enumerate() {
+            value = value.get(key)?;
+            if let Some(table) = value.as_table()
+                && table.len() == 1
+                && matches!(table.get("same_as"), Some(toml::Value::String(_)))
+            {
+                return Some(&path[..=index]);
+            }
+        }
+        Some(path)
     }
 
     fn discard(&mut self, path: &[String], reason: String) -> Option<Diagnostic> {
@@ -205,7 +215,7 @@ fn skip_rejected(sources: &mut [Source], error: &anyhow::Error) -> Option<Diagno
         if located.is_some_and(|located| located.file != source.file) {
             continue;
         }
-        if let Some(path) = paths.iter().find(|path| source.contains(path)) {
+        if let Some(path) = paths.iter().find_map(|path| source.owning_setting(path)) {
             return source.discard(path, reason);
         }
     }
@@ -226,10 +236,6 @@ fn remove_unset_sections(value: &mut toml::Value, defaults: &toml::Value) {
         remove_unset_sections(value, default);
         true
     });
-}
-
-fn lookup<'a>(value: &'a toml::Value, path: &[String]) -> Option<&'a toml::Value> {
-    path.iter().try_fold(value, |value, key| value.get(key))
 }
 
 fn span_of(table: &DeTable<'_>, path: &[String]) -> Option<Range<usize>> {
