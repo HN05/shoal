@@ -68,7 +68,8 @@ async fn clean_repository(
     request: &Request,
     recovery: &mut Recovery,
 ) -> Result<Option<Emptying>> {
-    let plan = Layout::of(repo).plan()?;
+    let layout = Layout::of(repo);
+    let plan = off_runtime::run(move || layout.plan()).await?;
     if let Some(confirmed) = &request.confirmed {
         ensure!(
             plan.as_ref() == confirmed.caches.get(&repo.id),

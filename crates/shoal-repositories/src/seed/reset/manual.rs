@@ -1,6 +1,6 @@
 use super::{Activity, Daemon, Inspection, Measurements, Planned, Repositories, SnapshotFiles};
 use anyhow::{Context as _, Result, ensure};
-use shoal_core::process::DirectoryUsers;
+use shoal_core::{fsutil::off_runtime, process::DirectoryUsers};
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
@@ -29,7 +29,7 @@ impl OutputMode<'_> {
         matches!(self, Self::Preview(_) | Self::Local { dry_run: true })
     }
 
-    fn check(
+    async fn check(
         &mut self,
         plan: &mut Planned,
         snapshots: &HashMap<RepositoryId, Option<SnapshotFiles>>,
@@ -39,7 +39,7 @@ impl OutputMode<'_> {
         {
             return;
         }
-        let target = plan.target(snapshots);
+        let target = plan.target(snapshots).await;
         let result = target.and_then(|target| self.accept(&plan.report.id, target));
         if let Err(error) = result {
             plan.report.outcome = super::failed(error);
@@ -62,7 +62,7 @@ impl OutputMode<'_> {
 }
 
 impl Planned {
-    fn target(
+    async fn target(
         &self,
         snapshots: &HashMap<RepositoryId, Option<SnapshotFiles>>,
     ) -> Result<OutputTarget> {
@@ -71,10 +71,12 @@ impl Planned {
             .get(&ws.repository.id)
             .and_then(Option::as_ref)
             .context("reset needs a seed snapshot")?;
+        let path = ws.path.clone();
+        let metadata = off_runtime::run_io(move || path.metadata()).await?;
         Ok(OutputTarget {
             worktree: ws.repository.worktree.id.clone(),
             path: ws.path.clone(),
-            device: ws.path.metadata()?.dev(),
+            device: metadata.dev(),
             outputs: seed.snapshot.paths.clone(),
         })
     }
@@ -99,7 +101,7 @@ impl Repositories {
             .await;
         let mut reports = Vec::new();
         for mut plan in plans {
-            request.mode.check(&mut plan, &inspection.snapshots);
+            request.mode.check(&mut plan, &inspection.snapshots).await;
             reports.push(if request.mode.dry_run() {
                 plan.report
             } else {

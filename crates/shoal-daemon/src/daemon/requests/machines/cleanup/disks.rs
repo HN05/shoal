@@ -1,13 +1,19 @@
 use super::Manager;
 use crate::{config::overload::Overload, fsutil::disk_space::available_bytes};
+use anyhow::Result;
+use shoal_core::fsutil::off_runtime;
 use shoal_protocol::cleanup::machine::{Disk, Pressure};
 use std::{collections::HashSet, os::unix::fs::MetadataExt, path::PathBuf};
 
-pub(super) fn sample(manager: &Manager, paths: Vec<PathBuf>) -> Vec<Disk> {
+pub(super) async fn sample(manager: &Manager, paths: Vec<PathBuf>) -> Result<Vec<Disk>> {
     let config = manager.config();
+    let paths = std::iter::once(manager.paths.state.clone()).chain(paths);
+    off_runtime::run(move || Ok(read(&config.machine.overload, paths))).await
+}
+
+fn read(settings: &Overload, paths: impl Iterator<Item = PathBuf>) -> Vec<Disk> {
     let mut seen = HashSet::new();
-    std::iter::once(manager.paths.state.clone())
-        .chain(paths)
+    paths
         .filter_map(|path| {
             let device = path.metadata().ok().map(|meta| meta.dev());
             if device.is_some_and(|id| !seen.insert(id)) {
@@ -18,7 +24,7 @@ pub(super) fn sample(manager: &Manager, paths: Vec<PathBuf>) -> Vec<Disk> {
                 path,
                 device,
                 free_bytes,
-                pressure: pressure(&config.machine.overload, free_bytes),
+                pressure: pressure(settings, free_bytes),
             })
         })
         .collect()

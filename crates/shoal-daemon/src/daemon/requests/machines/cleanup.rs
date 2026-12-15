@@ -69,7 +69,7 @@ async fn local(manager: &Manager, caller: &Caller, request: Request) -> Result<M
     if let Some(plan) = request.confirmed {
         recovery.plan = plan;
     }
-    recovery.disks = disks::sample(manager, paths);
+    recovery.disks = disks::sample(manager, paths).await?;
     report.recovery = Some(Box::new(recovery));
     Ok(report)
 }

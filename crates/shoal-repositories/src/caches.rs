@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shoal_core::caches::Layout;
+use shoal_core::{caches::Layout, fsutil::off_runtime};
 use shoal_protocol::{
     cleanup::{CachePlan, Emptying},
     model::Repository,
@@ -13,7 +13,7 @@ impl Repositories {
         if !dry_run {
             purge(layout.clone()).await?;
         }
-        let Some(plan) = layout.plan()? else {
+        let Some(plan) = off_runtime::run(move || layout.plan()).await? else {
             return Ok(None);
         };
         self.clean_caches(repo, plan, dry_run).await.map(Some)
