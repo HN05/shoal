@@ -133,6 +133,11 @@ A workspace's container project is a lease. Shoal records the project with its
 runtime before any `compose` call. It thus only ever stops or removes a
 project it recorded.
 
+On Linux with systemd scopes, Shoal starts each Compose client in a
+new scope named for the workspace under the [task slice](protection.md#tiers). Client
+children inherit that scope. The runtime controls where containers run.
+Without a scope launcher, Shoal starts the client directly.
+
 Each call reads the Compose file while the worktree has it, with the
 workspace's ports in their variables, as podman-compose needs. A stop or
 removal that fails with the file runs again by the project's name. A deleted

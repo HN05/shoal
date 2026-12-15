@@ -1,10 +1,12 @@
 //! A runtime's `compose`, run on one workspace's project by its name, with
 //! its file while the worktree has it.
-use std::{path::Path, time::Duration};
+use std::{ffi::OsString, path::Path, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, de::DeserializeOwned};
+use shoal_core::{env::Environment, service::work::launch};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::executions::Tier;
 use tokio::process::Command;
 
 use crate::{fsutil::off_runtime, model::PortReservation, tools::Tool};
@@ -58,6 +60,8 @@ pub(super) fn tool(runtime: ContainerRuntime) -> Tool {
 pub(super) struct Compose<'a> {
     runtime: ContainerRuntime,
     project: &'a str,
+    space: &'a SpaceId,
+    launcher: &'a [OsString],
     /// The worktree and its Compose file, while both exist.
     file: Option<(&'a Path, &'a str)>,
     /// The workspace's reserved ports, which the file reads from their
@@ -74,6 +78,7 @@ impl<'a> Compose<'a> {
         project: &'a ContainerProject,
         worktree: Option<&'a Path>,
         ports: Vec<PortReservation>,
+        inherited: &Environment,
     ) -> Self {
         let file = match worktree {
             Some(worktree) => (off_runtime::try_exists(&worktree.join(&project.compose)).await)
@@ -83,6 +88,8 @@ impl<'a> Compose<'a> {
         };
         Self {
             runtime: project.runtime,
+            space: &project.workspace_id,
+            launcher: launch::launcher(Tier::Work, inherited).await,
             project: &project.project,
             file,
             ports,
@@ -98,7 +105,7 @@ impl<'a> Compose<'a> {
         );
         let mut command = self.command(true);
         command.args(["up", "--detach", "--wait"]);
-        run(command, UP_TIMEOUT).await.map(drop)
+        self.run(command, UP_TIMEOUT).await.map(drop)
     }
 
     /// Stop the services, keeping their containers and volumes.
@@ -116,7 +123,7 @@ impl<'a> Compose<'a> {
     pub(super) async fn services(&self) -> Result<Vec<ContainerService>> {
         let mut command = self.command(true);
         command.args(["ps", "--all", "--format", "json"]);
-        parse_services(&run(command, TIMEOUT).await?)
+        parse_services(&self.run(command, TIMEOUT).await?)
     }
 
     /// Run `args` with the file, then by the project's name alone when that
@@ -125,7 +132,7 @@ impl<'a> Compose<'a> {
     async fn run_by_name_if_needed(&self, args: &[&str]) -> Result<()> {
         let mut command = self.command(true);
         command.args(args);
-        let with_file = run(command, TIMEOUT).await;
+        let with_file = self.run(command, TIMEOUT).await;
         let Err(error) = with_file.as_ref() else {
             return Ok(());
         };
@@ -134,7 +141,7 @@ impl<'a> Compose<'a> {
         }
         let mut command = self.command(false);
         command.args(args);
-        let by_name = run(command, TIMEOUT).await;
+        let by_name = self.run(command, TIMEOUT).await;
         by_name
             .map(drop)
             .with_context(|| format!("and with its file: {error:#}"))
@@ -155,15 +162,16 @@ impl<'a> Compose<'a> {
         }
         command
     }
-}
 
-async fn run(command: Command, timeout: Duration) -> Result<String> {
-    let described = format!("compose {}", describe(&command));
-    crate::subprocess::Run::new(command)
-        .timeout(timeout)
-        .output()
-        .await
-        .context(described)
+    async fn run(&self, command: Command, timeout: Duration) -> Result<String> {
+        let described = format!("compose {}", describe(&command));
+        let client = launch::launched(command, self.launcher, Some(self.space));
+        crate::subprocess::Run::new(client)
+            .timeout(timeout)
+            .output()
+            .await
+            .context(described)
+    }
 }
 
 /// The arguments after `compose`, which say what it was asked.

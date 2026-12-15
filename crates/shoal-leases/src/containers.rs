@@ -411,7 +411,7 @@ impl Leases {
         worktree: Option<&'a Path>,
     ) -> Result<Compose<'a>> {
         let ports = self.reserved_ports(Some(&project.workspace_id));
-        Ok(Compose::at(project, worktree, ports).await)
+        Ok(Compose::at(project, worktree, ports, self.config.inherited()).await)
     }
 
     /// Record `recorded` with the store writer `record`.
