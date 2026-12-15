@@ -1,13 +1,10 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::{Context, Wake, Waker};
-
 use anyhow::Result;
 use tempfile::TempDir;
 
 use super::*;
 use crate::claims::{ClaimId, ClaimKind, ClaimMode, ClaimsKind, StoredClaim};
 use crate::test_kinds::{Host, HostWriter, Hosts, Note, NoteWriter, Notes, SCHEMAS};
-use crate::test_support::seeds;
+use crate::test_support::{seeds, watches::wait};
 use crate::{Store, Write};
 
 async fn store() -> Result<(TempDir, Store)> {
@@ -27,26 +24,6 @@ fn put_notes(tx: &Write<'_>, ids: &[&str]) -> Result<()> {
     Ok(())
 }
 
-#[derive(Default)]
-struct Wakes(AtomicUsize);
-
-impl Wake for Wakes {
-    fn wake(self: Arc<Self>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
-    }
-}
-
-fn wait(watch: &mut Watch) -> (impl Future<Output = Changes> + '_, Arc<Wakes>) {
-    let wakes = Arc::new(Wakes::default());
-    let waker = Waker::from(wakes.clone());
-    let mut wait = Box::pin(watch.changed());
-    assert_eq!(
-        wait.as_mut().poll(&mut Context::from_waker(&waker)),
-        std::task::Poll::Pending
-    );
-    (wait, wakes)
-}
-
 #[tokio::test]
 async fn a_commit_wakes_only_waiters_for_its_kind_and_keys() -> Result<()> {
     let (_dir, store) = store().await?;
@@ -61,7 +38,7 @@ async fn a_commit_wakes_only_waiters_for_its_kind_and_keys() -> Result<()> {
     let woken: Vec<_> = waits
         .iter()
         .enumerate()
-        .filter_map(|(i, (_, wakes))| (wakes.0.load(Ordering::Relaxed) > 0).then_some(i))
+        .filter_map(|(i, waiting)| (waiting.wakes() > 0).then_some(i))
         .collect();
     assert_eq!(woken, [42, 73, 1001]);
     drop(waits);
@@ -75,7 +52,7 @@ async fn rollback_no_op_and_history_leave_the_watch_asleep() -> Result<()> {
     let (_dir, store) = store().await?;
     store.write(|tx| put_notes(tx, &["a"])).await?;
     let mut watch = store.watch_records([Interest::all::<Notes>()]);
-    let (waiting, wakes) = wait(&mut watch);
+    let waiting = wait(&mut watch);
     store
         .write_committing(|tx| put_notes(&tx, &["rolled back"]))
         .await?;
@@ -95,7 +72,7 @@ async fn rollback_no_op_and_history_leave_the_watch_asleep() -> Result<()> {
             Ok(())
         })
         .await?;
-    assert_eq!(wakes.0.load(Ordering::Relaxed), 0);
+    assert_eq!(waiting.wakes(), 0);
     drop(waiting);
     assert_eq!(watch.drain(), None);
     Ok(())
@@ -228,7 +205,7 @@ async fn a_move_wakes_both_owners_and_a_cascade_wakes_the_last_owner() -> Result
     let mut other = owner("other");
     let mut all = store.watch_records([Interest::all::<NoteHosts>()]);
     let mut source = store.watch_records([Interest::one::<Notes>("note".into())]);
-    let (waiting, wakes) = wait(&mut other);
+    let waiting = wait(&mut other);
 
     store
         .write(|tx| {
@@ -251,7 +228,7 @@ async fn a_move_wakes_both_owners_and_a_cascade_wakes_the_last_owner() -> Result
     assert_eq!(second.drain(), Some(hosts(&["second"])));
     assert_eq!(all.drain(), Some(hosts(&["second"])));
     assert_eq!(source.drain(), Some(notes(&["note"])));
-    assert_eq!(wakes.0.load(Ordering::Relaxed), 0);
+    assert_eq!(waiting.wakes(), 0);
     drop(waiting);
     Ok(())
 }

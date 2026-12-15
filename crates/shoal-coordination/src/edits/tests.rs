@@ -359,6 +359,34 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn an_edit_wakes_its_index_watch_and_leaves_unrelated_store_watches_asleep() {
+    use shoal_store::agent_queue::AgentQueueKind;
+    use shoal_store::space_records::SpaceKind;
+    use shoal_store::test_support::watches::wait;
+    use shoal_store::watches::Interest;
+    use shoal_store::{Key, RecordedExecutionKind};
+
+    let fixture = fixture().await;
+    let store = &fixture.inner.coordination.store;
+    let space = Key::from(fixture.workspace.id.as_str());
+    let mut queue = store.watch_records([Interest::all::<AgentQueueKind>()]);
+    let mut executions = store.watch_records([Interest::all::<RecordedExecutionKind>()]);
+    let mut status = store.watch_records([Interest::one::<SpaceKind>(space)]);
+    let mut edits = store.watch_records([Interest::all::<super::records::EntryKind>()]);
+    let queue = wait(&mut queue);
+    let executions = wait(&mut executions);
+    let status = wait(&mut status);
+    let edits = wait(&mut edits);
+
+    fixture.record_at("lib.rs", UnixTime::now(), None).await;
+
+    assert_eq!(edits.wakes(), 1);
+    assert_eq!(queue.wakes(), 0);
+    assert_eq!(executions.wakes(), 0);
+    assert_eq!(status.wakes(), 0);
+}
+
+#[tokio::test]
 async fn a_tool_call_s_edits_are_one_entry() {
     let fixture = fixture().await;
     fixture.write("lib.rs", "a\n");

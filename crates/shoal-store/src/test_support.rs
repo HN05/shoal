@@ -12,6 +12,7 @@ pub mod queries;
 pub mod records;
 pub mod schemas;
 pub mod seeds;
+pub mod watches;
 
 /// Skip the syncs to disk that carry `db`'s commits through a power loss,
 /// which no test outlives: where `TMPDIR`'s disk syncs slowly, they take
