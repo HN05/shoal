@@ -17,18 +17,35 @@ pub struct RunningOneShot {
     pub reservation: Reservation,
 }
 
+/// How an admission pass counted builds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counting {
+    /// What the machine's work may use in all.
+    pub cap: MachineCap,
+    /// What a build without an estimate counts at: an agent's start.
+    pub unestimated: u64,
+}
+
+impl Counting {
+    /// What admission reserves for a build it counts at `expected`, none
+    /// while unknown, which holds `holds` now.
+    pub fn reserves(self, expected: Option<u64>, holds: u64) -> u64 {
+        let expected = self.cap.memory(expected.unwrap_or(self.unestimated));
+        expected.saturating_sub(holds)
+    }
+}
+
 impl AgentQueue {
-    /// Keep `cap`, what an admission pass let the machine's work use.
-    pub fn keep_cap(&self, cap: MachineCap) {
-        *self.cap.lock().unwrap() = cap;
+    pub fn keep_counting(&self, counting: Counting) {
+        *self.counting.lock().unwrap() = counting;
     }
 
-    pub fn cap(&self) -> MachineCap {
-        *self.cap.lock().unwrap()
+    pub fn counting(&self) -> Counting {
+        *self.counting.lock().unwrap()
     }
 
     pub fn running_oneshots(&self) -> Vec<RunningOneShot> {
-        let cap = self.cap();
+        let counting = self.counting();
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.iter())
             .filter(|(_, run)| run.admitted.borrow().is_some())
@@ -42,7 +59,7 @@ impl AgentQueue {
                     serving: run.serving.as_ref().map(|serving| serving.space.clone()),
                     measured: measured.clone(),
                     requested_at: run.requested_at,
-                    reservation: run.reservation(cap),
+                    reservation: run.reservation(counting),
                 })
             })
             .collect()
@@ -50,11 +67,15 @@ impl AgentQueue {
 }
 
 impl OneShot {
-    fn reservation(&self, cap: MachineCap) -> Reservation {
-        let expected = cap.memory(self.expected().unwrap_or(0));
+    /// A paused command reserves nothing, as admission counts it.
+    fn reservation(&self, counting: Counting) -> Reservation {
+        let reserves = match self.pause_state.paused() {
+            true => 0,
+            false => counting.reserves(self.expected(), self.using),
+        };
         Reservation {
             holds: ByteCount(self.using),
-            reserves: ByteCount(expected.saturating_sub(self.using)),
+            reserves: ByteCount(reserves),
             predicted_from: (self.prediction())
                 .map(|prediction| u32::try_from(prediction.neighbours).unwrap_or(u32::MAX)),
         }

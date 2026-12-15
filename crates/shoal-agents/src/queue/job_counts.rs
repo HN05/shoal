@@ -52,22 +52,22 @@ impl Agents {
     /// The running CI jobs, each with what admission reserves for it: what
     /// it counts the job at less what the job holds.
     pub async fn running_job_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
-        let counted: HashMap<SpaceId, u64> = (daemon.jobs().job_activities().await?)
+        let counting = self.agent_queue.counting();
+        let counted: HashMap<SpaceId, Option<u64>> = (daemon.jobs().job_activities().await?)
             .into_iter()
             .filter_map(|job| {
                 let controlled = self.controlled_job(&job);
-                let activity = counted(job.activity, controlled.as_ref());
-                let Activity::Job { cost, .. } = self.agent_queue.cap().activity(activity) else {
+                let Activity::Job { cost, .. } = counted(job.activity, controlled.as_ref()) else {
                     return None;
                 };
-                Some((job.space?, cost.memory()?))
+                Some((job.space?, cost.memory()))
             })
             .collect();
         let mut running = daemon.jobs().running_builds().await?;
         for build in &mut running {
             if let Some(counted) = counted.get(&build.space_id) {
                 let holds = build.reservation.holds.0;
-                build.reservation.reserves = ByteCount(counted.saturating_sub(holds));
+                build.reservation.reserves = ByteCount(counting.reserves(*counted, holds));
             }
         }
         Ok(running)

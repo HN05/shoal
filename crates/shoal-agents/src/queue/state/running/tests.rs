@@ -5,13 +5,12 @@ use super::*;
 
 const GIB: u64 = 1 << 30;
 
-#[test]
-fn a_running_build_reserves_what_admission_counts_it_at_under_the_machines_cap() {
-    let queue = AgentQueue::default();
+/// A running command estimated at `estimate` bytes, holding 1 GiB.
+fn running<'a>(queue: &'a AgentQueue, estimate: Option<u64>) -> super::super::OneShotAdmission<'a> {
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("build".into())),
-        estimate: Some(Estimate {
-            memory: 16 * GIB,
+        estimate: estimate.map(|memory| Estimate {
+            memory,
             source: EstimateSource::Own,
             margin: None,
             duration: None,
@@ -22,9 +21,46 @@ fn a_running_build_reserves_what_admission_counts_it_at_under_the_machines_cap()
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
     admission.admit_now();
     admission.using(GIB, 0);
-    queue.keep_cap(MachineCap::at(4 * GIB));
+    admission
+}
+
+fn counting(cap: Option<u64>) -> Counting {
+    Counting {
+        cap: cap.map_or_else(MachineCap::default, MachineCap::at),
+        unestimated: 2 * GIB,
+    }
+}
+
+fn reserves(queue: &AgentQueue) -> u64 {
+    let [running] = queue.running_oneshots().try_into().ok().unwrap();
+    running.reservation.reserves.0
+}
+
+#[test]
+fn a_running_build_reserves_what_admission_counts_it_at_under_the_machines_cap() {
+    let queue = AgentQueue::default();
+    let _admission = running(&queue, Some(16 * GIB));
+    queue.keep_counting(counting(Some(4 * GIB)));
     let [running] = queue.running_oneshots().try_into().ok().unwrap();
     assert_eq!(running.reservation.holds, ByteCount(GIB));
     assert_eq!(running.reservation.reserves, ByteCount(3 * GIB));
     assert_eq!(running.reservation.predicted_from, None);
+}
+
+#[test]
+fn a_running_build_without_an_estimate_reserves_an_agents_start() {
+    let queue = AgentQueue::default();
+    let _admission = running(&queue, None);
+    queue.keep_counting(counting(None));
+    assert_eq!(reserves(&queue), GIB);
+}
+
+#[test]
+fn a_paused_build_reserves_nothing() {
+    let queue = AgentQueue::default();
+    let admission = running(&queue, Some(16 * GIB));
+    admission.pauses_with(|_| {});
+    assert!(queue.pause_measured(&admission.id(), "for a test"));
+    queue.keep_counting(counting(None));
+    assert_eq!(reserves(&queue), 0);
 }

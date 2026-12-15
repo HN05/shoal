@@ -24,7 +24,7 @@ use super::{
     limits::{Admission, Waiting, Wake, Won, Work, admit},
     pooled::{ClaimedWork, PooledOffer},
     slots::Slot,
-    state::{OneShotWork, WaitingOneShot},
+    state::{Counting, OneShotWork, WaitingOneShot},
     store::{QueuedRow, queued_rows},
     timeline::{Running, Timeline},
     waits::{
@@ -644,7 +644,10 @@ impl Agents {
             .measured_limits(daemon, repositories, &slots, &jobs.activities)
             .await?;
         limits.won = work.won(&slots, &held);
-        self.agent_queue.keep_cap(limits.cap);
+        self.agent_queue.keep_counting(Counting {
+            cap: limits.cap,
+            unestimated: limits.budget.map_or(0, |budget| budget.agent),
+        });
         let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
             let counted = (budget.agent, limits.cap);

@@ -76,9 +76,9 @@ pub struct AgentQueue {
     /// `shoal unpause`.
     paused: StdMutex<Option<UnixTime>>,
     warned: AtomicBool,
-    /// What the latest admission pass let the machine's work use in all,
-    /// which lists what each running build reserves as admission does.
-    cap: StdMutex<MachineCap>,
+    /// How the latest admission pass counted builds, by which `shoal
+    /// queue` lists what each running build reserves as admission does.
+    counting: StdMutex<running::Counting>,
     /// The issues, PRs and CI runs that pooled starts wait for that this
     /// machine's forge lookups found cleared, for each start that waited
     /// for them then. No record keeps a pooled start's blockers here to
@@ -1396,6 +1396,6 @@ mod forecasts;
 mod jobs;
 mod running;
 pub use jobs::{JobRun, JobserverKnown};
-pub use running::RunningOneShot;
+pub use running::{Counting, RunningOneShot};
 #[cfg(test)]
 mod tests;
