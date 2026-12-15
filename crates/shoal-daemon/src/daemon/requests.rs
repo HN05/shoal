@@ -66,12 +66,11 @@ pub(super) async fn operation(
 ) -> Result<Answer> {
     // Looked up first, so a request that ran is never reported failed.
     let machine = forwarded::answering_machine(&server.manager, scope).await?;
-    // Boxed, so the wrappers that serve it each hold a pointer instead of
-    // the largest request's state, which overflows a debug build's worker
-    // stack within a request as deep as a removal of nested spaces.
+    // Without boxing, each wrapper reserves space for the larger future
+    // even on local requests. Nested removal then overflows the debug stack.
     let answer = Box::pin(handle(server, operation, caller, scope)).await?;
     Ok(match machine {
-        Some(machine) => forwarded::answer(&server.manager, answer, machine).await,
+        Some(machine) => Box::pin(forwarded::answer(&server.manager, answer, machine)).await,
         None => answer,
     })
 }
