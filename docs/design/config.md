@@ -137,6 +137,7 @@ and reason. They explain fallback and repair. `shoal config show` includes
 the diagnostics in its warnings. The reload reply carries the current
 diagnostics independently of alert suppression. On every reload, the CLI
 prints source excerpts and error reasons, followed by repair guidance once.
+Alerts and config warnings use the same diagnostic text and repair guidance.
 Diagnostics mask credential values in excerpts. Before retaining reasons,
 they redact credential values from every contributing layer, including
 rejected credential entries.

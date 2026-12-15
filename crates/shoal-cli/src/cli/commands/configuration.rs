@@ -196,10 +196,7 @@ fn print_diagnostics(diagnostics: &[String]) {
         eprintln!("{diagnostic}\n");
     }
     if !diagnostics.is_empty() {
-        eprintln!(
-            "Shoal applied valid settings and used lower layers or defaults for the ignored settings."
-        );
-        eprintln!("Fix the files, then run shoal config check and shoal config reload.");
+        eprintln!("{}", crate::config::recovery::REPAIR_GUIDANCE);
     }
 }
 
