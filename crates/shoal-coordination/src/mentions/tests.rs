@@ -2,7 +2,7 @@ use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::protocol::AlertTarget;
-use shoal_protocol::references::{Mention, Mentioned};
+use shoal_protocol::references::{Mention, Mentioned, rendered_mentions};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 use shoal_selectors::{Selector, Written};
@@ -114,4 +114,45 @@ async fn an_alert_sent_down_keeps_what_its_text_references() {
     );
     sent.await.unwrap();
     assert_eq!(references_of(&tree.fixture, &tree.child.id), [1]);
+}
+
+/// The unread alerts of `id`, each in plain text from its kept references.
+fn rendered_alerts(fixture: &Fixture, id: &SpaceId) -> Vec<String> {
+    let state = fixture.store().state();
+    let kept = shoal_daemon_base::alerts::of_recipient(&state, Some(id)).into_iter();
+    (kept.filter(|kept| !kept.read))
+        .map(|kept| rendered_mentions(kept.message(), kept.references()))
+        .collect()
+}
+
+#[tokio::test]
+async fn an_invite_quotes_earlier_posts_with_their_references() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    let thread = post_as(&tree, &thread, "See [[pr42]]").await.unwrap();
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        Some("Look at [[pr7]]".into()),
+    );
+    let refused = invite.await.unwrap_err();
+    assert!(format!("{refused:#}").contains("[[pr7]]"), "{refused:#}");
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        Some("Look at [[pr42]] too".into()),
+    );
+    let invited = invite.await.unwrap();
+    assert_eq!(invited.posts.last().unwrap().mentions().count(), 1);
+    let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
+    let quoted = "See r12/pr42 (Fix login, open)";
+    assert!(
+        received.iter().any(|alert| alert.contains(quoted)),
+        "{received:?}"
+    );
 }

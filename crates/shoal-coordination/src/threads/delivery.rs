@@ -96,9 +96,15 @@ pub(super) fn subject(thread: &Thread) -> String {
     format!("thread/{}", thread.id)
 }
 
-/// An alert of `kind` about `thread` with `message`, sent by `post`'s
-/// sender, or by Shoal without a post.
-fn alert(thread: &Thread, post: Option<&Post>, kind: AlertKind, message: String) -> NewAlert {
+/// An alert of `kind` about `thread` with `message` and the entities it
+/// references, sent by `post`'s sender, or by Shoal without a post.
+fn alert(
+    thread: &Thread,
+    post: Option<&Post>,
+    kind: AlertKind,
+    message: String,
+    references: Vec<Mention>,
+) -> NewAlert {
     let (sender, about) = match post.map(|post| (post.sender, &post.space)) {
         Some((sender, Some(space))) => (
             sender,
@@ -113,7 +119,7 @@ fn alert(thread: &Thread, post: Option<&Post>, kind: AlertKind, message: String)
             subject: Some(subject(thread)),
             ..about
         },
-        references: post.map_or_else(Vec::new, |post| post.mentions().cloned().collect()),
+        references,
         ..NewAlert::shoal(kind, About::default(), message)
     };
     alert.with_files(post.map_or(&[], |post| &post.files))
@@ -138,7 +144,7 @@ pub(super) fn deliver(
     }
     match to {
         Party::User => {
-            let alert = alert(thread, post, texts.kind, texts.user);
+            let alert = alert(thread, post, texts.kind, texts.user, texts.references);
             let recorded = notifications::insert(tx, &alert)?;
             if recorded.new {
                 follow_ups.alert_user();
@@ -146,13 +152,11 @@ pub(super) fn deliver(
             Ok(Some(recorded.id))
         }
         Party::Space(id) if !here(&tx.state(), id) => {
-            let mentions: Vec<Mention> =
-                post.map_or_else(Vec::new, |post| post.mentions().cloned().collect());
             follow_ups.add(FollowUp::PassUp(Elsewhere {
                 to: id.clone(),
                 from: thread.space_id.clone(),
                 name: thread.space.clone(),
-                texts: texts.rendered(&mentions),
+                texts: texts.rendered(),
                 files: post.map(|post| post.files.clone()).unwrap_or_default(),
             }));
             Ok(None)
@@ -160,7 +164,7 @@ pub(super) fn deliver(
         Party::Space(id) => {
             let workspace = shoal_store::spaces::workspace_row(&tx.state(), id).is_some();
             let texts = texts.for_recipient(workspace);
-            let alert = alert(thread, post, texts.kind, texts.agent);
+            let alert = alert(thread, post, texts.kind, texts.agent, texts.references);
             match outside.alerts().queue_alert_in(tx, id, &alert) {
                 Ok(queued) => {
                     if queued.new {

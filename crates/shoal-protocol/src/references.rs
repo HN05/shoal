@@ -151,15 +151,31 @@ pub fn read_by(references: Vec<Reference>, reader: &Reader) -> Vec<Reference> {
 /// as written.
 pub fn rendered(text: &str, references: &[Reference]) -> String {
     let mentions: Vec<&Mention> = references.iter().filter_map(Reference::mention).collect();
-    rendered_with(text, &mentions)
+    rendered_with(text, &mentions, Mention::text)
 }
 
 /// [`rendered`], for the mentions alone.
 pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
-    rendered_with(text, &mentions.iter().collect::<Vec<_>>())
+    let mentions: Vec<&Mention> = mentions.iter().collect();
+    rendered_with(text, &mentions, Mention::text)
 }
 
-fn rendered_with(text: &str, mentions: &[&Mention]) -> String {
+/// `text` with each `[[selector]]` that a mention of `mentions` stands for
+/// written by the mention's whole selector, and those mentions written so:
+/// a text that quotes several writers then names each entity once.
+pub fn written_whole(text: &str, mentions: &[Mention]) -> (String, Vec<Mention>) {
+    let mentions: Vec<&Mention> = mentions.iter().collect();
+    let text = rendered_with(text, &mentions, |mention| format!("[[{}]]", mention.selector));
+    let whole = (mentions.into_iter())
+        .map(|mention| Mention {
+            written: mention.selector.to_string(),
+            ..mention.clone()
+        })
+        .collect();
+    (text, whole)
+}
+
+fn rendered_with(text: &str, mentions: &[&Mention], render: impl Fn(&Mention) -> String) -> String {
     if mentions.is_empty() {
         return text.to_owned();
     }
@@ -170,7 +186,7 @@ fn rendered_with(text: &str, mentions: &[&Mention]) -> String {
             continue;
         };
         rendered.push_str(&text[copied..span.start]);
-        rendered.push_str(&mention.text());
+        rendered.push_str(&render(mention));
         copied = span.end;
     }
     rendered.push_str(&text[copied..]);

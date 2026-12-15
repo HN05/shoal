@@ -84,3 +84,18 @@ fn a_large_set_lists_its_first_members_and_counts_the_rest() {
     assert!(text.starts_with("m1/s (s1 (x, idle); "), "{text}");
     assert!(text.ends_with("; and 25 more)"), "{text}");
 }
+
+#[test]
+fn quoted_writers_name_each_entity_by_its_whole_selector() {
+    let first = [mention("t5", "s3/t5", vec![entity("s3/t5", "Lease race", "open")])];
+    let second = [mention("t5", "s12/t5", vec![entity("s12/t5", "Docs", "open")])];
+    let (first_text, mut mentions) = written_whole("See [[t5]]", &first);
+    let (second_text, second) = written_whole("Not [[t5]]", &second);
+    mentions.extend(second);
+    let quoted = format!("{first_text}. {second_text}.");
+    assert_eq!(quoted, "See [[s3/t5]]. Not [[s12/t5]].");
+    assert_eq!(
+        rendered_mentions(&quoted, &mentions),
+        "See s3/t5 (Lease race, open). Not s12/t5 (Docs, open)."
+    );
+}

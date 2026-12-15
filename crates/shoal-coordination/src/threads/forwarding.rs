@@ -3,6 +3,7 @@ use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::{
+    references::Mention,
     model::Located,
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
@@ -25,13 +26,14 @@ struct Successor {
 }
 
 /// A forward to record: who gives which side's role to whom, with what
-/// note, whether the forwarder unlinks, and who took each side when the
-/// forwarder's side was checked.
+/// note and the entities it references, whether the forwarder unlinks, and
+/// who took each side when the forwarder's side was checked.
 struct Forward {
     poster: Poster,
     side: Side,
     successor: Successor,
     note: String,
+    mentions: Vec<Mention>,
     unlink: bool,
     seen: Seen,
 }
@@ -61,7 +63,7 @@ impl Forward {
                 post: &post,
                 files: &[],
                 code: &[],
-                mentions: &[],
+                mentions: &self.mentions,
                 in_chat: false,
                 forwards: Some(self.successor.party.as_ref()),
                 invited: &[],
@@ -185,6 +187,7 @@ impl Coordination {
         if !note.is_empty() {
             crate::validate::agent_message(&note).context("invalid note")?;
         }
+        let mentions = self.mentions(daemon, caller, &note).await?;
         let successor = match side {
             Side::Holder => self.next_holder(daemon, &thread, to).await?,
             Side::Opener => self.next_opener(daemon, &thread, to).await?,
@@ -194,6 +197,7 @@ impl Coordination {
             side,
             successor,
             note,
+            mentions,
             unlink,
             seen: Seen::of(&thread),
         };
