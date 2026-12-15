@@ -220,7 +220,16 @@ pub async fn run_agent(
                 nested_in,
                 ..start
             };
-            let session = attaches.run_agent(&start, space.owner, &agent.name).await?;
+            let session = attaches.run_agent(&start, space.owner, &agent.name).await;
+            if session.is_err()
+                && let Some(entry) = &caller.launch.queue_entry
+                && let Some(refusal) =
+                    crate::queued_starts::launch_refusal(caller.paths, entry, space.owner.id())
+                        .await
+            {
+                return Err(refusal);
+            }
+            let session = session?;
             report_detach(
                 attaches,
                 &Selector::from(space.number).to_string(),

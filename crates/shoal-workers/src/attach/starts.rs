@@ -7,7 +7,8 @@ use super::{POLL, Target, WAIT};
 use crate::{
     client::{connection::CommandPaths, queue},
     model::QueueEntry,
-    state::{QueueKind, QueueState},
+    queued_starts::status::{queued_launch_refusal, requeued_launch},
+    state::QueueState,
 };
 
 /// Where a queue entry's start stands, as one poll reads it.
@@ -114,39 +115,6 @@ async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> 
                 }
                 None => Start::Left,
             },
-        ),
-    }
-}
-
-fn requeued_launch(entry: &QueueEntry, entries: &[QueueEntry]) -> bool {
-    entry.kind == QueueKind::Launch
-        && entry.space().is_some()
-        && entries.iter().any(|queued| {
-            queued.id != entry.id
-                && queued.kind == QueueKind::Launch
-                && queued.state == QueueState::Queued
-                && queued.space() == entry.space()
-        })
-}
-
-pub(super) async fn queued_launch_refusal(
-    paths: &CommandPaths,
-    entry: &QueueEntry,
-) -> anyhow::Error {
-    let disk = queue::on_machine(paths, shoal_protocol::hub::Location::Here)
-        .await
-        .ok()
-        .and_then(|queue| queue.disk);
-    match disk {
-        Some(disk) => anyhow::anyhow!(
-            "{} did not start: disk protection blocks this launch. The agent remains queued. {}. Run `shoal status` on {} outside a space to see the current disk problem",
-            entry.name,
-            disk.summary(),
-            disk.machine
-        ),
-        None => anyhow::anyhow!(
-            "{} did not start; the agent remains queued. Run `shoal queue` on the launch machine to see what holds it",
-            entry.name
         ),
     }
 }

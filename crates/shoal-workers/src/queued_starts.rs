@@ -2,6 +2,9 @@
 mod launch;
 mod ran;
 mod restore;
+pub(crate) mod status;
+
+pub(crate) use status::launch_refusal;
 
 use anyhow::Result;
 

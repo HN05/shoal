@@ -268,9 +268,10 @@ A place that keeps a shell, such as a Herdr tab, stays open after its tracked
 agent exits. The shell enters the workspace through its own exported navigation
 file, which it follows once at a prompt after the worker writes it.
 
-A focused start placed on another machine follows its queue entry until an
-agent registers. If admission returns that launch to the queue, the caller
-receives the refusal instead of attaching to the shell the failed launch left.
+A focused start follows its queue entry before attaching on another machine
+and checks that entry when a local terminal host reports failure. If admission
+returns the launch to the queue, the caller receives the refusal. An attach that
+names no session also refuses a queued launch instead of selecting its empty shell.
 
 ### An agent that continues in its place
 
