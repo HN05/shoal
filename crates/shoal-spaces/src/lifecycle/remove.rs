@@ -539,7 +539,7 @@ impl Spaces {
 
         let record =
             (self.keep_removal_record(daemon, space, removal, cause, worktree.as_ref())).await?;
-        self.save_removal_completion(space, removal.ends_space())
+        self.save_removal_completion(space, removal.ends_space(), last.as_ref())
             .await?;
         let worktree = match worktree {
             Some(stage) => {
@@ -554,19 +554,22 @@ impl Spaces {
         Ok((children, worktree))
     }
 
-    pub(super) async fn save_removal_completion(&self, space: &Space, ends: bool) -> Result<()> {
+    pub(super) async fn save_removal_completion(
+        &self,
+        space: &Space,
+        ends: bool,
+        inspection: Option<&Inspection>,
+    ) -> Result<()> {
         let id = space.id.clone();
         let previous = shoal_store::removed_spaces::completed(&self.store.state(), &id);
         let completed = if ends {
             match self.done_at_head(space).await {
                 Ok(done) => done,
-                Err(_) if previous => {
-                    let Some(workspace) = space.to_workspace() else {
-                        return Ok(());
-                    };
-                    !tokio::fs::try_exists(&workspace.path).await?
+                Err(_) => {
+                    previous
+                        && space.worktree().is_some()
+                        && inspection.is_none_or(|check| check.disowned)
                 }
-                Err(_) => false,
             }
         } else {
             false

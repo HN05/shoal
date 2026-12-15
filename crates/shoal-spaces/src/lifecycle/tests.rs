@@ -2286,6 +2286,34 @@ async fn manual_removal_stops_work_that_holds_the_git_gate() -> anyhow::Result<(
 
 #[tokio::test]
 async fn removal_retry_keeps_verified_completion_after_worktree_deletion() {
+    let (manager, workspace) = verified_removal().await;
+    let space = crate::model::Space::from(workspace.clone());
+    let moved = workspace.path.with_extension("gone");
+    fs::rename(&workspace.path, &moved).unwrap();
+    manager
+        .spaces
+        .save_removal_completion(&space, true, None)
+        .await
+        .unwrap();
+    assert!(shoal_store::removed_spaces::completed(
+        &manager.store.state(),
+        &space.id
+    ));
+    fs::rename(moved, &workspace.path).unwrap();
+}
+
+#[tokio::test]
+async fn retry_after_git_disowns_the_directory_preserves_verified_completion() {
+    let (manager, workspace) = verified_removal().await;
+    fs::remove_dir_all(workspace.checkout.git_dir().unwrap()).unwrap();
+    remove_kept_leftover(&manager, &workspace).await;
+    assert!(shoal_store::removed_spaces::completed(
+        &manager.store.state(),
+        &workspace.id
+    ));
+}
+
+async fn verified_removal() -> (Fixture, Workspace) {
     use shoal_store::removed_spaces::{completed, completed_ids};
     let (manager, workspace) = fixture().await;
     let space = crate::model::Space::from(workspace.clone());
@@ -2301,19 +2329,11 @@ async fn removal_retry_keeps_verified_completion_after_worktree_deletion() {
         .unwrap();
     manager
         .spaces
-        .save_removal_completion(&space, true)
+        .save_removal_completion(&space, true, None)
         .await
         .unwrap();
     assert!(completed(&manager.store.state(), &space.id));
     let reported = completed_ids(&manager.store.state());
     assert!(!reported.contains(&space.id), "{reported:?}");
-    let moved = workspace.path.with_extension("gone");
-    fs::rename(&workspace.path, &moved).unwrap();
-    manager
-        .spaces
-        .save_removal_completion(&space, true)
-        .await
-        .unwrap();
-    assert!(completed(&manager.store.state(), &space.id));
-    fs::rename(moved, &workspace.path).unwrap();
+    (manager, workspace)
 }
