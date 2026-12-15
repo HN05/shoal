@@ -40,11 +40,7 @@ impl Spaces {
             .await?;
         let _carried = self.lock_carried_records(&exported.manifest).await?;
         let moving = moved_records(&exported.manifest);
-        if let Err(error) = self.settle_earlier_moves(daemon, &moving).await {
-            self.discard_staged_package(&id);
-            return Err(error);
-        }
-        let receiver = self.receiving_machine(daemon, destination.selector()).await;
+        let receiver = self.prepare_record_move(daemon, &moving, destination).await;
         let receiver = match receiver {
             Ok(receiver) => receiver,
             Err(error) => {
@@ -129,6 +125,20 @@ impl Spaces {
                 Ok(())
             })
             .await
+    }
+
+    async fn prepare_record_move(
+        &self,
+        daemon: &dyn Daemon,
+        ids: &[SpaceId],
+        destination: &MachineDestination,
+    ) -> Result<Member> {
+        self.settle_earlier_moves(daemon, ids).await?;
+        let receiver = self
+            .receiving_machine(daemon, destination.selector())
+            .await?;
+        daemon.hub().report_removals(ids).await?;
+        Ok(receiver)
     }
 
     /// Settles at the hub each earlier move of the records `ids` whose

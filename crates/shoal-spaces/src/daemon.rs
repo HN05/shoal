@@ -985,6 +985,8 @@ pub trait Hub: Send + Sync {
     /// there as it is now. Returns whether it did.
     fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
+    fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>>;
+
     /// Waits, for a bounded time, until the hub settled the number of the
     /// space, which took `number` here, and returns the number it keeps.
     fn kept_number<'a>(

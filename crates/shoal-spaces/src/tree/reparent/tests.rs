@@ -259,6 +259,10 @@ impl Hub for Far {
         Box::pin(async { true })
     }
 
+    fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {
+        Alone.report_removals(ids)
+    }
+
     fn kept_number<'a>(
         &'a self,
         id: &'a SpaceId,

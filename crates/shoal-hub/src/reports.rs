@@ -61,7 +61,7 @@ pub(crate) struct Reported {
 #[derive(Default)]
 struct Taken {
     read: u64,
-    spaces: HashSet<SpaceId>,
+    spaces: Option<HashSet<SpaceId>>,
     renumbered: Renumbered,
 }
 
@@ -70,7 +70,10 @@ type Renumbered = HashMap<SpaceId, SpaceNumber>;
 impl Taken {
     fn settles(&self, id: &SpaceId, number: SpaceNumber) -> bool {
         let given = self.renumbered.get(id);
-        self.spaces.contains(id) && given.is_none_or(|given| *given == number)
+        self.spaces
+            .as_ref()
+            .is_some_and(|spaces| spaces.contains(id))
+            && given.is_none_or(|given| *given == number)
     }
 }
 
@@ -87,7 +90,7 @@ impl Reported {
             if newer {
                 *taken = Taken {
                     read,
-                    spaces,
+                    spaces: Some(spaces),
                     renumbered,
                 };
             }
@@ -221,10 +224,26 @@ impl Hub {
     /// asks: an earlier report may list a parent made just before as still
     /// preparing, which the other machine refuses as a parent.
     pub async fn listed(&self, id: &SpaceId) -> bool {
+        self.wait_for_report(|spaces| spaces.contains(id)).await
+    }
+
+    pub async fn report_removals(&self, ids: &[SpaceId]) -> Result<()> {
+        let confirmed = self
+            .wait_for_report(|spaces| ids.iter().all(|id| !spaces.contains(id)))
+            .await;
+        anyhow::ensure!(
+            confirmed,
+            "the hub has not confirmed the removals. The records stay here. Retry the move once this machine reports to the hub"
+        );
+        Ok(())
+    }
+
+    async fn wait_for_report(&self, matches: impl Fn(&HashSet<SpaceId>) -> bool) -> bool {
         let mut taken = self.reported.taken.subscribe();
         let before = self.reported.ask();
-        let listed = taken.wait_for(|taken| taken.read > before && taken.spaces.contains(id));
-        matches!(tokio::time::timeout(LISTED_WAIT, listed).await, Ok(Ok(_)))
+        let report = taken
+            .wait_for(|taken| taken.read > before && taken.spaces.as_ref().is_some_and(&matches));
+        matches!(tokio::time::timeout(LISTED_WAIT, report).await, Ok(Ok(_)))
     }
 
     pub(super) async fn report_own_spaces(&self, daemon: &dyn Daemon) {

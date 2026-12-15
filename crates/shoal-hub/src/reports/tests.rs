@@ -94,6 +94,35 @@ async fn a_report_read_before_the_wait_does_not_list_the_space() {
     assert!(!hub.listed(&id).await);
 }
 
+#[tokio::test]
+async fn a_move_waits_for_a_fresh_report_omitting_every_removed_space() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
+    let ids = [SpaceId::from("parent"), SpaceId::from("child")];
+    tokio::time::pause();
+    let before = hub.reported.begin();
+    let stale = async {
+        hub.reported.took(before, HashSet::new(), Renumbered::new());
+        tokio::task::yield_now().await;
+        hub.reported.begin();
+        hub.reported.forget();
+        tokio::task::yield_now().await;
+        let current = hub.reported.begin();
+        hub.reported
+            .took(current, HashSet::from([ids[1].clone()]), Renumbered::new());
+    };
+    let (refused, ()) = tokio::join!(biased; hub.report_removals(&ids), stale);
+    let error = refused.unwrap_err().to_string();
+    assert!(error.contains("records stay here"), "{error}");
+
+    let update = async {
+        let read = hub.reported.begin();
+        hub.reported.took(read, HashSet::new(), Renumbered::new());
+    };
+    let (confirmed, ()) = tokio::join!(biased; hub.report_removals(&ids), update);
+    confirmed.unwrap();
+}
+
 #[test]
 fn an_asked_report_goes_at_once_and_a_change_settles_first() {
     assert_eq!(settling(true), Duration::ZERO);
@@ -206,7 +235,7 @@ fn a_space_settles_once_an_answer_lists_it_without_another_number() {
     let (space, other) = (SpaceId::from("space"), SpaceId::from("other"));
     let taken = |listed: &[&SpaceId], renumbered: &[(&SpaceId, u32)]| Taken {
         read: 1,
-        spaces: listed.iter().map(|id| (*id).clone()).collect(),
+        spaces: Some(listed.iter().map(|id| (*id).clone()).collect()),
         renumbered: (renumbered.iter())
             .map(|(id, number)| ((*id).clone(), SpaceNumber::new(*number)))
             .collect(),

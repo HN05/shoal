@@ -823,6 +823,11 @@ for a removed space's files goes to the machine that keeps them. The machine
 that keeps the record handles its lookup, restore, move and package read.
 Each machine checks the caller's scope as for its own removed spaces.
 
+Before sending removed records to another machine, the source waits for
+the hub to accept a fresh report that omits those spaces from its live
+listing. Otherwise a restore on arrival can fail because the hub still
+lists the source as running the space.
+
 The restore picker lists local records because the hub knows only their IDs.
 For a restore by ID, the hub routes the check and the reopen to the record
 keeper. A live space stays subject to the [takeover rules](#taking-over-a-space)

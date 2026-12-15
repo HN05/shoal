@@ -91,6 +91,10 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.listed(id))
     }
 
+    fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.hub.report_removals(ids))
+    }
+
     fn kept_number<'a>(
         &'a self,
         id: &'a SpaceId,

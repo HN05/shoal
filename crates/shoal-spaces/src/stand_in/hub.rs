@@ -70,6 +70,10 @@ impl Hub for Alone {
         Box::pin(async { false })
     }
 
+    fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {
+        Hub::report_removals(&Absent, ids)
+    }
+
     /// A machine in no hub numbers its spaces itself.
     fn kept_number<'a>(
         &'a self,

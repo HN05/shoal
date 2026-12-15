@@ -532,9 +532,10 @@ fn keeps_removed(machine: &Base, id: &str) -> bool {
 
 #[test]
 fn a_removed_space_s_record_moves_to_a_joined_machine_where_its_restore_opens_it() {
-    let (_hub, laptop, desk, _laptop_id, _desk_id) = machines("");
+    let (hub, laptop, desk, laptop_id, _) = machines("");
     give_origin(&laptop);
     let work = workspace(&laptop, "work");
+    listed(&hub, &work, &laptop_id);
     laptop.ok(&["rm", &work, "--wait", "--yes"]);
 
     let moved = laptop.ok(&["move", &work, "--machine", "desk"]);
