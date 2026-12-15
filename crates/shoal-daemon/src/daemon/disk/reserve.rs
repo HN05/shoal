@@ -1,18 +1,22 @@
 use super::{Disk, log};
 use crate::fsutil::disk_space::available_bytes;
 use rustix::fs::{FallocateFlags, fallocate};
+use rustix::io::Errno;
 use std::{
     fs::{self, File},
-    io,
+    io::{self, Read},
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
 const BYTES: u64 = 512 << 20;
 
+#[derive(Clone)]
 pub(crate) struct Reserve {
     path: PathBuf,
     bytes: u64,
+    preallocate: fn(&File, u64) -> rustix::io::Result<()>,
+    available: fn(&Path) -> io::Result<u64>,
 }
 
 impl Reserve {
@@ -20,6 +24,8 @@ impl Reserve {
         Self {
             path: state.join("state.db.reserve"),
             bytes: BYTES,
+            preallocate: |file, bytes| fallocate(file, FallocateFlags::empty(), 0, bytes),
+            available: available_bytes,
         }
     }
 
@@ -37,12 +43,17 @@ impl Reserve {
     }
 
     fn maintain(&self, settings: &Disk) -> io::Result<bool> {
-        let free = available_bytes(self.path.parent().unwrap())?;
+        let state = self.path.parent().unwrap();
+        let free = (self.available)(state)?;
         if !settings.enabled || free < settings.stop_free_bytes() {
             self.release()?;
             return Ok(!settings.enabled);
         }
-        self.ensure(free, settings.cleanup_free_bytes())
+        let cleanup = settings.cleanup_free_bytes();
+        if !self.ensure(free, cleanup)? {
+            return Ok(false);
+        }
+        Ok((self.available)(state)? >= cleanup)
     }
 
     fn ensure(&self, free: u64, cleanup: u64) -> io::Result<bool> {
@@ -68,12 +79,35 @@ impl Reserve {
     }
 
     fn allocate(&self, file: File) -> io::Result<()> {
-        fallocate(&file, FallocateFlags::empty(), 0, self.bytes)?;
+        match (self.preallocate)(&file, self.bytes) {
+            Ok(()) => {}
+            Err(Errno::OPNOTSUPP | Errno::NOSYS) => {
+                self.write_reserve(&file)?;
+            }
+            Err(error) => return Err(error.into()),
+        }
         file.sync_all()?;
         if !self.allocated(&file.metadata()?) {
             return Err(io::Error::other(
                 "filesystem did not allocate the full store reserve",
             ));
+        }
+        Ok(())
+    }
+
+    fn write_reserve(&self, mut file: &File) -> io::Result<()> {
+        let mut data = File::open("/dev/urandom")?;
+        let mut remaining = self.bytes;
+        while remaining > 0 {
+            if file.metadata()?.nlink() == 0 {
+                return Err(io::Error::other("reserve released during allocation"));
+            }
+            let chunk = remaining.min(1 << 20);
+            let written = io::copy(&mut (&mut data).take(chunk), &mut file)?;
+            if written < chunk {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            remaining -= written;
         }
         Ok(())
     }

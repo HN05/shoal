@@ -196,11 +196,24 @@ impl Monitor {
             && low
                 .iter()
                 .all(|filesystem| filesystem.free >= settings.cleanup_free_bytes());
-        let recovered = healthy
-            && self
-                .reserve
-                .as_ref()
-                .is_none_or(|reserve| reserve.ready(settings));
+        let recovered = match (healthy, self.reserve.clone()) {
+            (true, Some(reserve)) => {
+                let config = config.clone();
+                tokio::task::spawn_blocking(move || reserve.ready(&config.machine.overload.disk))
+                    .await?
+            }
+            _ => healthy,
+        };
+        if self
+            .incidents
+            .as_ref()
+            .is_some_and(|events| events.has_changed().unwrap_or(true))
+        {
+            if let Some(reserve) = &self.reserve {
+                reserve.release_or_log();
+            }
+            return Ok(());
+        }
         manager
             .config_state
             .publish_disk_reading(recovered.then_some(generation));

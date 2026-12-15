@@ -4,8 +4,8 @@ use super::*;
 fn sparse_reserve_waits_for_headroom_then_releases_allocated_blocks() {
     let root = tempfile::tempdir().unwrap();
     let reserve = Reserve {
-        path: root.path().join("reserve"),
         bytes: 1 << 20,
+        ..Reserve::new(root.path())
     };
     File::create(&reserve.path)
         .unwrap()
@@ -24,5 +24,42 @@ fn sparse_reserve_waits_for_headroom_then_releases_allocated_blocks() {
     assert!(reserve.ensure(cleanup, cleanup).unwrap());
     reserve.release().unwrap();
     reserve.release().unwrap();
+    assert!(!reserve.path.exists());
+}
+
+#[tokio::test]
+async fn unsupported_preallocation_allows_admission_after_a_disk_stop() {
+    let (_root, manager) = crate::daemon::test_support::manager().await;
+    let reserve = Reserve {
+        bytes: 1 << 20,
+        preallocate: |_, _| Err(Errno::OPNOTSUPP),
+        available: |_| Ok(u64::MAX),
+        ..Reserve::new(&manager.paths.state)
+    };
+    let mut monitor = super::super::Monitor {
+        reserve: Some(reserve.clone()),
+        ..Default::default()
+    };
+    let now = tokio::time::Instant::now();
+    monitor.check(&manager, now, |_| Ok(0)).await.unwrap();
+    assert!(manager.agents.agent_queue().holds_admission());
+    monitor
+        .check(&manager, now, |_| Ok(u64::MAX))
+        .await
+        .unwrap();
+    assert!(reserve.allocated(&reserve.path.metadata().unwrap()));
+    assert!(!manager.agents.agent_queue().holds_admission());
+}
+
+#[test]
+fn a_full_disk_does_not_trigger_the_write_fallback() {
+    let root = tempfile::tempdir().unwrap();
+    let reserve = Reserve {
+        bytes: 1 << 20,
+        preallocate: |_, _| Err(Errno::NOSPC),
+        ..Reserve::new(root.path())
+    };
+    let error = reserve.ensure(u64::MAX, 0).unwrap_err();
+    assert_eq!(Errno::from_io_error(&error), Some(Errno::NOSPC));
     assert!(!reserve.path.exists());
 }
