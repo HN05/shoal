@@ -9,6 +9,7 @@ use std::{
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::shoal_dirs::ShoalDir;
+use shoal_curves::Cpu;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::root_moves::{OutsideChat, Running};
 use shoal_daemon_base::run_usage::RunUsage;
@@ -263,6 +264,10 @@ pub trait SeedAdmission: Send + Sync {
 
     /// The build holds `memory` bytes now.
     fn using(&self, memory: u64, swapped: u64, cached: u64);
+
+    /// The build used `cpu` since its previous read, holding `memory`
+    /// bytes, which its curve so far records.
+    fn reads(&self, memory: u64, cpu: Option<Cpu>);
 
     /// The build's step runs as the process group `group`, whose processes
     /// take the build's place in the kernel's OOM scores; none once the

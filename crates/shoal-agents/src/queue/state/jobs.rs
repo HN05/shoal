@@ -2,6 +2,7 @@
 //! a command's tools took as it started, as the daemon keeps them.
 use std::time::{Duration, Instant};
 
+use shoal_daemon_base::run_usage::predicted_memory;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 use shoal_ids::space_ids::SpaceId;
@@ -40,6 +41,11 @@ impl RunJobs {
             known,
             send_grant,
         }
+    }
+
+    /// The jobs the run's clients run now, as its wrapper last reported.
+    pub(super) fn jobs(&self) -> Option<u32> {
+        self.reported.map(Tokens::jobs)
     }
 
     fn runs_a_jobserver(&self) -> bool {
@@ -119,7 +125,7 @@ impl OneShot {
             .filter(|(_, at)| now.duration_since(*at) < JOB_SHOWS_ITS_SIZE_AFTER))
         .map_or(0, |(jobs, _)| jobs);
         Some(Controlled {
-            per_job,
+            per_job: self.per_job_now(per_job),
             jobserver: jobs.is_some(),
             granted: jobs.map_or(0, |jobs| jobs.granted),
             reported: jobs.and_then(|jobs| jobs.reported).unwrap_or_default(),
@@ -143,13 +149,26 @@ impl OneShot {
         })
     }
 
+    /// A predicted run costs each job what its prediction says from now on,
+    /// where that is less than its key's runs say of any job.
+    fn per_job_now(&self, per_job: PerJob) -> PerJob {
+        match self.prediction() {
+            Some(prediction) => PerJob {
+                job_cost: prediction.per_unit.min(per_job.job_cost),
+                margin: per_job.margin,
+                at_least: (per_job.at_least).min(prediction.memory(1, per_job.margin)),
+            },
+            None => per_job,
+        }
+    }
+
     pub(super) fn controlled(&self) -> Option<Controlled> {
         self.jobs_held().filter(|_| !self.pause_state.paused())
     }
 
     /// A command waiting for a jobserver or for its jobs at start counts at
-    /// one job. A running one with neither known counts at its whole
-    /// estimate.
+    /// one job. A running one with neither known counts at what its
+    /// prediction says, else at its whole estimate.
     pub(super) fn expected(&self) -> Option<u64> {
         let OneShotWork::Measured(measured) = &self.work else {
             return None;
@@ -157,8 +176,9 @@ impl OneShot {
         if let Some(held) = self.jobs_held() {
             return Some(held.expected());
         }
-        match measured.per_job {
-            Some(per_job) if self.waits() => Some(per_job.expected(1, 0, 0)),
+        match (measured.per_job, measured.estimate, self.prediction()) {
+            (Some(per_job), ..) if self.waits() => Some(per_job.expected(1, 0, 0)),
+            (_, Some(estimate), Some(prediction)) => Some(predicted_memory(&estimate, &prediction)),
             _ => measured.expected(),
         }
     }

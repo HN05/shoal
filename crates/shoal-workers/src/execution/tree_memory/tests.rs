@@ -14,7 +14,7 @@ async fn a_command_counts_the_kills_in_its_control_group_while_it_ran() {
         std::process::id(),
         Some(group.path().to_owned()),
         usage,
-        (Concurrent::default(), Vec::new()),
+        (CurveReads::default(), Vec::new()),
     );
     write_kills(group.path(), 3);
     assert_eq!(watch.finish().memory.unwrap().oom_kills, 1);
@@ -28,7 +28,7 @@ async fn a_command_in_no_readable_control_group_counts_no_kills() {
         std::process::id(),
         Some(group.path().to_owned()),
         usage,
-        (Concurrent::default(), Vec::new()),
+        (CurveReads::default(), Vec::new()),
     );
     write_kills(group.path(), 3);
     assert_eq!(watch.finish().memory.unwrap().oom_kills, 0);

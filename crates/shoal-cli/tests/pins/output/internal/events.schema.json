@@ -484,6 +484,16 @@
           "minimum": 0,
           "type": "integer"
         },
+        "predicted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Predicted"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "stop": {
           "anyOf": [
             {
@@ -2605,6 +2615,25 @@
     "Percent": {
       "format": "double",
       "type": "number"
+    },
+    "Predicted": {
+      "properties": {
+        "from": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "least": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "least",
+        "from"
+      ],
+      "type": "object"
     },
     "Preset": {
       "enum": [

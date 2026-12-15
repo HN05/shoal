@@ -20,9 +20,10 @@ use super::concurrency::PerJob;
 use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::MachineCap;
+use shoal_curves::Forecast;
 use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::runs::{CommandKey, CommandStop, Estimate};
+use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
 
 /// How long a waiting chat launch stays out of admission for the caller
@@ -151,6 +152,11 @@ struct OneShot {
     backfilled: bool,
     jobs: Option<jobs::RunJobs>,
     at_start: Option<jobs::AtStart>,
+    /// Its curve so far, matched against its key's earlier runs; none for
+    /// a run whose key has too few, or whose start the daemon missed.
+    forecast: Option<Forecast>,
+    /// The least its prediction counted it at so far.
+    least_predicted: Option<Predicted>,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -162,6 +168,9 @@ pub struct Admitted {
     pub pauses: Vec<Duration>,
     /// What Shoal stopped it for, once it did.
     pub stop: Option<CommandStop>,
+    /// The least its prediction counted it at, none where nothing
+    /// predicted it.
+    pub predicted: Option<Predicted>,
 }
 
 /// Where an admitted command stands toward a pause for higher-ranked work.
@@ -226,6 +235,7 @@ impl OneShot {
             },
             pauses,
             stop: self.stopped_for.clone(),
+            predicted: self.least_predicted,
         }
     }
 
@@ -796,6 +806,8 @@ impl AgentQueue {
                 backfilled: false,
                 jobs: None,
                 at_start: None,
+                forecast: None,
+                least_predicted: None,
             },
         );
         drop(oneshots);
@@ -1377,6 +1389,7 @@ impl Drop for RestoreLink<'_> {
     }
 }
 
+mod forecasts;
 mod jobs;
 pub use jobs::{JobRun, JobserverKnown};
 #[cfg(test)]

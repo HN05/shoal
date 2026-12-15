@@ -14,7 +14,6 @@ use tokio::{sync::watch, time::Instant};
 
 use super::admission::{PauseRequest, Pausing};
 use super::curve_reads::{CurveReads, Measured};
-use super::jobs::Concurrent;
 
 /// How often a running command's scope is read.
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -44,11 +43,11 @@ impl Baseline {
         pid: u32,
         using: Option<watch::Sender<u64>>,
         pausing: Option<Pausing>,
-        concurrent: Concurrent,
+        curve: CurveReads,
     ) -> Watch {
         let read = Read {
             slice_kills: self.slice_kills,
-            curve: CurveReads::following(concurrent),
+            curve,
             ..Read::default()
         };
         Watch::start(pid, read, (using, pausing))

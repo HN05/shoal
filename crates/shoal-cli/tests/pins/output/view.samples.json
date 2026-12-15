@@ -6200,6 +6200,10 @@
           "duration_ms": 5000,
           "end": "stopped",
           "peak": 1073741824,
+          "predicted": {
+            "from": 3,
+            "least": 1073741824
+          },
           "stop": {
             "cause": "protection",
             "reading": {

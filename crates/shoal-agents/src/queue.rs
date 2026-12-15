@@ -16,6 +16,7 @@ pub mod entry_waits;
 pub mod expiry;
 pub mod failures;
 pub(crate) mod firings;
+mod forecast;
 pub mod gate;
 pub mod givers;
 pub mod held_jobs;

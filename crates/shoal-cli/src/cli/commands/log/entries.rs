@@ -489,6 +489,16 @@ fn command(ran: &CommandRanEvent) -> String {
     if let Some(estimate) = &ran.estimate {
         text += &format!(", estimate {}", crate::cli::ui::estimate_label(estimate));
     }
+    if let Some(predicted) = &ran.predicted {
+        let runs = match predicted.from {
+            1 => "1 earlier run".to_owned(),
+            from => format!("{from} earlier runs"),
+        };
+        text += &format!(
+            ", counted down to {} as predicted from {runs}",
+            crate::cli::ui::size_label(predicted.least.0)
+        );
+    }
     text
 }
 

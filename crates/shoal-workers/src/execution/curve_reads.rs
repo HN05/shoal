@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use shoal_curves::{CpuCounter, Curve, Programs, READ_STEP, Reading, Recording};
 use shoal_protocol::protocol::ScopeMemory;
+use tokio::sync::watch;
 
 use super::jobs::Concurrent;
 
@@ -22,20 +23,26 @@ pub(super) struct CurveReads {
     recording: Recording,
     cpu: CpuCounter,
     concurrent: Concurrent,
+    /// Where each read reports the CPU time the command used.
+    cpu_time: Option<watch::Sender<Option<Duration>>>,
 }
 
 impl Default for CurveReads {
     fn default() -> Self {
-        Self::following(Concurrent::default())
+        Self::following(Concurrent::default(), None)
     }
 }
 
 impl CurveReads {
-    pub(super) fn following(concurrent: Concurrent) -> Self {
+    pub(super) fn following(
+        concurrent: Concurrent,
+        cpu_time: Option<watch::Sender<Option<Duration>>>,
+    ) -> Self {
         Self {
             recording: Recording::new(READ_STEP),
             cpu: CpuCounter::default(),
             concurrent,
+            cpu_time,
         }
     }
 
@@ -49,6 +56,9 @@ impl CurveReads {
         cpu_time: Option<Duration>,
         programs: Programs,
     ) {
+        if let (Some(total), Some(reported)) = (cpu_time, &self.cpu_time) {
+            reported.send_replace(Some(total));
+        }
         let cpu = cpu_time.and_then(|total| self.cpu.used(at, total));
         let reading = Reading {
             at,

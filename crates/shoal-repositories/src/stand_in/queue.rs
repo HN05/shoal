@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -96,6 +97,8 @@ impl SeedAdmission for Admission {
     }
 
     fn using(&self, _: u64, _: u64, _: u64) {}
+
+    fn reads(&self, _: u64, _: Option<Cpu>) {}
 
     fn runs_in(&self, group: Option<u32>) {
         self.builds.groups.lock().unwrap().push(group);

@@ -14,7 +14,7 @@ use tokio::{
 use super::{
     Mode, acp,
     admission::{self, Admission},
-    curve_reads::Measured,
+    curve_reads::{CurveReads, Measured},
     job_tokens::{self, JobTokens},
     link::{Link, Received, Refused},
     pause::Halt,
@@ -229,13 +229,16 @@ impl MemoryWatch {
         let using = admission.map(|admission| admission.usage());
         let pausing = admission.map(|admission| admission.pausing().stopping_only(foreground));
         let swapped = admission.map(|admission| admission.swap_usage());
-        let concurrent = admission.map(Admission::concurrent).unwrap_or_default();
+        let curve = CurveReads::following(
+            admission.map(Admission::concurrent).unwrap_or_default(),
+            admission.map(|admission| admission.cpu_usage()),
+        );
         match (baseline, using, pausing, swapped) {
             (Some(baseline), using, pausing, _) => {
-                Some(Self::Scope(baseline.watch(pid, using, pausing, concurrent)))
+                Some(Self::Scope(baseline.watch(pid, using, pausing, curve)))
             }
             (None, Some(using), Some(pausing), Some(swapped)) => Some(Self::Tree(
-                tree_memory::Watch::start(pid, (using, swapped), (concurrent, outside)),
+                tree_memory::Watch::start(pid, (using, swapped), (curve, outside)),
                 tokio::spawn(stop_for_pauses(pausing)),
             )),
             (None, ..) => None,

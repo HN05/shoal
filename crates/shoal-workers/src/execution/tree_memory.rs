@@ -18,7 +18,6 @@ use shoal_protocol::protocol::ScopeMemory;
 use tokio::{sync::watch, time::Instant};
 
 use super::curve_reads::{CurveReads, Measured};
-use super::jobs::Concurrent;
 
 /// Where a tree's reads report what it holds, and what of that they cannot
 /// show in RAM.
@@ -56,13 +55,9 @@ impl Watch {
     /// `outside` it, telling `using` what it holds after each read, and
     /// `unproven` that none of it is shown in RAM: a tree's sum counts a
     /// shared page once per process, and on macOS pages out of RAM too.
-    pub(super) fn start(
-        pid: u32,
-        using: Usage,
-        (concurrent, outside): (Concurrent, Outside),
-    ) -> Self {
+    pub(super) fn start(pid: u32, using: Usage, (curve, outside): (CurveReads, Outside)) -> Self {
         let group = oom::group_of(pid).ok().flatten();
-        Self::start_in(pid, group, using, (concurrent, outside))
+        Self::start_in(pid, group, using, (curve, outside))
     }
 
     /// [`Self::start`] for the command `pid` in the control group `group`.
@@ -70,16 +65,13 @@ impl Watch {
         pid: u32,
         group: Option<PathBuf>,
         (using, unproven): Usage,
-        (concurrent, outside): (Concurrent, Outside),
+        (curve, outside): (CurveReads, Outside),
     ) -> Self {
         let kills = group.and_then(|group| {
             let before = oom_kills(&group)?;
             Some((group, before))
         });
-        let read = Arc::new(Mutex::new(Read {
-            peak: 0,
-            curve: CurveReads::following(concurrent),
-        }));
+        let read = Arc::new(Mutex::new(Read { peak: 0, curve }));
         let reading = read.clone();
         let outside = Arc::new(Mutex::new(outside));
         let task = tokio::spawn(async move {

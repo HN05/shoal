@@ -8,6 +8,7 @@ use shoal_agents::queue::{
     OneShotAdmission,
     state::{JobserverKnown, Measured, MeasuredKind, RunProcesses},
 };
+use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
@@ -53,6 +54,7 @@ impl Queue for Manager {
             let state = self.store.state();
             let estimate = expected_memory(&state, repository, &RunKey::SeedBuild);
             let per_job = (self.agents).per_job(&state, (repository, &RunKey::SeedBuild), estimate);
+            let forecast = (self.agents).forecast(&state, (repository, &RunKey::SeedBuild));
             // Recorded before the entry, which names it.
             let space = (self.spaces)
                 .record_task(repository, SpaceTask::SeedBuild)
@@ -72,6 +74,9 @@ impl Queue for Manager {
                     stop.send_replace(true);
                 },
             );
+            if let Some(forecast) = forecast {
+                admission.forecasts_with(forecast);
+            }
             let grants = per_job.map(|_| {
                 let (grant, grants) = watch::channel(0);
                 admission.grants_with(JobserverKnown::Offered, move |tokens| {
@@ -115,6 +120,10 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
     fn using(&self, memory: u64, swapped: u64, cached: u64) {
         self.admission.using(memory, swapped);
         self.admission.caching(cached);
+    }
+
+    fn reads(&self, memory: u64, cpu: Option<Cpu>) {
+        self.admission.reads(memory, cpu);
     }
 
     fn runs_in(&self, group: Option<u32>) {

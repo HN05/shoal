@@ -158,10 +158,12 @@ impl<'a> BuildMemory<'a> {
         self.peak.fetch_max(usage.memory, Ordering::Relaxed);
         self.admission.using(usage.memory, swapped, cached);
         let at = self.started.elapsed();
+        let cpu = cpu.used(at, usage.cpu);
+        self.admission.reads(usage.memory, cpu);
         let reading = Reading {
             at,
             memory: usage.memory,
-            cpu: cpu.used(at, usage.cpu),
+            cpu,
             concurrency: self.follow_jobs(),
             programs: usage.programs,
         };

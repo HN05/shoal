@@ -337,3 +337,14 @@ fn an_agent_s_protection_stop_names_the_reading_that_fired() {
         "claude, critical memory pressure: Shoal's work's full memory stall at 12.0%, past 10%"
     );
 }
+
+#[test]
+fn a_predicted_command_s_run_names_the_least_it_was_counted_at() {
+    let command = serde_json::json!({"command": {"named": "test"},
+        "peak": 4u64 << 30, "duration_ms": 60_000, "end": "finished",
+        "predicted": {"least": 1u64 << 30, "from": 3}});
+    assert_eq!(
+        details(serde_json::json!({"kind": "command_ran", "command": command})),
+        "test: peak 4.0 GiB in 1m 0s, counted down to 1.0 GiB as predicted from 3 earlier runs"
+    );
+}

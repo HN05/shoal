@@ -37,6 +37,7 @@ shoal-devices.workspace = true
 shoal-demos.workspace = true
 shoal-coordination.workspace = true
 shoal-core.workspace = true
+shoal-curves.workspace = true
 shoal-daemon-base.workspace = true
 shoal-forge.workspace = true
 shoal-forge-types = { workspace = true, features = ["rusqlite"] }

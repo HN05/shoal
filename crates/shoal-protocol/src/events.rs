@@ -553,6 +553,10 @@ pub struct CommandRanEvent {
     /// What Shoal stopped it for, none where Shoal did not stop it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<crate::runs::CommandStop>,
+    /// The least admission counted it at while its prediction held, none
+    /// where nothing predicted it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub predicted: Option<crate::runs::Predicted>,
 }
 
 fn is_zero<T: Default + PartialEq>(count: &T) -> bool {

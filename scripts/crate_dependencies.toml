@@ -42,6 +42,7 @@ dependencies = []
 [shoal-agents]
 dependencies = [
     "shoal-core",
+    "shoal-curves",
     "shoal-daemon-base",
     "shoal-forge-types",
     "shoal-ids",
@@ -144,6 +145,7 @@ dependencies = [
     "shoal-apps",
     "shoal-coordination",
     "shoal-core",
+    "shoal-curves",
     "shoal-daemon-base",
     "shoal-demos",
     "shoal-devices",

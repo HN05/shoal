@@ -5,10 +5,14 @@
 //! last report once it has recorded it, then has a run that succeeded attest
 //! the CI check its command names.
 use crate::follow_ups::{Call, FollowUps};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, Result, ensure};
 use shoal_core::build_tools;
+use shoal_curves::{Cpu, CpuCounter, Forecast};
 use shoal_daemon_base::{
     attestations::Attestable,
     callers::Caller,
@@ -66,13 +70,15 @@ pub struct CommandRequest {
 
 /// What a command's admission is for: the space it runs in, the repository
 /// whose runs estimate it, what they estimate, none before the repository
-/// has run a command, and the build tools that take its concurrency.
+/// has run a command, the build tools that take its concurrency, and what
+/// matches its curve against its key's earlier runs.
 struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
     estimate: Option<Estimate>,
     per_job: Option<PerJob>,
     tools: Vec<BuildToolName>,
+    forecast: Option<Forecast>,
 }
 
 impl Admitting {
@@ -262,6 +268,7 @@ impl Link {
             jobs_at_start: admission.jobs_at_start(),
         };
         protocol::write(&mut self.writer, &admitted).await?;
+        let mut cpu = ReportedCpu::new();
         loop {
             tokio::select! {
                 Some(reason) = self.stopped.recv() => {
@@ -279,9 +286,11 @@ impl Link {
                     protocol::write(&mut self.writer, &AdmissionFrame::Grant { tokens }).await?;
                 }
                 report = self.reports.recv() => match report {
-                    Some(Ok(RunReport::Using { memory, swapped, cached })) => {
+                    Some(Ok(RunReport::Using { memory, swapped, cached, cpu_ms })) => {
                         admission.using(memory.0, swapped.0);
                         admission.caching(cached.0);
+                        let used = cpu.used(cpu_ms, admission.paused());
+                        admission.reads(memory.0, used);
                     }
                     Some(Ok(RunReport::Reclaimed { memory, swapped })) => {
                         admission.reclaimed(memory.0, swapped.0);
@@ -339,6 +348,35 @@ impl Link {
     }
 }
 
+/// Turns the CPU time a command reports it used since it started into what
+/// it used since its previous report.
+struct ReportedCpu {
+    counter: CpuCounter,
+    started: Instant,
+}
+
+impl ReportedCpu {
+    fn new() -> Self {
+        Self {
+            counter: CpuCounter::default(),
+            started: Instant::now(),
+        }
+    }
+
+    /// What the command used since its previous report, as it reports
+    /// `cpu_ms` now; none while it is `paused`, as its own curve counts
+    /// none of that time.
+    fn used(&mut self, cpu_ms: Option<u64>, paused: bool) -> Option<Cpu> {
+        let total = Duration::from_millis(cpu_ms?);
+        let at = self.started.elapsed();
+        if paused {
+            self.counter.skip(at, total);
+            return None;
+        }
+        self.counter.used(at, total)
+    }
+}
+
 fn report_tokens(agents: &Agents, admission: &OneShotAdmission<'_>, tokens: Tokens) {
     if admission.tokens(tokens) {
         agents.agent_queue.wake();
@@ -384,12 +422,14 @@ impl Agents {
         let estimate = expected_command_memory(&state, &repository, &request.command);
         let key = RunKey::Command(request.command.clone());
         let per_job = self.per_job(&state, (&repository, &key), estimate);
+        let forecast = self.forecast(&state, (&repository, &key));
         Ok(Admitting {
             space: space.id,
             repository,
             estimate,
             per_job,
             tools,
+            forecast,
         })
     }
 
@@ -441,8 +481,16 @@ impl Agents {
             after_stop,
             move |reason: &str| drop(stops.send(reason.to_owned())),
         );
-        if let AdmitAs::Running { execution, .. } = &request.admit_as {
-            admission.runs_as(Some(RunProcesses::Execution(execution.clone())));
+        match &request.admit_as {
+            AdmitAs::Running { execution, .. } => {
+                admission.runs_as(Some(RunProcesses::Execution(execution.clone())));
+            }
+            // A daemon that missed the run's start cannot match its curve.
+            AdmitAs::New | AdmitAs::AfterStop => {
+                if let Some(forecast) = admitting.forecast.clone() {
+                    admission.forecasts_with(forecast);
+                }
+            }
         }
         if request.now || matches!(request.admit_as, AdmitAs::Running { .. }) {
             admission.admit_now();
@@ -504,6 +552,7 @@ impl Agents {
             oom_killed,
             estimate: admitting.estimate,
             stop: kept.stop,
+            predicted: kept.predicted,
         };
         let (space, repository) = (admitting.space.clone(), admitting.repository.clone());
         let record = move |tx: &shoal_store::Write<'_>| {

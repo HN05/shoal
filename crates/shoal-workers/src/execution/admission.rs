@@ -77,6 +77,8 @@ struct Shared {
     swapped: watch::Sender<u64>,
     /// What of `using` is active page cache, which outlasts the command.
     cached: watch::Sender<u64>,
+    /// The CPU time the command used since it started, where that reads.
+    cpu_time: watch::Sender<Option<Duration>>,
     /// How the command's scope carried out each pause.
     reports: watch::Sender<Option<PauseReport>>,
     /// Counts each pause, thaw and reconnect, which outdate the reclaims
@@ -157,6 +159,7 @@ impl Admission {
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
         let (cached, cached_now) = watch::channel(0);
+        let (cpu_time, cpu_time_now) = watch::channel(None);
         let (reports, reported) = watch::channel(None);
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
@@ -164,6 +167,7 @@ impl Admission {
             using,
             swapped,
             cached,
+            cpu_time,
             reports,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
@@ -191,6 +195,7 @@ impl Admission {
             using: using_now,
             swapped: swapped_now,
             cached: cached_now,
+            cpu_time: cpu_time_now,
             reported,
             registered,
             tokens: shared.jobs.as_ref().map(Jobs::tokens),
@@ -227,6 +232,11 @@ impl Admission {
     /// Where the run's memory reads report what it holds now.
     pub(super) fn usage(&self) -> watch::Sender<u64> {
         self.0.using.clone()
+    }
+
+    /// Where the run's reads report the CPU time it used since it started.
+    pub(super) fn cpu_usage(&self) -> watch::Sender<Option<Duration>> {
+        self.0.cpu_time.clone()
     }
 
     /// Where the reads of a run in no scope report what of its usage they
@@ -459,6 +469,7 @@ struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
     cached: watch::Receiver<u64>,
+    cpu_time: watch::Receiver<Option<Duration>>,
     reported: watch::Receiver<Option<PauseReport>>,
     registered: watch::Receiver<Option<ExecutionId>>,
     tokens: Option<watch::Receiver<Tokens>>,
@@ -714,14 +725,17 @@ impl Holding {
                 },
                 _ = tick.tick() => {
                     let changed = |read: &watch::Receiver<u64>| read.has_changed().unwrap_or(false);
-                    if [&reads.using, &reads.swapped, &reads.cached].into_iter().any(changed) {
+                    let memory_changed = [&reads.using, &reads.swapped, &reads.cached].into_iter().any(changed);
+                    if memory_changed || reads.cpu_time.has_changed().unwrap_or(false) {
                         let memory = *reads.using.borrow_and_update();
                         let swapped = *reads.swapped.borrow_and_update();
                         let cached = *reads.cached.borrow_and_update();
+                        let cpu_time = *reads.cpu_time.borrow_and_update();
                         let report = RunReport::Using {
                             memory: ByteCount(memory),
                             swapped: ByteCount(swapped),
                             cached: ByteCount(cached),
+                            cpu_ms: cpu_time.map(|cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
                         };
                         let _ = link.report(report).await;
                     }

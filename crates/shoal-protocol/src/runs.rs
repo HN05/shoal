@@ -182,13 +182,16 @@ pub enum RunReport {
     },
     /// The memory the running command holds now, what of it is in swap,
     /// and what of it is active page cache, which outlasts the command. A
-    /// paused command's `memory` leaves its swap out.
+    /// paused command's `memory` leaves its swap out. `cpu_ms` is the CPU
+    /// time it used since it started, none where that does not read.
     Using {
         memory: ByteCount,
         #[serde(default, skip_serializing_if = "is_zero")]
         swapped: ByteCount,
         #[serde(default, skip_serializing_if = "is_zero")]
         cached: ByteCount,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cpu_ms: Option<u64>,
     },
     Tokens(Tokens),
     /// The paused command's memory went to swap, so its pause freed what
@@ -257,6 +260,14 @@ impl Tokens {
     pub fn wants_more(self) -> bool {
         self.idle == 0
     }
+}
+
+/// The least admission counted a run at while it ran by a prediction, and
+/// how many earlier runs that prediction read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Predicted {
+    pub least: ByteCount,
+    pub from: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
