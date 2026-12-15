@@ -528,15 +528,23 @@ thread also keeps the number each space that numbered it then gives it. Each
 reader gets the references beside the text in its own numbering: `pr42` for a
 reader in that repository, else `r12/pr42`, and a thread by the reader's own
 number where its space numbers the thread. A thread's reader gets them when it reads the
-thread, and an alert's recipient when it reads the alert.
+thread, and an alert's recipient when it reads the alert. An alert that
+quotes several posts, such as one that brings a forwarded or invited party
+into a thread, writes each quoted reference by its whole selector, so two
+writers' `[[t5]]` stay two threads. Two alerts with the same text but
+different references are two alerts.
 
 `shoal-protocol` renders a text with its references as plain text, which the
 CLI, Quay and the hooks that deliver alerts to agents share: each `[[selector]]`
 becomes the selector the reader reads, with what it named, such as
-`pr42 (Fix login, open)`. An alert sent to another machine's space, which
-cannot resolve the writer's context, goes there rendered with whole
-selectors. A reference to a post or review of an issue or
-PR is refused when that issue or PR cannot be read.
+`pr42 (Fix login, open)`. An alert sent to another machine's space, or
+passed up to a coordinator there, goes there rendered with whole selectors,
+since that machine cannot read the writer's context. A reference to a post or review of an issue or
+PR is refused when that issue or PR cannot be read. The user's one-line notice of a post renders its references
+before joining the post's lines, since joining them can change what Markdown
+reads as code, and so carries no references to render again. A quoted post of several lines starts a block of
+its own after its author, and one whose backtick pairs with none ends its
+paragraph, so the alert's own text cannot make its references code.
 
 The forge's comments keep plain text. So do a reviewer's findings and a post
 made from a turn's final message: Shoal records them without resolving their

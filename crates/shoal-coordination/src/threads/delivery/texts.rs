@@ -1,6 +1,6 @@
 use shoal_protocol::{
     edits::EditSize,
-    references::{Mention, rendered_mentions},
+    references::{Mention, labelled, quote, rendered_mentions},
     threads::{Post, Sender, Side, Thread, ThreadKind, ThreadSpace},
 };
 
@@ -13,6 +13,7 @@ pub(in crate::threads) struct Texts {
     pub(super) agent: String,
     switch_reminder: String,
     pub(super) user: String,
+    pub(super) references: Vec<Mention>,
 }
 
 impl Texts {
@@ -27,9 +28,9 @@ impl Texts {
         self
     }
 
-    pub(super) fn rendered(mut self, mentions: &[Mention]) -> Self {
-        self.agent = rendered_mentions(&self.agent, mentions);
-        self.user = rendered_mentions(&self.user, mentions);
+    pub(super) fn rendered(mut self) -> Self {
+        self.agent = rendered_mentions(&self.agent, &self.references);
+        self.references = Vec::new();
         self
     }
 
@@ -37,18 +38,15 @@ impl Texts {
         let reader = Party::of(thread, to);
         let thread = &read_by(thread, reader.as_ref());
         let number = thread.number;
-        let mut agent = format!(
+        let mut references = Vec::new();
+        let said = quoted(post, &post.post.text, &mut references);
+        let label = format!(
             "Thread {number} ({}), {}:",
             thread.one_line(),
             post.author(),
             number = number.thread()
         );
-        if post.post.text.contains('\n') {
-            agent.push('\n');
-        } else {
-            agent.push(' ');
-        }
-        agent.push_str(&post.post.text);
+        let mut agent = labelled(&label, &said);
         agent.push_str(&indented(thread.shown_lines(post)));
         agent.push_str(&code_lines(post, reader.as_ref()));
         let actions = thread.action_lines(post);
@@ -63,34 +61,40 @@ impl Texts {
             kind: AlertKind::ThreadPosted,
             agent: fitted(thread, agent, actions, &tail, switch_reminder.len()),
             switch_reminder,
-            user: match edited {
-                Some((size, _)) => shoal_text::cut_bytes(
-                    format!("{} [{size}]", thread.notice()),
-                    crate::validate::MAX_MESSAGE_LEN,
-                ),
-                None => thread.notice(),
+            user: {
+                let said = one_line(&said, &references);
+                match edited {
+                    Some((size, _)) => shoal_text::cut_bytes(
+                        format!("{} [{size}]", thread.notice_saying(&said)),
+                        crate::validate::MAX_MESSAGE_LEN,
+                    ),
+                    None => thread.notice_saying(&said),
+                }
             },
+            references,
         }
     }
 
     pub(super) fn linked(thread: &Thread, post: &Post, linker: &Party) -> Self {
         let thread = &read_by(thread, Some(linker));
-        let text = format!(
-            "Thread {} ({}), which you linked, {}: {}",
+        let mut references = Vec::new();
+        let label = format!(
+            "Thread {} ({}), which you linked, {}:",
             thread.number.thread(),
             thread.one_line(),
             post.author(),
-            post.post.text
         );
+        let text = labelled(&label, &quoted(post, &post.post.text, &mut references));
         let agent = format!("{text}{}", code_lines(post, Some(linker)));
         Self {
             kind: AlertKind::ThreadPosted,
             user: shoal_text::cut_bytes(
-                text.replace(['\n', '\t'], " "),
+                one_line(&text, &references),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
             switch_reminder: String::new(),
             agent: shoal_text::cut_bytes(agent, crate::validate::MAX_AGENT_MESSAGE_LEN),
+            references,
         }
     }
 
@@ -98,19 +102,22 @@ impl Texts {
         let reader = Party::of(thread, side);
         let thread = &read_by(thread, reader.as_ref());
         let number = thread.number;
-        let note = match forward.post.text.as_str() {
-            "" => String::new(),
-            note => format!(": {note}"),
-        };
-        let heading = format!(
-            "Thread {number} ({}) came to you from {}{note}",
+        let mut references = Vec::new();
+        let came = format!(
+            "Thread {number} ({}) came to you from {}",
             thread.one_line(),
             forward.author(),
             number = number.thread()
         );
+        let heading = match forward.post.text.as_str() {
+            "" => came,
+            note => labelled(&format!("{came}:"), &quoted(forward, note, &mut references)),
+        };
         let mut agent = format!("{heading}\nIt reads:");
         for post in thread.posts.iter().filter(|post| post.speaks()) {
-            agent.push_str(&format!("\n{}: {}", post.author(), post.post.text));
+            let text = quoted(post, &post.post.text, &mut references);
+            let label = format!("{}:", post.author());
+            agent.push_str(&format!("\n\n{}", labelled(&label, &text)));
             agent.push_str(&indented(thread.shown_lines(post)));
             agent.push_str(&code_lines(post, reader.as_ref()));
         }
@@ -122,12 +129,13 @@ impl Texts {
             user: shoal_text::cut_bytes(
                 format!(
                     "{} (shoal view {number})",
-                    heading.replace('\n', " "),
+                    one_line(&heading, &references),
                     number = number.thread()
                 ),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
             switch_reminder: String::new(),
+            references,
             agent: fitted(thread, agent, actions, &tail, 0),
         }
     }
@@ -140,19 +148,28 @@ impl Texts {
     ) -> Self {
         let thread = &read_by(thread, Some(reader));
         let number = thread.number.thread();
-        let note = note.map_or_else(String::new, |note| format!(": {note}"));
-        let heading = format!(
-            "{} invited you into thread {number} ({}){note}",
+        let mut references = Vec::new();
+        let invited = format!(
+            "{} invited you into thread {number} ({})",
             invite.author(),
             thread.one_line(),
         );
+        let heading = match note {
+            Some(note) => labelled(
+                &format!("{invited}:"),
+                &quoted(invite, note, &mut references),
+            ),
+            None => invited,
+        };
         let mut agent = format!("{heading}\nIt reads:");
         let spoken = thread
             .posts
             .iter()
             .filter(|post| post.speaks() && post.id != invite.id);
         for post in spoken {
-            agent.push_str(&format!("\n{}: {}", post.author(), post.post.text));
+            let text = quoted(post, &post.post.text, &mut references);
+            let label = format!("{}:", post.author());
+            agent.push_str(&format!("\n\n{}", labelled(&label, &text)));
             agent.push_str(&indented(thread.shown_lines(post)));
             agent.push_str(&code_lines(post, Some(reader)));
         }
@@ -163,10 +180,11 @@ impl Texts {
         Self {
             kind: AlertKind::ThreadInvited,
             user: shoal_text::cut_bytes(
-                format!("{} (shoal view {number})", heading.replace('\n', " ")),
+                format!("{} (shoal view {number})", one_line(&heading, &references)),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
             switch_reminder: String::new(),
+            references,
             agent: fitted(thread, agent, Vec::new(), &tail, 0),
         }
     }
@@ -195,8 +213,23 @@ impl Texts {
             switch_reminder: String::new(),
             agent: shoal_text::cut_bytes(text.clone(), crate::validate::MAX_AGENT_MESSAGE_LEN),
             user: shoal_text::cut_bytes(text, crate::validate::MAX_MESSAGE_LEN),
+            references: Vec::new(),
         }
     }
+}
+
+fn one_line(text: &str, references: &[Mention]) -> String {
+    let rendered = rendered_mentions(text, references).replace('\t', " ");
+    let lines = rendered.lines().map(str::trim_end);
+    lines
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn quoted(post: &Post, text: &str, references: &mut Vec<Mention>) -> String {
+    let mentions: Vec<Mention> = post.mentions().cloned().collect();
+    quote(text, &mentions, references)
 }
 
 fn code_lines(post: &Post, reader: Option<&Party>) -> String {

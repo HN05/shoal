@@ -3,7 +3,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::protocol::AlertTarget;
-use shoal_protocol::references::{Mention, Mentioned};
+use shoal_protocol::references::{Mention, Mentioned, rendered_mentions};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 use shoal_selectors::{Selector, Written};
@@ -129,4 +129,173 @@ async fn an_alert_sent_down_keeps_what_its_text_references() {
     );
     sent.await.unwrap();
     assert_eq!(references_of(&tree.fixture, &tree.child.id), [1]);
+}
+
+/// The unread alerts of `id`, each in plain text from its kept references.
+fn rendered_alerts(fixture: &Fixture, id: &SpaceId) -> Vec<String> {
+    let state = fixture.store().state();
+    let kept = shoal_daemon_base::alerts::of_recipient(&state, Some(id)).into_iter();
+    (kept.filter(|kept| !kept.read))
+        .map(|kept| rendered_mentions(kept.message(), kept.references()))
+        .collect()
+}
+
+#[tokio::test]
+async fn an_invite_quotes_earlier_posts_with_their_references() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    let thread = post_as(&tree, &thread, "See [[pr42]]").await.unwrap();
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        Some("Look at [[pr7]]".into()),
+    );
+    let refused = invite.await.unwrap_err();
+    assert!(format!("{refused:#}").contains("[[pr7]]"), "{refused:#}");
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        Some("Look at [[pr42]] too".into()),
+    );
+    let invited = invite.await.unwrap();
+    assert_eq!(invited.posts.last().unwrap().mentions().count(), 1);
+    let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
+    let quoted = "See r12/pr42 (Fix login, open)";
+    assert!(
+        received.iter().any(|alert| alert.contains(quoted)),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_invite_quotes_a_post_opening_with_a_code_fence_apart_from_later_ones() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    let thread = post_as(&tree, &thread, "~~~\nshoal view\n~~~")
+        .await
+        .unwrap();
+    let thread = post_as(&tree, &thread, "See [[pr42]]").await.unwrap();
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        None,
+    );
+    invite.await.unwrap();
+    let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
+    assert!(
+        received
+            .iter()
+            .any(|alert| alert.contains("See r12/pr42 (Fix login, open)")),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_invite_keeps_an_unmatched_backtick_from_pairing_with_a_later_post() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
+    let thread = post_as(&tree, &thread, "Run `shoal view").await.unwrap();
+    let thread = post_as(&tree, &thread, "See [[pr42]], then `shoal ready`")
+        .await
+        .unwrap();
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        None,
+    );
+    invite.await.unwrap();
+    let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
+    assert!(
+        received
+            .iter()
+            .any(|alert| alert.contains("See r12/pr42 (Fix login, open)")),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_invite_quotes_a_list_post_as_its_writer_wrote_it() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    let thread = post_as(&tree, &thread, "- Fix:\n\n    See [[pr42]]")
+        .await
+        .unwrap();
+    let (parent, sibling) = (caller(&tree.parent), [SpaceSelector::id(&tree.sibling.id)]);
+    let invite = tree.fixture.coordination.invite_to_thread(
+        &*tree.fixture.daemon,
+        &parent,
+        full(&thread),
+        &sibling,
+        None,
+    );
+    invite.await.unwrap();
+    let received = rendered_alerts(&tree.fixture, &tree.sibling.id);
+    assert!(
+        received
+            .iter()
+            .any(|alert| alert.contains("See r12/pr42 (Fix login, open)")),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_users_notice_of_a_post_renders_its_references() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, Caller::root(), Some(&tree.child)).await;
+    post_as(&tree, &thread, "See [[pr42]]").await.unwrap();
+    let unread = tree.fixture.notifications.list(true, 50).await.unwrap();
+    let kept: Vec<(&str, usize)> = (unread.iter())
+        .map(|alert| (alert.message.as_str(), alert.references.len()))
+        .collect();
+    assert!(
+        kept.iter()
+            .any(|kept| kept.0.contains("See r12/pr42 (Fix login, open)") && kept.1 == 0),
+        "{kept:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_reads_a_reference_after_a_backtick_that_pairs_with_none() {
+    let tree = one_pr_tree().await;
+    let child = caller(&tree.child);
+    let thread = open(&tree.fixture, &child, None).await;
+    post_as(&tree, &thread, "Run `then [[pr42]]").await.unwrap();
+    let received = rendered_alerts(&tree.fixture, &tree.parent.id);
+    assert!(
+        received
+            .iter()
+            .any(|alert| alert.contains("Run `then r12/pr42 (Fix login, open)")),
+        "{received:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_users_notice_renders_a_reference_before_joining_the_posts_lines() {
+    let tree = one_pr_tree().await;
+    let thread = open(&tree.fixture, Caller::root(), Some(&tree.child)).await;
+    let text = "Run `shoal view\n\nSee [[pr42]], then `shoal ready`";
+    post_as(&tree, &thread, text).await.unwrap();
+    let unread = tree.fixture.notifications.list(true, 50).await.unwrap();
+    let texts: Vec<String> = unread
+        .iter()
+        .map(|alert| alert.rendered_message())
+        .collect();
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("See r12/pr42 (Fix login, open)")),
+        "{texts:?}"
+    );
 }

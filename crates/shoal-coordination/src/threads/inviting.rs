@@ -3,6 +3,7 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::Located,
+    references::Mention,
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Thread, ThreadNumber, ThreadSpace},
 };
@@ -21,6 +22,7 @@ struct Invite {
     poster: Poster,
     invited: Vec<Holder>,
     note: Option<String>,
+    mentions: Vec<Mention>,
 }
 
 impl Invite {
@@ -57,7 +59,7 @@ impl Invite {
                 post: &post,
                 files: &[],
                 code: &[],
-                mentions: &[],
+                mentions: &self.mentions,
                 in_chat: false,
                 forwards: None,
                 invited: &self.invited,
@@ -105,12 +107,17 @@ impl Coordination {
         if let Some(note) = &note {
             posting::validate_text(note).context("invalid note")?;
         }
+        let mentions = match &note {
+            Some(note) => self.mentions(daemon, caller, note).await?,
+            None => Vec::new(),
+        };
         self.posting_side(daemon, caller, &thread).await?;
         let invited = self.invitees(daemon, caller, &thread, spaces).await?;
         let invite = Invite {
             poster: self.poster(daemon, caller, None, &thread.holder).await?,
             invited,
             note,
+            mentions,
         };
         let (id, outside) = (thread.id, self.records.clone());
         let (thread, follow_ups) = (self.store)

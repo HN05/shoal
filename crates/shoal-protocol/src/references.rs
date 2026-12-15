@@ -1,5 +1,6 @@
 //! What a post or an alert points at: the entities its text names with
 //! `[[selector]]`, and, for a post, places in code.
+use pulldown_cmark::{CodeBlockKind, Event, Tag, TagEnd};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_selectors::{Kind, Query, Reader, Selector};
@@ -49,8 +50,10 @@ impl Reference {
 /// text was written. A set keeps its members of that moment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Mention {
-    /// The selector between the brackets as its writer wrote it, which
-    /// the text holds.
+    /// The key between the brackets that the text holds: the selector as
+    /// its writer wrote it, or, in an alert that quotes posts, the whole
+    /// selector, followed by `~2`, `~3` and so on for each other snapshot
+    /// by that selector.
     pub written: String,
     /// What it names: in full as Shoal keeps it, and in the reader's own
     /// numbering as a reader receives it. A current entity, such as `.`,
@@ -151,15 +154,140 @@ pub fn read_by(references: Vec<Reference>, reader: &Reader) -> Vec<Reference> {
 /// as written.
 pub fn rendered(text: &str, references: &[Reference]) -> String {
     let mentions: Vec<&Mention> = references.iter().filter_map(Reference::mention).collect();
-    rendered_with(text, &mentions)
+    rendered_with(text, &mentions, Mention::text)
 }
 
 /// [`rendered`], for the mentions alone.
 pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
-    rendered_with(text, &mentions.iter().collect::<Vec<_>>())
+    let mentions: Vec<&Mention> = mentions.iter().collect();
+    rendered_with(text, &mentions, Mention::text)
 }
 
-fn rendered_with(text: &str, mentions: &[&Mention]) -> String {
+/// `text` with each `[[selector]]` that a mention of `mentions` stands for
+/// written by a key that names it among the texts one alert quotes, which
+/// `quoted` holds the mentions of: its whole selector, so that two writers'
+/// `[[t5]]` stay two threads, followed by `~2`, `~3` and so on where an
+/// earlier quoted text kept another snapshot by that selector. It closes a
+/// fence it leaves open, and ends its paragraph after a backtick that pairs
+/// with none, so that it is code exactly where it was after the alert
+/// writes another text after it; [`labelled`] writes it after its author.
+/// Adds the mentions it writes to `quoted`.
+pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> String {
+    let keys: Vec<(&str, String)> = (mentions.iter())
+        .map(|mention| (mention.written.as_str(), quoted_key(mention, quoted)))
+        .collect();
+    let mentions: Vec<&Mention> = mentions.iter().collect();
+    let quoted = rendered_with(text, &mentions, |mention| {
+        let key = keys.iter().find(|(written, _)| *written == mention.written);
+        format!(
+            "[[{}]]",
+            key.map_or(mention.written.as_str(), |(_, key)| key)
+        )
+    });
+    paragraph_ended(fence_closed(quoted))
+}
+
+/// `quoted`, a text [`quote`] quoted, after `label`: on the same line when
+/// it is one line and the label leaves no backtick unpaired, else in a block
+/// of its own, where Markdown reads its lines as it does without the label.
+pub fn labelled(label: &str, quoted: &str) -> String {
+    match quoted.contains('\n') || backtick_unpaired(label) {
+        true => format!("{label}\n\n{quoted}"),
+        false => format!("{label} {quoted}"),
+    }
+}
+
+/// `text`, ending its paragraph where a backtick in it pairs with none, so
+/// that a backtick in the text after it cannot pair with that one and make
+/// the references between them code.
+fn paragraph_ended(text: String) -> String {
+    match backtick_unpaired(&text) {
+        true => format!("{text}\n\n"),
+        false => text,
+    }
+}
+
+fn backtick_unpaired(text: &str) -> bool {
+    let mut in_block = false;
+    pulldown_cmark::Parser::new(text).any(|event| match event {
+        Event::Start(Tag::CodeBlock(_)) => {
+            in_block = true;
+            false
+        }
+        Event::End(TagEnd::CodeBlock) => {
+            in_block = false;
+            false
+        }
+        Event::Text(text) => !in_block && text.contains('`'),
+        _ => false,
+    })
+}
+
+/// `text`, closing the fenced code block it leaves open at its end, so that
+/// a text quoted after it is no code.
+fn fence_closed(mut text: String) -> String {
+    let parser = pulldown_cmark::Parser::new(&text).into_offset_iter();
+    let last_fenced = parser
+        .filter_map(|(event, range)| match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => Some(range),
+            _ => None,
+        })
+        .last();
+    let Some(range) = last_fenced.filter(|range| range.end == text.len()) else {
+        return text;
+    };
+    let block = &text[range];
+    let opening = block.trim_start_matches(' ');
+    let Some(mark) = opening.chars().next() else {
+        return text;
+    };
+    let run = opening.len() - opening.trim_start_matches(mark).len();
+    let mut lines = block.trim_end_matches('\n').lines();
+    lines.next();
+    let closing = lines.last().map(str::trim);
+    if closing.is_some_and(|line| line.len() >= run && line.chars().all(|c| c == mark)) {
+        return text;
+    }
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.extend(std::iter::repeat_n(mark, run));
+    text
+}
+
+/// The key `mention` takes among `quoted`, which it joins unless an equal
+/// snapshot did.
+fn quoted_key(mention: &Mention, quoted: &mut Vec<Mention>) -> String {
+    let whole = mention.selector.to_string();
+    for occurrence in 1.. {
+        let key = match occurrence {
+            1 => whole.clone(),
+            n => format!("{whole}~{n}"),
+        };
+        match quoted.iter().find(|known| known.written == key) {
+            Some(known) if known.same_snapshot(mention) => return key,
+            Some(_) => continue,
+            None => {
+                quoted.push(Mention {
+                    written: key.clone(),
+                    ..mention.clone()
+                });
+                return key;
+            }
+        }
+    }
+    unreachable!("some occurrence of a key is free")
+}
+
+impl Mention {
+    fn same_snapshot(&self, other: &Self) -> bool {
+        (self.selector == other.selector)
+            && (self.entities == other.entities)
+            && (self.total == other.total)
+    }
+}
+
+fn rendered_with(text: &str, mentions: &[&Mention], render: impl Fn(&Mention) -> String) -> String {
     if mentions.is_empty() {
         return text.to_owned();
     }
@@ -170,7 +298,7 @@ fn rendered_with(text: &str, mentions: &[&Mention]) -> String {
             continue;
         };
         rendered.push_str(&text[copied..span.start]);
-        rendered.push_str(&mention.text());
+        rendered.push_str(&render(mention));
         copied = span.end;
     }
     rendered.push_str(&text[copied..]);

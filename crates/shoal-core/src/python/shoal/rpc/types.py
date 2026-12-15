@@ -5085,8 +5085,10 @@ class Mention:
     total: int
     """How many entities it named in all."""
     written: str
-    """The selector between the brackets as its writer wrote it, which
-    the text holds."""
+    """The key between the brackets that the text holds: the selector as
+    its writer wrote it, or, in an alert that quotes posts, the whole
+    selector, followed by `~2`, `~3` and so on for each other snapshot
+    by that selector."""
     entities: Optional[List[Mentioned]] = None
     """The entities it named, at most [`MAX_MEMBERS`]."""
 
@@ -5737,8 +5739,10 @@ class ReferenceEntities:
     total: int
     """How many entities it named in all."""
     written: str
-    """The selector between the brackets as its writer wrote it, which
-    the text holds."""
+    """The key between the brackets that the text holds: the selector as
+    its writer wrote it, or, in an alert that quotes posts, the whole
+    selector, followed by `~2`, `~3` and so on for each other snapshot
+    by that selector."""
     target: Literal["entities"] = "entities"
     entities: Optional[List[Mentioned]] = None
     """The entities it named, at most [`MAX_MEMBERS`]."""

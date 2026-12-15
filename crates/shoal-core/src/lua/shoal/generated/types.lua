@@ -2911,7 +2911,7 @@
 ---@field entities? shoal.Mentioned[] The entities it named, at most [`MAX_MEMBERS`].
 ---@field selector shoal.Query What it names: in full as Shoal keeps it, and in the reader's own numbering as a reader receives it. A current entity, such as `.`, is the entity it was.
 ---@field total integer How many entities it named in all.
----@field written string The selector between the brackets as its writer wrote it, which the text holds.
+---@field written string The key between the brackets that the text holds: the selector as its writer wrote it, or, in an alert that quotes posts, the whole selector, followed by `~2`, `~3` and so on for each other snapshot by that selector.
 
 ---One entity a reference names.
 ---@class shoal.Mentioned
@@ -3423,7 +3423,7 @@
 ---@field entities? shoal.Mentioned[] The entities it named, at most [`MAX_MEMBERS`].
 ---@field selector shoal.Query What it names: in full as Shoal keeps it, and in the reader's own numbering as a reader receives it. A current entity, such as `.`, is the entity it was.
 ---@field total integer How many entities it named in all.
----@field written string The selector between the brackets as its writer wrote it, which the text holds.
+---@field written string The key between the brackets that the text holds: the selector as its writer wrote it, or, in an alert that quotes posts, the whole selector, followed by `~2`, `~3` and so on for each other snapshot by that selector.
 
 ---@alias shoal.ReferenceTarget "entities"|"code"
 

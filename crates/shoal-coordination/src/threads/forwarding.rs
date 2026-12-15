@@ -3,6 +3,7 @@ use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::{
     model::Located,
+    references::Mention,
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
@@ -26,6 +27,7 @@ struct Forward {
     side: Side,
     successor: Successor,
     note: String,
+    mentions: Vec<Mention>,
     unlink: bool,
     seen: Seen,
 }
@@ -54,7 +56,7 @@ impl Forward {
                 post: &post,
                 files: &[],
                 code: &[],
-                mentions: &[],
+                mentions: &self.mentions,
                 in_chat: false,
                 forwards: Some(self.successor.party.as_ref()),
                 invited: &[],
@@ -162,6 +164,7 @@ impl Coordination {
         if !note.is_empty() {
             crate::validate::agent_message(&note).context("invalid note")?;
         }
+        let mentions = self.mentions(daemon, caller, &note).await?;
         let successor = match side {
             Side::Holder => self.next_holder(daemon, &thread, to).await?,
             Side::Opener => self.next_opener(daemon, &thread, to).await?,
@@ -171,6 +174,7 @@ impl Coordination {
             side,
             successor,
             note,
+            mentions,
             unlink,
             seen: Seen::of(&thread),
         };

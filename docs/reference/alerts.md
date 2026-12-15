@@ -85,8 +85,11 @@ An alert's text names entities with `[[selector]]`, as a
 [post's](threads.md#reference-entities) does. Shoal resolves each reference
 when the alert is sent, and refuses the alert when a reference to one entity
 names none. The recipient reads each reference in its own numbering, and
-`--json` lists them as the alert's `references`. An alert to a space on
-another machine arrives with its references already in plain text.
+`--json` lists them as the alert's `references`. In an alert that quotes
+posts, such as a forward's, each reference's `written` is the key its text
+holds: the whole selector, followed by `~2`, `~3` and so on for each other
+snapshot by that selector. An alert to a space on another machine arrives with
+its references already in plain text.
 
 ## Attach files
 

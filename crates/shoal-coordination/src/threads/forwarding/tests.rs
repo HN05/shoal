@@ -28,6 +28,7 @@ async fn a_forward_tells_the_new_holder() {
             party: Some(ThreadSpace::here(tree.sibling.id.clone())),
         },
         note: String::new(),
+        mentions: Vec::new(),
         unlink: false,
         seen: Seen::of(&thread),
     };

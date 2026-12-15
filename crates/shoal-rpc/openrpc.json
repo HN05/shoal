@@ -7586,7 +7586,7 @@
             "type": "integer"
           },
           "written": {
-            "description": "The selector between the brackets as its writer wrote it, which\nthe text holds.",
+            "description": "The key between the brackets that the text holds: the selector as\nits writer wrote it, or, in an alert that quotes posts, the whole\nselector, followed by `~2`, `~3` and so on for each other snapshot\nby that selector.",
             "type": "string"
           }
         },
