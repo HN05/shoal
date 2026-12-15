@@ -522,7 +522,7 @@ fn a_restore_removed_offline_supersedes_the_importers_completion_on_reconnection
     keep(&tx, &importer, &completed);
     assert!(!completed_removal(&tx.state(), &id));
     assert_eq!(kept(&tx.state()), Vec::new());
-    assert_eq!(keep(&tx, &source, &restored), [id.clone()]);
+    assert_eq!(keep(&tx, &source, &restored), restored.restored);
     assert!(!completed_removal(&tx.state(), &id));
     keep(&tx, &importer, &completed);
     assert!(!completed_removal(&tx.state(), &id));
