@@ -125,7 +125,7 @@ pub(crate) fn validate_agent_dirs(directories: &[String]) -> Result<()> {
 /// The bounds one layer states; a range split across layers is checked
 /// again once they combine.
 pub(crate) fn validate_port_range(start: Option<u16>, end: Option<u16>) -> Result<()> {
-    ensure!(start != Some(0), "ports.start must be between 1 and 65535");
+    crate::config_error::ensure("ports.start", start != Some(0), format_args!("ports.start must be between 1 and 65535"))?;
     if let (Some(start), Some(end)) = (start, end) {
         ensure!(
             start <= end,
@@ -149,11 +149,7 @@ impl AutoCleanup {
 }
 
 pub(crate) fn validate_idle_minutes(key: &str, minutes: u64) -> Result<()> {
-    ensure!(
-        minutes > 0 && minutes <= 525600,
-        "{key} must be between 1 and 525600"
-    );
-    Ok(())
+    crate::config_error::ensure(key, minutes > 0 && minutes <= 525600, format_args!("{key} must be between 1 and 525600"))
 }
 
 impl Restore {
@@ -349,10 +345,10 @@ impl Config {
     fn resolve_over(&self, global: [GlobalLayer; 2], layers: &ConfigLayers) -> Result<Effective> {
         let settings = resolve::Stack::over(global, layers)?.resolve()?;
         let agents = settings.agents.describe();
-        crate::ai::validate(&agents)?;
-        crate::config::proxies::validate_references(&agents, &self.machine.proxies)?;
+        crate::config_error::at(&["agents"], crate::ai::validate(&agents))?;
+        crate::config_error::at(&["agents"], crate::config::proxies::validate_references(&agents, &self.machine.proxies))?;
         let tools = crate::ai::tools(&agents);
-        crate::config::proxies::validate_routes(&tools, &self.machine.proxies)?;
+        crate::config_error::at(&["agents"], crate::config::proxies::validate_routes(&tools, &self.machine.proxies))?;
         let proxies = crate::config::proxies::routes(&tools, &self.machine.proxies);
         let agent_secrets = resolve::agent_secrets(&settings, &self.triggers(), layers);
         Ok(Effective::new(settings, tools, proxies, agent_secrets))

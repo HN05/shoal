@@ -21,10 +21,16 @@ pub(crate) fn validate(proxies: &Proxies) -> Result<()> {
 pub(crate) fn validate_references(agents: &crate::ai::Agents, proxies: &Proxies) -> Result<()> {
     for (path, agent) in agents.entries() {
         if let Some(proxy) = agent.proxy.as_ref().and_then(Choice::entry) {
-            ensure!(
-                proxies.contains_key(proxy),
-                "{path}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
-            );
+            crate::config_error::key(
+                &format!("{path}.proxy"),
+                (|| {
+                    ensure!(
+                        proxies.contains_key(proxy),
+                        "{path}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
+                    );
+                    Ok(())
+                })(),
+            )?;
         }
     }
     Ok(())

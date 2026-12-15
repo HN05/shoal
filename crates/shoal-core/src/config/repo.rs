@@ -1,3 +1,4 @@
+use crate::config_error::at;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -167,44 +168,77 @@ impl RepoConfig {
     /// Each option's value on its own; layers combine into settings that
     /// [`Stack::resolve`](crate::config::resolve::Stack::resolve) checks again.
     pub(crate) fn validate(&self) -> Result<()> {
-        crate::named_commands::validate(&self.commands)?;
-        self.agents.validate()?;
-        crate::config::modes::validate(self)?;
-        for name in [&self.git_profile, &self.agents.git_profile]
-            .into_iter()
-            .flatten()
-        {
-            crate::validate::name("git profile", name)?;
+        at(
+            &["commands"],
+            crate::named_commands::validate(&self.commands),
+        )?;
+        at(&["agents"], self.agents.validate())?;
+        at(&["modes"], crate::config::modes::validate(self))?;
+        for (path, name) in [
+            (&["git_profile"][..], &self.git_profile),
+            (&["agents", "git_profile"][..], &self.agents.git_profile),
+        ] {
+            if let Some(name) = name {
+                at(path, crate::validate::name("git profile", name))?;
+            }
         }
         for &kind in crate::config::hooks::HookKind::ALL {
-            kind.validate(kind.repository_command(self))?;
+            crate::config_error::key(kind.key(), kind.validate(kind.repository_command(self)))?;
         }
-        self.containers.validate()?;
-        self.cleanup.validate()?;
-        self.alerts.validate()?;
-        self.gate.validate()?;
-        self.ci.validate()?;
-        self.conflicts.validate()?;
-        self.runner.validate()?;
-        crate::config::validate_port_range(self.ports.start, self.ports.end)?;
+        at(&["containers"], self.containers.validate())?;
+        at(&["cleanup"], self.cleanup.validate())?;
+        at(&["alerts"], self.alerts.validate())?;
+        at(&["gate"], self.gate.validate())?;
+        at(&["ci"], self.ci.validate())?;
+        at(&["conflicts"], self.conflicts.validate())?;
+        at(&["runner"], self.runner.validate())?;
+        at(
+            &["ports"],
+            crate::config::validate_port_range(self.ports.start, self.ports.end),
+        )?;
         for (name, definition) in &self.ports.definitions {
-            crate::validate::lowercase_name("port", name)
-                .with_context(|| format!("invalid configured port name: {name}"))?;
-            ensure!(
-                definition.port != Some(0),
-                "configured port {name} cannot use port zero"
-            );
+            at(
+                &["ports", name],
+                crate::validate::lowercase_name("port", name)
+                    .with_context(|| format!("invalid configured port name: {name}")),
+            )?;
+            at(
+                &["ports", name, "port"],
+                (|| {
+                    ensure!(
+                        definition.port != Some(0),
+                        "configured port {name} cannot use port zero"
+                    );
+                    Ok(())
+                })(),
+            )?;
         }
-        crate::resources::definitions(&self.resources, &self.resource_pools)?;
-        crate::triggers::validate(&self.triggers)?;
-        crate::env::validate_configured_environment(&self.env)?;
-        crate::config::validate_agent_dirs(self.agents.dirs.as_deref().unwrap_or_default())?;
-        validate_caches(&self.caches)?;
-        crate::config::mcp::validate(&self.mcp)?;
-        shoal_protocol::demos::validate(&self.demos)?;
-        crate::config::presets::validate(self.setup.presets.as_deref().unwrap_or_default())?;
-        crate::secrets::validate(&self.secrets)?;
-        self.setup.seed.validate()?;
+        at(
+            if self.resource_pools.is_empty() {
+                &["resources"][..]
+            } else {
+                &["resource_pools"][..]
+            },
+            crate::resources::definitions(&self.resources, &self.resource_pools),
+        )?;
+        at(&["triggers"], crate::triggers::validate(&self.triggers))?;
+        at(
+            &["env"],
+            crate::env::validate_configured_environment(&self.env),
+        )?;
+        at(
+            &["agents", "dirs"],
+            crate::config::validate_agent_dirs(self.agents.dirs.as_deref().unwrap_or_default()),
+        )?;
+        at(&["caches"], validate_caches(&self.caches))?;
+        at(&["mcp"], crate::config::mcp::validate(&self.mcp))?;
+        at(&["demos"], shoal_protocol::demos::validate(&self.demos))?;
+        at(
+            &["setup", "presets"],
+            crate::config::presets::validate(self.setup.presets.as_deref().unwrap_or_default()),
+        )?;
+        at(&["secrets"], crate::secrets::validate(&self.secrets))?;
+        at(&["setup", "seed"], self.setup.seed.validate())?;
         Ok(())
     }
 }

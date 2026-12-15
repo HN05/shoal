@@ -2,7 +2,7 @@
 //! place of a value names another key of the same table. A file's
 //! references are taken out before its tables are read, and followed once
 //! every layer is in, so a key takes the other's final value.
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use toml::de::{DeTable, DeValue};
@@ -98,8 +98,8 @@ pub(crate) fn follow<T: Serialize + DeserializeOwned>(
     let mut pending = in_effect(layers, references)?;
     while !pending.is_empty() {
         let (layer, reference) = pending.remove(ready(&pending, root)?);
-        let value = reference.target_value(&merged(layers)?, root)?;
-        layers[layer] = reference.give(&layers[layer], value, root)?;
+        let value = reference.checked(root, reference.target_value(&merged(layers)?, root))?;
+        layers[layer] = reference.checked(root, reference.give(&layers[layer], value, root))?;
     }
     Ok(())
 }
@@ -144,16 +144,28 @@ fn ready(pending: &[(usize, Reference)], root: &str) -> Result<usize> {
         return Ok(index);
     }
     let (_, reference) = &pending[0];
-    bail!(
-        "{} = {{ same_as = {:?} }}: {} and {} form a cycle of same_as references",
-        reference.key_name(root),
-        reference.target,
-        reference.key_name(root),
-        reference.target_name(root)
+    reference.checked(
+        root,
+        Err(anyhow::anyhow!(
+            "{} = {{ same_as = {:?} }}: {} and {} form a cycle of same_as references",
+            reference.key_name(root),
+            reference.target,
+            reference.key_name(root),
+            reference.target_name(root)
+        )),
     )
 }
 
 impl Reference {
+    fn checked<T>(&self, root: &str, result: Result<T>) -> Result<T> {
+        let mut path = Vec::new();
+        if !root.is_empty() {
+            path.push(root);
+        }
+        path.extend(self.key_path());
+        crate::config_error::at(&path, result)
+    }
+
     fn target_value(&self, combined: &Value, root: &str) -> Result<Value> {
         let value = lookup(combined, &self.target_path()).filter(|value| has_value(value));
         let value = value.with_context(|| {

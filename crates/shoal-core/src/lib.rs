@@ -11,6 +11,7 @@ pub mod build;
 pub mod build_tools;
 pub mod caches;
 pub mod config;
+mod config_error;
 pub mod config_file;
 pub mod daemon_handoff;
 pub mod daemon_owner;

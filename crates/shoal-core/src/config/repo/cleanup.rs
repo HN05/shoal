@@ -23,10 +23,11 @@ pub struct CleanupConfig {
 impl CleanupConfig {
     pub(crate) fn validate(&self) -> anyhow::Result<()> {
         if let Some(minutes) = self.grace_minutes {
-            anyhow::ensure!(
+            crate::config_error::ensure(
+                "cleanup.grace_minutes",
                 minutes <= 525600,
-                "cleanup.grace_minutes must be at most 525600"
-            );
+                format_args!("cleanup.grace_minutes must be at most 525600"),
+            )?;
         }
         for (key, minutes) in [
             ("cleanup.auto.idle_minutes", self.auto.idle_minutes),
@@ -37,16 +38,18 @@ impl CleanupConfig {
             }
         }
         if let Some(days) = self.restore.retention_days {
-            anyhow::ensure!(
+            crate::config_error::ensure(
+                "cleanup.restore.retention_days",
                 (1..=3650).contains(&days),
-                "cleanup.restore.retention_days must be between 1 and 3650"
-            );
+                format_args!("cleanup.restore.retention_days must be between 1 and 3650"),
+            )?;
         }
         if let Some(megabytes) = self.restore.archive_max_mb {
-            anyhow::ensure!(
+            crate::config_error::ensure(
+                "cleanup.restore.archive_max_mb",
                 megabytes <= 10240,
-                "cleanup.restore.archive_max_mb must be at most 10240"
-            );
+                format_args!("cleanup.restore.archive_max_mb must be at most 10240"),
+            )?;
         }
         Ok(())
     }
