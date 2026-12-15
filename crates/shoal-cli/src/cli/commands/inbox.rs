@@ -470,8 +470,8 @@ impl ItemExt for Item {
             Self::Approval { request } => super::approvals::about(request),
             Self::NeedsInput { workspace } => title(workspace),
             Self::Blocked { workspace } => blocked_by(workspace.progress.as_ref()),
-            Self::Asleep { workspace } => asleep(workspace.asleep.as_ref()),
-            Self::ChatAsleep { chat } => asleep(chat.asleep.as_ref()),
+            Self::Asleep { workspace } => asleep(workspace.asleep.as_ref(), workspace.sleep),
+            Self::ChatAsleep { chat } => asleep(chat.asleep.as_ref(), chat.sleep),
             Self::ChatBlocked { chat } => blocked_by(chat.progress.as_ref()),
             Self::Failed { workspace } => workspace
                 .error
@@ -531,8 +531,8 @@ impl ItemExt for Item {
             } => thread_note(thread),
             Self::Untracked { .. } => "adopt it with shoal adopt".to_owned(),
             Self::SyncFailed { .. } => "retry with shoal repo sync".to_owned(),
-            Self::Asleep { workspace } => ui::wake_now(workspace.number),
-            Self::ChatAsleep { chat } => ui::wake_now(chat.number),
+            Self::Asleep { workspace } => ui::wake_now(workspace.number, workspace.sleep),
+            Self::ChatAsleep { chat } => ui::wake_now(chat.number, chat.sleep),
             Self::StartFailed { number, .. } => {
                 format!(
                     "start it again with shoal resume {number}, or remove it with shoal rm {number}",
@@ -560,8 +560,10 @@ fn thread_note(thread: &Thread) -> String {
         .join("; ")
 }
 
-fn asleep(asleep: Option<&crate::model::Asleep>) -> String {
-    asleep.map(ui::asleep_label).unwrap_or_default()
+fn asleep(asleep: Option<&crate::model::Asleep>, sleep: Option<crate::state::Sleep>) -> String {
+    asleep
+        .map(|agent| ui::asleep_label(agent, sleep))
+        .unwrap_or_default()
 }
 
 fn blocked_by(progress: Option<&shoal_protocol::progress::Progress>) -> String {

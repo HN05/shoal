@@ -906,19 +906,19 @@ fn an_asleep_agent_due_to_wake_shows_what_holds_its_restore() {
     let mut asleep =
         crate::model::Asleep::new(shoal_protocol::agent_ends::EndCause::IdleSleep, true);
     assert_eq!(
-        asleep_label(&asleep),
+        asleep_label(&asleep, None),
         "idle while the user is away; wakes once an update arrives for it"
     );
 
     asleep.held = Some(HeldBy::MaxHeavyAgents);
-    let label = asleep_label(&asleep);
+    let label = asleep_label(&asleep, None);
     assert!(
         label.contains("An update arrived; held back: machine.max_heavy_agents"),
         "{label}"
     );
 
     asleep.between_turns = false;
-    let label = asleep_label(&asleep);
+    let label = asleep_label(&asleep, None);
     assert!(
         label.contains("due to wake, held by machine.max_heavy_agents"),
         "{label}"

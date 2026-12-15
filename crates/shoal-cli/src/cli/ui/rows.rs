@@ -435,10 +435,13 @@ fn inherited_label(inherited: Option<&InheritedRank>) -> String {
     format!(" (from {}, {why})", inherited.from)
 }
 
-pub fn asleep_label(asleep: &Asleep) -> String {
+pub fn asleep_label(asleep: &Asleep, sleep: Option<crate::state::Sleep>) -> String {
     use shoal_protocol::agent_ends::Wake;
 
     let reason = asleep.reason();
+    if sleep == Some(crate::state::Sleep::Manual) {
+        return format!("{reason}. Manual sleep holds updates");
+    }
     let Some(held) = &asleep.held else {
         return format!("{reason}; wakes once {}", asleep.wakes_when());
     };
@@ -460,7 +463,13 @@ pub fn restart_label(restart: &AgentRestart) -> &'static str {
     }
 }
 
-pub fn wake_now(number: SpaceNumber) -> String {
+pub fn wake_now(number: SpaceNumber, sleep: Option<crate::state::Sleep>) -> String {
+    if sleep == Some(crate::state::Sleep::Manual) {
+        return format!(
+            "end manual sleep with shoal sleep {} --undo",
+            shoal_selectors::Selector::from(number)
+        );
+    }
     format!(
         "wake it now with shoal attach {number} or shoal queue start {number}",
         number = shoal_selectors::Selector::from(number)

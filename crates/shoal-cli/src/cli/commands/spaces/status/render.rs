@@ -432,7 +432,10 @@ fn render_sleep(out: &mut Text, sleep: Option<crate::state::Sleep>, wake_at: Opt
 fn render_asleep<W: RepositoryPart>(out: &mut Text, space: &Space<W>) {
     let asleep = (space.asleep.as_ref()).filter(|_| space.space_state.agent.asleep());
     if let Some(asleep) = asleep {
-        let (label, wake) = (ui::asleep_label(asleep), ui::wake_now(space.number));
+        let (label, wake) = (
+            ui::asleep_label(asleep, space.sleep),
+            ui::wake_now(space.number, space.sleep),
+        );
         writeln!(out, "Asleep:        {label}; {wake}");
         if !asleep.keeps.is_empty() {
             let kept: Vec<String> = asleep.keeps.iter().map(kept_label).collect();
