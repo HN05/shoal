@@ -131,16 +131,23 @@ pub fn load(workspace_dir: &Path) -> Result<(RepoConfig, modes::Files)> {
 }
 
 /// Read usable settings without changing a rejected value on disk.
-fn read_file(path: &Path) -> Result<(RepoConfig, Vec<crate::config::recovery::Diagnostic>)> {
+fn read_file(
+    path: &Path,
+) -> Result<(
+    RepoConfig,
+    Vec<crate::config::recovery::Diagnostic>,
+    crate::config::signing_secrets::Exclusions,
+)> {
     let mut diagnostics = Vec::new();
     let mut sources = [crate::config::recovery::Source::read(
         path.to_owned(),
         &mut diagnostics,
     )?];
+    let signing_secrets = sources[0].signing_secrets.clone();
     let config = crate::config::recovery::recover(&mut sources, &mut diagnostics, |sources| {
         sources[0].parse(parse)
     })?;
-    Ok((config, diagnostics))
+    Ok((config, diagnostics, signing_secrets))
 }
 
 pub fn read_local(
@@ -149,12 +156,14 @@ pub fn read_local(
     RepoConfig,
     modes::Files,
     Vec<crate::config::recovery::Diagnostic>,
+    crate::config::signing_secrets::Exclusions,
 )> {
-    let (mut config, mut diagnostics) = read_file(&local_config_path(repository_dir))?;
+    let (mut config, mut diagnostics, signing_secrets) =
+        read_file(&local_config_path(repository_dir))?;
     let directory = repository_dir.join(LOCAL_DIR);
     resolve_script_paths(&mut config, &directory);
     let files = modes::fill_recovering(&mut config, &[directory], &mut diagnostics)?;
-    Ok((config, files, diagnostics))
+    Ok((config, files, diagnostics, signing_secrets))
 }
 
 pub fn read(
@@ -163,6 +172,7 @@ pub fn read(
     RepoConfig,
     modes::Files,
     Vec<crate::config::recovery::Diagnostic>,
+    crate::config::signing_secrets::Exclusions,
 )> {
     if WORKTREE_FILES
         .iter()
@@ -176,11 +186,11 @@ pub fn read(
         .into());
     }
     let path = worktree_config_path(workspace_dir);
-    let (mut config, mut diagnostics) = read_file(&path)?;
+    let (mut config, mut diagnostics, signing_secrets) = read_file(&path)?;
     let files = modes::fill_recovering(
         &mut config,
         &[workspace_dir.to_owned(), workspace_dir.join(".shoal")],
         &mut diagnostics,
     )?;
-    Ok((config, files, diagnostics))
+    Ok((config, files, diagnostics, signing_secrets))
 }

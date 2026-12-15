@@ -117,7 +117,7 @@ fn repository_combinations_fall_back_and_a_repair_applies_on_the_next_read() -> 
     let file = root.path().join(".shoal.toml");
     let invalid = "[ports]\nend = 4000\n[sleep]\nenabled = false\n[agents.profiles.custom]\nbase = 'missing'\n[permissions]\npush = 'bad'\n";
     std::fs::write(&file, invalid)?;
-    let (worktree_file, worktree_template_files, diagnostics) = repo::read(root.path())?;
+    let (worktree_file, worktree_template_files, diagnostics, _) = repo::read(root.path())?;
     let layers = repo::ConfigLayers {
         worktree_file,
         worktree_template_files,
@@ -137,7 +137,7 @@ fn repository_combinations_fall_back_and_a_repair_applies_on_the_next_read() -> 
     assert_eq!(std::fs::read_to_string(&file)?, invalid);
     assert!(repo::parse(invalid).is_err());
     std::fs::write(&file, "[ports]\nend = 55000\n[sleep]\nenabled = false\n")?;
-    let (worktree_file, worktree_template_files, diagnostics) = repo::read(root.path())?;
+    let (worktree_file, worktree_template_files, diagnostics, _) = repo::read(root.path())?;
     let fixed = config.resolve(&repo::ConfigLayers {
         worktree_file,
         worktree_template_files,
@@ -347,7 +347,7 @@ fn an_mcp_server_without_a_command_recovers_in_global_and_repository_layers() ->
     std::fs::create_dir(&worktree)?;
     let path = worktree.join(".shoal.toml");
     std::fs::write(&path, text)?;
-    let (worktree_file, worktree_template_files, diagnostics) =
+    let (worktree_file, worktree_template_files, diagnostics, _) =
         super::super::repo::read(&worktree)?;
     let repository = super::super::repo::ConfigLayers {
         worktree_file,

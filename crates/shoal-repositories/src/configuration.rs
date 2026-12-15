@@ -105,16 +105,14 @@ impl Repositories {
                 (file, None)
             }
         };
-        let layers = self
+        let mut layers = self
             .config_layers(config, workspace.repository_id(), &workspace.path, file)
             .await?;
         let signing_secrets =
             (self.withheld_signing_secrets(workspace, &layers.local_config)).await;
-        Ok(ConfigLayers {
-            rejected_worktree_file: rejected,
-            signing_secrets,
-            ..layers
-        })
+        layers.rejected_worktree_file = rejected;
+        layers.signing_secrets.extend(signing_secrets);
+        Ok(layers)
     }
 
     /// The secrets that `workspace`'s agents may not receive beyond those
@@ -318,7 +316,7 @@ impl Repositories {
     /// The config file the checkout of `repository` tracks, as TOML, which
     /// another machine reads it by before it has the repository.
     pub async fn tracked_config(&self, repository: &Repository) -> Result<String> {
-        let (file, _, _) = self.worktree_file(&repository.path).await?;
+        let (file, _, _, _) = self.worktree_file(&repository.path).await?;
         Ok(toml::to_string(&file)?)
     }
 
@@ -398,7 +396,7 @@ impl Repositories {
         config: &Config,
         repository_id: &RepositoryId,
         worktree: &Path,
-        (worktree_file, worktree_template_files, mut diagnostics): LoadedFile,
+        (worktree_file, worktree_template_files, mut diagnostics, signing_secrets): LoadedFile,
     ) -> Result<ConfigLayers> {
         let repository = self.repository(repository_id).await?;
         let label = format!(
@@ -408,13 +406,16 @@ impl Repositories {
         );
         let directory = self.local_config_directory(repository).await?;
         let local_path = directory.as_deref().map(config::repo::local_config_path);
-        let (local_config, local_template_files, local_diagnostics) = match directory {
-            Some(directory) => {
-                off_runtime::run(move || config::repo::read_local(&directory)).await?
-            }
-            None => Default::default(),
-        };
+        let (local_config, local_template_files, local_diagnostics, local_signing_secrets) =
+            match directory {
+                Some(directory) => {
+                    off_runtime::run(move || config::repo::read_local(&directory)).await?
+                }
+                None => Default::default(),
+            };
         diagnostics.extend(local_diagnostics);
+        let mut signing_secrets = signing_secrets.withheld(&local_config.secrets);
+        signing_secrets.extend(local_signing_secrets.withheld(&local_config.secrets));
         let parsed_diagnostics = diagnostics.clone();
         let layers = ConfigLayers {
             worktree_file,
@@ -424,6 +425,7 @@ impl Repositories {
             diagnostics,
             worktree_path: Some(config::repo::worktree_config_path(worktree)),
             local_path,
+            signing_secrets,
             ..Default::default()
         };
         let layers = resolution::recover_layers(config, layers).await?;
@@ -486,6 +488,7 @@ type LoadedFile = (
     RepoConfig,
     config::modes::Files,
     Vec<config::recovery::Diagnostic>,
+    config::signing_secrets::Exclusions,
 );
 
 async fn load_worktree_file(path: &Path) -> Result<LoadedFile> {
