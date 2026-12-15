@@ -3,6 +3,108 @@ use shoal_protocol::priority::Priority;
 use shoal_protocol::protocol::RetryStart;
 
 use super::*;
+use crate::queue::state::AgentQueue;
+
+#[tokio::test]
+async fn disk_protection_requeues_workspace_and_chat_launches_with_status_guidance() -> Result<()> {
+    for chat in [false, true] {
+        let fixture = Fixture::new().await;
+        limit_globally(&fixture, 1);
+        let space = if chat {
+            fixture.stopped_chat("work", "chat", None).await
+        } else {
+            fixture.workspace("work").await.id
+        };
+        let request = QueueRequest {
+            name: "work".into(),
+            start: QueuedStart {
+                launch: claude(),
+                pr: None,
+            },
+            env: BTreeMap::new(),
+            space: SpaceSelector::id(space),
+            blockers: Vec::new(),
+        };
+        let admission = fixture.agents.queue_add(&*fixture.daemon, request).await?;
+        let entry = admission
+            .entry
+            .ok_or_else(|| anyhow::anyhow!("no launch"))?;
+        assert_eq!(entry.state, QueueState::Starting);
+        fixture.agents.agent_queue.stop_for_disk_space();
+
+        let error = fixture
+            .agents
+            .reserve_queue_entry(&entry.id)
+            .await
+            .unwrap_err();
+        let message = error.to_string();
+        for expected in [
+            "disk protection",
+            "remains queued",
+            "shoal status",
+            "on this machine",
+            "outside a space",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
+        let waiting = live(&fixture).await;
+        let renewed = waiting
+            .first()
+            .ok_or_else(|| anyhow::anyhow!("launch lost: {waiting:?}"))?;
+        assert_eq!(waiting.len(), 1, "{waiting:?}");
+        assert_eq!(renewed.state, QueueState::Queued);
+        assert_ne!(renewed.id, entry.id);
+        assert_eq!(renewed.space_id, entry.space_id);
+        assert!(!fixture.agents.queue_entry_present(&entry.id).await?);
+
+        fixture.agents.agent_queue.end_disk_emergency();
+        dispatch(&fixture).await;
+        let claim = fixture.agents.reserve_queue_entry(&renewed.id).await?;
+        drop(claim);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn shutdown_sleep_away_and_pause_still_requeue_launches() -> Result<()> {
+    let holds: [fn(&AgentQueue, bool); 4] = [
+        AgentQueue::set_suspended,
+        AgentQueue::sleep,
+        AgentQueue::away,
+        |queue, held| queue.pause(held.then(crate::time::UnixTime::now)),
+    ];
+    for hold in holds {
+        let fixture = Fixture::new().await;
+        limit_globally(&fixture, 1);
+        let admission = add(&fixture, "work").await;
+        let entry = admission
+            .entry
+            .ok_or_else(|| anyhow::anyhow!("no launch"))?;
+        hold(&fixture.agents.agent_queue, true);
+        fixture.agents.agent_queue.stop_for_disk_space();
+        fixture.agents.agent_queue.end_disk_emergency();
+
+        let error = fixture
+            .agents
+            .reserve_queue_entry(&entry.id)
+            .await
+            .unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("shutting down or sleeping"), "{message}");
+        assert!(message.contains("away or paused"), "{message}");
+        let waiting = live(&fixture).await;
+        let renewed = waiting
+            .first()
+            .ok_or_else(|| anyhow::anyhow!("launch lost: {waiting:?}"))?;
+        assert_eq!(renewed.state, QueueState::Queued);
+
+        hold(&fixture.agents.agent_queue, false);
+        dispatch(&fixture).await;
+        let claim = fixture.agents.reserve_queue_entry(&renewed.id).await?;
+        drop(claim);
+    }
+    Ok(())
+}
 
 /// Restoring a failed launch queues it again as it was, under a new entry,
 /// and the queue then starts it.

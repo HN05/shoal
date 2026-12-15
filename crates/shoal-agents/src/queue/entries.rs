@@ -353,20 +353,20 @@ impl Agents {
 
     /// Hold the queue gate for an agent taking over `entry`'s slot. Refuses an
     /// entry no longer starting, whose start a stop or completion cancelled.
-    /// Returns one to the queue while the system shuts down or the machine
-    /// sleeps, or once a stop, reload or unsafe reading withdrew the healthy
-    /// readings that admitted it. The gate's claim keeps cancellation out until the
-    /// agent has taken the slot.
+    /// The gate's claim keeps cancellation out until the agent has taken the slot.
     pub async fn reserve_queue_entry(
         &self,
         entry: &QueueEntryId,
     ) -> Result<shoal_daemon_base::claims::Claim> {
         let gate = self.claim_admission().await?;
         if self.agent_queue.holds_admission() {
-            self.return_start(entry).await?;
-            bail!(
+            let reason = if self.agent_queue.disk_emergency() {
+                "disk protection on this machine blocks this launch. The agent remains queued. Run `shoal status` on this machine outside a space to see the current disk problem"
+            } else {
                 "the system is shutting down or sleeping, or its user is away or paused it; the agent queue starts this agent later"
-            );
+            };
+            self.return_start(entry).await?;
+            bail!(reason);
         }
         if !self.recovery_admission_holds(entry) {
             self.return_start(entry).await?;

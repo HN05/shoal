@@ -1061,6 +1061,10 @@ impl AgentQueue {
         }
     }
 
+    pub(crate) fn disk_emergency(&self) -> bool {
+        self.disk_emergency.load(Ordering::SeqCst)
+    }
+
     /// Stop the admitted command or seed build `id` for `cause`, which
     /// `reason` names, returning whether it was there to stop.
     pub fn stop_measured(&self, id: &QueueEntryId, cause: CommandStop, reason: &str) -> bool {
@@ -1223,7 +1227,7 @@ impl AgentQueue {
 
     pub fn holds_admission(&self) -> bool {
         self.suspended()
-            || self.disk_emergency.load(Ordering::SeqCst)
+            || self.disk_emergency()
             || self.asleep.load(Ordering::SeqCst)
             || self.held_away()
             || self.paused_since().is_some()

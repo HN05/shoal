@@ -1118,6 +1118,11 @@ A starting entry keeps its slot until its agent registers. A short grace period
 covers handoffs to the place a host opens, and daemon restarts. A dead start
 thus cannot hold a slot.
 
+An agent that registers while admission is held returns to the queue. When
+disk protection holds admission, the refusal names disk protection and directs
+the user to run `shoal status` outside a space on the launch machine for the
+current disk problem.
+
 The daemon starts admitted entries through a detached CLI worker that carries
 the queuing terminal's origin, since terminal launch logic stays in the CLI.
 [Where an admitted agent runs](../reference/queue.md#where-an-admitted-agent-runs)
