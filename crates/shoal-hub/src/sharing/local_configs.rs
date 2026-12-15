@@ -34,7 +34,6 @@ pub(crate) struct SharedLocalConfigs;
 #[derive(Default)]
 pub(crate) struct LocalConfigs {
     sharing: Sharing,
-    problems: std::sync::Mutex<BTreeMap<Origin, String>>,
     joining: std::sync::Mutex<BTreeSet<Origin>>,
 }
 
@@ -86,11 +85,11 @@ impl Kind for SharedLocalConfigs {
     }
 
     fn sendable<'a>(
-        hub: &'a Hub,
-        daemon: &'a dyn Daemon,
+        _: &'a Hub,
+        _: &'a dyn Daemon,
         edits: Vec<Edit<Self>>,
     ) -> BoxFuture<'a, Vec<Edit<Self>>> {
-        hub.valid_local_configs(daemon, edits).boxed()
+        futures_util::future::ready(edits).boxed()
     }
 
     fn take<'a>(
@@ -258,52 +257,6 @@ impl Hub {
         ))
         .await;
     }
-
-    /// A local config
-    /// without an edit holds the copy agreed on, which parsed, so the
-    /// problem the user last heard of with it is gone.
-    async fn valid_local_configs(
-        &self,
-        daemon: &dyn Daemon,
-        edits: Vec<Edit<SharedLocalConfigs>>,
-    ) -> Vec<Edit<SharedLocalConfigs>> {
-        let (mut valid, mut problems) = (Vec::new(), BTreeMap::new());
-        for edit in edits {
-            match edit.value.as_deref().and_then(problem) {
-                Some(problem) => {
-                    problems.insert(edit.key, problem);
-                }
-                None => valid.push(edit),
-            }
-        }
-        let told = std::mem::replace(
-            &mut *self.shared_local_configs.problems.lock().unwrap(),
-            problems.clone(),
-        );
-        for (origin, problem) in untold(&told, problems) {
-            self.tell_invalid(daemon, &origin, &problem).await;
-        }
-        valid
-    }
-
-    async fn tell_invalid(&self, daemon: &dyn Daemon, origin: &Origin, problem: &str) {
-        let message = format!(
-            "The local config of the shared repository {origin} is invalid, so this machine sends the hub none of its edits: {problem}; fix it, and Shoal sends it"
-        );
-        log!("hub: {message}");
-        (self.notify(
-            daemon,
-            About::named(None),
-            AlertKind::EnvironmentProblem,
-            message,
-        ))
-        .await;
-    }
-}
-
-fn problem(text: &str) -> Option<String> {
-    let parsed = shoal_core::config::repo::parse(text);
-    parsed.err().map(|error| format!("{error:#}"))
 }
 
 struct Written {
@@ -356,15 +309,6 @@ async fn take_local_config(
                 .await
         }
     }
-}
-
-fn untold(
-    told: &BTreeMap<Origin, String>,
-    problems: BTreeMap<Origin, String>,
-) -> Vec<(Origin, String)> {
-    (problems.into_iter())
-        .filter(|(origin, problem)| told.get(origin) != Some(problem))
-        .collect()
 }
 
 #[cfg(test)]

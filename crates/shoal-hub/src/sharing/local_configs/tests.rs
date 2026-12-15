@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use shoal_core::config::Config;
 use shoal_protocol::hub::sharing;
 
@@ -243,37 +244,55 @@ async fn a_registration_shared_without_a_copy_goes_only_once_the_hub_s_copies_ar
 }
 
 #[tokio::test]
-async fn an_invalid_local_config_stays_on_its_machine_without_holding_back_the_others() {
-    let root = tempfile::tempdir().unwrap();
-    let registrations = vec![
-        registered("app", APP, Some(APP), Some("cleanup = 'often'\n")),
-        registered("other", OTHER, Some(OTHER), Some(VALID)),
-    ];
-    let (hub, daemon) = hub(&root, registrations).await;
-    let daemon: Arc<dyn Daemon> = daemon;
-    let own = To::Own(hub.own_member().await.unwrap());
-    for knows in [false, true, true] {
-        let round = hub.share_round::<SharedLocalConfigs>(&daemon, &own, knows);
-        round.await.unwrap();
+async fn invalid_local_edits_and_fixes_reach_another_machine_unchanged() -> anyhow::Result<()> {
+    let source_root = tempfile::tempdir()?;
+    let target_root = tempfile::tempdir()?;
+    let (source, source_daemon) =
+        hub(&source_root, vec![registered("app", APP, Some(APP), None)]).await;
+    let (target, target_daemon) =
+        hub(&target_root, vec![registered("app", APP, Some(APP), None)]).await;
+    let source_daemon: Arc<dyn Daemon> = source_daemon;
+    let target_daemon: Arc<dyn Daemon> = target_daemon;
+    let own = To::Own(source.own_member().await?);
+    let id = RepositoryId::from("app");
+    let mut previous = None;
+    for text in ["cleanup = 'often'\n# original text\n", VALID] {
+        source_daemon
+            .registrations()
+            .take_local_config_copy(&id, previous, Some(text.into()), false)
+            .await?;
+        source
+            .share_round::<SharedLocalConfigs>(&source_daemon, &own, true)
+            .await?;
+        let copies = hub_copies(&source).await;
+        assert_eq!(
+            copies
+                .first()
+                .context("no shared local config")?
+                .value
+                .as_deref(),
+            Some(text)
+        );
+        target
+            .take_sent_copies::<SharedLocalConfigs>(&target_daemon, true, copies)
+            .await?;
+        assert_eq!(
+            target_daemon
+                .registrations()
+                .local_config_text(&id)
+                .await?
+                .as_deref(),
+            Some(text)
+        );
+        assert_eq!(
+            source_daemon
+                .registrations()
+                .local_config_text(&id)
+                .await?
+                .as_deref(),
+            Some(text)
+        );
+        previous = Some(text.into());
     }
-    assert_eq!(hub_copies(&hub).await, [copy(OTHER, Some(VALID), 1)]);
-    let [problem] = alerts_of(&hub, AlertKind::EnvironmentProblem)
-        .await
-        .try_into()
-        .unwrap();
-    assert!(problem.contains(Origin::of(APP).as_str()), "{problem}");
-}
-
-#[test]
-fn the_user_hears_of_a_problem_with_a_local_config_once_until_it_changes() {
-    let (app, web) = (Origin::of(APP), Origin::of(OTHER));
-    let told = BTreeMap::from([
-        (app.clone(), "bad".to_owned()),
-        (web.clone(), "old".to_owned()),
-    ]);
-    let problems = BTreeMap::from([
-        (app.clone(), "bad".to_owned()),
-        (web.clone(), "new".to_owned()),
-    ]);
-    assert_eq!(untold(&told, problems), [(web, "new".to_owned())]);
+    Ok(())
 }
