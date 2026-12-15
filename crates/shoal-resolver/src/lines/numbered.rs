@@ -13,13 +13,7 @@ use crate::daemon::Numbered;
 
 impl Describing<'_> {
     pub(super) async fn thread(&self, number: ItemNumber) -> Result<ThreadLine> {
-        let thread = self.read_thread(number).await?;
-        Ok(ThreadLine {
-            waiting_on: thread.awaits().map(|side| self.party_of(&thread, side)),
-            resolved: (thread.resolution.as_ref()).map(|resolution| resolution.outcome.kind()),
-            thread: thread.kind,
-            name: thread.name,
-        })
+        Ok(self.thread_line(self.read_thread(number).await?))
     }
 
     pub(super) async fn post(&self, thread: ItemNumber, number: u32) -> Result<PostLine> {
@@ -52,7 +46,9 @@ impl Describing<'_> {
         })
     }
 
-    async fn read_thread(&self, number: ItemNumber) -> Result<Thread> {
+    /// The thread `number`, from the report of the machine that keeps it
+    /// where another does.
+    pub(crate) async fn read_thread(&self, number: ItemNumber) -> Result<Thread> {
         let reported = (self.graph.numbered_space(number.space))
             .and_then(|owner| owner.reported.as_ref().map(|reported| (owner, reported)));
         // A thread of this machine reads directly, which checks the caller
@@ -70,6 +66,15 @@ impl Describing<'_> {
             }
         };
         Ok(thread)
+    }
+
+    pub(crate) fn thread_line(&self, thread: Thread) -> ThreadLine {
+        ThreadLine {
+            waiting_on: thread.awaits().map(|side| self.party_of(&thread, side)),
+            resolved: (thread.resolution.as_ref()).map(|resolution| resolution.outcome.kind()),
+            thread: thread.kind,
+            name: thread.name,
+        }
     }
 
     fn party_of(&self, thread: &Thread, side: Side) -> Party {

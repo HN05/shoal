@@ -73,6 +73,13 @@ impl Set {
         last.expect("a set takes at least one step").kind
     }
 
+    /// The kind of the first step, whose owner a set without a start
+    /// takes from its context.
+    fn first_kind(&self) -> Kind {
+        let first = self.walk().into_iter().next();
+        first.expect("a set takes at least one step").kind
+    }
+
     /// Each step in order, with the kind it leads to and its relation.
     pub fn walk(&self) -> Vec<Walk> {
         let mut from = self.from.map(|from| from.kind());
@@ -138,12 +145,28 @@ impl Query {
     /// It as `reader` names it, its owners left out where they are the
     /// reader's.
     pub fn read_by(&self, reader: &Reader) -> Self {
-        self.with_selector(|selector| reader.read(selector))
+        match self {
+            Self::Set(set)
+                if set.from.is_some() && set.from == reader.owner_of(set.first_kind()) =>
+            {
+                Self::Set(Set {
+                    from: None,
+                    ..set.clone()
+                })
+            }
+            _ => self.with_selector(|selector| reader.read(selector)),
+        }
     }
 
     /// It in full, with the owners that `reader`, who wrote it, left out.
     pub fn whole_for(&self, reader: &Reader) -> Self {
-        self.with_selector(|selector| reader.whole(selector))
+        match self {
+            Self::Set(set) if set.from.is_none() => Self::Set(Set {
+                from: reader.owner_of(set.first_kind()),
+                ..set.clone()
+            }),
+            _ => self.with_selector(|selector| reader.whole(selector)),
+        }
     }
 
     fn with_selector(&self, map: impl Fn(Selector) -> Selector) -> Self {

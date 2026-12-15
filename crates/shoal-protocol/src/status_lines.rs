@@ -53,6 +53,56 @@ pub enum Line {
     },
 }
 
+impl Line {
+    /// What names the entity in words: its name or title, the workflow of a
+    /// CI run, or an alert's message.
+    pub fn name(&self) -> Option<String> {
+        let name = match self {
+            Self::Space(space) => space.name.to_string(),
+            Self::Task(task) => task.name.to_string(),
+            Self::Machine(machine) => machine.name.clone(),
+            Self::Repository(repository) => repository.name.clone(),
+            Self::Issue(issue) => issue.title.clone(),
+            Self::Pr(pr) => pr.title.clone(),
+            Self::Ci(run) => run.workflow.clone()?,
+            Self::Thread(thread) => thread.name.clone(),
+            Self::Post(post) => post.text.clone(),
+            Self::Alert(alert) => alert.message.clone(),
+            Self::Approval(approval) => approval.name.clone(),
+            Self::Review(_) | Self::Unread { .. } => return None,
+        };
+        Some(name)
+    }
+
+    /// The entity's state in one word, such as `working`, `draft` or
+    /// `failed`; none for a kind without one.
+    pub fn state(&self) -> Option<String> {
+        let state = match self {
+            Self::Space(space) => space.status.to_string(),
+            Self::Task(task) => task.status.to_string(),
+            Self::Machine(machine) if machine.online => "online".to_owned(),
+            Self::Machine(_) => "offline".to_owned(),
+            Self::Issue(issue) => issue.state.to_string(),
+            Self::Pr(pr) => match (pr.state.state?, pr.state.draft) {
+                (ItemState::Open, true) => "draft".to_owned(),
+                (state, _) => state.to_string(),
+            },
+            Self::Ci(run) => run.state.to_string(),
+            Self::Thread(thread) => match thread.resolved {
+                Some(outcome) => outcome.to_string(),
+                None => "open".to_owned(),
+            },
+            Self::Alert(alert) if alert.read => "read".to_owned(),
+            Self::Alert(_) => "unread".to_owned(),
+            Self::Approval(approval) => approval.status.to_string(),
+            Self::Repository(_) | Self::Post(_) | Self::Review(_) | Self::Unread { .. } => {
+                return None;
+            }
+        };
+        Some(state)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceLine {
     pub name: SpaceName,

@@ -104,7 +104,7 @@ pub(crate) struct Describing<'a> {
 }
 
 impl Describing<'_> {
-    async fn status_line(&self, candidate: &Candidate) -> StatusLine {
+    pub(crate) async fn status_line(&self, candidate: &Candidate) -> StatusLine {
         let line = match self.line(candidate).await {
             Ok(line) => line,
             Err(error) => Line::Unread {

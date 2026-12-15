@@ -69,3 +69,46 @@ fn pr_state_joins_lookup_errors() {
         Some("checks: timed out; review: refused")
     );
 }
+
+#[test]
+fn an_open_draft_pr_states_its_draft_and_a_closed_one_its_state() {
+    let line = |state, draft| {
+        Line::Pr(PrLine {
+            title: "Fix login".into(),
+            state: PrState {
+                state: Some(state),
+                draft,
+                ..PrState::default()
+            },
+        })
+    };
+    assert_eq!(
+        line(ItemState::Open, true).state().as_deref(),
+        Some("draft")
+    );
+    assert_eq!(
+        line(ItemState::Merged, true).state().as_deref(),
+        Some("merged")
+    );
+    assert_eq!(
+        line(ItemState::Open, false).name().as_deref(),
+        Some("Fix login")
+    );
+}
+
+#[test]
+fn an_open_thread_states_open_and_a_resolved_one_its_outcome() {
+    let line = |resolved| {
+        Line::Thread(ThreadLine {
+            name: "Lease race".into(),
+            thread: ThreadKind::Request,
+            resolved,
+            waiting_on: None,
+        })
+    };
+    assert_eq!(line(None).state().as_deref(), Some("open"));
+    assert_eq!(
+        line(Some(OutcomeKind::Done)).state().as_deref(),
+        Some("done")
+    );
+}
