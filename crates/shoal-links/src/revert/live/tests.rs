@@ -1,5 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
+use shoal_core::test_support::{commit, git};
 use shoal_daemon_base::{
     callers::Caller,
     operations::{
@@ -16,7 +17,7 @@ use shoal_protocol::{
     },
     protocol::{
         Body,
-        operations::{Ended, Failure},
+        operations::{Ended, Failure, OperationSpec, StartedWorkspace},
     },
 };
 use shoal_store::operations::OperationId;
@@ -106,6 +107,34 @@ impl Running {
             .step_revert(&*self.daemon, self.id, worker.order.id.clone(), event)
             .await
             .unwrap()
+    }
+
+    async fn prepare(&self) -> (Fake, Body) {
+        let workspace = self.daemon.workspaces[1].clone();
+        let spec = OperationSpec::Prepare {
+            workspace: shoal_protocol::space_names::SpaceSelector::id(&workspace.id),
+            steps: Default::default(),
+        };
+        let id = self
+            .links
+            .operations
+            .spawn(
+                workspace.id.clone(),
+                spec.try_into().unwrap(),
+                None,
+                Caller::root(),
+            )
+            .await
+            .unwrap();
+        let worker = fake::take(&id);
+        let body = Body::WorkspaceStarted(StartedWorkspace {
+            operation: Some(id),
+            workspace: Box::new(workspace),
+            reused: false,
+            entry: None,
+            warnings: vec![],
+        });
+        (worker, body)
     }
 
     async fn fail_step(&self, worker: &Fake, step: RevertStep, message: &str) {
@@ -224,6 +253,114 @@ async fn repeated_loss_before_a_report_accepts_cancellation_by_the_original_id()
 }
 
 #[tokio::test]
+async fn replacements_follow_the_same_preparation_until_cancellation() {
+    let run = Running::start(git_revert(), true).await;
+    let first = run.worker(1).await;
+    let workspace = run.daemon.workspaces[1].clone();
+    let (setup, started) = run.prepare().await;
+    let preparation = setup.order.id.clone();
+    let request = run.request(&first);
+    first.exit(1);
+    request.answered(&started);
+    drop(request);
+    let second = run.worker(2).await;
+    let next = run.step(&second, RevertEvent::Begun).await;
+    assert!(
+        matches!(&next, RevertAction::Prepare { workspace: id, operation: Some(op) }
+        if *id == workspace.id && op == &preparation),
+        "{next:?}"
+    );
+    second.exit(1);
+    let third = run.worker(3).await;
+    let next = run.step(&third, RevertEvent::Begun).await;
+    assert!(
+        matches!(&next, RevertAction::Prepare { operation: Some(op), .. } if op == &preparation),
+        "{next:?}"
+    );
+    setup.exit(0);
+    run.step(
+        &third,
+        RevertEvent::Prepared {
+            start: "a".repeat(40).into(),
+        },
+    )
+    .await;
+    run.cancel().await;
+    third.exit(1);
+    let fourth = run.worker(4).await;
+    let action = run.step(&fourth, RevertEvent::Begun).await;
+    assert!(matches!(action, RevertAction::Remove { .. }), "{action:?}");
+    run.step(&fourth, RevertEvent::Removed).await;
+    fourth.exit(0);
+    let message = run.failure().await;
+    assert!(message.contains("cancelled"), "{message}");
+}
+
+#[tokio::test]
+async fn loss_after_the_git_commit_reuses_the_same_commit() {
+    let mut f = Fixture::new("").await;
+    std::fs::write(f.checkout.join("tracked"), "merged\n").unwrap();
+    commit(&f.checkout, "tracked");
+    f.workspace("work", "topic").await;
+    let workspace = f.workspace("revert-4", "revert-4").await;
+    let head = || {
+        git(&workspace.path, &["rev-parse", "HEAD"])
+            .trim()
+            .to_owned()
+    };
+    let mut record = git_revert();
+    let facts = &mut record.git.as_mut().unwrap().merged;
+    facts.merge_commit = head().into();
+    facts.head = facts.merge_commit.clone();
+    facts.commits = vec![facts.head.clone()];
+    let run = Running::start_in(f, record).await;
+    let first = run.worker(1).await;
+    run.step(
+        &first,
+        RevertEvent::Created {
+            workspace: workspace.id.clone(),
+        },
+    )
+    .await;
+    let prepared = RevertEvent::Prepared {
+        start: head().into(),
+    };
+    apply_revert(&workspace.path, run.step(&first, prepared).await).await;
+    let reverted = head();
+    first.exit(1);
+    let second = run.worker(2).await;
+    let action = run.step(&second, RevertEvent::Begun).await;
+    apply_revert(&workspace.path, action).await;
+    assert_eq!(head(), reverted);
+    run.step(&second, RevertEvent::Reverted).await;
+    run.fail_step(&second, RevertStep::Open, "push failed")
+        .await;
+    second.exit(0);
+    let message = run.failure().await;
+    assert!(message.contains("keeps the revert commit"), "{message}");
+}
+
+async fn apply_revert(path: &std::path::Path, action: RevertAction) {
+    use shoal_git::revert::{Merge, Reverted, Reverting, revert};
+    let RevertAction::Revert {
+        merged,
+        message,
+        start,
+        ..
+    } = action
+    else {
+        panic!("{action:?}");
+    };
+    let reverting = Reverting {
+        merge: &Merge::Commits(merged.commits),
+        message: &message,
+        start: &start,
+    };
+    let result = revert(path, &reverting, &Default::default()).await.unwrap();
+    assert_eq!(result, Reverted::Committed);
+}
+
+#[tokio::test]
 async fn loss_during_removal_keeps_the_setup_failure() {
     let run = Running::start(git_revert(), true).await;
     let first = run.worker(1).await;
@@ -309,6 +446,35 @@ async fn a_replacement_that_only_marks_done_returns_the_proposal_and_warning() {
         result.warning.as_deref().unwrap().contains("busy"),
         "{result:?}"
     );
+}
+
+#[tokio::test]
+async fn a_cancel_after_creation_waits_for_setup_before_removing_the_workspace() {
+    let run = Running::start(git_revert(), true).await;
+    let first = run.worker(1).await;
+    let (setup, started) = run.prepare().await;
+    run.request(&first).answered(&started);
+    run.cancel().await;
+    first.exit(1);
+    let second = run.worker(2).await;
+    let preparation = run.links.operations.get(&setup.order.id).unwrap();
+    let mut changed = preparation.watch();
+    let action = {
+        let remove = run.step(&second, RevertEvent::Begun);
+        tokio::pin!(remove);
+        tokio::select! {
+            next = &mut remove => panic!("removal raced setup: {next:?}"),
+            result = changed.changed() => result.unwrap(),
+        }
+        assert!(setup.interrupted.load(std::sync::atomic::Ordering::SeqCst));
+        setup.exit(1);
+        remove.await
+    };
+    assert!(matches!(action, RevertAction::Remove { .. }), "{action:?}");
+    run.step(&second, RevertEvent::Removed).await;
+    second.exit(0);
+    let message = run.failure().await;
+    assert!(message.contains("cancelled"), "{message}");
 }
 
 #[tokio::test]
