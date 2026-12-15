@@ -183,7 +183,9 @@ enum Reads<'a> {
         caller: &'a Caller,
         number: u64,
     },
-    Approval,
+    /// An entity of a kind that holds no sections, such as an approval
+    /// request or a post.
+    Bare(Selector),
 }
 
 impl<'a> Reads<'a> {
@@ -207,7 +209,11 @@ impl<'a> Reads<'a> {
                 caller,
                 number,
             },
-            Entity::Approval { .. } => Self::Approval,
+            Entity::Approval { .. }
+            | Entity::ThreadPost { .. }
+            | Entity::ItemPost { .. }
+            | Entity::Review { .. }
+            | Entity::PrReview { .. } => Self::Bare(resolved.selector),
         })
     }
 
@@ -223,7 +229,7 @@ impl<'a> Reads<'a> {
                 number,
             } if section == Section::File => alert_files(manager, caller, *number).await,
             Self::Alert { number, .. } => bail!("{} holds no {section}", Selector::Alert(*number)),
-            Self::Approval => bail!("an approval request holds no sections"),
+            Self::Bare(selector) => bail!("{selector} holds no sections"),
         }
     }
 
@@ -236,7 +242,7 @@ impl<'a> Reads<'a> {
             | Self::Forge(_)
             | Self::Thread(_)
             | Self::Alert { .. }
-            | Self::Approval => {
+            | Self::Bare(_) => {
                 let mut contents = Vec::new();
                 for section in Section::of(kind) {
                     let page = SectionPage::default();

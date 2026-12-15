@@ -1,5 +1,6 @@
 use super::*;
 use crate::stand_in::stand_in;
+use shoal_protocol::reviews::ReviewId;
 
 async fn resolve_in(context: Option<&str>, text: &str) -> Result<Resolved> {
     let context = context.map(|id| SpaceId::from(id.to_owned()));
@@ -57,4 +58,46 @@ async fn a_thread_resolves_in_the_context_s_space_and_refuses_the_other_kind() {
     assert!(refused.contains("s3/t2 is a thread"), "{refused}");
     let refused = refusal(resolve_in(None, "s3/t7").await);
     assert!(refused.contains("no thread s3/t7"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_thread_s_post_resolves_where_the_thread_holds_it() {
+    let resolved = resolve_in(Some("three"), "t2/post1").await.unwrap();
+    assert_eq!(resolved.selector.to_string(), "t2/post1");
+    assert!(
+        matches!(resolved.entity, Entity::ThreadPost { thread, number: 1 } if thread.thread().to_string() == "s3/t2"),
+        "{resolved:?}"
+    );
+    let refused = refusal(resolve_in(None, "s3/t2/post2").await);
+    assert!(refused.contains("s3/t2/post2"), "{refused}");
+}
+
+#[tokio::test]
+async fn an_issue_s_post_names_the_issue_and_its_number() {
+    let resolved = resolve_in(Some("three"), "i7/post2").await.unwrap();
+    assert_eq!(resolved.selector.to_string(), "i7/post2");
+    let Entity::ItemPost { url, number: 2 } = &resolved.entity else {
+        panic!("{resolved:?}");
+    };
+    assert_eq!(url.to_string(), "https://forge.example/team/shoal/issues/7");
+}
+
+#[tokio::test]
+async fn a_review_resolves_by_its_number_in_its_workspace_or_on_its_pr() {
+    let resolved = resolve_in(Some("three"), "review2").await.unwrap();
+    assert_eq!(resolved.selector.to_string(), "review2");
+    assert_eq!(
+        resolved.entity,
+        Entity::Review {
+            id: ReviewId(31),
+            number: 2
+        }
+    );
+    let refused = refusal(resolve_in(None, "s3/review3").await);
+    assert!(refused.contains("s3/review3"), "{refused}");
+    let resolved = resolve_in(None, "r12/pr42/review1").await.unwrap();
+    assert!(
+        matches!(&resolved.entity, Entity::PrReview { number: 1, url } if url.to_string().ends_with("/pulls/42")),
+        "{resolved:?}"
+    );
 }

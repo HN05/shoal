@@ -76,7 +76,7 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn of(selector: Selector) -> Option<Self> {
+    pub fn of(selector: Selector) -> Option<Self> {
         match selector {
             Selector::Thread(item) => Some(Self::Thread(item)),
             Selector::Issue(item) => Some(Self::Issue(item)),
@@ -95,7 +95,7 @@ impl Reviewed {
         }
     }
 
-    pub(crate) fn of(selector: Selector) -> Option<Self> {
+    pub fn of(selector: Selector) -> Option<Self> {
         match selector {
             Selector::Space(number) => Some(Self::Space(Some(number))),
             Selector::Pr(item) => Some(Self::Pr(item)),

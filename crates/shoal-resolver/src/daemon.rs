@@ -23,6 +23,7 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
 use shoal_protocol::progress::RecordedBlocker;
+use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_state::SpaceState;
 use shoal_protocol::threads::Thread;
@@ -34,6 +35,7 @@ pub trait Daemon: Send + Sync {
     fn repositories(&self) -> &dyn Repositories;
     fn numbered_items(&self) -> &dyn NumberedItems;
     fn alerts(&self) -> &dyn Alerts;
+    fn reviews(&self) -> &dyn Reviews;
     fn forge(&self) -> &dyn Forge;
 }
 
@@ -209,6 +211,17 @@ pub trait Alerts: Send + Sync {
     fn holds<'a>(&'a self, caller: &'a Caller, number: u64) -> BoxFuture<'a, Result<bool>>;
 
     fn held<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Alert>>>;
+}
+
+#[interface]
+pub trait Reviews: Send + Sync {
+    /// The review numbered `number` among the workspace `space`'s, none
+    /// where it has no such review.
+    fn numbered<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        number: u32,
+    ) -> BoxFuture<'a, Result<Option<ReviewId>>>;
 }
 
 #[interface]

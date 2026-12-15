@@ -27,11 +27,12 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
+use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Thread, ThreadNumber, ThreadState};
 use shoal_resolver::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
-    NumberedItems, Reach, Reached, RegisteredRepository, Repositories, SpaceFacts, Spaces,
+    NumberedItems, Reach, Reached, RegisteredRepository, Repositories, Reviews, SpaceFacts, Spaces,
 };
 
 use super::Manager;
@@ -55,6 +56,9 @@ impl Daemon for Manager {
         self
     }
     fn alerts(&self) -> &dyn Alerts {
+        self
+    }
+    fn reviews(&self) -> &dyn Reviews {
         self
     }
     fn forge(&self) -> &dyn Forge {
@@ -380,6 +384,16 @@ impl NumberedItems for Manager {
 
     fn approval(&self, number: ItemNumber) -> BoxFuture<'_, Result<ApprovalRequest>> {
         Box::pin(self.coordination.show_approval(number))
+    }
+}
+
+impl Reviews for Manager {
+    fn numbered<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        number: u32,
+    ) -> BoxFuture<'a, Result<Option<ReviewId>>> {
+        Box::pin(self.reviews.numbered(space.clone(), number))
     }
 }
 

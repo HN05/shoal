@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context as _, Result, bail};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::member_ids::MemberNumber;
@@ -7,7 +7,9 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::entities::{Entity, Resolved};
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::refusal::{Reason, Refusal};
-use shoal_selectors::{Reader, RepositoryItem, Selector, SpaceItem};
+use shoal_selectors::{
+    Conversation, PostItem, Reader, RepositoryItem, ReviewItem, Reviewed, Selector, SpaceItem,
+};
 
 use crate::daemon::{Daemon, FoundSpace, Reported};
 
@@ -61,10 +63,98 @@ pub(crate) async fn one(
         Selector::Approval(item) => {
             numbered(daemon, caller, reader, ItemKind::Approval, item).await?
         }
-        Selector::Post(_) | Selector::Review(_) => {
-            anyhow::bail!("Shoal does not resolve {selector} yet")
-        }
+        Selector::Post(item) => post(daemon, caller, context, item).await?,
+        Selector::Review(item) => review(daemon, caller, context, item).await?,
     })
+}
+
+/// The post `item` names: its thread's post, which must exist where this
+/// machine reads the thread, or an issue's or PR's, which its forge holds.
+async fn post(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: &Context,
+    item: PostItem,
+) -> Result<(Entity, Selector)> {
+    let named = item.conversation.selector();
+    let (conversation, whole) = Box::pin(one(daemon, caller, context, named)).await?;
+    let whole = Selector::Post(PostItem {
+        conversation: Conversation::of(whole).context("a post follows its conversation")?,
+        ..item
+    });
+    let entity = match conversation {
+        Entity::Thread { number } => {
+            ensure_posted(daemon, caller, number, item.number, whole).await?;
+            Entity::ThreadPost {
+                thread: number,
+                number: item.number,
+            }
+        }
+        Entity::Item { url } => Entity::ItemPost {
+            url,
+            number: item.number,
+        },
+        _ => bail!("{whole} follows no conversation"),
+    };
+    Ok((entity, whole))
+}
+
+/// Refuse the post `number` of the thread `thread` where this machine
+/// reads the thread and it holds no such post.
+async fn ensure_posted(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    thread: ItemNumber,
+    number: u32,
+    whole: Selector,
+) -> Result<()> {
+    let items = daemon.numbered_items();
+    if items.readable_kind(caller, thread).await?.is_none() {
+        return Ok(());
+    }
+    let thread = items.thread(caller, thread).await?;
+    match thread.posts.iter().any(|post| post.number == number) {
+        true => Ok(()),
+        false => Err(absent(whole)),
+    }
+}
+
+/// The review `item` names: a workspace's, by its number there, or a
+/// PR's, which its forge holds.
+async fn review(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: &Context,
+    item: ReviewItem,
+) -> Result<(Entity, Selector)> {
+    let named = match item.reviewed {
+        Reviewed::Space(space) => Selector::Space(
+            space
+                .or(context.reader.space)
+                .ok_or_else(|| ownerless(Selector::Review(item), &context.reader))?,
+        ),
+        Reviewed::Pr(pr) => Selector::Pr(pr),
+    };
+    let (reviewed, whole) = Box::pin(one(daemon, caller, context, named)).await?;
+    let whole = Selector::Review(ReviewItem {
+        reviewed: Reviewed::of(whole).context("a review follows what it reviews")?,
+        ..item
+    });
+    let entity = match reviewed {
+        Entity::Space { id, .. } => {
+            let found = daemon.reviews().numbered(&id, item.number).await?;
+            Entity::Review {
+                id: found.ok_or_else(|| absent(whole))?,
+                number: item.number,
+            }
+        }
+        Entity::Item { url } => Entity::PrReview {
+            url,
+            number: item.number,
+        },
+        _ => bail!("{whole} follows nothing reviewed"),
+    };
+    Ok((entity, whole))
 }
 
 async fn reader(daemon: &dyn Daemon, context: Option<&FoundSpace>) -> Result<Reader> {

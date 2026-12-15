@@ -29,13 +29,14 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
 use shoal_protocol::reach::Question;
-use shoal_protocol::threads::{Holder, PartyNumber, Thread, ThreadKind, ThreadSpace};
+use shoal_protocol::reviews::ReviewId;
+use shoal_protocol::threads::{Holder, PartyNumber, Post, Thread, ThreadKind, ThreadSpace};
 use shoal_protocol::time::UnixTime;
 
 use crate::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
-    NumberedItems, Reach, Reached, RegisteredRepository, Reported, Repositories, SpaceFacts,
-    Spaces,
+    NumberedItems, Reach, Reached, RegisteredRepository, Reported, Repositories, Reviews,
+    SpaceFacts, Spaces,
 };
 
 pub(crate) struct StandIn {
@@ -53,6 +54,8 @@ pub(crate) struct StandIn {
     pub items: Vec<Item>,
     pub runs: Vec<Run>,
     pub alerts: Vec<Alert>,
+    /// Each workspace's reviews by their numbers there.
+    pub reviews: HashMap<(SpaceId, u32), ReviewId>,
 }
 
 pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
@@ -266,7 +269,10 @@ pub(crate) fn stand_in() -> StandIn {
         (
             three.id.clone(),
             vec![
-                thread((3, 2), "three", "six"),
+                Thread {
+                    posts: vec![post(1, "Postgres or SQLite?")],
+                    ..thread((3, 2), "three", "six")
+                },
                 thread((4, 9), "four", "three"),
                 shared.clone().read_by(Some(&three.id)),
             ],
@@ -322,7 +328,19 @@ pub(crate) fn stand_in() -> StandIn {
             run(2765, "failed", "fix", Some(42)),
         ],
         alerts: vec![alert(8, "five", false), alert(7, "three", true)],
+        reviews: HashMap::from([
+            ((SpaceId::from("three".to_owned()), 1), ReviewId(30)),
+            ((SpaceId::from("three".to_owned()), 2), ReviewId(31)),
+        ]),
     }
+}
+
+/// The post `number` of a thread, which says `text`.
+fn post(number: u32, text: &str) -> Post {
+    let post = serde_json::json!({
+        "id": 40 + number, "number": number, "created_at": 1, "sender": "space", "text": text,
+    });
+    serde_json::from_value(post).expect("a post's JSON reads back")
 }
 
 impl StandIn {
@@ -372,6 +390,9 @@ impl Daemon for StandIn {
         self
     }
     fn alerts(&self) -> &dyn Alerts {
+        self
+    }
+    fn reviews(&self) -> &dyn Reviews {
         self
     }
     fn forge(&self) -> &dyn Forge {
@@ -555,6 +576,16 @@ impl NumberedItems for StandIn {
         };
         let found = (number == removed).then(removed_proposal);
         std::future::ready(found.ok_or_else(|| anyhow::anyhow!("no approval {number:?}"))).boxed()
+    }
+}
+
+impl Reviews for StandIn {
+    fn numbered<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        number: u32,
+    ) -> BoxFuture<'a, Result<Option<ReviewId>>> {
+        ready(self.reviews.get(&(space.clone(), number)).copied())
     }
 }
 

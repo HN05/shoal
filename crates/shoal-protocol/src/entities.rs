@@ -7,6 +7,7 @@ use shoal_selectors::Selector;
 
 use crate::forge::items::reference::ItemRef;
 use crate::item_numbers::ItemNumber;
+use crate::reviews::ReviewId;
 use crate::space_names::SpaceName;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -44,13 +45,50 @@ pub struct Members {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum Entity {
-    Space { id: SpaceId, name: SpaceName },
-    Machine { id: MemberId, name: String },
-    Repository { id: RepositoryId, name: String },
-    Alert { number: u64 },
-    Item { url: ItemRef },
-    Thread { number: ItemNumber },
-    Approval { number: ItemNumber },
+    Space {
+        id: SpaceId,
+        name: SpaceName,
+    },
+    Machine {
+        id: MemberId,
+        name: String,
+    },
+    Repository {
+        id: RepositoryId,
+        name: String,
+    },
+    Alert {
+        number: u64,
+    },
+    Item {
+        url: ItemRef,
+    },
+    Thread {
+        number: ItemNumber,
+    },
+    Approval {
+        number: ItemNumber,
+    },
+    /// The post `number` of the thread `thread` names.
+    ThreadPost {
+        thread: ItemNumber,
+        number: u32,
+    },
+    /// The post `number` of an issue or PR, whose body is the first.
+    ItemPost {
+        url: ItemRef,
+        number: u32,
+    },
+    /// A review of a workspace's work, with its number there.
+    Review {
+        id: ReviewId,
+        number: u32,
+    },
+    /// The review `number` of a PR, in the order its forge lists them.
+    PrReview {
+        url: ItemRef,
+        number: u32,
+    },
 }
 
 pub fn item_text(
