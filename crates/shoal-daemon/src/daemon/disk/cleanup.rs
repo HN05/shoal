@@ -8,7 +8,10 @@ use anyhow::Result;
 use shoal_protocol::cleanup::Emptying;
 use shoal_repositories::seed::reset::Measurements;
 use std::collections::HashMap;
-use std::{io, path::Path};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 use tokio::time::Instant;
 
 #[derive(Default)]
@@ -31,9 +34,10 @@ impl Sweep {
         low: Vec<Filesystem>,
         now: Instant,
         available: impl Fn(&Path) -> io::Result<u64>,
-    ) -> Vec<Filesystem> {
+    ) -> (Vec<Filesystem>, Option<PathBuf>) {
         self.attempts
             .retain(|_, attempt| now.duration_since(attempt.at) < CLEANUP_INTERVAL);
+        let mut missing = None;
         let mut readable = Vec::with_capacity(low.len());
         let mut resets = Resets::new(&mut self.measurements);
         for mut filesystem in low {
@@ -62,10 +66,12 @@ impl Sweep {
                     self.attempts.remove(&device);
                 }
                 readable.push(filesystem);
+            } else {
+                missing.get_or_insert(filesystem.path);
             }
         }
         resets.announce(manager).await;
-        readable
+        (readable, missing)
     }
 }
 

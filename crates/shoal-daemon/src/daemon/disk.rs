@@ -195,8 +195,7 @@ impl Monitor {
                 .await;
         }
         low.retain(|filesystem| filesystem.free < settings.reset_free_bytes());
-        let count = low.len();
-        let low = self
+        let (low, failed_reading) = self
             .sweep
             .run(manager, settings, &workspaces, low, now, &available)
             .await;
@@ -207,7 +206,7 @@ impl Monitor {
             .is_some_and(|events| events.has_changed().unwrap_or(true))
             && settled
             && complete
-            && low.len() == count
+            && failed_reading.is_none()
             && low
                 .iter()
                 .all(|filesystem| filesystem.free >= settings.cleanup_free_bytes());
@@ -239,6 +238,7 @@ impl Monitor {
                 false,
             );
         }
+        let missing = missing.or(failed_reading.as_deref());
         let recovered = self
             .alerts
             .update(manager, settings, &low, missing, recovered)

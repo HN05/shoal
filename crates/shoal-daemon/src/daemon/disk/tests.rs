@@ -450,6 +450,11 @@ async fn failed_cleanup_still_stops_executions_on_critical_space() {
     };
     let mut monitor = Monitor::default();
     monitor.check(&manager, start, &unreadable).await.unwrap();
+    let status = manager.disk_status.borrow().clone().unwrap();
+    assert_eq!(status.problem, DiskProblem::ReadingUnavailable);
+    assert_eq!(status.path, manager.paths.state.display().to_string());
+    assert_eq!(status.free_bytes, None);
+    assert!(!manager.config_state.disk_space_recovered());
     assert_eq!(remaining().await, 2);
     assert_eq!(stops().await, 1);
     assert!(manager.agents.agent_queue().holds_admission());
