@@ -377,3 +377,33 @@ fn check_forwarding(build: impl FnOnce(&Path) -> Command) {
         "{flags}"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn recursive_make_recipe_keeps_the_descriptors_gcc_12_reads() {
+    let jobs = Jobserver::create().unwrap();
+    let fd = jobs.fifo.for_clients.as_raw_fd();
+    let root = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("Makefile"),
+        format!("all:\n\t+@test -p /proc/self/fd/{fd} && echo \"$$MAKEFLAGS\" > flags\n"),
+    )
+    .unwrap();
+    let mut command = Command::new("make");
+    command.current_dir(root.path()).env_remove("MFLAGS");
+    command.envs(jobs.environment(&command, |_| None));
+    jobs.pass_to(&mut command);
+    assert!(command.status().unwrap().success());
+    let flags = fs::read_to_string(root.path().join("flags")).unwrap();
+    let auth = flags
+        .split_ascii_whitespace()
+        .find_map(|word| word.strip_prefix("--jobserver-auth="));
+    let expected = format!("{fd},{fd}");
+    match auth {
+        Some(value) => assert_eq!(value, expected, "{flags}"),
+        None => assert!(
+            flags.contains(&format!("--jobserver-fds={expected}")),
+            "{flags}"
+        ),
+    }
+}

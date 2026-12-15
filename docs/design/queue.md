@@ -780,10 +780,12 @@ descriptors. They follow the jobserver over their own `-j`.
 numeric `--jobserver-auth`. GCC 12 reads the first `--jobserver-auth`
 and expects descriptors.
 GNU make expands a conditional in those flags before parsing them. When
-`.FEATURES` includes `jobserver-fifo` (make 4.4 and later), the conditional
-adds `--jobserver-auth=fifo:PATH`, which takes precedence. Older make
-versions keep the descriptor. Ninja 1.13 reads the path directly from the
-unexpanded flags. GNU make and GCC's LTO follow the jobserver unless
+`.FEATURES` includes `jobserver-fifo` (make 4.4 and later), make checks
+whether `/dev/fd/N` resolves to the fifo. If so, make keeps numeric
+authentication for recursive recipes such as GCC 12 LTO links. Otherwise
+make uses `--jobserver-auth=fifo:PATH` to reopen the fifo. Older make
+versions keep the descriptor. Ninja 1.13 reads the path directly from
+the unexpanded flags. GNU make and GCC's LTO follow the jobserver unless
 `-j` gives them a number of jobs.
 
 Cargo regenerates `CARGO_MAKEFLAGS` for build scripts. The cmake crate

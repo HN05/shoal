@@ -73,7 +73,8 @@ fn make_can_select_the_fifo_and_cargo_names_it_directly() {
         make,
         concat!(
             "-j --jobserver-fds=7,7 --jobserver-auth=7,7 ",
-            "$(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:/tmp/job ",
+            "$(if $(filter jobserver-fifo,$(.FEATURES)),",
+            "$(if $(filter /tmp/job,$(realpath /dev/fd/7)),, --jobserver-auth=fifo:/tmp/job )",
             ",$(eval unexport CARGO_MAKEFLAGS))"
         )
     );
