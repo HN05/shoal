@@ -203,6 +203,55 @@ fn an_unlisted_number_goes_to_the_connected_machine_holding_it() {
     assert!(held_elsewhere(&directory, &laptop, &laptop).is_none());
 }
 
+#[tokio::test]
+async fn a_spare_the_directory_lists_no_space_with_routes_to_its_connected_holder() {
+    use crate::{
+        identity::{Identity, KeyPair},
+        stand_in::{self, StandIn},
+        test_support::answering,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Default::default()).await;
+    let daemon = StandIn::default();
+    let from = hub.own_machine(&daemon).await.unwrap();
+    let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
+    let joined = move |tx: &shoal_store::Write<'_>| crate::members::join(tx, "laptop", &key);
+    let laptop = hub.store.write(joined).await.unwrap();
+    let whole = (
+        &laptop,
+        shoal_protocol::hub::directory::Report::Whole(Vec::new()),
+    );
+    let numbering = (hub.record_report(&daemon, whole, Default::default(), None))
+        .await
+        .unwrap();
+    let link = answering(|_| shoal_protocol::hub::link::Reply::Delivered);
+    let registration = hub.links.register(&laptop, "laptop").unwrap();
+    registration.serve_calls(link.opener.clone());
+    let route = |space: SpaceSelector| {
+        let status = Operation::Space(SpaceMethod::SpaceStatus {
+            space: space.clone(),
+        });
+        let request = Forwarded {
+            caller: Vouched::User,
+            method: serde_json::to_value(status).unwrap(),
+            summary: "status".into(),
+            space: None,
+            unheard: false,
+        };
+        let from = from.clone();
+        let hub = hub.clone();
+        let daemon = &daemon;
+        async move { hub.resolve_route(daemon, &from, &space, request).await }
+    };
+    let spare = SpaceSelector::Number(numbering.spares[0]);
+    let Routed::To(passed) = route(spare).await.unwrap() else {
+        panic!("the spare's holder gets no request");
+    };
+    assert_eq!(passed.machine.id, laptop);
+    let unheld = route(SpaceSelector::Number(999.into())).await.unwrap();
+    assert!(matches!(unheld, Routed::NoSpace));
+}
+
 #[test]
 fn a_pooled_space_is_found_under_the_hub_s_machine_whoever_asks() {
     let mut directory = directory();

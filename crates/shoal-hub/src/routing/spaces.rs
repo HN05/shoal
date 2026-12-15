@@ -109,6 +109,9 @@ impl Hub {
     ) -> Result<Routed> {
         let operation: Operation = serde_json::from_value(request.method.clone())
             .context("unreadable forwarded request")?;
+        // A report lists a space and spends its spare in one write. Reading
+        // the holder first leaves no moment when neither read finds it.
+        let holder = self.number_holder(space);
         let directory = self.local_directory(daemon).await?;
         if let Operation::Space(SpaceMethod::SetSpace { .. }) = &operation
             && let Some((machine, id)) = edit_owner(&directory, space)
@@ -130,27 +133,10 @@ impl Hub {
         if let Some(owner) = listed_elsewhere(&directory, &from.id, space)? {
             return to_owner(&directory, owner, space, operation, request);
         }
-        match self.unlisted_machine(&directory, &from.id, space, &operation) {
+        match unlisted_machine(&directory, &from.id, (space, holder.as_ref()), &operation) {
             Some(machine) => to_machine(machine, space, &operation, request),
             None => Ok(Routed::NoSpace),
         }
-    }
-
-    /// The other machine than `asker` that has the space `space` names
-    /// though `directory` lists it nowhere: the one holding its number, or
-    /// for a removed space the one keeping what `operation` reads of it.
-    fn unlisted_machine(
-        &self,
-        directory: &Directory,
-        asker: &MemberId,
-        space: &SpaceSelector,
-        operation: &Operation,
-    ) -> Option<Member> {
-        let held = (self.number_holder(space))
-            .and_then(|holder| held_elsewhere(directory, asker, &holder));
-        held.or_else(|| {
-            (operation.kept()).and_then(|keeps| kept_elsewhere(directory, asker, space, keeps))
-        })
     }
 
     fn number_holder(&self, space: &SpaceSelector) -> Option<MemberId> {
@@ -303,6 +289,21 @@ fn to_owner(
         machine,
         delivery,
     })))
+}
+
+/// The other machine than `asker` that has the space `space` names though
+/// `directory` lists it nowhere: `holder`, which holds its number, or for a
+/// removed space the one keeping what `operation` reads of it.
+fn unlisted_machine(
+    directory: &Directory,
+    asker: &MemberId,
+    (space, holder): (&SpaceSelector, Option<&MemberId>),
+    operation: &Operation,
+) -> Option<Member> {
+    let held = holder.and_then(|holder| held_elsewhere(directory, asker, holder));
+    held.or_else(|| {
+        (operation.kept()).and_then(|keeps| kept_elsewhere(directory, asker, space, keeps))
+    })
 }
 
 fn held_elsewhere(directory: &Directory, asker: &MemberId, holder: &MemberId) -> Option<Member> {
