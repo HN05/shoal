@@ -9,7 +9,7 @@ use crate::daemon::Daemon;
 use crate::model::EventCause;
 use crate::stops::{HandoverHold, StopRequest};
 use crate::{
-    model::{Completion, Space, SpaceRef},
+    model::{Completion, Space, SpaceRef, Workspace},
     process::DirectoryUsers,
     removal::{
         BranchOutcome, IdleRestore, Inspection, InspectionPolicy, RemovalResult, SpaceRemovalCheck,
@@ -21,6 +21,7 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::CommitId;
 use shoal_store::Read;
@@ -40,6 +41,14 @@ fn ensure_confirmed(parent: &str, children: &[SpaceRef], removal: Removal<'_>) -
         late.name
     )
 }
+
+/// The spaces below a removal took, its own worktree's removal, and the
+/// removals of the worktrees its record took as their last holder.
+type Removed = (
+    Vec<SpaceName>,
+    Option<(WorktreeStage, WorktreeRemoval)>,
+    Vec<(WorktreeStage, WorktreeRemoval)>,
+);
 
 pub struct SpaceRemoval {
     /// Each after those below it.
@@ -399,11 +408,14 @@ impl Spaces {
         let reservation = self.reserve_space_guarded(id, removal, guard).await?;
         let space = reservation.space.clone();
         let replaced = reservation.replaced();
+        let held: Vec<(Workspace, WorkspaceState)> = (reservation.held().iter())
+            .map(|held| (held.workspace.clone(), held.replaced()))
+            .collect();
         match self
-            .remove_reserved(daemon, &space, removal, replaced, checked)
+            .remove_reserved(daemon, &space, removal, (replaced, &held), checked)
             .await
         {
-            Ok((children, worktree)) => {
+            Ok((children, worktree, held_removed)) => {
                 // The chat a conversion makes keeps the space's places,
                 // where its agent carries on, its temporary directory and its
                 // attached files.
@@ -419,6 +431,9 @@ impl Spaces {
                         .to_workspace()
                         .map(|kept| WorktreeRemoval::kept(&kept)),
                 };
+                for (stage, removed) in held_removed {
+                    self.complete_worktree_removal(daemon, stage, removed).await;
+                }
                 if let Some(kept) = reservation.finish() {
                     let error = space
                         .to_workspace()
@@ -436,7 +451,15 @@ impl Spaces {
                     }
                     (_, _) => (false, error),
                 };
-                (self.release_space(reservation, unready, removal.cause(), &error)).await?;
+                let (unready_held, error) = self.failed_held_removals(&held, removal, error).await;
+                let release = self.release_space(
+                    reservation,
+                    unready,
+                    &unready_held,
+                    removal.cause(),
+                    &error,
+                );
+                release.await?;
                 Err(error)
             }
         }
@@ -449,15 +472,17 @@ impl Spaces {
     /// Checking again after the reservation keeps a space restored
     /// meanwhile from going by an unattended removal. `checked`
     /// learns that the first checks passed. `replaced` is the lifecycle
-    /// state the reservation replaced.
+    /// state the reservation replaced, and `held` each worktree whose worker
+    /// is gone that goes with the space's record, with the state its
+    /// reservation replaced.
     async fn remove_reserved(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         removal: Removal<'_>,
-        replaced: Option<WorkspaceState>,
+        (replaced, held): (Option<WorkspaceState>, &[(Workspace, WorkspaceState)]),
         checked: impl FnOnce(&Space) -> Result<()>,
-    ) -> Result<(Vec<SpaceName>, Option<(WorktreeStage, WorktreeRemoval)>)> {
+    ) -> Result<Removed> {
         // Without a reservation, the worktree stays for the spaces that hold
         // it.
         let worktree = match (space.to_workspace(), replaced) {
@@ -467,6 +492,7 @@ impl Spaces {
             ),
             _ => None,
         };
+        let held = self.begin_held_removals(daemon, held, removal).await?;
         let id = &space.id;
         let cause = (worktree.as_ref()).map_or(removal.cause(), |stage| stage.cause(removal));
         // A conversion's own event records what became of the space.
@@ -482,6 +508,7 @@ impl Spaces {
             &[],
         ))
         .await?;
+        (self.check_held_removals(daemon, &held, removal, Stage::Initial, &[])).await?;
         checked(space)?;
         // Stopping cancels the restores of idle agents that wrappers wait to
         // carry out, which exit on their own, and the others go with the
@@ -498,6 +525,7 @@ impl Spaces {
             &cancelled,
         )
         .await?;
+        (self.check_held_removals(daemon, &held, removal, Stage::AfterStop, &cancelled)).await?;
         let below = self.taken_with(id, removal).await?;
         let mut children = self
             .remove_children(daemon, &space.name, below, removal)
@@ -515,6 +543,7 @@ impl Spaces {
             (None, Some(kept)) => self.release_kept_worktree(daemon, &kept).await?,
             (None, None) => {}
         }
+        self.run_held_removal_hooks(daemon, &held).await?;
         // After the hooks, so the final inspection and the checkpoint
         // include the files these processes write as they stop.
         let ties = (worktree.as_ref()).map_or(WorktreeTies::None, |stage| stage.ties(removal));
@@ -531,27 +560,55 @@ impl Spaces {
                 &cancelled,
             )
             .await?;
+        let held_checks =
+            (self.check_held_removals(daemon, &held, removal, Stage::Final, &cancelled)).await?;
         // After its agents stopped, before the record goes with what usage
         // keeps of the space's sessions.
         if !removal.converts() {
             daemon.usage().record_before_removal(id).await;
         }
-
-        let record =
-            (self.keep_removal_record(daemon, space, removal, cause, worktree.as_ref())).await?;
+        let stages = (worktree.as_ref(), &held);
+        let record = (self.keep_removal_record(daemon, space, removal, cause, stages)).await?;
         self.save_removal_completion(space, removal.ends_space(), last.as_ref())
             .await?;
         let worktree = match worktree {
             Some(stage) => {
+                let kept = (record.as_ref()).and_then(|record| record.worktree.as_deref());
                 let removed = self
-                    .delete_worktree(daemon, &stage, removal, last.as_ref(), record.as_ref())
+                    .delete_worktree(daemon, &stage, removal, last.as_ref(), kept)
                     .await?;
                 Some((stage, removed))
             }
             None => None,
         };
+        let kept = (record.as_ref()).map_or(&[][..], |record| &record.held_worktrees[..]);
+        let held_removed =
+            (self.delete_held_worktrees(daemon, &held, removal, &held_checks, kept)).await?;
         self.end_space_record(daemon, space, removal, cause).await?;
-        Ok((children, worktree))
+        let held = (held.into_stages().into_iter()).zip(held_removed).collect();
+        Ok((children, worktree, held))
+    }
+
+    /// Whether each worktree of `held` can no longer be ready after the
+    /// removal failed with `error`, as [`Self::failed_worktree_removal`]
+    /// says. Returns those that cannot, and `error`.
+    async fn failed_held_removals(
+        &self,
+        held: &[(Workspace, WorkspaceState)],
+        removal: Removal<'_>,
+        mut error: anyhow::Error,
+    ) -> (Vec<WorktreeId>, anyhow::Error) {
+        let mut unready = Vec::new();
+        for (workspace, replaced) in held {
+            let failed =
+                self.failed_worktree_removal(workspace, *replaced, removal.of_child(), error);
+            let (lost, failed) = failed.await;
+            error = failed;
+            if lost {
+                unready.push(workspace.repository.worktree.id.clone());
+            }
+        }
+        (unready, error)
     }
 
     pub(super) async fn save_removal_completion(

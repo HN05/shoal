@@ -323,10 +323,16 @@ impl Spaces {
         let registration = self.converted_registration(daemon, &repo, workspace);
         let registration = registration.await?;
         let (files, branch) = (FileRemoval::Force, BranchRemoval::Keep);
-        (self.remove_worktree(daemon, &repo.path, workspace, files, branch, registration))
-            .await
-            .with_context(|| format!("worktree of {} not removed", workspace.name))
-            .map(drop)
+        (self.remove_worktree(
+            daemon,
+            (&repo.path, workspace, true),
+            files,
+            branch,
+            registration,
+        ))
+        .await
+        .with_context(|| format!("worktree of {} not removed", workspace.name))
+        .map(drop)
     }
 
     /// How Git holds the worktree, as a removal reads it: gone, disowned

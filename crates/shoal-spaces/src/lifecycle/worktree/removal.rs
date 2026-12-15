@@ -18,7 +18,7 @@ use crate::{
         worktree::{BranchRemoval, FileRemoval, interrupted},
     },
     hooks::{self, Hook, HookKind},
-    model::{Checkpoint, CheckpointCause, RemovedSpace, Space, Workspace},
+    model::{Checkpoint, CheckpointCause, KeptWorktree, Space, Workspace},
     removal::{
         BranchOutcome, IdleRestore, Inspection, InspectionPolicy, RemovalCheck, RemovalResult,
     },
@@ -61,6 +61,10 @@ pub struct WorktreeStage {
     xcode: Option<crate::config::Effective>,
     /// What each inspection compares an existing worktree with.
     baseline: Option<Baseline>,
+    /// Whether the worktree's removal also takes the containers and
+    /// simulators of the space acting in it: its holder's are the holder's
+    /// own, which its own worktree's removal or release takes.
+    leases: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -135,6 +139,20 @@ impl WorktreeStage {
             true => removal.worktree_ties(),
             false => WorktreeTies::None,
         }
+    }
+
+    /// The same stage for a worktree the space holds without working
+    /// there.
+    pub(in crate::lifecycle) fn held(self) -> Self {
+        Self {
+            leases: false,
+            ..self
+        }
+    }
+
+    /// The worktree as the space acting in it reads it.
+    pub(in crate::lifecycle) fn workspace(&self) -> &Workspace {
+        &self.workspace
     }
 
     /// Whether its directory was there when the removal began.
@@ -226,6 +244,7 @@ impl Spaces {
             present,
             post_remove,
             baseline,
+            leases: true,
         })
     }
 
@@ -324,7 +343,7 @@ impl Spaces {
             .await?;
         let check = self
             .inspect_removal_against(
-                self.workspace_by_id(&workspace.id).await?,
+                self.reread(workspace).await?,
                 removal.inspection(),
                 executions,
                 baseline,
@@ -405,7 +424,7 @@ impl Spaces {
             .await
     }
 
-    /// Deletes once the checkpoint of `record` keeps HEAD and the unsaved
+    /// Deletes once the checkpoint `kept` keeps HEAD and the unsaved
     /// files `removal` discards or promises to keep. A deleted worktree is
     /// forgotten, and its branch kept, since its contents cannot be
     /// inspected. Containers, simulators and Xcode data go with it.
@@ -415,18 +434,18 @@ impl Spaces {
         worktree: &WorktreeStage,
         removal: Removal<'_>,
         check: Option<&Inspection>,
-        record: Option<&RemovedSpace>,
+        kept: Option<&KeptWorktree>,
     ) -> Result<WorktreeRemoval> {
         let workspace = &worktree.workspace;
+        let leases = worktree.leases;
         let repo = daemon
             .repositories()
             .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
         let removed = match check {
             Some(check) => {
-                let deleting = (repo.path.as_path(), workspace);
-                (self.delete_checkpointed_worktree(daemon, deleting, removal, check, record))
-                    .await?
+                let deleting = (repo.path.as_path(), workspace, leases);
+                (self.delete_checkpointed_worktree(daemon, deleting, removal, check, kept)).await?
             }
             None => {
                 // Prune only this owned registration.
@@ -436,8 +455,7 @@ impl Spaces {
                 };
                 (self.remove_worktree(
                     daemon,
-                    &repo.path,
-                    workspace,
+                    (&repo.path, workspace, leases),
                     FileRemoval::Force,
                     BranchRemoval::Keep,
                     registration,
@@ -548,6 +566,19 @@ impl Spaces {
         Some(message)
     }
 
+    /// The pre-remove hook of a worktree the space held without working
+    /// there; a deleted directory runs none.
+    pub(in crate::lifecycle) async fn run_held_removal_hook(
+        &self,
+        daemon: &dyn Daemon,
+        worktree: &WorktreeStage,
+    ) -> Result<()> {
+        if !worktree.present {
+            return Ok(());
+        }
+        self.run_pre_remove_hook(daemon, &worktree.workspace).await
+    }
+
     /// The hook sees the worktree intact. A failing hook retains the
     /// workspace.
     async fn run_pre_remove_hook(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
@@ -611,24 +642,30 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses unless the checkpoint of `record`, the removal record, keeps
+    /// Refuses unless `kept`, the removal record's checkpoint, keeps
     /// the files the removal would lose. A failed deletion may have deleted
     /// some files, so its checkpoint stays. The next attempt takes another,
     /// and both expire as usual.
     async fn delete_checkpointed_worktree(
         &self,
         daemon: &dyn Daemon,
-        (repo, workspace): (&Path, &Workspace),
+        (repo, workspace, leases): (&Path, &Workspace, bool),
         removal: Removal<'_>,
         check: &Inspection,
-        record: Option<&RemovedSpace>,
+        kept: Option<&KeptWorktree>,
     ) -> Result<WorktreeRemoval> {
-        ensure_checkpoint_keeps_files(check, removal, record)?;
+        ensure_checkpoint_keeps_files(check, removal, kept)?;
         let built_on = self.branch_built_on(workspace).await?;
         let (files, branch) = removal_options(check, removal, built_on);
         let registration = self.existing_registration(workspace, repo).await?;
-        self.remove_worktree(daemon, repo, workspace, files, branch, registration)
-            .await
+        self.remove_worktree(
+            daemon,
+            (repo, workspace, leases),
+            files,
+            branch,
+            registration,
+        )
+        .await
     }
 
     /// Disowned, or listed once the identity of its directory is recorded,
@@ -661,14 +698,15 @@ impl Spaces {
     pub(crate) async fn remove_worktree(
         &self,
         daemon: &dyn Daemon,
-        repo: &Path,
-        workspace: &Workspace,
+        (repo, workspace, leases): (&Path, &Workspace, bool),
         files: FileRemoval,
         branch: BranchRemoval,
         registration: Registration,
     ) -> Result<WorktreeRemoval> {
-        daemon.leases().remove_containers(workspace).await?;
-        daemon.leases().remove_simulators(&workspace.id).await?;
+        if leases {
+            daemon.leases().remove_containers(workspace).await?;
+            daemon.leases().remove_simulators(&workspace.id).await?;
+        }
         match registration {
             Registration::Listed => {
                 daemon.seeds().destroy_seed_outputs(workspace).await;
@@ -716,19 +754,18 @@ fn left_by_stopped_removal(workspace: &Workspace, state: WorkspaceState) -> bool
         && (workspace.error.as_deref()).is_some_and(|error| error.starts_with(STOPPED_REMOVAL))
 }
 
-/// Refuses unless the checkpoint of `record` keeps the unsaved files that
+/// Refuses unless the checkpoint `kept` keeps the unsaved files that
 /// `removal` discards or promises to keep restorable.
 fn ensure_checkpoint_keeps_files(
     check: &Inspection,
     removal: Removal<'_>,
-    record: Option<&RemovedSpace>,
+    kept: Option<&KeptWorktree>,
 ) -> Result<()> {
     if check.dirty
         && (removal.discards_archived_files() || removal.unsaved().promises_restorable_files())
     {
         ensure!(
-            (record.and_then(|record| record.worktree.as_deref()))
-                .is_some_and(|kept| !kept.checkpoint.files_omitted),
+            kept.is_some_and(|kept| !kept.checkpoint.files_omitted),
             "a checkpoint cannot keep the unsaved files; retaining the workspace"
         );
     }

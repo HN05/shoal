@@ -1,7 +1,10 @@
 //! The steps of cleanup and removal that only a space with a worktree
 //! takes.
 mod candidacy;
+mod held;
 mod removal;
+
+pub use held::HeldStages;
 
 pub(crate) use removal::Registration;
 pub use removal::WorktreeRemoval;

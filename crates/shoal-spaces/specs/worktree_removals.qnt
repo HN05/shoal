@@ -1,7 +1,8 @@
 // What the removals of the spaces with access to a worktree do to it on one
 // machine, as docs/design/spaces.md#removing-a-worktree-with-a-space
 // describes it: a removal keeps a worktree that a space it leaves holds, and
-// takes one with the removal record of its worker. Grants
+// takes one with the removal record of its worker, or else of the last
+// holder it takes. Grants
 // of access, the end of read access, restores and daemon restarts arrive
 // between a removal's steps. Each action names the code whose decision it
 // models.
@@ -140,13 +141,9 @@ module worktreeRemovals {
     all {
       w.life.get(s) == Taken(root),
       childrenOf(s).forall(c => not(takenBy(root).contains(c))),
-      val decided = fate(w, takenBy(root))
-      val takes = decided == Goes(s)
+      val takes = fate(w, takenBy(root)) == Goes(s)
       all {
         not(takes) or w.tree == Present,
-        // No removal takes a worktree whose worker is gone yet
-        // (`refuse_left_worktrees`).
-        not(takes) or s == w.worker,
         w' = { ...w,
           life: w.life.set(s, Removing(root)),
           tree: if (takes) Reserved(root) else w.tree,
@@ -305,9 +302,30 @@ module worktreeRemovals {
       .then(stepBegins(2))
       .then(stepEnds(2))
 
-  // The last holder's removal refuses to take a worktree whose worker went.
-  run theLastHolderKeepsAWorktreeWithoutAWorkerTest =
-    workerThenHolderRemoved.then(stepBegins(1)).fail()
+  // The last holder's removal takes the worktree whose worker went, and its
+  // restore brings it back with the holder's access and hold.
+  run theLastHolderTakesAWorktreeWithoutAWorkerTest =
+    workerThenHolderRemoved
+      .then(stepBegins(1))
+      .expect(w.tree == Reserved(1))
+      .then(stepEnds(1))
+      .expect(w.tree == Gone and w.kept.get(1).tree)
+      .then(restores(1))
+      .expect(w.tree == Present and w.hold.get(1) and w.access.get(1) == Write)
+
+  // The worker that worked in a worktree its holder took cannot come back
+  // while the worktree is gone, and comes back to work there once the
+  // holder's restore brought it back.
+  run aWorkerWaitsForTheWorktreeItsHolderTookTest =
+    workerThenHolderRemoved.then(stepBegins(1)).then(stepEnds(1)).then(restores(3)).fail()
+
+  run aWorkerComesBackToTheWorktreeItsHolderBroughtBackTest =
+    workerThenHolderRemoved
+      .then(stepBegins(1))
+      .then(stepEnds(1))
+      .then(restores(1))
+      .then(restores(3))
+      .expect(w.worker == 3 and w.hold.get(1) and w.hold.get(3))
 
   // The worker comes back to work in the worktree that stayed.
   run aRestoredWorkerWorksThereAgainTest =
@@ -350,4 +368,13 @@ module worktreeRemovals {
       .then(stepBegins(3))
       .then(stepEnds(3))
       .expect(w.tree == Gone and w.kept.get(3).tree)
+
+  // The holder's next removal takes the worktree.
+  run aRetryAfterConcurrentRemovalsTakesTheWorktreeTest =
+    concurrentRemovalsOfWorkerAndHolder
+      .then(fails(1))
+      .then(begins(1))
+      .then(stepBegins(1))
+      .then(stepEnds(1))
+      .expect(w.tree == Gone and w.kept.get(1).tree)
 }

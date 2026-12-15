@@ -498,7 +498,10 @@ async fn a_retried_removal_keeps_earlier_checkpoints_and_reuses_an_unchanged_one
             .save_removal_record(
                 &*manager,
                 &workspace.id,
-                Some(removal_checkpoint(&manager, &workspace).await),
+                (
+                    Some(removal_checkpoint(&manager, &workspace).await),
+                    Vec::new(),
+                ),
                 EventCause::Manual,
                 None,
             )

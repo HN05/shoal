@@ -54,6 +54,23 @@ pub struct SpaceReservation<'a> {
     /// hold it, held as stopping so nothing new, such as a lease, starts
     /// there for the leaving space. The removal's end returns it.
     kept: Option<Reservation>,
+    /// The worktrees whose worker is gone that go with the space as their
+    /// last holder, each as the space acts in it, held for its removal.
+    held: Vec<HeldWorktree>,
+}
+
+/// A worktree whose worker is gone that goes with its last holder's
+/// removal record, held for its removal.
+pub struct HeldWorktree {
+    pub workspace: Workspace,
+    lifecycle: Reservation,
+}
+
+impl HeldWorktree {
+    /// The state its reservation replaced.
+    pub fn replaced(&self) -> WorkspaceState {
+        self.lifecycle.previous()
+    }
 }
 
 impl SpaceReservation<'_> {
@@ -68,7 +85,15 @@ impl SpaceReservation<'_> {
         if let Some(worktree) = self.worktree {
             worktree.end();
         }
+        for held in self.held {
+            held.lifecycle.end();
+        }
         self.kept
+    }
+
+    /// The worktrees whose worker is gone that go with the space.
+    pub fn held(&self) -> &[HeldWorktree] {
+        &self.held
     }
 }
 
@@ -176,8 +201,14 @@ impl Spaces {
             !removal.refuses_holds() || !self.user_holds(id),
             "the space has holds, which are the user's; ask the user to remove it"
         );
-        let taking = self.refuse_left_worktrees(id, removal)?;
+        let taking = self.worktrees_taken(id, removal)?;
         let space = self.space_by_id(id).await?;
+        let own_id = space.worktree().map(|worktree| worktree.id.clone());
+        let others: Vec<WorktreeId> = (taking.iter())
+            .filter(|worktree| Some(*worktree) != own_id.as_ref())
+            .cloned()
+            .collect();
+        let held = self.reserve_held_worktrees(id, &others, removal).await?;
         let own = (space.to_workspace())
             .filter(|workspace| taking.contains(&workspace.repository.worktree.id));
         let worktree = match own {
@@ -195,16 +226,50 @@ impl Spaces {
             _removal: reservation,
             worktree,
             kept,
+            held,
         })
     }
 
+    /// Holds each worktree of `worktrees`, whose worker is gone, for its
+    /// removal with the record of `id`, as `id` acts in it. One that cannot
+    /// be held returns those held before it and refuses the removal.
+    async fn reserve_held_worktrees(
+        &self,
+        id: &SpaceId,
+        worktrees: &[WorktreeId],
+        removal: Removal<'_>,
+    ) -> Result<Vec<HeldWorktree>> {
+        let mut held = Vec::new();
+        for worktree in worktrees {
+            let reserved = async {
+                let workspace = self.workspace_in(id, worktree).await?;
+                let lifecycle = (self.reserve_worktree(&workspace, removal.of_child())).await?;
+                anyhow::Ok(HeldWorktree {
+                    workspace,
+                    lifecycle,
+                })
+            };
+            match reserved.await {
+                Ok(reserved) => held.push(reserved),
+                Err(error) => {
+                    for earlier in held {
+                        self.release_lifecycle(earlier.lifecycle, None).await?;
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(held)
+    }
+
     /// The worktrees that go with the removal record of `id`: the one its
-    /// agent works in, unless a space the removal leaves holds it. A
-    /// conversion keeps the space, and its access to every worktree but the
-    /// one its agent works in. Refuses to end here a space that lives on
-    /// on another machine while its worktree stays, and to take a worktree
-    /// whose worker is gone, which no removal takes yet.
-    fn refuse_left_worktrees(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<WorktreeId>> {
+    /// agent works in, unless a space the removal leaves holds it, and
+    /// those whose worker is gone that it holds last. A conversion keeps
+    /// the space, and its access to every worktree but the one its agent
+    /// works in. Refuses to end here a space that lives on on another
+    /// machine while its worktree stays, or that would take a worktree
+    /// whose worker is gone, since the move carries neither.
+    fn worktrees_taken(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<WorktreeId>> {
         let taken = self.taken_by_removal(id, !removal.converts());
         let state = self.store.state();
         if removal.lives_on() {
@@ -216,12 +281,14 @@ impl Spaces {
             false => crate::accesses::records::reached_by(&state, id),
         };
         let taking = crate::accesses::records::taken_by_step(&state, id, &taken, &reached);
-        if let Some(stranded) = taking
-            .iter()
-            .find(|worktree| Some(*worktree) != own.as_ref())
+        if removal.lives_on()
+            && let Some(stranded) = taking
+                .iter()
+                .find(|worktree| Some(*worktree) != own.as_ref())
         {
             anyhow::bail!(
-                "{} holds the last access to worktree {stranded}, whose space is gone; Shoal cannot remove such a worktree yet",
+                "{} holds the last access to worktree {stranded}, whose space is gone, and a move cannot take it along; restore that space or remove {} here",
+                shoal_store::spaces::shown(&state, id),
                 shoal_store::spaces::shown(&state, id)
             );
         }
@@ -269,13 +336,13 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<(Workspace, Option<Gate>)> {
         self.claims.wait_for_creation(&workspace.id).await?;
-        let workspace = self.workspace_by_id(&workspace.id).await?;
+        let workspace = self.reread(workspace).await?;
         if !workspace.checkout.is_pending() {
             return Ok((workspace, None));
         }
         let git = self.gates.lock_git(workspace.repository_id()).await;
         self.claims.wait_for_creation(&workspace.id).await?;
-        let workspace = self.workspace_by_id(&workspace.id).await?;
+        let workspace = self.reread(&workspace).await?;
         Ok((workspace, Some(git)))
     }
 
@@ -285,10 +352,21 @@ impl Spaces {
         &self,
         reservation: SpaceReservation<'_>,
         unready: bool,
+        unready_held: &[WorktreeId],
         cause: crate::model::EventCause,
         error: &anyhow::Error,
     ) -> Result<()> {
         let id = &reservation.space.id;
+        for held in reservation.held {
+            let previous = held.lifecycle.previous();
+            let error = (unready_held.contains(&held.workspace.repository.worktree.id))
+                .then(|| format!("{error:#}"));
+            let state = match error {
+                Some(_) => WorkspaceState::Failed,
+                None => previous,
+            };
+            self.finish_lifecycle(held.lifecycle, state, error).await?;
+        }
         if let Some(kept) = reservation.kept {
             let error =
                 (reservation.space.to_workspace()).and_then(|workspace| workspace.error.clone());
@@ -316,7 +394,7 @@ impl Spaces {
         space: &Space,
         removal: Removal<'_>,
         cause: crate::model::EventCause,
-        worktree: Option<&WorktreeStage>,
+        (worktree, held): (Option<&WorktreeStage>, &super::worktree::HeldStages),
     ) -> Result<Option<RemovedSpace>> {
         if space.disposable || worktree.is_some_and(|stage| !stage.present()) {
             return Ok(None);
@@ -325,13 +403,15 @@ impl Spaces {
             Some(stage) => Some(self.removal_checkpoint(daemon, stage).await?),
             None => None,
         };
+        let held = self.keep_held_worktrees(daemon, held).await?;
         let carried_on = match removal {
             Removal::Converted {
                 to: ConvertedTo::Chat(chat),
             } => Some(&chat.execution),
             _ => None,
         };
-        let saved = self.save_removal_record(daemon, &space.id, checkpoint, cause, carried_on);
+        let kept = (checkpoint, held);
+        let saved = self.save_removal_record(daemon, &space.id, kept, cause, carried_on);
         saved.await.map(Some)
     }
 

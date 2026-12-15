@@ -38,7 +38,7 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
-        let workspace = self.workspace_by_id(&workspace.id).await?;
+        let workspace = self.reread(&workspace).await?;
         crate::target_checks::checkpointed(workspace.state).require()?;
         if let Some(name) = &name {
             shoal_core::worktree_names::check_checkpoint_name(name)?;
@@ -113,7 +113,7 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
-        let workspace = self.workspace_by_id(&workspace.id).await?;
+        let workspace = self.reread(workspace).await?;
         self.verify_worktree(daemon, &workspace).await?;
         let now = self
             .snapshot(daemon, &workspace, CheckpointCause::Manual, None)
@@ -233,7 +233,7 @@ impl Spaces {
         let replaced = result?;
         self.touch(&workspace.id).await;
         Ok(RestoredCheckpoint {
-            workspace: self.workspace_by_id(&workspace.id).await?,
+            workspace: self.reread(&workspace).await?,
             checkpoint,
             replaced,
         })

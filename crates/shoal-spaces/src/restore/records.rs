@@ -57,7 +57,7 @@ fn for_removal(mut removed: RemovedSpace) -> RemovedSpace {
     removed
 }
 
-fn kept_worktree(worktree: &Worktree, checkpoint: Checkpoint) -> Box<KeptWorktree> {
+pub(crate) fn kept_worktree(worktree: &Worktree, checkpoint: Checkpoint) -> Box<KeptWorktree> {
     Box::new(KeptWorktree {
         checkpoint,
         base: worktree.checkout.base().cloned(),
@@ -82,12 +82,15 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        checkpoint: Option<Checkpoint>,
+        (checkpoint, held): (Option<Checkpoint>, Vec<crate::model::KeptHeldWorktree>),
         cause: EventCause,
         carried_on: Option<&ExecutionId>,
     ) -> Result<RemovedSpace> {
         let removed = (self.removal_record(daemon, id, checkpoint, cause, carried_on)).await?;
-        let removed = for_removal(removed);
+        let removed = for_removal(RemovedSpace {
+            held_worktrees: held,
+            ..removed
+        });
         let record = removed.clone();
         self.store
             .write(move |db| {

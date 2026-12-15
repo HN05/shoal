@@ -1958,7 +1958,7 @@ async fn a_worker_s_removal_holds_the_worktree_that_stays_until_it_ends() {
     let error = anyhow::anyhow!("stopped");
     let cause = crate::model::EventCause::Manual;
     (manager.spaces)
-        .release_space(reserved, false, cause, &error)
+        .release_space(reserved, false, &[], cause, &error)
         .await
         .unwrap();
     assert_eq!(state(&manager), Some(WorkspaceState::Ready));
@@ -1987,6 +1987,71 @@ async fn the_record_of_a_worker_whose_worktree_stayed_does_not_leave_the_machine
 
     let error = format!("{:#}", refused.unwrap_err());
     assert!(error.contains("stayed on this machine"), "{error}");
+}
+
+#[tokio::test]
+async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_gives_it_back() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    fs::write(workspace.path.join("unsaved.txt"), "kept").unwrap();
+    let unsaved = UnsavedWork::default();
+    (manager.spaces)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            manual(&unsaved, false),
+        )
+        .await
+        .unwrap();
+    let worktree = workspace.repository.worktree.id.clone();
+    let keeper_selector = SpaceSelector::id(&keeper.id);
+
+    // Its unsaved files go once the checkpoint in the keeper's record keeps
+    // them, whatever the keeper's removal confirms.
+    (manager.spaces)
+        .remove(&*manager, &keeper_selector, manual(&unsaved, false))
+        .await
+        .unwrap();
+
+    assert!(!workspace.path.exists());
+    let state = manager.store.state();
+    assert!(shoal_store::spaces::worktree_row(&state, &worktree).is_none());
+    let removed = manager
+        .spaces
+        .removed_space(&keeper_selector)
+        .await
+        .unwrap();
+    let held: Vec<_> = (removed.held_worktrees.iter())
+        .map(|held| &held.worktree.checkpoint.worktree_id)
+        .collect();
+    assert_eq!(held, [&worktree]);
+
+    (manager.spaces)
+        .restore_space(
+            &*manager,
+            &keeper_selector,
+            None,
+            crate::scope::Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    let state = manager.store.state();
+    let row = shoal_store::spaces::worktree_row(&state, &worktree).expect("the worktree came back");
+    assert!(row.path.join("unsaved.txt").exists());
+    assert_eq!(
+        shoal_store::spaces::working_in(&state, &worktree).count(),
+        0
+    );
+    let accesses = crate::accesses::records::accessors(&state, &worktree);
+    assert!(
+        matches!(accesses.as_slice(), [access] if access.space == keeper.id && access.hold),
+        "{accesses:?}"
+    );
 }
 
 #[tokio::test]

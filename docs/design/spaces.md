@@ -1285,10 +1285,19 @@ A removal or conversion of a space ends the space's access to each
 worktree. It removes a worktree only once nothing keeps it: no space it
 leaves works there or holds it. A removal decides this across every space
 it takes, as a space's removal takes the spaces below it. The worktree then
-goes with the removal record of the space that worked there, which keeps
-its checkpoint. Spaces whose access had no hold lose it and are told. Once
-its worker is gone, a worktree stays with its holders: the removal of its
-last holder is refused for now.
+goes with the removal record of the space that worked there, or, once that
+space is gone, with the record of the first holder the removal takes,
+nearest the root first. That record keeps the worktree's checkpoint.
+Spaces whose access had no hold lose it and are told. The holder's restore
+opens the worktree again with its access and a hold, without running setup
+there, since no agent works there. A move of a space that would take a
+worktree whose worker is gone is refused, since the move cannot carry it.
+
+A space that holds a worktree without working there reaches it through a
+worktree of its own: a creation can open a worktree for an existing space,
+which gets write access with a hold while its agent goes on working where
+it did. The creation's steps act on that worktree, not on the one the
+space works in.
 
 A worktree that stays loses its worker when the removal takes that space,
 and stays for its holders. The removal still stops the worker's processes
