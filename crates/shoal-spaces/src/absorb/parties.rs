@@ -226,17 +226,6 @@ impl Spaces {
         Ok(true)
     }
 
-    /// For a workspace, the completion must be at its current HEAD.
-    async fn done_at_head(&self, space: &Space) -> Result<bool> {
-        let Some(completion) = self.completion(&space.id).await? else {
-            return Ok(false);
-        };
-        Ok(match space.to_workspace() {
-            Some(workspace) => current_head(&workspace).await? == completion.head,
-            None => true,
-        })
-    }
-
     /// A workspace's branch merges into that of a workspace of its
     /// repository. Code with nowhere else to go is refused unless `force`
     /// leaves it behind.

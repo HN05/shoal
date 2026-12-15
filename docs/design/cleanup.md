@@ -163,6 +163,13 @@ which a general reparenting command can reuse.
 
 ### The removal path
 
+After stopping the agent and before deleting the worktree, Shoal checks
+completion against the current HEAD. A chat needs only its completion.
+A move or conversion keeps the work alive. For completed work the deletion
+transaction saves the permanent ID in `completed_removals`. That evidence
+survives expiry of the restore record so a late blocker check can release
+the wait. Creating a space under the same ID clears the evidence.
+
 Manual and automatic cleanup share one removal path for every space. It runs
 the space's steps, and the worktree's steps where the space has one:
 

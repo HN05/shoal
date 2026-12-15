@@ -536,6 +536,7 @@ impl Spaces {
         if !removal.converts() {
             daemon.usage().record_before_removal(id).await;
         }
+        let completed = removal.ends_space() && self.done_at_head(space).await.unwrap_or(false);
         let record =
             (self.keep_removal_record(daemon, space, removal, cause, worktree.as_ref())).await?;
         let worktree = match worktree {
@@ -547,7 +548,8 @@ impl Spaces {
             }
             None => None,
         };
-        self.end_space_record(daemon, space, removal, cause).await?;
+        self.end_space_record(daemon, space, removal, cause, completed)
+            .await?;
         Ok((children, worktree))
     }
 
@@ -558,6 +560,7 @@ impl Spaces {
         space: &Space,
         removal: Removal<'_>,
         cause: EventCause,
+        completed: bool,
     ) -> Result<()> {
         let id = &space.id;
         if let Removal::Converted { to } = removal {
@@ -567,7 +570,8 @@ impl Spaces {
         // Read while the space's record keeps whether an agent started in
         // it before its restore here.
         let tells = removal.ends_space() && !self.wrote_nothing_elsewhere(space).await;
-        self.delete_space_record(daemon, space, cause).await?;
+        self.delete_space_record(daemon, space, cause, completed)
+            .await?;
         if tells {
             self.tell_removed(daemon, space).await;
         }

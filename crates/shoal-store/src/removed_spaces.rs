@@ -1,6 +1,4 @@
-//! The removed spaces a restore can bring back: the part of a removal
-//! record other subsystems read, which `shoal-spaces` writes beside the
-//! rest of the record it keeps itself.
+//! Removal records expire. Evidence for dependents survives that expiry.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
@@ -78,6 +76,35 @@ pub fn of_repository<'a>(state: &'a crate::State, id: &RepositoryId) -> Vec<&'a 
 /// Every removal record, expired or not.
 pub fn all(state: &crate::State) -> impl Iterator<Item = &RemovedSpaceRow> + use<'_> {
     state.all::<RemovedSpaceKind>()
+}
+
+crate::stored_record! {
+    pub CompletedRemovalKind(CompletedRemoval) kind completed_removals {
+        fn key(row: &CompletedRemoval) -> Key {
+            Key::new(row.space_id.as_str())
+        }
+    }
+    schema = crate::CORE;
+    writer = pub CompletedRemovalWriter;
+    samples = tests::completed();
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CompletedRemoval {
+    pub space_id: SpaceId,
+}
+
+pub fn completed(state: &crate::State, id: &SpaceId) -> bool {
+    state
+        .get::<CompletedRemovalKind>(&Key::new(id.as_str()))
+        .is_some()
+}
+
+pub fn completed_ids(state: &crate::State) -> Vec<SpaceId> {
+    state
+        .all::<CompletedRemovalKind>()
+        .map(|row| row.space_id.clone())
+        .collect()
 }
 
 #[cfg(test)]

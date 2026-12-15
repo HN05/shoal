@@ -45,6 +45,16 @@ fn check_completion(
 }
 
 impl Spaces {
+    pub(crate) async fn done_at_head(&self, space: &Space) -> Result<bool> {
+        let Some(completion) = self.completion(&space.id).await? else {
+            return Ok(false);
+        };
+        Ok(match space.to_workspace() {
+            Some(workspace) => current_head(&workspace).await? == completion.head,
+            None => true,
+        })
+    }
+
     /// Records `done` at the HEAD of where the space's agent works, then
     /// stops its demos unless `done` keeps them. A demo that did not stop
     /// fails the request, though the completion stands. `attacher` attaches the

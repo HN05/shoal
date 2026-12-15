@@ -17,3 +17,9 @@ pub(super) fn rows() -> Vec<RemovedSpaceRow> {
         },
     ]
 }
+
+pub(super) fn completed() -> Vec<CompletedRemoval> {
+    vec![CompletedRemoval {
+        space_id: SpaceId::from("work"),
+    }]
+}

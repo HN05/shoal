@@ -46,6 +46,7 @@ pub static CORE: Schema = Schema {
         crate::space_files::SpaceFileKind::INFO,
         crate::space_files::RemovedFilesKind::INFO,
         crate::removed_spaces::RemovedSpaceKind::INFO,
+        crate::removed_spaces::CompletedRemovalKind::INFO,
         crate::thread_numbers::ThreadNumberKind::INFO,
         crate::number_holds::NumberHoldKind::INFO,
     ],

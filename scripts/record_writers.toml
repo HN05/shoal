@@ -5,6 +5,7 @@
 AgentQueueWriter = "shoal-agents"
 AgentStateWriter = "shoal-agents"
 ClaimsWriter = "shoal-daemon-base"
+CompletedRemovalWriter = "shoal-spaces"
 ExecutionWriter = "shoal-agents"
 NumberHoldWriter = "shoal-coordination"
 ParentWriter = "shoal-spaces"
