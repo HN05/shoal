@@ -106,11 +106,14 @@ const DEFAULT_FETCH_MINUTES: u64 = 10;
 pub fn enabled(sources: &Sources, home: &Path) -> Result<Vec<EnabledSource>> {
     let mut enabled = Vec::new();
     for (name, source) in sources {
-        validate::name("source", name)?;
+        crate::config_error::at(
+            &["machine", "sources", name],
+            validate::name("source", name),
+        )?;
         if source.enabled {
-            let checked = source
-                .check(name, home)
-                .with_context(|| format!("machine.sources.{name}"))?;
+            let checked = source.check(name, home).with_context(|| {
+                crate::config_error::context(&format!("machine.sources.{name}"))
+            })?;
             enabled.push(checked);
         }
     }

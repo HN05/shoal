@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::process::load::{MemoryLevel, MemoryLevels};
@@ -302,71 +302,110 @@ impl Overload {
     }
 
     pub(crate) fn validate(&self) -> Result<()> {
-        ensure!(
+        crate::config_error::ensure(
+            "machine.overload.memory.used_percent",
             (50..=99).contains(&self.memory.used_percent),
-            "machine.overload.memory.used_percent must be between 50 and 99"
-        );
-        ensure!(
+            format_args!("machine.overload.memory.used_percent must be between 50 and 99"),
+        )?;
+        crate::config_error::ensure(
+            "machine.overload.memory.stall_percent",
             (1..=99).contains(&self.memory.stall_percent),
-            "machine.overload.memory.stall_percent must be between 1 and 99"
-        );
-        ensure!(
+            format_args!("machine.overload.memory.stall_percent must be between 1 and 99"),
+        )?;
+        crate::config_error::ensure(
+            "machine.overload.memory.sustained_seconds",
             self.memory.sustained_seconds <= 86400,
-            "machine.overload.memory.sustained_seconds must be between 0 and 86400"
-        );
-        ensure!(
+            format_args!("machine.overload.memory.sustained_seconds must be between 0 and 86400"),
+        )?;
+        crate::config_error::ensure_combination(
+            &[
+                &["machine", "overload", "recovery", "memory_used_percent"],
+                &["machine", "overload", "memory", "used_percent"],
+            ],
             self.recovery.memory_used_percent > 0
                 && self.recovery.memory_used_percent < self.memory.used_percent,
-            "machine.overload.recovery.memory_used_percent must be positive and below machine.overload.memory.used_percent"
-        );
-        ensure!(
+            format_args!(
+                "machine.overload.recovery.memory_used_percent must be positive and below machine.overload.memory.used_percent"
+            ),
+        )?;
+        crate::config_error::ensure_combination(
+            &[
+                &["machine", "overload", "recovery", "memory_stall_percent"],
+                &["machine", "overload", "memory", "stall_percent"],
+            ],
             self.recovery.memory_stall_percent > 0
                 && self.recovery.memory_stall_percent < self.memory.stall_percent,
-            "machine.overload.recovery.memory_stall_percent must be positive and below machine.overload.memory.stall_percent"
-        );
-        ensure!(
+            format_args!(
+                "machine.overload.recovery.memory_stall_percent must be positive and below machine.overload.memory.stall_percent"
+            ),
+        )?;
+        crate::config_error::ensure(
+            "machine.overload.disk.stop_free_gib",
             (1..=MAX_FREE_GIB).contains(&self.disk.stop_free_gib),
-            "machine.overload.disk.stop_free_gib must be between 1 and {MAX_FREE_GIB}"
-        );
-        ensure!(
+            format_args!(
+                "machine.overload.disk.stop_free_gib must be between 1 and {MAX_FREE_GIB}"
+            ),
+        )?;
+        crate::config_error::ensure_combination(
+            &[
+                &["machine", "overload", "disk", "cleanup_free_gib"],
+                &["machine", "overload", "disk", "stop_free_gib"],
+            ],
             (self.disk.stop_free_gib..=MAX_FREE_GIB).contains(&self.disk.cleanup_free_gib),
-            "machine.overload.disk.cleanup_free_gib must be between overload.disk.stop_free_gib and {MAX_FREE_GIB}"
-        );
-        ensure!(
+            format_args!(
+                "machine.overload.disk.cleanup_free_gib must be between machine.overload.disk.stop_free_gib and {MAX_FREE_GIB}"
+            ),
+        )?;
+        crate::config_error::ensure_combination(
+            &[
+                &["machine", "overload", "disk", "reset_free_gib"],
+                &["machine", "overload", "disk", "cleanup_free_gib"],
+            ],
             (self.disk.cleanup_free_gib..=MAX_FREE_GIB).contains(&self.disk.reset_free_gib),
-            "machine.overload.disk.reset_free_gib must be between machine.overload.disk.cleanup_free_gib and {MAX_FREE_GIB}"
-        );
+            format_args!(
+                "machine.overload.disk.reset_free_gib must be between machine.overload.disk.cleanup_free_gib and {MAX_FREE_GIB}"
+            ),
+        )?;
         validate_seconds(
             self.recovery.sustained_seconds,
             "machine.overload.recovery.sustained_seconds",
         )?;
-        // Warnings of usage are not checked against stop thresholds, so
-        // existing configurations stay valid; a warning at or above one comes
-        // with the stop.
-        ensure!(
+        crate::config_error::ensure(
+            "machine.overload.warning.memory_used_percent",
             (1..=99).contains(&self.warning.memory_used_percent),
-            "machine.overload.warning.memory_used_percent must be between 1 and 99"
-        );
-        ensure!(
+            format_args!("machine.overload.warning.memory_used_percent must be between 1 and 99"),
+        )?;
+        crate::config_error::ensure_combination(
+            &[
+                &["machine", "overload", "warning", "memory_stall_percent"],
+                &["machine", "overload", "memory", "stall_percent"],
+            ],
             (1..=self.memory.stall_percent).contains(&self.warning.memory_stall_percent),
-            "machine.overload.warning.memory_stall_percent must be between 1 and machine.overload.memory.stall_percent"
-        );
-        ensure!(
+            format_args!(
+                "machine.overload.warning.memory_stall_percent must be between 1 and machine.overload.memory.stall_percent"
+            ),
+        )?;
+        crate::config_error::ensure(
+            "machine.overload.warning.cpu_used_percent",
             (1..=100).contains(&self.warning.cpu_used_percent),
-            "machine.overload.warning.cpu_used_percent must be between 1 and 100"
-        );
+            format_args!("machine.overload.warning.cpu_used_percent must be between 1 and 100"),
+        )?;
         validate_seconds(
             self.warning.cpu_sustained_seconds,
             "machine.overload.warning.cpu_sustained_seconds",
         )?;
-        ensure!(
+        crate::config_error::ensure(
+            "machine.overload.warning.disk_free_gib",
             (1..=MAX_FREE_GIB).contains(&self.warning.disk_free_gib),
-            "machine.overload.warning.disk_free_gib must be between 1 and {MAX_FREE_GIB}"
-        );
-        ensure!(
+            format_args!(
+                "machine.overload.warning.disk_free_gib must be between 1 and {MAX_FREE_GIB}"
+            ),
+        )?;
+        crate::config_error::ensure(
+            "machine.overload.warning.repeat_minutes",
             (1..=1440).contains(&self.warning.repeat_minutes),
-            "machine.overload.warning.repeat_minutes must be between 1 and 1440"
-        );
+            format_args!("machine.overload.warning.repeat_minutes must be between 1 and 1440"),
+        )?;
         validate_seconds(self.poll_seconds, "machine.overload.poll_seconds")?;
         validate_seconds(self.cooldown_seconds, "machine.overload.cooldown_seconds")
     }
@@ -376,11 +415,11 @@ impl Overload {
 const MAX_FREE_GIB: u64 = 1 << 20;
 
 fn validate_seconds(value: u64, key: &str) -> Result<()> {
-    ensure!(
+    crate::config_error::ensure(
+        key,
         (1..=86400).contains(&value),
-        "{key} must be between 1 and 86400"
-    );
-    Ok(())
+        format_args!("{key} must be between 1 and 86400"),
+    )
 }
 
 #[cfg(test)]
