@@ -129,16 +129,26 @@ fn cargo_workspace(root: &Path) {
     }
 }
 
-/// Start `cargo build` of the workspace at `root` under `jobserver`, asked
-/// for more jobs than it may run, with its build scripts marking `marks`.
-fn cargo_build(root: &Path, marks: &Path, jobserver: &Jobserver) -> Child {
-    let mut command = cargo_command(root, marks);
-    command.envs(jobserver.environment(|_| None));
+fn cargo_through_python(root: &Path, marks: &Path, jobserver: &Jobserver) -> Child {
+    let mut command = Command::new("python3");
+    command.args([
+        "-c",
+        "import subprocess, sys; subprocess.run(sys.argv[1:], check=True)",
+        "cargo",
+    ]);
+    configure_build(&mut command, root, marks);
+    command.envs(jobserver.environment(Path::new(command.get_program()), |_| None));
+    jobserver.pass_to(&mut command);
     command.spawn().unwrap()
 }
 
 fn cargo_command(root: &Path, marks: &Path) -> Command {
     let mut command = Command::new("cargo");
+    configure_build(&mut command, root, marks);
+    command
+}
+
+fn configure_build(command: &mut Command, root: &Path, marks: &Path) {
     for variable in [
         "MFLAGS",
         "CARGO_TARGET_DIR",
@@ -156,7 +166,6 @@ fn cargo_command(root: &Path, marks: &Path) -> Command {
         .env("CARGO_TARGET_DIR", root.join("target"))
         .env("SHOAL_TEST_MARKS", marks)
         .stdin(Stdio::null());
-    command
 }
 
 /// A job writes its observation after it reads whether it was released,
@@ -231,7 +240,7 @@ fn cargo_follows_token_grants_without_inheriting_descriptors() {
     let root = tempfile::tempdir().unwrap();
     cargo_workspace(root.path());
     runs_as_many_jobs_as_tokens_allow(root.path(), |marks, jobserver| {
-        cargo_build(root.path(), marks, jobserver)
+        cargo_through_python(root.path(), marks, jobserver)
     });
 }
 
@@ -270,7 +279,7 @@ fn make_runs_as_many_jobs_as_tokens_added_mid_run_allow() {
             .arg(format!("MARKS={}", marks.display()))
             .current_dir(root.path())
             .env_remove("MFLAGS")
-            .envs(jobserver.environment(|_| None))
+            .envs(jobserver.environment(Path::new("make"), |_| None))
             .stdin(Stdio::null());
         jobserver.pass_to(&mut command);
         command.spawn().unwrap()
@@ -279,6 +288,24 @@ fn make_runs_as_many_jobs_as_tokens_added_mid_run_allow() {
 
 #[test]
 fn make_accepts_the_jobserver_that_cargo_build_scripts_forward() {
+    check_forwarding(|dir| cargo_command(dir, dir));
+}
+
+#[test]
+fn recursive_make_accepts_the_jobserver_that_cargo_build_scripts_forward() {
+    check_forwarding(|dir| {
+        let mut command = Command::new("make");
+        command
+            .arg("build")
+            .current_dir(dir)
+            .env_remove("MFLAGS")
+            .env("CARGO_TARGET_DIR", dir.join("target"))
+            .env_remove("RUSTC_WRAPPER");
+        command
+    });
+}
+
+fn check_forwarding(build: impl FnOnce(&Path) -> Command) {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
     fs::create_dir(dir.join("src")).unwrap();
@@ -301,14 +328,20 @@ fn make_accepts_the_jobserver_that_cargo_build_scripts_forward() {
     .unwrap();
     fs::write(
         dir.join("Makefile"),
-        "all:\n\t@echo '$(MAKEFLAGS)' > flags\n",
+        "all:\n\t@echo '$(MAKEFLAGS)' > flags\nbuild:\n\t+cargo build --offline --quiet\n",
     )
     .unwrap();
     let jobserver = Jobserver::create().unwrap();
-    let mut command = cargo_command(dir, dir);
-    command.envs(jobserver.environment(|_| None));
+    let mut command = build(dir);
+    command.envs(jobserver.environment(Path::new(command.get_program()), |_| None));
     jobserver.pass_to(&mut command);
     assert!(command.status().unwrap().success());
     let flags = fs::read_to_string(dir.join("flags")).unwrap();
-    assert!(flags.contains("--jobserver-"), "{flags}");
+    let fd = jobserver.fifo.for_clients.as_raw_fd();
+    let fifo = jobserver.fifo.place.path();
+    assert!(
+        flags.contains(&format!("={fd},{fd}"))
+            || flags.contains(&format!("fifo:{}", fifo.display())),
+        "{flags}"
+    );
 }

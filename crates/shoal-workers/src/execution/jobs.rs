@@ -40,9 +40,10 @@ impl Jobs {
 
     pub(super) fn environment(
         &self,
+        program: &Path,
         inherited: impl Fn(&str) -> Option<OsString>,
     ) -> [(&'static str, OsString); 3] {
-        self.jobserver.environment(inherited)
+        self.jobserver.environment(program, inherited)
     }
 
     pub(super) fn pass_to(&self, command: &mut tokio::process::Command) {

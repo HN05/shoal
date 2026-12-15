@@ -3,12 +3,15 @@ use std::{ffi::OsString, os::fd::RawFd, path::Path};
 const FIFO_IF_SUPPORTED: &str =
     "$(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:";
 
+const CARGO_FROM_MAKE: &str = " ,$(eval unexport CARGO_MAKEFLAGS))";
+
 pub(super) fn environment(
+    program: &Path,
     path: &Path,
     fd: RawFd,
     inherited: impl Fn(&str) -> Option<OsString>,
 ) -> [(&'static str, OsString); 3] {
-    let (make, cargo) = job_options(path, fd);
+    let (make, cargo) = job_options(program, path, fd);
     let merge = |variable: &str, options: &str| {
         let kept = inherited(variable);
         let flags = kept.as_deref().map(|value| value.to_string_lossy());
@@ -46,9 +49,12 @@ fn gnu_make_flags(inherited: Option<OsString>, path: &Path, fd: RawFd, make: &st
     flags
 }
 
-fn job_options(path: &Path, fd: RawFd) -> (String, String) {
+fn job_options(program: &Path, path: &Path, fd: RawFd) -> (String, String) {
     // GCC 12 reads the first --jobserver-auth and expects descriptors.
     let descriptor = format!("-j --jobserver-fds={fd},{fd} --jobserver-auth={fd},{fd}");
+    if program.file_name().is_some_and(|name| name == "cargo") {
+        return (descriptor.clone(), descriptor);
+    }
     let Some(cargo) = fifo_flags(path) else {
         return (descriptor.clone(), descriptor);
     };
@@ -57,7 +63,10 @@ fn job_options(path: &Path, fd: RawFd) -> (String, String) {
     let make = if cargo.contains(['$', '(', ')', ',', '\\']) {
         descriptor
     } else {
-        format!("{descriptor} {FIFO_IF_SUPPORTED}{} )", path.display())
+        format!(
+            "{descriptor} {FIFO_IF_SUPPORTED}{}{CARGO_FROM_MAKE}",
+            path.display()
+        )
     };
     (make, cargo)
 }
@@ -85,7 +94,7 @@ fn with_jobserver(inherited: Option<&str>, jobserver: &str) -> String {
 
 fn without_fifo_conditional(flags: &str) -> Option<String> {
     let (before, rest) = flags.split_once(FIFO_IF_SUPPORTED)?;
-    let (_, after) = rest.split_once(" )")?;
+    let (_, after) = rest.split_once(CARGO_FROM_MAKE)?;
     Some(format!("{before}{after}"))
 }
 

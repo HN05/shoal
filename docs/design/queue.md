@@ -773,7 +773,7 @@ wrapper holds, which only `CARGO_MAKEFLAGS` names, as
 [A job's steps reach its jobserver](runner.md#a-jobs-steps-reach-its-jobserver)
 says.
 
-For commands and seed builds, `CARGO_MAKEFLAGS` names the fifo by path.
+For scripts in commands and seed builds, `CARGO_MAKEFLAGS` names the fifo by path.
 Cargo and rustc can reopen it even when a script closes inherited
 descriptors. They follow the jobserver over their own `-j`.
 `MAKEFLAGS` names the inherited descriptor with `--jobserver-fds` and
@@ -786,11 +786,18 @@ versions keep the descriptor. Ninja 1.13 reads the path directly from the
 unexpanded flags. GNU make and GCC's LTO follow the jobserver unless
 `-j` gives them a number of jobs.
 
-Cargo regenerates `CARGO_MAKEFLAGS` for build scripts. When a script
-copies those flags to `MAKEFLAGS`, as the cmake crate does, GNU make
-4.0 through 4.3 uses `GNUMAKEFLAGS` to replace the forwarded fifo options
-with the inherited descriptor before parsing `MAKEFLAGS`. Make 3.81
-ignores `GNUMAKEFLAGS`, so it needs the original `MAKEFLAGS`.
+Cargo regenerates `CARGO_MAKEFLAGS` for build scripts. The cmake crate
+copies those flags to `MAKEFLAGS`. Older make versions reject fifo
+options, so Shoal gives a program named `cargo` numeric authentication
+directly. Make before 4.4 stops exporting `CARGO_MAKEFLAGS` when it expands
+Shoal's conditional. Cargo in a recursive recipe then reads the descriptors
+from make's own `MAKEFLAGS`.
+
+When a script starts Cargo and a build script forwards the fifo options,
+GNU make 4.0 through 4.3 can replace them with the inherited descriptor
+through `GNUMAKEFLAGS`. Make clears that variable after parsing it.
+Make 3.81 ignores it. Those older versions still need the descriptor
+to reach the jobserver.
 
 The build keeps the flags it inherits, such as make's `n`, except for
 job options, which Shoal replaces. The jobserver counts idle tokens

@@ -38,40 +38,51 @@ fn fifo_flags_name_only_a_path_clients_can_read() {
 #[test]
 fn replacing_a_jobserver_removes_its_make_conditional() {
     let inherited = |name: &str| (name == "GNUMAKEFLAGS").then(|| OsString::from("-k"));
-    let old = environment(Path::new("/tmp/old"), 3, inherited);
-    let new = environment(Path::new("/tmp/new"), 4, |name| {
+    let old = environment(Path::new("sh"), Path::new("/tmp/old"), 3, inherited);
+    let new = environment(Path::new("sh"), Path::new("/tmp/new"), 4, |name| {
         old.iter()
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value.clone())
     });
-    assert_eq!(new, environment(Path::new("/tmp/new"), 4, inherited));
+    assert_eq!(
+        new,
+        environment(Path::new("sh"), Path::new("/tmp/new"), 4, inherited)
+    );
     let gnu = new[2].1.to_str().unwrap();
     assert!(gnu.starts_with("-k"), "{gnu}");
 }
 
 #[test]
 fn unreadable_paths_keep_descriptor_access() {
-    let (make, cargo) = job_options(Path::new("/tmp/a b"), 7);
+    let (make, cargo) = job_options(Path::new("sh"), Path::new("/tmp/a b"), 7);
     assert_eq!(make, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
     assert_eq!(cargo, make);
 }
 
 #[test]
 fn make_metacharacters_stay_out_of_makeflags() {
-    let (make, cargo) = job_options(Path::new("/tmp/$x"), 7);
+    let (make, cargo) = job_options(Path::new("sh"), Path::new("/tmp/$x"), 7);
     assert_eq!(make, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
     assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/$x");
 }
 
 #[test]
 fn make_can_select_the_fifo_and_cargo_names_it_directly() {
-    let (make, cargo) = job_options(Path::new("/tmp/job"), 7);
+    let (make, cargo) = job_options(Path::new("sh"), Path::new("/tmp/job"), 7);
     assert_eq!(
         make,
         concat!(
             "-j --jobserver-fds=7,7 --jobserver-auth=7,7 ",
-            "$(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:/tmp/job )"
+            "$(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:/tmp/job ",
+            ",$(eval unexport CARGO_MAKEFLAGS))"
         )
     );
     assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/job");
+}
+
+#[test]
+fn direct_cargo_forwards_descriptors_to_build_scripts() {
+    let (make, cargo) = job_options(Path::new("/usr/bin/cargo"), Path::new("/tmp/job"), 7);
+    assert_eq!(cargo, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
+    assert_eq!(make, cargo);
 }

@@ -183,9 +183,11 @@ impl Jobserver {
     /// Keeps what `inherited` gives each variable but its job options.
     pub fn environment(
         &self,
+        program: &Path,
         inherited: impl Fn(&str) -> Option<OsString>,
     ) -> [(&'static str, OsString); 3] {
         flags::environment(
+            program,
             &self.fifo.place.path(),
             self.fifo.for_clients.as_raw_fd(),
             inherited,
