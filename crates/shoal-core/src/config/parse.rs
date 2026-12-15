@@ -15,6 +15,8 @@ use super::{
 };
 
 pub(crate) mod agents;
+mod position;
+pub(crate) use position::setting_at;
 
 const MACHINE: &str = "machine";
 
@@ -100,6 +102,17 @@ fn refuse_removed(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
 pub(crate) struct GlobalFile {
     pub(crate) machine: machine::Written,
     pub(crate) repository: RepoConfig,
+}
+
+pub(crate) fn machine_table(table: &toml::Table) -> anyhow::Result<Machine> {
+    let text = toml::to_string(table)?;
+    toml::from_str(&text).or_else(|error| {
+        let setting = setting_at(&text, &error).unwrap_or_default();
+        let path: Vec<_> = std::iter::once(MACHINE)
+            .chain(setting.iter().map(String::as_str))
+            .collect();
+        crate::config_error::at(&path, Err(error.into()))
+    })
 }
 
 pub(crate) fn global(text: &str) -> Result<GlobalFile, Error> {
