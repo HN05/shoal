@@ -1,6 +1,7 @@
 [
   {
     "cut_off_by": "the machine going to sleep",
+    "handle": null,
     "job": 12,
     "member_id": "laptop",
     "name": "rust",

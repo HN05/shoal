@@ -6,8 +6,6 @@ use shoal_daemon_base::{
     claims::{ClaimKind, Wanted},
 };
 use shoal_forge::ci::stopped::{JobRerun, StoppedJobRequests};
-use shoal_forge_types::{items::reference::ItemRef, numbers::JobId};
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     alerts::AlertKind,
     hub::reruns::{CutOffJob, CutOffRerun},
@@ -26,6 +24,7 @@ impl StoppedJob {
         Some(CutOffJob {
             run: self.run.clone(),
             job: self.id,
+            handle: self.handle.clone(),
             name: self.name.clone(),
             cut_off_by: self.cut_off_by.clone()?,
             stopped_at: self.stopped_at,
@@ -47,8 +46,8 @@ impl Runner {
         if !daemon.hub().hand_cut_off_jobs(handed).await? {
             return Ok(());
         }
-        for (_, job) in &cut_off {
-            (self.forget_job_rerun(&job.run, job.id, &job.repository_id)).await?;
+        for (_, job) in cut_off {
+            self.forget_job_rerun(job).await?;
         }
         Ok(())
     }
@@ -74,7 +73,7 @@ impl Runner {
                 reran.push(format!("{} of {}, cut off by {cause}", job.name, job.run));
             }
             if self.rerun_settled(&job, rerun).await {
-                (self.forget_job_rerun(&job.run, job.id, &job.repository_id)).await?;
+                self.forget_job_rerun(job).await?;
             }
         }
         self.notify_reruns(&reran).await;
@@ -133,16 +132,8 @@ impl Runner {
         true
     }
 
-    async fn forget_job_rerun(
-        &self,
-        run: &ItemRef,
-        id: JobId,
-        repository: &RepositoryId,
-    ) -> Result<()> {
-        let (run, repository) = (run.clone(), repository.clone());
-        self.store
-            .write(move |tx| records::forget(tx, &run, id, &repository))
-            .await
+    async fn forget_job_rerun(&self, job: StoppedJob) -> Result<()> {
+        self.store.write(move |tx| records::forget(tx, &job)).await
     }
 
     /// Tell the user of the jobs a sleep or shutdown cut off that `reran`

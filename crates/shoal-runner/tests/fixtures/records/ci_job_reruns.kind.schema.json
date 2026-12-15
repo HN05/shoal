@@ -20,6 +20,12 @@
         "null"
       ]
     },
+    "handle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "id": {
       "format": "uint64",
       "minimum": 0,
@@ -44,7 +50,8 @@
     "repository_id",
     "name",
     "stopped_at",
-    "cut_off_by"
+    "cut_off_by",
+    "handle"
   ],
   "title": "StoredJob",
   "type": "object"

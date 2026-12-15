@@ -35,7 +35,7 @@ mod kinds;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 51,
+    version: 52,
     floor: 47,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -134,6 +134,15 @@ const MIGRATIONS: &[Migration] = &[
             kind: "hub_pool_claims",
             path: &["blocker_revision"],
             change: FieldChange::Insert("0"),
+        }])),
+    ),
+    (
+        52,
+        include_str!("migrations/0052_stopped_job_handles.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "hub_ci_job_reruns",
+            path: &["handle"],
+            change: FieldChange::Insert("null"),
         }])),
     ),
 ];

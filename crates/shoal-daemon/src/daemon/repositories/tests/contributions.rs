@@ -370,6 +370,7 @@ async fn a_contribution_stays_while_a_stopped_job_waits_to_rerun() {
     let (root, manager) = manager().await;
     let repo = contribution(&manager, root.path()).await;
     let job = shoal_runner::test_support::StoppedJob {
+        handle: None,
         run: "https://forge.example/team/repo/actions/runs/6"
             .parse()
             .unwrap(),

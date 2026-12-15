@@ -34,6 +34,7 @@ pub(crate) struct StoredJob {
     name: String,
     cut_off_by: String,
     stopped_at: UnixTime,
+    handle: Option<String>,
 }
 
 fn job_key(run: &ItemRef, job: JobId) -> Key {
@@ -52,6 +53,7 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, jobs: &[CutOffJob]) {
             run: job.run.clone(),
             job: job.job,
             member_id: member.clone(),
+            handle: job.handle.clone(),
             name: job.name.clone(),
             cut_off_by: job.cut_off_by.clone(),
             stopped_at: job.stopped_at,
@@ -66,6 +68,7 @@ pub(super) fn held_jobs(state: &State) -> Vec<Held> {
             job: CutOffJob {
                 run: stored.run.clone(),
                 job: stored.job,
+                handle: stored.handle.clone(),
                 name: stored.name.clone(),
                 cut_off_by: stored.cut_off_by.clone(),
                 stopped_at: stored.stopped_at,
@@ -76,7 +79,12 @@ pub(super) fn held_jobs(state: &State) -> Vec<Held> {
 }
 
 pub(super) fn forget(tx: &Write<'_>, job: &CutOffJob) {
-    tx.remove(&HeldJobWriter::new(), &job_key(&job.run, job.job));
+    let key = job_key(&job.run, job.job);
+    let state = tx.state();
+    let held = state.get::<HeldJobKind>(&key);
+    if held.is_some_and(|held| held.handle == job.handle) {
+        tx.remove(&HeldJobWriter::new(), &key);
+    }
 }
 
 #[cfg(test)]

@@ -16,6 +16,12 @@
     "cut_off_by": {
       "type": "string"
     },
+    "handle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "job": {
       "format": "uint64",
       "minimum": 0,
@@ -40,7 +46,8 @@
     "member_id",
     "name",
     "cut_off_by",
-    "stopped_at"
+    "stopped_at",
+    "handle"
   ],
   "title": "StoredJob",
   "type": "object"

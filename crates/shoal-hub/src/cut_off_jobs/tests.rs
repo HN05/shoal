@@ -7,6 +7,7 @@ fn cut_off(stopped_at: UnixTime) -> CutOffJob {
     serde_json::from_value(json!({
         "run": "https://forge.example/team/repo/actions/runs/7",
         "job": 12,
+        "handle": "first",
         "name": "rust",
         "cut_off_by": "the machine going to sleep",
         "stopped_at": stopped_at,
@@ -98,4 +99,26 @@ fn a_failed_try_passes_the_rerun_on_and_names_why_none_could() {
     assert!(without_login.is_err());
     let later_failure = latest(Ok(CutOffRerun::NoLogin), failed());
     assert!(later_failure.is_err());
+}
+
+#[tokio::test]
+async fn settling_a_handed_attempt_keeps_the_next_handoff() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    let laptop = MemberId::from("laptop".to_owned());
+    let first = cut_off(UnixTime::now());
+    let mut next = first.clone();
+    next.handle = Some("second".into());
+    hub.hear_cut_off(&laptop, vec![first.clone()])
+        .await
+        .unwrap();
+    hub.hear_cut_off(&laptop, vec![next.clone()]).await.unwrap();
+    hub.store
+        .write(move |tx| {
+            forget(tx, &first);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(held_jobs(&hub.store.state())[0].job, next);
 }

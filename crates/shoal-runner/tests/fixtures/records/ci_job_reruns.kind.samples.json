@@ -1,6 +1,7 @@
 [
   {
     "cut_off_by": "the machine going to sleep",
+    "handle": null,
     "id": 12,
     "name": "rust",
     "repository_id": "repo",
@@ -9,6 +10,7 @@
   },
   {
     "cut_off_by": null,
+    "handle": null,
     "id": 13,
     "name": "lint",
     "repository_id": "repo",

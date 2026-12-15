@@ -499,6 +499,11 @@ stopped step changes nothing, since the forge keeps a finished job's result.
 On GitHub, whose runner protocol Shoal does not speak, the forge fails the job
 once the runner reports the stopped step.
 
+The runner records the job handle with each stop and passes it to the hub
+on handoff. Forgejo reuses a job ID across attempts and changes the handle.
+If a new attempt stops before the previous retry finishes, the runner and
+hub each remove a record only if its handle still matches the one they read.
+
 The job reruns once its run has finished. Until then the PR's check shows the
 job stopped. The user hears of each cut-off job once it reruns. Rerunning
 jobs and handing them to the hub take one claim, so no job reruns twice.

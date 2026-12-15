@@ -10,6 +10,7 @@ use crate::{
 pub struct CutOffJob {
     pub run: ItemRef,
     pub job: JobId,
+    pub handle: Option<String>,
     pub name: String,
     pub cut_off_by: String,
     pub stopped_at: UnixTime,

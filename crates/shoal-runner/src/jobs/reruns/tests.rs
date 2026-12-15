@@ -29,6 +29,7 @@ fn taken() -> TakenJob {
             .unwrap(),
         run_id: RunId::new(7),
         id: JobId::new(3),
+        handle: "h".into(),
         name: "rust".to_owned(),
     }
 }

@@ -45,12 +45,14 @@ pub(crate) struct StoredJob {
     name: String,
     stopped_at: UnixTime,
     cut_off_by: Option<String>,
+    handle: Option<String>,
 }
 
 /// A job Shoal ended, waiting to rerun.
 pub struct StoppedJob {
     pub run: ItemRef,
     pub id: JobId,
+    pub handle: Option<String>,
     pub name: String,
     pub repository_id: RepositoryId,
     pub stopped_at: UnixTime,
@@ -65,6 +67,7 @@ pub fn keep(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
         run: job.run.clone(),
         id: job.id,
         repository_id: job.repository_id.clone(),
+        handle: job.handle.clone(),
         name: job.name.clone(),
         stopped_at: job.stopped_at,
         cut_off_by: job.cut_off_by.clone(),
@@ -77,6 +80,7 @@ pub fn stopped(state: &State) -> Vec<StoppedJob> {
     let jobs = state.all::<StoppedJobKind>().map(|job| StoppedJob {
         run: job.run.clone(),
         id: job.id,
+        handle: job.handle.clone(),
         name: job.name.clone(),
         repository_id: job.repository_id.clone(),
         stopped_at: job.stopped_at,
@@ -94,12 +98,13 @@ pub fn reruns_in(state: &State, repository: &RepositoryId) -> bool {
         .is_some()
 }
 
-/// Forget the job `id` of `run`, which `repository` stopped.
-pub fn forget(tx: &Write<'_>, run: &ItemRef, id: JobId, repository: &RepositoryId) -> Result<()> {
-    let key = job_key(run, id);
+pub(super) fn forget(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
+    let key = job_key(&job.run, job.id);
     let state = tx.state();
     let stopped = state.get::<StoppedJobKind>(&key);
-    if stopped.is_some_and(|job| job.repository_id == *repository) {
+    if stopped.is_some_and(|stored| {
+        stored.repository_id == job.repository_id && stored.handle == job.handle
+    }) {
         tx.remove(&StoppedJobWriter::new(), &key);
     }
     Ok(())

@@ -41,6 +41,7 @@ struct TakenJob {
     /// The forge's ID of its run.
     run_id: RunId,
     id: JobId,
+    handle: String,
     name: String,
 }
 
@@ -279,6 +280,7 @@ impl Runner {
                 run,
                 run_id,
                 id: job.job.job.id,
+                handle: job.job.job.handle.clone(),
                 name: job.job.job.name.clone(),
             });
         };
@@ -290,6 +292,7 @@ impl Runner {
             run,
             run_id,
             id: taken.id,
+            handle: taken.handle,
             name: taken.name,
         })
     }
@@ -305,6 +308,7 @@ impl Runner {
         let stopped = StoppedJob {
             run: taken.run.clone(),
             id: taken.id,
+            handle: Some(taken.handle.clone()),
             name: taken.name.clone(),
             repository_id: job.repository_id.clone(),
             stopped_at: UnixTime::now(),
