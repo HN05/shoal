@@ -1,0 +1,42 @@
+module completion_owners {
+  var owner: str
+  var listed: bool
+  var completedBy: str
+
+  action init = all {
+    owner' = "source", listed' = false, completedBy' = "source",
+  }
+
+  action claim = all {
+    not(listed),
+    owner' = if (owner == "source") "destination" else "source",
+    listed' = false, completedBy' = "",
+  }
+
+  action restore = all {
+    not(listed),
+    owner' = owner, listed' = true, completedBy' = "",
+  }
+
+  action removeUnfinished = all {
+    listed,
+    owner' = owner, listed' = false, completedBy' = "",
+  }
+
+  action report(machine) = all {
+    not(listed),
+    owner' = owner, listed' = false,
+    completedBy' = if (machine == owner) machine else completedBy,
+  }
+
+  action step = any {
+    claim, restore, removeUnfinished, report("source"), report("destination"),
+  }
+
+  val invariants = completedBy == "" or (not(listed) and completedBy == owner)
+
+  run delayedCompletionAfterRestoreTest =
+    init.then(claim).then(restore).then(removeUnfinished)
+      .then(report("source")).expect(completedBy == "")
+      .then(claim).then(report("source")).expect(completedBy == "source")
+}

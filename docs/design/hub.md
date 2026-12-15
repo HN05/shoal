@@ -1645,7 +1645,9 @@ placement chooses settles one it refuses under its own. Under
 Machines report completed removals by permanent ID with their records
 of removed spaces. A live listing takes precedence. A claim clears prior
 completion. The hub accepts the claimant’s completion report even while
-the claim remains. Neither machine uses its local evidence while its
+the claim remains. The hub remembers the latest claimant after both the
+claim and listing end. A delayed report from an earlier owner cannot
+release a wait. Neither machine uses its local evidence while its
 transfer awaits settlement.
 Cancellation of a pooled start supplies no completion, so dependents
 keep waiting when its listing disappears.

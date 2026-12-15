@@ -7,6 +7,7 @@ use crate::alerts::{
 };
 use crate::app_servers::NonceKind;
 use crate::cut_off_jobs::records::HeldJobKind;
+use crate::directory::completion_owners::CompletionOwnerKind;
 use crate::directory::numbers::{NumberKind, ReservedKind};
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
 use crate::directory::records::KeptRemovedKind;
@@ -71,6 +72,7 @@ pub static SCHEMA: Schema = Schema {
         MachineOperations::INFO,
         ListingKind::INFO,
         CopyKind::INFO,
+        CompletionOwnerKind::INFO,
         KeptRemovedKind::INFO,
         NumberKind::INFO,
         ReservedKind::INFO,

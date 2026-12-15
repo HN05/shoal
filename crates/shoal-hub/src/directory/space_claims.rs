@@ -85,7 +85,7 @@ pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<(
         member_id: member.clone(),
         claimed_in: next_revision(tx)?,
     };
-    records::invalidate_completion(tx, id);
+    super::completion_owners::transfer(tx, id, member);
     tx.put(&SpaceClaimWriter::new(), claim);
     Ok(())
 }

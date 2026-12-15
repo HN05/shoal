@@ -134,9 +134,7 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Res
     for keeps in Keeps::ALL {
         for space in kept.of(*keeps) {
             if *keeps == Keeps::Completion
-                && super::space_claims::claimant(&state, space)
-                    .or_else(|| holder(&state, space))
-                    .is_some_and(|owner| &owner != member)
+                && !super::completion_owners::accepts(&state, space, member)
             {
                 continue;
             }

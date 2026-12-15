@@ -417,3 +417,31 @@ fn a_claim_invalidates_prior_completion_and_accepts_only_the_claimants_report() 
     keep(&tx, &destination, &KeptRemoved::default()).unwrap();
     assert!(!completed_removal(&tx.state(), &id));
 }
+
+#[test]
+fn a_delayed_completion_from_the_source_cannot_release_work_after_the_destination_ends() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let id = SpaceId::from("work".to_owned());
+    let source = MemberId::from("desk".to_owned());
+    let destination = MemberId::from("laptop".to_owned());
+    let delayed = KeptRemoved {
+        completed: vec![id.clone()],
+        ..Default::default()
+    };
+    claim(&tx, &destination, &id).unwrap();
+    apply(
+        &tx,
+        &destination,
+        Report::Whole(vec![space("work", "restored")]),
+    )
+    .unwrap();
+    apply(&tx, &destination, Report::Whole(Vec::new())).unwrap();
+    assert!(super::super::space_claims::claimant(&tx.state(), &id).is_none());
+    assert!(holder(&tx.state(), &id).is_none());
+    keep(&tx, &source, &delayed).unwrap();
+    assert!(!completed_removal(&tx.state(), &id));
+    claim(&tx, &source, &id).unwrap();
+    keep(&tx, &source, &delayed).unwrap();
+    assert!(completed_removal(&tx.state(), &id));
+}

@@ -18,6 +18,7 @@ use crate::follow_ups::FollowUps;
 use crate::packages::handovers::claims;
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
+pub(crate) mod completion_owners;
 pub(crate) mod numbers;
 pub(crate) mod overlaps;
 pub(crate) mod records;
