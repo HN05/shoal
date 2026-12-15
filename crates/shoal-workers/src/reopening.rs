@@ -56,17 +56,17 @@ pub async fn prepare_restored(
     reopening: &impl Reopening,
     restored: RestoredSpace,
 ) -> Result<Option<Reopened>> {
+    for warning in &restored.warnings {
+        eprintln!("warning: {warning}");
+    }
+    prepare_sessions(caller, &restored).await;
     let RestoredSpace {
         space,
         removed,
-        session_files,
         warnings,
+        ..
     } = restored;
-    for warning in &warnings {
-        eprintln!("warning: {warning}");
-    }
-    crate::launch::install_kept_session_files(caller, &space, &removed, &session_files).await;
-    let Some(space) = prepare_worktree(caller, reopening, space, &removed).await? else {
+    let Some(space) = prepare_worktree(caller, reopening, space).await? else {
         return Ok(None);
     };
     let space = link_prs(caller.paths, space, &removed).await?;
@@ -96,20 +96,30 @@ pub async fn run_post_setup(
     }
 }
 
-/// Trust the path of the reopened worktree of `space` for the agents that
-/// resume there and set it up; `None` when its setup did not finish. A space
-/// without a worktree has nothing to prepare.
+pub async fn place_sessions(caller: Caller<'_>) -> Result<i32> {
+    let restored = serde_json::from_reader(std::io::stdin().lock())?;
+    prepare_sessions(caller, &restored).await;
+    Ok(0)
+}
+
+async fn prepare_sessions(caller: Caller<'_>, restored: &RestoredSpace) {
+    let space = &restored.space;
+    let removed = &restored.removed;
+    crate::launch::install_kept_session_files(caller, space, removed, &restored.session_files).await;
+    if let Some(workspace) = space.to_workspace() {
+        crate::launch::trust_resumed(caller, &workspace, removed).await;
+    }
+}
+
 async fn prepare_worktree(
     caller: Caller<'_>,
     reopening: &impl Reopening,
     space: Space,
-    removed: &RemovedSpace,
 ) -> Result<Option<Space>> {
     let workspace = match space.into_workspace() {
         Ok(workspace) => workspace,
         Err(space) => return Ok(Some(space)),
     };
-    crate::launch::trust_resumed(caller, &workspace, removed).await;
     if workspace.state != WorkspaceState::Preparing {
         return Ok(Some(Space::from(workspace)));
     }

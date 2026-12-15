@@ -127,6 +127,7 @@ pub enum Worker<'a> {
     PlaceSessions {
         repository: Option<&'a RepositoryId>,
     },
+    PlaceRestoredSessions,
     QueueStart {
         entry: &'a str,
     },
@@ -438,6 +439,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
                 args.extend(["--repository".into(), repository.as_str().into()]);
             }
         }
+        Worker::PlaceRestoredSessions => args.extend([PLACE_SESSIONS.into(), "--restored".into()]),
         Worker::QueueStart { entry } => args.extend([QUEUE_START.into(), entry.into()]),
         Worker::Place {
             host,

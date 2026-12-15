@@ -122,9 +122,7 @@ pub enum InternalCommand {
     /// daemon runs it.
     #[command(name = workers::IMPORT_MOVED)]
     ImportMoved(ImportMovedArgs),
-    /// Put the session files whose list is on stdin, as JSON, where this
-    /// machine's agents look for them, as a start that another joined
-    /// machine forks a session for needs; the daemon runs it.
+    /// Place session files for a fork or a restored space on this machine.
     #[command(name = workers::PLACE_SESSIONS)]
     PlaceSessions(PlaceSessionsArgs),
     /// Attach this terminal, which a user on another machine views, to an
@@ -429,6 +427,9 @@ pub struct ImportMovedArgs {
 
 #[derive(Debug, Args)]
 pub struct PlaceSessionsArgs {
+    /// Read a restored space from stdin instead of a fork's session files.
+    #[arg(long, conflicts_with = "repository")]
+    pub restored: bool,
     /// The repository whose settings describe the agents; the global
     /// config's without one.
     #[arg(long)]

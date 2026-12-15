@@ -12,7 +12,8 @@ use crate::{
     sessions::HostName,
 };
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::transfer::Claim;
+
+mod arrivals;
 
 /// Run `command`, which `state_version`, the version of the state this
 /// build's daemon writes, answers when it asks for it.
@@ -175,18 +176,8 @@ pub(in crate::cli::commands) async fn run(
             shoal_gateway::run((*ctx.paths).clone(), http, tokio::io::stdin()).await?;
             Ok(0)
         }
-        InternalCommand::ImportMoved(args) => {
-            let ctx = ctx.typed(&args);
-            let claim = match (args.ticket, args.takeover) {
-                (Some(ticket), _) => Claim::Move(ticket),
-                (None, true) => Claim::Takeover,
-                (None, false) => Claim::Plain,
-            };
-            shoal_workers::arrivals::import_moved(ctx.caller(), &ctx, claim, !args.no_resume).await
-        }
-        InternalCommand::PlaceSessions(PlaceSessionsArgs { repository }) => {
-            shoal_workers::launch::place_forked_sessions(ctx.caller(), repository).await
-        }
+        InternalCommand::ImportMoved(args) => arrivals::import(ctx, args).await,
+        InternalCommand::PlaceSessions(args) => arrivals::place_sessions(ctx, args).await,
         InternalCommand::Launch(LaunchArgs { file }) => crate::terminal::run_launch(&file),
         InternalCommand::TakeOver(TakeOverArgs {
             workspace,

@@ -518,16 +518,20 @@ fn import_moved_round_trips_its_claim_and_resume() {
 }
 
 #[test]
-fn place_sessions_round_trips_its_repository() {
+fn place_sessions_distinguishes_a_restore_from_a_fork() {
     let repository = shoal_ids::repository_ids::RepositoryId::generate();
     for repository in [Some(&repository), None] {
-        let InternalCommand::PlaceSessions(PlaceSessionsArgs { repository: parsed }) =
-            parse(Worker::PlaceSessions { repository }, true)
-        else {
+        let parsed = parse(Worker::PlaceSessions { repository }, true);
+        let InternalCommand::PlaceSessions(args) = parsed else {
             panic!("expected place-sessions worker");
         };
-        assert_eq!(parsed.as_ref(), repository);
+        assert_eq!(args.repository.as_ref(), repository);
+        assert!(!args.restored);
     }
+    let InternalCommand::PlaceSessions(args) = parse(Worker::PlaceRestoredSessions, true) else {
+        panic!("expected place-sessions worker");
+    };
+    assert!(args.restored);
 }
 
 #[test]

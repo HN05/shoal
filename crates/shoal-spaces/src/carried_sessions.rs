@@ -5,10 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::fsutil::off_runtime;
-use std::{
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -18,7 +15,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     transcripts::{self, CarriedSessionFile, Environments, SessionFile},
 };
-use tokio::{io::AsyncWriteExt as _, net::UnixStream};
+use tokio::net::UnixStream;
 
 use super::{frames::OperationGuard, scope::Caller};
 use crate::{
@@ -140,36 +137,30 @@ impl Spaces {
             move || split_files(&joined, files, &directory)
         })
         .await?;
-        self.place_sessions(repository, &carried).await
-    }
-
-    /// Runs as the user, in this daemon's environment.
-    async fn place_sessions(
-        &self,
-        repository: Option<&Repository>,
-        carried: &[CarriedSessionFile],
-    ) -> Result<()> {
         let repository = repository.map(|repository| &repository.id);
         let worker = Worker::PlaceSessions { repository };
+        self.run_session_worker(worker, &carried)
+            .await
+            .context("place the files of the forked session")?;
+        Ok(())
+    }
+
+    pub(crate) async fn run_session_worker(
+        &self,
+        worker: Worker<'_>,
+        input: &impl serde::Serialize,
+    ) -> Result<String> {
         let argv = internal_command(&self.paths, true, worker)?;
         let mut command = detached_command(&argv);
         command
             .current_dir(&self.paths.home)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
             .env_remove(crate::env::EXECUTION_ID)
             .env_remove(crate::env::SCOPE_TOKEN);
-        let mut child = command
-            .spawn()
-            .context("start placing the session's files")?;
-        let mut stdin = child.stdin.take().context("the placing takes no input")?;
-        stdin.write_all(&serde_json::to_vec(carried)?).await?;
-        drop(stdin);
-        let program = argv[0].to_string_lossy();
-        shoal_subprocess::checked_output(&program, child.wait_with_output().await)
-            .context("place the files of the forked session")?;
-        Ok(())
+        let output = shoal_subprocess::Run::new(command)
+            .input(serde_json::to_vec(input)?)
+            .checked()
+            .await?;
+        Ok(shoal_subprocess::diagnostic(&output.stderr))
     }
 }
 
