@@ -571,10 +571,11 @@ is unavailable, Shoal still sends the alert without the reminder.
 The daemon of the space whose edits change owns the switch. It asks the
 thread's machine to read the thread as the caller. It checks that the thread
 is open and the space takes part. When the agent makes edits or asks for the
-current thread, the daemon checks the remote selection again. A resolved,
-replaced or forwarded thread that no longer takes those edits ends the
-switch. If the check fails because the other machine is offline, the edits
-go to no thread and the selection stays for the next check.
+current thread, the daemon checks the remote selection again. A read shows
+no thread if the selected thread has closed, changed identity or stopped
+taking that space's edits. Recording an edit clears such a selection in
+the same transaction. If the lookup fails, the edits go to no thread and
+the selection stays for the next check.
 
 The [switches spec](../../crates/shoal-coordination/specs/switches.qnt)
 covers a switch during a remote check. The answer can clear only the
@@ -624,7 +625,7 @@ rewriting the ref reads no entry from the log.
 ### Expiry
 
 An entry stays while the thread it was recorded for lasts, while a state
-record puts one of its edits in a thread, and while a post points at one of
+record puts one of its edits in a local thread, and while a post points at one of
 its edits. Otherwise it expires as checkpoints do, and when this machine
 forgets its space. Expiry removes a whole entry, from the log or its block,
 with its index record and its edits' state records.

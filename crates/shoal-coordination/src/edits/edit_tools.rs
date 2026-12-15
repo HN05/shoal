@@ -54,12 +54,12 @@ impl Coordination {
             Some(base) => Some(with_version(workspace, &base, &version).await?),
             None => None,
         };
-        let remote = self.remote_for_edits(daemon, caller, &edits).await;
+        let check = self.check_for_edits(daemon, caller, &edits).await;
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         let id = workspace.id.clone();
         (self.store)
             .write(move |tx| {
-                let recorded = records::insert(tx, &*outside, &made, &edits, remote)?;
+                let recorded = records::insert(tx, &*outside, &made, &edits, check)?;
                 if let Some(base) = base {
                     baselines::set_base(tx, &id, &base)?;
                 }

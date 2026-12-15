@@ -7,10 +7,10 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::{
-    destination::{EditThread, RemoteThread},
+    destination::{EditCheck, EditThread, RemoteThread},
     records,
 };
-use crate::{Coordination, daemon::Daemon, refusal::Reason, scope::Caller, threads::rechecks};
+use crate::{Coordination, daemon::Daemon, scope::Caller, threads::rechecks};
 
 impl Coordination {
     pub async fn switch_thread(
@@ -51,31 +51,31 @@ impl Coordination {
         }
     }
 
-    pub(super) async fn remote_for_edits(
+    pub(super) async fn check_for_edits(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         edits: &[records::NewEdit],
-    ) -> Option<RemoteThread> {
+    ) -> EditCheck {
         let space = &caller.space_id;
         if edits.is_empty() {
-            return None;
+            return EditCheck::Local;
         }
         let Some(EditThread::Remote(remote)) = records::current_thread(&self.store.state(), space)
         else {
-            return None;
+            return EditCheck::Local;
         };
         match self
             .selected_remote(daemon, caller, space, remote.clone())
             .await
         {
-            Ok(Some(_)) => Some(remote),
-            Ok(None) => None,
+            Ok(Some(_)) => EditCheck::Open(remote),
+            Ok(None) => EditCheck::Stale(remote),
             Err(error) => {
                 crate::log!(
                     "recording edits of {space} without a thread because the remote check failed: {error:#}"
                 );
-                None
+                EditCheck::Unavailable
             }
         }
     }
@@ -87,33 +87,11 @@ impl Coordination {
         space: &SpaceId,
         remote: RemoteThread,
     ) -> Result<Option<Thread>> {
-        let read = self.thread_anywhere(daemon, caller, remote.number).await;
-        let selected = EditThread::Remote(remote);
-        match read {
-            Ok(read)
-                if EditThread::of(&read) == selected
-                    && read.thread.is_open()
-                    && read.thread.has_party(space) =>
-            {
-                return Ok(Some(read.thread));
-            }
-            Ok(_) => {}
-            Err(error) if Reason::of(&error) == Some(Reason::NotFound) => {}
-            Err(error) => return Err(error),
-        }
-        self.clear_if_selected(space.clone(), selected).await?;
-        Ok(None)
-    }
-
-    async fn clear_if_selected(&self, space: SpaceId, selected: EditThread) -> Result<()> {
-        self.store
-            .write(move |tx| {
-                if records::current_thread(&tx.state(), &space) == Some(selected) {
-                    records::switch(tx, &space, None)?;
-                }
-                Ok(())
-            })
-            .await
+        let read = self.thread_anywhere(daemon, caller, remote.number).await?;
+        let valid = EditThread::of(&read) == EditThread::Remote(remote)
+            && read.thread.is_open()
+            && read.thread.has_party(space);
+        Ok(valid.then_some(read.thread))
     }
 }
 

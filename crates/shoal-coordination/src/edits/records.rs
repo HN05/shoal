@@ -17,7 +17,7 @@ use shoal_store::{
     log::{self, Change, NewEntry},
 };
 
-use super::destination::{EditThread, RemoteThread};
+use super::destination::{Assignment, EditCheck, EditThread, RemoteThread};
 use crate::daemon::Records;
 use crate::time::UnixTime;
 use body::StoredEntry;
@@ -77,21 +77,30 @@ pub(super) fn insert(
     outside: &dyn Records,
     made: &Made,
     edits: &[NewEdit],
-    confirmed: Option<RemoteThread>,
+    check: EditCheck,
 ) -> Result<Vec<Edit>> {
     if edits.is_empty() {
         return Ok(Vec::new());
     }
     let (turn, execution) = outside.turns().agent_turn(&tx.state(), &made.space_id);
-    let thread = current_thread(&tx.state(), &made.space_id);
+    let thread = destination(tx, &made.space_id, check)?;
     let local = thread.as_ref().and_then(EditThread::local);
     let mut recorded = record(tx, made, (turn, execution), local, edits)?;
-    if let Some(EditThread::Remote(remote)) = thread
-        && confirmed.as_ref() == Some(&remote)
-    {
+    if let Some(EditThread::Remote(remote)) = thread {
         assign_remote(tx, &mut recorded, remote);
     }
     protocol(&tx.read(), &recorded)
+}
+
+fn destination(tx: &Write<'_>, space: &SpaceId, check: EditCheck) -> Result<Option<EditThread>> {
+    match check.assignment(current_thread(&tx.state(), space)) {
+        Assignment::Assign(thread) => Ok(Some(thread)),
+        Assignment::Clear => {
+            switch(tx, space, None)?;
+            Ok(None)
+        }
+        Assignment::Skip => Ok(None),
+    }
 }
 
 fn assign_remote(tx: &Write<'_>, edits: &mut [Recorded], remote: RemoteThread) {

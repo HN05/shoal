@@ -39,7 +39,13 @@ impl Coordination {
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         (self.store)
             .write(move |tx| {
-                let recorded = records::insert(tx, &*outside, &made, &others, None)?;
+                let recorded = records::insert(
+                    tx,
+                    &*outside,
+                    &made,
+                    &others,
+                    super::destination::EditCheck::Local,
+                )?;
                 baselines::set_base(tx, &id, &tree)?;
                 baselines::start_command(tx, &id, &call, at)?;
                 Ok(recorded)
@@ -69,12 +75,12 @@ impl Coordination {
             true => EditAuthor::Mixed,
             false => EditAuthor::Agent,
         });
-        let remote = self.remote_for_edits(daemon, caller, &edits).await;
+        let check = self.check_for_edits(daemon, caller, &edits).await;
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         let id = workspace.id.clone();
         (self.store)
             .write(move |tx| {
-                let recorded = records::insert(tx, &*outside, &made, &edits, remote)?;
+                let recorded = records::insert(tx, &*outside, &made, &edits, check)?;
                 baselines::set_base(tx, &id, &tree)?;
                 baselines::end_command(tx, &id, &call)?;
                 Ok(recorded)

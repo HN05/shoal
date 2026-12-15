@@ -56,3 +56,35 @@ impl RemoteThread {
         }
     }
 }
+
+pub(super) enum EditCheck {
+    Local,
+    Open(RemoteThread),
+    Stale(RemoteThread),
+    Unavailable,
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Assignment {
+    Assign(EditThread),
+    Clear,
+    Skip,
+}
+
+impl EditCheck {
+    pub fn assignment(self, selected: Option<EditThread>) -> Assignment {
+        match (self, selected) {
+            (Self::Local, Some(local @ EditThread::Local(_))) => Assignment::Assign(local),
+            (Self::Open(checked), Some(EditThread::Remote(current))) if checked == current => {
+                Assignment::Assign(EditThread::Remote(current))
+            }
+            (Self::Stale(checked), Some(EditThread::Remote(current))) if checked == current => {
+                Assignment::Clear
+            }
+            _ => Assignment::Skip,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

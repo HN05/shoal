@@ -77,7 +77,11 @@ module switches {
     init.then(selectThread(FirstRemote)).then(check).then(receive(Open))
       .then(selectThread(Local)).then(commit).expect(assigned == NoThread)
 
+  run staleSelectionTest =
+    init.then(selectThread(FirstRemote)).then(check).then(receive(Stale))
+      .then(commit).expect(selected == NoThread and assigned == NoThread)
+
   run offlineTest =
     init.then(selectThread(FirstRemote)).then(check).then(receive(Offline))
-      .then(commit).expect(selected == FirstRemote)
+      .then(commit).expect(selected == FirstRemote and assigned == NoThread)
 }
