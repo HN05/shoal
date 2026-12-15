@@ -34,25 +34,29 @@ impl JobCost {
     }
 
     /// The cost of a running job that `prediction` predicts, where it
-    /// predicts one: its whole run's and each job's, neither above what
-    /// its key's runs say.
+    /// predicts one: each job's under a jobserver, else its whole run's,
+    /// neither above what its key's runs say. A job under a jobserver
+    /// keeps its whole estimate, which counts it until its wrapper reports
+    /// how many jobs it runs.
     pub fn predicted(self, prediction: Option<shoal_curves::Prediction>) -> Self {
         let (Some(prediction), Some(estimate)) = (prediction, self.estimate) else {
             return self;
         };
-        let memory = crate::run_usage::predicted_memory(&estimate, &prediction);
-        let job_cost =
-            |cost: crate::run_usage::RecordedJobCost| crate::run_usage::RecordedJobCost {
+        if let Some(jobs) = self.jobs {
+            let job_cost = jobs.job_cost.map(|cost| crate::run_usage::RecordedJobCost {
                 bytes: cost.bytes.min(prediction.per_unit),
                 ..cost
+            });
+            let jobs = crate::run_usage::Jobs { job_cost, ..jobs };
+            return Self {
+                jobs: Some(jobs),
+                ..self
             };
-        let jobs = self.jobs.map(|jobs| crate::run_usage::Jobs {
-            job_cost: jobs.job_cost.map(job_cost),
-            ..jobs
-        });
+        }
+        let memory = crate::run_usage::predicted_memory(&estimate, &prediction);
         Self {
             estimate: Some(shoal_protocol::runs::Estimate { memory, ..estimate }),
-            jobs,
+            ..self
         }
     }
 
