@@ -28,13 +28,15 @@ module sleep {
     s' = s.with("working", true).with("armed", false).with("pending", Set())
       .with("mode", if (s.mode == Turn) Awake else s.mode)
   }
+  // queue::entries::reserve_queue_entry
+  action requeueRestore = all { s.armed, s.mode == Manual, s' = s.with("armed", false) }
   action finish = all { s.working, s' = s.with("working", false) }
   action restart = s' = s.with("armed", false)
 
   action step = any {
     request(Turn, true), request(Recurring, false), request(Manual, false),
     request(Awake, false), receive(Passive), receive(Waking), receive(Timer),
-    arm, skipPrompt, wake, finish, restart
+    arm, skipPrompt, wake, requeueRestore, finish, restart
   }
 
   val invariants = (s.mode == Manual or s.pending == Set(Passive)) implies not(due)
@@ -48,6 +50,11 @@ module sleep {
     .expect(not(due) and s.pending == Set(Waking, Passive))
     .then(request(Awake, false)).then(arm).then(wake).then(finish)
     .then(request(Awake, false)).expect(not(due) and s.pending == Set())
+
+  run sleepBeforeRestoreRegistrationTest = init.then(receive(Waking)).then(arm)
+    .then(request(Manual, false)).then(requeueRestore)
+    .expect(not(s.working) and not(s.armed) and s.pending == Set(Waking))
+    .then(request(Awake, false)).then(arm).then(wake).expect(s.working)
 
   run timerFiresBeforeUndoTest = init.then(request(Turn, true)).then(request(Manual, false))
     .then(receive(Timer)).then(request(Awake, false)).expect(due and not(s.timer))

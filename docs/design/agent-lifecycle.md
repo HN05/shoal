@@ -351,7 +351,8 @@ as soon as the daemon commits the mode, before any requested interrupt.
 The recipient keeps the same unread messages and item cursors through
 restarts. A hook checks the mode before returning updates. A wake or
 restore that raced with sleep checks again when recording the turn or
-starting the restore.
+starting the restore. If sleep begins while a daemon worker opens a terminal,
+registration returns the restore to the queue.
 
 Undo of manual sleep signals the existing delivery waits and agent queue.
 They apply the usual wake rules to the whole backlog, so passive messages

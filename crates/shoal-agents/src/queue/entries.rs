@@ -376,6 +376,12 @@ impl Agents {
             self.return_start(entry).await?;
             bail!(reason);
         }
+        if self.restore_sleeping(entry) {
+            self.return_start(entry).await?;
+            bail!(
+                "manual sleep began before this restore started. The restore waits in the queue again"
+            );
+        }
         if !self.recovery_admission_holds(entry) {
             self.return_start(entry).await?;
             bail!(
@@ -387,6 +393,16 @@ impl Agents {
             "this agent's start from the agent queue was cancelled"
         );
         Ok(gate)
+    }
+
+    fn restore_sleeping(&self, id: &QueueEntryId) -> bool {
+        let state = self.store.state();
+        record::entry(&state, id).is_some_and(|entry| {
+            entry.kind() == QueueKind::Restore
+                && entry
+                    .space()
+                    .is_some_and(|space| crate::idle_wakes::sleep::manual(&state, space))
+        })
     }
 
     /// Whether the healthy readings that admitted the restore `entry`, if
