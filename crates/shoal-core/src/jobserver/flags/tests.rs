@@ -37,13 +37,16 @@ fn fifo_flags_name_only_a_path_clients_can_read() {
 
 #[test]
 fn replacing_a_jobserver_removes_its_make_conditional() {
-    let old = environment(Path::new("/tmp/old"), 3, |_| None);
+    let inherited = |name: &str| (name == "GNUMAKEFLAGS").then(|| OsString::from("-k"));
+    let old = environment(Path::new("/tmp/old"), 3, inherited);
     let new = environment(Path::new("/tmp/new"), 4, |name| {
         old.iter()
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value.clone())
     });
-    assert_eq!(new, environment(Path::new("/tmp/new"), 4, |_| None));
+    assert_eq!(new, environment(Path::new("/tmp/new"), 4, inherited));
+    let gnu = new[2].1.to_str().unwrap();
+    assert!(gnu.starts_with("-k"), "{gnu}");
 }
 
 #[test]

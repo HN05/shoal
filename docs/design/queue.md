@@ -786,6 +786,12 @@ versions keep the descriptor. Ninja 1.13 reads the path directly from the
 unexpanded flags. GNU make and GCC's LTO follow the jobserver unless
 `-j` gives them a number of jobs.
 
+Cargo regenerates `CARGO_MAKEFLAGS` for build scripts. When a script
+copies those flags to `MAKEFLAGS`, as the cmake crate does, GNU make
+4.0 through 4.3 uses `GNUMAKEFLAGS` to replace the forwarded fifo options
+with the inherited descriptor before parsing `MAKEFLAGS`. Make 3.81
+ignores `GNUMAKEFLAGS`, so it needs the original `MAKEFLAGS`.
+
 The build keeps the flags it inherits, such as make's `n`, except for
 job options, which Shoal replaces. The jobserver counts idle tokens
 by taking them all and putting back those the grant keeps, since macOS counts no bytes

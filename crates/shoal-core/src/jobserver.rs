@@ -184,7 +184,7 @@ impl Jobserver {
     pub fn environment(
         &self,
         inherited: impl Fn(&str) -> Option<OsString>,
-    ) -> [(&'static str, OsString); 2] {
+    ) -> [(&'static str, OsString); 3] {
         flags::environment(
             &self.fifo.place.path(),
             self.fifo.for_clients.as_raw_fd(),

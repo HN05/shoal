@@ -41,7 +41,7 @@ impl Jobs {
     pub(super) fn environment(
         &self,
         inherited: impl Fn(&str) -> Option<OsString>,
-    ) -> [(&'static str, OsString); 2] {
+    ) -> [(&'static str, OsString); 3] {
         self.jobserver.environment(inherited)
     }
 

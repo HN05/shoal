@@ -147,7 +147,7 @@ fn cargo_command(root: &Path, marks: &Path) -> Command {
     ] {
         command.env_remove(variable);
     }
-    for variable in ["MAKEFLAGS", "CARGO_MAKEFLAGS"] {
+    for variable in ["MAKEFLAGS", "CARGO_MAKEFLAGS", "GNUMAKEFLAGS"] {
         command.env_remove(variable);
     }
     command
@@ -275,4 +275,40 @@ fn make_runs_as_many_jobs_as_tokens_added_mid_run_allow() {
         jobserver.pass_to(&mut command);
         command.spawn().unwrap()
     });
+}
+
+#[test]
+fn make_accepts_the_jobserver_that_cargo_build_scripts_forward() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    fs::create_dir(dir.join("src")).unwrap();
+    fs::write(dir.join("src/lib.rs"), "").unwrap();
+    fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"forward\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("build.rs"),
+        r#"fn main() {
+    let flags = std::env::var_os("CARGO_MAKEFLAGS").unwrap();
+    let status = std::process::Command::new("make")
+        .env("MAKEFLAGS", flags)
+        .status().unwrap();
+    assert!(status.success());
+}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("Makefile"),
+        "all:\n\t@echo '$(MAKEFLAGS)' > flags\n",
+    )
+    .unwrap();
+    let jobserver = Jobserver::create().unwrap();
+    let mut command = cargo_command(dir, dir);
+    command.envs(jobserver.environment(|_| None));
+    jobserver.pass_to(&mut command);
+    assert!(command.status().unwrap().success());
+    let flags = fs::read_to_string(dir.join("flags")).unwrap();
+    assert!(flags.contains("--jobserver-"), "{flags}");
 }

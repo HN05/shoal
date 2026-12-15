@@ -7,13 +7,43 @@ pub(super) fn environment(
     path: &Path,
     fd: RawFd,
     inherited: impl Fn(&str) -> Option<OsString>,
-) -> [(&'static str, OsString); 2] {
+) -> [(&'static str, OsString); 3] {
     let (make, cargo) = job_options(path, fd);
-    [("MAKEFLAGS", make), ("CARGO_MAKEFLAGS", cargo)].map(|(variable, options)| {
+    let merge = |variable: &str, options: &str| {
         let kept = inherited(variable);
         let flags = kept.as_deref().map(|value| value.to_string_lossy());
-        (variable, with_jobserver(flags.as_deref(), &options).into())
-    })
+        OsString::from(with_jobserver(flags.as_deref(), options))
+    };
+    let gnu = gnu_make_flags(inherited("GNUMAKEFLAGS"), path, fd, &make);
+    [
+        ("MAKEFLAGS", merge("MAKEFLAGS", &make)),
+        ("CARGO_MAKEFLAGS", merge("CARGO_MAKEFLAGS", &cargo)),
+        ("GNUMAKEFLAGS", gnu),
+    ]
+}
+
+const FORWARDED_FIFO: &str = "$(if $(filter jobserver-fifo,$(.FEATURES)),,\
+                              $(if $(filter --jobserver-fds=fifo:";
+
+// Cargo regenerates CARGO_MAKEFLAGS. The cmake crate copies that value
+// to MAKEFLAGS. GNU make expands GNUMAKEFLAGS first.
+fn gnu_make_flags(inherited: Option<OsString>, path: &Path, fd: RawFd, make: &str) -> OsString {
+    let mut flags = inherited.unwrap_or_default();
+    if let Some(value) = flags.to_str()
+        && let Some((before, rest)) = value.split_once(FORWARDED_FIFO)
+        && let Some((_, after)) = rest.split_once(")))")
+    {
+        flags = format!("{before}{after}").into();
+    }
+    if make.contains(FIFO_IF_SUPPORTED) {
+        flags.push(format!(
+            "{FORWARDED_FIFO}{},$(value MAKEFLAGS)),\
+             $(eval MAKEFLAGS := $$(filter-out --jobserver-%, $$(MAKEFLAGS)) \
+             --jobserver-fds={fd},{fd} --jobserver-auth={fd},{fd})))",
+            path.display()
+        ));
+    }
+    flags
 }
 
 fn job_options(path: &Path, fd: RawFd) -> (String, String) {
