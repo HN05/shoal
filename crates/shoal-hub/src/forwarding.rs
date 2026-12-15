@@ -301,7 +301,8 @@ impl Hub {
             .await?;
         match self
             .send_forwarded(daemon, machine, request, Delivery::Now)
-            .await?
+            .await
+            .map_err(super::routing::machine_error)?
         {
             Reply::Answered(answered) => answered_body(answered.frames),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),

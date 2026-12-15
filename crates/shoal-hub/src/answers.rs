@@ -263,7 +263,10 @@ impl Hub {
                 machine,
                 request,
                 delivery,
-            } => (self.route_request(&**daemon, member, &machine, request, delivery)).await?,
+            } => self
+                .route_request(&**daemon, member, &machine, request, delivery)
+                .await
+                .map_err(super::routing::machine_error)?,
             Call::Route { space, request } => {
                 (self.route_to_space(&**daemon, member, &space, request)).await?
             }

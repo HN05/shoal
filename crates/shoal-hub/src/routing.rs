@@ -295,6 +295,17 @@ async fn relay_stream(calls: &Calls, request: Forwarded, answering: Answering) -
     Ok(())
 }
 
+pub(super) fn machine_error(error: anyhow::Error) -> anyhow::Error {
+    if error.is::<crate::session::Unanswered>() {
+        return error
+            .context("the request's result is unknown. Check the destination before trying again");
+    }
+    if crate::session::never_heard(&error) {
+        return error.context("the destination was unreachable. The request did not run");
+    }
+    error
+}
+
 pub(super) fn offline(machine: &Member) -> Refusal {
     let offline = machine.offline(UnixTime::now());
     Refusal::new(

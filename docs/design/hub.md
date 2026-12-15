@@ -728,6 +728,11 @@ the space. No command is special on the hub.
 A request that needs the caller's machine is refused for another machine's
 space, naming that machine.
 
+When a link closes before the request leaves, Shoal reports that the
+destination never received it. A disconnect after sending or a timeout
+leaves the result unknown. Both the hub and the caller report this
+distinction so the user can check the destination before trying again.
+
 ### Vouching for callers
 
 Each machine vouches for its own callers. Its unscoped callers' requests go

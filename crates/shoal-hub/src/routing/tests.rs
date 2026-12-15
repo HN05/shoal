@@ -41,3 +41,18 @@ async fn a_revoked_member_gets_no_request_even_with_an_open_link() {
     let error = route().await.unwrap_err().to_string();
     assert!(error.contains("no machine"), "{error}");
 }
+
+#[test]
+fn a_lost_reply_leaves_the_result_unknown_even_through_the_hub() {
+    let cut = crate::session::Unanswered("link closed".into());
+    let reply = crate::session::reply(Err(machine_error(cut.into())));
+    let Reply::Failed { message } = reply else {
+        panic!("{reply:?}");
+    };
+    assert!(message.contains("unknown"), "{message}");
+    assert!(message.contains("link closed"), "{message}");
+
+    let offline = Refusal::new(Reason::MachineUnreachable, "no hub link");
+    let unsent = machine_error(offline.into()).to_string();
+    assert!(unsent.contains("did not run"), "{unsent}");
+}
