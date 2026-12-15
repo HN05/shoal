@@ -86,7 +86,7 @@ fn invalid_values_expose_lower_layers_including_permissions() -> Result<()> {
     let effective = config.resolve(&Default::default())?;
     assert!(!effective.sleep.enabled, "{:?}", config.diagnostics);
     assert_eq!(effective.ports.start, 55000);
-    let permissions = serde_json::to_value(&effective.permissions)?;
+    let permissions = serde_json::to_value(effective.permissions)?;
     assert_eq!(permissions.get("push"), Some(&serde_json::json!("direct")));
     assert_eq!(config.diagnostics.len(), 2, "{:?}", config.diagnostics);
     Ok(())
