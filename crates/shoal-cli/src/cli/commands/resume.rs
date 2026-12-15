@@ -126,9 +126,6 @@ async fn resume<C: Resumes>(
     reports::resumed(ctx, &report)
 }
 
-/// `--execution` and `--focus` serve only a space of this machine, whose daemon
-/// and terminal they need. Another machine checks the permissions given to its
-/// own spaces.
 async fn ensure_resumable(ctx: &Context, resuming: &Resuming, options: &Options) -> Result<()> {
     ensure!(
         options.execution.is_none() || resuming.spaces.len() <= 1,
@@ -136,7 +133,8 @@ async fn ensure_resumable(ctx: &Context, resuming: &Resuming, options: &Options)
     );
     let elsewhere = resuming.spaces.iter().find(|space| space.machine.is_some());
     if let Some(space) = elsewhere {
-        let refused = match (options.focus, &options.execution) {
+        let local_focus = options.focus && resuming.chosen != Chosen::Reopened;
+        let refused = match (local_focus, &options.execution) {
             (true, _) => Some("--focus resumes an agent in this terminal"),
             (false, Some(_)) => Some("--execution names an execution of this machine"),
             (false, None) => None,

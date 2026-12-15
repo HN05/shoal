@@ -157,3 +157,28 @@ fn a_remote_restore_names_the_offline_keeper_and_when_the_hub_last_saw_it() {
         "{shown}"
     );
 }
+
+#[test]
+fn a_focused_remote_restore_attaches_the_callers_terminal_to_the_resumed_chat() {
+    use super::support::prompt::{self, AnswerOptions};
+
+    let (hub, laptop) = machines();
+    let root = laptop.root.path();
+    std::fs::write(root.join("zmx-keep-sessions"), "").unwrap();
+    let chat = removed_chat(&hub, &laptop, "talk");
+    let options = AnswerOptions {
+        controlling_terminal: true,
+        kill_on_timeout: true,
+        terminal_stdout: true,
+    };
+    let mut command = hub.command();
+    command.args(["restore", &chat, "--focus"]);
+    let (output, transcript) = prompt::answer(&mut command, "", options);
+    assert!(output.status.success(), "{}\n{transcript}", printed(&output));
+    assert!(
+        transcript.contains("as chat") && transcript.contains("on laptop"),
+        "{transcript}"
+    );
+    let calls = std::fs::read_to_string(root.join("zmx-calls")).unwrap();
+    assert!(calls.contains(r#"["attach", "#), "{calls}");
+}

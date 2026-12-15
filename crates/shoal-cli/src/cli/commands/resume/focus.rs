@@ -1,6 +1,6 @@
 use super::Resumes;
 use crate::cli::context::CommandContext;
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 
 use super::{Options, Resuming, failed_starts, reports};
 use crate::client::output::resume::Queued;
@@ -13,6 +13,9 @@ pub(super) async fn here<C: Resumes>(
     let [space] = resuming.spaces.as_slice() else {
         bail!("--focus resumes the agent of one space");
     };
+    if space.machine.is_some() {
+        return attach_reopened(ctx, resuming, options).await;
+    }
     if !resuming.reopened.is_empty() {
         let reopened = Queued {
             reopened: resuming.reopened,
@@ -29,4 +32,31 @@ pub(super) async fn here<C: Resumes>(
         return failed_starts::retry_here(ctx, &failed, change).await;
     }
     super::space::here(ctx, space.selector.clone(), options.execution, change).await
+}
+
+async fn attach_reopened<C: Resumes>(
+    ctx: &CommandContext<C>,
+    resuming: Resuming,
+    options: Options,
+) -> Result<i32> {
+    let resume = super::agent_resume(ctx, &resuming, options);
+    let report = super::outcomes::resume_each(ctx, resuming, &resume).await?;
+    let code = reports::resumed(ctx, &report)?;
+    if code != 0 || !ctx.on_terminal() {
+        return Ok(code);
+    }
+    let Some((machine, entry)) = terminal_session(&report) else {
+        return Ok(code);
+    };
+    let space = entry.space().context("the resumed agent has no space")?;
+    crate::cli::commands::sessions::attach_started_entry(ctx, space.clone(), machine, entry.clone())
+        .await
+}
+
+fn terminal_session(report: &Queued) -> Option<(&str, &crate::model::QueueEntry)> {
+    let start = report.elsewhere.first()?;
+    let entry = start.queued.iter().find(|entry| {
+        entry.kind.starts_session() && crate::agents::chat_place(&entry.agent).is_none()
+    })?;
+    Some((&start.machine, entry))
 }
