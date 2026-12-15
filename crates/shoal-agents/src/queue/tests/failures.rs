@@ -22,7 +22,7 @@ async fn disk_protection_requeues_workspace_and_chat_launches_with_status_guidan
                 pr: None,
             },
             env: BTreeMap::new(),
-            space: SpaceSelector::id(space),
+            space: SpaceSelector::id(&space),
             blockers: Vec::new(),
         };
         let admission = fixture.agents.queue_add(&*fixture.daemon, request).await?;
