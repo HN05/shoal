@@ -87,15 +87,51 @@ fn a_large_set_lists_its_first_members_and_counts_the_rest() {
 
 #[test]
 fn quoted_writers_name_each_entity_by_its_whole_selector() {
-    let first = [mention("t5", "s3/t5", vec![entity("s3/t5", "Lease race", "open")])];
-    let second = [mention("t5", "s12/t5", vec![entity("s12/t5", "Docs", "open")])];
-    let (first_text, mut mentions) = written_whole("See [[t5]]", &first);
-    let (second_text, second) = written_whole("Not [[t5]]", &second);
-    mentions.extend(second);
-    let quoted = format!("{first_text}. {second_text}.");
-    assert_eq!(quoted, "See [[s3/t5]]. Not [[s12/t5]].");
+    let first = [mention(
+        "t5",
+        "s3/t5",
+        vec![entity("s3/t5", "Lease race", "open")],
+    )];
+    let second = [mention(
+        "t5",
+        "s12/t5",
+        vec![entity("s12/t5", "Docs", "open")],
+    )];
+    let mut quoted = Vec::new();
+    let text = format!(
+        "{}. {}.",
+        quote("See [[t5]]", &first, &mut quoted),
+        quote("Not [[t5]]", &second, &mut quoted)
+    );
+    assert_eq!(text, "See [[s3/t5]]. Not [[s12/t5]].");
     assert_eq!(
-        rendered_mentions(&quoted, &mentions),
+        rendered_mentions(&text, &quoted),
         "See s3/t5 (Lease race, open). Not s12/t5 (Docs, open)."
+    );
+}
+
+#[test]
+fn quoted_snapshots_of_one_set_stay_apart_and_equal_ones_join() {
+    let before = [mention(
+        "pr",
+        "r12/pr",
+        vec![entity("r12/pr4", "Fix login", "open")],
+    )];
+    let after = [mention(
+        "pr",
+        "r12/pr",
+        vec![entity("r12/pr5", "Docs", "open")],
+    )];
+    let mut quoted = Vec::new();
+    let texts = [
+        quote("[[pr]]", &before, &mut quoted),
+        quote("[[pr]]", &after, &mut quoted),
+        quote("[[pr]]", &before, &mut quoted),
+    ];
+    assert_eq!(texts, ["[[r12/pr]]", "[[r12/pr~2]]", "[[r12/pr]]"]);
+    assert_eq!(
+        rendered_mentions(&texts.join(" "), &quoted),
+        "r12/pr (r12/pr4 (Fix login, open)) r12/pr (r12/pr5 (Docs, open)) \
+         r12/pr (r12/pr4 (Fix login, open))"
     );
 }

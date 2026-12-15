@@ -161,18 +161,55 @@ pub fn rendered_mentions(text: &str, mentions: &[Mention]) -> String {
 }
 
 /// `text` with each `[[selector]]` that a mention of `mentions` stands for
-/// written by the mention's whole selector, and those mentions written so:
-/// a text that quotes several writers then names each entity once.
-pub fn written_whole(text: &str, mentions: &[Mention]) -> (String, Vec<Mention>) {
-    let mentions: Vec<&Mention> = mentions.iter().collect();
-    let text = rendered_with(text, &mentions, |mention| format!("[[{}]]", mention.selector));
-    let whole = (mentions.into_iter())
-        .map(|mention| Mention {
-            written: mention.selector.to_string(),
-            ..mention.clone()
-        })
+/// written by a key that names it among the texts one alert quotes, which
+/// `quoted` holds the mentions of: its whole selector, so that two writers'
+/// `[[t5]]` stay two threads, followed by `~2`, `~3` and so on where an
+/// earlier quoted text kept another snapshot by that selector. Adds the
+/// mentions it writes to `quoted`.
+pub fn quote(text: &str, mentions: &[Mention], quoted: &mut Vec<Mention>) -> String {
+    let keys: Vec<(&str, String)> = (mentions.iter())
+        .map(|mention| (mention.written.as_str(), quoted_key(mention, quoted)))
         .collect();
-    (text, whole)
+    let mentions: Vec<&Mention> = mentions.iter().collect();
+    rendered_with(text, &mentions, |mention| {
+        let key = keys.iter().find(|(written, _)| *written == mention.written);
+        format!(
+            "[[{}]]",
+            key.map_or(mention.written.as_str(), |(_, key)| key)
+        )
+    })
+}
+
+/// The key `mention` takes among `quoted`, which it joins unless an equal
+/// snapshot did.
+fn quoted_key(mention: &Mention, quoted: &mut Vec<Mention>) -> String {
+    let whole = mention.selector.to_string();
+    for occurrence in 1.. {
+        let key = match occurrence {
+            1 => whole.clone(),
+            n => format!("{whole}~{n}"),
+        };
+        match quoted.iter().find(|known| known.written == key) {
+            Some(known) if known.same_snapshot(mention) => return key,
+            Some(_) => continue,
+            None => {
+                quoted.push(Mention {
+                    written: key.clone(),
+                    ..mention.clone()
+                });
+                return key;
+            }
+        }
+    }
+    unreachable!("some occurrence of a key is free")
+}
+
+impl Mention {
+    fn same_snapshot(&self, other: &Self) -> bool {
+        (self.selector == other.selector)
+            && (self.entities == other.entities)
+            && (self.total == other.total)
+    }
 }
 
 fn rendered_with(text: &str, mentions: &[&Mention], render: impl Fn(&Mention) -> String) -> String {

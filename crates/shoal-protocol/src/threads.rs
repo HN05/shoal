@@ -793,10 +793,16 @@ impl Thread {
     /// The notice is cut to the length of other alerts, so a batch of them
     /// still fits one response.
     pub fn notice(&self) -> String {
+        let said = self.last_post().map(|post| post.post.text.as_str());
+        self.notice_saying(said.unwrap_or_default())
+    }
+
+    /// [`Self::notice`], with `said` as its last post's text.
+    pub fn notice_saying(&self, said: &str) -> String {
         let number = self.number.thread();
         let mut text = format!("thread {number} ({})", self.one_line());
         if let Some(post) = self.last_post() {
-            text.push_str(&format!(": {}", post.post.text.replace(['\n', '\t'], " ")));
+            text.push_str(&format!(": {}", said.replace(['\n', '\t'], " ")));
             if let Some(recommendation) = (post.post.ui.as_ref()).and_then(Surface::recommendation)
             {
                 text.push_str(&format!(" Recommended: {recommendation}"));

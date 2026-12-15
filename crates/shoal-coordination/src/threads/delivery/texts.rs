@@ -1,6 +1,6 @@
 use shoal_protocol::{
     edits::EditSize,
-    references::{Mention, rendered_mentions, written_whole},
+    references::{Mention, quote, rendered_mentions},
     threads::{Post, Sender, Side, Thread, ThreadKind, ThreadSpace},
 };
 
@@ -56,7 +56,8 @@ impl Texts {
         } else {
             agent.push(' ');
         }
-        agent.push_str(&quoted(post, &post.post.text, &mut references));
+        let said = quoted(post, &post.post.text, &mut references);
+        agent.push_str(&said);
         agent.push_str(&indented(thread.shown_lines(post)));
         agent.push_str(&code_lines(post, reader.as_ref()));
         let actions = thread.action_lines(post);
@@ -73,10 +74,10 @@ impl Texts {
             switch_reminder,
             user: match edited {
                 Some((size, _)) => shoal_text::cut_bytes(
-                    format!("{} [{size}]", thread.notice()),
+                    format!("{} [{size}]", thread.notice_saying(&said)),
                     crate::validate::MAX_MESSAGE_LEN,
                 ),
-                None => thread.notice(),
+                None => thread.notice_saying(&said),
             },
             references,
         }
@@ -225,20 +226,11 @@ impl Texts {
     }
 }
 
-/// `text`, which `post` wrote, with its references written whole; adds
-/// those references to `references` once each.
+/// `text`, which `post` wrote, as an alert that quotes it with the
+/// `references` of the texts before it does.
 fn quoted(post: &Post, text: &str, references: &mut Vec<Mention>) -> String {
     let mentions: Vec<Mention> = post.mentions().cloned().collect();
-    let (text, whole) = written_whole(text, &mentions);
-    for mention in whole {
-        if !references
-            .iter()
-            .any(|known| known.written == mention.written)
-        {
-            references.push(mention);
-        }
-    }
-    text
+    quote(text, &mentions, references)
 }
 
 /// The places in code and the edits `post` points at, each on lines of
