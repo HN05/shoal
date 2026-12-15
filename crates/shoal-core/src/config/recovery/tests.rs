@@ -294,3 +294,22 @@ fn repository_reads_keep_global_modes_whose_rules_come_from_files() -> Result<()
     );
     Ok(())
 }
+
+#[test]
+fn an_invalid_mode_combination_preserves_the_modes_other_settings() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(
+        &paths,
+        "[modes.triage]\nrepository = false\nworktree = true\ninstructions = 'Sort issues.'\n",
+    );
+    let config = super::super::Config::load_with_templates(&paths)?;
+    let settings = config.resolve(&Default::default())?;
+    let mode = settings.modes.get("triage").context("missing mode")?;
+    assert!(!mode.worktree);
+    assert!(!mode.repository);
+    assert_eq!(mode.instructions, "Sort issues.");
+    assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
+    assert_eq!(config.diagnostics[0].setting, ["modes", "triage", "worktree"]);
+    Ok(())
+}

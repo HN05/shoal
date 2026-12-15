@@ -366,8 +366,8 @@ pub(crate) fn check_rules(
                 )),
             );
         }
-        crate::config_error::ensure(
-            &format!("modes.{name}"),
+        crate::config_error::ensure_combination(
+            &[&["modes", name, "worktree"], &["modes", name, "repository"]],
             mode.repository || !mode.worktree,
             format_args!(
                 "modes.{name}.repository = false needs worktree = false: a worktree belongs to a \
