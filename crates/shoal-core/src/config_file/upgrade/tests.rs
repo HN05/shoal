@@ -80,3 +80,19 @@ fn a_load_under_the_edit_locks_upgrades_the_files_it_holds() {
     let machine = Config::load_settled(&paths).unwrap().machine;
     assert_eq!(machine.keep_awake, KeepAwake::On);
 }
+
+#[test]
+fn moving_a_relative_symlink_keeps_the_same_settings_file() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(home.path());
+    crate::test_support::write_beside_global_config(&paths, "settings", "# offline edit");
+    let previous = Config::path(&paths).with_file_name("shared.toml");
+    std::os::unix::fs::symlink("settings", &previous).unwrap();
+    Config::load(&paths).unwrap();
+    let current = Shared::path(&paths);
+    assert_eq!(
+        current.canonicalize().unwrap(),
+        previous.with_file_name("settings").canonicalize().unwrap()
+    );
+    assert!(!previous.is_symlink());
+}

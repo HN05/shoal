@@ -21,8 +21,27 @@ pub(crate) fn move_shared(previous: &Path, current: &Path) -> Result<()> {
     let directory = current.parent().context("shared config has no directory")?;
     std::fs::create_dir_all(directory)
         .with_context(|| format!("create {}", directory.display()))?;
+    anchor_symlink(previous)?;
     std::fs::rename(previous, current)
         .with_context(|| format!("move {} to {}", previous.display(), current.display()))
+}
+
+fn anchor_symlink(previous: &Path) -> Result<()> {
+    if !previous.symlink_metadata()?.is_symlink() {
+        return Ok(());
+    }
+    let target = std::fs::read_link(previous)?;
+    if target.is_absolute() {
+        return Ok(());
+    }
+    let parent = previous
+        .parent()
+        .context("shared config has no directory")?;
+    let staging = tempfile::tempdir_in(parent)?;
+    let link = staging.path().join("link");
+    std::os::unix::fs::symlink(std::path::absolute(parent)?.join(target), &link)?;
+    std::fs::rename(link, previous)?;
+    Ok(())
 }
 
 pub(crate) fn upgraded(path: &Path, text: String) -> String {
