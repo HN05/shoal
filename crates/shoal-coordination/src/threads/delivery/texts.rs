@@ -7,13 +7,26 @@ use super::{Party, read_by};
 use crate::alerts::AlertKind;
 
 /// What an alert of `kind` says to an agent and, in one line, to the user.
+#[derive(Debug, PartialEq)]
 pub(in crate::threads) struct Texts {
     pub(super) kind: AlertKind,
     pub(super) agent: String,
+    switch_reminder: String,
     pub(super) user: String,
 }
 
 impl Texts {
+    pub(super) fn has_switch_reminder(&self) -> bool {
+        !self.switch_reminder.is_empty()
+    }
+
+    pub(super) fn for_recipient(mut self, workspace: bool) -> Self {
+        if workspace {
+            self.agent.push_str(&self.switch_reminder);
+        }
+        self
+    }
+
     /// `post`, the latest in `thread`, for the party on `to`, who answers
     /// it.
     pub(super) fn post(thread: &Thread, post: &Post, to: Side) -> Self {
@@ -41,10 +54,11 @@ impl Texts {
             tail.push_str(&format!("\nEdits for it since then: {size} (`{command}`)"));
         }
         tail.push_str(&format!("\n{}", hint(thread, to)));
-        tail.push_str(&switch_reminder(thread, reader.as_ref()));
+        let switch_reminder = switch_reminder(thread, reader.as_ref());
         Self {
             kind: AlertKind::ThreadPosted,
-            agent: fitted(thread, agent, actions, &tail),
+            agent: fitted(thread, agent, actions, &tail, switch_reminder.len()),
+            switch_reminder,
             user: match edited {
                 Some((size, _)) => shoal_text::cut_bytes(
                     format!("{} [{size}]", thread.notice()),
@@ -72,6 +86,7 @@ impl Texts {
                 text.replace(['\n', '\t'], " "),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
+            switch_reminder: String::new(),
             agent: shoal_text::cut_bytes(agent, crate::validate::MAX_AGENT_MESSAGE_LEN),
         }
     }
@@ -111,7 +126,8 @@ impl Texts {
                 ),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
-            agent: fitted(thread, agent, actions, &tail),
+            switch_reminder: String::new(),
+            agent: fitted(thread, agent, actions, &tail, 0),
         }
     }
 
@@ -150,7 +166,8 @@ impl Texts {
                 format!("{} (shoal view {number})", heading.replace('\n', " ")),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
-            agent: fitted(thread, agent, Vec::new(), &tail),
+            switch_reminder: String::new(),
+            agent: fitted(thread, agent, Vec::new(), &tail, 0),
         }
     }
 
@@ -177,6 +194,7 @@ impl Texts {
     pub(in crate::threads) fn notice(text: String) -> Self {
         Self {
             kind: AlertKind::ThreadResolved,
+            switch_reminder: String::new(),
             agent: shoal_text::cut_bytes(text.clone(), crate::validate::MAX_AGENT_MESSAGE_LEN),
             user: shoal_text::cut_bytes(text, crate::validate::MAX_MESSAGE_LEN),
         }
@@ -246,8 +264,14 @@ fn indented(lines: Vec<String>) -> String {
 /// then `tail`, which says how to reply and so always fits whole. Where
 /// they would pass the length of an agent's message, `body` is cut short,
 /// then whole lines of `actions`, each naming where to read the rest.
-fn fitted(thread: &Thread, body: String, actions: Vec<String>, tail: &str) -> String {
-    let max = crate::validate::MAX_AGENT_MESSAGE_LEN;
+fn fitted(
+    thread: &Thread,
+    body: String,
+    actions: Vec<String>,
+    tail: &str,
+    reminder_bytes: usize,
+) -> String {
+    let max = crate::validate::MAX_AGENT_MESSAGE_LEN - reminder_bytes;
     let mut answering = indented(actions.clone());
     if body.len() + answering.len() + tail.len() <= max {
         return body + &answering + tail;

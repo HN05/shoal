@@ -7,7 +7,8 @@ use shoal_store::{State, Write};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    space_names::SpaceName,
+    model::Located,
+    space_names::{SpaceName, SpaceSelector},
     threads::{Holder, Post, Sender, Side, Thread},
 };
 
@@ -80,11 +81,7 @@ pub struct Elsewhere {
     pub(super) to: SpaceId,
     from: SpaceId,
     name: SpaceName,
-    kind: AlertKind,
-    /// The line the user reads should no agent there take it.
-    message: String,
-    /// The text the agent that takes it reads, as an agent here would.
-    agent: String,
+    texts: Texts,
     files: Vec<shoal_protocol::files::SentFile>,
 }
 
@@ -147,19 +144,18 @@ pub(super) fn deliver(
             Ok(Some(recorded.id))
         }
         Party::Space(id) if !here(&tx.state(), id) => {
-            let alert = alert(thread, post, texts.kind, texts.user);
             follow_ups.add(FollowUp::PassUp(Elsewhere {
                 to: id.clone(),
                 from: thread.space_id.clone(),
                 name: thread.space.clone(),
-                kind: alert.kind,
-                message: alert.message,
-                agent: texts.agent,
+                texts,
                 files: post.map(|post| post.files.clone()).unwrap_or_default(),
             }));
             Ok(None)
         }
         Party::Space(id) => {
+            let workspace = shoal_store::spaces::workspace_row(&tx.state(), id).is_some();
+            let texts = texts.for_recipient(workspace);
             let alert = alert(thread, post, texts.kind, texts.agent);
             match outside.alerts().queue_alert_in(tx, id, &alert) {
                 Ok(queued) => {
@@ -267,18 +263,29 @@ pub(super) fn changed() -> FollowUps {
 impl Coordination {
     /// Pass the thread's alert `elsewhere` up to its space's machine.
     pub(crate) async fn pass_up_thread_alert(&self, daemon: &dyn Daemon, elsewhere: Elsewhere) {
+        let texts = elsewhere.texts;
+        let workspace = texts.has_switch_reminder() && is_workspace(daemon, &elsewhere.to).await;
+        let texts = texts.for_recipient(workspace);
         let event = PassedUp {
             name: &elsewhere.name,
             space: &elsewhere.from,
-            kind: elsewhere.kind,
+            kind: texts.kind,
             for_user: true,
-            message: elsewhere.message,
-            agent: Some(elsewhere.agent),
+            agent: Some(texts.agent),
+            message: texts.user,
             files: &elsewhere.files,
         };
         let passed = Box::pin(daemon.relay().pass_up(elsewhere.to, event)).await;
         if let Err(error) = passed {
             crate::log!("thread alert for another machine not sent: {error:#}");
         }
+    }
+}
+
+async fn is_workspace(daemon: &dyn Daemon, id: &SpaceId) -> bool {
+    match daemon.spaces().space_anywhere(&SpaceSelector::id(id)).await {
+        Ok(Located::Here(space)) => space.worktree().is_some(),
+        Ok(Located::Elsewhere { space, .. }) => space.space.worktree.is_some(),
+        Err(_) => false,
     }
 }

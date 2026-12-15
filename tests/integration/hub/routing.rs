@@ -58,12 +58,16 @@ fn tree_below_hub_config(extra: &str) -> Tree {
 }
 
 fn tree_without_coordinator(extra: &str) -> Tree {
+    tree_with_parent(extra, |hub| workspace(hub, "coordinator"))
+}
+
+fn tree_with_parent(extra: &str, parent: impl FnOnce(&Base) -> String) -> Tree {
     let config = format!("[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{extra}");
     let hub = Base::start(home(), &config, "app", &[]);
     let laptop = machine(false, "app");
     let laptop_id = join(&laptop, &hub, "laptop");
     reach(&hub, &laptop);
-    let coordinator = workspace(&hub, "coordinator");
+    let coordinator = parent(&hub);
     ready_at(&laptop, &coordinator, &hub_machine(&hub));
     let repo = hub.repo.to_str().unwrap().to_owned();
     hub.ok(&[
@@ -465,8 +469,33 @@ fn a_child_s_thread_reaches_its_coordinator_on_another_machine() {
     let asked = message_with(&hub, &coordinator, "Which database?");
     let text = asked["message"].as_str().unwrap();
     assert!(text.starts_with(&format!("Thread {number}")), "{asked}");
+    assert!(
+        text.contains(&format!("shoal thread switch {number}")),
+        "{asked}"
+    );
     assert!(text.contains('\n'), "{asked}");
     ok_in(&hub, &coordinator, &["send", &number, "SQLite"]);
+    message_with(&laptop, &child, "SQLite");
+}
+
+#[test]
+fn a_chat_can_answer_a_remote_worker_without_switching_edits() {
+    let Tree {
+        hub,
+        laptop,
+        coordinator,
+        child,
+        ..
+    } = tree_with_parent("", |hub| hub.run_chat("coordinator", &[]).1);
+    working(&laptop, &child);
+    let number = ask(&laptop, &child);
+    let asked = message_with(&hub, &coordinator, "Which database?");
+    let text = asked["message"].as_str().unwrap();
+    assert!(text.contains(&format!("shoal send {number}")), "{asked}");
+    assert!(!text.contains("thread switch"), "{asked}");
+    let mut command = hub.command();
+    command.env("SHOAL_SCOPE_TOKEN", hub.chat_scope(&coordinator));
+    hub.ok_from(&mut command, &["send", &number, "SQLite"]);
     message_with(&laptop, &child, "SQLite");
 }
 

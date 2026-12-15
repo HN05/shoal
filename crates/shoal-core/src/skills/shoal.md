@@ -1073,9 +1073,10 @@ command's hunks are yours, unless the user edited the same file while it ran,
 which makes them `mixed`. What changed between your tool calls is someone
 else's. A generated, binary or large file is one edit without hunks.
 
-`thread switch` sends your edits, and mixed ones, to an open thread your
-space opened or holds, of any kind. That lasts until the next switch, or until
-the thread is resolved. Editors show the thread as `working`.
+In a workspace, `thread switch` assigns your edits and mixed edits to an open
+thread you opened or hold, even on another machine. The switch lasts until
+the next switch or until the thread is resolved. In a chat, reply directly
+with `shoal send`. Chats have no edits to assign.
 
 After a command, Shoal lists the mixed edits it left. `claim` makes edits
 yours, with `--thread` for that thread. `unclaim` makes them someone else's,

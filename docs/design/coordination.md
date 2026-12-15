@@ -563,6 +563,11 @@ The agent says which thread its work is for with `thread switch`. A request can
 take several turns, and Shoal cannot infer the thread from the posts it
 delivered. A switch lasts until the next one or until the thread is resolved.
 
+Thread alerts remind workspace agents to switch. Chats have no worktree,
+so they receive the reply instructions without the reminder. For a remote
+recipient, Shoal checks the hub directory after commit. If the directory
+is unavailable, Shoal still sends the alert without the reminder.
+
 The daemon of the space whose edits change owns the switch. It asks the
 thread's machine to read the thread as the caller. It checks that the thread
 is open and the space takes part. When the agent makes edits or asks for the

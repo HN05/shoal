@@ -126,6 +126,25 @@ pub(crate) async fn users(fixture: &Fixture, kind: AlertKind) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn a_chat_receives_reply_instructions_without_an_edit_reminder() {
+    let fixture = Fixture::in_no_hub(|_| {}).await;
+    let chat = fixture.chat("parent", "chat", None, None).await;
+    let child = fixture.workspace("child", Some(&chat.id)).await;
+    fixture.run_agent(&chat.id);
+    fixture.run_agent(&child.id);
+    let from = caller(&child);
+    let thread = open(&fixture, &from, None).await;
+    let posted = send(&fixture, &from, &thread, "Which database?").await;
+    let number = posted.read_by(Some(&chat.id)).number.thread().to_string();
+    let messages = fixture.queued(&chat.id).await.join("\n");
+    assert!(
+        messages.contains(&format!("shoal send {number}")),
+        "{messages}"
+    );
+    assert!(!messages.contains("thread switch"), "{messages}");
+}
+
+#[tokio::test]
 async fn an_empty_thread_reaches_its_holder_with_its_first_post() {
     let tree = tree().await;
     let (fixture, child) = (&tree.fixture, caller(&tree.child));

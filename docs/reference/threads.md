@@ -509,8 +509,10 @@ Your own edits and mixed ones go to the thread, and someone else's to none.
 - Without a thread or `--none`, the command prints the current thread, or on a
   terminal picks an open one.
 
-A thread delivered to your agent reminds it to switch before working on it.
-Editors show a thread `working` while its holder's agent has switched to it.
+A thread post reminds workspace agents to switch before working on it.
+In a chat, reply directly with `shoal send`. Chats have no edits to assign.
+Editors show a thread as `working` when its holder switches to it on the
+machine that keeps the thread.
 
 An edit belongs to at most one thread. `thread add` puts edits into a
 thread and out of any other. `thread remove` takes them out.
