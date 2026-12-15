@@ -21,8 +21,25 @@ fn qualified_in(selector: &str, repository: &str) -> Result<Selector> {
 }
 
 #[test]
+fn a_repository_names_the_repository_of_what_a_post_or_review_follows() {
+    for (selector, whole) in [
+        ("i42/post3", "r2/i42/post3"),
+        ("pr42/review1", "r2/pr42/review1"),
+    ] {
+        assert_eq!(qualified_in(selector, "r2").unwrap().to_string(), whole);
+    }
+}
+
+#[test]
 fn a_repository_refuses_an_item_of_another_or_an_entity_without_one() {
-    for (selector, repository) in [("r1/pr42", "r2"), ("s3", "r2"), ("s3/t1", "r2")] {
+    let refused = [
+        ("r1/pr42", "r2"),
+        ("s3", "r2"),
+        ("s3/t1", "r2"),
+        ("s3/t1/post2", "r2"),
+        ("s3/review1", "r2"),
+    ];
+    for (selector, repository) in refused {
         let refused = qualified_in(selector, repository);
         assert!(refused.is_err(), "{selector}: {refused:?}");
     }

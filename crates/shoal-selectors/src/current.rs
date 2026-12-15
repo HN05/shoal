@@ -61,6 +61,7 @@ impl Current {
             Kind::Machine => Some(Self::Machine),
             Kind::Pr => Some(Self::Pr),
             Kind::Alert | Kind::Issue | Kind::Ci | Kind::Thread | Kind::Approval => None,
+            Kind::Post | Kind::Review => None,
         }
     }
     pub fn kind(self) -> Option<Kind> {

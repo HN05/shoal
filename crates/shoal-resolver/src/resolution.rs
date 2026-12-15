@@ -61,6 +61,9 @@ pub(crate) async fn one(
         Selector::Approval(item) => {
             numbered(daemon, caller, reader, ItemKind::Approval, item).await?
         }
+        Selector::Post(_) | Selector::Review(_) => {
+            anyhow::bail!("Shoal does not resolve {selector} yet")
+        }
     })
 }
 

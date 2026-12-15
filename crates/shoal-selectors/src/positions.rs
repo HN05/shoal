@@ -17,8 +17,15 @@ impl Position {
 
     pub fn parse(self, text: &str) -> Result<Selector, Refusal> {
         let selector = match (self.kinds, bare_number(text)) {
-            ([kind], Some(number)) => Selector::of(*kind, None, number)
-                .ok_or_else(|| Refusal::TooLarge(text.to_owned()))?,
+            ([kind], Some(number)) => {
+                Selector::of(*kind, None, number).ok_or_else(|| match kind.within() {
+                    [] => Refusal::TooLarge(text.to_owned()),
+                    _ => Refusal::Within {
+                        text: text.to_owned(),
+                        kind: *kind,
+                    },
+                })?
+            }
             (kinds, Some(number)) => {
                 return Err(Refusal::NoKind {
                     text: text.to_owned(),

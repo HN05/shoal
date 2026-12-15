@@ -1491,6 +1491,14 @@
       {
         "step": "pr",
         "total": 1
+      },
+      {
+        "step": "post",
+        "total": 4
+      },
+      {
+        "step": "review",
+        "total": 2
       }
     ],
     "sections": [

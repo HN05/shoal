@@ -108,7 +108,7 @@ impl Kind {
             Self::Ci => &[Queued, Running, Passed, Failed, Cancelled],
             Self::Thread => &[Open, Resolved, Waiting],
             Self::Alert => &[Unread, Read],
-            Self::Repository | Self::Approval => &[],
+            Self::Repository | Self::Approval | Self::Post | Self::Review => &[],
         }
     }
 }

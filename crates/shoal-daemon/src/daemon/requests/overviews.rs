@@ -8,7 +8,9 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::sections::{Content, Overview, SectionSummary, Summary};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Kind, Query, RepositoryItem, Section, Selector};
+use shoal_selectors::{
+    Conversation, Kind, PostItem, Query, RepositoryItem, ReviewItem, Reviewed, Section, Selector,
+};
 
 use super::super::{
     Manager,
@@ -99,13 +101,38 @@ fn qualified(selector: Selector, number: RepositoryNumber) -> Result<Selector> {
         Selector::Issue(item) => Selector::Issue(in_number(item)?),
         Selector::Pr(item) => Selector::Pr(in_number(item)?),
         Selector::Ci(item) => Selector::Ci(in_number(item)?),
-        Selector::Space(_)
+        Selector::Post(PostItem {
+            conversation: Conversation::Issue(issue),
+            number: post,
+        }) => Selector::Post(PostItem {
+            conversation: Conversation::Issue(in_number(issue)?),
+            number: post,
+        }),
+        Selector::Post(PostItem {
+            conversation: Conversation::Pr(pr),
+            number: post,
+        }) => Selector::Post(PostItem {
+            conversation: Conversation::Pr(in_number(pr)?),
+            number: post,
+        }),
+        Selector::Review(ReviewItem {
+            reviewed: Reviewed::Pr(pr),
+            number: review,
+        }) => Selector::Review(ReviewItem {
+            reviewed: Reviewed::Pr(in_number(pr)?),
+            number: review,
+        }),
+        Selector::Post(_)
+        | Selector::Review(_)
+        | Selector::Space(_)
         | Selector::Machine(_)
         | Selector::Repository(_)
         | Selector::Alert(_)
         | Selector::Thread(_)
         | Selector::Approval(_) => {
-            bail!("--repo names the repository of an issue, PR or CI run, not of {selector}")
+            bail!(
+                "--repo names the repository of an issue, PR or CI run, or what follows one, not of {selector}"
+            )
         }
     })
 }

@@ -66,6 +66,7 @@ fn needs_attention(member: &Candidate) -> bool {
         Kind::Alert => &[Filter::Unread],
         Kind::Machine => &[Filter::Offline],
         Kind::Repository | Kind::Issue | Kind::Pr | Kind::Ci | Kind::Approval => &[],
+        Kind::Post | Kind::Review => &[],
     };
     member.holds.iter().any(|filter| attention.contains(filter))
 }

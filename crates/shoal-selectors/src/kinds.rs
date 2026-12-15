@@ -15,10 +15,12 @@ pub enum Kind {
     Ci,
     Thread,
     Approval,
+    Post,
+    Review,
 }
 
 impl Kind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Space,
         Self::Machine,
         Self::Repository,
@@ -28,6 +30,8 @@ impl Kind {
         Self::Ci,
         Self::Thread,
         Self::Approval,
+        Self::Post,
+        Self::Review,
     ];
 
     pub const fn prefix(self) -> &'static str {
@@ -41,6 +45,8 @@ impl Kind {
             Self::Ci => "ci",
             Self::Thread => "t",
             Self::Approval => "ap",
+            Self::Post => "post",
+            Self::Review => "review",
         }
     }
 
@@ -55,6 +61,8 @@ impl Kind {
             Self::Ci => "CI run",
             Self::Thread => "thread",
             Self::Approval => "approval request",
+            Self::Post => "post",
+            Self::Review => "review",
         }
     }
 
@@ -63,6 +71,18 @@ impl Kind {
             Self::Issue | Self::Pr | Self::Ci => Some(Self::Repository),
             Self::Thread | Self::Approval => Some(Self::Space),
             Self::Space | Self::Machine | Self::Repository | Self::Alert => None,
+            Self::Post | Self::Review => None,
+        }
+    }
+
+    /// The kinds whose whole selector comes before this kind's number, as
+    /// in `s3/t2/post1`; none for a kind an owner's number precedes.
+    pub const fn within(self) -> &'static [Self] {
+        match self {
+            Self::Post => &[Self::Thread, Self::Issue, Self::Pr],
+            Self::Review => &[Self::Pr, Self::Space],
+            Self::Space | Self::Machine | Self::Repository | Self::Alert => &[],
+            Self::Issue | Self::Pr | Self::Ci | Self::Thread | Self::Approval => &[],
         }
     }
 
@@ -93,6 +113,8 @@ impl Kind {
             Self::Ci => &["run", "job"],
             Self::Thread => &["thread"],
             Self::Approval => &["approval", "request"],
+            Self::Post => &["comment", "reply"],
+            Self::Review => &["rev"],
         }
     }
 }

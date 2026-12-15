@@ -22,5 +22,7 @@ pub use readers::Reader;
 pub use refusals::Refusal;
 pub use relations::Relation;
 pub use sections::{Section, Shown, Viewed};
-pub use selectors::{RepositoryItem, Selector, SpaceItem};
+pub use selectors::{
+    Conversation, PostItem, RepositoryItem, ReviewItem, Reviewed, Selector, SpaceItem,
+};
 pub use sets::{Query, Set};

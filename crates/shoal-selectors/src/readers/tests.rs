@@ -36,3 +36,16 @@ fn a_whole_selector_takes_the_owner_the_context_gives() {
     assert_eq!(whole("r13/pr42"), "r13/pr42");
     assert_eq!(whole("s7"), "s7");
 }
+
+#[test]
+fn a_post_or_review_reads_the_entity_it_follows() {
+    let read = |text: &str| reader().read(text.parse().unwrap()).to_string();
+    assert_eq!(read("s3/t5/post2"), "t5/post2");
+    assert_eq!(read("r12/i42/post1"), "i42/post1");
+    assert_eq!(read("s3/review2"), "review2");
+    assert_eq!(read("s4/review2"), "s4/review2");
+    let whole = |text: &str| reader().whole(text.parse().unwrap()).to_string();
+    assert_eq!(whole("t5/post2"), "s3/t5/post2");
+    assert_eq!(whole("pr42/review1"), "r12/pr42/review1");
+    assert_eq!(whole("review2"), "s3/review2");
+}

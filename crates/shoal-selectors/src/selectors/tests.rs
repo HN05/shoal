@@ -4,16 +4,33 @@ use shoal_core::test_support::properties;
 use super::*;
 
 pub(crate) fn selector() -> impl Strategy<Value = Selector> {
-    let owner = proptest::option::of(0u64..1000);
-    (
-        proptest::sample::select(Kind::ALL.to_vec()),
-        owner,
-        0u64..100_000,
-    )
-        .prop_map(|(kind, owner, number)| {
-            let owner = kind.owner().and(owner);
-            Selector::of(kind, owner, number).expect("a small number fits every kind")
+    let owned = |kinds: &[Kind]| {
+        (
+            proptest::sample::select(kinds.to_vec()),
+            proptest::option::of(0u64..1000),
+            0u64..100_000,
+        )
+            .prop_map(|(kind, owner, number)| {
+                let owner = kind.owner().and(owner);
+                Selector::of(kind, owner, number).expect("a small number fits every kind")
+            })
+    };
+    let alone: Vec<Kind> = (Kind::ALL.into_iter())
+        .filter(|kind| kind.within().is_empty())
+        .collect();
+    let conversations = owned(Kind::Post.within())
+        .prop_map(|selector| Conversation::of(selector).expect("a post's kinds are conversations"));
+    let posts = (conversations, 1u32..1000).prop_map(|(conversation, number)| {
+        Selector::Post(PostItem {
+            conversation,
+            number,
         })
+    });
+    let reviewed = owned(Kind::Review.within())
+        .prop_map(|selector| Reviewed::of(selector).expect("a review's kinds are reviewed"));
+    let reviews = (reviewed, 1u32..1000)
+        .prop_map(|(reviewed, number)| Selector::Review(ReviewItem { reviewed, number }));
+    prop_oneof![owned(&alone), posts, reviews]
 }
 
 proptest! {
@@ -55,6 +72,80 @@ fn an_owner_numbers_the_item_after_it() {
             number: 2,
         }))
     );
+}
+
+#[test]
+fn a_post_follows_its_thread_issue_or_pr() {
+    let thread = SpaceItem {
+        space: Some(SpaceNumber::new(12)),
+        number: 5,
+    };
+    assert_eq!(
+        "s12/t5/post3".parse(),
+        Ok(Selector::Post(PostItem {
+            conversation: Conversation::Thread(thread),
+            number: 3,
+        }))
+    );
+    let issue = RepositoryItem {
+        repository: Some(RepositoryNumber::new(12)),
+        number: 42,
+    };
+    assert_eq!(
+        "r12/i42/post1".parse(),
+        Ok(Selector::Post(PostItem {
+            conversation: Conversation::Issue(issue),
+            number: 1,
+        }))
+    );
+}
+
+#[test]
+fn a_review_follows_its_pr_or_space_and_alone_is_the_reader_s() {
+    let pr = RepositoryItem {
+        repository: None,
+        number: 42,
+    };
+    assert_eq!(
+        "pr42/review1".parse(),
+        Ok(Selector::Review(ReviewItem {
+            reviewed: Reviewed::Pr(pr),
+            number: 1,
+        }))
+    );
+    assert_eq!(
+        "s3/review2".parse(),
+        Ok(Selector::Review(ReviewItem {
+            reviewed: Reviewed::Space(Some(SpaceNumber::new(3))),
+            number: 2,
+        }))
+    );
+    assert_eq!(
+        "review2".parse(),
+        Ok(Selector::Review(ReviewItem {
+            reviewed: Reviewed::Space(None),
+            number: 2,
+        }))
+    );
+}
+
+#[test]
+fn a_post_or_review_after_another_kind_is_refused() {
+    for text in [
+        "post3",
+        "ci4/post3",
+        "s3/post1",
+        "i42/review1",
+        "s3/t2/review1",
+    ] {
+        let refusal = Selector::parse(text).unwrap_err();
+        assert!(
+            matches!(refusal, Refusal::Within { .. }),
+            "{text}: {refusal}"
+        );
+    }
+    let refusal = Selector::parse("post3").unwrap_err().to_string();
+    assert!(refusal.contains("thread, issue or PR"), "{refusal}");
 }
 
 #[test]

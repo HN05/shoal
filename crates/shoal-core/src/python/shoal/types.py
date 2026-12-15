@@ -8871,6 +8871,8 @@ Kind3 = Literal[
     "ci",
     "thread",
     "approval",
+    "post",
+    "review",
 ]
 Last = Literal["seed_build"]
 LaunchBlocker = Union[ItemRef, LaunchBlockerVariant1]

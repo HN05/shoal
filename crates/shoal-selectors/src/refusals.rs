@@ -25,6 +25,11 @@ pub enum Refusal {
         owner: Option<Kind>,
     },
     Chain(String),
+    /// A post or review after no entity of the kinds it follows.
+    Within {
+        text: String,
+        kind: Kind,
+    },
     Step {
         text: String,
         from: Kind,
@@ -146,6 +151,21 @@ impl fmt::Display for Refusal {
                 article(kind.noun()),
                 kind.prefix()
             ),
+            Self::Within { text, kind } => {
+                let kinds: Vec<String> = (kind.within().iter())
+                    .map(|within| within.noun().to_owned())
+                    .collect();
+                let examples: Vec<String> = (kind.within().iter())
+                    .map(|within| format!("{}1/{}2", within.prefix(), kind.prefix()))
+                    .collect();
+                write!(
+                    f,
+                    "`{text}`: {} {kind} follows its {}, as in {}",
+                    article(kind.noun()),
+                    alternatives(&kinds),
+                    alternatives(&examples)
+                )
+            }
             Self::Chain(text) => write!(
                 f,
                 "`{text}` has more than one `/`: name one entity, at most after its owner, such as r12/ci2765, or one step to a set, such as m1/s"

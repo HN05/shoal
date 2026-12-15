@@ -67,11 +67,19 @@ set of them:
 | `ci` | CI run | by the forge, per repository |
 | `t` | thread | per space |
 | `ap` | approval request | per space |
+| `post` | post | per thread, issue or PR, from 1 |
+| `review` | review | per PR or space, from 1 |
 
 `/` joins an owner and an item it numbers, and the owner keeps its prefix:
 `r12/pr42`, `s3/t2`, `s3/ap2`. Without its owner, an item takes the owner
 of the space a command acts in: `pr42` is a PR of that space's repository,
 and `t2` a thread of that space.
+
+A post or review follows the whole selector of what it belongs to:
+`s12/t5/post3`, `r12/i42/post1`, `pr42/review1`, `s3/review2`. An issue's or
+PR's body is its first post and its comments the posts after it. A review
+alone, `review2`, is one of the reader's own space. A post names its thread,
+issue or PR, since a space numbers several conversations.
 
 A position that takes one kind takes a bare number as that kind's, flags
 included: `shoal attach 12`, `--repo 12`, `--issue 42`. A position that

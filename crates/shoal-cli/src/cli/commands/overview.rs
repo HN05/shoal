@@ -144,6 +144,7 @@ fn attention(kind: Kind) -> &'static str {
         Kind::Alert => "unread",
         Kind::Machine => "offline",
         Kind::Repository | Kind::Issue | Kind::Pr | Kind::Ci | Kind::Approval => "noted",
+        Kind::Post | Kind::Review => "noted",
     }
 }
 

@@ -5548,7 +5548,9 @@
         "pr",
         "ci",
         "thread",
-        "approval"
+        "approval",
+        "post",
+        "review"
       ],
       "type": "string"
     },

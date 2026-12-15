@@ -120,7 +120,7 @@ impl Section {
             Kind::Ci => &[Self::Job, Self::Log, Self::Usage],
             Kind::Thread => &[Self::Diff, Self::Code],
             Kind::Alert => &[Self::File],
-            Kind::Issue | Kind::Approval => &[],
+            Kind::Issue | Kind::Approval | Kind::Post | Kind::Review => &[],
         }
     }
 }
