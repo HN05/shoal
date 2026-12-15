@@ -362,7 +362,11 @@ pub(super) fn kept_removed_samples() -> Vec<StoredKept> {
         member_id: MemberId::from("laptop".to_owned()),
         keeps,
     };
-    vec![kept(Keeps::Record), kept(Keeps::Files)]
+    vec![
+        kept(Keeps::Record),
+        kept(Keeps::Files),
+        kept(Keeps::Completion),
+    ]
 }
 
 #[test]
