@@ -659,9 +659,9 @@ pub(crate) mod rows;
 /// its worktree from; none for any other workspace.
 pub(in crate::workspace) fn restored_checkpoint(
     state: &State,
-    id: &SpaceId,
+    id: &shoal_ids::worktree_ids::WorktreeId,
 ) -> Result<Option<CheckpointNumber>> {
-    let plan = rows::read(state, id)?;
+    let plan = rows::read_worktree(state, id)?;
     Ok(plan.and_then(|plan| match plan.source {
         PendingSource::Restore { checkpoint, .. } => Some(checkpoint),
         _ => None,

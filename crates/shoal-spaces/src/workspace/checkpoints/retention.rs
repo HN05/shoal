@@ -26,10 +26,7 @@ fn pinned(state: &State, id: &WorktreeId) -> Result<Vec<CheckpointNumber>> {
         return Ok(Vec::new());
     };
     let starting = (worktree.record.copy.as_ref()).map(|copy| copy.starting_checkpoint);
-    let restoring = match shoal_store::spaces::worker(state, worktree) {
-        Some(worker) => restored_checkpoint(state, &worker.id)?,
-        None => None,
-    };
+    let restoring = restored_checkpoint(state, id)?;
     Ok(starting.into_iter().chain(restoring).collect())
 }
 

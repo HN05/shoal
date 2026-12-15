@@ -443,15 +443,17 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
         return Ok(None);
     };
     let until = UnixTime::now() + RESTORE_CLAIM;
-    if let Ok(kept) = removed.kept_worktree() {
+    let held = removed
+        .held_worktrees
+        .iter_mut()
+        .map(|held| &mut held.worktree);
+    for kept in removed.worktree.as_deref_mut().into_iter().chain(held) {
         let worktree = &kept.checkpoint.worktree_id;
         super::super::workspace::checkpoints::keep_until(tx, worktree, until);
+        kept.checkpoint.expires_at = kept.checkpoint.expires_at.max(until);
     }
     crate::workspace_files::claim(tx, &removed.space_id, until)?;
     removed.expires_at = removed.expires_at.max(until);
-    if let Ok(kept) = removed.kept_worktree_mut() {
-        kept.checkpoint.expires_at = kept.checkpoint.expires_at.max(until);
-    }
     row::replace(tx, id, &removed);
     Ok(Some(removed))
 }
