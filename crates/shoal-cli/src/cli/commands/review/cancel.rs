@@ -9,11 +9,13 @@ use crate::client::reviews::{self, PreparedReview};
 use crate::{
     cli::{context::Context, ui},
     model::Space,
-    reviews::{Review, ReviewId},
+    reviews::Review,
 };
+
+use super::Numbered;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Cancel review `id`, else the caller's pending review of the space named
+/// Cancel `review`, else the caller's pending review of the space named
 /// or this runs in, or its queued or running one, a chat's that of one of
 /// its linked PRs; in the space this runs in with nothing to cancel, or
 /// outside every space, the caller's only pending review.
@@ -25,11 +27,11 @@ impl LeafCommand for ReviewCancelArgs {
 
 pub(super) async fn cancel(
     ctx: &CommandContext<ReviewCancelArgs>,
-    id: Option<ReviewId>,
+    review: Option<Numbered>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let cancelling = match (id, space) {
-        (Some(id), _) => reviews::cancel(None, Some(id)),
+    let cancelling = match (review, space) {
+        (Some(review), _) => reviews::cancel(Some(review.workspace), Some(review.number)),
         (None, Some(space)) => cancelled(ctx, Some(space), false).await?,
         (None, None) => match ui::space_here(ctx).await? {
             Some(here) => cancelled(ctx, Some(here), true).await?,
@@ -62,8 +64,8 @@ async fn cancelled(
 }
 
 async fn chat_cancelled(ctx: &Context, chat: &Space, here: bool) -> Result<PreparedReview<Review>> {
-    if let Some(id) = active_review(ctx, chat).await? {
-        return Ok(reviews::cancel(None, Some(id)));
+    if let Some(review) = active_review(ctx, chat).await? {
+        return Ok(reviews::cancel(Some(review.workspace), Some(review.number)));
     }
     let pending = match here {
         true => super::writing::only_pending(ctx).await?,
@@ -74,8 +76,11 @@ async fn chat_cancelled(ctx: &Context, chat: &Space, here: bool) -> Result<Prepa
     Ok(reviews::cancel(Some(workspace), None))
 }
 
-async fn active_review(ctx: &Context, chat: &Space) -> Result<Option<ReviewId>> {
+async fn active_review(ctx: &Context, chat: &Space) -> Result<Option<Numbered>> {
     let reviews = super::chat_reviews(ctx, chat).await?;
     let active = (reviews.into_iter()).find(|review| review.state.is_active());
-    Ok(active.map(|review| review.id))
+    Ok(active.map(|review| Numbered {
+        workspace: SpaceSelector::id(&review.workspace_id),
+        number: review.number,
+    }))
 }

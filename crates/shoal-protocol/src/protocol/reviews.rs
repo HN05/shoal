@@ -2,7 +2,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
-use crate::reviews::ReviewId;
 use crate::space_names::SpaceSelector;
 
 /// Requests about local reviews, whose findings are threads. Reviews come
@@ -29,14 +28,14 @@ pub enum ReviewMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         summary: Option<String>,
     },
-    /// Cancel review `id`, else the caller's pending review of the
-    /// workspace or its queued or running one; a pending review goes with
-    /// its threads.
+    /// Cancel the workspace's review `number`, else the caller's pending
+    /// review of the workspace or its queued or running one; a pending
+    /// review goes with its threads.
     CancelReview {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ReviewId>,
+        number: Option<u32>,
         /// Whether the workspace is the one the command runs in, rather than
         /// one it names: with nothing to cancel there, the caller's only
         /// pending review, on any machine, goes.
@@ -51,27 +50,27 @@ pub enum ReviewMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<crate::repository::Selector>,
     },
+    /// The workspace's review `number`, else its latest.
     ShowReview {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ReviewId>,
+        number: Option<u32>,
     },
-    /// Long-lived: the ID of review `id`, else of the workspace's latest,
-    /// once it ends.
+    /// Long-lived: the number of the workspace's review `number`, else of
+    /// its latest, once it ends.
     AwaitReview {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ReviewId>,
+        number: Option<u32>,
     },
-    /// The user vouches for review `id` over the influences on its
-    /// reviewer so far, or withdraws that with `undo`. The daemon fills in
-    /// its workspace.
+    /// The user vouches for the workspace's review `number` over the
+    /// influences on its reviewer so far, or withdraws that with `undo`.
     VouchReview {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,
-        id: ReviewId,
+        number: u32,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         undo: bool,
     },

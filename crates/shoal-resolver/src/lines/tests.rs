@@ -225,3 +225,16 @@ async fn a_review_s_line_names_its_workspace_and_its_status() {
     assert_eq!(review.workspace.to_string(), "three");
     assert!(review.status.starts_with("finished"), "{}", review.status);
 }
+
+#[tokio::test]
+async fn a_review_another_machine_keeps_says_where_to_read_it() {
+    let mut daemon = stand_in();
+    daemon
+        .reviews_elsewhere
+        .push(SpaceId::from("three".to_owned()));
+    let lines = lines_of(&daemon, None, &["s3/review2"]).await;
+    let Line::Unread { error } = &lines[0].line else {
+        panic!("{lines:?}");
+    };
+    assert!(error.contains("another machine"), "{error}");
+}

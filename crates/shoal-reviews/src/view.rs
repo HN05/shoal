@@ -111,9 +111,16 @@ impl Reviews {
             .await
     }
 
-    /// The workspace review `id` is of.
-    pub async fn workspace_of(&self, id: ReviewId) -> Result<SpaceId> {
-        Ok(self.stored(id).await?.workspace_id)
+    /// The review numbered `number` in the workspace `selector` names.
+    pub async fn by_number(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        number: u32,
+    ) -> Result<ReviewId> {
+        let workspace = daemon.spaces().workspace(selector).await?;
+        let found = self.numbered(workspace.id.clone(), number).await?;
+        found.with_context(|| format!("{} has no review{number}", workspace.name))
     }
 
     /// Review `id` as stored, without what its workspace says of it.

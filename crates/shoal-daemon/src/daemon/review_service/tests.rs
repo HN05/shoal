@@ -129,8 +129,9 @@ async fn one_review_larger_than_a_frame_is_shown_whole() {
     let fixture = fixture().await;
     let manager = fixture.manager.clone();
     let body = "y".repeat(shoal_protocol::threads::MAX_POST_LEN);
-    let id = finished_reviews(&manager, &fixture.workspace.id, 1, 9, &body).await[0];
-    let method = serde_json::json!({"show_review": {"id": id}});
+    finished_reviews(&manager, &fixture.workspace.id, 1, 9, &body).await;
+    let workspace = SpaceSelector::id(&fixture.workspace.id);
+    let method = serde_json::json!({"show_review": {"workspace": workspace, "number": 1}});
     let (frames, json) = serve_pieces(&manager, method).await;
     assert!(frames > 1, "{frames}");
     let review: Review = serde_json::from_str(&json).unwrap();

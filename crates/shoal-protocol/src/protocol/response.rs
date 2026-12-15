@@ -446,7 +446,7 @@ response_bodies! {
     CurrentThread(Option<Box<crate::threads::Thread>>),
     ThreadOffer(Option<Box<crate::threads::Post>>),
     ReviewPieces(Vec<ReviewPiece>),
-    ReviewId(crate::reviews::ReviewId),
+    ReviewNumber(u32),
     Alert(Alert),
     Sent(crate::alerts::Sent),
     EventItem(EventItem),

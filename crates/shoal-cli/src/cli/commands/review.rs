@@ -1,8 +1,7 @@
 use crate::cli::ui::Acting;
 use anyhow::{Result, bail};
-use shoal_protocol::entities::Entity;
 use shoal_protocol::reach::Question;
-use shoal_selectors::Selector;
+use shoal_selectors::{ReviewItem, Selector};
 
 use crate::{
     cli::{
@@ -11,7 +10,7 @@ use crate::{
         ui::{self, Fallback},
     },
     model::Space,
-    reviews::{Review, ReviewId, ReviewTarget},
+    reviews::{Review, ReviewTarget},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -40,35 +39,44 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
         ReviewCommand::Cancel(args) => {
             let ctx = ctx.typed(&args);
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            let id = match args.review {
-                Some(review) => Some(review_id(&ctx, review, None).await?),
+            let review = match args.review {
+                Some(review) => Some(numbered(&ctx, review, None).await?),
                 None => None,
             };
-            cancel::cancel(&ctx, id, space).await
+            cancel::cancel(&ctx, review, space).await
         }
         ReviewCommand::Vouch(args) => {
             let ctx = ctx.typed(&args);
-            let id = review_id(&ctx, args.review, None).await?;
-            vouch::vouch(&ctx, id, args.undo).await
+            let review = numbered(&ctx, args.review, None).await?;
+            vouch::vouch(&ctx, review, args.undo).await
         }
     }
 }
 
-/// The ID of the workspace's review `review` names, a bare number one of
-/// the space `space`, else of the caller's.
-pub(super) async fn review_id(
+/// A workspace's review by its number there, which the workspace's
+/// machine resolves.
+pub(super) struct Numbered {
+    pub(super) workspace: SpaceSelector,
+    pub(super) number: u32,
+}
+
+/// The review `review` names; a bare number is one of the workspace
+/// `space` names, else of the one this runs in, else of one picked.
+pub(super) async fn numbered(
     ctx: &Context,
     review: Selector,
     space: Option<SpaceSelector>,
-) -> Result<ReviewId> {
-    let resolved = crate::client::spaces::resolve(&ctx.paths, review, space).await?;
-    match resolved.entity {
-        Entity::Review { id, .. } => Ok(id),
-        _ => bail!(
-            "{} is a review on the forge, which shoal review does not act on",
-            resolved.selector
-        ),
-    }
+) -> Result<Numbered> {
+    let Selector::Review(ReviewItem {
+        reviewed: shoal_selectors::Reviewed::Space(workspace),
+        number,
+    }) = review
+    else {
+        bail!("{review} is a review on the forge, which shoal review does not act on");
+    };
+    let named = workspace.map(SpaceSelector::Number).or(space);
+    let workspace = ui::select_workspace(ctx, named, Fallback::Picker(&showing())).await?;
+    Ok(Numbered { workspace, number })
 }
 
 pub(super) fn acting(command: &ReviewCommand) -> Acting {

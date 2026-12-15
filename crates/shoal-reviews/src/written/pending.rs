@@ -107,7 +107,7 @@ impl<'a> Pending<'a> {
             Some(machine) => {
                 let method = ReviewMethod::CancelReview {
                     workspace: Some(SpaceSelector::id(&only.review.workspace_id)),
-                    id: None,
+                    number: None,
                     here: false,
                 };
                 self.ask(&machine, method).await

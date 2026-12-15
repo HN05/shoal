@@ -18,7 +18,7 @@ async fn a_caller_reads_the_reviews_of_every_space_it_reads_and_cancels_none() {
     };
     let show = || ReviewMethod::ShowReview {
         workspace: workspace(),
-        id: None,
+        number: None,
     };
     assert!(allowed(&manager, READING, list()).await);
     assert!(allowed(&manager, READING, show()).await);
@@ -26,7 +26,7 @@ async fn a_caller_reads_the_reviews_of_every_space_it_reads_and_cancels_none() {
     assert!(!allowed(&manager, NARROW, show()).await);
     let cancel = ReviewMethod::CancelReview {
         workspace: workspace(),
-        id: None,
+        number: None,
         here: false,
     };
     assert!(!allowed(&manager, READING, cancel).await);

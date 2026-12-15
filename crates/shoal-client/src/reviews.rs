@@ -1,4 +1,4 @@
-use shoal_protocol::reviews::{Review, ReviewId, ReviewRequest};
+use shoal_protocol::reviews::{Review, ReviewRequest};
 
 use anyhow::{Context, Result};
 
@@ -31,12 +31,12 @@ pub fn submit(
     })
 }
 
-/// Cancel the review `id`, or the caller's pending review of `workspace`
-/// or its queued or running one.
-pub fn cancel(workspace: Option<SpaceSelector>, id: Option<ReviewId>) -> PreparedReview<Review> {
+/// Cancel `workspace`'s review `number`, else the caller's pending review
+/// of `workspace` or its queued or running one.
+pub fn cancel(workspace: Option<SpaceSelector>, number: Option<u32>) -> PreparedReview<Review> {
     PreparedReview::new(ReviewMethod::CancelReview {
         workspace,
-        id,
+        number,
         here: false,
     })
 }
@@ -47,17 +47,17 @@ pub fn cancel(workspace: Option<SpaceSelector>, id: Option<ReviewId>) -> Prepare
 pub fn cancel_here(workspace: SpaceSelector) -> PreparedReview<Review> {
     PreparedReview::new(ReviewMethod::CancelReview {
         workspace: Some(workspace),
-        id: None,
+        number: None,
         here: true,
     })
 }
 
-/// Vouch for the review `id` over the influences on its reviewer so far,
-/// or withdraw that vouch when `undo`.
-pub fn vouch(id: ReviewId, undo: bool) -> PreparedReview<Review> {
+/// Vouch for `workspace`'s review `number` over the influences on its
+/// reviewer so far, or withdraw that vouch when `undo`.
+pub fn vouch(workspace: SpaceSelector, number: u32, undo: bool) -> PreparedReview<Review> {
     PreparedReview::new(ReviewMethod::VouchReview {
-        workspace: None,
-        id,
+        workspace: Some(workspace),
+        number,
         undo,
     })
 }
@@ -72,22 +72,23 @@ pub fn list(
     })
 }
 
-pub fn show(workspace: Option<SpaceSelector>, id: Option<ReviewId>) -> PreparedReview<Review> {
-    PreparedReview::new(ReviewMethod::ShowReview { workspace, id })
+/// `workspace`'s review `number`, else its latest.
+pub fn show(workspace: Option<SpaceSelector>, number: Option<u32>) -> PreparedReview<Review> {
+    PreparedReview::new(ReviewMethod::ShowReview { workspace, number })
 }
 
-/// The ID of the review `id`, or of `workspace`'s latest, once it has
-/// ended, waiting across daemon restarts.
+/// The number of `workspace`'s review `number`, or of its latest, once it
+/// has ended, waiting across daemon restarts.
 pub async fn await_ended(
     daemon: &impl Daemon,
     workspace: Option<SpaceSelector>,
-    id: Option<ReviewId>,
-) -> Result<ReviewId> {
+    number: Option<u32>,
+) -> Result<u32> {
     let method = || ReviewMethod::AwaitReview {
         workspace: workspace.clone(),
-        id,
+        number,
     };
-    ReviewId::try_from(await_reply(daemon, method, false).await?)
+    u32::try_from(await_reply(daemon, method, false).await?)
 }
 
 /// A review request built before it is sent. Its answer, a review or a

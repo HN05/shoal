@@ -1,7 +1,7 @@
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::Sender;
 use shoal_protocol::item_numbers::ItemNumber;
-use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::status_lines::{
     AlertLine, ApprovalLine, Party, PostLine, ReviewLine, ThreadLine,
 };
@@ -9,6 +9,7 @@ use shoal_protocol::threads::{Holder, Side, Thread, ThreadSpace};
 use shoal_selectors::Selector;
 
 use super::Describing;
+use crate::daemon::Numbered;
 
 impl Describing<'_> {
     pub(super) async fn thread(&self, number: ItemNumber) -> Result<ThreadLine> {
@@ -32,8 +33,14 @@ impl Describing<'_> {
         })
     }
 
-    pub(super) async fn review(&self, id: ReviewId) -> Result<ReviewLine> {
-        let review = self.daemon.reviews().review(id).await?;
+    pub(super) async fn review(&self, workspace: &SpaceId, number: u32) -> Result<ReviewLine> {
+        let review = match self.daemon.reviews().numbered(workspace, number).await? {
+            Numbered::Here(review) => review,
+            Numbered::Absent => bail!("its workspace has no review{number}"),
+            Numbered::Elsewhere => {
+                bail!("another machine keeps its workspace; shoal view of it shows the review")
+            }
+        };
         Ok(ReviewLine {
             status: review.status(),
             workspace: review.workspace,

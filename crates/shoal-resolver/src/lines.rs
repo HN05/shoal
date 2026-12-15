@@ -94,7 +94,9 @@ impl Describing<'_> {
             (_, Entity::ThreadPost { thread, number }) => {
                 Line::Post(self.post(*thread, *number).await?)
             }
-            (_, Entity::Review { id, .. }) => Line::Review(self.review(*id).await?),
+            (_, Entity::Review { workspace, number }) => {
+                Line::Review(self.review(workspace, *number).await?)
+            }
             (selector, _) => bail!("{selector} names no entity of its kind"),
         })
     }

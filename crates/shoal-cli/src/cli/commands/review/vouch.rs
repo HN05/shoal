@@ -5,8 +5,8 @@ use crate::cli::{
 };
 use anyhow::Result;
 
+use super::Numbered;
 use crate::client::reviews;
-use crate::reviews::ReviewId;
 
 impl LeafCommand for ReviewVouchArgs {
     const PATH: &'static [&'static str] = &["review", "vouch"];
@@ -16,10 +16,11 @@ impl LeafCommand for ReviewVouchArgs {
 
 pub(super) async fn vouch(
     ctx: &CommandContext<ReviewVouchArgs>,
-    id: ReviewId,
+    review: Numbered,
     undo: bool,
 ) -> Result<i32> {
-    let review = reviews::vouch(id, undo).send(&ctx.paths).await?;
+    let vouching = reviews::vouch(review.workspace, review.number, undo);
+    let review = vouching.send(&ctx.paths).await?;
     let done = match undo {
         true => "vouch withdrawn",
         false => "vouched for",

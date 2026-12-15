@@ -9,7 +9,6 @@ use crate::cli::{
     context::{CommandContext, Context},
     ui,
 };
-use crate::reviews::ReviewId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
@@ -101,15 +100,15 @@ async fn view_review(
     review::show::view(ctx, id, space).await
 }
 
-/// The ID of the review `review` names, a bare number one of the space
-/// `space`, with the space whose latest review shows without one.
+/// The review `review` names, a bare number one of the space `space`,
+/// with the space whose latest review shows without one.
 async fn named_review(
     ctx: &Context,
     review: Option<Selector>,
     space: Option<SpaceSelector>,
-) -> Result<(Option<ReviewId>, Option<SpaceSelector>)> {
+) -> Result<(Option<review::Numbered>, Option<SpaceSelector>)> {
     Ok(match review {
-        Some(review) => (Some(review::review_id(ctx, review, space).await?), None),
+        Some(review) => (Some(review::numbered(ctx, review, space).await?), None),
         None => (None, space),
     })
 }

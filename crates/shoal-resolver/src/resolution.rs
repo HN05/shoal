@@ -11,7 +11,7 @@ use shoal_selectors::{
     Conversation, PostItem, Reader, RepositoryItem, ReviewItem, Reviewed, Selector, SpaceItem,
 };
 
-use crate::daemon::{Daemon, FoundSpace, Reported};
+use crate::daemon::{Daemon, FoundSpace, Numbered, Reported};
 
 pub async fn resolve(
     daemon: &dyn Daemon,
@@ -141,13 +141,13 @@ async fn review(
         ..item
     });
     let entity = match reviewed {
-        Entity::Space { id, .. } => {
-            let found = daemon.reviews().numbered(&id, item.number).await?;
-            Entity::Review {
-                id: found.ok_or_else(|| absent(whole))?,
+        Entity::Space { id, .. } => match daemon.reviews().numbered(&id, item.number).await? {
+            Numbered::Absent => return Err(absent(whole)),
+            Numbered::Here(_) | Numbered::Elsewhere => Entity::Review {
+                workspace: id,
                 number: item.number,
-            }
-        }
+            },
+        },
         Entity::Item { url } => Entity::PrReview {
             url,
             number: item.number,

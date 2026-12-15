@@ -1,6 +1,5 @@
 use super::*;
 use crate::stand_in::stand_in;
-use shoal_protocol::reviews::ReviewId;
 
 async fn resolve_in(context: Option<&str>, text: &str) -> Result<Resolved> {
     let context = context.map(|id| SpaceId::from(id.to_owned()));
@@ -89,7 +88,7 @@ async fn a_review_resolves_by_its_number_in_its_workspace_or_on_its_pr() {
     assert_eq!(
         resolved.entity,
         Entity::Review {
-            id: ReviewId(31),
+            workspace: SpaceId::from("three".to_owned()),
             number: 2
         }
     );
@@ -99,5 +98,24 @@ async fn a_review_resolves_by_its_number_in_its_workspace_or_on_its_pr() {
     assert!(
         matches!(&resolved.entity, Entity::PrReview { number: 1, url } if url.to_string().ends_with("/pulls/42")),
         "{resolved:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_review_another_machine_keeps_resolves_by_its_workspace_and_number() {
+    let mut daemon = stand_in();
+    daemon
+        .reviews_elsewhere
+        .push(SpaceId::from("three".to_owned()));
+    let selector = "s3/review9".parse().unwrap();
+    let resolved = resolve(&daemon, Caller::root(), None, selector)
+        .await
+        .unwrap();
+    assert_eq!(
+        resolved.entity,
+        Entity::Review {
+            workspace: SpaceId::from("three".to_owned()),
+            number: 9
+        }
     );
 }

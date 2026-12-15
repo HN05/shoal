@@ -40,14 +40,17 @@ pub(super) async fn handle(
             }
             .await,
         ),
-        ReviewMethod::AwaitReview { workspace, id } => {
+        ReviewMethod::AwaitReview { workspace, number } => {
             let (manager, reviews) = (manager.clone(), manager.reviews.clone());
             return Ok(Answer::wait(async move {
-                let id = match id {
-                    Some(id) => id,
-                    None => reviews.latest(&*manager, &named(workspace)?).await?.id,
+                let workspace = named(workspace)?;
+                let id = match number {
+                    Some(number) => reviews.by_number(&*manager, &workspace, number).await?,
+                    None => reviews.latest(&*manager, &workspace).await?.id,
                 };
-                Ok(Body::ReviewId(reviews.wait(&*manager, id).await?.id))
+                Ok(Body::ReviewNumber(
+                    reviews.wait(&*manager, id).await?.number,
+                ))
             }));
         }
         ReviewMethod::SubmitReview {
@@ -65,14 +68,26 @@ pub(super) async fn handle(
         ReviewMethod::PendingReviews => pieces(pending.reviews().await),
         ReviewMethod::CancelReview {
             workspace,
-            id,
+            number,
             here,
         } => {
             let by = caller.space_id.clone().unless_root();
-            pieces(match (workspace, id, here) {
-                (Some(workspace), None, true) => pending.cancel_here(&workspace).await,
-                (workspace, id, _) => reviews.cancel(daemon, workspace.as_ref(), id, by).await,
-            })
+            pieces(
+                async {
+                    match (workspace, number, here) {
+                        (Some(workspace), None, true) => pending.cancel_here(&workspace).await,
+                        (workspace, None, _) => {
+                            reviews.cancel(daemon, workspace.as_ref(), None, by).await
+                        }
+                        (workspace, Some(number), _) => {
+                            let workspace = named(workspace)?;
+                            let id = reviews.by_number(daemon, &workspace, number).await?;
+                            reviews.cancel(daemon, Some(&workspace), Some(id), by).await
+                        }
+                    }
+                }
+                .await,
+            )
         }
         ReviewMethod::ListReviews {
             workspace,
@@ -88,22 +103,33 @@ pub(super) async fn handle(
             }
             .await,
         ),
-        ReviewMethod::VouchReview { id, undo, .. } => pieces(
+        ReviewMethod::VouchReview {
+            workspace,
+            number,
+            undo,
+        } => pieces(
             async {
                 ensure!(
                     caller.vouches_for_reviews(),
-                    "only the user vouches for review {id}, since it then attests the work of \
+                    "only the user vouches for a review, since it then attests the work of \
                      whoever influenced its reviewer"
                 );
+                let id = reviews
+                    .by_number(daemon, &named(workspace)?, number)
+                    .await?;
                 seen_by(manager, caller, reviews.vouch(daemon, id, undo).await?).await
             }
             .await,
         ),
-        ReviewMethod::ShowReview { workspace, id } => pieces(
+        ReviewMethod::ShowReview { workspace, number } => pieces(
             async {
-                let review = match id {
-                    Some(id) => reviews.review(daemon, id).await?,
-                    None => reviews.latest(daemon, &named(workspace)?).await?,
+                let workspace = named(workspace)?;
+                let review = match number {
+                    Some(number) => {
+                        let id = reviews.by_number(daemon, &workspace, number).await?;
+                        reviews.review(daemon, id).await?
+                    }
+                    None => reviews.latest(daemon, &workspace).await?,
                 };
                 seen_by(manager, caller, review).await
             }
@@ -153,9 +179,9 @@ async fn reviewing(manager: &Manager, caller: &Caller) -> Result<Option<ReviewId
     }
 }
 
-/// The workspace a request without a review ID names.
+/// The workspace whose reviews a request names.
 fn named(workspace: Option<SpaceSelector>) -> Result<SpaceSelector> {
-    workspace.ok_or_else(|| anyhow::anyhow!("name a review or a workspace"))
+    workspace.ok_or_else(|| anyhow::anyhow!("name the workspace whose review to act on"))
 }
 
 impl Checked for ReviewMethod {
@@ -181,19 +207,10 @@ impl Scoped for ReviewMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            // A review named by ID is checked as its own workspace's.
-            ReviewMethod::CancelReview { workspace, id, .. }
-            | ReviewMethod::ShowReview { workspace, id }
-            | ReviewMethod::AwaitReview { workspace, id } => {
-                if let Some(id) = id {
-                    *workspace = Some(SpaceSelector::id(&manager.reviews.workspace_of(*id).await?));
-                }
-                Some(caller.own_by_default(workspace))
-            }
-            ReviewMethod::VouchReview { workspace, id, .. } => {
-                *workspace = Some(SpaceSelector::id(&manager.reviews.workspace_of(*id).await?));
-                workspace.as_mut()
-            }
+            ReviewMethod::CancelReview { workspace, .. }
+            | ReviewMethod::ShowReview { workspace, .. }
+            | ReviewMethod::AwaitReview { workspace, .. }
+            | ReviewMethod::VouchReview { workspace, .. } => Some(caller.own_by_default(workspace)),
             ReviewMethod::RequestReview { request } => match &mut request.target {
                 RequestTarget::Space { space } => Some(space),
                 // A PR is read in its context's space, which the caller

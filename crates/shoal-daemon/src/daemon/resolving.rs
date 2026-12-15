@@ -27,11 +27,10 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
-use shoal_protocol::reviews::{Review, ReviewId};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Thread, ThreadNumber, ThreadState};
 use shoal_resolver::daemon::{
-    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Numbered,
     NumberedItems, Reach, Reached, RegisteredRepository, Repositories, Reviews, SpaceFacts, Spaces,
 };
 
@@ -388,16 +387,16 @@ impl NumberedItems for Manager {
 }
 
 impl Reviews for Manager {
-    fn numbered<'a>(
-        &'a self,
-        space: &'a SpaceId,
-        number: u32,
-    ) -> BoxFuture<'a, Result<Option<ReviewId>>> {
-        Box::pin(self.reviews.numbered(space.clone(), number))
-    }
-
-    fn review(&self, id: ReviewId) -> BoxFuture<'_, Result<Review>> {
-        Box::pin(self.reviews.review(self, id))
+    fn numbered<'a>(&'a self, space: &'a SpaceId, number: u32) -> BoxFuture<'a, Result<Numbered>> {
+        Box::pin(async move {
+            if !self.spaces.holds_space(&SpaceSelector::id(space)).await? {
+                return Ok(Numbered::Elsewhere);
+            }
+            Ok(match self.reviews.numbered(space.clone(), number).await? {
+                Some(id) => Numbered::Here(Box::new(self.reviews.review(self, id).await?)),
+                None => Numbered::Absent,
+            })
+        })
     }
 }
 

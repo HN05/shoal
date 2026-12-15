@@ -76,6 +76,11 @@ goes only with its workspace, so a number is never used again. A PR's reviews
 on its forge are numbered the same way, `pr42/review1`, in the order the
 forge lists them.
 
+Requests name a review by its workspace and number, never by its ID, which
+only the workspace's machine knows. The hub routes such a request to that
+machine, which finds the review there. A status line of a review that
+another machine keeps says so, and `shoal view` of the review shows it.
+
 ### A finding is a thread
 
 Each finding is a `review` [thread](coordination.md#threads) that the reviewer

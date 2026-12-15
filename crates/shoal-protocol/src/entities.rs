@@ -7,7 +7,6 @@ use shoal_selectors::Selector;
 
 use crate::forge::items::reference::ItemRef;
 use crate::item_numbers::ItemNumber;
-use crate::reviews::ReviewId;
 use crate::space_names::SpaceName;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -79,9 +78,10 @@ pub enum Entity {
         url: ItemRef,
         number: u32,
     },
-    /// A review of a workspace's work, with its number there.
+    /// The review `number` of the workspace `workspace`, which that
+    /// workspace's machine keeps.
     Review {
-        id: ReviewId,
+        workspace: SpaceId,
         number: u32,
     },
     /// The review `number` of a PR, in the order its forge lists them.

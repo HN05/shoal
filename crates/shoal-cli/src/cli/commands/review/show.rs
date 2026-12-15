@@ -12,8 +12,10 @@ use crate::{
         output::{Palette, Style},
         ui::{self, Fallback},
     },
-    reviews::{Author, Posted, Review, ReviewId, ReviewState, ReviewTarget, Severity},
+    reviews::{Author, Posted, Review, ReviewState, ReviewTarget, Severity},
 };
+
+use super::Numbered;
 use shoal_protocol::{space_names::SpaceSelector, threads::Thread};
 
 /// List the reviews of the space, a chat's those of its linked PRs, else
@@ -54,13 +56,16 @@ pub(in crate::cli::commands) async fn list(
     Ok(0)
 }
 
+/// `review`, else the latest review of the workspace `workspace` names.
 pub(in crate::cli::commands) async fn view<C: Prints<Review>>(
     ctx: &CommandContext<C>,
-    id: Option<ReviewId>,
+    review: Option<Numbered>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let workspace = selected(ctx, id, workspace).await?;
-    let review = reviews::show(workspace, id).send(&ctx.paths).await?;
+    let (workspace, number) = selected(ctx, review, workspace).await?;
+    let review = reviews::show(Some(workspace), number)
+        .send(&ctx.paths)
+        .await?;
     ctx.show(review, |review| render(review, Palette::stdout(ctx.json)))?;
     Ok(0)
 }
@@ -69,12 +74,14 @@ pub(in crate::cli::commands) async fn view<C: Prints<Review>>(
 /// again after an update.
 pub(in crate::cli::commands) async fn watch<C: Prints<Review>>(
     ctx: &CommandContext<C>,
-    id: Option<ReviewId>,
+    review: Option<Numbered>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let workspace = selected(ctx, id, workspace).await?;
-    let id = reviews::await_ended(&ctx.paths, workspace, id).await?;
-    let review = reviews::show(None, Some(id)).send(&ctx.paths).await?;
+    let (workspace, number) = selected(ctx, review, workspace).await?;
+    let ended = reviews::await_ended(&ctx.paths, Some(workspace.clone()), number).await?;
+    let review = reviews::show(Some(workspace), Some(ended))
+        .send(&ctx.paths)
+        .await?;
     ctx.show(review, |review| render(review, Palette::stdout(ctx.json)))?;
     Ok(0)
 }
@@ -90,15 +97,18 @@ pub(in crate::cli::commands) async fn latest(
         .ok()
 }
 
+/// The workspace and number of `review`, else the workspace `workspace`
+/// names, or one picked, for its latest review.
 async fn selected(
     ctx: &Context,
-    id: Option<ReviewId>,
+    review: Option<Numbered>,
     workspace: Option<SpaceSelector>,
-) -> Result<Option<SpaceSelector>> {
-    Ok(match id {
-        Some(_) => None,
+) -> Result<(SpaceSelector, Option<u32>)> {
+    Ok(match review {
+        Some(review) => (review.workspace, Some(review.number)),
         None => {
-            Some(ui::select_workspace(ctx, workspace, Fallback::Picker(&super::showing())).await?)
+            let picker = Fallback::Picker(&super::showing());
+            (ui::select_workspace(ctx, workspace, picker).await?, None)
         }
     })
 }

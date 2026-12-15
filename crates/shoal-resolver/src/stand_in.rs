@@ -29,12 +29,12 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
 use shoal_protocol::reach::Question;
-use shoal_protocol::reviews::{Review, ReviewId};
+use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::threads::{Holder, PartyNumber, Post, Thread, ThreadKind, ThreadSpace};
 use shoal_protocol::time::UnixTime;
 
 use crate::daemon::{
-    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Numbered,
     NumberedItems, Reach, Reached, RegisteredRepository, Reported, Repositories, Reviews,
     SpaceFacts, Spaces,
 };
@@ -56,6 +56,8 @@ pub(crate) struct StandIn {
     pub alerts: Vec<Alert>,
     /// Each workspace's reviews by their numbers there.
     pub reviews: HashMap<(SpaceId, u32), ReviewId>,
+    /// The workspaces whose reviews another machine keeps.
+    pub reviews_elsewhere: Vec<SpaceId>,
 }
 
 pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
@@ -332,6 +334,7 @@ pub(crate) fn stand_in() -> StandIn {
             ((SpaceId::from("three".to_owned()), 1), ReviewId(30)),
             ((SpaceId::from("three".to_owned()), 2), ReviewId(31)),
         ]),
+        reviews_elsewhere: Vec::new(),
     }
 }
 
@@ -581,28 +584,21 @@ impl NumberedItems for StandIn {
 }
 
 impl Reviews for StandIn {
-    fn numbered<'a>(
-        &'a self,
-        space: &'a SpaceId,
-        number: u32,
-    ) -> BoxFuture<'a, Result<Option<ReviewId>>> {
-        ready(self.reviews.get(&(space.clone(), number)).copied())
-    }
-
     /// Each review the stand-in numbers is a finished review of its
     /// workspace's committed work.
-    fn review(&self, id: ReviewId) -> BoxFuture<'_, Result<Review>> {
-        let numbered = (self.reviews.iter()).find(|(_, review)| **review == id);
-        let review = numbered.map(|((space, number), _)| {
-            serde_json::from_value(serde_json::json!({
+    fn numbered<'a>(&'a self, space: &'a SpaceId, number: u32) -> BoxFuture<'a, Result<Numbered>> {
+        if self.reviews_elsewhere.contains(space) {
+            return ready(Numbered::Elsewhere);
+        }
+        let numbered = self.reviews.get(&(space.clone(), number)).map(|id| {
+            let review = serde_json::from_value(serde_json::json!({
                 "id": id, "number": number, "workspace_id": space, "workspace": space,
                 "target": {"kind": "workspace"}, "author": {"by": "user"},
                 "state": "finished", "created_at": 0,
-            }))
-            .expect("a review of committed work reads")
+            }));
+            Numbered::Here(Box::new(review.expect("a review of committed work reads")))
         });
-        let found = review.ok_or_else(|| anyhow::anyhow!("review {id} does not exist"));
-        std::future::ready(found).boxed()
+        ready(numbered.unwrap_or(Numbered::Absent))
     }
 }
 
