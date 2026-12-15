@@ -187,6 +187,23 @@ fn a_space_is_found_on_other_machines_than_the_asker_s_only() {
 }
 
 #[test]
+fn an_unlisted_number_goes_to_the_connected_machine_holding_it() {
+    let mut directory = directory();
+    let (desk, laptop) = (
+        MemberId::from("desk".to_owned()),
+        MemberId::from("laptop".to_owned()),
+    );
+    assert!(
+        held_elsewhere(&directory, &desk, &laptop).is_none(),
+        "laptop is offline"
+    );
+    directory.machines[1].connected = true;
+    let machine = held_elsewhere(&directory, &desk, &laptop).unwrap();
+    assert_eq!(machine.name, "laptop");
+    assert!(held_elsewhere(&directory, &laptop, &laptop).is_none());
+}
+
+#[test]
 fn a_pooled_space_is_found_under_the_hub_s_machine_whoever_asks() {
     let mut directory = directory();
     let pooled = json!({

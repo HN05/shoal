@@ -713,9 +713,11 @@ The caller's daemon looks for the space among its own before it handles the
 request. When it has none of that space, it sends the request to the hub,
 naming the space as its caller named it, by number or ID. The hub finds the
 other machine that has the space, names the space there by its ID, and passes
-the request on. A request for a removed space's record or files goes to the
-machine that keeps them. When no other machine has the space, the caller's
-daemon handles the request itself.
+the request on. A number the directory does not list goes to the connected
+machine the hub holds it for, since a machine numbers a new space from its
+spares before its next report lists the space. A request for a removed
+space's record or files goes to the machine that keeps them. When no other
+machine has the space, the caller's daemon handles the request itself.
 
 The machine that has the space decides the request as it decides its own
 callers' requests, and names itself in the answer for the caller to show.
@@ -941,8 +943,11 @@ that commit until the worktree exists.
 ### Following the start
 
 That machine answers the start once the hub lists the new space, so the caller
-follows the space's preparation there at once. The operation names its space,
-as every request across machines does. A start that shows its agent in the
+follows the space's preparation there at once. It waits a bounded time, and a
+report that takes longer leaves the space unlisted when the start answers.
+A number taken from the spares still names it, as
+[Requests across machines](#requests-across-machines) says. The operation
+names its space, as every request across machines does. A start that shows its agent in the
 caller's terminal, with `--here` or `--focus`, starts the agent there at once
 and attaches to it as `shoal attach` does, since the agent runs on the space's
 machine.

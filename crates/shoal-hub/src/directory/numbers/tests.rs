@@ -68,6 +68,19 @@ fn a_machine_keeps_spares_no_space_holds() {
 }
 
 #[test]
+fn a_spare_s_holder_is_the_machine_it_was_given_to() {
+    let mut db = database();
+    report(&mut db, "desk", vec![space("a", 1)]);
+    let laptop = report(&mut db, "laptop", Vec::new());
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let state = tx.state();
+    let holder = |number: u32| holder(&state, SpaceNumber::new(number)).map(MemberId::as_str);
+    assert_eq!(laptop.spares, numbers(&[5, 6, 7]));
+    assert_eq!(holder(5), Some("laptop"));
+    assert_eq!(holder(99), None);
+}
+
+#[test]
 fn a_space_whose_number_another_machine_held_first_is_renumbered() {
     let mut db = database();
     report(&mut db, "desk", vec![space("a", 1), space("b", 2)]);

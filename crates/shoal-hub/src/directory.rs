@@ -62,6 +62,12 @@ pub(crate) fn keep_number_for_claim(
     numbers::keep_for_pooled_claim(tx, member, id, number)
 }
 
+/// The member the hub keeps `number` for outside its listing, such as one
+/// of its spares.
+pub(crate) fn number_holder(state: &State, number: SpaceNumber) -> Option<&MemberId> {
+    numbers::holder(state, number)
+}
+
 pub(crate) fn recorded_elsewhere(state: &State, member: &MemberId, id: &SpaceId) -> bool {
     numbers::recorded_elsewhere(state, member, id)
 }

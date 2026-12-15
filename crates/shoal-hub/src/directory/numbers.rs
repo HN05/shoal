@@ -178,6 +178,10 @@ pub(super) fn keep_for_claim(
     Ok(Some(number))
 }
 
+pub(super) fn holder(state: &State, number: SpaceNumber) -> Option<&MemberId> {
+    (state.get::<NumberKind>(&number_key(number))).map(|kept| &kept.member_id)
+}
+
 pub(super) fn of_space(state: &State, id: &SpaceId) -> Option<SpaceNumber> {
     renumbering(state, id).or(of_listed(state, id))
 }

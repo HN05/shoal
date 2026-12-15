@@ -130,12 +130,34 @@ impl Hub {
         if let Some(owner) = listed_elsewhere(&directory, &from.id, space)? {
             return to_owner(&directory, owner, space, operation, request);
         }
-        let keeper =
-            (operation.kept()).and_then(|keeps| kept_elsewhere(&directory, &from.id, space, keeps));
-        match keeper {
-            Some(machine) => to_keeper(machine, space, &operation, request),
+        match self.unlisted_machine(&directory, &from.id, space, &operation) {
+            Some(machine) => to_machine(machine, space, &operation, request),
             None => Ok(Routed::NoSpace),
         }
+    }
+
+    /// The other machine than `asker` that has the space `space` names
+    /// though `directory` lists it nowhere: the one holding its number, or
+    /// for a removed space the one keeping what `operation` reads of it.
+    fn unlisted_machine(
+        &self,
+        directory: &Directory,
+        asker: &MemberId,
+        space: &SpaceSelector,
+        operation: &Operation,
+    ) -> Option<Member> {
+        let held = (self.number_holder(space))
+            .and_then(|holder| held_elsewhere(directory, asker, &holder));
+        held.or_else(|| {
+            (operation.kept()).and_then(|keeps| kept_elsewhere(directory, asker, space, keeps))
+        })
+    }
+
+    fn number_holder(&self, space: &SpaceSelector) -> Option<MemberId> {
+        let SpaceSelector::Number(number) = space else {
+            return None;
+        };
+        crate::directory::number_holder(&self.store.state(), *number).cloned()
     }
 
     async fn send_to(
@@ -283,7 +305,12 @@ fn to_owner(
     })))
 }
 
-fn to_keeper(
+fn held_elsewhere(directory: &Directory, asker: &MemberId, holder: &MemberId) -> Option<Member> {
+    let machine = directory.machine(holder)?;
+    (holder != asker && machine.connected).then(|| machine.clone())
+}
+
+fn to_machine(
     machine: Member,
     space: &SpaceSelector,
     operation: &Operation,
