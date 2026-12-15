@@ -102,14 +102,14 @@ judge a fix.
 
 From round `[review] design_check_after` of reviews of the same work, the
 request gives the reviewer the round and the files the earlier findings name
-most, and asks whether those findings are symptoms of the design. A reviewer
-otherwise raises one narrow finding per round, and names the design as their
-cause only when someone asks. The reviewer answers with a design finding, or
-says in its summary why the design holds. The round and the files come from
-the earlier reviews alone, as inputs to the message, so the question carries
-no cap on rounds and no score. A round is a requested commit, so reviewers of
-several agents that review the same commit share its round, and so do the
-reviews of a series' commits.
+most, and asks whether those findings are symptoms of the design. The `review`
+rule lets a design finding come in any round, but a reviewer that judges one
+round at a time rarely sees a pattern across rounds. The reviewer answers with
+a design finding, or says in its summary why the design holds. The round and
+the files come from the earlier reviews alone, as inputs to the message, so
+the question carries no cap on rounds and no score. A round is a requested
+commit, so reviewers of several agents that review the same commit share its
+round, and so do the reviews of a series' commits.
 
 ### A disputed blocker needs the reviewer's agreement
 

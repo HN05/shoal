@@ -21,7 +21,7 @@ Shoal ships these modes:
 | `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
 | `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
 | `configure` | chat without a repository, light | `work`, `chat`, [`configure`](../../crates/shoal-core/src/config/rules/configure.md) | none | `true` | unset |
-| `review` | workspace at a commit, light | `review` | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
+| `review` | workspace at a commit, light | [`review`](../../crates/shoal-core/src/config/rules/review.md) | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
 | `audit` | workspace at a commit, light | `work`, [`audit`](../../crates/shoal-core/src/config/rules/audit.md) | none | unset | unset |
 
 Each built-in mode lists a rule of its own name last, and all but `review` list
@@ -37,8 +37,9 @@ Shoal also ships these rules:
   practices of Shoal's workflow. A user's own modes may list it or leave it
   out. A `rules/work.md` file or a `[rules.work]` table replaces or extends it,
   as for any rule.
-- `review` holds the style of a [review](reviews.md#local-reviews), which the
-  `review` mode follows.
+- `review` says how a [reviewer](reviews.md#the-reviewer) reviews: what it
+  reads, when it reports each finding and how it ranks findings by what can
+  really happen.
 - `orchestrate` says what a master session does.
 - `audit` says how an audit runs and how its workers report.
 - `configure` says how an agent writes Shoal's config with you.
