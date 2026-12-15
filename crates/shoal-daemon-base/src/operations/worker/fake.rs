@@ -62,7 +62,7 @@ pub fn take(id: &str) -> Fake {
     try_take(id).expect("the operation started a worker")
 }
 
-pub(in crate::operations) fn try_take(id: &str) -> Option<Fake> {
+pub fn try_take(id: &str) -> Option<Fake> {
     STARTED.lock().unwrap().remove(id)
 }
 

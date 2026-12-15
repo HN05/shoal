@@ -105,3 +105,6 @@ impl Live {
         action
     }
 }
+
+#[cfg(test)]
+mod tests;
