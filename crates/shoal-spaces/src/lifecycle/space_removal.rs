@@ -416,8 +416,14 @@ impl Spaces {
         cause: crate::model::EventCause,
         (worktree, held): (Option<&WorktreeStage>, &super::worktree::HeldStages),
     ) -> Result<Option<RemovedSpace>> {
-        if space.disposable || worktree.is_some_and(|stage| !stage.present()) {
+        if space.disposable {
             return Ok(None);
+        }
+        // A retry after an attempt that deleted the directory keeps the
+        // record that attempt wrote, with the worktrees the space held.
+        if worktree.is_some_and(|stage| !stage.present()) {
+            let held = self.keep_held_worktrees(daemon, held).await?;
+            return self.keep_earlier_record(&space.id, held).await;
         }
         let checkpoint = match worktree {
             Some(stage) => Some(self.removal_checkpoint(daemon, stage).await?),

@@ -432,6 +432,31 @@ pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::P
     row::replace(db, id, &removed);
 }
 
+impl Spaces {
+    /// The removal record an earlier attempt at the removal of `id` wrote,
+    /// now keeping `held`; none when no attempt wrote one.
+    pub(crate) async fn keep_earlier_record(
+        &self,
+        id: &SpaceId,
+        held: Vec<crate::model::KeptHeldWorktree>,
+    ) -> Result<Option<RemovedSpace>> {
+        let id = id.clone();
+        (self.store)
+            .write(move |db| {
+                let Some(earlier) = row::read(&db.state(), &id) else {
+                    return Ok(None);
+                };
+                let kept = RemovedSpace {
+                    held_worktrees: held,
+                    ..earlier
+                };
+                row::replace(db, &id, &kept);
+                Ok(Some(kept))
+            })
+            .await
+    }
+}
+
 /// How long a restore that started keeps its removal record, checkpoints and
 /// attached files from expiring.
 pub const RESTORE_CLAIM: std::time::Duration = std::time::Duration::from_secs(3600);
