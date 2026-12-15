@@ -31,6 +31,10 @@ impl LeafCommand for DaemonDumpArgs {
 }
 
 pub(super) async fn run(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpArgs) -> Result<i32> {
+    if let Some(path) = args.database {
+        change_log::copy_store(&ctx.paths, std::path::absolute(path)?).await?;
+        return Ok(0);
+    }
     match args.records {
         true => print_records(ctx).await,
         false => print_entries(ctx, args).await,

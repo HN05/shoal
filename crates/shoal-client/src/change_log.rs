@@ -9,6 +9,10 @@ use crate::connection::{Daemon, request};
 
 const PAGE: u32 = 500;
 
+pub async fn copy_store(daemon: &impl Daemon, destination: std::path::PathBuf) -> Result<()> {
+    request(daemon, DaemonMethod::CopyStore { destination }).await
+}
+
 pub async fn entries(daemon: &impl Daemon, query: EntryQuery) -> Result<Vec<Entry>> {
     request(daemon, DaemonMethod::ChangeLog(query)).await
 }
