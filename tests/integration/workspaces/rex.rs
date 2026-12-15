@@ -557,3 +557,59 @@ fn a_zmx_session_started_from_a_rex_block_with_rex_off_leaves_the_block_alone() 
     fixture.ok(&["cleanup"]);
     assert!(rex.block_open(&block));
 }
+
+#[test]
+fn a_refused_rex_window_fails_the_launch_without_starting_in_zmx() {
+    let fixture = Fixture::with_config(Some(SLEEPING_AGENT));
+    let bin = fixture.root.path().join("rex-bin");
+    install_test_script(
+        bin.join("rex"),
+        r#"#!/bin/sh
+case "$*" in
+    *version*) echo '{"rex_version":"1.0.1","api_revision":31}' ;;
+    *"block inspect"*) echo '{"session_id":"session:1","block":{}}' ;;
+    *session.new_window*) echo 'window limit reached' >&2; exit 1 ;;
+    *) exit 9 ;;
+esac
+"#,
+    );
+    let output = fixture.output(
+        fixture
+            .command()
+            .env("REX_BLOCK", "block:caller")
+            .env("REX_BIN_DIR", bin)
+            .env("REX_SERVER", fixture.root.path().join("rex.sock"))
+            .args([
+                "--json",
+                "start",
+                "--wait",
+                fixture.repo.to_str().unwrap(),
+                "--branch",
+                "full",
+                "--agent",
+                "pi",
+            ]),
+    );
+    assert!(output.status.success(), "{}", printed(&output));
+    let id = fixture.id("full");
+    let failed = try_wait_for(|| {
+        let queue = support::queued_entries(fixture.ok(&["queue"]));
+        queue
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["space_id"] == id && entry["state"] == "failed")
+            .cloned()
+    })
+    .expect("the queue to report the failed Rex launch");
+    assert!(
+        failed["error"]
+            .as_str()
+            .unwrap()
+            .contains("window limit reached"),
+        "{failed}"
+    );
+    assert_eq!(executions(&fixture, "full"), 0);
+    let calls = fs::read_to_string(fixture.root.path().join("zmx-calls")).unwrap_or_default();
+    assert!(!calls.contains("attach"), "{calls}");
+}

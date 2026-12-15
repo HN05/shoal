@@ -119,6 +119,7 @@ pub async fn first_queued<T>(
             Group::Configured(near) => {
                 match configured(caller, &fallback.host, *near, repo, cwd).await {
                     Ok(group) => group,
+                    Err(error) if !fallback.host.host.retry_elsewhere(&error) => return Err(error),
                     Err(error) => {
                         failure = Some(error);
                         continue;
@@ -137,6 +138,7 @@ pub async fn first_queued<T>(
         match start(&fallback.host, group.as_ref()).await {
             Ok(Some(started)) => return Ok(Some(started)),
             Ok(None) => {}
+            Err(error) if !fallback.host.host.retry_elsewhere(&error) => return Err(error),
             Err(error) => failure = Some(error),
         }
     }

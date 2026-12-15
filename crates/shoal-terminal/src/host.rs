@@ -26,6 +26,10 @@ pub trait Host: Sync {
         Ok(())
     }
 
+    fn retry_elsewhere(&self, _error: &anyhow::Error) -> bool {
+        true
+    }
+
     fn places(&self) -> Option<&dyn Places> {
         None
     }

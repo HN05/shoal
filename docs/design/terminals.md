@@ -205,6 +205,11 @@ A queued start falls back in order:
 2. the host's configured group on the same server,
 3. `terminal.default_host`.
 
+The host decides which failures allow another attempt. Rex allows one
+when the caller's block has gone. A refused window or a lost reply fails
+the launch, since another attempt could hide a capacity error or start a
+second agent.
+
 A start queued from a zmx session joins no group, so it goes to
 `terminal.default_host`. With that host turned off, a terminal no host serves
 runs work in place. A queued start or a demo without another fallback then

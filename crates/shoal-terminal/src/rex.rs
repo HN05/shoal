@@ -1,6 +1,9 @@
 //! Rex as a terminal host: a block per place, in a window of its own or
 //! splitting the caller's block. Rex sets no environment for a new terminal,
 //! so the block runs Shoal's launch step and then the user's shell.
+mod opening;
+
+use opening::{MissingBlock, open_block, session, start_demo};
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result, bail};
@@ -9,14 +12,14 @@ use futures_util::future::BoxFuture;
 use super::{
     Demo, Elsewhere, Host, PlaceState, Session, Start, Watched,
     host::{Demos, Places, Sessions, Types, Watches},
-    typed::{self, Typed},
+    typed::Typed,
 };
 use crate::{
     config::repo::Placement,
     env::Environment,
     sessions::{
         HostName, Origin,
-        rex::{Block, Rex as Server, Shell},
+        rex::{Block, Rex as Server},
     },
 };
 
@@ -36,6 +39,10 @@ impl Host for Rex {
 
     fn ensure_installed(&self, env: &Environment) -> Result<()> {
         Server::here(env).map(drop)
+    }
+
+    fn retry_elsewhere(&self, error: &anyhow::Error) -> bool {
+        error.is::<MissingBlock>()
     }
 
     fn places(&self) -> Option<&dyn Places> {
@@ -231,83 +238,6 @@ fn origin(env: &Environment) -> Option<Origin> {
     })
 }
 
-async fn session_of(server: &Server, origin: &Origin) -> Result<String> {
-    match &origin.place {
-        Some(block) => Ok(server
-            .block(block)
-            .await?
-            .context("the Rex block is gone")?
-            .session),
-        None => origin
-            .group
-            .clone()
-            .context("the Rex origin names no session"),
-    }
-}
-
-/// The origin of `block`, which Shoal opened beside `origin`, named as a
-/// process in it names its own.
-fn opened(origin: &Origin, block: String) -> Origin {
-    Origin {
-        group: None,
-        place: Some(block),
-        owned: true,
-        ..origin.clone()
-    }
-}
-
-fn server_of(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
-    match origin {
-        Some(origin) => Server::recorded(&origin.data),
-        None => Server::here(env),
-    }
-}
-
-async fn session(
-    near: Option<&Origin>,
-    label: &str,
-    cwd: &Path,
-    env: &Environment,
-) -> Result<Origin> {
-    let server = server_of(near, env)?;
-    server.ensure_supported().await?;
-    let session = server.session(label, cwd).await?;
-    Ok(Origin {
-        host: HostName::Rex,
-        group: Some(session),
-        place: None,
-        data: server.data(),
-        owned: false,
-        instance: None,
-        nested: None,
-    })
-}
-
-/// Open a block for `start` in its origin's session, in a window of its own
-/// or splitting the caller's block, running its command and then a shell,
-/// which follows the shell directive once at its prompt.
-async fn open_block(start: &Start<'_>) -> Result<Origin> {
-    let origin = start
-        .origin
-        .context("Shoal has no Rex session to open a window in")?;
-    let server = Server::recorded(&origin.data)?;
-    server.ensure_supported().await?;
-    let session = session_of(&server, origin).await?;
-    let typed = Typed::new(start.state, start.argv, start.env)?;
-    let block = server
-        .open(&Shell {
-            session: &session,
-            label: start.label,
-            cwd: start.cwd,
-            focus: start.focus,
-            command: Some(typed.command()),
-            beside: start.split,
-        })
-        .await?;
-    typed.hand_over()?;
-    Ok(opened(origin, block.block))
-}
-
 /// Bring `id`, `name`'s block, forward: in Rex, its window becomes the
 /// active one where the terminal of the process that inherited `env` shows
 /// it; elsewhere the Mac app selects it, since Rex has no terminal client
@@ -377,34 +307,6 @@ async fn run_at_prompt(
     server.send(place.id(), typed.text()).await?;
     typed.hand_over()?;
     Ok(true)
-}
-
-/// Open a background window for the demo and type its worker there, which
-/// needs the block it runs in, once the shell is at its prompt.
-async fn start_demo(demo: &Demo<'_>) -> Result<Origin> {
-    let origin = demo
-        .origin
-        .context("Shoal has no Rex session to open a window in")?;
-    let server = Server::recorded(&origin.data)?;
-    server.ensure_supported().await?;
-    let session = session_of(&server, origin).await?;
-    let block = server
-        .open(&Shell {
-            session: &session,
-            label: demo.label,
-            cwd: demo.cwd,
-            focus: false,
-            command: None,
-            beside: None,
-        })
-        .await?;
-    let place = opened(origin, block.block);
-    // The demo's shell ends with it, so no later command reuses its block.
-    let typed = Typed::ending_shell(demo.state, &(demo.worker)(&place)?, demo.env)?;
-    typed::await_prompt(|| server.canonical(place.id())).await;
-    server.send(place.id(), typed.text()).await?;
-    typed.hand_over()?;
-    Ok(place)
 }
 
 async fn session_at(place: &Origin) -> Result<Option<Session>> {

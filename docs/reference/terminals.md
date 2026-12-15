@@ -132,6 +132,10 @@ app. It needs Rex API revision 7 or later.
 also selects the window in the Mac app. A block that is gone leaves nothing to
 attach.
 
+If the block you queued from has closed, Shoal tries the configured
+session. If Rex refuses a window, `shoal queue` shows the failure. Fix
+the cause and use `shoal resume` to retry the launch.
+
 Rex sends no push notifications to the phone. A demo's screen of a full-screen
 program shows only its current screen. A Rex app on another device opens the
 `localhost` link a serving demo prints through a forward to the Rex server's
