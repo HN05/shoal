@@ -24,7 +24,9 @@ pub(crate) fn validate_references(agents: &crate::ai::Agents, proxies: &Proxies)
             crate::config_error::ensure(
                 &format!("{path}.proxy"),
                 proxies.contains_key(proxy),
-                format_args!("{path}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"),
+                format_args!(
+                    "{path}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
+                ),
             )?;
         }
     }
