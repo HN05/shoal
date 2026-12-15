@@ -1,14 +1,11 @@
 //! Resolving a thread with a typed outcome, or reopening it, and telling
 //! the other side.
-use super::ThreadTarget;
+use super::{ThreadLocation, ThreadTarget};
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
 use crate::refusal::{Reason, Refusal};
 use crate::{Coordination, daemon::Daemon};
-use anyhow::{Context as _, Result, bail, ensure};
-use shoal_protocol::model::Located;
-use shoal_protocol::protocol::{Body, Operation, ThreadMethod};
-use shoal_protocol::space_names::SpaceSelector;
+use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::threads::{
     Outcome, OutcomeKind, Post, Resolution, Resolving, Sender, Side, Thread, ThreadNumber,
 };
@@ -148,18 +145,12 @@ impl Coordination {
         of: ThreadNumber,
     ) -> Result<ItemNumber> {
         let of = self.thread_number(daemon, caller, of).await?;
-        let read = match self
-            .readable_thread(daemon, caller, ThreadNumber::Full(of))
+        let read = self
+            .thread_anywhere(daemon, caller, of)
             .await
-        {
-            Err(error) if Refusal::absent_space(&error).is_some() => {
-                thread_elsewhere(daemon, caller, of).await.map(|_| None)
-            }
-            read => read.map(|read| Some(read.id)),
-        };
-        let here = read.map_err(|error| refused_duplicate(of, error))?;
+            .map_err(|error| refused_duplicate(of, error))?;
         ensure!(
-            here != Some(thread.id),
+            matches!(read.location, ThreadLocation::Elsewhere) || read.thread.id != thread.id,
             "a thread is no duplicate of itself"
         );
         Ok(of)
@@ -172,33 +163,6 @@ fn refused_duplicate(of: ItemNumber, error: anyhow::Error) -> anyhow::Error {
     let reason = Reason::of(&error).unwrap_or(Reason::NotFound);
     let error = error.context(format!("--of names thread {}", of.thread()));
     Refusal::wrap(reason, error)
-}
-
-/// The thread `number`, which `caller` reads, from the machine of the hub
-/// that has its space.
-async fn thread_elsewhere(
-    daemon: &dyn Daemon,
-    caller: &Caller,
-    number: ItemNumber,
-) -> Result<Thread> {
-    let located = daemon
-        .spaces()
-        .space_anywhere(&SpaceSelector::Number(number.space))
-        .await?;
-    let Located::Elsewhere { machine, .. } = located else {
-        bail!("no thread {} here", number.thread());
-    };
-    let operation = Operation::Thread(ThreadMethod::ShowThread {
-        thread: ThreadNumber::Full(number),
-    });
-    match daemon
-        .relay()
-        .ask_machine(&machine, operation, caller)
-        .await?
-    {
-        Body::SpaceThread(thread) => Ok(*thread),
-        body => bail!("machine {} answered a thread with {body:?}", machine.name),
-    }
 }
 
 /// Tell the side of `thread` across from `side`, which resolved or
