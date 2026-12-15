@@ -1038,7 +1038,6 @@ impl AgentQueue {
     }
 
     pub fn signal_disk_stop(&self, protection: crate::model::Protection) {
-        self.stop_for_disk_space();
         self.disk_stop.send_if_modified(|stop| {
             if stop.is_some() {
                 return false;

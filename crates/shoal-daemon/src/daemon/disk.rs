@@ -85,7 +85,7 @@ async fn watch_state(manager: &Manager, incident: tokio::sync::watch::Sender<()>
         if failed || free.is_some_and(|free| free < disk.stop_free_bytes()) {
             emergency(
                 manager,
-                stops::protection(disk, state, free.unwrap_or_default()),
+                stops::disk_stop(disk, state, free.unwrap_or_default()),
             );
             incident.send_replace(());
             tokio::time::sleep(Duration::from_secs(poll)).await;
@@ -134,6 +134,7 @@ impl Monitor {
             if let Some(reserve) = &self.reserve {
                 reserve.release_or_log();
             }
+            manager.runner.finish_disk_stops(manager).await;
             manager.agents.agent_queue().end_disk_emergency();
             // Re-enabling waits for a fresh reading before recovery.
             manager.config_state.publish_disk_reading(None);
@@ -184,11 +185,12 @@ impl Monitor {
             .sweep
             .run(manager, settings, &workspaces, low, now, &available)
             .await;
+        let settled = !stopped && manager.runner.finish_disk_stops(manager).await;
         let healthy = !self
             .incidents
             .as_ref()
             .is_some_and(|events| events.has_changed().unwrap_or(true))
-            && !stopped
+            && settled
             && complete
             && low.len() == count
             && low
@@ -220,28 +222,29 @@ async fn protect(manager: &Manager, settings: &Disk, filesystems: &[Filesystem])
     };
     emergency(
         manager,
-        stops::protection(settings, &critical.path, critical.free),
+        stops::disk_stop(settings, &critical.path, critical.free),
     );
     stop_writers(manager, settings, critical).await;
     true
 }
 
-fn emergency(manager: &Manager, protection: super::agents::Protection) {
+fn emergency(manager: &Manager, stop: shoal_daemon_base::jobs::JobStop) {
     manager.config_state.publish_disk_reading(None);
-    manager.agents.agent_queue().signal_disk_stop(protection);
+    let queue = manager.agents.agent_queue();
+    queue.stop_for_disk_space();
+    let protection = super::agents::Protection {
+        cause: stop.clone().cause(),
+        between_turns: false,
+    };
+    manager.runner.plan_disk_stops(stop);
+    queue.signal_disk_stop(protection);
     Reserve::new(&manager.paths.state).release_or_log();
 }
 
 async fn stop_writers(manager: &Manager, settings: &Disk, critical: &Filesystem) {
-    let cause = shoal_daemon_base::jobs::JobStop::DiskSpace {
-        path: critical.path.clone(),
-        free_bytes: critical.free,
-        stop_gib: settings.stop_free_gib,
-        resume_gib: settings.cleanup_free_gib,
-    };
-    let (result, ()) = tokio::join!(
+    let (result, _) = tokio::join!(
         stop_executions(manager, settings, critical),
-        manager.runner.stop_jobs_to_rerun(manager, cause)
+        manager.runner.finish_disk_stops(manager)
     );
     if let Err(error) = result {
         log!("disk space protection: {error:#}");

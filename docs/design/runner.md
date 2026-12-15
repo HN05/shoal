@@ -482,7 +482,13 @@ announced sleep, the stop before a system shutdown, and a logout's or
 shutdown's signal to the job's wrapper. These end the job without cancelling
 its run, since that would end the run's other jobs too.
 
-Before it signals anything, Shoal reports that job alone cancelled through the
+Disk protection snapshots running claims in memory before it signals wrappers.
+The runner keeps each claim until it records the rerun or reports that it
+cannot identify the job. If the wrapper exits first, the runner still uses
+that claim to request a rerun. A daemon crash before persistence loses the
+in-memory plan.
+
+For other stops, before it signals anything, Shoal reports that job alone cancelled through the
 forge's runner protocol, as the runner it registered there. Only the daemon
 keeps the forge's login, so a signalled wrapper asks the daemon to do it.
 Shoal then stops the job's processes and its runner, then removes the job's

@@ -25,6 +25,7 @@ pub(crate) mod claimed;
 mod claims;
 pub(crate) mod containers;
 mod costs;
+mod disk;
 mod ends;
 mod held_back;
 mod jobserver;
@@ -137,6 +138,7 @@ fn read_due(read: Option<Instant>, interval: Duration, now: Instant) -> bool {
 /// failed to change or found its permits all held, and the jobs being claimed.
 #[derive(Default)]
 pub struct Runners {
+    disk_stops: Mutex<HashMap<QueueEntryId, (ClaimedJob, JobStop)>>,
     failures: Mutex<HashMap<RepositoryId, Instant>>,
     permits_busy: Mutex<HashMap<RepositoryId, Instant>>,
     /// When the forge's waiting jobs were last read.

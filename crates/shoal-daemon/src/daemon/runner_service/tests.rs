@@ -1783,6 +1783,27 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
     assert_eq!(reruns.len(), 0);
 }
 
+#[tokio::test]
+async fn disk_stop_keeps_the_rerun_when_the_runner_exits_before_persistence() {
+    let fixture = fixture(vec![job("h6", 8, 6)], "").await;
+    let manager = &fixture.manager;
+    admit_and_claim(manager).await;
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    let stop = JobStop::DiskSpace {
+        path: "/state".into(),
+        free_bytes: 0,
+        stop_gib: 2,
+        resume_gib: 5,
+    };
+    manager.runner.plan_disk_stops(stop.clone());
+    runner_exits(manager, &claimed[0].workspace_id).await;
+    manager.runner.finish_ended_jobs(&**manager).await.unwrap();
+    assert!(manager.runner.finish_disk_stops(&**manager).await);
+    assert_eq!(logged_stops(manager), [stop]);
+    manager.runner.rerun_stopped_jobs().await.unwrap();
+    assert_eq!(reruns(&fixture, 8), 1);
+}
+
 /// A job whose runner's execution ended, while its workspace's removal
 /// waits, holds nothing, so load stops nothing of it.
 #[tokio::test]

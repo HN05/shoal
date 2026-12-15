@@ -32,6 +32,9 @@ impl Runner {
             if running && !self.ended_overrun_job(daemon, &job).await {
                 continue;
             }
+            if super::lock(&self.jobs.disk_stops).contains_key(&job.id) {
+                continue;
+            }
             self.finish_job(daemon, &job).await?;
         }
         self.sweep_job_containers(daemon).await;
