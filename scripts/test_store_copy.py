@@ -1,6 +1,8 @@
+import socket
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -35,7 +37,7 @@ class CopyStoreTests(unittest.TestCase):
             self.assertTrue(store.exists())
 
     def test_a_live_store_uses_its_daemon(self):
-        with tempfile.TemporaryDirectory() as directory, patch("store_copy.Path.is_socket", return_value=True):
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory:
             root = Path(directory).resolve()
             copy = root / "copy.db"
 
@@ -45,9 +47,28 @@ class CopyStoreTests(unittest.TestCase):
                     "shoal", "--state-dir", str(root), "daemon", "dump", "--database"])
                 Path(command[-1]).write_bytes(b"snapshot")
 
-            with patch("store_copy.subprocess.run", side_effect=dump):
-                store_copy.copy_store(root / "state.db", copy)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as daemon:
+                daemon.bind(str(root / "daemon.sock"))
+                daemon.listen()
+                with patch("store_copy.subprocess.run", side_effect=dump):
+                    store_copy.copy_store(root / "state.db", copy)
             self.assertEqual(copy.read_bytes(), b"snapshot")
+
+    def test_a_stale_daemon_socket_allows_an_offline_copy(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+            root = Path(directory)
+            store, copy = root / "state.db", root / "copy.db"
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as daemon:
+                daemon.bind(str(root / "daemon.sock"))
+                daemon.listen()
+            with closing(sqlite3.connect(store)) as db:
+                db.execute("PRAGMA user_version = 17")
+
+            with patch("store_copy.subprocess.run") as run:
+                store_copy.copy_store(store, copy)
+                run.assert_not_called()
+            with closing(sqlite3.connect(copy)) as db:
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (17,))
 
     def test_a_locked_offline_copy_fails_without_replacing_the_previous_copy(self):
         with tempfile.TemporaryDirectory() as directory:
