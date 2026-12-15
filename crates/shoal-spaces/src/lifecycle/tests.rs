@@ -2305,7 +2305,8 @@ async fn removal_retry_keeps_verified_completion_after_worktree_deletion() {
         .await
         .unwrap();
     assert!(completed(&manager.store.state(), &space.id));
-    assert!(!completed_ids(&manager.store.state()).contains(&space.id));
+    let reported = completed_ids(&manager.store.state());
+    assert!(!reported.contains(&space.id), "{reported:?}");
     let moved = workspace.path.with_extension("gone");
     fs::rename(&workspace.path, &moved).unwrap();
     manager
