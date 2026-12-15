@@ -537,9 +537,10 @@ fill the disk again at once. Other commands stay stopped until the user runs
 them again.
 
 The daemon preallocates 512 MiB beside the database in `state.db.reserve`.
-If the filesystem lacks preallocation, the daemon writes random bytes to
-resist compression. It checks allocated blocks and samples free space
-again before reopening admission.
+If the filesystem lacks preallocation or allocates too few blocks after
+a sync, the daemon writes random bytes to resist compression. It verifies
+that the synced file still has a link and enough allocated blocks, then
+samples free space again before reopening admission.
 Before opening the store it checks the allocation and releases it if the
 state filesystem is critical. A critical reading during operation releases
 the reserve before recording stops. The monitor replaces a missing or

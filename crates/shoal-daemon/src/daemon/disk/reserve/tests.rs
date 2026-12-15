@@ -63,3 +63,35 @@ fn a_full_disk_does_not_trigger_the_write_fallback() {
     assert_eq!(Errno::from_io_error(&error), Some(Errno::NOSPC));
     assert!(!reserve.path.exists());
 }
+
+#[test]
+fn sparse_preallocation_fills_the_reserve_and_reuses_it_without_headroom() {
+    let root = tempfile::tempdir().unwrap();
+    let reserve = Reserve {
+        bytes: 1 << 20,
+        preallocate: |file, bytes| {
+            file.set_len(bytes).unwrap();
+            Ok(())
+        },
+        ..Reserve::new(root.path())
+    };
+    assert!(reserve.ensure(u64::MAX, 0).unwrap());
+    let metadata = reserve.path.metadata().unwrap();
+    assert_eq!(metadata.len(), reserve.bytes);
+    assert!(metadata.blocks() * 512 >= reserve.bytes, "{metadata:?}");
+    assert!(reserve.ensure(0, 0).unwrap());
+}
+
+#[test]
+fn final_check_rejects_a_released_reserve() {
+    let root = tempfile::tempdir().unwrap();
+    let reserve = Reserve {
+        bytes: 1 << 20,
+        ..Reserve::new(root.path())
+    };
+    let file = File::create_new(&reserve.path).unwrap();
+    reserve.write_reserve(&file).unwrap();
+    reserve.release().unwrap();
+    let error = reserve.sync_and_check(&file).unwrap_err();
+    assert!(error.to_string().contains("released"), "{error}");
+}

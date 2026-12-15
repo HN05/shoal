@@ -80,14 +80,12 @@ impl Reserve {
 
     fn allocate(&self, file: File) -> io::Result<()> {
         match (self.preallocate)(&file, self.bytes) {
-            Ok(()) => {}
-            Err(Errno::OPNOTSUPP | Errno::NOSYS) => {
-                self.write_reserve(&file)?;
-            }
+            Ok(()) if self.sync_and_check(&file)? => return Ok(()),
+            Ok(()) | Err(Errno::OPNOTSUPP | Errno::NOSYS) => {}
             Err(error) => return Err(error.into()),
         }
-        file.sync_all()?;
-        if !self.allocated(&file.metadata()?) {
+        self.write_reserve(&file)?;
+        if !self.sync_and_check(&file)? {
             return Err(io::Error::other(
                 "filesystem did not allocate the full store reserve",
             ));
@@ -95,13 +93,24 @@ impl Reserve {
         Ok(())
     }
 
+    fn sync_and_check(&self, file: &File) -> io::Result<bool> {
+        file.sync_all()?;
+        Ok(self.allocated(&Self::linked_metadata(file)?))
+    }
+
+    fn linked_metadata(file: &File) -> io::Result<fs::Metadata> {
+        let metadata = file.metadata()?;
+        if metadata.nlink() == 0 {
+            return Err(io::Error::other("reserve released during allocation"));
+        }
+        Ok(metadata)
+    }
+
     fn write_reserve(&self, mut file: &File) -> io::Result<()> {
         let mut data = File::open("/dev/urandom")?;
         let mut remaining = self.bytes;
         while remaining > 0 {
-            if file.metadata()?.nlink() == 0 {
-                return Err(io::Error::other("reserve released during allocation"));
-            }
+            Self::linked_metadata(file)?;
             let chunk = remaining.min(1 << 20);
             let written = io::copy(&mut (&mut data).take(chunk), &mut file)?;
             if written < chunk {
