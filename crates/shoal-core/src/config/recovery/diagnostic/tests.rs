@@ -118,6 +118,9 @@ fn credential_containers_redact_values_even_under_unknown_keys() -> anyhow::Resu
     for text in [
         format!("machine.forges = {{ 'example' = {{ user_tokne = '{token}', unknown = true }} }}"),
         format!("[secrets.HOOK]\nvalue = {{ cmd = ['printf', '{token}'] }}\nunknown = true\n"),
+        format!(
+            "[secrets]\ntype = '{token}'\nsignature = '{token}'\nsame_as = '{token}'\nunknown = true\n"
+        ),
         format!("[agents]\nenv = {{ AUTH = '{token}' }}\nunknown = true\n"),
         format!("machine.gateway.provider = {{ client_secret = '{token}', unknown = true }}"),
         format!("machine.proxies = {{ local = {{ key = '{token}', unknown = true }} }}"),
@@ -130,7 +133,7 @@ fn credential_containers_redact_values_even_under_unknown_keys() -> anyhow::Resu
             &text,
             Vec::new(),
             Some(start..start + 7),
-            "unknown field".into(),
+            format!("unknown field near {token}"),
         );
         let encoded = serde_json::to_string(&diagnostic)?;
         assert!(!encoded.contains(token), "{encoded}");

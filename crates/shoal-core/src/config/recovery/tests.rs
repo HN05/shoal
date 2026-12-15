@@ -484,3 +484,27 @@ fn conflicting_machine_value_forms_fall_back_to_the_shared_value() -> Result<()>
     assert_eq!(std::fs::read_to_string(Config::path(&paths))?, original);
     Ok(())
 }
+
+#[test]
+fn diagnostic_reasons_redact_wrong_shaped_and_cross_layer_credentials() -> Result<()> {
+    use super::super::Config;
+    let token = "private-token-for-layered-diagnostics";
+    for (own, shared) in [
+        (format!("[secrets]\nHOOK = '{token}'\n"), String::new()),
+        (
+            "[machine.forges.\"forge.example\"]\ntype = { same_as = 'user_token' }\n".into(),
+            format!("[machine.forges.\"forge.example\"]\nuser_token = '{token}'\n"),
+        ),
+    ] {
+        let root = tempfile::tempdir()?;
+        let paths = crate::paths::Paths::for_test(root.path());
+        crate::test_support::write_global_config(&paths, &own);
+        crate::test_support::write_beside_global_config(&paths, "shared/config.toml", &shared);
+        let config = Config::load(&paths)?;
+        assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
+        let encoded = serde_json::to_string(&config.diagnostics)?;
+        assert!(!encoded.contains(token), "{encoded}");
+        assert!(encoded.contains("[redacted]"), "{encoded}");
+    }
+    Ok(())
+}

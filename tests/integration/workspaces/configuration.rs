@@ -811,3 +811,33 @@ fn scoped_reload_never_returns_credentials_from_inline_config_errors() -> anyhow
     assert!(!stdout.contains(token), "{stdout}");
     Ok(())
 }
+
+#[test]
+fn scoped_reload_redacts_wrong_shaped_and_cross_layer_credential_reasons() -> anyhow::Result<()> {
+    let fixture = Fixture::new();
+    fixture.add("worker");
+    let directory = fixture.root.path().join(".config/shoal");
+    let global = directory.join("config.toml");
+    let shared = directory.join("shared/config.toml");
+    let original = fs::read_to_string(&global)?;
+    fs::create_dir_all(directory.join("shared"))?;
+    let token = "private-token-for-scoped-layered-reload";
+    for (own, below) in [
+        (format!("[secrets]\nHOOK = '{token}'\n"), String::new()),
+        (
+            "[machine.forges.\"diagnostic.example\"]\ntype = { same_as = 'user_token' }\n".into(),
+            format!("[machine.forges.\"diagnostic.example\"]\nuser_token = '{token}'\n"),
+        ),
+    ] {
+        fs::write(&global, format!("{original}\n{own}"))?;
+        fs::write(&shared, below)?;
+        let output = scoped_command(&fixture, "worker", &["config", "reload"]);
+        assert!(output.status.success(), "{}", printed(&output));
+        let stderr = String::from_utf8(output.stderr)?;
+        assert!(stderr.contains("[redacted]"), "{stderr}");
+        assert!(!stderr.contains(token), "{stderr}");
+        let stdout = String::from_utf8(output.stdout)?;
+        assert!(!stdout.contains(token), "{stdout}");
+    }
+    Ok(())
+}

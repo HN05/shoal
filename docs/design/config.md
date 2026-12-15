@@ -137,7 +137,9 @@ and reason. They explain fallback and repair. `shoal config show` includes
 the diagnostics in its warnings. The reload reply carries the current
 diagnostics independently of alert suppression. On every reload, the CLI
 prints source excerpts and error reasons, followed by repair guidance once.
-Diagnostics mask credential values before retaining an excerpt or reason.
+Diagnostics mask credential values in excerpts. Before retaining reasons,
+they redact credential values from every contributing layer, including
+rejected credential entries.
 Malformed TOML omits the excerpt when Shoal cannot identify credentials safely.
 
 The daemon remembers intrinsic file errors by file and setting across all
