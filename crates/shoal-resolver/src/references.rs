@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
@@ -12,8 +12,8 @@ use crate::sets::{self, Candidate};
 
 /// The entities the reference `written` names for `caller`, writing in the
 /// space `context`, as they stand now, its selectors in full. A reference
-/// to one entity that names none is refused; a set keeps its first
-/// [`MAX_MEMBERS`] members and counts the rest.
+/// to one entity that names none, or that cannot be read, is refused; a set
+/// keeps its first [`MAX_MEMBERS`] members and counts the rest.
 pub async fn mention(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -44,7 +44,11 @@ pub async fn mention(
     };
     let mut entities = Vec::with_capacity(paged.shown.len());
     for candidate in &paged.shown {
-        entities.push(describing.mentioned(candidate).await);
+        let (line, numbers) = describing.described(candidate).await;
+        if let (Query::One(_), Line::Unread { error }) = (&query, &line) {
+            bail!("{} cannot be read: {error}", candidate.selector);
+        }
+        entities.push(mentioned(candidate, &line, numbers));
     }
     Ok(Mention {
         written: written.selector,
@@ -55,10 +59,9 @@ pub async fn mention(
 }
 
 impl Describing<'_> {
-    /// `candidate` as a reference names it: its whole selector, every
-    /// number of a thread, and its name, state and URL where it has them.
-    async fn mentioned(&self, candidate: &Candidate) -> Mentioned {
-        let (line, numbers) = match &candidate.entity {
+    /// The status line of `candidate`, and every number of a thread.
+    async fn described(&self, candidate: &Candidate) -> (Line, Vec<Selector>) {
+        match &candidate.entity {
             Entity::Thread { number } => match self.read_thread(*number).await {
                 Ok(thread) => {
                     let numbers = (thread.numbers.iter())
@@ -69,19 +72,24 @@ impl Describing<'_> {
                 Err(error) => (unread(&error), Vec::new()),
             },
             _ => (self.status_line(candidate).await.line, Vec::new()),
-        };
-        let url = match &candidate.entity {
-            Entity::Item { url } => Some(url.to_string()),
-            _ => None,
-        };
-        Mentioned {
-            selector: candidate.selector,
-            numbers,
-            kind: Selector::kind(&candidate.selector),
-            name: line.name(),
-            state: line.state(),
-            url,
         }
+    }
+}
+
+/// `candidate` as a reference names it: its whole selector, the `numbers`
+/// of a thread, and its name, state and URL where it has them.
+fn mentioned(candidate: &Candidate, line: &Line, numbers: Vec<Selector>) -> Mentioned {
+    let url = match &candidate.entity {
+        Entity::Item { url } => Some(url.to_string()),
+        _ => None,
+    };
+    Mentioned {
+        selector: candidate.selector,
+        numbers,
+        kind: Selector::kind(&candidate.selector),
+        name: line.name(),
+        state: line.state(),
+        url,
     }
 }
 

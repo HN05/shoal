@@ -59,6 +59,12 @@ async fn the_current_space_is_the_writers() {
 }
 
 #[tokio::test]
+async fn one_item_its_forge_does_not_have_is_refused() {
+    let refused = mention_in("three", "pr999").await.unwrap_err();
+    assert!(refused.to_string().contains("r12/pr999"), "{refused:#}");
+}
+
+#[tokio::test]
 async fn one_entity_that_names_none_is_refused() {
     let refused = mention_in("three", "s40").await.unwrap_err();
     assert!(refused.to_string().contains("s40"), "{refused:#}");
