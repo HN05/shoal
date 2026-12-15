@@ -229,11 +229,26 @@ It starts each sub-issue's agent with `shoal start --issue`. The agent is then
 its child and reports to it, and the sub-issue's label decides its mode, as
 for any start.
 
-It orders the sub-issues with blockers. The forge's recorded blockers already
-hold an agent. For a dependency only the text states, the agent adds the other
-sub-issue or its space as a blocker. A blocker clears once that work is done,
-so the agent stacks on its branch before it merges. Work that needs the other
-merged starts only once the other sub-issue closes.
+The coordinator decides separately when a child can start and which commits
+it needs. [Blockers](../reference/queue.md#blockers) hold a launch. Shoal
+uses the default branch for a new branch unless the coordinator names a
+[base](../reference/workspaces.md#base-branch) with `--base`. Shoal reads
+that base when it creates the worktree.
+
+For example, workspace s12 implements issue 41. `shoal ready` alerts the
+coordinator and clears no blockers. If the repository reserves `shoal done`
+for after merge and CI, closing issue 41 at merge clears the wait on i41.
+The wait on s12 lasts until its agent runs `shoal done` at the current HEAD.
+If a workspace that links issue 41 finishes first, its `shoal done` also
+[clears the wait on i41](../reference/progress.md#when-a-blocker-clears).
+
+If issue 42 can use the commits already on s12's branch, the coordinator
+can run `shoal start --issue 42 --base s12` while the PR is open.
+`--base` leaves any inherited blockers in place. Once those commits satisfy
+the dependency, the coordinator can [remove that wait for the child
+alone](../reference/progress.md#edit-space-blockers). If issue 42 needs
+the changes on the default branch, the coordinator waits for the merge and
+issue 41's closure before starting the child.
 
 The coordinator starts only sub-issues whose plans are settled. It tells
 the user which still need a plan. The user starts those plan chats so each
