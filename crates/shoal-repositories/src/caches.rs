@@ -25,7 +25,7 @@ impl Repositories {
         plan: CachePlan,
         dry_run: bool,
     ) -> Result<Emptying> {
-        let caches = plan.inodes.keys().cloned().collect();
+        let caches = Layout::names(&plan);
         let Some(_seed) = self.pause_idle_seed(&repo.id) else {
             return Ok(Emptying::Busy { caches });
         };
@@ -49,16 +49,14 @@ impl Repositories {
             .store
             .write(move |tx| {
                 if repository_has_executions(&tx.state(), &id) {
-                    return Ok(false);
+                    return Ok(None);
                 }
-                layout.move_aside(&plan)?;
-                Ok(true)
+                layout.move_aside(&plan).map(Some)
             })
             .await?;
-        if moved {
-            purge(Layout::of(repo)).await?;
-        }
-        Ok(moved)
+        let Some(purge) = moved else { return Ok(false) };
+        tokio::task::spawn_blocking(move || purge.remove()).await??;
+        Ok(true)
     }
 }
 

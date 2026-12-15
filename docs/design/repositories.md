@@ -573,6 +573,10 @@ transaction that records it. So emptying under the store's write lock cannot
 race a start. A preview only reads the execution records. Before moving
 anything, cleanup checks that the shared directory still holds the same
 cache names and inodes on the same device and that Shoal owns them.
+A move puts the directories in a fresh batch under `.caches/trash`.
+Machine cleanup includes any interrupted batches in its plan, even when
+no shared cache remains. After the move, cleanup deletes only the batches
+it planned and the one it created.
 
 ## Superseded CI
 

@@ -16,8 +16,13 @@ use std::os::unix::fs::MetadataExt;
 use crate::{
     config::repo::Cache,
     model::Repository,
-    shoal_dirs::{Contents, ShoalDir, remove_dir},
+    shoal_dirs::{Contents, ShoalDir},
 };
+
+mod purge;
+
+pub use purge::Purge;
+use purge::directory_inode;
 
 const SHARED: &str = "shared";
 /// Where emptied caches wait for deletion, inside `.caches` so moving one
@@ -99,15 +104,21 @@ impl Layout {
         Ok(names)
     }
 
+    pub fn names(plan: &CachePlan) -> Vec<String> {
+        plan.inodes
+            .keys()
+            .map(|path| path.strip_prefix("shared/").unwrap_or(path).to_owned())
+            .collect()
+    }
+
     pub fn plan(&self) -> Result<Option<CachePlan>> {
         let names = self.list()?;
-        if names.is_empty() {
+        let mut inodes = self.interrupted()?;
+        if names.is_empty() && inodes.is_empty() {
             return Ok(None);
         }
         self.dir.ensure_own()?;
-        let path = self.root().join(SHARED);
         let device = self.root().metadata()?.dev();
-        let mut inodes = BTreeMap::new();
         for name in names {
             let cache = self
                 .owned(&name)
@@ -117,39 +128,71 @@ impl Layout {
                 metadata.dev() == device,
                 "cache {name} is on another filesystem"
             );
-            inodes.insert(name, metadata.ino());
+            inodes.insert(format!("{SHARED}/{name}"), metadata.ino());
         }
         Ok(Some(CachePlan {
-            path,
+            path: self.root().to_owned(),
             device,
             inodes,
         }))
     }
 
-    pub fn move_aside(&self, plan: &CachePlan) -> Result<()> {
+    fn interrupted(&self) -> Result<BTreeMap<String, u64>> {
+        let trash = self.root().join(TRASH);
+        if !trash.try_exists()? {
+            return Ok(BTreeMap::new());
+        }
+        self.dir.ensure_own()?;
+        let device = self.root().metadata()?.dev();
+        directory_inode(&trash, device)?;
+        let mut batches = BTreeMap::new();
+        for entry in trash.read_dir()? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_str().context("invalid cache batch name")?;
+            uuid::Uuid::parse_str(name).context("unrecognized cache batch")?;
+            batches.insert(
+                format!("{TRASH}/{name}"),
+                directory_inode(&entry.path(), device)?,
+            );
+        }
+        Ok(batches)
+    }
+
+    pub fn move_aside(&self, plan: &CachePlan) -> Result<Purge> {
         ensure!(
             self.plan()?.as_ref() == Some(plan),
             "shared caches changed since preview. Preview cleanup again"
         );
-        let batch = self
-            .root()
-            .join(TRASH)
-            .join(uuid::Uuid::new_v4().to_string());
-        fs::create_dir_all(&batch)?;
-        let shared = self.root().join(SHARED);
-        for name in plan.inodes.keys() {
-            let cache = shared.join(name);
-            fs::rename(&cache, batch.join(name))
-                .with_context(|| format!("move {} aside", cache.display()))?;
+        let mut purge = Purge {
+            layout: self.clone(),
+            device: plan.device,
+            batches: BTreeMap::new(),
+        };
+        let mut shared = Vec::new();
+        for (path, inode) in &plan.inodes {
+            if let Some(name) = path.strip_prefix("shared/") {
+                shared.push(name);
+            } else {
+                purge.batches.insert(path.clone(), *inode);
+            }
         }
-        Ok(())
+        if !shared.is_empty() {
+            purge.stage(shared)?;
+        }
+        Ok(purge)
     }
 
     pub fn purge(&self) -> Result<()> {
         if !self.dir.is_own() {
             return Ok(());
         }
-        remove_dir(&self.root().join(TRASH))
+        Purge {
+            layout: self.clone(),
+            device: self.root().metadata()?.dev(),
+            batches: self.interrupted()?,
+        }
+        .remove()
     }
 
     pub fn remove(&self) -> Result<()> {

@@ -1,16 +1,17 @@
 module machineCleanup {
   type Phase = Selecting | Previewed | Sent | Answered | Unreachable | Unknown
+  type Target = SharedCache | LaterCache | InterruptedBatch
   type State = {
     phase: Phase,
-    eligible: Set[int],
-    plan: Set[int],
-    applied: Set[int],
+    eligible: Set[Target],
+    plan: Set[Target],
+    applied: Set[Target],
     sends: int,
   }
 
   var st: State
   action init = st' = {
-    phase: Selecting, eligible: Set(1), plan: Set(), applied: Set(), sends: 0,
+    phase: Selecting, eligible: Set(SharedCache), plan: Set(), applied: Set(), sends: 0,
   }
 
   action preview = all {
@@ -18,8 +19,12 @@ module machineCleanup {
     st' = { ...st, phase: Previewed, plan: st.eligible },
   }
 
-  action startWork = st' = { ...st, eligible: st.eligible.exclude(Set(1)) }
-  action newTarget = st' = { ...st, eligible: st.eligible.union(Set(2)) }
+  action startWork = st' = { ...st, eligible: st.eligible.exclude(Set(SharedCache)) }
+  action interruptedMove = all {
+    st.eligible.contains(SharedCache),
+    st' = { ...st, eligible: st.eligible.exclude(Set(SharedCache)).union(Set(InterruptedBatch)) },
+  }
+  action newTarget = st' = { ...st, eligible: st.eligible.union(Set(LaterCache)) }
 
   action offline = all {
     st.phase == Previewed,
@@ -40,7 +45,7 @@ module machineCleanup {
   }
 
   action step = any {
-    preview, startWork, newTarget, offline, send, finish(true), finish(false),
+    preview, startWork, interruptedMove, newTarget, offline, send, finish(true), finish(false),
   }
 
   val invariants = all {
@@ -53,7 +58,15 @@ module machineCleanup {
     init.then(preview).then(newTarget).then(send).then(startWork).then(finish(true))
       .expect(st.applied == Set())
 
+  run purgeAfterInterruptionTest =
+    init.then(interruptedMove).then(preview).then(send).then(finish(true))
+      .expect(st.applied == Set(InterruptedBatch))
+
+  run laterBatchStaysTest =
+    init.then(preview).then(interruptedMove).then(send).then(finish(true))
+      .expect(st.applied == Set())
+
   run lostReplyTest =
     init.then(preview).then(send).then(finish(false))
-      .expect(st.phase == Unknown and st.applied == Set(1))
+      .expect(st.phase == Unknown and st.applied == Set(SharedCache))
 }

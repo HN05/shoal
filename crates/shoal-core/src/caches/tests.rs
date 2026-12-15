@@ -58,7 +58,7 @@ fn caches_are_created_emptied_and_removed_only_when_owned() {
     let plan = layout.plan().unwrap().unwrap();
     layout.move_aside(&plan).unwrap();
     let moved: Vec<_> = plan.inodes.into_keys().collect();
-    assert_eq!(moved, ["dropped", "go", "sccache"]);
+    assert_eq!(moved, ["shared/dropped", "shared/go", "shared/sccache"]);
     assert!(layout.list().unwrap().is_empty());
     assert!(!dropped.exists());
     assert!(directory.join(TRASH).is_dir());
@@ -120,4 +120,26 @@ fn a_changed_cache_set_keeps_every_directory() {
     layout.prepare(&configured(&["go"])).unwrap();
     assert!(layout.move_aside(&plan).is_err());
     assert!(original["go"].is_dir());
+}
+
+#[test]
+fn a_retry_purges_only_the_interrupted_batches_in_its_plan() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    let stage = || {
+        layout.prepare(&configured(&["go"])).unwrap();
+        layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap()
+    };
+    drop(stage());
+    let plan = layout.plan().unwrap().unwrap();
+    let interrupted = plan.path.join(plan.inodes.keys().next().unwrap());
+    assert!(interrupted.is_dir());
+    let retry = layout.move_aside(&plan).unwrap();
+    let later = stage();
+    retry.remove().unwrap();
+    assert!(!interrupted.exists());
+    let remaining = layout.plan().unwrap().unwrap();
+    assert_eq!(remaining.inodes.len(), 1, "{remaining:?}");
+    later.remove().unwrap();
+    assert!(layout.plan().unwrap().is_none());
 }

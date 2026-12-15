@@ -122,3 +122,28 @@ async fn a_changed_cache_fails_independently_and_new_repositories_stay_untouched
     assert!(new.exists());
     Ok(())
 }
+
+#[tokio::test]
+async fn machine_cleanup_previews_and_retries_an_interrupted_cache_deletion() -> Result<()> {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await?;
+    cache_file(&repo)?;
+    let layout = crate::caches::Layout::of(&repo);
+    drop(layout.move_aside(&layout.plan()?.unwrap())?);
+    let preview = run(&manager, Caller::root(), caches(None)).await?;
+    let recovery = preview.recovery.unwrap();
+    let batch = recovery.plan.caches[&repo.id].inodes.keys().next().unwrap();
+    let file = layout.root().join(batch).join("go/file");
+    assert!(file.is_file());
+    let result = run(&manager, Caller::root(), caches(Some(recovery.plan))).await?;
+    assert!(
+        matches!(result.caches[0].emptying, Emptying::Emptied { .. }),
+        "{result:?}"
+    );
+    assert!(!file.exists());
+    Ok(())
+}
