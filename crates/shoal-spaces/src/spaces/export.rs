@@ -124,6 +124,11 @@ impl Spaces {
                 "the worktree {} worked in stayed on this machine for the spaces that hold it, so its record cannot leave; restore it here",
                 record.name
             );
+            ensure!(
+                record.held_worktrees.is_empty(),
+                "the record of {} keeps worktrees it held, which a package does not carry yet; restore it here",
+                record.name
+            );
         }
         let mut settings = Vec::new();
         for record in std::iter::once(&removed).chain(&carried) {

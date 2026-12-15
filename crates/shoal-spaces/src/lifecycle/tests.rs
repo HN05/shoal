@@ -2029,6 +2029,13 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
         .map(|held| &held.worktree.checkpoint.worktree_id)
         .collect();
     assert_eq!(held, [&worktree]);
+    let file = manager.root.path().join("exported");
+    let carrying = shoal_protocol::transfer::Carrying::Subtree;
+    let exported = (manager.spaces)
+        .export_removed_space(&*manager, &keeper_selector, file, &carrying)
+        .await;
+    let error = format!("{:#}", exported.unwrap_err());
+    assert!(error.contains("keeps worktrees it held"), "{error}");
 
     (manager.spaces)
         .restore_space(
