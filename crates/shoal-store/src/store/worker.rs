@@ -78,17 +78,27 @@ pub(super) struct Worker {
     pub(super) opens: Arc<std::sync::atomic::AtomicU64>,
 }
 
-fn storage_full(error: &anyhow::Error) -> bool {
+fn sqlite_os_error(db: &Connection) -> std::io::ErrorKind {
+    // The worker owns the live handle and reads errno before the next SQLite operation.
+    let errno = unsafe { rusqlite::ffi::sqlite3_system_errno(db.handle()) };
+    std::io::Error::from_raw_os_error(errno).kind()
+}
+
+fn storage_full(error: &anyhow::Error, os_error: std::io::ErrorKind) -> bool {
+    use std::io::ErrorKind::{QuotaExceeded, StorageFull};
     error.chain().any(|cause| {
         if let Some(rusqlite::Error::SqliteFailure(failure, _)) = cause.downcast_ref() {
-            return failure.code == rusqlite::ErrorCode::DiskFull;
+            return match failure.code {
+                rusqlite::ErrorCode::DiskFull => true,
+                rusqlite::ErrorCode::SystemIoFailure => {
+                    matches!(os_error, StorageFull | QuotaExceeded)
+                }
+                _ => false,
+            };
         }
-        cause.downcast_ref::<std::io::Error>().is_some_and(|error| {
-            matches!(
-                error.kind(),
-                std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded
-            )
-        })
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|error| matches!(error.kind(), StorageFull | QuotaExceeded))
     })
 }
 
@@ -176,6 +186,9 @@ impl Worker {
         let queued = Instant::now();
         let job = Box::new(move |connections: &mut Connections, path: &Path, syncs| {
             let started = Instant::now();
+            let mut os_error = std::io::ErrorKind::Other;
+            let operation =
+                |db: &mut Connection| operation(db).inspect_err(|_| os_error = sqlite_os_error(db));
             let result = match access {
                 Access::Write(announce) => execute_operation(
                     &mut connections.writer,
@@ -192,7 +205,10 @@ impl Worker {
                 ),
                 Access::Read => execute_read(&mut connections.reader, path, operation),
             };
-            if result.as_ref().is_err_and(storage_full) {
+            if result
+                .as_ref()
+                .is_err_and(|error| storage_full(error, os_error))
+            {
                 full.send_replace(());
             }
             let timing = Timing {

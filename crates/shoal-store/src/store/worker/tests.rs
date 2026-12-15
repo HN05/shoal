@@ -299,3 +299,16 @@ async fn full_store_wakes_the_monitor_without_a_commit() -> Result<()> {
     store.shutdown().await;
     Ok(())
 }
+
+#[test]
+fn sqlite_write_errors_report_exhaustion_only_for_space_or_quota() {
+    use std::io::ErrorKind;
+    let error = anyhow::Error::new(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_IOERR_WRITE),
+        None,
+    ))
+    .context("write");
+    assert!(storage_full(&error, ErrorKind::QuotaExceeded));
+    assert!(storage_full(&error, ErrorKind::StorageFull));
+    assert!(!storage_full(&error, ErrorKind::PermissionDenied));
+}
