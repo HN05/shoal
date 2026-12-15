@@ -1,6 +1,8 @@
 use shoal_daemon_base::blockers::{Lookup, Lookups};
+use shoal_protocol::time::UnixTime;
 
 use super::*;
+use crate::capacity::STAGGER;
 use crate::{
     queue::{
         blockers::records,
@@ -48,6 +50,15 @@ fn starts(id: &QueueEntryId) -> usize {
         .count()
 }
 
+async fn admit_at(fixture: &Fixture, now: UnixTime) {
+    let _gate = fixture.agents.claim_admission().await.unwrap();
+    fixture
+        .agents
+        .admit_with_clock(&*fixture.daemon, None, || now)
+        .await
+        .unwrap();
+}
+
 async fn blocked_launch(reload: bool) {
     let fixture = Fixture::with_config(
         "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false",
@@ -70,8 +81,9 @@ async fn blocked_launch(reload: bool) {
     assert_eq!(room.heavy_free, 1, "{room:?}");
     assert_eq!(room.memory_free, before.memory_free);
     let (other, restore) = stopped::queued_restore(&fixture).await;
-    for _ in 0..3 {
-        dispatch(&fixture).await;
+    let now = UnixTime::now();
+    for elapsed in [STAGGER + Duration::from_secs(1), STAGGER * 2, STAGGER * 3] {
+        admit_at(&fixture, now + elapsed).await;
     }
     assert_eq!(starts(&restore.id), 1);
     assert_eq!(starts(&launch.id), 0);
@@ -95,13 +107,13 @@ async fn blocked_launch(reload: bool) {
         .await
         .unwrap();
     release(&fixture, &workspace).await;
-    dispatch(&fixture).await;
+    admit_at(&fixture, now + STAGGER * 4).await;
     assert_eq!(listed(&fixture, &launch.id).await.state, QueueState::Queued);
 
     agents.consume_queue_entry(&restore.id, &other.id).await;
     stopped::restored(&fixture, "other-agent").await;
-    dispatch(&fixture).await;
-    dispatch(&fixture).await;
+    admit_at(&fixture, now + STAGGER * 5).await;
+    admit_at(&fixture, now + STAGGER * 6).await;
     assert_eq!(starts(&launch.id), 1);
     assert_eq!(
         listed(&fixture, &launch.id).await.state,
@@ -117,4 +129,23 @@ async fn a_blocked_grant_yields_to_a_restore_and_waits_for_its_slot() {
 #[tokio::test]
 async fn restarting_releases_a_saved_grant_with_an_open_dependency() {
     blocked_launch(true).await;
+}
+
+#[tokio::test]
+async fn a_grant_keeps_its_slot_and_waits_out_a_restore_started_during_setup() {
+    let fixture = Fixture::with_config(
+        "[machine]\nmax_heavy_agents = 2\n[machine.overload.disk]\nenabled = false",
+    )
+    .await;
+    let (workspace, launch) = reserved(&fixture).await;
+    let (_, restore) = stopped::queued_restore(&fixture).await;
+    let started = UnixTime::now() + Duration::from_secs(3600);
+    admit_at(&fixture, started).await;
+    assert_eq!(starts(&restore.id), 1);
+    release(&fixture, &workspace).await;
+    admit_at(&fixture, started + STAGGER - Duration::from_secs(1)).await;
+    assert_eq!(starts(&launch.id), 0);
+    assert_eq!(occupied(&fixture).await.len(), 2);
+    admit_at(&fixture, started + STAGGER).await;
+    assert_eq!(starts(&launch.id), 1);
 }

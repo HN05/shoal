@@ -80,7 +80,7 @@ pub enum MemoryState {
 pub struct Agents {
     /// Every slot, including stopped agents awaiting resume.
     pub total: u32,
-    /// Starting entries and agents running for less than [`WARM_UP`].
+    /// Pooled reservations, starting entries and agents running for less than [`WARM_UP`].
     pub warming: u32,
     /// The granted pooled starts among the warming, whose memory the target
     /// set claims rather than reserves.
@@ -117,10 +117,9 @@ pub struct Agents {
 pub enum Activity {
     /// An admitted start whose agent has not registered, since this long.
     Starting(Duration),
-    /// A pooled start the hub granted this machine, which has yet to
-    /// start. It counts as a start that just began, but the target set
-    /// claims its memory in its band rather than reserving it, so running
-    /// work makes room for it.
+    /// A bid reserves memory without displacing running work.
+    Bidding,
+    /// The target set claims the grant's memory in its launch's band.
     Granted,
     /// A connected agent, running for `age`, whose workspace used `memory`
     /// at the latest usage sample, `None` without one.
@@ -368,9 +367,10 @@ impl Agents {
                 self.warming += 1;
                 age
             }
-            Activity::Granted => {
-                (self.warming, self.granted) = (self.warming + 1, self.granted + 1);
-                Duration::ZERO
+            Activity::Bidding | Activity::Granted => {
+                self.warming += 1;
+                self.granted += u32::from(activity == Activity::Granted);
+                return;
             }
             Activity::Running { age, .. } if age < WARM_UP => {
                 self.warming += 1;

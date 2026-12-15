@@ -54,12 +54,11 @@ impl Agents {
                 .write(move |db| lapse_at_once(db, &workspace))
                 .await;
         }
-        // A won pooled start makes its room before it starts, whatever
-        // passes ran while it prepared.
-        if won_start(&self.store.state(), &*self.records, workspace)
-            && let Err(error) = self.admit_waiting(daemon, None).await
-        {
-            log!("admission before the won start in {workspace} failed: {error:#}");
+        if won_start(&self.store.state(), &*self.records, workspace) {
+            if let Err(error) = self.admit_waiting(daemon, None).await {
+                log!("admission after setup in {workspace} failed: {error:#}");
+            }
+            return Ok(());
         }
         let workspace = workspace.to_owned();
         let released = released_at_once(&self.store.state(), &workspace);

@@ -154,6 +154,17 @@ impl Agents {
         dormant: &HashSet<ExecutionId>,
         light: &Light,
     ) -> Vec<Slot> {
+        self.occupied_slots_at(daemon, dormant, light, UnixTime::now())
+            .await
+    }
+
+    pub(super) async fn occupied_slots_at(
+        &self,
+        daemon: &dyn Daemon,
+        dormant: &HashSet<ExecutionId>,
+        light: &Light,
+        now: UnixTime,
+    ) -> Vec<Slot> {
         let mut agents = self.agent_executions(daemon).await;
         let PersistedSlots {
             open,
@@ -163,7 +174,6 @@ impl Agents {
             pool_claims,
             waiting_at_once,
         } = persisted_slots(&self.store.state(), &*self.records);
-        let now = UnixTime::now();
         let starting_since = |seen_at: Option<UnixTime>| {
             Activity::Starting(now.duration_since(seen_at.unwrap_or(now)))
         };
@@ -241,7 +251,7 @@ fn claimed_slots(
                     .or_else(|| open.get(&claim.space).cloned().flatten()),
                 activity: match won {
                     true => Activity::Granted,
-                    false => Activity::Starting(std::time::Duration::ZERO),
+                    false => Activity::Bidding,
                 },
                 granted: won.then_some(claim.space),
             }

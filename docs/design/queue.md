@@ -108,8 +108,13 @@ not stretch, and they are what break a machine.
 
 ### New agents
 
-Agents start one at a time, with a stagger between starts. An agent reads files
-before it edits and compiles, so its memory grows after it starts. A recent
+Heavy agents start one at a time. The ten-second stagger begins when an
+entry starts or an agent registers. A pending bid or grant reserves capacity
+without starting the clock. A granted launch waits out the stagger if another
+agent started while its workspace prepared.
+
+An agent reads files before it edits and compiles, so its memory grows
+after it starts. A recent
 start therefore reserves what a settled agent uses, outside the commands its
 space runs, until its own memory is measured. Admission learns that as the settled agents' average, with
 a floor.

@@ -1371,6 +1371,26 @@ fn a_won_starts_launch_takes_the_slot_its_claim_holds() {
 }
 
 #[test]
+fn a_reserved_launch_goes_first_without_charging_its_memory_again() {
+    let mut queue = waiting(&[("other", "a"), ("won", "a")]);
+    queue[1].work = Work::Launch { at_once: true };
+    let mut limits = dynamic(free(10 * GIB));
+    limits.won.push(won_start("won", queue[1].band));
+    let occupied = [RepositoryId::from("a")];
+    assert_eq!(admit(&occupied, &queue, &limits, false), ["won"]);
+    limits.room = free(0);
+    assert_eq!(admit(&occupied, &queue, &limits, false), ["won"]);
+    for room in [
+        capacity::Room::Staggered,
+        capacity::Room::Held(HeldBy::Pressure),
+    ] {
+        limits.room = room;
+        let started = admit(&occupied, &queue, &limits, false);
+        assert!(started.is_empty(), "{started:?}");
+    }
+}
+
+#[test]
 fn a_won_start_keeps_its_room_from_the_waiting_entries() {
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {

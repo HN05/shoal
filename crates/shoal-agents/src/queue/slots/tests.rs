@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
 
 use shoal_ids::space_ids::SpaceId;
 
@@ -18,7 +17,7 @@ fn claim(space: &str, step: ClaimStep) -> PoolClaim {
 }
 
 #[test]
-fn a_won_claim_holds_a_granted_slot_and_a_bid_a_starting_one() {
+fn only_won_claims_name_the_space_that_admission_makes_room_for() {
     let claims = vec![
         claim("bidding", ClaimStep::Bidding),
         claim("claimed", ClaimStep::Claimed),
@@ -37,7 +36,7 @@ fn a_won_claim_holds_a_granted_slot_and_a_bid_a_starting_one() {
     assert_eq!(
         held,
         [
-            (Activity::Starting(Duration::ZERO), None),
+            (Activity::Bidding, None),
             (Activity::Granted, Some("claimed".to_owned())),
             (Activity::Granted, Some("recorded".to_owned())),
         ]

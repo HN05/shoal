@@ -372,6 +372,15 @@ impl Agents {
         daemon: &dyn Daemon,
         caller: Option<&QueueEntryId>,
     ) -> Result<bool> {
+        self.admit_with_clock(daemon, caller, UnixTime::now).await
+    }
+
+    pub(super) async fn admit_with_clock(
+        &self,
+        daemon: &dyn Daemon,
+        caller: Option<&QueueEntryId>,
+        clock: impl Fn() -> UnixTime,
+    ) -> Result<bool> {
         if self.agent_queue.holds_admission() {
             return Ok(false);
         }
@@ -381,7 +390,7 @@ impl Agents {
         self.hold_back_blocked(daemon, &mut work).await?;
         let published = self.overload_recovery.published();
         let admission = self
-            .fitting_entries(daemon, &work, published.is_some())
+            .fitting_entries(daemon, &work, published.is_some(), clock())
             .await?;
         self.agent_queue.grant_jobs(&admission.grants.tokens);
         self.fail_unadmittable(daemon, &admission.unadmittable)
@@ -406,7 +415,7 @@ impl Agents {
             return Ok(false);
         };
         self.mark_backfilled(&granted, &admission.backfilled);
-        let now = UnixTime::now();
+        let now = clock();
         let waits = self.leaving_waits(&work, &granted, agent_memory, now);
         let starts = self.mark_starting(granted.entries, waits, now).await?;
         self.start_launches(daemon, starts, caller).await
@@ -603,10 +612,11 @@ impl Agents {
         daemon: &dyn Daemon,
         work: &WaitingWork,
         recovered: bool,
+        now: UnixTime,
     ) -> Result<Admission> {
         let weighs = !work.entries.is_empty() || self.agent_queue.controls_jobs();
         let mut admission = match weighs {
-            true => self.admission(daemon, work, recovered).await?,
+            true => self.admission(daemon, work, recovered, now).await?,
             false => Admission::default(),
         };
         admission.held.extend(work.held_out.iter().cloned());
@@ -620,12 +630,13 @@ impl Agents {
         daemon: &dyn Daemon,
         work: &WaitingWork,
         recovered: bool,
+        now: UnixTime,
     ) -> Result<Admission> {
         let repositories = (work.entries.iter())
             .filter_map(|entry| entry.repository.clone())
             .collect();
         let slots = self
-            .occupied_slots(daemon, &work.dormant(), &work.light)
+            .occupied_slots_at(daemon, &work.dormant(), &work.light, now)
             .await;
         let held = self.held_jobs().await?;
         let jobs = self.job_activities(daemon, &held).await?;
@@ -633,7 +644,6 @@ impl Agents {
             .measured_limits(daemon, repositories, &slots, &jobs.activities)
             .await?;
         limits.won = work.won(&slots, &held);
-        let now = UnixTime::now();
         let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
             let counted = (budget.agent, limits.cap);

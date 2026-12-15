@@ -414,14 +414,12 @@ pub fn admit(
     pass.finish()
 }
 
-/// The entries of `waiting` in the order a pass weighs them: the CI jobs
+/// The entries of `waiting` in the order a pass weighs them: the tasks
 /// the hub granted this machine, among `won`, first, since they waited
 /// their turn as offers already, then the others in queue order.
 fn admission_order<'a>(waiting: &'a [Waiting], won: &[Won]) -> impl Iterator<Item = &'a Waiting> {
-    let won_job = |entry: &&Waiting| {
-        matches!(entry.work, Work::Job { .. }) && won.iter().any(|won| won.id == entry.id)
-    };
-    let (first, rest): (Vec<&Waiting>, Vec<&Waiting>) = waiting.iter().partition(won_job);
+    let granted = |entry: &&Waiting| won.iter().any(|won| won.id == entry.id);
+    let (first, rest): (Vec<&Waiting>, Vec<&Waiting>) = waiting.iter().partition(granted);
     first.into_iter().chain(rest)
 }
 
@@ -602,6 +600,10 @@ impl<'a> AdmissionPass<'a> {
     /// that waits ranked above it, a count, memory and the rooms. One the
     /// hub `won` for this machine claimed its memory already.
     fn agent_fit(&mut self, entry: &Waiting, own: usize, won: bool) -> Result<bool, Unfit> {
+        if won && matches!(entry.work, Work::Launch { at_once: true }) {
+            self.rooms.fits_agent_without_more_memory()?;
+            return Ok(false);
+        }
         if self.builds.waiting && !won && !entry.work.passes_waiting_builds() {
             return Err(Some(HeldBy::BehindBuild));
         }
@@ -962,7 +964,7 @@ fn outside_held(unfit: Unfit) -> Held {
 /// `displaces` running work waits for no memory that only its win frees.
 fn agent_fits(rooms: &Rooms, displaces: bool) -> Result<(), Unfit> {
     match displaces {
-        true => rooms.fits_displacing_agent_bid(),
+        true => rooms.fits_agent_without_more_memory(),
         false => rooms.fits_agent(),
     }
 }
