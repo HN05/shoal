@@ -186,3 +186,28 @@ fn a_focused_remote_restore_attaches_the_callers_terminal_to_the_resumed_chat() 
     let calls = std::fs::read_to_string(root.join("zmx-calls")).unwrap();
     assert!(calls.contains(r#"["attach", "#), "{calls}");
 }
+
+#[test]
+fn a_focused_remote_restore_resumes_a_stopped_agent_and_leaves_an_older_session_saved() {
+    let (hub, mut laptop) = machines();
+    let work = super::directory::workspace(&laptop, "work");
+    laptop.save_last_session(
+        &work,
+        r#"{"execution":"earlier","agent":"pi","mode":"worker"}"#,
+    );
+    laptop.save_agent(&work, "stopped", r#"{"agent":"pi","mode":"worker"}"#);
+    laptop.ok(&["rm", &work, "--wait", "--yes"]);
+    super::directory::wait_for_keeper(&hub, &work, shoal_protocol::hub::directory::Keeps::Record);
+
+    let report = hub.ok(&["restore", &work, "--focus"]);
+    let queued = report["elsewhere"][0]["queued"].as_array().unwrap();
+    assert_eq!(queued.len(), 1, "{report}");
+    assert_eq!(queued[0]["execution"], "stopped", "{report}");
+    let saved = laptop.saved(&work);
+    assert!(
+        saved
+            .iter()
+            .any(|entry| entry.execution.as_str() == "earlier"),
+        "{saved:?}"
+    );
+}

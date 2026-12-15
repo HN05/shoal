@@ -829,6 +829,9 @@ keeper. A live space stays subject to the [takeover rules](#taking-over-a-space)
 on the caller's machine. The keeper prepares the agents' session files and
 worktree trust locally. It waits for the hub to list the reopened space so
 the caller can send setup, the post-setup hook and resume by space ID.
+For `--focus`, the caller picks one saved execution as for a local resume
+and sends its ID to the keeper. A pending launch takes precedence over
+older sessions.
 
 What a space passes up to another machine carries its files' records. So the
 user or coordinator there reads them the same way. A client there opens a

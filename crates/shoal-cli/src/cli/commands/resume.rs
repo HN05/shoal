@@ -77,10 +77,13 @@ pub(super) async fn run<C: Resumes>(
 pub(in crate::cli::commands) async fn reopened<C: Resumes>(
     ctx: &CommandContext<C>,
     mut reopened: Vec<Reopened>,
-    options: Options,
+    mut options: Options,
 ) -> Result<i32> {
     let mut spaces = Vec::new();
     for opened in reopened.iter_mut().filter(|opened| opened.agents_saved) {
+        if options.focus && opened.machine.is_some() {
+            options.execution = focus::reopened_execution(ctx, opened).await?;
+        }
         spaces.push(Target {
             machine: opened.machine.clone(),
             ..Target::here(&opened.space)
@@ -132,9 +135,10 @@ async fn ensure_resumable(ctx: &Context, resuming: &Resuming, options: &Options)
         "--execution selects a stopped execution of one space"
     );
     let elsewhere = resuming.spaces.iter().find(|space| space.machine.is_some());
-    if let Some(space) = elsewhere {
-        let local_focus = options.focus && resuming.chosen != Chosen::Reopened;
-        let refused = match (local_focus, &options.execution) {
+    if resuming.chosen != Chosen::Reopened
+        && let Some(space) = elsewhere
+    {
+        let refused = match (options.focus, &options.execution) {
             (true, _) => Some("--focus resumes an agent in this terminal"),
             (false, Some(_)) => Some("--execution names an execution of this machine"),
             (false, None) => None,

@@ -40,6 +40,15 @@ pub struct Restore {
     pub last_session: bool,
 }
 
+pub async fn focused_execution(
+    paths: &CommandPaths,
+    space: &Space,
+    resuming: &impl Resuming,
+) -> Result<ExecutionId> {
+    let saved = saved(paths, space, None).await?;
+    Ok(picker::select_agent(resuming, &saved)?.id)
+}
+
 /// Choose the stopped agent of `space` to restore, the `execution` one when
 /// given, else its only one or one `resuming` picks, or else its last
 /// session, making `change` when given; one whose wrapper waits to restore
@@ -54,7 +63,7 @@ pub async fn choose(
     let paths = caller.paths;
     let saved = saved(paths, &space, execution).await?;
     if saved.agents.is_empty() && !saved.sessions.is_empty() {
-        let picked = picker::select_agent(resuming, &saved.sessions, picker::session_label)?;
+        let picked = picker::select_agent(resuming, &saved)?;
         let restore = Restore {
             space,
             picked,
@@ -68,7 +77,7 @@ pub async fn choose(
         let report = commands::report_taken(paths, resuming, (&space, &saved.commands)).await?;
         return Ok(Choice::Commands(report));
     }
-    let picked = picker::select_agent(resuming, &saved.agents, picker::agent_label)?;
+    let picked = picker::select_agent(resuming, &saved)?;
     if picked.waits_in_wrapper {
         return Ok(Choice::Queued(
             start_in_wrapper(caller, &space, &picked, change, resuming).await,

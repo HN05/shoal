@@ -658,8 +658,10 @@ which [takes the space over](#take-over-a-space-from-an-offline-machine) here.
 `shoal restore <id>` [reopens a removed workspace or chat](removal.md#restore-a-removed-space)
 on the machine that keeps its record. That machine runs workspace setup and
 the post-setup hook, then resumes the saved agents unless you pass
-`--no-resume`. With `--focus`, Shoal starts the agent there at once and
-attaches your terminal here. The report names the machine.
+`--no-resume`. With `--focus`, Shoal starts one agent there at once and
+attaches your terminal here. If several stopped agents are available, you
+pick one here. If none stopped, you can pick from the saved sessions.
+The report names the machine.
 
 To open the space here instead, use `shoal move <id> -o FILE` followed by
 `shoal restore --from FILE` while the other machine is online.

@@ -1,9 +1,9 @@
-use super::Resumes;
-use crate::cli::context::CommandContext;
+use super::{Options, Resumes, Resuming, failed_starts, reports};
+use crate::cli::context::{CommandContext, Context};
+use crate::client::output::{restore::Reopened, resume::Queued};
 use anyhow::{Context as _, Result, bail};
-
-use super::{Options, Resuming, failed_starts, reports};
-use crate::client::output::resume::Queued;
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_workers::resume::space::focused_execution;
 
 pub(super) async fn here<C: Resumes>(
     ctx: &CommandContext<C>,
@@ -32,6 +32,19 @@ pub(super) async fn here<C: Resumes>(
         return failed_starts::retry_here(ctx, &failed, change).await;
     }
     super::space::here(ctx, space.selector.clone(), options.execution, change).await
+}
+
+pub(super) async fn reopened_execution(
+    ctx: &Context,
+    opened: &Reopened,
+) -> Result<Option<ExecutionId>> {
+    if opened.removed.launch.is_some() {
+        return Ok(None);
+    }
+    let reporting = reports::Reporting(ctx);
+    focused_execution(&ctx.paths, &opened.space, &reporting)
+        .await
+        .map(Some)
 }
 
 async fn attach_reopened<C: Resumes>(

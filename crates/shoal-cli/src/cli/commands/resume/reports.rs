@@ -31,7 +31,7 @@ impl Resuming for Reporting<'_> {
     fn pick_agent(&self, agents: &[SavedSession], labels: &[String]) -> Result<SavedSession> {
         ensure!(
             self.0.interactive(),
-            "multiple stopped agents; select one with --execution <id>"
+            "multiple saved agents. Run shoal resume --focus --execution <id> on the space’s machine"
         );
         let choices: Vec<_> = (agents.iter().cloned())
             .zip(labels.iter().map(String::as_str))
