@@ -261,8 +261,7 @@ impl Fixture {
 
     pub(crate) fn save_stopped_command(&mut self, workspace: &Value) {
         let space = workspace["id"].as_str().unwrap();
-        let mut db = self.database();
-        self.restart_after(|| {
+        self.edit_database(|mut db| {
             shoal_agents::saved_agents::seeds::command_into(
                 &mut db,
                 &space.into(),

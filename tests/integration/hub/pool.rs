@@ -201,8 +201,7 @@ fn assert_trigger_source(source: &serde_json::Value) {
 }
 
 pub(super) fn pooled(hub: &Base) -> usize {
-    let database = hub.root.path().join("state/state.db");
-    let database = shoal_store::test_support::open_database(&database).unwrap();
+    let database = hub.database();
     shoal_store::test_support::kept_keys(&database, "hub_pool")
         .unwrap()
         .len()

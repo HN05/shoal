@@ -873,8 +873,7 @@ fn repository_removal_deletes_local_checkout_workspaces_and_leases_and_stops_com
         codex["projects"]["/keep"]["trust_level"].as_str(),
         Some("trusted")
     );
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
+    let db = fixture.database();
     for table in ["executions", "repository_operations"] {
         assert_eq!(
             db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r
@@ -1163,8 +1162,7 @@ fn repository_removal_preserves_resources_on_failure_and_retries_after_restart()
         fs::read_to_string(fixture.root.path().join("sim-devices.json")).unwrap(),
         "[]"
     );
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
+    let db = fixture.database();
     let requests = shoal_store::test_support::kept_keys(&db, "simulator_clean_requests").unwrap();
     assert!(!requests.is_empty());
 }

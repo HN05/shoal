@@ -42,6 +42,19 @@ pub fn home() -> Home {
     root
 }
 
+pub struct Snapshot {
+    database: rusqlite::Connection,
+    _directory: tempfile::TempDir,
+}
+
+impl std::ops::Deref for Snapshot {
+    type Target = rusqlite::Connection;
+
+    fn deref(&self) -> &Self::Target {
+        &self.database
+    }
+}
+
 impl Base {
     pub fn start(root: Home, config: &str, name: &str, files: &[(&str, &str)]) -> Self {
         Self::start_with_env(root, (config, &[]), name, files)
@@ -220,14 +233,29 @@ impl Base {
         support::daemon_client::space_id(self.root.path(), name)
     }
 
-    pub fn database(&self) -> rusqlite::Connection {
-        shoal_store::test_support::open_database(self.root.path().join("state/state.db")).unwrap()
+    pub fn database(&self) -> Snapshot {
+        let directory = tempfile::tempdir_in(self.root.path()).unwrap();
+        let path = directory.path().join("copy.db");
+        self.copy_store(&path);
+        Snapshot {
+            database: shoal_store::test_support::open_database(path).unwrap(),
+            _directory: directory,
+        }
+    }
+
+    pub fn copy_store(&self, destination: &Path) {
+        let response = self.request(json!({"copy_store": {"destination": destination}}));
+        assert!(destination.is_file(), "{response}");
+    }
+
+    pub fn edit_database(&mut self, change: impl FnOnce(rusqlite::Connection)) {
+        let path = self.root.path().join("state/state.db");
+        self.restart_after(|| change(shoal_store::test_support::open_database(path).unwrap()));
     }
 
     pub fn save_agent(&mut self, id: &str, execution: &str, json: &str) {
         let (space, execution) = (id.into(), execution.into());
-        let mut db = self.database();
-        self.restart_after(|| {
+        self.edit_database(|mut db| {
             let save = shoal_agents::saved_agents::seeds::saved_json_into;
             save(&mut db, &space, &execution, json).unwrap();
         });
@@ -236,23 +264,20 @@ impl Base {
     /// Put the workspace `id` in `state`, as an operation the daemon was
     /// making when it stopped leaves it.
     pub fn put_workspace(&mut self, id: &str, state: shoal_protocol::state::WorkspaceState) {
-        let mut db = self.database();
-        self.restart_after(|| {
+        self.edit_database(|mut db| {
             shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, state).unwrap();
         });
     }
 
     pub fn save_last_session(&mut self, id: &str, json: &str) {
-        let mut db = self.database();
-        self.restart_after(|| {
+        self.edit_database(|mut db| {
             let save = shoal_agents::saved_agents::seeds::last_session_into;
             save(&mut db, &id.into(), json).unwrap();
         });
     }
 
     pub fn forget_saved(&mut self, execution: &str) {
-        let mut db = self.database();
-        self.restart_after(|| {
+        self.edit_database(|mut db| {
             shoal_agents::saved_agents::seeds::forget_in(&mut db, &execution.into()).unwrap();
         });
     }
@@ -260,8 +285,7 @@ impl Base {
     /// Record `execution` in place of its earlier record, as the daemon
     /// does.
     pub fn record_execution(&mut self, execution: &shoal_protocol::model::Execution) {
-        let mut db = self.database();
-        self.restart_after(|| {
+        self.edit_database(|mut db| {
             let seed = |tx: &shoal_store::Write<'_>| {
                 shoal_store::test_support::seeds::execution(tx, execution)
             };
@@ -271,8 +295,7 @@ impl Base {
 
     /// Forget the execution `id`, as its end does.
     pub fn forget_execution(&mut self, id: &str) {
-        let mut db = self.database();
-        self.restart_after(|| {
+        self.edit_database(|mut db| {
             let seed = |tx: &shoal_store::Write<'_>| {
                 shoal_store::test_support::seeds::ended_execution(tx, &id.into())
             };

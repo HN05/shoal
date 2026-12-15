@@ -950,7 +950,11 @@ fn simulator_mutations_observe_persisted_audits_and_failure_retains_ownership(fa
         ]);
         Some(sim)
     };
-    fs::write(fixture.root.path().join("sim-observe-db"), "").unwrap();
+    fs::write(
+        fixture.root.path().join("sim-observe-db"),
+        crate::support::shoal_binary(),
+    )
+    .unwrap();
     fs::write(fixture.root.path().join("sim-fail"), failure).unwrap();
     let profile = if failure == "delete" {
         "tablet"
