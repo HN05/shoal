@@ -1,40 +1,11 @@
 use super::*;
-use crate::{
-    client::connection::CommandPaths,
-    terminal::{Session, Sessions},
-};
-use futures_util::future::BoxFuture;
+use crate::client::connection::CommandPaths;
 use shoal_protocol::{
     model::{DiskProblem, DiskStatus, QueueEntry, QueuePart},
     protocol::{self, Body, Method, Operation, QueueMethod, Request, Response},
-    sessions::Origin,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use shoal_terminal::test_support::agent_host::AgentHost;
 use tokio::net::UnixListener;
-
-struct SuccessfulHost(AtomicBool);
-
-impl Sessions for SuccessfulHost {
-    fn session_at<'a>(&'a self, _: &'a Origin) -> BoxFuture<'a, Result<Option<Session>>> {
-        Box::pin(async { Ok(None) })
-    }
-}
-
-impl Attaches for SuccessfulHost {
-    fn run_agent<'a>(
-        &'a self,
-        _: &'a Start<'a>,
-        _: Owner<'a>,
-        _: &'a crate::agent::Agent,
-    ) -> BoxFuture<'a, Result<String>> {
-        self.0.store(true, Ordering::SeqCst);
-        Box::pin(async { Ok("empty-session".into()) })
-    }
-
-    fn launcher_program(&self) -> &'static str {
-        "fixture"
-    }
-}
 
 #[tokio::test]
 async fn a_successful_host_return_still_reports_a_requeued_launch() -> Result<()> {
@@ -99,7 +70,7 @@ async fn a_successful_host_return_still_reports_a_requeued_launch() -> Result<()
         nested_in: None,
         inherited: caller.env,
     };
-    let host = SuccessfulHost(AtomicBool::new(false));
+    let host = AgentHost::returning("empty-session");
     let space = AgentSpace::of(&chat);
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(60),
@@ -107,10 +78,7 @@ async fn a_successful_host_return_still_reports_a_requeued_launch() -> Result<()
     )
     .await?;
     daemon.await??;
-    assert!(
-        host.0.load(Ordering::SeqCst),
-        "host did not run the agent callback"
-    );
+    assert!(host.called(), "host did not run the agent callback");
     let message = result
         .expect_err("the requeued launch returned success")
         .to_string();
