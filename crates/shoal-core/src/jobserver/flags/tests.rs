@@ -88,19 +88,6 @@ fn direct_cargo_forwards_descriptors_to_build_scripts() {
 }
 
 #[test]
-fn env_and_shell_wrappers_preserve_cargo_descriptors() {
-    let mut command = Command::new("/usr/bin/env");
-    command.args([
-        "--",
-        "FOO=bar",
-        "/bin/bash",
-        "-lc",
-        "exec env FOO=baz /usr/bin/cargo build",
-    ]);
-    assert!(runs_cargo(&command), "{command:?}");
-}
-
-#[test]
 fn scripts_that_may_close_descriptors_keep_fifo_access() {
     for script in [
         "python3 build.py",

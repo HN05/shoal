@@ -293,11 +293,33 @@ fn make_accepts_the_jobserver_that_cargo_build_scripts_forward() {
 
 #[test]
 fn make_accepts_the_jobserver_forwarded_through_shell_and_cargo() {
+    check_wrapped_cargo("sh", &["-c", "cargo build --offline --quiet"]);
+}
+
+#[test]
+fn shell_options_before_c_preserve_cargo_descriptors() {
+    check_wrapped_cargo("bash", &["-e", "-c", "cargo build --offline --quiet"]);
+}
+
+#[test]
+fn env_unset_preserves_cargo_descriptors() {
+    check_wrapped_cargo(
+        "env",
+        &[
+            "-u",
+            "RUSTC_WRAPPER",
+            "cargo",
+            "build",
+            "--offline",
+            "--quiet",
+        ],
+    );
+}
+
+fn check_wrapped_cargo(program: &str, args: &[&str]) {
     check_forwarding(|dir| {
-        let mut command = Command::new("sh");
-        command
-            .args(["-c", "cargo build --offline --quiet"])
-            .current_dir(dir);
+        let mut command = Command::new(program);
+        command.args(args).current_dir(dir);
         command
     });
 }

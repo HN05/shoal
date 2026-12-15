@@ -1,9 +1,8 @@
-use std::{
-    ffi::{OsStr, OsString},
-    os::fd::RawFd,
-    path::Path,
-    process::Command,
-};
+use std::{ffi::OsString, os::fd::RawFd, path::Path, process::Command};
+
+mod cargo;
+
+use cargo::runs_cargo;
 
 const FIFO_IF_SUPPORTED: &str =
     "$(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:";
@@ -52,54 +51,6 @@ fn gnu_make_flags(inherited: Option<OsString>, path: &Path, fd: RawFd, make: &st
         ));
     }
     flags
-}
-
-fn runs_cargo(command: &Command) -> bool {
-    let mut args = command.get_args();
-    match wrapped_program(command.get_program(), &mut args) {
-        Some("cargo") => true,
-        Some("sh" | "bash" | "dash" | "zsh" | "ksh") => {
-            shell_script(args).is_some_and(shell_runs_cargo)
-        }
-        _ => false,
-    }
-}
-
-fn wrapped_program<'a>(
-    mut program: &'a OsStr,
-    args: &mut impl Iterator<Item = &'a OsStr>,
-) -> Option<&'a str> {
-    loop {
-        let name = Path::new(program).file_name()?.to_str()?;
-        if name != "env" {
-            return Some(name);
-        }
-        program = args.find(|arg| !arg.as_encoded_bytes().contains(&b'=') && *arg != "--")?;
-    }
-}
-
-fn shell_script<'a>(mut args: impl Iterator<Item = &'a OsStr>) -> Option<&'a str> {
-    let options = args.next()?.to_str()?.strip_prefix('-')?;
-    if !options.ends_with('c') {
-        return None;
-    }
-    args.next()?.to_str()
-}
-
-fn shell_runs_cargo(script: &str) -> bool {
-    if script
-        .trim()
-        .contains([';', '|', '&', '\n', '`', '$', '(', ')'])
-    {
-        return false;
-    }
-    let mut words = script.split_ascii_whitespace().map(OsStr::new);
-    let Some(program) =
-        words.find(|word| *word != "exec" && !word.as_encoded_bytes().contains(&b'='))
-    else {
-        return false;
-    };
-    wrapped_program(program, &mut words) == Some("cargo")
 }
 
 fn job_options(command: &Command, path: &Path, fd: RawFd) -> (String, String) {
