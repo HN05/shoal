@@ -28,7 +28,7 @@ async fn failed_waits_and_prompts_log_once_and_retry_until_the_agent_is_prompted
     let prompting = prompt_when_due(&paths, &space, None, || async {
         sent.set(sent.get() + 1);
         anyhow::ensure!(sent.get() > 2, "terminal unavailable");
-        Ok(())
+        Ok(Prompt::Sent)
     });
 
     let daemon = async {
@@ -49,6 +49,34 @@ async fn failed_waits_and_prompts_log_once_and_retry_until_the_agent_is_prompted
         let prompted = answer(&listener, Body::Ok).await;
         assert_eq!(prompted["await_agent_wake"]["due"], false);
         assert_eq!(sent.get(), 3);
+    };
+    tokio::select! {
+        () = prompting => panic!("the wrapper stopped waiting"),
+        () = daemon => (),
+        () = tokio::time::sleep(Duration::from_secs(600)) => panic!("no prompt"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_skipped_prompt_rearms_without_waiting_for_delivery() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::new(Paths::for_test(root.path()), None);
+    std::fs::create_dir_all(paths.socket.parent().unwrap()).unwrap();
+    let listener = UnixListener::bind(&paths.socket).unwrap();
+    let space = SpaceId::from("chat");
+    let claimed = Cell::new(true);
+    let prompting = prompt_when_due(&paths, &space, None, || async {
+        Ok(if claimed.replace(false) {
+            Prompt::Skipped
+        } else {
+            Prompt::Sent
+        })
+    });
+    let daemon = async {
+        for due in [true, true, false] {
+            let request = answer(&listener, Body::Ok).await;
+            assert_eq!(request["await_agent_wake"]["due"], due, "{request}");
+        }
     };
     tokio::select! {
         () = prompting => panic!("the wrapper stopped waiting"),

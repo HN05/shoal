@@ -20,7 +20,9 @@ module sleep {
 
   // links::wait::wake and turn_state::save
   val due = s.mode != Manual and not(s.working) and s.pending.exclude(Set(Passive)) != Set()
-  action arm = all { due, s' = s.with("armed", true) }
+  action arm = all { not(s.armed), due, s' = s.with("armed", true) }
+  // execution::wake::prompt_when_due when a claim or sleep prevents submission.
+  action skipPrompt = all { s.armed, s' = s.with("armed", false) }
   action wake = all {
     s.armed, due,
     s' = s.with("working", true).with("armed", false).with("pending", Set())
@@ -32,10 +34,14 @@ module sleep {
   action step = any {
     request(Turn, true), request(Recurring, false), request(Manual, false),
     request(Awake, false), receive(Passive), receive(Waking), receive(Timer),
-    arm, wake, finish, restart
+    arm, skipPrompt, wake, finish, restart
   }
 
   val invariants = (s.mode == Manual or s.pending == Set(Passive)) implies not(due)
+
+  run aSkippedPromptRearmsTest = init.then(receive(Waking)).then(arm)
+    .then(skipPrompt).expect(due and not(s.armed))
+    .then(arm).then(wake).expect(s.working and s.pending == Set())
 
   run sleepOvertakesWakeTest = init.then(receive(Waking)).then(arm)
     .then(request(Manual, false)).then(receive(Passive)).then(restart)

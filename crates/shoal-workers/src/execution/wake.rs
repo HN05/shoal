@@ -75,12 +75,18 @@ pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Wak
             report_typing(&paths, &workspace, &execution).await;
             if !crate::client::agent_updates::waiting(&paths, SpaceSelector::id(&workspace)).await?
             {
-                return Ok(());
+                return Ok(Prompt::Skipped);
             }
-            session.submit(WAKE_PROMPT).await
+            session.submit(WAKE_PROMPT).await?;
+            Ok(Prompt::Sent)
         })
         .await
     }))
+}
+
+enum Prompt {
+    Sent,
+    Skipped,
 }
 
 async fn prompt_when_due<S>(
@@ -89,16 +95,17 @@ async fn prompt_when_due<S>(
     hooked: Option<ExecutionId>,
     submit: impl Fn() -> S,
 ) where
-    S: Future<Output = Result<()>>,
+    S: Future<Output = Result<Prompt>>,
 {
     loop {
         retry_wake(paths, space, || async {
             await_wake(paths, space, true, hooked.clone()).await;
-            submit().await.context("cannot submit the wake prompt")
+            if let Prompt::Sent = submit().await.context("cannot submit the wake prompt")? {
+                await_wake(paths, space, false, hooked.clone()).await;
+            }
+            Ok(())
         })
         .await;
-        // A successful submission may still be waiting for the agent to read it.
-        await_wake(paths, space, false, hooked.clone()).await;
     }
 }
 
