@@ -1933,6 +1933,31 @@ async fn removing_the_worker_of_a_worktree_another_space_holds_keeps_it_for_that
 }
 
 #[tokio::test]
+async fn the_record_of_a_worker_whose_worktree_stayed_does_not_leave_the_machine() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(&manager, &keeper.id, &workspace).await;
+    let unsaved = UnsavedWork::default();
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager.spaces)
+        .remove(&*manager, &selector, manual(&unsaved, false))
+        .await
+        .unwrap();
+
+    let file = manager.root.path().join("exported");
+    let carrying = shoal_protocol::transfer::Carrying::Subtree;
+    let refused = (manager.spaces)
+        .export_removed_space(&*manager, &selector, file, &carrying)
+        .await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("stayed on this machine"), "{error}");
+}
+
+#[tokio::test]
 async fn a_restored_worker_works_again_in_the_worktree_that_stayed() {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager

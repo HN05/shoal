@@ -4,7 +4,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::transfer::ManifestExt;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::BTreeMap;
@@ -118,6 +118,13 @@ impl Spaces {
         carrying: &Carrying,
     ) -> Result<Prepared> {
         let (removed, carried) = self.record_with_taken(selector, carrying).await?;
+        for record in std::iter::once(&removed).chain(&carried) {
+            ensure!(
+                record.worked_in.is_none(),
+                "the worktree {} worked in stayed on this machine for the spaces that hold it, so its record cannot leave; restore it here",
+                record.name
+            );
+        }
         let mut settings = Vec::new();
         for record in std::iter::once(&removed).chain(&carried) {
             settings.push(
