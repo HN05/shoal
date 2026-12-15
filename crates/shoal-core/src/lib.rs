@@ -35,6 +35,7 @@ pub mod process;
 pub mod profile;
 pub mod proxy;
 pub mod python;
+mod redaction;
 pub mod releases;
 pub mod removal;
 pub mod repository;
