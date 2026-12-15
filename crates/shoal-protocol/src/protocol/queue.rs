@@ -25,6 +25,7 @@ pub enum QueueMethod {
     /// Every joined machine's queue, each machine's read through the hub,
     /// with those that cannot answer at once listed as unreachable.
     ListQueueEverywhere,
+    ListMachineQueue(crate::hub::Location),
     QueuedPlan {
         entry: QueueEntryId,
     },
@@ -163,6 +164,7 @@ impl QueueMethod {
             Self::QueueHold { .. } => Lifetime::Resumed,
             Self::QueueAgent { .. }
             | Self::ListQueue
+            | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
@@ -185,6 +187,7 @@ impl QueueMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
             Self::ListQueue
+            | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::BlockerDone { .. } => true,
@@ -207,6 +210,7 @@ impl QueueMethod {
     pub(super) fn repeatable(&self) -> bool {
         match self {
             Self::ListQueue
+            | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::BlockerDone { .. } => true,
@@ -235,6 +239,7 @@ impl QueueMethod {
             }
             Self::QueueAgent { .. }
             | Self::ListQueue
+            | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
@@ -270,9 +275,11 @@ impl QueueMethod {
             | Self::GrantPooled { .. }
             | Self::BlockerDone { .. }
             | Self::ListQueue
+            | Self::ListMachineQueue(crate::hub::Location::Here)
             | Self::QueueRemove { .. }
             | Self::QueueStart { .. } => Forwarding::Online,
             Self::QueueAgent { .. }
+            | Self::ListMachineQueue(crate::hub::Location::Other(_))
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
@@ -296,6 +303,7 @@ impl QueueMethod {
             // It names the space its entry's start opened.
             Self::QueueAttach { .. }
             | Self::ListQueue
+            | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }

@@ -2,15 +2,15 @@
 //! other machine's through the hub.
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use futures_util::future::join_all;
 use shoal_protocol::hub::{
-    Machine, Member,
+    Location, Machine, Member,
     directory::{HubView, Listed, ListedRepository},
 };
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::{MachineEntry, PooledEntry, QueueEntry, Queues, UnreachableQueue};
-use shoal_protocol::protocol::{Operation, QueueMethod};
+use shoal_protocol::protocol::{Body, Operation, QueueMethod};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller, time::UnixTime};
 
@@ -23,6 +23,41 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 type Answer = Result<Vec<QueueEntry>, String>;
 
 impl Coordination {
+    pub async fn machine_queue(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        location: Location,
+    ) -> Result<Queues> {
+        let Location::Other(id) = location else {
+            return Ok(listing(
+                self.visible_queue(daemon).await?,
+                None,
+                Vec::new(),
+                &[],
+            ));
+        };
+        let view = hub_view(daemon)
+            .await
+            .map_err(anyhow::Error::msg)?
+            .context("this machine has no hub")?;
+        let machine = view
+            .directory
+            .machine(&id)
+            .with_context(|| format!("the hub lists no machine {id}"))?;
+        let list = QueueMethod::ListMachineQueue(Location::Here);
+        let parts = ask_queue(daemon, machine, caller, list)
+            .await
+            .map_err(anyhow::Error::msg)?;
+        let mut queues = Queues::from_parts(parts);
+        queues.entries = queues
+            .entries
+            .into_iter()
+            .map(|listed| elsewhere(machine, listed.entry, &view.directory.repositories))
+            .collect();
+        Ok(queues)
+    }
+
     /// The entries `caller` sees in every joined machine's queue: this
     /// machine's first, then each other machine's, which that machine
     /// lists for `caller`.
@@ -65,14 +100,23 @@ async fn hub_view(daemon: &dyn Daemon) -> Result<Option<HubView>, String> {
 /// The queue `member` lists for `caller`, asked through the hub, or why it
 /// does not answer within [`ANSWER_WITHIN`].
 async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: &Caller) -> Answer {
+    ask_queue(daemon, member, caller, QueueMethod::ListQueue).await
+}
+
+async fn ask_queue<T: TryFrom<Body, Error = anyhow::Error>>(
+    daemon: &dyn Daemon,
+    member: &Member,
+    caller: &Caller,
+    method: QueueMethod,
+) -> Result<T, String> {
     if !member.connected {
         return Err(member.offline(UnixTime::now()));
     }
-    let list = Operation::Queue(QueueMethod::ListQueue);
+    let list = Operation::Queue(method);
     let asked = daemon.relay().ask_machine(member, list, caller);
     match tokio::time::timeout(ANSWER_WITHIN, asked).await {
         Ok(body) => body
-            .and_then(Vec::<QueueEntry>::try_from)
+            .and_then(T::try_from)
             .map_err(|error| format!("{error:#}")),
         Err(_) => Err(format!(
             "machine {} did not answer within {} seconds",

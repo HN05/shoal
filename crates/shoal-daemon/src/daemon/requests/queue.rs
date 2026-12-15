@@ -1,5 +1,7 @@
 //! The daemon's answers to [`QueueMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+mod listing;
+
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
@@ -78,17 +80,10 @@ pub(super) async fn handle(
         QueueMethod::ListQueue => {
             Body::QueueEntries(manager.coordination.visible_queue(&**manager).await?)
         }
-        QueueMethod::ListQueueEverywhere => {
-            let queues = manager
-                .coordination
-                .queues_everywhere(&**manager, caller)
-                .await;
-            let parts = queues.map(|mut queues| {
-                queues.disk = manager.disk_status.borrow().clone();
-                queues.into_parts()
-            });
-            return Ok(Answer::pages(parts, Body::QueuesEverywhere));
+        QueueMethod::ListMachineQueue(location) => {
+            return Ok(listing::read(manager, caller, Some(location)).await);
         }
+        QueueMethod::ListQueueEverywhere => return Ok(listing::read(manager, caller, None).await),
         QueueMethod::QueuedPlan { entry } => {
             Body::QueuedPlan(manager.agents.queued_plan(&entry).await?)
         }
@@ -232,6 +227,7 @@ impl Checked for QueueMethod {
             }
             Self::QueueAgent { .. } | Self::AdmitCommand { .. } => Some(TargetCheck::Workspace),
             Self::ListQueue
+            | Self::ListMachineQueue(_)
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
@@ -260,6 +256,7 @@ impl Scoped for QueueMethod {
         Ok(match self {
             // Each answer confines the entries to those below the caller.
             QueueMethod::ListQueue
+            | QueueMethod::ListMachineQueue(_)
             | QueueMethod::ListQueueEverywhere
             | QueueMethod::QueueRemove { .. } => None,
             QueueMethod::CancelPooled { space } | QueueMethod::BlockerDone { space } => Some(space),

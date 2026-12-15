@@ -1205,6 +1205,12 @@ The caller's daemon asks each other machine for its queue through the hub, as
 the caller, and waits a few seconds at most. A machine that is offline or does
 not answer is listed as unreachable, so one slow machine fails no listing.
 
+A single-machine listing asks only that machine. It fails if the machine
+cannot answer, since no other queue can supply its entries. It keeps the
+repository origins that let a caller filter another machine's entries.
+The selected daemon supplies its [live disk report](protection.md#live-disk-reports)
+with the entries, even when its queue is empty.
+
 An entry's ID is its machine's own. A start or cancel of another machine's
 entry names that machine, and goes there through the hub. That machine checks
 the caller's scope and permissions as it does for its own callers.

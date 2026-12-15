@@ -136,6 +136,14 @@ pub async fn everywhere(daemon: &impl Daemon) -> Result<Queues> {
     Ok(Queues::from_parts(parts))
 }
 
+pub async fn on_machine(
+    daemon: &impl Daemon,
+    location: shoal_protocol::hub::Location,
+) -> Result<Queues> {
+    let parts = pages(daemon, QueueMethod::ListMachineQueue(location)).await?;
+    Ok(Queues::from_parts(parts))
+}
+
 /// Record `space` as the workspace the starting `entry` opened, or the
 /// existing one the waiting launch `entry` opens, or the chat the launch
 /// `entry` starts its agent in.

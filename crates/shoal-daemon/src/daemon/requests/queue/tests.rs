@@ -18,7 +18,7 @@ use crate::{
         answer::Answer,
         test_support::{global_config, manager, repository},
     },
-    model::{QueueEntry, Queues},
+    model::{DiskProblem, DiskStatus, MachineEntry, QueueEntry, Queues},
     protocol::{Body, QueueMethod, Response, RetryStart},
     state::QueueKind,
 };
@@ -148,11 +148,23 @@ fn waiting(id: &str, repository: &str) -> QueueEntry {
     .unwrap()
 }
 
-#[tokio::test]
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "any other body is not the queue's"
 )]
+async fn listed_queues(manager: &Arc<Manager>, method: QueueMethod) -> Queues {
+    let answer = super::handle(manager, method, Caller::root());
+    let Answer::Pages(pages) = answer.await.unwrap() else {
+        panic!("the queue is not listed in pages");
+    };
+    let parts = (pages.unwrap().into_iter()).flat_map(|page| match page {
+        Body::QueuesEverywhere(parts) => parts,
+        body => panic!("not a page of the queue: {body:?}"),
+    });
+    Queues::from_parts(parts.collect())
+}
+
+#[tokio::test]
 async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positions() {
     let (_temp, manager) = manager().await;
     let near = seeds::QueueEntry::new("near", QueueKind::Launch, EntryState::Queued);
@@ -162,16 +174,7 @@ async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positio
     let fedora = Body::QueueEntries(vec![waiting("away", "shoal")]);
     let (_link, forwarded) = join_with_fedora(&manager, fedora).await;
 
-    let answer = super::handle(&manager, QueueMethod::ListQueueEverywhere, Caller::root());
-    let Answer::Pages(pages) = answer.await.unwrap() else {
-        panic!("the queue is not listed in pages");
-    };
-    let parts = (pages.unwrap().into_iter()).flat_map(|page| match page {
-        Body::QueuesEverywhere(parts) => parts,
-        body => panic!("not a page of the queue: {body:?}"),
-    });
-    let queues = Queues::from_parts(parts.collect());
-
+    let queues = listed_queues(&manager, QueueMethod::ListQueueEverywhere).await;
     let listed: Vec<_> = (queues.entries.iter())
         .map(|listed| {
             let machine = listed.machine.as_ref().map(|machine| machine.name.clone());
@@ -224,5 +227,56 @@ async fn a_cancel_of_another_machine_s_entry_goes_to_that_machine() {
     assert_eq!(
         *forwarded.lock().unwrap(),
         [serde_json::json!({"queue_remove": {"entry": "away"}})]
+    );
+}
+
+fn disk(machine: &str) -> DiskStatus {
+    DiskStatus {
+        machine: machine.into(),
+        path: "/home".into(),
+        problem: DiskProblem::LowSpace,
+        free_bytes: Some(0),
+        reopen_bytes: 1024,
+        cleanup_exhausted: true,
+    }
+}
+
+#[tokio::test]
+async fn selecting_one_queue_keeps_its_repository_origins_and_disk_report() {
+    use shoal_protocol::hub::Location;
+
+    let (_temp, manager) = manager().await;
+    manager.disk_status.send_replace(Some(disk("laptop")));
+    let fedora = Queues {
+        disk: Some(disk("fedora")),
+        entries: vec![MachineEntry {
+            machine: None,
+            here: true,
+            repository: None,
+            entry: waiting("away", "shoal"),
+        }],
+        ..Queues::default()
+    };
+    let reply = Body::QueuesEverywhere(fedora.into_parts());
+    let (_link, forwarded) = join_with_fedora(&manager, reply).await;
+    let list = |location| listed_queues(&manager, QueueMethod::ListMachineQueue(location));
+    let remote = list(Location::Other("fedora".into())).await;
+    assert_eq!(remote.entries.len(), 1);
+    assert_eq!(remote.entries[0].repository.as_ref().unwrap().name, "shoal");
+    assert_eq!(remote.disk, Some(disk("fedora")));
+    assert!(remote.unreachable.is_empty(), "{remote:?}");
+    let local = list(Location::Here).await;
+    assert!(local.entries.is_empty(), "{local:?}");
+    assert_eq!(local.disk, Some(disk("laptop")));
+    let error = manager
+        .coordination
+        .machine_queue(&*manager, Caller::root(), Location::Other("mac".into()))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("offline"), "{error}");
+    assert_eq!(
+        *forwarded.lock().unwrap(),
+        [serde_json::json!({"list_machine_queue": "here"})]
     );
 }
