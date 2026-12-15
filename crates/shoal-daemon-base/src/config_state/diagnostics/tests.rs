@@ -12,23 +12,26 @@ fn an_unresolved_error_alerts_once_and_alerts_again_after_a_fix() {
         reason: "expected a boolean".into(),
     };
     assert_eq!(
-        reported.changed([file.clone()], &[error.clone()]),
-        [error.clone()]
+        reported.changed([file.clone()], std::slice::from_ref(&error)),
+        std::slice::from_ref(&error)
     );
     error.line = Some(4);
     assert!(
         reported
-            .changed([file.clone()], &[error.clone()])
+            .changed([file.clone()], std::slice::from_ref(&error))
             .is_empty()
     );
     assert!(reported.changed(["other.toml".into()], &[]).is_empty());
     assert!(
         reported
-            .changed([file.clone()], &[error.clone()])
+            .changed([file.clone()], std::slice::from_ref(&error))
             .is_empty()
     );
     assert!(reported.changed([file.clone()], &[]).is_empty());
-    assert_eq!(reported.changed([file], &[error.clone()]), [error]);
+    assert_eq!(
+        reported.changed([file], std::slice::from_ref(&error)),
+        [error]
+    );
 }
 
 #[test]
@@ -48,4 +51,31 @@ fn a_new_error_does_not_repeat_unchanged_errors() {
         ..error.clone()
     };
     assert_eq!(reported.changed([file], &[error, new.clone()]), [new]);
+}
+
+#[test]
+fn file_errors_are_shared_across_workspaces_and_a_repair_clears_every_read() {
+    let reported = Reported::default();
+    let error = Diagnostic {
+        file: "repo/.shoal/config.toml".into(),
+        setting: vec!["sleep".into()],
+        line: None,
+        column: None,
+        reason: "expected a table".into(),
+    };
+    let reads = |workspace: &str| [PathBuf::from(workspace), PathBuf::from("repo/.shoal")];
+    assert_eq!(
+        reported.changed_files(reads("one"), std::slice::from_ref(&error)),
+        std::slice::from_ref(&error)
+    );
+    assert!(
+        reported
+            .changed_files(reads("two"), std::slice::from_ref(&error))
+            .is_empty()
+    );
+    assert!(reported.changed_files(reads("two"), &[]).is_empty());
+    assert_eq!(
+        reported.changed_files(reads("one"), std::slice::from_ref(&error)),
+        [error]
+    );
 }

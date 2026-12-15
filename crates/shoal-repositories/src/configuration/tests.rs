@@ -302,3 +302,36 @@ async fn recreating_a_deleted_worktree_config_reports_the_error_again() -> anyho
     assert_eq!(ignored_configs(&fixture).await.len(), 1);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_local_file_error_alerts_once_across_workspaces_and_again_after_repair()
+-> anyhow::Result<()> {
+    let fixture = Fixture::new().await;
+    let repo = fixture
+        .register(repository(fixture.root.path(), "repo").display())
+        .await;
+    let one = fixture.record_workspace(&repo, "one", None).await;
+    let two = fixture.record_workspace(&repo, "two", None).await;
+    let bad = "[sleep]\nenabled = 'invalid'\n";
+    fixture.write_local_config(&repo.id, bad).await;
+    for workspace in [&one, &two] {
+        fixture
+            .repositories
+            .workspace_settings(&*fixture.daemon, workspace)
+            .await?;
+    }
+    assert_eq!(ignored_configs(&fixture).await.len(), 1);
+    mark_all_read(&fixture).await;
+    fixture.write_local_config(&repo.id, "").await;
+    fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &two)
+        .await?;
+    fixture.write_local_config(&repo.id, bad).await;
+    fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &one)
+        .await?;
+    assert_eq!(ignored_configs(&fixture).await.len(), 1);
+    Ok(())
+}
