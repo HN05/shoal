@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Result, ensure};
 use shoal_subprocess::checked_output;
 
-use super::release::PACKAGE;
+use super::{inherit_lock, release::PACKAGE};
 
 const SERVER: &str = "Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
 
@@ -29,6 +29,7 @@ impl Slot {
         fs::create_dir_all(cache)?;
         let cache = cache.canonicalize()?;
         let lock = File::options()
+            .read(true)
             .create(true)
             .append(true)
             .open(cache.join("image.lock"))?;
@@ -76,12 +77,18 @@ impl Slot {
         Ok(())
     }
 
+    fn hdiutil(&self) -> Result<Command> {
+        let mut command = Command::new("/usr/bin/hdiutil");
+        inherit_lock(&mut command, &self.lock)?;
+        Ok(command)
+    }
+
     fn attach(&self, work: &Path) -> Result<()> {
         fs::rename(work.join(PACKAGE), &self.image)?;
         fs::create_dir_all(&self.mount)?;
         checked_output(
             "hdiutil",
-            Command::new("/usr/bin/hdiutil")
+            self.hdiutil()?
                 .arg("attach")
                 .arg(&self.image)
                 .args(["-readonly", "-nobrowse", "-noautoopen", "-mountpoint"])
@@ -94,10 +101,7 @@ impl Slot {
     fn detach(&self) -> Result<()> {
         checked_output(
             "hdiutil",
-            Command::new("/usr/bin/hdiutil")
-                .arg("detach")
-                .arg(&self.mount)
-                .output(),
+            self.hdiutil()?.arg("detach").arg(&self.mount).output(),
         )?;
         Ok(())
     }

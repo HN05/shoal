@@ -223,10 +223,11 @@ agent. [Usage](usage.md#when-sessions-are-read) says what the record holds.
 
 `crates/shoal-terminal/specs/rex_install.qnt` models two installers
 competing for the [managed Rex image](terminals.md#managed-rex-binary).
-A crash releases the lock and leaves the image and published binary in
-place. The model treats attach, detach and rename as separate filesystem
-effects. It checks exclusive access, recovery and publication of verified
-copies after the installer releases the lock.
+A surviving helper holds the lock until it exits. A crash leaves the
+image and published binary in place. The model treats attach, detach
+and rename as separate filesystem effects. It checks exclusive access,
+recovery and publication of verified copies after the installer releases
+the lock.
 
 `crates/shoal-terminal/specs/reruns.qnt` models the handoff of a zmx session
 from an agent that stops in its place to its restore's rerun, as

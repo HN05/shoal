@@ -1,6 +1,7 @@
 module rex_install {
   pure val installers = Set(1, 2)
   type Phase = Idle | Locked | Staged | Attached | Copied | Detached | Extracted | Verified
+    | SurvivingAttach | SurvivingDetach
   type Image = Empty | Backing | Mounted
   type Binary = Missing | Wrong | Pinned
   type State = {
@@ -18,7 +19,8 @@ module rex_install {
     published: Missing,
   }
 
-  pure def holds(p: Phase): bool = Set(Locked, Staged, Attached, Copied, Detached).contains(p)
+  pure def holds(p: Phase): bool = Set(Locked, Staged, Attached, Copied, Detached,
+    SurvivingAttach, SurvivingDetach).contains(p)
   val owners = installers.filter(i => holds(s.phase.get(i)))
 
   def move(i: int, p: Phase): State = { ...s, phase: s.phase.set(i, p) }
@@ -73,7 +75,20 @@ module rex_install {
     s' = { ...move(i, Idle), published: s.copy.get(i), copy: s.copy.set(i, Missing) },
   }
 
-  // The OS releases the lock. A retry cannot see a private unfinished copy.
+  action installerExitsDuringHelper(i) = all {
+    or {
+      Set(Staged, Copied).contains(s.phase.get(i)),
+      s.phase.get(i) == Locked and s.image == Mounted,
+    },
+    s' = { ...move(i, if (s.phase.get(i) == Staged) SurvivingAttach else SurvivingDetach),
+           copy: s.copy.set(i, Missing) },
+  }
+
+  action helperFinishes(i) = all {
+    Set(SurvivingAttach, SurvivingDetach).contains(s.phase.get(i)),
+    s' = { ...move(i, Idle), image: if (s.phase.get(i) == SurvivingAttach) Mounted else Backing },
+  }
+
   action interrupt(i) = all {
     s.phase.get(i) != Idle,
     s' = { ...move(i, Idle), copy: s.copy.set(i, Missing) },
@@ -85,6 +100,7 @@ module rex_install {
     any {
       acquire(i), recover(i), stageImage(i), attach(i), copyServer(i, binary),
       detach(i), release(i), verify(i), publish(i), interrupt(i),
+      installerExitsDuringHelper(i), helperFinishes(i),
     }
   }
 
@@ -92,11 +108,21 @@ module rex_install {
     owners.size() <= 1,
     s.published != Wrong,
     installers.forall(i => and {
-      Set(Attached, Copied).contains(s.phase.get(i)) implies s.image == Mounted,
-      Set(Staged, Detached).contains(s.phase.get(i)) implies s.image == Backing,
+      Set(Attached, Copied, SurvivingDetach).contains(s.phase.get(i)) implies s.image == Mounted,
+      Set(Staged, Detached, SurvivingAttach).contains(s.phase.get(i)) implies s.image == Backing,
       s.phase.get(i) == Verified implies s.copy.get(i) == Pinned,
     }),
   }
+
+  run lateAttachBlocksRecoveryTest = init
+    .then(acquire(1)).then(stageImage(1)).then(installerExitsDuringHelper(1))
+    .then(acquire(2)).fail()
+
+  run retryRecoversAfterHelpersExitTest = init
+    .then(acquire(1)).then(stageImage(1)).then(installerExitsDuringHelper(1))
+    .then(helperFinishes(1)).then(acquire(2)).then(installerExitsDuringHelper(2))
+    .then(helperFinishes(2)).then(acquire(1)).then(recover(1))
+    .then(all { assert(s.image == Empty), s' = s })
 
   run interruptedRecoveryTest = init
     .then(acquire(1)).then(stageImage(1)).then(attach(1)).then(interrupt(1))

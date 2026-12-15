@@ -15,6 +15,13 @@ use shoal_http::Client;
 
 use release::{Release, verify};
 
+#[cfg(any(target_os = "macos", test))]
+fn inherit_lock(command: &mut std::process::Command, lock: &fs::File) -> Result<()> {
+    // The helper can outlive the installer. Its stdin keeps the same flock until exit.
+    command.stdin(lock.try_clone()?);
+    Ok(())
+}
+
 pub const API_REVISION: u64 = 31;
 
 pub enum Server {

@@ -222,3 +222,41 @@ async fn offline_retry_detaches_an_interrupted_install() {
     assert!(!mounted.exists(), "{mounted:?}");
     assert!(!cache.join(release::PACKAGE).exists(), "{cache:?}");
 }
+
+#[test]
+fn surviving_helper_holds_install_lock_until_exit() -> Result<()> {
+    use std::{
+        fs::{File, TryLockError},
+        io::{Read, Write},
+        os::{fd::OwnedFd, unix::net::UnixStream},
+    };
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("lock");
+    let lock = File::create_new(&path)?;
+    lock.lock()?;
+    let (mut control, child) = UnixStream::pair()?;
+    let mut helper = {
+        let mut command = Command::new("/bin/sh");
+        inherit_lock(&mut command, &lock)?;
+        command
+            .args(["-c", "exec 3<&0; printf R; read -r line <&2"])
+            .stdout(OwnedFd::from(child.try_clone()?))
+            .stderr(OwnedFd::from(child))
+            .spawn()?
+    };
+    drop(lock);
+    let mut ready = [0];
+    control.read_exact(&mut ready)?;
+    assert_eq!(ready, [b'R']);
+    let contender = File::open(path)?;
+    let attempt = contender.try_lock();
+    control.write_all(b"done\n")?;
+    let status = helper.wait()?;
+    assert!(status.success(), "{status}");
+    assert!(
+        matches!(attempt, Err(TryLockError::WouldBlock)),
+        "{attempt:?}"
+    );
+    contender.try_lock()?;
+    Ok(())
+}
