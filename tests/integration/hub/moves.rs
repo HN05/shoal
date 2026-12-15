@@ -693,3 +693,52 @@ fn check_unfinished_removal(observer: &Base, owner: &Base, work: &str) {
         blocker["name"].as_str()?.contains(&command).then_some(())
     });
 }
+
+#[test]
+fn a_remote_restore_places_session_files_and_trusts_the_worktree_only_on_the_keeper() {
+    let mut hub = machine(true, "app");
+    give_origin(&hub);
+    let work = workspace(&hub, "work");
+    hub.save_last_session(
+        &work,
+        r#"{"execution":"earlier","agent":"claude","mode":"worker","session":"work-session"}"#,
+    );
+    let transcript = ".claude/projects/-work/work-session.jsonl";
+    let source = hub.root.path().join(transcript);
+    fs::create_dir_all(source.parent().unwrap()).unwrap();
+    fs::write(&source, "{\"turn\":1}\n").unwrap();
+    hub.ok(&["rm", &work, "--wait", "--yes"]);
+
+    let env = [("SHOAL_DEV_USER_FILES", "1")];
+    let laptop = Base::start_with_env(home(), ("", &env), "other", &[]);
+    join(&laptop, &hub, "laptop");
+    let moved = hub.ok(&["move", &work, "--machine", "laptop"]);
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    wait_for_keeper(&hub, &work, Keeps::Record);
+    fs::remove_file(&source).unwrap();
+    let keeper = laptop.root.path();
+    assert!(!keeper.join(transcript).exists());
+    assert!(!keeper.join(".claude.json").exists());
+
+    let restored = hub.ok_from(
+        hub.command().env("SHOAL_DEV_USER_FILES", "1"),
+        &["restore", &work, "--no-resume"],
+    );
+    let opened = &restored["reopened"][0];
+    assert_eq!(opened["machine"], "laptop", "{restored}");
+    assert_eq!(opened["warnings"], json!([]), "{restored}");
+    assert_eq!(
+        fs::read_to_string(keeper.join(transcript)).unwrap(),
+        "{\"turn\":1}\n"
+    );
+    let config: Value =
+        serde_json::from_slice(&fs::read(keeper.join(".claude.json")).unwrap()).unwrap();
+    let path = fs::canonicalize(opened["space"]["path"].as_str().unwrap()).unwrap();
+    let directory = path.parent().unwrap().to_str().unwrap();
+    assert_eq!(
+        config["projects"][directory]["hasTrustDialogAccepted"], true,
+        "{config}"
+    );
+    assert!(!source.exists());
+    assert!(!hub.root.path().join(".claude.json").exists());
+}

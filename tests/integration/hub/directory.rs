@@ -69,11 +69,16 @@ pub(super) fn listed(machine: &Base, id: &str, of: &str) -> Value {
 }
 
 pub(super) fn wait_for_keeper(hub: &Base, space: &str, keeps: Keeps) {
+    let here = hub_machine(hub);
     wait_for("the hub to record what the other machine kept", || {
         let kept =
             shoal_store::test_support::kept_records(&hub.database(), "hub_kept_removed").unwrap();
         kept.iter()
-            .any(|(_, row)| row["space_id"] == space && row["keeps"] == keeps.as_str())
+            .any(|(_, row)| {
+                row["space_id"] == space
+                    && row["keeps"] == keeps.as_str()
+                    && row["member_id"] != here
+            })
             .then_some(())
     });
 }
