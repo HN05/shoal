@@ -222,12 +222,10 @@ that reported it open, and an ended or finished session naming no running
 agent. [Usage](usage.md#when-sessions-are-read) says what the record holds.
 
 `crates/shoal-terminal/specs/rex_install.qnt` models two installers
-competing for the [managed Rex image](terminals.md#managed-rex-binary).
-A surviving helper holds the lock until it exits. A crash leaves the
-image and published binary in place. The model treats attach, detach
-and rename as separate filesystem effects. It checks exclusive access,
-recovery and publication of verified copies after the installer releases
-the lock.
+publishing the [managed Rex binary](terminals.md#managed-rex-binary).
+Each checks the archive and extracts a private copy. An interruption
+discards that installer's progress. Only an atomic rename after executable
+verification changes the shared path.
 
 `crates/shoal-terminal/specs/reruns.qnt` models the handoff of a zmx session
 from an agent that stops in its place to its restore's rerun, as

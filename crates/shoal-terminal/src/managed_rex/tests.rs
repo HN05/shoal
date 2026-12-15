@@ -9,31 +9,18 @@ fn hash(bytes: &[u8]) -> String {
 
 fn fixture() -> (Release, Vec<u8>) {
     let root = tempfile::tempdir().unwrap();
-    let mut tool;
-    #[cfg(target_os = "macos")]
-    {
-        let server = root
-            .path()
-            .join("image/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS");
-        fs::create_dir_all(&server).unwrap();
-        fs::write(server.join("rex"), b"new").unwrap();
-        tool = Command::new("hdiutil");
-        tool.args(["create", "-srcfolder", "image", release::PACKAGE]);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        fs::write(root.path().join("rex"), b"new").unwrap();
-        tool = Command::new("tar");
-        tool.args(["-czf", release::PACKAGE, "rex"]);
-    }
+    fs::write(root.path().join("rex"), b"new").unwrap();
+    let mut tool = Command::new("tar");
+    tool.args(["-czf", "release.tar.gz", "rex"]);
     checked_output(
         "package Rex fixture",
         tool.current_dir(root.path()).output(),
     )
     .unwrap();
-    let bytes = fs::read(root.path().join(release::PACKAGE)).unwrap();
+    let bytes = fs::read(root.path().join("release.tar.gz")).unwrap();
     (
         Release {
+            package: release::Package::Tar,
             compatible: vec![],
             url: "https://example.invalid/rex".into(),
             archive: hash(&bytes),
@@ -207,56 +194,60 @@ async fn rejects_checksum(release: &Release, bytes: Vec<u8>, expected: &str) {
     assert!(!binary.try_exists().unwrap(), "{binary:?}");
 }
 
-#[cfg(target_os = "macos")]
+fn disk_image(length: u64) -> (Release, Vec<u8>) {
+    let mut bytes = b"header".to_vec();
+    let start = bytes.len();
+    bytes.extend(hex::decode("fd377a585a000000ff12d9410200210116000000742fe5a30100067072656669786e0000000117071ea461bb06729e7a010000000000595a").unwrap());
+    bytes.extend(hex::decode("fd377a585a000000ff12d9410200210116000000742fe5a301000565777461696c00000000011606c9a57dd506729e7a010000000000595a").unwrap());
+    let package = release::Package::DiskImage {
+        streams: start..bytes.len(),
+        offset: 6,
+        length,
+    };
+    bytes.extend_from_slice(b"trailer");
+    let release = Release {
+        package,
+        compatible: vec![],
+        url: "https://example.invalid/rex.dmg".into(),
+        archive: hash(&bytes),
+        binary: hash(b"new"),
+    };
+    (release, bytes)
+}
+
 #[tokio::test]
-async fn offline_retry_detaches_an_interrupted_install() {
+async fn mac_server_crosses_two_compressed_image_blocks() {
     let root = tempfile::tempdir().unwrap();
-    let cache = root.path().join("cache");
-    let (release, bytes) = fixture();
-    fs::write(root.path().join(release::PACKAGE), bytes).unwrap();
-    image::interrupt(&cache, root.path()).unwrap();
-    let mounted = cache.join("volume/Rex.app");
-    assert!(mounted.exists(), "{mounted:?}");
-    let error = stage(&cache, &release, offline()).await.unwrap_err();
-    assert_eq!(error.to_string(), "offline");
-    assert!(!mounted.exists(), "{mounted:?}");
-    assert!(!cache.join(release::PACKAGE).exists(), "{cache:?}");
+    let (release, bytes) = disk_image(3);
+    let binary = stage(root.path(), &release, async { Ok(bytes) })
+        .await
+        .unwrap();
+    assert_eq!(fs::read(binary).unwrap(), b"new");
+}
+
+#[tokio::test]
+async fn truncated_disk_image_cannot_publish_a_short_server() {
+    let root = tempfile::tempdir().unwrap();
+    let (release, bytes) = disk_image(8);
+    let error = stage(root.path(), &release, async { Ok(bytes) })
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("truncated"), "{error}");
+    assert!(
+        !root.path().join(&release.binary).join("rex").exists(),
+        "{root:?}"
+    );
 }
 
 #[test]
-fn surviving_helper_holds_install_lock_until_exit() -> Result<()> {
-    use std::{
-        fs::{File, TryLockError},
-        io::{Read, Write},
-        os::{fd::OwnedFd, unix::net::UnixStream},
-    };
-    let root = tempfile::tempdir()?;
-    let path = root.path().join("lock");
-    let lock = File::create_new(&path)?;
-    lock.lock()?;
-    let (mut control, child) = UnixStream::pair()?;
-    let mut helper = {
-        let mut command = Command::new("/bin/sh");
-        inherit_lock(&mut command, &lock)?;
-        command
-            .args(["-c", "exec 3<&0; printf R; read -r line <&2"])
-            .stdout(OwnedFd::from(child.try_clone()?))
-            .stderr(OwnedFd::from(child))
-            .spawn()?
-    };
-    drop(lock);
-    let mut ready = [0];
-    control.read_exact(&mut ready)?;
-    assert_eq!(ready, [b'R']);
-    let contender = File::open(path)?;
-    let attempt = contender.try_lock();
-    control.write_all(b"done\n")?;
-    let status = helper.wait()?;
-    assert!(status.success(), "{status}");
-    assert!(
-        matches!(attempt, Err(TryLockError::WouldBlock)),
-        "{attempt:?}"
-    );
-    contender.try_lock()?;
-    Ok(())
+fn missing_disk_image_streams_fail_before_extraction() {
+    let root = tempfile::tempdir().unwrap();
+    let (release, _) = disk_image(3);
+    let error = release
+        .package
+        .extract(b"header", root.path())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("missing Rex disk image streams"), "{error}");
 }

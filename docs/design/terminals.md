@@ -563,12 +563,13 @@ server's API revision or a confirmed stop.
 Shoal pins Rex 1.0.1 (API revision 31) for Intel and ARM64 Macs and for
 x86-64 and ARM64 Linux. It downloads the publisher's stable disk image
 or Linux archive and checks its SHA-256 before extraction. On macOS,
-`hdiutil` mounts the image read-only while Shoal copies the universal
-server from the app's helper bundle. Installers lock one mount point per
-state directory. Each `hdiutil` child inherits the lock so recovery waits
-for a surviving attach or detach to finish. After an interruption the
-next installer detaches the managed image and removes its backing file
-before checking the cache, even offline. On Linux, `tar` extracts `rex`.
+Shoal reads the universal helper from the verified image without mounting
+it. The helper occupies a contiguous range across XZ streams in this
+release. The pin records the compressed byte range, the offset in the
+decoded data and the executable length. When updating the pin, locate
+`Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex` in the HFS+
+partition, map its extents to the image's block table and compare the
+decoded bytes with the helper. On Linux, `tar` extracts `rex`.
 
 Shoal checks the executable's SHA-256 before publishing it by atomic
 rename under `rex/releases/<sha256>/rex` in the state directory. Concurrent

@@ -1,5 +1,3 @@
-#[cfg(target_os = "macos")]
-mod image;
 mod release;
 #[cfg(test)]
 mod tests;
@@ -14,13 +12,6 @@ use anyhow::{Context, Result, ensure};
 use shoal_http::Client;
 
 use release::{Release, verify};
-
-#[cfg(any(target_os = "macos", test))]
-fn inherit_lock(command: &mut std::process::Command, lock: &fs::File) -> Result<()> {
-    // The helper can outlive the installer. Its stdin keeps the same flock until exit.
-    command.stdin(lock.try_clone()?);
-    Ok(())
-}
 
 pub const API_REVISION: u64 = 31;
 
@@ -119,15 +110,12 @@ async fn stage(
     release: &Release,
     download: impl Future<Output = Result<Vec<u8>>>,
 ) -> Result<PathBuf> {
-    #[cfg(target_os = "macos")]
-    image::recover(cache.to_owned()).await?;
     let dest = cache.join(&release.binary);
     let binary = dest.join("rex");
     if usable(binary.clone(), release.binary.clone()).await? {
         return Ok(binary);
     }
-    #[cfg(target_os = "macos")]
-    let cache = cache.to_owned();
+    let package = release.package.clone();
     let bytes = download.await?;
     let archive = release.archive.clone();
     let hash = release.binary.clone();
@@ -135,11 +123,7 @@ async fn stage(
         verify(&bytes, &archive)?;
         fs::create_dir_all(&dest)?;
         let work = tempfile::tempdir_in(&dest)?;
-        fs::write(work.path().join(release::PACKAGE), bytes)?;
-        #[cfg(target_os = "macos")]
-        image::extract(&cache, work.path())?;
-        #[cfg(not(target_os = "macos"))]
-        release::extract(work.path())?;
+        package.extract(&bytes, work.path())?;
         publish(&work.path().join("rex"), &binary, &hash)?;
         Ok(binary)
     })

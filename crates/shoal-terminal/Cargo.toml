@@ -17,6 +17,7 @@ test-support = []
 anyhow.workspace = true
 futures-util.workspace = true
 hex.workspace = true
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
 rustix = { workspace = true, features = ["process", "termios"] }
 serde.workspace = true
 serde_json.workspace = true
