@@ -3,6 +3,8 @@
 //! `docs/design/hub.md` describes. A request another machine forwarded here
 //! is never forwarded again.
 
+mod listings;
+
 use anyhow::Result;
 use shoal_protocol::{
     devices::VouchedDevice,
@@ -41,10 +43,14 @@ pub(super) async fn route(
     manager: &Manager,
     routing: Option<&Routing<'_>>,
     operation: &Operation,
+    listing_on: Option<&shoal_protocol::hub::Location>,
 ) -> Routed {
     let Some(routing) = routing else {
         return Routed::Here;
     };
+    if let Some(location) = listing_on {
+        return listings::route(manager, routing, operation, location).await;
+    }
     let Some(target) = operation.target() else {
         return Routed::Here;
     };

@@ -46,6 +46,7 @@ impl Daemon for Connector {
 
 #[derive(Debug, Clone)]
 pub struct CommandPaths {
+    listing: Option<shoal_protocol::hub::SelectedMachine>,
     paths: Paths,
     /// The scope of the space the process acts for, which it inherited or
     /// acts in; `None` for the user.
@@ -62,8 +63,18 @@ impl CommandPaths {
         Self {
             paths,
             scope,
+            listing: None,
             granted: Arc::default(),
         }
+    }
+
+    pub fn for_listing(mut self, machine: shoal_protocol::hub::SelectedMachine) -> Self {
+        self.listing = Some(machine);
+        self
+    }
+
+    pub fn listing_machine(&self) -> Option<&shoal_protocol::hub::SelectedMachine> {
+        self.listing.as_ref()
     }
 
     pub fn is_scoped(&self) -> bool {
@@ -104,6 +115,12 @@ impl Deref for CommandPaths {
 }
 
 impl Daemon for CommandPaths {
+    fn listing_on(&self) -> Option<shoal_protocol::hub::Location> {
+        self.listing
+            .as_ref()
+            .map(|machine| machine.location.clone())
+    }
+
     fn endpoint(&self) -> Endpoint<'_> {
         Endpoint::Socket(&self.paths)
     }

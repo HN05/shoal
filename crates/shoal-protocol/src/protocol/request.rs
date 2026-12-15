@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 pub struct Request {
     pub protocol: u32,
     pub id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listing_on: Option<crate::hub::Location>,
     pub method: Method,
     #[serde(default)]
     pub scope: Option<crate::scope_tokens::ScopeToken>,
@@ -31,6 +33,7 @@ impl Request {
         Self {
             protocol: VERSION,
             id: 1,
+            listing_on: None,
             method: method.into(),
             scope: None,
             gateway: None,

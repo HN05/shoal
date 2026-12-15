@@ -15,7 +15,7 @@ use super::super::{
 use crate::protocol::SubscriptionMethod;
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) fn handle(
+pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: SubscriptionMethod,
     caller: &Caller,
@@ -31,9 +31,18 @@ pub(super) fn handle(
         log,
         open_items,
     };
+    // The relay checks the original scope. Its vouch expires with the first frame.
+    let remote = super::forwarded::from_elsewhere(manager, scope);
+    let scope = scope.filter(|_| !remote);
+    let keeper = if remote {
+        manager.hub.this_machine(&**manager).await?
+    } else {
+        None
+    };
     let subscriber = subscriptions::Subscriber {
         manager: manager.clone(),
         caller: caller.clone(),
+        keeper,
         scope: scope.cloned(),
     };
     Ok(Answer::connection(move |stream, request_id, guard| {

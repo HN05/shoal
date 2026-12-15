@@ -49,6 +49,13 @@ impl SubscriptionMethod {
 impl SubscriptionMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
+            Self::Subscribe {
+                topics,
+                log: Some(log),
+                open_items,
+            } if topics.is_empty() && open_items.is_empty() && log.space.is_none() => {
+                Forwarding::Streamed
+            }
             Self::Subscribe { .. } => Forwarding::Never,
         }
     }

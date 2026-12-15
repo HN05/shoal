@@ -153,7 +153,7 @@ pub(super) async fn handle(
         Operation::Simulator(method) => simulators::handle(&server.manager, method, caller).await,
         Operation::Container(method) => containers::handle(&server.manager, method, caller).await,
         Operation::Subscription(method) => {
-            subscriptions::handle(&server.manager, method, caller, scope)
+            subscriptions::handle(&server.manager, method, caller, scope).await
         }
         Operation::Trigger(method) => triggers::handle(&server.manager, method, caller).await,
         Operation::Hub(method) => hub::handle(&server.manager, method, caller).await,

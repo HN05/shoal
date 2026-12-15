@@ -48,6 +48,7 @@ pub(super) struct Asked {
 pub(super) struct Subscriber {
     pub manager: Arc<Manager>,
     pub caller: Caller,
+    pub keeper: Option<shoal_protocol::hub::Machine>,
     pub scope: Option<ScopeToken>,
 }
 
@@ -154,7 +155,7 @@ impl Subscriber {
             let copies = topics.contains(&Topic::Alerts);
             let copies = copies.then(|| manager.notifications.watch());
             let stored = Some(manager.store.watch_changes());
-            let others = Others::new(log, follows, copies, stored);
+            let others = Others::new(log, self.keeper.clone(), follows, copies, stored);
             let sent = self.first(&topics, &others).await?;
             anyhow::Ok((others, sent))
         };

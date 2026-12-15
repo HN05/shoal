@@ -303,6 +303,27 @@ impl Hub {
         self.ask_machine(daemon, &member, operation, caller).await
     }
 
+    pub async fn read_listing(
+        &self,
+        daemon: &dyn Daemon,
+        machine: &MemberId,
+        operation: Operation,
+        caller: &Caller,
+    ) -> Result<Elsewhere> {
+        let machine = Member::unlisted(machine.clone());
+        let streamed = operation.forwarding() == Forwarding::Streamed;
+        let request = self
+            .forwarded_to(daemon, &machine, operation, caller)
+            .await?;
+        if streamed {
+            return self
+                .stream_forwarded(daemon, &machine, request, false)
+                .await;
+        }
+        let answer = self.answer_now(daemon, &machine, request).await?;
+        Ok(Elsewhere::Answered(answer))
+    }
+
     pub async fn ask_machine(
         &self,
         daemon: &dyn Daemon,
@@ -313,12 +334,21 @@ impl Hub {
         let request = self
             .forwarded_to(daemon, machine, operation, caller)
             .await?;
+        answered_body(self.answer_now(daemon, machine, request).await?)
+    }
+
+    async fn answer_now(
+        &self,
+        daemon: &dyn Daemon,
+        machine: &Member,
+        request: Forwarded,
+    ) -> Result<Vec<serde_json::Value>> {
         match self
             .send_forwarded(daemon, machine, request, Delivery::Now)
             .await
             .map_err(super::routing::machine_error)?
         {
-            Reply::Answered(answered) => answered_body(answered.frames),
+            Reply::Answered(answered) => Ok(answered.frames),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
     }

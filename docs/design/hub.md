@@ -783,6 +783,19 @@ Every `--machine` without a value names this machine, so each command that
 acts on a machine can name the caller's own without knowing its name, and
 does so on a machine in no network too.
 
+### Machine listings
+
+The caller's daemon resolves a machine selector once. A remote selection
+names the member by ID for every read, including the individual workspace
+reads of a lease listing. A space that moves during the listing cannot
+redirect a read to another machine. Only space lists, lease overviews and
+the machine log accept this route. The selected daemon checks the caller
+as it would for the same local read.
+
+A machine log subscription carries only the log. The relay checks the
+caller's scope while the stream runs. The receiving daemon checks the
+vouch at startup, since the vouch expires with the first frame.
+
 ## Streams
 
 A request whose answer goes on, such as following an agent's session, comes

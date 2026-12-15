@@ -42,6 +42,13 @@ fn answered_by_this_release<T>(answer: Result<T>) -> Result<Option<T>> {
     }
 }
 
+pub async fn select_machine(
+    daemon: &impl Daemon,
+    selector: shoal_protocol::hub::MachineSelector,
+) -> Result<shoal_protocol::hub::SelectedMachine> {
+    request(daemon, protocol::MachineMethod::SelectMachine(selector)).await
+}
+
 pub async fn members(daemon: &impl Daemon) -> Result<Overview> {
     request(daemon, HubMethod::HubMembers).await
 }

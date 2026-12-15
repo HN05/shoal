@@ -387,6 +387,7 @@ impl SpaceMethod {
             | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
+            | Self::ListSpaces { .. }
             | Self::SpaceLog { .. }
             | Self::ReadSessionFile { .. }
             | Self::ReadSessionPage { .. } => Forwarding::Online,
@@ -398,8 +399,7 @@ impl SpaceMethod {
             Self::AttachSession { .. } => Forwarding::Duplex,
             // Each machine judges its own spaces, which a caller's daemon
             // asks every joined machine for.
-            Self::ListSpaces { .. }
-            | Self::JudgeSpaces { .. }
+            Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }

@@ -1,5 +1,5 @@
 use anyhow::{Result, bail};
-use shoal_protocol::hub::Member;
+use shoal_protocol::hub::{Location, MachineSelector, Member, SelectedMachine};
 
 use crate::{
     Hub,
@@ -13,6 +13,30 @@ pub struct Named {
 }
 
 impl Hub {
+    pub async fn select_machine(
+        &self,
+        daemon: &dyn Daemon,
+        selector: MachineSelector,
+    ) -> Result<SelectedMachine> {
+        if let MachineSelector::Named(named) = selector {
+            let Named { machine, own } = self.named_machine(daemon, &named).await?;
+            return Ok(SelectedMachine {
+                name: machine.name,
+                location: if own {
+                    Location::Here
+                } else {
+                    Location::Other(machine.id)
+                },
+                online: own || machine.connected,
+            });
+        }
+        Ok(SelectedMachine {
+            name: self.machine_name(daemon).await,
+            location: Location::Here,
+            online: true,
+        })
+    }
+
     pub async fn named_machine(&self, daemon: &dyn Daemon, named: &str) -> Result<Named> {
         let Some((own, directory)) = self.directory_or_known(daemon).await? else {
             bail!(

@@ -96,7 +96,13 @@ async fn a_large_snapshot_arrives_in_pages() {
 
 async fn seen_records(manager: &Arc<Manager>, caller: &Caller, topics: &[Topic]) -> Vec<Record> {
     let topics = topics.iter().copied().collect();
-    let others = Others::new(None, open_items::OpenItemFollows::default(), None, None);
+    let others = Others::new(
+        None,
+        None,
+        open_items::OpenItemFollows::default(),
+        None,
+        None,
+    );
     let (_, _, records) = seen(manager, caller, &topics, &others).await.unwrap();
     records
         .members()
@@ -165,11 +171,18 @@ async fn sent_after(
 ) -> Vec<Body> {
     let topics: HashSet<Topic> = topics.iter().copied().collect();
     let subscriber = Subscriber {
+        keeper: None,
         manager: manager.clone(),
         caller,
         scope: None,
     };
-    let others = Others::new(None, open_items::OpenItemFollows::default(), None, None);
+    let others = Others::new(
+        None,
+        None,
+        open_items::OpenItemFollows::default(),
+        None,
+        None,
+    );
     let mut changes = manager.view.changes();
     let sent = subscriber.first(&topics, &others).await.unwrap();
     apply().await;
@@ -244,6 +257,7 @@ async fn a_token_revoked_before_the_subscription_watches_ends_it() {
         .await
         .unwrap();
     let subscriber = Subscriber {
+        keeper: None,
         manager: manager.clone(),
         caller: Caller::of_space(chat.id.clone()),
         scope: Some(token),

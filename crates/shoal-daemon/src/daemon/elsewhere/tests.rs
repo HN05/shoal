@@ -294,3 +294,33 @@ async fn a_pooled_edit_uses_the_configured_github_enterprise_routes() {
         ]
     );
 }
+
+#[tokio::test]
+async fn a_machine_listing_cannot_forward_an_action_or_escape_to_another_space() {
+    use shoal_protocol::{hub::Location, protocol::PortMethod};
+
+    let daemon = TestDaemon::start().await;
+    let (_link, asked) = join_routing(&daemon, Reply::NoSpace).await;
+    let space = SpaceSelector::Number(90.into());
+    for (method, expected) in [
+        (
+            PortMethod::PortRelease {
+                workspace: space.clone(),
+                name: "web".into(),
+            },
+            "listing",
+        ),
+        (PortMethod::PortOverview { workspace: space }, "90"),
+    ] {
+        let request = Request {
+            listing_on: Some(Location::Here),
+            ..Request::new(method)
+        };
+        let mut stream = daemon.raw().await;
+        protocol::write(&mut stream, &request).await.unwrap();
+        let response: Response = protocol::read(&mut stream).await.unwrap();
+        let error = response.body.into_result().unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+    assert_eq!(asked.route.load(Ordering::SeqCst), 0);
+}

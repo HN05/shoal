@@ -48,6 +48,9 @@ pub(crate) use stream::connect;
 pub use stream::{Endpoint, Stream};
 
 pub trait Daemon: crate::platform::MaybeSync {
+    fn listing_on(&self) -> Option<shoal_protocol::hub::Location> {
+        None
+    }
     fn endpoint(&self) -> Endpoint<'_>;
     /// The scope token requests carry. `None` sends them as the user.
     fn scope(&self) -> Option<ScopeToken>;
@@ -138,6 +141,7 @@ async fn scope_reaching(
 fn request_to(daemon: &impl Daemon, method: impl Into<Method>) -> Request {
     Request {
         scope: daemon.scope(),
+        listing_on: daemon.listing_on(),
         gateway: daemon.gateway(),
         ..Request::new(method)
     }

@@ -303,6 +303,7 @@ response_bodies! {
     Clients(Vec<crate::devices::ClientDevices>),
     DevicesRevoked(crate::devices::RevokedDevices),
     HubRenamed(crate::hub::Renamed),
+    SelectedMachine(crate::hub::SelectedMachine),
     MachinePaused(crate::pause::Paused),
     MachineUnpaused(crate::pause::Unpaused),
     MachineCaffeinated(crate::caffeine::Caffeine),

@@ -27,6 +27,9 @@ pub(super) async fn handle(
         MachineMethod::CleanMachine(request) => {
             Body::Cleanup(cleanup::run(manager, caller, *request).await?)
         }
+        MachineMethod::SelectMachine(selector) => {
+            Body::SelectedMachine(manager.hub.select_machine(&**manager, selector).await?)
+        }
         MachineMethod::PauseMachine { machine } => {
             Body::MachinePaused(manager.pause(machine.as_deref()).await?)
         }
@@ -59,6 +62,7 @@ impl Checked for MachineMethod {
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
             | Self::ListSkills { .. }
+            | Self::SelectMachine(_)
             | Self::ChangeSkill(_) => None,
         }
     }
@@ -89,6 +93,7 @@ fn users_only(method: &MachineMethod) -> Option<&'static str> {
             "only the user caffeinates a machine, since a laptop kept awake in a bag drains its battery and heats up"
         }
         MachineMethod::CleanMachine(_)
+        | MachineMethod::SelectMachine(_)
         | MachineMethod::ListSkills { .. }
         | MachineMethod::ChangeSkill(_) => return None,
     };

@@ -7,6 +7,7 @@ use super::{Forwarding, Target};
 #[serde(rename_all = "snake_case")]
 pub enum MachineMethod {
     CleanMachine(Box<crate::cleanup::machine::Request>),
+    SelectMachine(crate::hub::MachineSelector),
     /// Pause the machine: it admits no new work and hands what it has over,
     /// until unpaused. Answers with [`super::Body::MachinePaused`].
     PauseMachine {
@@ -55,14 +56,14 @@ impl MachineMethod {
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ChangeSkill(_) => false,
-            Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
+            Self::SelectMachine(_) | Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
             Self::CleanMachine(request) => request.confirmed.is_none(),
-            Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
+            Self::SelectMachine(_) | Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
@@ -85,8 +86,7 @@ impl MachineMethod {
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
             | Self::ListSkills { .. } => Forwarding::Online,
-            // The path it names is on the caller's machine.
-            Self::ChangeSkill(_) => Forwarding::Never,
+            Self::SelectMachine(_) | Self::ChangeSkill(_) => Forwarding::Never,
         }
     }
 
@@ -98,6 +98,7 @@ impl MachineMethod {
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
             | Self::ListSkills { .. }
+            | Self::SelectMachine(_)
             | Self::ChangeSkill(_) => None,
         }
     }

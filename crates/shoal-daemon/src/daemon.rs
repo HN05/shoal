@@ -924,8 +924,17 @@ async fn answer_request(
     let mut device = gateway::watched(device, &operation);
     let reads_only = operation.reads_only();
     let routing = elsewhere::Routing::of(&server, &operation, scope, vouched.clone())?;
-    let routed =
-        async { Some(elsewhere::route(&server.manager, routing.as_ref(), &operation).await) };
+    let routed = async {
+        Some(
+            elsewhere::route(
+                &server.manager,
+                routing.as_ref(),
+                &operation,
+                request.listing_on.as_ref(),
+            )
+            .await,
+        )
+    };
     let present = gateway::presence(device.as_deref_mut(), &stream)?;
     let Some(routed) = gateway::while_present(&server.manager, present, reads_only, routed).await
     else {

@@ -23,6 +23,7 @@ pub(super) type Records = BTreeMap<RecordKey, (Record, serde_json::Value)>;
 /// subscription follows.
 pub(super) struct Others {
     log: Option<LogTopic>,
+    keeper: Option<shoal_protocol::hub::Machine>,
     follows: OpenItemFollows,
     /// Changed as other machines' copies of the user's alerts do.
     copies: Option<watch::Receiver<u64>>,
@@ -35,6 +36,7 @@ pub(super) struct Others {
 impl Others {
     pub fn new(
         log: Option<LogTopic>,
+        keeper: Option<shoal_protocol::hub::Machine>,
         follows: OpenItemFollows,
         copies: Option<watch::Receiver<u64>>,
         stored: Option<watch::Receiver<()>>,
@@ -42,6 +44,7 @@ impl Others {
         let stored = stored.filter(|_| !follows.is_empty());
         Self {
             log,
+            keeper,
             follows,
             copies,
             stored,
@@ -88,11 +91,12 @@ impl Others {
             let entries = manager
                 .log(log.space.as_ref(), log.filter, log.limit)
                 .await?;
-            found.extend(
-                entries
-                    .into_iter()
-                    .map(|entry| Record::LogEntry(Box::new(entry))),
-            );
+            found.extend(entries.into_iter().map(|mut entry| {
+                if let Some(machine) = &self.keeper {
+                    entry.files_kept_on(&machine.name);
+                }
+                Record::LogEntry(Box::new(entry))
+            }));
         }
         let mut records = Records::new();
         for record in found {
