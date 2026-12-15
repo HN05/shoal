@@ -78,13 +78,8 @@ impl Runner {
                 job,
             });
         let running = (claimed.into_iter())
-            .filter(|(job, _)| {
-                (job.execution_id.as_ref()).is_none_or(|id| executions.ids.contains(id))
-            })
             .filter(|(job, claiming)| {
-                let unlaunched =
-                    job.execution_id.is_none() && !executions.spaces.contains(&job.workspace_id);
-                !unlaunched || *claiming
+                job.has_runner(&executions) || (job.execution_id.is_none() && *claiming)
             })
             .map(|(job, _)| ActiveJob {
                 repository_id: job.repository_id,

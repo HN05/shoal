@@ -37,3 +37,16 @@ fn a_repository_knows_only_the_handles_it_claimed() {
     let handles: Vec<_> = handles_of(&claims, &repository).collect();
     assert_eq!(handles, ["a"]);
 }
+
+#[test]
+fn a_claim_uses_its_workspace_only_until_the_runner_id_is_saved() {
+    let mut executions = crate::daemon::RecordedExecutions::default();
+    let mut job = claimed("repo", "a", None);
+    assert!(!job.has_runner(&executions));
+    executions.spaces.insert(job.workspace_id.clone());
+    assert!(job.has_runner(&executions));
+    job.execution_id = Some("run-1".into());
+    assert!(!job.has_runner(&executions));
+    executions.ids.insert("run-1".into());
+    assert!(job.has_runner(&executions));
+}

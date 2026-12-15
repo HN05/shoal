@@ -26,6 +26,15 @@ pub struct ClaimedJob {
     pub taken: bool,
 }
 
+impl ClaimedJob {
+    pub(super) fn has_runner(&self, executions: &crate::daemon::RecordedExecutions) -> bool {
+        match &self.execution_id {
+            Some(id) => executions.ids.contains(id),
+            None => executions.spaces.contains(&self.workspace_id),
+        }
+    }
+}
+
 impl Runner {
     pub async fn claimed_jobs(&self) -> Result<Vec<ClaimedJob>> {
         Ok(claims(&self.store.state()))

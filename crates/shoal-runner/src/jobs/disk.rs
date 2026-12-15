@@ -5,11 +5,10 @@ use futures_util::future::join_all;
 impl Runner {
     pub fn plan_disk_stops(&self, cause: JobStop) {
         let state = self.store.state();
+        let executions = self.records.executions().recorded_executions(&state);
         let mut pending = lock(&self.jobs.disk_stops);
         for job in claimed::claims(&state) {
-            if job.execution_id.as_ref().is_some_and(|id| {
-                shoal_store::find_execution(&state, id).is_ok_and(|execution| execution.is_some())
-            }) {
+            if job.has_runner(&executions) {
                 pending
                     .entry(job.id.clone())
                     .or_insert_with(|| (job, cause.clone()));
