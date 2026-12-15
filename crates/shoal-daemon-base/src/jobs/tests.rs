@@ -8,6 +8,20 @@ fn a_jobs_stop_names_the_cause_of_its_runners_stop() {
         (JobStop::Stop, EndCause::UserStop),
         (JobStop::Overrun, EndCause::JobRunFinished),
         (
+            JobStop::DiskSpace {
+                path: "/state".into(),
+                free_bytes: 0,
+                stop_gib: 2,
+                resume_gib: 5,
+            },
+            EndCause::DiskSpace {
+                path: "/state".into(),
+                free_bytes: 0,
+                stop_gib: 2,
+                resume_gib: 5,
+            },
+        ),
+        (
             JobStop::Overload(Load::Cpu),
             EndCause::Pressure {
                 load: Load::Cpu,
@@ -22,6 +36,6 @@ fn a_jobs_stop_names_the_cause_of_its_runners_stop() {
             }),
         ),
     ] {
-        assert_eq!(stop.cause(), cause, "{stop:?}");
+        assert_eq!(stop.clone().cause(), cause, "{stop:?}");
     }
 }

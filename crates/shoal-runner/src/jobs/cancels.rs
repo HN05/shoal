@@ -139,7 +139,7 @@ impl Runner {
     /// recording in Shoal's log what stopped it and whether the run was
     /// cancelled, returning the cancelled run's URL.
     async fn cancel_for_stop(&self, job: &ClaimedJob, cause: JobStop) -> Result<ItemRef> {
-        self.mark_job_cut_short(&job.id, cause).await?;
+        self.mark_job_cut_short(&job.id, cause.clone()).await?;
         let cancelled = self.cancel_job_run(job).await;
         let outcome = match &cancelled {
             Ok(_) => "cancelled its run".to_owned(),

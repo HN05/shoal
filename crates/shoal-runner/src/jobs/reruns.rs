@@ -100,9 +100,9 @@ impl Runner {
         }
         let taken = self.identified_job(&job).await;
         let (stopped, cancelled) =
-            (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause)).await?;
+            (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause.clone())).await?;
         let end = EndCause::JobRerun {
-            cause: Box::new(cause.cause()),
+            cause: Box::new(cause.clone().cause()),
         };
         let reason = end.to_string();
         (daemon.stops().stop_job_runner(&job.workspace_id, end)).await?;
@@ -111,7 +111,7 @@ impl Runner {
             Ok(taken) => (taken.name.clone(), taken.run.to_string()),
             Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),
         };
-        self.log_job_stop(&job, cause, rerun_outcome(taken.is_ok(), cancelled));
+        self.log_job_stop(&job, cause.clone(), rerun_outcome(taken.is_ok(), cancelled));
         if let Err(error) = taken {
             self.alert_not_rerun(&name, cause, &error, &run).await;
         }
@@ -162,8 +162,8 @@ impl Runner {
             Ok(jobs) => jobs,
             Err(error) => return log!("runner: running jobs unavailable for {cause}: {error:#}"),
         };
-        let stops =
-            (jobs.iter()).map(|job| self.stop_job_to_rerun(daemon, &job.workspace_id, cause));
+        let stops = (jobs.iter())
+            .map(|job| self.stop_job_to_rerun(daemon, &job.workspace_id, cause.clone()));
         for (job, stopped) in jobs.iter().zip(join_all(stops).await) {
             if let Err(error) = stopped {
                 log!(
@@ -204,17 +204,17 @@ impl Runner {
     /// run as cut short and the job to rerun; the wrapper then stops the
     /// runner. A job the forge does not name is left to fail there.
     pub(super) async fn cancel_job_to_rerun(&self, job: &ClaimedJob, cause: JobStop) -> Result<()> {
-        self.mark_job_cut_short(&job.id, cause).await?;
+        self.mark_job_cut_short(&job.id, cause.clone()).await?;
         let taken = match self.identified_job(job).await {
             Ok(taken) => taken,
             Err(error) => {
-                self.log_job_stop(job, cause, rerun_outcome(false, false));
+                self.log_job_stop(job, cause.clone(), rerun_outcome(false, false));
                 let (name, run) = (&job.job.job.name, job.job.run.url.to_string());
                 self.alert_not_rerun(name, cause, &error, &run).await;
                 return Ok(());
             }
         };
-        self.record_job_rerun(job, &taken, cause).await?;
+        self.record_job_rerun(job, &taken, cause.clone()).await?;
         let cancelled = self.cancel_stopping_job(job, &taken).await;
         self.log_job_stop(job, cause, rerun_outcome(true, cancelled));
         Ok(())
@@ -286,7 +286,7 @@ impl Runner {
     ) -> Result<(Vec<shoal_protocol::events::StoppedProcess>, bool)> {
         let mut cancelled = false;
         let first = async {
-            self.mark_job_cut_short(&job.id, cause).await?;
+            self.mark_job_cut_short(&job.id, cause.clone()).await?;
             if let Some(taken) = taken {
                 if let JobStop::Overload(_) = cause {
                     self.tell_lower_bound(daemon, job, taken).await;

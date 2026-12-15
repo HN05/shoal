@@ -49,7 +49,7 @@ pub struct SpaceJob {
 }
 
 /// What stopped a job's runner, as Shoal's log names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobStop {
     /// `shoal stop` of its workspace.
     Stop,
@@ -69,6 +69,12 @@ pub enum JobStop {
     Untaken,
     /// Load protection, for the load it names.
     Overload(Load),
+    DiskSpace {
+        path: std::path::PathBuf,
+        free_bytes: u64,
+        stop_gib: u64,
+        resume_gib: u64,
+    },
     /// A signal ending its wrapper's session, as a logout or a shutdown
     /// sends.
     Signal(shoal_protocol::protocol::SessionSignal),
@@ -85,6 +91,7 @@ impl std::fmt::Display for JobStop {
             Self::Removal => f.write_str("its workspace's removal"),
             Self::Overrun => f.write_str("its runner outliving its finished run"),
             Self::Untaken => f.write_str("its job going to another runner or ending untaken"),
+            Self::DiskSpace { path, .. } => write!(f, "critical disk space at {}", path.display()),
             Self::Overload(load) => f.write_str(load.describe()),
             Self::Signal(signal) => write!(f, "{signal} to its wrapper"),
         }
@@ -103,6 +110,17 @@ impl JobStop {
             Self::Removal => EndCause::Removal,
             Self::Overrun => EndCause::JobRunFinished,
             Self::Untaken => EndCause::JobUntaken,
+            Self::DiskSpace {
+                path,
+                free_bytes,
+                stop_gib,
+                resume_gib,
+            } => EndCause::DiskSpace {
+                path,
+                free_bytes,
+                stop_gib,
+                resume_gib,
+            },
             Self::Overload(load) => EndCause::Pressure {
                 load,
                 reading: None,

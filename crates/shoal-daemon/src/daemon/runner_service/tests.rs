@@ -1328,7 +1328,7 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
 /// What stopped each job whose stop Shoal's log recorded.
 fn logged_stops(manager: &Manager) -> Vec<JobStop> {
     let stops = manager.runner.jobs().stops.lock().unwrap();
-    stops.iter().map(|(_, cause)| *cause).collect()
+    stops.iter().map(|(_, cause)| cause.clone()).collect()
 }
 
 /// Whether the forge was asked, through its runner protocol, to cancel a

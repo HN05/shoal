@@ -291,7 +291,8 @@ impl RunStop {
     pub fn of_job(stop: JobStop) -> Self {
         match stop {
             JobStop::Overload(_) => Self::Protection,
-            JobStop::Stop
+            JobStop::DiskSpace { .. }
+            | JobStop::Stop
             | JobStop::DaemonStop
             | JobStop::SystemShutdown
             | JobStop::Sleep
