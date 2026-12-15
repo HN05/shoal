@@ -24,7 +24,7 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::log::{LogEntry, LogFilter};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{fs, path::PathBuf};
 
 pub(super) async fn fixture() -> (Fixture, Workspace) {
     fixture_supplying(Supplied::alone).await

@@ -40,7 +40,7 @@ async fn insertion_records_an_immediate_attempt_with_its_claim() -> Result<()> {
     let visible = fixture.spaces.workspace_by_id(&id).await?;
     assert_eq!(visible.state, WorkspaceState::Preparing);
     let snapshot = fixture.store.state();
-    assert!(super::super::pending::rows::read(&snapshot, &id)?.is_some());
+    assert!(super::super::awaits_seeded_worktree(&snapshot, &id)?);
     assert!(shoal_daemon_base::claims::records::held(
         &snapshot,
         ClaimKind::Creation,
