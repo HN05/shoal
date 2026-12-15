@@ -15,25 +15,19 @@ its own, from the first file that sets it:
    `~/shoal/my-project/.shoal/config.toml`. It lies outside every Git tree.
    Use it for a repository that won't accept a committed file, or for
    settings only you want. Shoal reads it in place on every request, so an
-   edit applies to every workspace at once. An invalid file fails each request
-   until it is fixed. A
+   edit applies to every workspace at once. A
    [shared repository](../../../../../../docs/reference/network.md#shared-repositories)
    has the same local config on every machine of its network.
 2. The **repository file** in a workspace's worktree: `.shoal.toml` or
    `.shoal/config.toml`, never both. Where no workspace applies, such as for
-   the seed build, the registered checkout's file applies. Shoal ignores a
-   worktree file the current format rejects: `shoal config show` warns about
-   it, and the daemon logs it and alerts you once per error while it runs.
-   Resource leases are the exception, since the file may name their hooks.
-   Acquiring or releasing one, and removing a workspace that holds one, fail
-   until the file is fixed.
+   the seed build, the registered checkout's file applies.
 3. The **global config**: `~/.config/shoal/config.toml`, or
    `$XDG_CONFIG_HOME/shoal/config.toml`. `shoal daemon install` creates it
    from [default.toml](../../../../../shoal-core/configs/default.toml).
 4. The **shared config**: `shared/config.toml` under the global config directory,
    for the settings you want on every machine. It takes every key the global config
    takes, except `enabled`, `listen`, `url` and `connect` under
-   `[machine.hub]`. It must be valid on its own. Paths, hooks and `{ cmd }`
+   `[machine.hub]`. A strict check validates it on its own. Paths, hooks and `{ cmd }`
    values in it resolve on each machine, except a `{ cmd }` whose `on` names
    the machine that runs it. The machines of a
    [network](../../../../../../docs/reference/network.md#shared-config) keep it, and
@@ -43,8 +37,23 @@ its own, from the first file that sets it:
 The `[machine]` table holds the settings that describe this machine. Only the
 global and shared configs set it, and their tables merge key by key. Every
 other option follows the repository schema in every file, so a setting copies
-between files. An unknown or misplaced key fails with its line and column. An
-unknown value of a typed option is an error.
+between files.
+
+Runtime reads skip an invalid field, or its section when the error cannot be
+isolated further. Malformed TOML makes the file absent. Valid siblings and
+other layers still apply. A skipped setting falls back to the next layer or
+the built-in default, including permissions whose fallback grants more
+access. Startup, reload and repository reads use the same recovery. Reload
+applies the files as they stand and retains no previous value for an invalid
+setting. Shoal leaves the file intact.
+
+The daemon alerts you about each skipped setting with its file, field or
+section, position when available, reason and any migration hint. It reports an
+unresolved error once while it runs, and reports a new occurrence after a
+fix. `shoal config show` includes the diagnostics. Run `shoal config check`,
+repair the file, then reload global files with `shoal config reload`.
+Repository and worktree repairs apply on the next read. Config checks and
+explicit key edits stay strict: invalid config fails validation.
 
 A named entry, such as `[ports.web]` or `[secrets.TOKEN]`, replaces the entry
 of the same name below it as a whole. Each option of `[agents.profiles.<name>]` merges

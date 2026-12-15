@@ -63,7 +63,8 @@ names the workspace you are in.
 `--repo r.` the current repository's.
 
 `--json` returns `key`, `value` and `layer` for each entry, and `file` for a
-template read from a file.
+template read from a file. Warnings identify skipped settings and explain
+how to repair them.
 
 ## Check config files
 
@@ -73,7 +74,7 @@ shoal config check --repo my-project
 shoal config check .shoal.toml
 ```
 
-`config check` reads config files as Shoal would load them and reports every
+`config check` uses Shoal's strict parser and validators and reports every
 file's error, naming the file and the key or line. It changes no file and
 applies nothing. It exits 1 when a file or the combination has an error.
 
@@ -170,8 +171,12 @@ running daemon applies the new file at once.
 
 After you edit the global or shared file by hand, run `config reload`. The
 daemon then rereads both files and keeps its running agents and leases. An
-invalid file leaves its previous settings in place. Scoped processes may run
-`config reload`.
+invalid field or section is skipped, and malformed TOML makes a file absent.
+Valid changes still apply. Skipped settings use the next layer or built-in
+default, including permissions, without retaining stale values. The daemon
+alerts you about each skipped setting and leaves your files intact. Fix the
+reported errors, run `config check`, then reload again. Scoped processes may
+run `config reload`.
 
 ## Store repository config outside Git
 

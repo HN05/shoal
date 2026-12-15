@@ -98,3 +98,68 @@ fn an_edit_made_offline_goes_once_the_link_opens() {
     reads(&laptop, "shared/rules/tests.md", "Test it.\n");
     assert!(!shared(&laptop, "shared/config.toml.backup").exists());
 }
+
+#[test]
+fn a_hub_and_member_start_with_broken_shared_config_and_stay_connected() -> anyhow::Result<()> {
+    use super::support::fixture::home;
+    let broken =
+        "[machine.agents.claude]\nskill_dir = '~/skills'\n[cleanup.auto]\nidle_minutes = 30\n";
+    let start = |hub| -> anyhow::Result<Base> {
+        let root = home();
+        let path = root.path().join(".config/shoal/shared.toml");
+        fs::create_dir_all(
+            path.parent()
+                .ok_or_else(|| anyhow::anyhow!("shared config has no parent"))?,
+        )?;
+        fs::write(path, broken)?;
+        let config = if hub {
+            "[machine.hub]\nenabled = true\nlisten = '127.0.0.1:0'\n"
+        } else {
+            ""
+        };
+        Ok(Base::start(root, config, "app", &[]))
+    };
+    let hub = start(true)?;
+    let member = start(false)?;
+    join(&member, &hub, "member");
+    for machine in [&hub, &member] {
+        let alerts = machine.ok(&["alert", "list", "--keep-unread"]);
+        let alerts = alerts
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("alerts are not an array: {alerts}"))?;
+        assert!(
+            alerts.iter().any(|alert| alert["kind"] == "config_ignored"
+                && alert["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains("agents.profiles"))),
+            "{alerts:?}"
+        );
+        assert_eq!(fs::read_to_string(shared(machine, "shared.toml"))?, broken);
+        let config = machine.ok(&[
+            "config",
+            "show",
+            "--repo",
+            machine
+                .repo
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("repository path is not UTF-8"))?,
+        ]);
+        let entries = config
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("config is not an array: {config}"))?;
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry["key"] == "cleanup.auto.idle_minutes" && entry["value"] == 30),
+            "{entries:?}"
+        );
+    }
+    let fixed = "[cleanup.auto]\nidle_minutes = 45\n";
+    write(&hub, "shared.toml", fixed);
+    hub.ok(&["config", "reload"]);
+    reads(&member, "shared.toml", fixed);
+    wait_for("the member to stay connected after repair", || {
+        (member.ok(&["status"])["daemon"]["hub"]["connected"] == true).then_some(())
+    });
+    Ok(())
+}
