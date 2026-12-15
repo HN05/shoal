@@ -11,9 +11,9 @@ use crate::{
         AgentParser, BodyArgs, ConfirmationArgs, ItemArg, ModelArgs, issue_arg, issue_input,
         item_input, pull_input,
     },
-    reviews::ReviewId,
 };
 use shoal_protocol::protocol::NewBranch;
+use shoal_selectors::{Kind, Position, Selector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -339,10 +339,17 @@ pub struct ReviewLsArgs {
     pub repository: Option<String>,
 }
 
+fn review_selector(text: &str) -> Result<Selector, String> {
+    Position::of(&[Kind::Review])
+        .parse(text)
+        .map_err(|refusal| refusal.to_string())
+}
+
 #[derive(Debug, Args)]
 pub struct ReviewVouchArgs {
-    /// Review ID.
-    pub id: ReviewId,
+    /// Review: its selector, such as s3/review2, or review2 or 2 in this space.
+    #[arg(value_parser = review_selector)]
+    pub review: Selector,
     /// Withdraw your vouch.
     #[arg(long)]
     pub undo: bool,
@@ -350,12 +357,12 @@ pub struct ReviewVouchArgs {
 
 #[derive(Debug, Args)]
 pub struct ReviewCancelArgs {
-    /// Review ID.
-    #[arg(conflicts_with = "ItemSpace")]
-    pub id: Option<ReviewId>,
+    /// Review: its selector, such as s3/review2, or review2 or 2 in this space.
+    #[arg(conflicts_with = "ItemSpace", value_parser = review_selector)]
+    pub review: Option<Selector>,
     /// Space, a workspace or chat, whose review to cancel; defaults to
     /// the current workspace or chat, or a picker.
-    #[arg(short = 's', long, conflicts_with = "id")]
+    #[arg(short = 's', long, conflicts_with = "review")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,

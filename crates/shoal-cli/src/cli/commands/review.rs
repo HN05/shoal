@@ -1,6 +1,8 @@
 use crate::cli::ui::Acting;
-use anyhow::Result;
+use anyhow::{Result, bail};
+use shoal_protocol::entities::Entity;
 use shoal_protocol::reach::Question;
+use shoal_selectors::Selector;
 
 use crate::{
     cli::{
@@ -9,7 +11,7 @@ use crate::{
         ui::{self, Fallback},
     },
     model::Space,
-    reviews::{Review, ReviewTarget},
+    reviews::{Review, ReviewId, ReviewTarget},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -38,12 +40,34 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
         ReviewCommand::Cancel(args) => {
             let ctx = ctx.typed(&args);
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            cancel::cancel(&ctx, args.id, space).await
+            let id = match args.review {
+                Some(review) => Some(review_id(&ctx, review, None).await?),
+                None => None,
+            };
+            cancel::cancel(&ctx, id, space).await
         }
         ReviewCommand::Vouch(args) => {
             let ctx = ctx.typed(&args);
-            vouch::vouch(&ctx, args.id, args.undo).await
+            let id = review_id(&ctx, args.review, None).await?;
+            vouch::vouch(&ctx, id, args.undo).await
         }
+    }
+}
+
+/// The ID of the workspace's review `review` names, a bare number one of
+/// the space `space`, else of the caller's.
+pub(super) async fn review_id(
+    ctx: &Context,
+    review: Selector,
+    space: Option<SpaceSelector>,
+) -> Result<ReviewId> {
+    let resolved = crate::client::spaces::resolve(&ctx.paths, review, space).await?;
+    match resolved.entity {
+        Entity::Review { id, .. } => Ok(id),
+        _ => bail!(
+            "{} is a review on the forge, which shoal review does not act on",
+            resolved.selector
+        ),
     }
 }
 

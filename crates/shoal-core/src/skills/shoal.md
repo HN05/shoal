@@ -831,9 +831,9 @@ approval instead of checks. `shoal view` lists them in `waiting_runs`.
 ```sh
 shoal review request                # Or a space's number or ID, a PR URL, --pr N; --agent A
 shoal review ls                     # Reviews, newest first, with unresolved findings
-shoal view review[<id>]             # review17, or review for the latest
-shoal watch review[<id>]
-shoal review cancel [<id>]
+shoal view review                   # The latest; s3/review2 or review2 for one
+shoal watch s3/review2
+shoal review cancel [<review>]
 shoal thread switch s3/t1           # Your edits from now on fix finding s3/t1
 shoal send s3/t6 "Only on empty input?"  # The reviewer answers in the thread
 shoal thread resolve s3/t1 fixed
@@ -883,7 +883,7 @@ refusal starts no review; it names `shoal review request`.
 shoal thread open "Retries are unbounded" --space <space> --code src/fetch.rs:40-52 \
   --severity should-fix --body "Cap them at the configured limit."
 shoal review submit [--approve] [--body T | --body-file F] [-s space]
-shoal review cancel [<id>]          # Drop a pending review with its comments
+shoal review cancel [<review>]      # Drop a pending review with its comments
 ```
 
 You, or the user, review a workspace's work as the reviewer does. A thread

@@ -654,7 +654,7 @@ fn record_flags_complete_their_records() {
         (&["edits", "unclaim"], "edits", Target::Edits),
         (&["thread", "add"], "edits", Target::Edits),
         (&["send"], "edits", Target::Edits),
-        (&["review", "cancel"], "id", Target::Reviews),
+        (&["review", "cancel"], "review", Target::Reviews),
         (&["start"], "issue", Target::LinkedIssues),
         (&["create"], "issue", Target::LinkedIssues),
         (&["convert", "workspace"], "issue", Target::LinkedIssues),
@@ -704,9 +704,10 @@ fn an_edit_completes_with_who_made_it_and_where() {
 fn only_a_review_yet_to_end_completes() {
     let review = |id: i64, state: &str| -> Review {
         record(serde_json::json!({
-            "id": id, "number": 1,
+            "id": id, "number": id - 2,
             "workspace_id": "space",
             "workspace": "fix-login",
+            "workspace_number": 3,
             "target": {"kind": "workspace"},
             "author": {"by": "user"},
             "state": state,
@@ -716,7 +717,7 @@ fn only_a_review_yet_to_end_completes() {
     let reviews = [review(4, "pending"), review(5, "finished")];
     assert_eq!(
         shown(coordination::review_candidates(&reviews)),
-        [described("4", "fix-login (pending)")]
+        [described("s3/review2", "fix-login (pending)")]
     );
 }
 

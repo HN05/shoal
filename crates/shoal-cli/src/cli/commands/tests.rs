@@ -204,7 +204,7 @@ fn an_earlier_releases_review_watch_hands_over_its_workspace_unchanged() {
     else {
         panic!("expected watch command");
     };
-    assert!(items.review() == Some(Some(crate::reviews::ReviewId(7))) && !resume);
+    assert!(items.review() == Some(shoal_selectors::Selector::parse("review7").ok()) && !resume);
     assert_eq!(handed_over, Some("5".into()));
 }
 

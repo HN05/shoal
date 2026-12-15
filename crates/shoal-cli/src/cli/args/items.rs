@@ -9,7 +9,6 @@ use crate::{
         reference::{ItemInput, ItemRef},
     },
     model::Relation,
-    reviews::ReviewId,
 };
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
@@ -161,9 +160,9 @@ impl RelationArgs {
 pub enum ItemWord {
     /// The linked items of one kind: its prefix alone, such as `pr`.
     Kind(LinkKind),
-    /// The space's latest local review, `review`, or the one `review17`
-    /// names by its ID.
-    Review(Option<ReviewId>),
+    /// The space's latest local review, `review`, or a workspace's review
+    /// that its selector names, such as `s3/review2`.
+    Review(Option<Selector>),
     Thread(ThreadNumber),
     Item(NamedItem),
     /// The current entity of a kind the argument takes, `pr.`, which the
@@ -297,12 +296,9 @@ impl ItemWords {
             return Ok(ItemWord::Kind(*kind));
         }
         if self.review
-            && let Some(id) = word.strip_prefix(ItemWord::REVIEW)
+            && let Some(review) = local_review(word)
         {
-            return Ok(ItemWord::Review(match id {
-                "" => None,
-                id => Some(id.parse()?),
-            }));
+            return Ok(ItemWord::Review(review));
         }
         if crate::forge::IssueInput::parse(word) == crate::forge::IssueInput::Url {
             let url: ItemRef = word.parse()?;
@@ -342,6 +338,24 @@ impl ItemWords {
             }),
             other => bail!("this command does not support {other}"),
         })
+    }
+}
+
+/// The review `word` names among the workspaces' own: `review` for the
+/// latest, or a selector such as `s3/review2`. A PR's review on its forge
+/// is left to the other parsers.
+fn local_review(word: &str) -> Option<Option<Selector>> {
+    if word == ItemWord::REVIEW {
+        return Some(None);
+    }
+    match Selector::parse(word) {
+        Ok(
+            selector @ Selector::Review(shoal_selectors::ReviewItem {
+                reviewed: shoal_selectors::Reviewed::Space(_),
+                ..
+            }),
+        ) => Some(Some(selector)),
+        _ => None,
     }
 }
 
@@ -409,9 +423,9 @@ impl ItemArgs {
         }
     }
 
-    pub fn review(&self) -> Option<Option<ReviewId>> {
+    pub fn review(&self) -> Option<Option<Selector>> {
         match &self.item {
-            Some(ItemWord::Review(id)) => Some(*id),
+            Some(ItemWord::Review(review)) => Some(*review),
             _ => None,
         }
     }

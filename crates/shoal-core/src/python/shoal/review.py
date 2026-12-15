@@ -8,7 +8,7 @@ from .types import Review
 
 
 def cancel(
-    id: Optional[Text] = None,
+    review: Optional[Text] = None,
     *,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
@@ -22,7 +22,7 @@ def cancel(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
         ],
-        [id],
+        [review],
         stdin=stdin,
     )
 
@@ -95,5 +95,15 @@ def submit(
     )
 
 
-def vouch(id: Text, *, undo: bool = False, stdin: Optional[Union[str, bytes]] = None) -> Review:
-    return _runtime.call("review vouch", [_runtime.switch("--undo", undo)], [id], stdin=stdin)
+def vouch(
+    review: Text,
+    *,
+    undo: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Review:
+    return _runtime.call(
+        "review vouch",
+        [_runtime.switch("--undo", undo)],
+        [review],
+        stdin=stdin,
+    )

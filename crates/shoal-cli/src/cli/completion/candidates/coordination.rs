@@ -98,7 +98,7 @@ pub(in crate::cli::completion) fn review_candidates(
         .filter(|review| review.state.is_active())
         .map(|review| {
             let help = format!("{} ({})", review.workspace, review.state);
-            CompletionCandidate::new(review.id.to_string()).help(Some(help.into()))
+            CompletionCandidate::new(review.selector().to_string()).help(Some(help.into()))
         })
         .collect()
 }

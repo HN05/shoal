@@ -135,9 +135,9 @@ chat that coordinates the workspace hears one line, such as
 
 ```sh
 shoal review ls [space]       # Newest first; --repo R for a repository's
-shoal view review[ID]         # One review in full; default: the workspace's latest, or its reviewer's pending one
-shoal watch review[ID]        # Wait until it ends, then show it
-shoal review cancel [ID]      # Default: your pending review of the space, else its reviewer's, else your only one; --space S
+shoal view s3/review2         # One review in full; view review: the workspace's latest, or its reviewer's pending one
+shoal watch s3/review2        # Wait until it ends, then show it
+shoal review cancel [REVIEW]  # Default: your pending review of the space, else its reviewer's, else your only one; --space S
 ```
 
 `review ls` marks a review outdated once the workspace's HEAD has moved past it.
@@ -266,8 +266,8 @@ reviewer instead of waking the influenced one.
 which then opens the gate again:
 
 ```sh
-shoal review vouch 17          # Over the influences so far
-shoal review vouch 17 --undo   # Withdraw the vouch
+shoal review vouch s3/review2          # Over the influences so far
+shoal review vouch s3/review2 --undo   # Withdraw the vouch
 ```
 
 A vouch covers the influences made before it. A later one closes the gate

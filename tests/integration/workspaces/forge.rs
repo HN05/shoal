@@ -1995,8 +1995,8 @@ fn a_chat_requests_the_review_of_its_linked_pr() {
     let url = "https://forge.example/team/project/pulls/7";
     assert_eq!(review["target"]["url"], url, "{review}");
     assert_eq!(review["state"], "pending", "{review}");
-    let id = review["id"].to_string();
-    let output = run(&["review", "cancel", &id]);
+    let selector = format!("s{}/review{}", review["workspace_number"], review["number"]);
+    let output = run(&["review", "cancel", &selector]);
     assert!(output.status.success(), "{}", printed(&output));
     agent.kill().unwrap();
     agent.wait().unwrap();

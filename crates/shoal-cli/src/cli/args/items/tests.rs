@@ -60,10 +60,10 @@ fn view_takes_threads_and_reviews_beside_items() {
     let view = ItemWords::viewed();
     assert!(matches!(view.word("s3/t2"), Ok(ItemWord::Thread(_))));
     assert_eq!(view.word("review").unwrap(), ItemWord::Review(None));
-    assert_eq!(
-        view.word("review17").unwrap(),
-        ItemWord::Review(Some(ReviewId(17)))
-    );
+    for review in ["review2", "s3/review2"] {
+        let word = view.word(review).unwrap();
+        assert_eq!(word, ItemWord::Review(Selector::parse(review).ok()));
+    }
     assert!(ItemWords::items().word("s3/t2").is_err());
     assert!(ItemWords::items().word("review").is_err());
 }
