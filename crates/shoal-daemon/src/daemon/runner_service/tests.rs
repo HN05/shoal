@@ -1579,7 +1579,12 @@ async fn a_runner_that_outlives_its_run_is_stopped_after_what_its_steps_left() {
         .unwrap();
     let left = Leftover(identity::capture(pid).unwrap().unwrap());
 
-    // The forge cancelled run 6, but the runner gets its grace period.
+    let mut cancelled = run(6, "push", &fixture.head, json!({}));
+    cancelled["status"] = json!("cancelled");
+    fixture.answers.lock().unwrap().insert(
+        "GET /api/v1/repos/team/repo/actions/runs?run_number=6".into(),
+        json!({"workflow_runs": [cancelled]}).to_string(),
+    );
     finish_ended_jobs(manager).await;
     assert_eq!(manager.runner.claimed_jobs().await.unwrap().len(), 1);
     assert!(identity::alive(&left.0).unwrap());
