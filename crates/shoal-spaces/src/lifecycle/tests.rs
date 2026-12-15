@@ -2122,6 +2122,15 @@ async fn converting_a_workspace_whose_worktree_a_child_holds_keeps_it_for_the_ch
     let spaces: Vec<_> = accessors.iter().map(|access| &access.space).collect();
     assert_eq!(spaces, [&child.id]);
     assert_eq!(shoal_store::spaces::worktree_of(&state, &parent.id), None);
+    // The workspace's record, under an ID of its own, names the worktree.
+    let removed = manager.spaces.removed_spaces().await.unwrap();
+    assert!(
+        removed
+            .iter()
+            .any(|removed| removed.worked_in.as_ref() == Some(worktree)
+                && removed.space_id != parent.id),
+        "{removed:?}"
+    );
 }
 
 #[tokio::test]

@@ -294,7 +294,7 @@ fn present(state: &State) -> HashSet<SpaceId> {
 /// leaves the record the workspace's.
 pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let recorded = row::read(&tx.state(), id);
-    let Some(mut removed) = recorded.filter(|removed| removed.worktree.is_some()) else {
+    let Some(mut removed) = recorded.filter(|removed| removed.had_worktree()) else {
         return Ok(());
     };
     removed.space_id = SpaceId::generate();
