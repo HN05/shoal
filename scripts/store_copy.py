@@ -1,3 +1,4 @@
+import socket
 import sqlite3
 import subprocess
 import tempfile
@@ -13,12 +14,23 @@ def copy_store(store, copy):
     copy.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=copy.parent) as directory:
         snapshot = Path(directory) / "copy.db"
-        if store.name == "state.db" and store.with_name("daemon.sock").is_socket():
+        if store.name == "state.db" and daemon_listening(store.with_name("daemon.sock")):
             subprocess.run(["shoal", "--state-dir", str(store.parent), "daemon", "dump",
                             "--database", str(snapshot)], check=True)
         else:
             copy_offline(store, snapshot)
         snapshot.replace(copy)
+
+
+def daemon_listening(path):
+    if not path.is_socket():
+        return False
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+        try:
+            probe.connect(str(path))
+        except (ConnectionRefusedError, FileNotFoundError):
+            return False
+    return True
 
 
 def copy_offline(store, snapshot):
