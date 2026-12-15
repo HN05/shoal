@@ -211,13 +211,25 @@ impl Spaces {
         let held = self.reserve_held_worktrees(id, &others, removal).await?;
         let own = (space.to_workspace())
             .filter(|workspace| taking.contains(&workspace.repository.worktree.id));
-        let worktree = match own {
-            Some(workspace) => Some(self.reserve_worktree(&workspace, removal).await?),
-            None => None,
+        let reserved = async {
+            let worktree = match own {
+                Some(workspace) => Some(self.reserve_worktree(&workspace, removal).await?),
+                None => None,
+            };
+            let kept = match (space.to_workspace(), &worktree) {
+                (Some(_), None) => {
+                    Some(self.reserve_lifecycle(id, WorkspaceState::Stopping).await?)
+                }
+                _ => None,
+            };
+            anyhow::Ok((worktree, kept))
         };
-        let kept = match (space.to_workspace(), &worktree) {
-            (Some(_), None) => Some(self.reserve_lifecycle(id, WorkspaceState::Stopping).await?),
-            _ => None,
+        let (worktree, kept) = match reserved.await {
+            Ok(reserved) => reserved,
+            Err(error) => {
+                self.release_held_worktrees(held).await?;
+                return Err(error);
+            }
         };
         // Read again: the reservations keep the space as it is from here on.
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
@@ -252,14 +264,22 @@ impl Spaces {
             match reserved.await {
                 Ok(reserved) => held.push(reserved),
                 Err(error) => {
-                    for earlier in held {
-                        self.release_lifecycle(earlier.lifecycle, None).await?;
-                    }
+                    self.release_held_worktrees(held).await?;
                     return Err(error);
                 }
             }
         }
         Ok(held)
+    }
+
+    /// Returns each of `held` to the state its reservation replaced, as a
+    /// removal that stopped before it began does.
+    async fn release_held_worktrees(&self, held: Vec<HeldWorktree>) -> Result<()> {
+        for worktree in held {
+            let error = worktree.workspace.error.clone();
+            self.release_lifecycle(worktree.lifecycle, error).await?;
+        }
+        Ok(())
     }
 
     /// The worktrees that go with the removal record of `id`: the one its

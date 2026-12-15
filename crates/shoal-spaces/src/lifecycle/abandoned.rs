@@ -189,11 +189,21 @@ pub fn fail_interrupted_removals(tx: &Write<'_>) -> Result<()> {
 }
 
 /// Fail the worktree `id` whose removal stopped because `why`, retaining
-/// each space that works there.
+/// each space that works there. A worktree no space works in, which its
+/// last holder's removal held, fails on its own.
 fn fail_stopped_worktree_removal(tx: &Write<'_>, id: &WorktreeId, why: &str) -> Result<()> {
     let workers: Vec<SpaceId> = (shoal_store::spaces::working_in(&tx.state(), id))
         .map(|space| space.id.clone())
         .collect();
+    if workers.is_empty() {
+        let (removing, failed) = ([WorkspaceState::Removing], WorkspaceState::Failed);
+        let error =
+            format!("{STOPPED_REMOVAL} when {why}; removing its last holder again finishes it");
+        return match crate::workspace::lifecycle::move_to(tx, id, &removing, failed, Some(&error))?
+        {
+            Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+        };
+    }
     for worker in &workers {
         fail_stopped_removal(tx, worker, why)?;
     }
