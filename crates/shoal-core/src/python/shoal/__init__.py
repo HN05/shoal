@@ -908,7 +908,7 @@ def sleep(
     *,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
-    permanent: bool = False,
+    after_each_turn: bool = False,
     undo: bool = False,
     for_: Optional[Text] = None,
     until: Optional[Text] = None,
@@ -920,7 +920,7 @@ def sleep(
         [
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
-            _runtime.switch("--permanent", permanent),
+            _runtime.switch("--after-each-turn", after_each_turn),
             _runtime.switch("--undo", undo),
             _runtime.value("--for", for_),
             _runtime.value("--until", until),

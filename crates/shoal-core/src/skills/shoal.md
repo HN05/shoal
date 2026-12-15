@@ -503,7 +503,7 @@ blockers.
 
 ```sh
 shoal sleep                 # Asleep from the end of your turn until the next
-shoal sleep --permanent     # Back to sleep after every turn until --undo
+shoal sleep --after-each-turn     # Back to sleep after every turn until --undo
 shoal sleep --for 20m -- "Check whether CI finished"   # Or --until 14:30
 shoal sleep --undo [space]  # Awake, timer cancelled; an agent that stopped comes back
 ```

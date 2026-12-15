@@ -175,7 +175,7 @@ pub struct SleepArgs {
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Put the agent back to sleep after every turn until --undo.
     #[arg(long, conflicts_with = "undo")]
-    pub permanent: bool,
+    pub after_each_turn: bool,
     /// End either kind of sleep, cancel the timer and wake the agent if
     /// it stopped.
     #[arg(long)]
