@@ -35,12 +35,12 @@ async fn verify_scope(crash: bool) {
     let mut command = Command::new("/bin/sh");
     jobs.pass_to(command.as_std_mut());
     command
-        .envs(jobs.environment(|_| None))
+        .envs(jobs.environment("/bin/sh".as_ref(), |_| None))
         .args([
             "-c",
             r#"
-            fd=${MAKEFLAGS##*--jobserver-auth=}
-            test -p "/proc/self/fd/${fd%,*}" || exit 1
+            fd=${MAKEFLAGS##*--jobserver-fds=}
+            test -p "/proc/self/fd/${fd%%,*}" || exit 1
             setsid sh -c 'echo $$; exec sleep 120' &
             wait
         "#,
