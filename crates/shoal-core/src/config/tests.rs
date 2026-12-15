@@ -6,10 +6,13 @@ const TEMPLATE: &str = include_str!("../../configs/default.toml");
 
 impl Config {
     fn effective(&self, repo: &RepoConfig) -> Result<Effective> {
-        self.resolve(&ConfigLayers {
-            worktree_file: repo.clone(),
-            ..Default::default()
-        })
+        self.resolve_over(
+            self.global_layers(),
+            &ConfigLayers {
+                worktree_file: repo.clone(),
+                ..Default::default()
+            },
+        )
     }
 }
 
@@ -489,7 +492,12 @@ fn a_global_mode_may_name_a_rule_only_its_file_defines() {
     assert_eq!(settings.rules["triage"].text, "Label it.");
     let rules = Config::path(&paths).parent().unwrap().join("rules");
     std::fs::remove_file(rules.join("triage.md")).unwrap();
-    assert!(Config::load(&paths).is_err());
+    let recovered = Config::load(&paths).unwrap();
+    assert_eq!(recovered.diagnostics.len(), 1);
+    assert_eq!(
+        recovered.diagnostics[0].setting,
+        ["modes", "triage", "rules"]
+    );
 }
 
 #[test]
@@ -542,11 +550,17 @@ fn no_config_layer_or_file_defines_the_root_or_system_mode() {
         }
         write_beside_global_config(&paths, "config.toml", "");
         write_beside_global_config(&paths, &format!("modes/{mode}.md"), "Write anything.");
-        let error = Config::load(&paths).unwrap_err();
+        let config = Config::load(&paths).unwrap();
+        assert_eq!(config.diagnostics.len(), 1);
         assert!(
-            format!("{error:#}").contains(&format!("{mode}.md")),
-            "{error:#}"
+            config.diagnostics[0]
+                .file
+                .ends_with(format!("modes/{mode}.md"))
         );
+        assert!(matches!(
+            check::check(&paths, &Default::default()).files[1].outcome,
+            shoal_protocol::config::check::Outcome::Invalid { .. }
+        ));
     }
 }
 
@@ -646,7 +660,12 @@ fn shared_launch_options_use_profile_validation() {
         "proxy = 'missing'",
     ] {
         let global = Config::from_toml(&format!("[agents]\n{setting}")).unwrap();
-        let error = format!("{:#}", global.resolve(&Default::default()).unwrap_err());
+        let error = format!(
+            "{:#}",
+            global
+                .resolve_over(global.global_layers(), &Default::default())
+                .unwrap_err()
+        );
         assert!(error.contains("agents"), "{setting}: {error}");
     }
 }

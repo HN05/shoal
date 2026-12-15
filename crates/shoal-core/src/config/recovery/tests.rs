@@ -1,0 +1,165 @@
+use super::*;
+
+#[test]
+fn bad_fields_preserve_valid_siblings_and_original_positions() -> Result<()> {
+    let text = "[sleep]\nenabled = false\nidle = 12\n[ports]\nstart = 'bad'\nend = 65000\n";
+    let mut diagnostics = Vec::new();
+    let mut sources = [Source::new(
+        "config.toml".into(),
+        text.into(),
+        &mut diagnostics,
+    )];
+    let config = recover(&mut sources, &mut diagnostics, |sources| {
+        sources[0].parse(super::super::repo::parse)
+    })?;
+    assert_eq!(config.sleep.enabled, Some(false), "{diagnostics:?}");
+    assert_eq!(config.ports.end, Some(65000));
+    assert_eq!(config.ports.start, None);
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].setting, ["sleep", "idle"]);
+    assert_eq!(diagnostics[0].line, Some(3));
+    assert!(diagnostics[0].reason.contains("is gone"), "{diagnostics:?}");
+    assert_eq!(sources[0].original, text);
+    Ok(())
+}
+
+#[test]
+fn malformed_toml_skips_the_file() -> Result<()> {
+    let mut diagnostics = Vec::new();
+    let mut sources = [Source::new(
+        "config.toml".into(),
+        "[bad".into(),
+        &mut diagnostics,
+    )];
+    recover(&mut sources, &mut diagnostics, |sources| {
+        sources[0].parse(super::super::repo::parse)
+    })?;
+    assert_eq!(diagnostics.len(), 1);
+    assert!(diagnostics[0].setting.is_empty());
+    assert_eq!(diagnostics[0].line, Some(1));
+    Ok(())
+}
+
+#[test]
+fn a_broken_shared_file_keeps_the_machine_hub_running() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(&paths, "[machine.hub]\nenabled = true\n");
+    let text = "[machine.agents.claude]\nskill_dir = '~/skills'\n[sleep]\nenabled = false\n";
+    crate::test_support::write_beside_global_config(&paths, "shared.toml", text);
+    let config = super::super::Config::load_settled(&paths)?;
+    assert!(config.machine.hub.enabled, "{:?}", config.diagnostics);
+    assert!(!config.global_settings()?.sleep.enabled);
+    assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
+    let message = config
+        .diagnostics
+        .first()
+        .context("missing diagnostic")?
+        .message();
+    assert!(message.contains("agents.profiles"), "{message}");
+    assert_eq!(
+        std::fs::read_to_string(super::super::Shared::path(&paths))?,
+        text
+    );
+    let checked = super::super::check::check(&paths, &Default::default());
+    assert!(matches!(
+        checked.files.first().context("missing check")?.outcome,
+        shoal_protocol::config::check::Outcome::Invalid { .. }
+    ));
+    Ok(())
+}
+
+#[test]
+fn invalid_values_expose_lower_layers_including_permissions() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_beside_global_config(
+        &paths,
+        "shared.toml",
+        "[sleep]\nenabled = false\n[permissions]\npush = 'direct'\n",
+    );
+    crate::test_support::write_global_config(
+        &paths,
+        "[sleep]\nenabled = 'invalid'\n[permissions]\npush = 'invalid'\n[ports]\nstart = 55000\n",
+    );
+    let config = super::super::Config::load(&paths)?;
+    let effective = config.resolve(&Default::default())?;
+    assert!(!effective.sleep.enabled, "{:?}", config.diagnostics);
+    assert_eq!(effective.ports.start, 55000);
+    let permissions = serde_json::to_value(&effective.permissions)?;
+    assert_eq!(permissions.get("push"), Some(&serde_json::json!("direct")));
+    assert_eq!(config.diagnostics.len(), 2, "{:?}", config.diagnostics);
+    Ok(())
+}
+
+#[test]
+fn broken_references_and_sections_preserve_other_settings() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(
+        &paths,
+        "[machine]\nmax_jobs = { same_as = 'missing' }\n[machine.simulators.profiles.phone]\nruntime = 'iOS 27'\n[sleep]\nenabled = false\n[runner]\nenabled = true\ndefault_image = ''\n",
+    );
+    let config = super::super::Config::load(&paths)?;
+    let settings = config.resolve(&Default::default())?;
+    assert!(!settings.sleep.enabled);
+    assert!(settings.runner.enabled);
+    assert!(!settings.runner.default_image.is_empty());
+    assert!(config.machine.simulators.profiles.is_empty());
+    assert!(config.diagnostics.len() >= 3, "{:?}", config.diagnostics);
+    Ok(())
+}
+
+#[test]
+fn an_invalid_template_file_does_not_block_startup_or_valid_templates() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    crate::test_support::write_global_config(&paths, "[sleep]\nenabled = false\n");
+    crate::test_support::write_beside_global_config(
+        &paths,
+        "modes/root.md",
+        "Cannot configure this mode.",
+    );
+    crate::test_support::write_beside_global_config(
+        &paths,
+        "rules/testing.md",
+        "Run focused tests.",
+    );
+    let config = super::super::Config::load_with_templates(&paths)?;
+    assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
+    let settings = config.resolve(&Default::default())?;
+    assert!(!settings.sleep.enabled);
+    assert_eq!(
+        settings
+            .rules
+            .get("testing")
+            .context("missing valid rule")?
+            .text,
+        "Run focused tests."
+    );
+    assert!(
+        config
+            .diagnostics
+            .first()
+            .context("missing diagnostic")?
+            .file
+            .ends_with("modes/root.md")
+    );
+    Ok(())
+}
+
+proptest::proptest! {
+    #![proptest_config(crate::test_support::properties::config())]
+    #[test]
+    fn recovery_preserves_valid_siblings(enabled in proptest::bool::ANY, port in 49152u16..=65535, unknown in "bad_[a-z]{1,8}") {
+        let text = format!("[sleep]\nenabled = {enabled}\n{unknown} = true\n[ports]\nend = {port}\nstart = 'invalid'\n");
+        let mut diagnostics = Vec::new();
+        let mut sources = [Source::new("config.toml".into(), text.clone(), &mut diagnostics)];
+        let config = recover(&mut sources, &mut diagnostics, |sources| sources[0].parse(super::super::repo::parse))
+            .map_err(|error| proptest::test_runner::TestCaseError::fail(format!("{error:#}")))?;
+        proptest::prop_assert_eq!(config.sleep.enabled, Some(enabled), "{:?}", diagnostics);
+        proptest::prop_assert_eq!(config.ports.end, Some(port));
+        proptest::prop_assert_eq!(&sources[0].original, &text);
+        proptest::prop_assert_eq!(diagnostics.len(), 2, "{:?}", diagnostics);
+    }
+}

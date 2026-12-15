@@ -1,7 +1,4 @@
-//! A file Shoal may not write, as a development build leaves the user's own
-//! files, or whose edit lock is held, keeps what it says and fails to load
-//! until a later read rewrites it; a reader that holds the lock rewrites it
-//! first.
+//! Existing config migrations for explicit writes and in-memory reads.
 use std::path::Path;
 
 use anyhow::{Context, Result};

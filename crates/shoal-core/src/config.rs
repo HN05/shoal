@@ -13,10 +13,12 @@ pub mod memory_limit;
 pub mod modes;
 pub mod overload;
 mod parse;
+mod runtime;
 pub(crate) use parse::agents as agent_paths;
 pub mod permissions;
 pub mod presets;
 pub(crate) mod proxies;
+pub mod recovery;
 pub mod repo;
 pub mod resolve;
 pub(crate) mod same_as;
@@ -97,6 +99,7 @@ impl<'de> Deserialize<'de> for RunLimit {
 
 #[derive(Debug, Default)]
 pub struct Config {
+    pub diagnostics: Vec<recovery::Diagnostic>,
     pub machine: Machine,
     pub repository: RepoConfig,
     pub(crate) template_files: modes::Files,
@@ -192,23 +195,6 @@ impl Config {
         config_home.join("shoal/config.toml")
     }
 
-    /// The global file over the shared config as one snapshot: machine
-    /// policy, without the prompt template files only agent launches need.
-    pub fn load(paths: &Paths) -> Result<Self> {
-        let shared = Shared::load(paths)?;
-        let path = Self::path(paths);
-        let text = read_file(&path)?;
-        Self::parse_over(&text, &shared, paths).with_context(|| format!("parse {}", path.display()))
-    }
-
-    pub fn load_with_templates(paths: &Paths) -> Result<Self> {
-        let mut config = Self::load(paths)?;
-        let [shared, own] = template_directories(paths)?;
-        config.shared_template_files = modes::fill(&mut config.shared, &[shared])?;
-        config.template_files = modes::fill(&mut config.repository, &[own])?;
-        Ok(config)
-    }
-
     /// The global files' values for the options a repository may override,
     /// the shared config's below this machine's, without their triggers,
     /// which are their own and never a repository's.
@@ -257,6 +243,15 @@ impl Config {
     /// of the shared config alone, as a machine whose own file sets nothing
     /// reads it, once its values are valid together.
     fn checked(shared: &Shared, own: Option<parse::GlobalFile>, paths: &Paths) -> Result<Self> {
+        Self::checked_with(shared, own, paths, modes::fill)
+    }
+
+    fn checked_with(
+        shared: &Shared,
+        own: Option<parse::GlobalFile>,
+        paths: &Paths,
+        mut fill: impl FnMut(&mut RepoConfig, &[PathBuf]) -> Result<modes::Files>,
+    ) -> Result<Self> {
         let [shared_directory, own_directory] = template_directories(paths)?;
         let directories = [
             Some(shared_directory),
@@ -275,9 +270,14 @@ impl Config {
         // `config set ports.end 4000` is refused rather than failing every
         // later command, and its modes may name rules only a file defines.
         // The config keeps what it says itself, as `config set` writes it.
-        let layers = config.filled_layers(directories)?;
+        let mut layers = config.global_layers();
+        for (layer, directory) in layers.iter_mut().zip(directories) {
+            if let Some(directory) = directory {
+                layer.files = fill(&mut layer.config, &[directory])?;
+            }
+        }
         let resolved = config.resolve_over(layers, &ConfigLayers::default())?;
-        modes::check(&resolved.modes, &resolved.rules)?;
+        crate::config_error::at(&["modes"], modes::check(&resolved.modes, &resolved.rules))?;
         Ok(config)
     }
 
@@ -299,20 +299,41 @@ impl Config {
         for layer in layers {
             layer.validate()?;
         }
-        crate::triggers::validate_global(&self.triggers())?;
-        crate::config::proxies::validate(&machine.proxies)?;
-        self.root_dir(paths)?;
-        machine.overload.validate()?;
-        machine.simulators.validate()?;
-        machine.git_profiles.validate()?;
-        machine.forges.validate()?;
-        machine.app_store.validate()?;
-        machine.gateway.validate()?;
-        sources::enabled(&machine.sources, &paths.home)?;
-        machine.skills.validate(&machine.sources)?;
-        let profiles = layers.map(|layer| [&layer.git_profile, &layer.agents.git_profile]);
-        for name in profiles.into_iter().flatten().flatten() {
-            machine.git_profiles.profile(name)?;
+        crate::config_error::at(
+            &["triggers"],
+            crate::triggers::validate_global(&self.triggers()),
+        )?;
+        crate::config_error::at(
+            &["machine", "proxies"],
+            crate::config::proxies::validate(&machine.proxies),
+        )?;
+        crate::config_error::at(&["machine", "root_dir"], self.root_dir(paths))?;
+        crate::config_error::at(&["machine", "overload"], machine.overload.validate())?;
+        crate::config_error::at(&["machine", "simulators"], machine.simulators.validate())?;
+        crate::config_error::at(
+            &["machine", "git_profiles"],
+            machine.git_profiles.validate(),
+        )?;
+        crate::config_error::at(&["machine", "forges"], machine.forges.validate())?;
+        crate::config_error::at(&["machine", "app_store"], machine.app_store.validate())?;
+        crate::config_error::at(&["machine", "gateway"], machine.gateway.validate())?;
+        crate::config_error::at(
+            &["machine", "sources"],
+            sources::enabled(&machine.sources, &paths.home),
+        )?;
+        crate::config_error::at(
+            &["machine", "skills"],
+            machine.skills.validate(&machine.sources),
+        )?;
+        for layer in layers {
+            for (path, name) in [
+                (&["git_profile"][..], &layer.git_profile),
+                (&["agents", "git_profile"][..], &layer.agents.git_profile),
+            ] {
+                if let Some(name) = name {
+                    crate::config_error::at(path, machine.git_profiles.profile(name))?;
+                }
+            }
         }
         Ok(())
     }

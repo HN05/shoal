@@ -63,7 +63,14 @@ impl Config {
     /// would create there.
     pub fn load_settled(paths: &Paths) -> Result<Self> {
         let writable = config_file::refuse_user_config(&Self::path(paths)).is_ok();
-        let _locks = writable.then(|| lock_global_files(paths)).transpose()?;
+        let _locks = writable
+            .then(|| -> Result<_> {
+                Ok((
+                    config_file::lock(&Self::path(paths))?,
+                    config_file::lock(&Shared::path(paths))?,
+                ))
+            })
+            .transpose()?;
         Self::load(paths)
     }
 }
