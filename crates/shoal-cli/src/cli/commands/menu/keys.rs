@@ -236,7 +236,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             repository: None,
             copy: false,
         })),
-        Row::Cleanup => {
+        Row::Disk | Row::Cleanup => {
             let ctx = ctx.reporting().typed(&super::Menu);
             return Ok(Choice::Done(service::shoal_status(&ctx).await?));
         }

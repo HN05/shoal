@@ -59,6 +59,7 @@ pub(super) enum Row {
         name: String,
     },
     Untracked(PathBuf),
+    Disk,
     Cleanup,
     SyncFailed(RepositoryId),
     /// Another joined machine's space, whose status the row shows.
@@ -106,6 +107,7 @@ impl Row {
                 name: demo.launch.name.clone(),
             },
             Item::Untracked { worktree } => Self::Untracked(worktree.path.clone()),
+            Item::Disk { .. } => Self::Disk,
             Item::Cleanup { .. } => Self::Cleanup,
             Item::SyncFailed { sync } => Self::SyncFailed(sync.repository_id.clone()),
             Item::Elsewhere { space, .. } => Self::Elsewhere(space.space.id.clone()),
@@ -132,6 +134,7 @@ impl Row {
             }
             Self::Demo { workspace, name } => format!("demo:{workspace}:{name}"),
             Self::Untracked(path) => format!("untracked:{}", encode_path(path)),
+            Self::Disk => "disk:".into(),
             Self::Cleanup => "cleanup:".into(),
             Self::SyncFailed(repository) => format!("sync-failed:{repository}"),
             Self::Elsewhere(space) => format!("elsewhere:{space}"),
@@ -153,6 +156,9 @@ impl Row {
         }
         if kind == "untracked" {
             return Ok(Self::Untracked(decode_path(rest)?));
+        }
+        if kind == "disk" {
+            return Ok(Self::Disk);
         }
         if kind == "cleanup" {
             return Ok(Self::Cleanup);
@@ -212,6 +218,7 @@ impl Row {
             Self::Alert(id) => (!id.is_empty()).then(|| SpaceSelector::Id(id.clone().into())),
             // Keys that act on a space act on this machine's.
             Self::Untracked(_)
+            | Self::Disk
             | Self::Cleanup
             | Self::SyncFailed(_)
             | Self::Elsewhere(_)

@@ -49,6 +49,9 @@ pub fn group_queue(queues: &mut Queues) {
 /// then the pooled starts under theirs.
 pub fn queue_lines(queues: &Queues, rows: Vec<String>) -> Vec<String> {
     let mut lines = machine_hold_lines(&queues.entries);
+    if let Some(disk) = &queues.disk {
+        lines.insert(0, disk.to_string());
+    }
     let mut rows = rows.into_iter();
     let mut group = None;
     for listed in &queues.entries {

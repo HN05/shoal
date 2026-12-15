@@ -544,3 +544,27 @@ async fn low_space_warns_running_agents_before_cleanup_starts() {
     // Space above the cleanup threshold removes nothing.
     assert_eq!(manager.spaces.list_workspaces().await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn live_status_tracks_failed_readings_cleanup_shortfalls_and_recovery() {
+    let (_root, manager) = manager().await;
+    let mut monitor = Monitor::default();
+    let now = Instant::now();
+    let cleanup = manager.config().machine.overload.disk.cleanup_free_bytes();
+    monitor
+        .check(&manager, now, |_| Err(io::Error::other("unavailable")))
+        .await
+        .unwrap();
+    let status = manager.disk_status.borrow().clone().unwrap();
+    assert_eq!(status.problem, DiskProblem::ReadingUnavailable);
+    assert_eq!(status.free_bytes, None);
+    monitor.check(&manager, now, |_| Ok(0)).await.unwrap();
+    let status = manager.disk_status.borrow().clone().unwrap();
+    assert_eq!(status.problem, DiskProblem::LowSpace);
+    assert_eq!(status.free_bytes, Some(0));
+    assert_eq!(status.reopen_bytes, cleanup);
+    assert!(status.cleanup_exhausted, "{status:?}");
+    monitor.check(&manager, now, |_| Ok(cleanup)).await.unwrap();
+    assert_eq!(*manager.disk_status.borrow(), None);
+    assert!(manager.config_state.disk_space_recovered());
+}

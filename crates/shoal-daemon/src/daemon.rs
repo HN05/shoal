@@ -147,6 +147,7 @@ pub struct Manager {
     pub gates: Arc<gates::Gates>,
     pub claims: Arc<claims::Claims>,
     pub runner: Arc<shoal_runner::Runner>,
+    disk_status: tokio::sync::watch::Sender<Option<crate::model::DiskStatus>>,
     pub config_state: Arc<config_state::ConfigState>,
     pub notifications: Arc<notifications::Notifications>,
     pub leases: shoal_leases::Leases,

@@ -1998,6 +1998,16 @@
             "null"
           ]
         },
+        "disk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiskStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hub": {
           "anyOf": [
             {
@@ -2147,6 +2157,52 @@
         "files_changed",
         "insertions",
         "deletions"
+      ],
+      "type": "object"
+    },
+    "DiskProblem": {
+      "enum": [
+        "low_space",
+        "reading_unavailable",
+        "store_write_failed",
+        "reserve_unavailable"
+      ],
+      "type": "string"
+    },
+    "DiskStatus": {
+      "properties": {
+        "cleanup_exhausted": {
+          "type": "boolean"
+        },
+        "free_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "machine": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "#/$defs/DiskProblem"
+        },
+        "reopen_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "machine",
+        "path",
+        "problem",
+        "reopen_bytes",
+        "cleanup_exhausted"
       ],
       "type": "object"
     },

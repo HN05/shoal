@@ -52,7 +52,10 @@ pub(in crate::cli::commands) async fn status<C: Prints<Status>>(
         .map(status_message)
         .unwrap_or_else(|| "Daemon is not running".into());
     let healthy = status.as_ref().is_some_and(|s| {
-        s.access_stalls.is_empty() && s.cleanup_error.is_none() && s.paused.is_none()
+        s.access_stalls.is_empty()
+            && s.disk.is_none()
+            && s.cleanup_error.is_none()
+            && s.paused.is_none()
     });
     ctx.emit_styled(
         if healthy {
@@ -90,6 +93,9 @@ fn status_message(status: &crate::protocol::DaemonStatus) -> String {
     for stall in &status.access_stalls {
         let since = stall.since.local_ago(now);
         message.push_str(&format!("\n{} (since {since})", stall.message()));
+    }
+    if let Some(disk) = &status.disk {
+        message.push_str(&format!("\n{disk}"));
     }
     if let Some(error) = &status.cleanup_error {
         message.push_str(&format!("\n{error}"));

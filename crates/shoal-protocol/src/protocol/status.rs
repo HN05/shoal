@@ -11,6 +11,8 @@ pub struct DaemonStatus {
     #[serde(default)]
     pub access_stalls: Vec<AccessStall>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk: Option<crate::model::DiskStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleanup_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub: Option<crate::hub::HubRole>,

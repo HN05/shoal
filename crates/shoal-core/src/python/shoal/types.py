@@ -1512,6 +1512,7 @@ class DaemonStatus:
     managed: bool
     unread_notifications: int
     access_stalls: List[AccessStall]
+    disk: Optional[DiskStatus] = _runtime.field(absent=None)
     cleanup_error: Optional[str] = _runtime.field(absent=None)
     hub: Optional[HubRole] = _runtime.field(absent=None)
     paused: Optional[UnixTime] = _runtime.field(absent=None)
@@ -1759,6 +1760,16 @@ class Disk:
     device: Optional[int]
     free_bytes: Optional[int]
     pressure: Pressure
+
+
+@dataclass(frozen=True)
+class DiskStatus:
+    machine: str
+    path: str
+    problem: DiskProblem
+    free_bytes: Optional[int]
+    reopen_bytes: int
+    cleanup_exhausted: bool
 
 
 @dataclass(frozen=True)
@@ -2831,6 +2842,12 @@ class ItemCleanup:
 class ItemDemo:
     kind: Literal["demo"]
     demo: Running2
+
+
+@dataclass(frozen=True)
+class ItemDisk:
+    kind: Literal["disk"]
+    message: str
 
 
 @dataclass(frozen=True)
@@ -5994,6 +6011,7 @@ class QueuedLaunch:
 
 @dataclass(frozen=True)
 class Queues:
+    disk: Optional[DiskStatus] = _runtime.field(absent=None)
     entries: List[MachineEntry]
     unreachable: Optional[List[UnreachableQueue]] = _runtime.field(absent=None)
     hub_unreachable: Optional[str] = _runtime.field(absent=None)
@@ -8658,6 +8676,7 @@ Dependency = Literal["blocked", "parent", "thread", "stacked", "lease", "serves"
 DeviceGrant = Literal["user"]
 DeviceId = str
 DeviceName = str
+DiskProblem = Literal["low_space", "reading_unavailable", "store_write_failed", "reserve_unavailable"]
 DisplacingWork = Literal["ci_job", "command", "seed_build", "agent"]
 Done2 = Union[Withdrawn, Completion]
 Dumped = Union[Entry2, Record2, StateAt]
@@ -8803,6 +8822,7 @@ Item = Union[
     ItemChatDone,
     ItemDemo,
     ItemUntracked,
+    ItemDisk,
     ItemCleanup,
     ItemSyncFailed,
     ItemElsewhere,

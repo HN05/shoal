@@ -4,7 +4,9 @@
 mod cleanup;
 mod outputs;
 mod reserve;
+mod status;
 mod stops;
+use crate::model::DiskProblem;
 pub(crate) use reserve::Reserve;
 
 use anyhow::Result;
@@ -53,6 +55,7 @@ impl Filesystem {
 
 #[derive(Default)]
 pub struct Monitor {
+    alerts: status::Alerts,
     sweep: Sweep,
     warnings: Warnings,
     reserve: Option<Reserve>,
@@ -87,6 +90,12 @@ async fn watch_state(manager: &Manager, incident: tokio::sync::watch::Sender<()>
                 manager,
                 stops::disk_stop(disk, state, free.unwrap_or_default()),
             );
+            let problem = if failed {
+                DiskProblem::StoreWriteFailed
+            } else {
+                DiskProblem::LowSpace
+            };
+            status::publish(manager, disk, state, free, problem, false);
             incident.send_replace(());
             tokio::time::sleep(Duration::from_secs(poll)).await;
         }
@@ -136,11 +145,14 @@ impl Monitor {
             }
             manager.runner.finish_disk_stops(manager).await;
             manager.agents.agent_queue().end_disk_emergency();
+            manager.disk_status.send_replace(None);
+            self.alerts = status::Alerts::default();
             // Re-enabling waits for a fresh reading before recovery.
             manager.config_state.publish_disk_reading(None);
             return Ok(());
         }
         let (mut low, mut complete) = sample(&manager.paths.state, &available);
+        let mut missing = (!complete).then_some(manager.paths.state.as_path());
         let interrupted = self.incidents.as_mut().is_some_and(|events| {
             let pending = events.has_changed().unwrap_or(false);
             events.borrow_and_update();
@@ -156,7 +168,10 @@ impl Monitor {
         };
         let workspaces = manager.spaces.list_workspaces().await?;
         for workspace in &workspaces {
-            complete &= read_path(&mut low, &workspace.path, false, &available);
+            if !read_path(&mut low, &workspace.path, false, &available) {
+                complete = false;
+                missing.get_or_insert(&workspace.path);
+            }
         }
         let stopped = state_critical || protect(manager, settings, &low).await;
         if !complete
@@ -214,10 +229,29 @@ impl Monitor {
             }
             return Ok(());
         }
+        if healthy && !recovered {
+            status::publish(
+                manager,
+                settings,
+                &manager.paths.state,
+                available(&manager.paths.state).ok(),
+                DiskProblem::ReserveUnavailable,
+                false,
+            );
+        }
+        let recovered = self
+            .alerts
+            .update(manager, settings, &low, missing, recovered)
+            .await
+            && !self
+                .incidents
+                .as_ref()
+                .is_some_and(|events| events.has_changed().unwrap_or(true));
         manager
             .config_state
             .publish_disk_reading(recovered.then_some(generation));
         if recovered && generation == manager.config_state.generation() {
+            manager.disk_status.send_replace(None);
             manager.agents.agent_queue().end_disk_emergency();
         } else if !stopped {
             protect(manager, settings, &low).await;
@@ -236,6 +270,14 @@ async fn protect(manager: &Manager, settings: &Disk, filesystems: &[Filesystem])
     emergency(
         manager,
         stops::disk_stop(settings, &critical.path, critical.free),
+    );
+    status::publish(
+        manager,
+        settings,
+        &critical.path,
+        Some(critical.free),
+        DiskProblem::LowSpace,
+        false,
     );
     stop_writers(manager, settings, critical).await;
     true

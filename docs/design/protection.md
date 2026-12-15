@@ -547,3 +547,16 @@ state filesystem is critical. A critical reading during operation releases
 the reserve before recording stops. The monitor replaces a missing or
 partial reserve only when the state filesystem can spare the allocation
 and keep more than the cleanup threshold free.
+
+### Live disk reports
+
+The daemon keeps the current disk problem in memory. The local queue and
+daemon status show the path, machine, available bytes when known and the
+cleanup threshold. The inbox puts this report before decisions regardless
+of how many alerts the user has yet to read. If cleanup leaves too little
+space, the report gives the shortfall.
+
+The monitor retries a failed alert write. After an incident, the monitor
+requires a successful recovery notification and checks for a newer stop
+before it clears the emergency hold. Agent restore still applies its
+sustained recovery and manual resume rules.

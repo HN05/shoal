@@ -131,3 +131,24 @@ fn each_machines_hold_names_its_machine_where_several_are_listed() {
         "fedora: admission held: no reading of the machine's memory, 1 entry waiting"
     );
 }
+
+#[test]
+fn disk_shortfall_precedes_queue_entries_after_paging() {
+    let queues = Queues {
+        disk: Some(crate::model::DiskStatus {
+            machine: "desktop".into(),
+            path: "/home".into(),
+            problem: crate::model::DiskProblem::LowSpace,
+            free_bytes: Some(10),
+            reopen_bytes: 100,
+            cleanup_exhausted: true,
+        }),
+        entries: vec![listed("a", "queued", held(HeldBy::Disk, None), None)],
+        ..Queues::default()
+    };
+    let queues = Queues::from_parts(queues.into_parts());
+    let lines = queue_lines(&queues, vec!["a".into()]);
+    for expected in ["/home", "desktop", "90 more bytes"] {
+        assert!(lines[0].contains(expected), "{lines:?}");
+    }
+}

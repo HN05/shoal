@@ -63,6 +63,9 @@ pub enum Item {
     Untracked {
         worktree: UntrackedWorktree,
     },
+    Disk {
+        message: String,
+    },
     Cleanup {
         error: String,
     },

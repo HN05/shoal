@@ -248,6 +248,7 @@ impl Manager {
         );
         let view = Arc::new(super::view::View::new(store.clone(), spaces.reader()));
         Ok(Arc::new(Self {
+            disk_status: tokio::sync::watch::channel(None).0,
             config_state,
             notifications,
             leases,

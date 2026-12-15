@@ -230,6 +230,7 @@ async fn typed_requests_extract_payloads_and_acknowledgements() {
         managed: false,
         unread_notifications: 3,
         access_stalls: Vec::new(),
+        disk: None,
         cleanup_error: None,
         hub: None,
         paused: None,

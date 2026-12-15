@@ -13,7 +13,7 @@ use super::super::{
     scope::{Caller, Need, Scoped, confine_target},
     target_checks::{Checked, TargetCheck},
 };
-use crate::model::Queues;
+
 use crate::protocol::{Body, Operation, QueueMethod};
 use crate::refusal::{Reason, Refusal};
 use crate::state::QueueKind;
@@ -83,7 +83,10 @@ pub(super) async fn handle(
                 .coordination
                 .queues_everywhere(&**manager, caller)
                 .await;
-            let parts = queues.map(Queues::into_parts);
+            let parts = queues.map(|mut queues| {
+                queues.disk = manager.disk_status.borrow().clone();
+                queues.into_parts()
+            });
             return Ok(Answer::pages(parts, Body::QueuesEverywhere));
         }
         QueueMethod::QueuedPlan { entry } => {

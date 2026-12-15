@@ -14,6 +14,7 @@ fn status_names_failing_cleanup() {
         managed: true,
         unread_notifications: 0,
         access_stalls: Vec::new(),
+        disk: None,
         cleanup_error: Some("Automatic cleanup failed 2 consecutive passes".into()),
         hub: None,
         paused: None,
@@ -47,6 +48,7 @@ fn status_names_why_the_link_to_the_hub_is_down() {
         managed: true,
         unread_notifications: 0,
         access_stalls: Vec::new(),
+        disk: None,
         cleanup_error: None,
         hub: Some(shoal_protocol::hub::HubRole::Member {
             membership,
@@ -81,6 +83,7 @@ fn status_says_since_when_the_machine_is_paused() {
         managed: true,
         unread_notifications: 0,
         access_stalls: Vec::new(),
+        disk: None,
         cleanup_error: None,
         hub: None,
         paused: Some(since),

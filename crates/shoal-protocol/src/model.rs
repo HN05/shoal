@@ -53,7 +53,9 @@ pub use queue::{
     OpenLevels, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan, QueuedStart,
     RunnerLabels, StoppedSpace, WORKSPACE_LABEL, in_workspace_containers,
 };
-pub use queues::{MachineEntry, PooledEntry, QueuePart, Queues, UnreachableQueue};
+pub use queues::{
+    DiskProblem, DiskStatus, MachineEntry, PooledEntry, QueuePart, Queues, UnreachableQueue,
+};
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
 pub use removal::{
     BranchTarget, EventCause, KeptBranch, KeptLaunch, KeptWorktree, LaunchBlocker, LocatedRemoved,

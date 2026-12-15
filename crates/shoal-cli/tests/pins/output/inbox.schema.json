@@ -3206,6 +3206,22 @@
         },
         {
           "properties": {
+            "kind": {
+              "const": "disk",
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "error": {
               "type": "string"
             },

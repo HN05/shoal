@@ -119,6 +119,7 @@ fn exit_command(request: &ExitRequest) -> String {
 
 /// How the daemon runs.
 async fn status(server: &Server) -> Result<DaemonStatus> {
+    let disk = server.manager.disk_status.borrow().clone();
     Ok(DaemonStatus {
         pid: std::process::id(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -126,6 +127,7 @@ async fn status(server: &Server) -> Result<DaemonStatus> {
         managed: server.managed,
         unread_notifications: server.manager.notifications.unread().await?,
         access_stalls: server.manager.file_access.stalls(),
+        disk,
         cleanup_error: server.manager.spaces.cleanup_problem(),
         hub: server.manager.hub.hub_role(&*server.manager).await?,
         paused: server.manager.agents.paused_since(),

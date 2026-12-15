@@ -122,6 +122,14 @@ impl Inbox {
             );
             if filter.keeps_daemon() {
                 let status = client::status(&ctx.paths).await?;
+                if let Some(disk) = status.as_ref().and_then(|s| s.disk.as_ref()) {
+                    items.insert(
+                        0,
+                        Item::Disk {
+                            message: disk.to_string(),
+                        },
+                    );
+                }
                 let error = status.and_then(|status| status.cleanup_error);
                 items.extend(error.map(|error| Item::Cleanup { error }));
             }
@@ -374,7 +382,10 @@ impl ItemExt for Item {
             Self::Demo { demo } => Some(&demo.workspace_id),
             Self::StartFailed { space, .. } => Some(space),
             Self::Elsewhere { space, .. } => Some(&space.space.id),
-            Self::Untracked { .. } | Self::Cleanup { .. } | Self::SyncFailed { .. } => None,
+            Self::Untracked { .. }
+            | Self::Disk { .. }
+            | Self::Cleanup { .. }
+            | Self::SyncFailed { .. } => None,
         }
     }
 
@@ -410,7 +421,7 @@ impl ItemExt for Item {
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or_default(),
-            Self::Cleanup { .. } => "",
+            Self::Disk { .. } | Self::Cleanup { .. } => "",
             Self::SyncFailed { sync } => repositories
                 .iter()
                 .find(|(id, _)| id == &sync.repository_id)
@@ -444,6 +455,7 @@ impl ItemExt for Item {
             Self::ChatDone { .. } => ("finished", Style::Success),
             Self::Demo { .. } => ("demo", Style::Success),
             Self::Untracked { .. } => ("untracked", Style::Warning),
+            Self::Disk { .. } => ("disk", Style::Error),
             Self::Cleanup { .. } => ("cleanup", Style::Error),
             Self::SyncFailed { .. } => ("sync failed", Style::Warning),
             Self::Elsewhere { need, .. } => return elsewhere::kind(need),
@@ -480,6 +492,7 @@ impl ItemExt for Item {
             Self::StartFailed { entry, .. } => entry.error.clone().unwrap_or_default(),
             Self::Elsewhere { space, need } => elsewhere::text(space, need),
             Self::Untracked { worktree } => home_relative(&worktree.path, home),
+            Self::Disk { message } => message.clone(),
             Self::Cleanup { error } => error.clone(),
             Self::SyncFailed { sync } => sync
                 .error
