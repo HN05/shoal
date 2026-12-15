@@ -71,7 +71,7 @@ pub(super) async fn operation(
     // stack within a request as deep as a removal of nested spaces.
     let answer = Box::pin(handle(server, operation, caller, scope)).await?;
     Ok(match machine {
-        Some(machine) => answer.kept_on(machine),
+        Some(machine) => forwarded::answer(&server.manager, answer, machine).await,
         None => answer,
     })
 }

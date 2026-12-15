@@ -12,6 +12,8 @@ use shoal_protocol::model::{Checkpoint, QueueEntry, RemovedSpace, RestoredCheckp
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Reopened {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
     pub space: Space,
     pub removed: RemovedSpace,
     pub warnings: Vec<String>,

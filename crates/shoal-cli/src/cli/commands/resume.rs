@@ -81,7 +81,10 @@ pub(in crate::cli::commands) async fn reopened<C: Resumes>(
 ) -> Result<i32> {
     let mut spaces = Vec::new();
     for opened in reopened.iter_mut().filter(|opened| opened.agents_saved) {
-        spaces.push(Target::here(&opened.space));
+        spaces.push(Target {
+            machine: opened.machine.clone(),
+            ..Target::here(&opened.space)
+        });
         opened.agents_saved = false;
     }
     let resuming = Resuming {

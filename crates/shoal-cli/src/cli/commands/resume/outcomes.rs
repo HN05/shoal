@@ -60,7 +60,7 @@ fn add(ctx: &Context, report: &mut Queued, space: &Target, outcome: ResumeOutcom
     let Some((_, name)) = &space.space else {
         return;
     };
-    let machine = space.machine_name();
+    let machine = space.machine.clone();
     match outcome {
         ResumeOutcome::Continued { agent } => report.continued.push(Agent {
             space: name.clone(),
@@ -91,7 +91,7 @@ fn add_commands(ctx: &Context, report: &mut Queued, space: &Target, commands: Ve
     if commands.is_empty() {
         return;
     }
-    let machine = space.machine_name();
+    let machine = space.machine.clone();
     super::reports::stopped_commands(ctx, (*number, name, machine.as_deref()), &commands);
     report.commands.push(StoppedCommands {
         workspace: name.clone(),

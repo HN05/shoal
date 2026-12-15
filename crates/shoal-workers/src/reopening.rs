@@ -59,8 +59,11 @@ pub async fn prepare_restored(
     for warning in &restored.warnings {
         eprintln!("warning: {warning}");
     }
-    prepare_sessions(caller, &restored).await;
+    if restored.machine.is_none() {
+        prepare_sessions(caller, &restored).await;
+    }
     let RestoredSpace {
+        machine,
         space,
         removed,
         warnings,
@@ -75,6 +78,7 @@ pub async fn prepare_restored(
         return Ok(None);
     }
     Ok(Some(Reopened {
+        machine,
         agents_saved: saves_agents(&removed),
         space,
         removed,
@@ -105,7 +109,8 @@ pub async fn place_sessions(caller: Caller<'_>) -> Result<i32> {
 async fn prepare_sessions(caller: Caller<'_>, restored: &RestoredSpace) {
     let space = &restored.space;
     let removed = &restored.removed;
-    crate::launch::install_kept_session_files(caller, space, removed, &restored.session_files).await;
+    crate::launch::install_kept_session_files(caller, space, removed, &restored.session_files)
+        .await;
     if let Some(workspace) = space.to_workspace() {
         crate::launch::trust_resumed(caller, &workspace, removed).await;
     }

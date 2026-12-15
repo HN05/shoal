@@ -47,7 +47,7 @@ pub(in crate::cli::commands) enum Selected {
 pub(in crate::cli::commands) struct Target {
     pub selector: SpaceSelector,
     pub space: Option<(SpaceNumber, SpaceName)>,
-    pub machine: Option<Member>,
+    pub machine: Option<String>,
 }
 
 /// What a command takes of the spaces of the machines `--machine` names,
@@ -201,7 +201,7 @@ impl Target {
         Self {
             selector: SpaceSelector::id(&space.id),
             space: Some((space.number, space.name.clone())),
-            machine: Some(machine),
+            machine: Some(machine.name),
         }
     }
 
@@ -223,16 +223,12 @@ impl Target {
         }
     }
 
-    pub(in crate::cli::commands) fn machine_name(&self) -> Option<String> {
-        self.machine.as_ref().map(|machine| machine.name.clone())
-    }
-
     pub(in crate::cli::commands) fn shown(&self) -> String {
         let name = match &self.space {
             Some((_, name)) => name.to_string(),
             None => self.selector.to_string(),
         };
-        on_machine(&name, self.machine_name().as_deref())
+        on_machine(&name, self.machine.as_deref())
     }
 }
 

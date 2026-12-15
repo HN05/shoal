@@ -1,5 +1,6 @@
 use crate::cli::args::sessions::RestoreArgs;
 use crate::cli::commands::resume::reports::QueuedExt;
+use crate::cli::commands::space_selection::on_machine;
 use shoal_selectors::Selector;
 use shoal_workers::{hosting, reopening};
 
@@ -30,6 +31,7 @@ pub(in crate::cli::commands) async fn reopen_each(
         reopened.push(opened.map_err(|error| Reopening::of(&reopened).explain(error))?);
     }
     if let [opened] = reopened.as_slice()
+        && opened.machine.is_none()
         && let Some(workspace) = opened.space.worktree()
         && hosting::follows_caller(ctx.caller())
     {
@@ -60,11 +62,12 @@ impl Reopening {
         let names = reopened
             .iter()
             .map(|opened| {
-                format!(
+                let name = format!(
                     "{} as {}",
                     opened.space.name,
                     Selector::from(opened.space.number)
-                )
+                );
+                on_machine(&name, opened.machine.as_deref())
             })
             .collect::<Vec<_>>();
         Self((!names.is_empty()).then(|| names.join(", ")))
@@ -143,6 +146,7 @@ impl ReopenedExt for Reopened {
             Some(workspace) => super::super::preparation::location_phrase(&workspace),
             None => format!("as chat {}", Selector::from(space.number)),
         };
+        let location = on_machine(&location, self.machine.as_deref());
         format!(
             "{action} {} {location}{files}{agents}",
             Palette::stdout(ctx.json).paint(Style::Heading, &space.name),

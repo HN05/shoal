@@ -127,6 +127,7 @@ impl Spaces {
         tell_failed_launch(daemon, &removed).await;
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
         Ok(RestoredSpace {
+            machine: None,
             space,
             removed,
             session_files,
@@ -257,6 +258,7 @@ async fn tell_failed_launch(daemon: &dyn Daemon, removed: &RemovedSpace) {
 }
 
 mod access;
+mod forwarded;
 mod imports;
 pub mod packages;
 mod parent;

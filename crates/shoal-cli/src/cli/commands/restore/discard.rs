@@ -56,7 +56,7 @@ pub(in crate::cli::commands) async fn run(
                 report.launches.extend(discarded.launch);
                 names.push(on_machine(
                     &discarded.space,
-                    space.machine_name().as_deref(),
+                    space.machine.as_deref(),
                 ));
             }
             Err(error) => (report.failed).push(ui::failure(ctx, "discard", &name, &error)),

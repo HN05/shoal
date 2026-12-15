@@ -3228,6 +3228,7 @@
     "reopened": [
       {
         "agents_saved": true,
+        "machine": "laptop",
         "removed": {
           "agents": [
             {

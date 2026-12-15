@@ -3126,6 +3126,7 @@
     "reopened": [
       {
         "agents_saved": true,
+        "machine": "laptop",
         "queued": {
           "commands": [],
           "failed": [],

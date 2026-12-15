@@ -112,7 +112,7 @@ fn view() -> HubView {
 fn a_space_another_machine_has_is_targeted_there_by_its_id() {
     let named = Target::named(SpaceSelector::from("7"), Some(&view()));
     assert_eq!(named.selector, SpaceSelector::id(&"saved".into()));
-    assert_eq!(named.machine_name().as_deref(), Some("desk"));
+    assert_eq!(named.machine.as_deref(), Some("desk"));
     assert_eq!(named.shown(), "saved on desk");
     let unknown = Target::named(SpaceSelector::from("9"), Some(&view()));
     assert_eq!(unknown.selector, SpaceSelector::from("9"));

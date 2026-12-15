@@ -236,6 +236,8 @@ impl RemovedSpace {
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RestoredSpace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
     pub space: super::Space,
     pub removed: RemovedSpace,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

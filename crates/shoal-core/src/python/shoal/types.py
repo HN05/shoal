@@ -6245,6 +6245,7 @@ class Renamed:
 
 @dataclass(frozen=True)
 class Reopened:
+    machine: Optional[str] = _runtime.field(absent=None)
     space: Space2
     removed: RemovedSpace
     warnings: List[str]

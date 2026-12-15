@@ -4663,6 +4663,12 @@
         "agents_saved": {
           "type": "boolean"
         },
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "queued": {
           "anyOf": [
             {
