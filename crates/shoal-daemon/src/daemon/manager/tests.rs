@@ -33,7 +33,7 @@ async fn startup_and_reload_alert_once_per_unresolved_error() -> Result<()> {
     let paths = Paths::for_test(root.path());
     crate::test_support::write_global_config(&paths, "[machine.hub]\nenabled = true\n");
     let shared = "[machine.agents.claude]\nskill_dir = '~/skills'\n[sleep]\nenabled = false\n";
-    crate::test_support::write_beside_global_config(&paths, "shared.toml", shared);
+    crate::test_support::write_beside_global_config(&paths, "shared/config.toml", shared);
     let manager = Manager::open(paths, Default::default(), Workers::Fake).await?;
     assert!(manager.config().machine.hub.enabled);
     assert!(!manager.config().global_settings()?.sleep.enabled);
@@ -51,12 +51,12 @@ async fn startup_and_reload_alert_once_per_unresolved_error() -> Result<()> {
     assert_eq!(alerts().await?.len(), 1);
     crate::test_support::write_beside_global_config(
         &manager.paths,
-        "shared.toml",
+        "shared/config.toml",
         "[sleep]\nenabled = false\n",
     );
     manager.reload_config().await?;
     assert!(manager.config().diagnostics.is_empty());
-    crate::test_support::write_beside_global_config(&manager.paths, "shared.toml", shared);
+    crate::test_support::write_beside_global_config(&manager.paths, "shared/config.toml", shared);
     manager.reload_config().await?;
     assert_eq!(alerts().await?.len(), 2);
     Ok(())

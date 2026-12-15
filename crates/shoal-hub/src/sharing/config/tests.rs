@@ -87,7 +87,10 @@ async fn a_copy_that_replaces_an_unsent_edit_keeps_it_as_a_backup_once() {
         .await
         .unwrap();
     assert_eq!(read(&hub, "shared/config.toml").as_deref(), Some("hub\n"));
-    assert_eq!(read(&hub, "shared/config.toml.backup").as_deref(), Some("local\n"));
+    assert_eq!(
+        read(&hub, "shared/config.toml.backup").as_deref(),
+        Some("local\n")
+    );
     let [kept] = alerts_of(&hub, AlertKind::SharedFileKept)
         .await
         .try_into()
@@ -100,7 +103,10 @@ async fn a_copy_that_replaces_an_unsent_edit_keeps_it_as_a_backup_once() {
         .await
         .unwrap();
     assert_eq!(read(&hub, "shared/config.toml").as_deref(), Some("later\n"));
-    assert_eq!(read(&hub, "shared/config.toml.backup").as_deref(), Some("local\n"));
+    assert_eq!(
+        read(&hub, "shared/config.toml.backup").as_deref(),
+        Some("local\n")
+    );
     assert_eq!(alerts_of(&hub, AlertKind::SharedFileKept).await.len(), 1);
     let own = To::Own(hub.own_member().await.unwrap());
     hub.share_round::<SharedFiles>(&daemon, &own, true)
