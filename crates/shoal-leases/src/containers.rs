@@ -177,6 +177,9 @@ impl Leases {
             .containers;
         let compose = configured_compose(workspace, settings.compose)?;
         crate::ensure_ready(workspace)?;
+        // Under the gate a removal takes to take the containers down, so
+        // none starts once that removal began.
+        daemon.spaces().require_taking_work(&workspace.id).await?;
         if let Err(pending) = self
             .reserve_ports(daemon, workspace, settings.ports, caller)
             .await?

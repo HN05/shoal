@@ -138,6 +138,15 @@ impl Spaces {
             .await
     }
 
+    /// Refuses new work for the space `id`, such as containers to start,
+    /// while a removal holds it or its worktree is not ready.
+    pub async fn require_taking_work(&self, id: &SpaceId) -> Result<()> {
+        let (id, removals) = (id.clone(), self.space_removals.clone());
+        (self.store)
+            .read(move |db| removals.require_taking_work(db, &id))
+            .await
+    }
+
     /// Reserves the worktree too, where the space has one.
     pub async fn reserve_space(
         &self,

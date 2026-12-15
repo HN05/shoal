@@ -132,3 +132,20 @@ async fn the_last_holder_s_record_refuses_a_worktree_its_step_did_not_hold() {
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn a_space_a_removal_holds_takes_no_new_work() {
+    let manager = Fixture::new().await;
+    let id = SpaceId::from("work");
+    let seeded = id.clone();
+    (manager.store)
+        .write(move |tx| seeds::ready_workspace(tx, "repo", seeded.as_str(), "fix").map(drop))
+        .await
+        .unwrap();
+    manager.spaces.require_taking_work(&id).await.unwrap();
+
+    let _held = manager.spaces.space_removals.reserve(&id).unwrap();
+
+    let refused = manager.spaces.require_taking_work(&id).await.unwrap_err();
+    assert!(refused.to_string().contains("being removed"), "{refused:#}");
+}
