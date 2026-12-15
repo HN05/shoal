@@ -15,6 +15,7 @@ fn sent_at(times: &[i64]) -> Vec<Alert> {
             space_id: None,
             number: None,
             message: format!("message {n}"),
+            references: Vec::new(),
             read: false,
             files: Vec::new(),
             machine: None,

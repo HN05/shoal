@@ -693,6 +693,20 @@ class KeyedKind(str, enum.Enum):
     OPEN_ITEM = "open_item"
 
 
+class Kind(str, enum.Enum):
+    SPACE = "space"
+    MACHINE = "machine"
+    REPOSITORY = "repository"
+    ALERT = "alert"
+    ISSUE = "issue"
+    PR = "pr"
+    CI = "ci"
+    THREAD = "thread"
+    APPROVAL = "approval"
+    POST = "post"
+    REVIEW = "review"
+
+
 class LabelSource(str, enum.Enum):
     REPOSITORY = "repository"
     INHERITED = "inherited"
@@ -990,6 +1004,11 @@ class RecordKind(str, enum.Enum):
     LOG_ENTRY = "log_entry"
     OPEN_ITEMS = "open_items"
     OPEN_ITEM = "open_item"
+
+
+class ReferenceTarget(str, enum.Enum):
+    ENTITIES = "entities"
+    CODE = "code"
 
 
 class Relation(str, enum.Enum):
@@ -1407,6 +1426,9 @@ class Alert:
     machine: Optional[Machine] = None
     number: Optional[SpaceNumber] = None
     recipient: Optional[AlertRecipient] = None
+    references: Optional[List[Mention]] = None
+    """The entities its message references with `[[selector]]`, in its
+    recipient's numbering."""
     space: Optional[SpaceName] = None
     space_id: Optional[SpaceId] = None
 
@@ -5053,6 +5075,38 @@ class MemoryLevel:
 
 
 @dataclasses.dataclass(frozen=True)
+class Mention:
+    """The entities one `[[selector]]` in a text names, as they stood when the
+    text was written. A set keeps its members of that moment."""
+    selector: Query
+    """What it names: in full as Shoal keeps it, and in the reader's own
+    numbering as a reader receives it. A current entity, such as `.`,
+    is the entity it was."""
+    total: int
+    """How many entities it named in all."""
+    written: str
+    """The selector between the brackets as its writer wrote it, which
+    the text holds."""
+    entities: Optional[List[Mentioned]] = None
+    """The entities it named, at most [`MAX_MEMBERS`]."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Mentioned:
+    """One entity a reference names."""
+    kind: Kind
+    selector: Selector
+    name: Optional[str] = None
+    numbers: Optional[List[Selector]] = None
+    """The selector each space that numbered the thread when the text was
+    written gives it, for a thread."""
+    state: Optional[str] = None
+    """Its state when the text was written, in words, such as `working`
+    or `open`."""
+    url: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
 class MergeEvent:
     commit: CommitId
     pr: Optional[str] = None
@@ -5323,7 +5377,6 @@ class Post:
     text: str
     alert: Optional[MarkedAlert] = None
     answer: Optional[Answer] = None
-    code: Optional[List[CodeRef]] = None
     edits: Optional[List[EditDiff]] = None
     files: Optional[List[SentFile]] = None
     forwarded_to: Optional[Holder] = None
@@ -5331,6 +5384,8 @@ class Post:
     invited: Optional[List[Holder]] = None
     """The parties it brought into the thread as participants, its text
     the note that says why."""
+    references: Optional[List[Reference]] = None
+    """The entities its text names and the places in code it points at."""
     side: Optional[Side] = None
     """The side it came from; none for a participant's post, from a space
     on neither side, which leaves whose turn it is as it was."""
@@ -5657,6 +5712,36 @@ class RecordedBlocker:
 @dataclasses.dataclass(frozen=True)
 class RefWorktree:
     branch: Optional[BranchName] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ReferenceCode:
+    _tag = ("target", "code")
+    id: _codec.Wide
+    latest: CodeAt
+    original: CodeAt
+    space: ThreadSpace
+    state: CodeState
+    target: Literal["code"] = "code"
+    commit: Optional[CommitId] = None
+    snippet: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ReferenceEntities:
+    _tag = ("target", "entities")
+    selector: Query
+    """What it names: in full as Shoal keeps it, and in the reader's own
+    numbering as a reader receives it. A current entity, such as `.`,
+    is the entity it was."""
+    total: int
+    """How many entities it named in all."""
+    written: str
+    """The selector between the brackets as its writer wrote it, which
+    the text holds."""
+    target: Literal["entities"] = "entities"
+    entities: Optional[List[Mentioned]] = None
+    """The entities it named, at most [`MAX_MEMBERS`]."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6970,6 +7055,7 @@ Priority = int
 ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit2]
 Query = str
 QueueEntryId = str
+Reference = Union[ReferenceEntities, ReferenceCode]
 RepositoryId = str
 RepositoryNumber = int
 Resolution = Union[ResolutionAnswered, ResolutionDone, ResolutionFixed, ResolutionFalsePositive, ResolutionWontFix, ResolutionDeferred, ResolutionDuplicate, ResolutionWithdrawn, ResolutionClosed, ResolutionDismissed]

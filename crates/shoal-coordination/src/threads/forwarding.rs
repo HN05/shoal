@@ -54,6 +54,7 @@ impl Forward {
                 post: &post,
                 files: &[],
                 code: &[],
+                mentions: &[],
                 in_chat: false,
                 forwards: Some(self.successor.party.as_ref()),
                 invited: &[],

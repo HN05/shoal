@@ -217,7 +217,7 @@ async fn print_reply<C: Prints<Thread>>(
 
 fn reply_text(thread: &Thread, post: &Post) -> String {
     let interaction = thread.interaction_lines(post).into_iter();
-    std::iter::once(format!("{}: {}", post.author(), post.post.text))
+    std::iter::once(format!("{}: {}", post.author(), post.rendered_text()))
         .chain(interaction.map(|line| format!("  {line}")))
         .collect::<Vec<_>>()
         .join("\n")

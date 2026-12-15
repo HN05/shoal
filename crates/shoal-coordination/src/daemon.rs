@@ -28,9 +28,11 @@ use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
 use shoal_protocol::model::{Located, QueueEntry, Repository, RunningBuild, Space, Workspace};
 use shoal_protocol::protocol::{Body, Operation};
+use shoal_protocol::references::Mention;
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_selectors::Written;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 use shoal_store::{State, Write};
 
@@ -53,6 +55,7 @@ pub trait Daemon: Send + Sync {
     fn gate(&self) -> &dyn Gate;
     fn links(&self) -> &dyn Links;
     fn coordinators(&self) -> &dyn Coordinators;
+    fn entities(&self) -> &dyn Entities;
 }
 
 #[interface]
@@ -316,6 +319,19 @@ pub trait Settings: Send + Sync {
 #[interface]
 pub trait Gate: Send + Sync {
     fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>>;
+}
+
+#[interface]
+pub trait Entities: Send + Sync {
+    /// The entities the reference `written` names for `caller`, writing in
+    /// the space `context`, as they stand now; a reference to one entity
+    /// that names none is refused.
+    fn mention<'a>(
+        &'a self,
+        caller: &'a Caller,
+        context: Option<&'a SpaceId>,
+        written: Written,
+    ) -> BoxFuture<'a, Result<Mention>>;
 }
 
 #[interface]

@@ -235,7 +235,7 @@ async fn a_filter_leaves_out_only_the_members_whose_forge_another_machine_reads(
 
 #[tokio::test]
 async fn a_machine_holds_the_alerts_recorded_on_it() {
-    assert_eq!(named(&["m1/a"]).await, "a8 a7");
+    assert_eq!(named(&["m1/a"]).await, "a9 a8 a7");
     assert_eq!(named(&["m2/a"]).await, "");
 }
 

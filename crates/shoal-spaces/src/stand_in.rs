@@ -938,6 +938,10 @@ impl shoal_coordination::daemon::Daemon for StandIn {
         &*self.supplied.coordination.links
     }
 
+    fn entities(&self) -> &dyn shoal_coordination::daemon::Entities {
+        &*self.supplied.coordination.entities
+    }
+
     fn coordinators(&self) -> &dyn shoal_daemon_base::notifications::Coordinators {
         self
     }

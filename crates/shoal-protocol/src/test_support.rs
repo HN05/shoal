@@ -8,6 +8,7 @@ pub mod end_causes;
 pub mod generators;
 pub mod pins;
 pub mod pressure;
+pub mod references;
 pub mod states;
 
 pub fn step_number(number: usize) -> StepNumber {

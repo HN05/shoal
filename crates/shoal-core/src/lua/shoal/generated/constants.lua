@@ -399,6 +399,19 @@ return {
             CONTAINERS = "containers",
             RESOURCE = "resource",
         },
+        kind = {
+            SPACE = "space",
+            MACHINE = "machine",
+            REPOSITORY = "repository",
+            ALERT = "alert",
+            ISSUE = "issue",
+            PR = "pr",
+            CI = "ci",
+            THREAD = "thread",
+            APPROVAL = "approval",
+            POST = "post",
+            REVIEW = "review",
+        },
         label_source = {
             REPOSITORY = "repository",
             INHERITED = "inherited",
@@ -559,6 +572,10 @@ return {
             QUEUED = "queued",
             STARTING = "starting",
             FAILED = "failed",
+        },
+        reference_target = {
+            ENTITIES = "entities",
+            CODE = "code",
         },
         resolution_outcome = {
             ANSWERED = "answered",

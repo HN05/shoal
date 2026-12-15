@@ -81,7 +81,7 @@ fn said(model: &Model, space: &SpaceId) -> Vec<Timed> {
                 time: ago(alert.created_at, model.now),
                 content: Content::Said(Said {
                     author: Author::User,
-                    text: alert.message.clone(),
+                    text: alert.rendered_message(),
                     context: None,
                     thread: None,
                     pending: false,
@@ -136,7 +136,7 @@ fn post_item(model: &Model, thread: &Thread, post: &Post) -> TimelineItem {
         time: ago(post.created_at, model.now),
         content: Content::Said(Said {
             author,
-            text: post.post.text.clone(),
+            text: post.rendered_text(),
             context: Some(thread_context(thread)),
             thread: Some(thread.number),
             pending: false,

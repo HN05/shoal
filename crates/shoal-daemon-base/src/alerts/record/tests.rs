@@ -29,6 +29,7 @@ pub(super) fn alerts() -> Vec<Kept> {
     });
     let from_user = Kept {
         sender: Sender::User,
+        references: shoal_protocol::test_support::references::mentions(),
         ..Kept::seeded(100, SpaceId::ROOT, "Rebase onto main")
     };
     [named, from_user].into_iter().chain(each_kind).collect()
@@ -83,7 +84,7 @@ fn an_alert_says_what_another_says_whatever_request_each_asks_about() {
 }
 
 #[test]
-fn an_alert_says_something_else_with_another_sender_space_text_or_file() {
+fn an_alert_says_something_else_with_another_sender_space_text_references_or_file() {
     let alert = from_work();
     let others = [
         NewAlert {
@@ -96,6 +97,10 @@ fn an_alert_says_something_else_with_another_sender_space_text_or_file() {
         },
         NewAlert {
             message: "not done".into(),
+            ..alert.clone()
+        },
+        NewAlert {
+            references: shoal_protocol::test_support::references::mentions(),
             ..alert.clone()
         },
         NewAlert {

@@ -1,4 +1,4 @@
-use shoal_selectors::references;
+use shoal_selectors::{Kind, references};
 
 use super::*;
 use crate::stand_in::stand_in;
@@ -59,7 +59,36 @@ async fn the_current_space_is_the_writers() {
 }
 
 #[tokio::test]
+async fn one_item_its_forge_does_not_have_is_refused() {
+    let refused = mention_in("three", "pr999").await.unwrap_err();
+    assert!(refused.to_string().contains("r12/pr999"), "{refused:#}");
+}
+
+#[tokio::test]
+async fn a_post_or_review_of_an_item_its_forge_does_not_have_is_refused() {
+    for selector in ["pr999/post1", "pr999/review1"] {
+        let refused = mention_in("three", selector).await.unwrap_err();
+        assert!(refused.to_string().contains("r12/pr999"), "{refused:#}");
+    }
+}
+
+#[tokio::test]
 async fn one_entity_that_names_none_is_refused() {
     let refused = mention_in("three", "s40").await.unwrap_err();
     assert!(refused.to_string().contains("s40"), "{refused:#}");
+}
+
+#[tokio::test]
+async fn a_post_or_review_of_a_pr_keeps_its_kind_and_the_prs_url() {
+    for (selector, kind) in [("pr42/post2", Kind::Post), ("pr42/review1", Kind::Review)] {
+        let mention = mention_in("three", selector).await.unwrap();
+        let [entity] = &mention.entities[..] else {
+            panic!("{mention:?}");
+        };
+        assert_eq!((entity.kind, entity.state.as_deref()), (kind, None));
+        assert!(
+            (entity.url.as_deref()).is_some_and(|url| url.ends_with("/pulls/42")),
+            "{entity:?}"
+        );
+    }
 }

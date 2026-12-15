@@ -30,6 +30,7 @@ pub mod edits;
 pub mod follow_ups;
 mod ids;
 pub mod item_numbers;
+mod mentions;
 mod migrations;
 pub mod permissions;
 pub mod queues;

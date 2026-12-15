@@ -128,6 +128,7 @@
 ---@field number? shoal.SpaceNumber
 ---@field read boolean
 ---@field recipient? shoal.AlertRecipient
+---@field references? shoal.Mention[] The entities its message references with `[[selector]]`, in its recipient's numbering.
 ---@field sender shoal.Sender
 ---@field seq string Its place in the order its machine recorded alerts in, which never goes back, as a renumbered or reused number may.
 ---@field space? shoal.SpaceName
@@ -2021,6 +2022,8 @@
 ---@field kind "thread"
 ---@field record shoal.Thread
 
+---@alias shoal.Kind "space"|"machine"|"repository"|"alert"|"issue"|"pr"|"ci"|"thread"|"approval"|"post"|"review"
+
 ---@class shoal.Label
 ---@field color string `#rrggbb`, or empty where the forge gives no color.
 ---@field description string
@@ -2902,6 +2905,23 @@
 ---@field stall_percent integer
 ---@field used_percent integer
 
+---The entities one `[[selector]]` in a text names, as they stood when the
+---text was written. A set keeps its members of that moment.
+---@class shoal.Mention
+---@field entities? shoal.Mentioned[] The entities it named, at most [`MAX_MEMBERS`].
+---@field selector shoal.Query What it names: in full as Shoal keeps it, and in the reader's own numbering as a reader receives it. A current entity, such as `.`, is the entity it was.
+---@field total integer How many entities it named in all.
+---@field written string The selector between the brackets as its writer wrote it, which the text holds.
+
+---One entity a reference names.
+---@class shoal.Mentioned
+---@field kind shoal.Kind
+---@field name? string
+---@field numbers? shoal.Selector[] The selector each space that numbered the thread when the text was written gives it, for a thread.
+---@field selector shoal.Selector
+---@field state? string Its state when the text was written, in words, such as `working` or `open`.
+---@field url? string
+
 ---@class shoal.MergeEvent
 ---@field commit shoal.CommitId
 ---@field pr? string
@@ -3134,7 +3154,6 @@
 ---@class shoal.Post
 ---@field alert? shoal.MarkedAlert
 ---@field answer? shoal.Answer
----@field code? shoal.CodeRef[]
 ---@field created_at shoal.UnixTime
 ---@field edits? shoal.EditDiff[]
 ---@field files? shoal.SentFile[]
@@ -3143,6 +3162,7 @@
 ---@field in_chat? boolean
 ---@field invited? shoal.Holder[] The parties it brought into the thread as participants, its text the note that says why.
 ---@field number integer Its number in the thread, from 1, which `post3` selects.
+---@field references? shoal.Reference[] The entities its text names and the places in code it points at.
 ---@field sender shoal.Sender
 ---@field side? shoal.Side The side it came from; none for a participant's post, from a space on neither side, which leaves whose turn it is as it was.
 ---@field space? shoal.ThreadSpace
@@ -3385,6 +3405,27 @@
 
 ---@class shoal.RefWorktree
 ---@field branch? shoal.BranchName
+
+---@alias shoal.Reference shoal.ReferenceEntities|shoal.ReferenceCode
+
+---@class shoal.ReferenceCode
+---@field target "code"
+---@field commit? shoal.CommitId
+---@field id string
+---@field latest shoal.CodeAt
+---@field original shoal.CodeAt
+---@field snippet? string
+---@field space shoal.ThreadSpace
+---@field state shoal.CodeState
+
+---@class shoal.ReferenceEntities
+---@field target "entities"
+---@field entities? shoal.Mentioned[] The entities it named, at most [`MAX_MEMBERS`].
+---@field selector shoal.Query What it names: in full as Shoal keeps it, and in the reader's own numbering as a reader receives it. A current entity, such as `.`, is the entity it was.
+---@field total integer How many entities it named in all.
+---@field written string The selector between the brackets as its writer wrote it, which the text holds.
+
+---@alias shoal.ReferenceTarget "entities"|"code"
 
 ---@class shoal.Registered
 ---@field agents? string[]

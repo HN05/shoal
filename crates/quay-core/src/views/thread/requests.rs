@@ -135,7 +135,7 @@ fn proposed_body(request: &ApprovalRequest) -> Option<String> {
 fn question(model: &Model, thread: &Thread) -> QuestionCard {
     let prompt = (thread.posts.iter().rev())
         .find(|post| post.sender != Sender::User)
-        .map(|post| post.post.text.clone())
+        .map(Post::rendered_text)
         .unwrap_or_else(|| thread.name.clone());
     let answer = model
         .ui

@@ -205,6 +205,27 @@ The wait survives daemon restarts. It waits up to two minutes for a daemon
 that went away to return and know the caller's scope again. It waits 10
 seconds for a daemon that was not running.
 
+### Reference entities
+
+A post's text names an entity with its selector between double brackets:
+`[[t5]]`, `[[r12/pr42]]`, `[[s3/s:-done]]` or `[[pr.]]`. Any selector works,
+sets and current entities included. Bare text such as `t5` is no reference,
+and neither is a bracketed selector inside Markdown code.
+
+Shoal resolves each reference when the post is written, in the writer's space:
+`t5` is that space's thread 5, and `.` the space itself. A reference to one
+entity that names none refuses the post, naming the reference and why. A set
+may be empty. It keeps up to 20 of its members of that moment and counts the
+rest. A post makes at most 20 references.
+
+Each reader receives the references in its own numbering, with each entity's
+kind, name, state when the post was written and URL. The text shows each
+reference as its selector with what it named:
+
+```
+See pr42 (Fix login, open) and s3/s (s5 (Pack old history, working); s6 (Fix CI, idle)).
+```
+
 ### Point at code
 
 `--code` points a post at a file or a directory. It repeats for several.
@@ -423,12 +444,19 @@ something else resolved since stays resolved.
 - `kind`, `name`, `opener` and `holder`,
 - `posts`, each with its `side`, `sender`, `space`, `text`, `ui`, the surface
   it offers, `answer`, with the `post` it answers, the `action` and its
-  `values`, `files`, `code`, `edits`, `in_chat` and the holder it
+  `values`, `files`, `references`, `edits`, `in_chat` and the holder it
   `forwarded_to`, and the parties it `invited`,
 - `resolution`, with its `outcome`, its data, `by`, `by_space` and
   `resolved_at`,
 - `working`, whether its holder's agent has switched to it,
 - `edits`.
+
+Each of a post's `references` has a `target`. An `entities` reference gives the
+selector as `written`, the `selector` in the reader's numbering, its
+`entities`, each with its `selector`, `kind`, `name`, `state` and `url`, and
+the `total` it named. A thread's entity also lists the `numbers` the spaces
+that numbered it gave it. A `code` reference gives the place in code that
+[Point at code](#point-at-code) describes.
 
 ## Agents' edits
 

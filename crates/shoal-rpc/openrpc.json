@@ -519,6 +519,13 @@
               }
             ]
           },
+          "references": {
+            "description": "The entities its message references with `[[selector]]`, in its\nrecipient's numbering.",
+            "items": {
+              "$ref": "#/components/schemas/Mention"
+            },
+            "type": "array"
+          },
           "sender": {
             "$ref": "#/components/schemas/Sender"
           },
@@ -6647,6 +6654,22 @@
         ],
         "type": "object"
       },
+      "Kind": {
+        "enum": [
+          "space",
+          "machine",
+          "repository",
+          "alert",
+          "issue",
+          "pr",
+          "ci",
+          "thread",
+          "approval",
+          "post",
+          "review"
+        ],
+        "type": "string"
+      },
       "Label": {
         "properties": {
           "color": {
@@ -7535,6 +7558,75 @@
         "required": [
           "used_percent",
           "stall_percent"
+        ],
+        "type": "object"
+      },
+      "Mention": {
+        "description": "The entities one `[[selector]]` in a text names, as they stood when the\ntext was written. A set keeps its members of that moment.",
+        "properties": {
+          "entities": {
+            "description": "The entities it named, at most [`MAX_MEMBERS`].",
+            "items": {
+              "$ref": "#/components/schemas/Mentioned"
+            },
+            "type": "array"
+          },
+          "selector": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Query"
+              }
+            ],
+            "description": "What it names: in full as Shoal keeps it, and in the reader's own\nnumbering as a reader receives it. A current entity, such as `.`,\nis the entity it was."
+          },
+          "total": {
+            "description": "How many entities it named in all.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "written": {
+            "description": "The selector between the brackets as its writer wrote it, which\nthe text holds.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "written",
+          "selector",
+          "total"
+        ],
+        "type": "object"
+      },
+      "Mentioned": {
+        "description": "One entity a reference names.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "numbers": {
+            "description": "The selector each space that numbered the thread when the text was\nwritten gives it, for a thread.",
+            "items": {
+              "$ref": "#/components/schemas/Selector"
+            },
+            "type": "array"
+          },
+          "selector": {
+            "$ref": "#/components/schemas/Selector"
+          },
+          "state": {
+            "description": "Its state when the text was written, in words, such as `working`\nor `open`.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "selector",
+          "kind"
         ],
         "type": "object"
       },
@@ -8563,12 +8655,6 @@
               }
             ]
           },
-          "code": {
-            "items": {
-              "$ref": "#/components/schemas/CodeRef"
-            },
-            "type": "array"
-          },
           "created_at": {
             "$ref": "#/components/schemas/UnixTime"
           },
@@ -8611,6 +8697,13 @@
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "references": {
+            "description": "The entities its text names and the places in code it points at.",
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            },
+            "type": "array"
           },
           "sender": {
             "$ref": "#/components/schemas/Sender"
@@ -9637,6 +9730,44 @@
           }
         },
         "type": "object"
+      },
+      "Reference": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Mention"
+              }
+            ],
+            "properties": {
+              "target": {
+                "const": "entities",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CodeRef"
+              }
+            ],
+            "properties": {
+              "target": {
+                "const": "code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Registered": {
         "properties": {

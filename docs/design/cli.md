@@ -221,6 +221,15 @@ own request names it. The CLI passes the resolved PR URL even when the
 command selects another space or repository. Queue commands look up the
 resolved space ID in the pool and the machine queues.
 
+### References in text
+
+A post's or an alert's text names entities with any selector between double
+brackets, sets and current entities included: `[[t5]]`, `[[m1/s:-done]]`,
+`[[.]]`. A bracketed selector inside Markdown code is text. The daemon resolves
+each reference when the text is written and sends it to each reader in the
+reader's numbering, as [References](coordination.md#entity-references)
+describes.
+
 ### Status lines
 
 `shoal status` of a set, or of one entity of another kind than a space,

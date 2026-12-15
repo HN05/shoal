@@ -24,7 +24,7 @@ pub(crate) fn alerts(model: &Model) -> Vec<AlertView> {
             kind: alert.kind,
             space: alert.space.as_ref().map(ToString::to_string),
             machine: alert.machine.as_ref().map(|machine| machine.name.clone()),
-            text: alert.message.clone(),
+            text: alert.rendered_message(),
             time: ago(alert.created_at, model.now),
             open: open(model, alert),
             read: Action::new("Mark read", Msg::ReadAlerts(vec![alert.clone()])),

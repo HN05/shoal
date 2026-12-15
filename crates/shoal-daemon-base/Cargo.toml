@@ -38,6 +38,7 @@ shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs.workspace = true
 shoal-retry.workspace = true
+shoal-selectors.workspace = true
 shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "process", "rt", "sync", "time"] }

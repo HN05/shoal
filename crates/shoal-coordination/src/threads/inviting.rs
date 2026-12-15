@@ -57,6 +57,7 @@ impl Invite {
                 post: &post,
                 files: &[],
                 code: &[],
+                mentions: &[],
                 in_chat: false,
                 forwards: None,
                 invited: &self.invited,

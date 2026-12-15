@@ -30,6 +30,94 @@
       "name": "fix-login",
       "number": 3
     },
+    "references": [
+      {
+        "entities": [
+          {
+            "kind": "space",
+            "name": "parser",
+            "selector": "s3",
+            "state": "working"
+          }
+        ],
+        "selector": "s3",
+        "total": 1,
+        "written": "s3"
+      },
+      {
+        "entities": [
+          {
+            "kind": "thread",
+            "name": "Postgres?",
+            "numbers": [
+              "s3/t2",
+              "s5/t1"
+            ],
+            "selector": "s3/t2",
+            "state": "open"
+          },
+          {
+            "kind": "pr",
+            "name": "Fix login",
+            "selector": "r1/pr4",
+            "state": "draft",
+            "url": "https://forge.example/owner/repo/pulls/4"
+          },
+          {
+            "kind": "issue",
+            "selector": "r1/i42",
+            "url": "https://forge.example/owner/repo/issues/42"
+          },
+          {
+            "kind": "ci",
+            "selector": "r1/ci2765",
+            "state": "failed"
+          },
+          {
+            "kind": "machine",
+            "name": "desk",
+            "selector": "m1",
+            "state": "online"
+          },
+          {
+            "kind": "repository",
+            "name": "repo",
+            "selector": "r1"
+          },
+          {
+            "kind": "alert",
+            "selector": "a7",
+            "state": "unread"
+          },
+          {
+            "kind": "approval",
+            "selector": "s3/ap4",
+            "state": "pending"
+          },
+          {
+            "kind": "post",
+            "name": "Use Postgres",
+            "selector": "s3/t2/post1"
+          },
+          {
+            "kind": "review",
+            "selector": "s3/review2"
+          },
+          {
+            "kind": "space",
+            "selector": "s4"
+          }
+        ],
+        "selector": "s3/t",
+        "total": 9,
+        "written": "s3/t"
+      },
+      {
+        "selector": "s9/s",
+        "total": 0,
+        "written": "s9/s"
+      }
+    ],
     "sender": "user",
     "seq": 1003,
     "space": "fix-login",

@@ -46,7 +46,7 @@ async fn a_post_s_code_reaches_the_other_side_at_its_lines_with_its_snippet() {
         .await
         .unwrap();
 
-    let code = &posted.posts[0].code[0];
+    let code = posted.posts[0].code().next().unwrap();
     assert_eq!(code.space.id, tree.child.id);
     assert_eq!(code.latest.to_string(), "parse.rs:1-3");
     assert_eq!(
@@ -130,7 +130,7 @@ async fn followed(tree: &super::threads::Tree, number: ThreadNumber) -> (String,
         .thread(&*tree.manager, Caller::root(), number)
         .await
         .unwrap();
-    let code = &thread.posts[0].code[0];
+    let code = thread.posts[0].code().next().unwrap();
     (code.latest.to_string(), code.state)
 }
 
@@ -191,5 +191,8 @@ async fn a_reader_points_at_code_in_a_worktree_it_reads() {
         )
         .await
         .unwrap();
-    assert_eq!(posted.posts[0].code[0].space.id, tree.beside.id);
+    assert_eq!(
+        posted.posts[0].code().next().unwrap().space.id,
+        tree.beside.id
+    );
 }

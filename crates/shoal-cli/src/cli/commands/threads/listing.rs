@@ -136,7 +136,7 @@ fn answerable(thread: &Thread) -> Option<(i64, String, Vec<SurfaceAction>)> {
     let post = thread.surface_from(other)?;
     let surface = post.post.ui.as_ref()?;
     let actions = surface.actions();
-    let lines = std::iter::once(format!("{}: {}", post.author(), post.post.text)).chain(
+    let lines = std::iter::once(format!("{}: {}", post.author(), post.rendered_text())).chain(
         surface
             .text_lines(None)
             .into_iter()

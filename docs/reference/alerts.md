@@ -79,6 +79,15 @@ A space may refuse the alert, such as one whose unread alerts are full or that
 is being removed. The command lists it under `refused` with the reason, the
 other spaces still receive the alert, and the command exits 1.
 
+## Reference entities
+
+An alert's text names entities with `[[selector]]`, as a
+[post's](threads.md#reference-entities) does. Shoal resolves each reference
+when the alert is sent, and refuses the alert when a reference to one entity
+names none. The recipient reads each reference in its own numbering, and
+`--json` lists them as the alert's `references`. An alert to a space on
+another machine arrives with its references already in plain text.
+
 ## Attach files
 
 `--attach FILE` sends a file of at most 100 MiB with the alert. Repeat it for

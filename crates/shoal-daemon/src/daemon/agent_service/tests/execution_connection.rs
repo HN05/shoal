@@ -766,7 +766,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         .await
         .unwrap();
     let question = shoal_protocol::threads::NewPost {
-        text: "Which database?\nSQLite needs no server.".into(),
+        text: "Which database for [[s.]]?\nSQLite needs no server.".into(),
         ..Default::default()
     };
     manager
@@ -789,9 +789,11 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             kind: Waits::Question
         }
     );
-    assert_eq!(
-        status.message,
-        Some(format!("{}: Which database?", thread.number.thread()))
+    let message = status.message.unwrap_or_default();
+    let asked = format!("{}: Which database for s", thread.number.thread());
+    assert!(
+        message.starts_with(&asked) && message.contains("(status") && !message.contains("[["),
+        "{message}"
     );
     manager
         .store

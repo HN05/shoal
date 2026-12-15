@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_coordination::daemon::{
-    Agents, AlertRecords, Attaching, Callers, Daemon, Files, Gate, Holds, Hub, Links, Merges,
-    Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords,
-    Spaces, TurnRecords,
+    Agents, AlertRecords, Attaching, Callers, Daemon, Entities, Files, Gate, Holds, Hub, Links,
+    Merges, Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Settings,
+    SpaceRecords, Spaces, TurnRecords,
 };
 use shoal_daemon_base::notifications::{Coordinators, Recorded, Source};
 use shoal_ids::execution_ids::ExecutionId;
@@ -28,8 +28,10 @@ use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
 use shoal_protocol::model::{Located, QueueEntry, Repository, RunningBuild, Space, Workspace};
 use shoal_protocol::protocol::{Body, Operation};
+use shoal_protocol::references::Mention;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Written;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 use shoal_store::{State, Write};
 
@@ -101,6 +103,21 @@ impl Daemon for Manager {
 
     fn coordinators(&self) -> &dyn Coordinators {
         self
+    }
+
+    fn entities(&self) -> &dyn Entities {
+        self
+    }
+}
+
+impl Entities for Manager {
+    fn mention<'a>(
+        &'a self,
+        caller: &'a Caller,
+        context: Option<&'a SpaceId>,
+        written: Written,
+    ) -> BoxFuture<'a, Result<Mention>> {
+        Box::pin(shoal_resolver::mention(self, caller, context, written))
     }
 }
 

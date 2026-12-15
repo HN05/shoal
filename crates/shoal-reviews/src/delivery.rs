@@ -9,7 +9,10 @@ use crate::{
     validate::MAX_AGENT_MESSAGE_LEN,
 };
 use shoal_daemon_base::notifications::About;
-use shoal_protocol::{alerts::AlertKind, threads::Thread};
+use shoal_protocol::{
+    alerts::AlertKind,
+    threads::{Post, Thread},
+};
 use shoal_refs::CommitId;
 
 impl Reviews {
@@ -276,7 +279,7 @@ fn entry(listed: &Listed<'_>) -> String {
     let commit = (listed.commit).map_or(String::new(), |commit| {
         format!(" (commit {})", commit.short())
     });
-    let text = post.map_or("", |post| post.post.text.as_str());
+    let text = post.map_or_else(String::new, Post::rendered_text);
     format!("\n\n{}{commit}{label}\n{text}", thread.finding_line())
 }
 

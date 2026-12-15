@@ -137,6 +137,10 @@ pub struct Alert {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<SpaceNumber>,
     pub message: String,
+    /// The entities its message references with `[[selector]]`, in its
+    /// recipient's numbering.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<crate::references::Mention>,
     pub read: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<crate::files::SentFile>,
@@ -184,9 +188,14 @@ impl Alert {
 
     pub fn text(&self) -> String {
         match self.space_label() {
-            Some(space) => format!("{space}: {}", self.message),
-            None => self.message.clone(),
+            Some(space) => format!("{space}: {}", self.rendered_message()),
+            None => self.rendered_message(),
         }
+    }
+
+    /// Its message with each entity reference in plain text.
+    pub fn rendered_message(&self) -> String {
+        crate::references::rendered_mentions(&self.message, &self.references)
     }
 
     pub fn space_label(&self) -> Option<String> {

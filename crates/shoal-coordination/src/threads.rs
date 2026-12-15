@@ -208,10 +208,16 @@ impl Coordination {
             return Ok(None);
         };
         let code = self.new_code(daemon, caller, opening.code).await?;
+        let mentions = self.mentions(daemon, caller, &text).await?;
         let poster = self
             .poster(daemon, caller, Some(Side::Opener), &Holder::User)
             .await?;
-        Ok(Some(Opening { poster, text, code }))
+        Ok(Some(Opening {
+            poster,
+            text,
+            code,
+            mentions,
+        }))
     }
 
     pub(crate) async fn coordinator_of(

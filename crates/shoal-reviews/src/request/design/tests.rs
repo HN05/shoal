@@ -97,7 +97,7 @@ fn files_past_the_most_it_names_are_counted() {
 #[test]
 fn findings_without_code_ask_without_places() {
     let mut loose = on(1, "src/a.rs");
-    loose.posts[0].code.clear();
+    loose.posts[0].references.clear();
     let earlier = [review("c1", vec![loose]), review("c2", Vec::new())];
     let asked = ask(&earlier, "c3", THIRD).unwrap();
     assert!(!asked.contains("files most"), "{asked}");

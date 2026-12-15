@@ -14,18 +14,21 @@ use super::super::{
 use super::acting::acting;
 use crate::protocol::{Body, ThreadMethod};
 use shoal_coordination::threads::ThreadTarget;
+use shoal_daemon_base::readers;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 
 /// `thread` as a body for `reader`, numbered as its space numbers it.
-fn thread(reader: &Caller, thread: Thread) -> Body {
-    Body::SpaceThread(Box::new(read_by(reader, thread)))
+fn thread(manager: &Manager, reader: &Caller, thread: Thread) -> Body {
+    Body::SpaceThread(Box::new(read_by(manager, reader, thread)))
 }
 
-/// `thread` numbered as the space of `reader` numbers it.
-fn read_by(reader: &Caller, thread: Thread) -> Thread {
-    let reader = reader.space_id.clone().unless_root();
-    thread.read_by(reader.as_ref())
+/// `thread`, and the entities its posts reference, numbered as the space
+/// of `reader` numbers them.
+fn read_by(manager: &Manager, reader: &Caller, thread: Thread) -> Thread {
+    let space = reader.space_id.clone().unless_root();
+    let numbering = readers::reader_of(&manager.store.state(), space.as_ref());
+    thread.read_by(space.as_ref()).mentions_read_by(&numbering)
 }
 
 pub(super) async fn handle(
@@ -34,7 +37,7 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     let method = match reviewer_writes(manager, caller, method).await? {
-        Routed::Review(written) => return Ok(Answer::Body(thread(caller, *written))),
+        Routed::Review(written) => return Ok(Answer::Body(thread(manager, caller, *written))),
         Routed::Thread(method) => method,
     };
     Ok(Answer::Body(match method {
@@ -59,7 +62,7 @@ pub(super) async fn handle(
                         awaited.await
                     }
                 };
-                Ok(thread(&caller, awaited?))
+                Ok(thread(&manager, &caller, awaited?))
             }));
         }
         ThreadMethod::OpenThread {
@@ -73,7 +76,7 @@ pub(super) async fn handle(
                 manager
                     .coordination
                     .open_thread(&**manager, &acting, opening, kind, to.as_ref());
-            thread(&acting, opened.await?)
+            thread(manager, &acting, opened.await?)
         }
         ThreadMethod::OpenComment { workspace, opening } => {
             let opened = manager
@@ -81,7 +84,7 @@ pub(super) async fn handle(
                 .open_comment(&**manager, caller, &workspace, opening);
             opened
                 .await?
-                .map_or(Body::Ok, |opened| thread(caller, opened))
+                .map_or(Body::Ok, |opened| thread(manager, caller, opened))
         }
         ThreadMethod::CloseOpened { opener, cause } => {
             let closed = manager.spaces.close_opened(&**manager, &opener, cause);
@@ -113,7 +116,7 @@ pub(super) async fn handle(
                 code,
                 edits,
             );
-            thread(&acting, posted.await?)
+            thread(manager, &acting, posted.await?)
         }
         ThreadMethod::PostInChat {
             space,
@@ -149,7 +152,7 @@ pub(super) async fn handle(
                 note,
                 unlink,
             );
-            thread(&acting, forwarded.await?)
+            thread(manager, &acting, forwarded.await?)
         }
         ThreadMethod::InviteToThread {
             thread: number,
@@ -161,7 +164,7 @@ pub(super) async fn handle(
             super::influences::record_invite(manager, &acting, number, &spaces).await?;
             let invited =
                 (manager.coordination).invite_to_thread(&**manager, &acting, number, &spaces, note);
-            thread(&acting, invited.await?)
+            thread(manager, &acting, invited.await?)
         }
         ThreadMethod::ResolveThread {
             thread: number,
@@ -174,7 +177,7 @@ pub(super) async fn handle(
             let resolved = manager
                 .coordination
                 .resolve_thread(&**manager, &acting, target, resolving);
-            thread(&acting, resolved.await?)
+            thread(manager, &acting, resolved.await?)
         }
         ThreadMethod::ListThreads {
             space,
@@ -187,7 +190,7 @@ pub(super) async fn handle(
                 .listed(&**manager, caller, threads, for_user);
             let mut listing = listed.await?;
             listing.threads = (listing.threads.into_iter())
-                .map(|listed| read_by(caller, listed))
+                .map(|listed| read_by(manager, caller, listed))
                 .collect();
             Body::SpaceThreads(listing)
         }
@@ -196,13 +199,14 @@ pub(super) async fn handle(
             reason,
         } => {
             let held = (manager.coordination).hold_thread(&**manager, caller, number, reason);
-            thread(caller, held.await?)
+            thread(manager, caller, held.await?)
         }
         ThreadMethod::ReleaseThread { thread: number } => {
             let released = (manager.coordination).release_thread(&**manager, caller, number);
-            thread(caller, released.await?)
+            thread(manager, caller, released.await?)
         }
         ThreadMethod::ShowThread { thread: number } => thread(
+            manager,
             caller,
             manager
                 .coordination
@@ -227,14 +231,16 @@ pub(super) async fn handle(
                 .coordination
                 .switch_thread(&**manager, caller, &space, number)
                 .await?;
-            Body::CurrentThread(switched.map(|switched| Box::new(read_by(caller, switched))))
+            Body::CurrentThread(
+                switched.map(|switched| Box::new(read_by(manager, caller, switched))),
+            )
         }
         ThreadMethod::CurrentThread { space } => Body::CurrentThread(
             manager
                 .coordination
                 .current_thread(&**manager, caller, &space)
                 .await?
-                .map(|current| Box::new(read_by(caller, current))),
+                .map(|current| Box::new(read_by(manager, caller, current))),
         ),
         ThreadMethod::AddEdits {
             thread: number,
@@ -264,6 +270,7 @@ pub(super) async fn handle(
             space,
             thread: number,
         } => thread(
+            manager,
             caller,
             manager
                 .coordination
@@ -274,6 +281,7 @@ pub(super) async fn handle(
             space,
             thread: number,
         } => thread(
+            manager,
             caller,
             manager
                 .coordination

@@ -207,3 +207,63 @@ async fn an_alert_names_a_removed_recipient_by_its_id() {
     };
     assert_eq!(recipients, [Some(gone)]);
 }
+
+#[tokio::test]
+async fn an_alert_reads_its_references_in_its_recipients_numbering() {
+    use shoal_protocol::references::{Mention, Mentioned};
+    use shoal_protocol::test_support;
+    use shoal_store::test_support::seeds;
+
+    let (_temp, store) = store().await;
+    let pr: shoal_selectors::Selector = "r1/pr42".parse().unwrap();
+    let mention = Mention {
+        written: "r1/pr42".into(),
+        selector: pr.into(),
+        entities: vec![Mentioned {
+            selector: pr,
+            numbers: Vec::new(),
+            kind: pr.kind(),
+            name: Some("Fix login".into()),
+            state: Some("open".into()),
+            url: None,
+        }],
+        total: 1,
+    };
+    let alerts = store
+        .write(move |tx| {
+            let checkout = Path::new("/repo");
+            seeds::repository(tx, &test_support::repository("repo", checkout))?;
+            let workspace = test_support::workspace("w", "repo", "fix", &checkout.join("w"));
+            seeds::workspace(tx, &workspace)?;
+            let alert = NewAlert {
+                references: vec![mention],
+                ..NewAlert::shoal(
+                    AlertKind::Message,
+                    About::default(),
+                    "See [[r1/pr42]]".into(),
+                )
+            };
+            insert(tx, Some(&workspace.id), &alert, false, false)?;
+            insert(tx, None, &alert, false, false)?;
+            shown(&tx.read(), every(&tx.state()))
+        })
+        .await
+        .unwrap();
+    let texts: Vec<String> = alerts.iter().map(Alert::text).collect();
+    assert_eq!(
+        texts,
+        [
+            "See pr42 (Fix login, open)",
+            "See r1/pr42 (Fix login, open)"
+        ]
+    );
+}
+
+#[test]
+fn an_alert_for_another_machine_renders_its_references_whole() {
+    let alert = NewAlert {
+        references: shoal_protocol::test_support::references::mentions(),
+        ..NewAlert::shoal(AlertKind::Message, About::default(), "Ask [[s3]]".into())
+    };
+    assert_eq!(alert.whole_message(), "Ask s3 (parser, working)");
+}

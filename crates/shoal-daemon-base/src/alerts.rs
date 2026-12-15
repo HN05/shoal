@@ -11,6 +11,7 @@ use shoal_protocol::alerts::AlertRecipient;
 use shoal_protocol::alerts::MarkedAlert;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Recipient, Sender, Sent};
 use shoal_protocol::files::SentFile;
+use shoal_protocol::references::Mention;
 use shoal_protocol::space_names::SpaceName;
 
 pub(crate) mod deliveries;
@@ -83,6 +84,8 @@ pub struct NewAlert {
     pub sender: Sender,
     pub about: About,
     pub message: String,
+    /// The entities its message references, by their whole selectors.
+    pub references: Vec<Mention>,
     pub attachments: Vec<PathBuf>,
     pub relayed: Vec<SentFile>,
     /// The delivery from another machine it stands for, which queues it
@@ -91,6 +94,13 @@ pub struct NewAlert {
 }
 
 impl NewAlert {
+    /// Its message with each reference in plain text by whole selector,
+    /// for a machine that cannot read the references where they were
+    /// written.
+    pub fn whole_message(&self) -> String {
+        shoal_protocol::references::rendered_mentions(&self.message, &self.references)
+    }
+
     /// Shoal's alert of `kind` about `about`, without files.
     pub fn shoal(kind: AlertKind, about: About, message: String) -> Self {
         Self {
@@ -98,6 +108,7 @@ impl NewAlert {
             sender: Sender::Shoal,
             about,
             message,
+            references: Vec::new(),
             attachments: Vec::new(),
             relayed: Vec::new(),
             delivery: None,
@@ -125,7 +136,8 @@ pub fn shown<'k>(db: &Read<'_>, kept: impl IntoIterator<Item = &'k Kept>) -> Res
 }
 
 /// The alert `kept`, with the spaces it names as the store records them
-/// now, and its files.
+/// now, the entities it references in its recipient's numbering, and its
+/// files.
 pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
     let recipient = kept.recipient().map(|id| {
         let named = shoal_store::spaces::named(state, id);
@@ -137,6 +149,7 @@ pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
     });
     let number =
         (kept.space_id.as_ref()).and_then(|id| shoal_store::spaces::named(state, id)?.number);
+    let reader = crate::readers::reader_of(state, kept.recipient());
     let mut files = kept_files(state, kept.attachments());
     files.extend(relayed::sent(kept.relayed_files()));
     Alert {
@@ -150,6 +163,9 @@ pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
         space_id: kept.space_id.clone(),
         number,
         message: kept.message().to_owned(),
+        references: (kept.references().iter().cloned())
+            .map(|mention| mention.read_by(&reader))
+            .collect(),
         read: kept.read,
         files,
         machine: None,
