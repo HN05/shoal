@@ -390,10 +390,30 @@ Use `shoal repo labels` to classify issues and PRs. Assign at least one
 `area/`, exactly one `type/` and one `complexity/`. Choose the type by
 purpose. Speeding up tests is `type/test`.
 
-Describe the problem, observations and completion criteria. Leave the
-approach to the owner's Plan section. Use `needs-plan` for open decisions.
-Planning mode settles the plan. Implement `planned` issues without asking.
-Tracking and meta issues can omit both labels.
+Describe the problem, observations and completion criteria. Before choosing
+labels, check the intended behavior, code and relevant precedents. Assess
+planning and approval independently. Tracking and meta issues can skip
+this assessment.
+
+- Use `plan/needed` only when investigation leaves the solution unclear.
+  State what remains unresolved. Handle routine investigation,
+  implementation choices and tradeoffs between fixes without asking
+  the owner.
+- Use `approval/needed` for an intentional change to expected behavior or
+  a significant architectural change. Describe the proposed change.
+  Restoring intended behavior is a bug fix.
+- Apply both labels when both decisions are pending. Remove `ready` while
+  either is pending. Otherwise, mark actionable issues `ready` and
+  implement them without asking.
+
+The owner can decide either question in a planning session or chat.
+Record each decision without asking again.
+
+- Apply `plan/planned` when the owner agrees to the plan. Record the
+  agreed plan in the issue body's Plan section. Writing a plan alone
+  does not settle it. Keep `approval/needed` if approval is still pending.
+- Apply `approval/approved` only when the owner approves the change.
+  Keep `plan/needed` if the solution remains unclear.
 
 Comment only when new evidence changes the work. Skip repeat sightings
 and status updates Shoal already sends. React to agree. Close fixed audit
