@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, ffi::OsString, path::Path, process::Stdio, time
 
 use anyhow::{Context, Result, ensure};
 use rustix::process::{Signal, kill_process_group};
+use shoal_ids::space_ids::SpaceId;
 use tokio::process::Command;
 
 pub use crate::config::hooks::{HookDirectory, HookKind};
@@ -9,9 +10,11 @@ use crate::{
     env::Environment,
     model::{RepositoryPart, Space},
     paths::Paths,
+    process::tier,
     protocol::timing,
+    service::work::launch,
 };
-use shoal_protocol::resources::ResourceLease;
+use shoal_protocol::{executions::Tier, resources::ResourceLease};
 
 mod payload;
 
@@ -34,7 +37,15 @@ pub enum Hook<'a> {
     PreResourceRelease(&'a ResourceLease),
 }
 
-impl Hook<'_> {
+impl<'a> Hook<'a> {
+    fn directory(self, workdir: &'a Path) -> &'a Path {
+        let checkout = match self {
+            Hook::PostRemove(checkout) => checkout,
+            _ => workdir,
+        };
+        self.kind().directory().path(workdir, checkout)
+    }
+
     pub(crate) fn kind(self) -> HookKind {
         match self {
             Hook::PreSetup => HookKind::PreSetup,
@@ -50,16 +61,26 @@ impl Hook<'_> {
     }
 }
 
-fn command<P: RepositoryPart>(
+async fn command<P: RepositoryPart>(
     hook: Hook<'_>,
     space: &Space<P>,
     executable: &Path,
-    process: (&Paths, &Environment),
+    (paths, env): (&Paths, &Environment),
     configured_env: &BTreeMap<String, OsString>,
 ) -> Result<Command> {
-    let mut command = payload::command(hook, space, executable, process, configured_env)?;
+    let mut command = payload::command(hook, space, executable, (paths, env), configured_env)?;
+    if cfg!(target_os = "linux") {
+        let launcher = launch::launcher(Tier::Work, env).await;
+        command = work_command(command, &space.id, launcher);
+    }
     command.process_group(0).kill_on_drop(true);
     Ok(command)
+}
+
+fn work_command(payload: Command, space: &SpaceId, launcher: &[OsString]) -> Command {
+    let mut command = launch::launched(payload, launcher, Some(space));
+    tier::start_at(&mut command, Tier::Work);
+    command
 }
 
 /// The machine's own work runs no hooks: a PR's worktree config could name
@@ -79,7 +100,14 @@ pub async fn run_until(
     if !runs_hooks(workspace) {
         return Ok(());
     }
-    let mut child = command(hook, workspace, executable, process, configured_env)?
+    let stopped = || anyhow::anyhow!("{} was stopped; the workspace is kept", hook.kind().key());
+    tokio::pin!(stop);
+    let mut command = tokio::select! {
+        biased;
+        () = &mut stop => return Err(stopped()),
+        command = command(hook, workspace, executable, process, configured_env) => command?,
+    };
+    let mut child = command
         .stdin(Stdio::null())
         .spawn()
         .with_context(|| format!("launch {} {}", hook.kind().key(), executable.display()))?;
@@ -88,7 +116,7 @@ pub async fn run_until(
         status = child.wait() => status,
         () = stop => {
             stop_group(&mut child, group).await?;
-            anyhow::bail!("{} was stopped; the workspace is kept", hook.kind().key());
+            return Err(stopped());
         }
     }
     .with_context(|| format!("wait for {} {}", hook.kind().key(), executable.display()))?;
@@ -129,13 +157,28 @@ pub async fn run_detached<P: RepositoryPart>(
     if !runs_hooks(space) {
         return Ok(());
     }
-    let command = command(hook, space, executable, process, configured_env)?;
-    crate::subprocess::Run::new(command)
-        .timeout(DETACHED_TIMEOUT)
-        .checked()
+    let run = async {
+        let command = command(hook, space, executable, process, configured_env).await?;
+        crate::subprocess::Run::new(command).checked().await
+    };
+    tokio::time::timeout(DETACHED_TIMEOUT, run)
         .await
+        .map_err(|_| detached_timeout(hook, executable, space.workdir.path()))?
         .with_context(|| format!("run {} {}", hook.kind().key(), executable.display()))?;
     Ok(())
+}
+
+fn detached_timeout(hook: Hook<'_>, executable: &Path, workdir: &Path) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        format!(
+            "{} {} in {} did not finish within {} seconds and was stopped",
+            hook.kind().key(),
+            executable.display(),
+            hook.directory(workdir).display(),
+            DETACHED_TIMEOUT.as_secs()
+        ),
+    )
 }
 
 #[cfg(test)]

@@ -154,6 +154,18 @@ commands directly. It names each scope for the space whose work it runs, so
 what a command leaves there stays tied to the space after the command ends.
 [Work slice](../reference/load.md#work-slice) lists where scopes cannot start.
 
+### Repository hooks
+
+On Linux, the daemon and the setup worker launch [repository
+hooks](../reference/setup.md#hooks) at work priority. A hook can start a
+build, so each gets a fresh scope in `shoal-work-task.slice` named for its
+space. Where scopes cannot start, the hook still gets the work tier's nice
+value and I/O priority.
+
+The hook's time limit or cancellation covers scope discovery too. Cancelling
+post-setup stops its process group. A successful hook can leave processes
+running in its scope, as [process identity](#process-identity) describes.
+
 ### OOM kills
 
 The service and every scope Shoal starts set `OOMPolicy=continue`. An OOM kill

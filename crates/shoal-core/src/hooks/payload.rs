@@ -33,13 +33,7 @@ pub(super) fn command<P: RepositoryPart>(
     apply_identity(&mut command, space, (paths, env));
     env::without_inherited_secrets(command.as_std_mut(), env);
     command
-        .current_dir(hook.kind().directory().path(
-            space.workdir.path(),
-            match hook {
-                Hook::PostRemove(checkout) => checkout,
-                _ => space.workdir.path(),
-            },
-        ))
+        .current_dir(hook.directory(space.workdir.path()))
         .env(env::HOOK, hook.kind().as_str())
         .env_remove(env::AGENT)
         .env_remove(env::AGENT_EXIT_CODE)

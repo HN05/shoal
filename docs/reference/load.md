@@ -237,8 +237,9 @@ The slice holds one slice for each tier below the daemon's:
 - `shoal-work-agent.slice` holds every agent a wrapper starts, a
   [reviewer](reviews.md#the-reviewer) among them, and the gate's one-shot
   runs, which the daemon starts.
-- `shoal-work-task.slice` holds every other command a wrapper starts: a CI
-  job's runner, a demo, a setup or a `shoal run` command.
+- `shoal-work-task.slice` holds [repository hooks](setup.md#hooks) and every
+  other command a wrapper starts, including a CI job's runner, a demo, setup
+  and a `shoal run` command.
 
 The daemon runs in `shoal.slice`, beside `shoal-work.slice`, with the places
 and workers it starts. Its service and their scopes, and the agents' slice,
@@ -278,7 +279,7 @@ which leaves niced time out, still counts the agents. A command never starts bel
 These limits apply:
 
 - A build an agent runs directly in a tool call, rather than through
-  `shoal run`, runs in the agent's tier. So do the agent's hooks.
+  `shoal run`, runs in the agent's tier. So do the agent tool's hooks.
 - On macOS, and on Linux where no scope starts, nice and the I/O policy alone
   order the tiers, so the daemon and the agents rank level.
 - `IOWeight` orders the slices' disk time only where the user's service

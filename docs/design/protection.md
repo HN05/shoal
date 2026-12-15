@@ -265,8 +265,9 @@ in this order:
    and hook waits on it. Shoal's merges and pushes also run in this tier, where
    they were started.
 2. The agents, local reviewers and the gate. An agent waits on the gate.
-3. The agents' work: `shoal run` commands, CI jobs, demos, setup and any other
-   command a wrapper starts.
+3. The agents' work includes `shoal run` commands, CI jobs, demos, setup and
+   any other command a wrapper starts. On Linux it also includes
+   [repository hooks](execution.md#repository-hooks).
 
 The daemon decides each execution's tier, and the execution's plan carries it
 to the wrapper.
@@ -324,9 +325,9 @@ for most NVMe drives, disk order holds only where `io` is delegated.
 
 ### What stays in the agent tier
 
-Hooks run as the agent's children and stay in its tier. Raising them would
-take a `systemd-run` per hook, a D-Bus round trip on every tool call. What a
-hook asks of the daemon already runs in the daemon's tier.
+Agent tools start their hooks as children in the agent tier. Raising their
+priority would take a `systemd-run` per hook, a D-Bus round trip on every
+tool call. The daemon handles hook requests in its own tier.
 
 A build an agent runs directly in a tool call, without `shoal run`, is a child
 of the agent and stays in the agent's tier. Shoal cannot tell it from the

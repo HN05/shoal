@@ -133,7 +133,9 @@ hook gets:
 - for a space with a worktree, `SHOAL_WORKSPACE`, its `{workspace}`, and
   `SHOAL_WORKSPACE_PATH`.
 
-Hooks get no scope token, port variables or `SHOAL_OUTPUT`.
+Hooks get no scope token, port variables or `SHOAL_OUTPUT`. On Linux they
+run at [work priority](load.md#priorities) even when the
+[work slice](load.md#work-slice) is unavailable.
 
 ### Setup hooks
 
