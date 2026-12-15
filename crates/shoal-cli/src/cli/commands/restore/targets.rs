@@ -36,7 +36,7 @@ pub(super) async fn removed(
         },
         false => named(ctx, removed, names).await?,
     };
-    selected.sort_by_key(|space| space.worktree.is_none());
+    selected.sort_by_key(|space| !space.had_worktree());
     Ok(Some(selected))
 }
 
@@ -100,8 +100,7 @@ fn print_restorable(restorable: &Restorable) {
         outln!("No removed spaces to restore");
     }
     let lines = super::reopen::removed_lines(removed);
-    let (workspaces, chats): (Vec<_>, Vec<_>) =
-        (removed.iter().zip(lines)).partition(|(space, _)| space.worktree.is_some());
+    let (workspaces, chats) = by_worktree(removed.iter().zip(lines));
     for (heading, group) in [
         ("Removed workspaces:", workspaces),
         ("Removed chats:", chats),
@@ -113,4 +112,11 @@ fn print_restorable(restorable: &Restorable) {
             outln!("  {line}");
         }
     }
+}
+
+/// The `listed` spaces whose agents worked in a worktree, and the others.
+pub(super) fn by_worktree<'a, T>(
+    listed: impl Iterator<Item = (&'a RemovedSpace, T)>,
+) -> (Vec<(&'a RemovedSpace, T)>, Vec<(&'a RemovedSpace, T)>) {
+    listed.partition(|(space, _)| space.had_worktree())
 }

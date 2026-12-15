@@ -36,3 +36,21 @@ fn restore_accepts_a_parent_only_when_opening_spaces() {
         );
     }
 }
+
+#[test]
+fn a_worker_whose_worktree_stayed_lists_with_the_removed_workspaces() {
+    let mut worker = removed("worker", false);
+    worker.worked_in = Some("kept".into());
+    let chat = removed("chat", false);
+    let listed = [worker, chat];
+
+    let (workspaces, chats) = targets::by_worktree(listed.iter().map(|space| (space, ())));
+
+    let names = |group: Vec<(&RemovedSpace, ())>| -> Vec<String> {
+        (group.into_iter())
+            .map(|(space, ())| space.name.to_string())
+            .collect()
+    };
+    assert_eq!(names(workspaces), ["worker"]);
+    assert_eq!(names(chats), ["chat"]);
+}
