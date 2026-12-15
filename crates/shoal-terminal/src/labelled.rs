@@ -21,11 +21,19 @@ pub async fn labelled_group(
     near: Option<&Origin>,
     (label, cwd): (&str, &Path),
     env: &Environment,
+    http: &shoal_http::LazyClient,
 ) -> Result<Option<Origin>> {
     let Some(places) = host.host.places() else {
         return Ok(None);
     };
-    let _lock = lock(lock_path(state, &host.host.name().to_string(), label)).await?;
+    let path = lock_path(state, &host.host.name().to_string(), label);
+    let _lock = lock(path.clone()).await?;
+    if let Some(server) = host.dedicated {
+        return server
+            .group(state, label, &path.with_extension("id"), env, http)
+            .await
+            .map(Some);
+    }
     places.group(near, label, cwd, env).await
 }
 

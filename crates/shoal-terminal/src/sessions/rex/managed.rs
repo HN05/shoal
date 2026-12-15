@@ -1,0 +1,81 @@
+use super::{Created, Rex, SERVER, program};
+use crate::managed_rex::Endpoint;
+use anyhow::{Context, Result, ensure};
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+impl Rex {
+    pub(crate) fn managed(endpoint: Endpoint) -> Result<Self> {
+        Ok(Self {
+            program: endpoint.binary,
+            server: Some(
+                endpoint
+                    .socket
+                    .into_os_string()
+                    .into_string()
+                    .map_err(|_| anyhow::anyhow!("invalid Rex socket path"))?,
+            ),
+        })
+    }
+
+    pub(crate) fn local(state: &Path, data: &BTreeMap<String, String>) -> bool {
+        data.get(SERVER)
+            .is_some_and(|server| Path::new(server) == state.join("rex/control"))
+    }
+
+    pub(super) fn resolve(server: Option<&str>, directory: Option<PathBuf>) -> Result<Self> {
+        if let Some(socket) = server.and_then(managed_socket) {
+            let directory = directory.context("missing dedicated Rex binary directory")?;
+            let root = socket.parent().unwrap();
+            ensure!(
+                directory.parent() == Some(&root.join("releases")),
+                "invalid dedicated Rex binary directory"
+            );
+            return Self::managed(Endpoint {
+                binary: directory.join("rex"),
+                socket: socket.to_owned(),
+            });
+        }
+        Ok(Self {
+            program: program(directory)?,
+            server: server.map(str::to_owned),
+        })
+    }
+
+    pub(super) fn managed_root(&self) -> Option<&Path> {
+        managed_socket(self.server.as_deref()?)?.parent()
+    }
+
+    pub(crate) async fn managed_session(&self, label: &str, association: &Path) -> Result<String> {
+        match fs::read_to_string(association) {
+            Ok(id) => {
+                if self
+                    .sessions()
+                    .await?
+                    .iter()
+                    .any(|session| session.session_id == id)
+                {
+                    return Ok(id);
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let mut record = tempfile::NamedTempFile::new_in(association.parent().unwrap())?;
+        let output = self.call("session.create", json!({"label":label})).await?;
+        let created: Created = serde_json::from_slice(&output).context("invalid Rex session")?;
+        record.write_all(created.session_id.as_bytes())?;
+        record.persist(association)?;
+        Ok(created.session_id)
+    }
+}
+
+fn managed_socket(server: &str) -> Option<&Path> {
+    let socket = Path::new(server.strip_prefix("unix://").unwrap_or(server));
+    (socket.is_absolute() && socket.ends_with("rex/control")).then_some(socket)
+}

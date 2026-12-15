@@ -92,6 +92,7 @@ pub struct Configured {
     pub options: Options,
     pub closes_when_done: bool,
     pub(crate) nests_sessions: bool,
+    pub(crate) dedicated: Option<&'static dyn super::Dedicated>,
 }
 
 impl Configured {
@@ -105,7 +106,15 @@ impl Configured {
             options,
             closes_when_done,
             nests_sessions,
+            dedicated: host
+                .dedicated()
+                .filter(|_| settings.terminal.default_host == host.name()),
         }
+    }
+
+    pub fn accepts_origin(&self, state: &std::path::Path, origin: &Origin) -> bool {
+        self.dedicated
+            .is_none_or(|server| server.local(state, origin))
     }
 
     pub fn all(settings: &Effective) -> impl Iterator<Item = Self> + '_ {

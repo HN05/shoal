@@ -78,7 +78,15 @@ async fn configured(
         return Ok(None);
     };
     let label = shoal_core::placeholders::render(template, &[("{repo}", &repo.name(paths).await?)]);
-    terminal::labelled_group(&paths.state, host, near, (&label, cwd), caller.env).await
+    terminal::labelled_group(
+        &paths.state,
+        host,
+        near,
+        (&label, cwd),
+        caller.env,
+        caller.http,
+    )
+    .await
 }
 
 /// The place a start beside this terminal joins in `host`: the one `host`
@@ -93,6 +101,7 @@ pub async fn beside(
         .host
         .places()
         .and_then(|places| places.origin(caller.env))
+        .filter(|origin| host.accepts_origin(&caller.paths.state, origin))
     {
         Some(origin) => Ok(Some(origin)),
         None => configured(caller, host, None, repo, cwd).await,
@@ -115,6 +124,9 @@ pub async fn first_queued<T>(
     let mut tried = Vec::new();
     for fallback in fallbacks(settings, origin) {
         let group = match &fallback.group {
+            Group::Origin(origin) if !fallback.host.accepts_origin(&caller.paths.state, origin) => {
+                continue;
+            }
             Group::Origin(origin) => Some((*origin).clone()),
             Group::Configured(near) => {
                 match configured(caller, &fallback.host, *near, repo, cwd).await {

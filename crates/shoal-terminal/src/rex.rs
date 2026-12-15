@@ -37,8 +37,8 @@ impl Host for Rex {
         in_rex(env)
     }
 
-    fn ensure_installed(&self, env: &Environment) -> Result<()> {
-        Server::here(env).map(drop)
+    fn dedicated(&self) -> Option<&dyn crate::Dedicated> {
+        Some(self)
     }
 
     fn retry_elsewhere(&self, error: &anyhow::Error) -> bool {

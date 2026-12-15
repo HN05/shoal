@@ -104,7 +104,15 @@ async fn the_host_looks_for_and_creates_a_group_under_its_lock() -> Result<()> {
     };
 
     let env = Environment::default();
-    let group = labelled_group(state.path(), &host, None, ("repo", state.path()), &env).await?;
+    let group = labelled_group(
+        state.path(),
+        &host,
+        None,
+        ("repo", state.path()),
+        &env,
+        &Default::default(),
+    )
+    .await?;
 
     assert_eq!(group.and_then(|origin| origin.group), Some("w1".into()));
     assert_eq!(*recorder.free_while_looking.lock().unwrap(), [false]);

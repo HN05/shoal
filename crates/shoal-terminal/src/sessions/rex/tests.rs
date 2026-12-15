@@ -367,3 +367,41 @@ async fn a_blocks_input_mode_tells_whether_its_line_editor_runs() {
     assert_eq!(rex.canonical("block:2").await, Some(true));
     assert_eq!(rex.canonical("block:3").await, None);
 }
+
+#[tokio::test]
+async fn configured_sessions_follow_ids_and_never_adopt_a_manual_namesake() -> Result<()> {
+    let (root, rex) = fake(
+        r#"{
+        ('ls',): (0, '{"sessions":[{"session_id":"session:manual","label":"repo"},{"session_id":"session:ours","label":"renamed"}]}'),
+        ('api','call','session.create'): (0, '{"session_id":"session:ours"}')
+    }"#,
+    );
+    let association = root.path().join("repo.id");
+    std::fs::write(&association, "session:gone")?;
+    let created = rex.managed_session("repo", &association).await?;
+    assert_eq!(created, "session:ours");
+    assert_eq!(std::fs::read_to_string(&association)?, created);
+    assert_eq!(rex.managed_session("repo", &association).await?, created);
+    let creates: Vec<_> = calls(&root)
+        .into_iter()
+        .filter(|args| args.iter().any(|arg| arg == "session.create"))
+        .collect();
+    assert_eq!(creates.len(), 1, "{creates:?}");
+    assert_eq!(creates[0].last().unwrap(), r#"{"label":"repo"}"#);
+    Ok(())
+}
+
+#[test]
+fn a_dedicated_server_never_substitutes_a_personal_binary() {
+    let env = Environment::default().with([
+        ("REX_SERVER", "unix:///state/rex/control"),
+        ("REX_BIN_DIR", "/personal"),
+    ]);
+    assert!(Rex::here(&env).is_err());
+    let env = env.with([("REX_BIN_DIR", "/state/rex/releases/pinned")]);
+    let server = Rex::here(&env).unwrap();
+    assert_eq!(server.program, Path::new("/state/rex/releases/pinned/rex"));
+    assert_eq!(Rex::recorded(&server.data()).unwrap(), server);
+    assert!(Rex::local(Path::new("/state"), &server.data()));
+    assert!(!Rex::local(Path::new("/other"), &server.data()));
+}

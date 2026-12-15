@@ -32,6 +32,28 @@ fn opened(origin: &Origin, block: String) -> Origin {
     }
 }
 
+impl crate::Dedicated for super::Rex {
+    fn local(&self, state: &Path, origin: &Origin) -> bool {
+        Server::local(state, &origin.data)
+    }
+
+    fn group<'a>(
+        &'a self,
+        state: &'a Path,
+        label: &'a str,
+        association: &'a Path,
+        env: &'a Environment,
+        http: &'a shoal_http::LazyClient,
+    ) -> futures_util::future::BoxFuture<'a, Result<Origin>> {
+        Box::pin(async move {
+            let endpoint = crate::managed_rex::connect(state, http.get()?, env).await?;
+            let server = Server::managed(endpoint)?;
+            let session = server.managed_session(label, association).await?;
+            Ok(group(&server, session))
+        })
+    }
+}
+
 fn server_of(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
     match origin {
         Some(origin) => Server::recorded(&origin.data),
@@ -48,7 +70,11 @@ pub(super) async fn session(
     let server = server_of(near, env)?;
     server.ensure_supported().await?;
     let session = server.session(label, cwd).await?;
-    Ok(Origin {
+    Ok(group(&server, session))
+}
+
+fn group(server: &Server, session: String) -> Origin {
+    Origin {
         host: HostName::Rex,
         group: Some(session),
         place: None,
@@ -56,7 +82,7 @@ pub(super) async fn session(
         owned: false,
         instance: None,
         nested: None,
-    })
+    }
 }
 
 /// Open a block for `start` in its origin's session, in a window of its own

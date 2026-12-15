@@ -150,3 +150,18 @@ fn a_default_host_config_turns_off_leaves_queued_starts_no_host() {
         assert_eq!(first, Some(host));
     }
 }
+
+#[test]
+fn the_default_rex_host_ignores_origins_on_other_servers() {
+    let mut block = origin(HostName::Rex);
+    let default = Configured::named(&settings("terminal.default_host = 'rex'"), HostName::Rex);
+    let state = std::path::Path::new("/state");
+    assert!(!default.accepts_origin(state, &block));
+    block.data.insert("server".into(), "/personal".into());
+    assert!(!default.accepts_origin(state, &block));
+    assert!(Configured::named(&settings(""), HostName::Rex).accepts_origin(state, &block));
+    block
+        .data
+        .insert("server".into(), "/state/rex/control".into());
+    assert!(default.accepts_origin(state, &block));
+}

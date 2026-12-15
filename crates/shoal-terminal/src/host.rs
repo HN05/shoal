@@ -26,6 +26,10 @@ pub trait Host: Sync {
         Ok(())
     }
 
+    fn dedicated(&self) -> Option<&dyn Dedicated> {
+        None
+    }
+
     fn retry_elsewhere(&self, _error: &anyhow::Error) -> bool {
         true
     }
@@ -77,6 +81,19 @@ pub trait Host: Sync {
     fn viewer_app<'a>(&'a self, _env: &'a Environment) -> BoxFuture<'a, Option<String>> {
         Box::pin(async { None })
     }
+}
+
+pub trait Dedicated: Sync {
+    fn local(&self, state: &Path, origin: &Origin) -> bool;
+
+    fn group<'a>(
+        &'a self,
+        state: &'a Path,
+        label: &'a str,
+        association: &'a Path,
+        env: &'a Environment,
+        http: &'a shoal_http::LazyClient,
+    ) -> BoxFuture<'a, Result<Origin>>;
 }
 
 /// A host that opens places, such as tabs, windows or sessions, beside the

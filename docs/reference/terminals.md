@@ -111,22 +111,36 @@ is set.
 [`[terminal.rex]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#rex)
 configures it.
 
-Places open as windows in the Rex session that holds your block. Rex keeps
-sessions running without a connected app, so an agent keeps running when the
-Mac app or the phone disconnects.
+With `terminal.default_host = "rex"`, Shoal downloads and verifies
+[its pinned Rex release](../design/terminals.md#managed-rex-binary)
+on first use. Shoal starts a dedicated local server for each state
+directory. Each has its own configuration, saved sessions and private
+Unix socket at `rex/control` inside the state directory. No remote
+listener runs. The managed server ignores your personal Rex address
+and installation.
+
+Shoal owns all sessions on that server. Starts from outside it open a
+window in the configured `session_name` session. Shoal remembers the
+session ID, so creating another session with the same label keeps your
+windows separate. Inside the server, starts open beside your block.
+Removing a space closes only its recorded blocks.
+
+The server allows 64 sessions, 64 panes per window and 1,024 blocks
+in total. Shoal disables Rex's separate window limit. Close unused
+windows or sessions to free capacity. Disconnecting a viewer leaves
+the programs running. Restarting or updating Shoal keeps the server
+running too. Close all sessions, including empty ones, and disconnect
+all clients to let Rex exit and use a staged update on its next start.
+Check `rex/server.log` in the state directory if startup fails.
+
+With a different default host, Shoal still serves an existing Rex block
+through that block's server. This requires Rex API revision 19 or later.
+Shoal looks for `rex` in Rex's bin directory, then on `PATH`, then in the
+Mac app.
 
 A new block runs one short command. It loads the worker and its variables from
 a private file and deletes the file, so neither shows on screen or in shell
 history.
-
-With `default_host = "rex"`, launches from other terminals open their windows
-in the `session_name` session on the local Rex server. Shoal reuses the oldest
-session with that label, or creates one. A focused start selects its window in
-the connected Mac Rex app and gives the terminal its shell back. Without a
-connected app, it says to open Rex.
-
-Shoal looks for `rex` in Rex's bin directory, then on `PATH`, then in the Rex
-app. It needs Rex API revision 7 or later.
 
 `shoal attach` makes a block's window active in Rex. From another terminal, it
 also selects the window in the Mac app. A block that is gone leaves nothing to

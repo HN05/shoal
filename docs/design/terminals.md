@@ -76,8 +76,8 @@ macOS release could not reach its own sessions. Shoal does not restart agents
 left in sessions an older zmx started. It reports those sessions as
 unreachable.
 
-While Rex is in alpha, Shoal supports only its latest API revision and refuses
-an older one.
+The [managed Rex server](#dedicated-server) requires the pinned API revision.
+The existing host integration still accepts newer personal servers.
 
 ## Places
 
@@ -570,6 +570,19 @@ directory. The server runs in its own process group with its own
 `rex/init.lua`, snapshots under `rex/state` and one owner-only Unix socket
 at `rex/control`. Shoal strips inherited terminal selectors, Shoal scope
 and secret exports. Rex opens no network listener.
+
+Selecting Rex as the default host opts into the dedicated server. The
+terminal layer passes the state directory and HTTP client to the host's
+`Dedicated` callback. It excludes origins on other servers, including
+another state directory's Rex. Other defaults retain the existing
+integration inside a personal Rex block.
+
+Under the configured group's lock, Shoal records its Rex session ID
+beside that lock. A session without that association is manual, even
+if its label matches. A configured session starts empty, so a refused
+window leaves no extra shell. The session can serve several spaces.
+Removal follows the space's recorded block IDs and leaves the session
+available for later starts. Per-space sessions and Home belong to #5672.
 
 A startup lock serializes callers through readiness. A second lock follows
 the server through its standard input. Before spawning Rex the launcher

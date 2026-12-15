@@ -1,5 +1,7 @@
 //! The Rex CLI against one Rex server. Rex never reuses IDs, so session,
 //! window and block IDs identify places; labels only find a session by name.
+mod managed;
+
 use std::{
     collections::BTreeMap,
     ffi::OsStr,
@@ -73,17 +75,17 @@ impl Shell<'_> {
 
 impl Rex {
     pub(crate) fn recorded(data: &BTreeMap<String, String>) -> Result<Self> {
-        Ok(Self {
-            program: program(data.get(BIN_DIR).map(PathBuf::from))?,
-            server: data.get(SERVER).cloned(),
-        })
+        Self::resolve(
+            data.get(SERVER).map(String::as_str),
+            data.get(BIN_DIR).map(PathBuf::from),
+        )
     }
 
     pub(crate) fn here(env: &Environment) -> Result<Self> {
-        Ok(Self {
-            program: program(env.nonempty("REX_BIN_DIR").map(PathBuf::from))?,
-            server: env.nonempty("REX_SERVER").map(ToOwned::to_owned),
-        })
+        Self::resolve(
+            env.nonempty("REX_SERVER"),
+            env.nonempty("REX_BIN_DIR").map(PathBuf::from),
+        )
     }
 
     pub(crate) fn data(&self) -> BTreeMap<String, String> {
@@ -99,7 +101,11 @@ impl Rex {
 
     fn command(&self, args: &[&str]) -> Run {
         let mut command = Command::new(&self.program);
-        crate::env::hand_down(command.as_std_mut());
+        if let Some(root) = self.managed_root() {
+            command.env_clear().env("HOME", root);
+        } else {
+            crate::env::hand_down(command.as_std_mut());
+        }
         command
             .arg("--autostart=false")
             .stdin(std::process::Stdio::null());
@@ -391,8 +397,8 @@ impl super::Host for Cleanup {
         super::HostName::Rex
     }
 
-    fn ensure_installed(&self, env: &Environment) -> Result<()> {
-        program(env.nonempty("REX_BIN_DIR").map(PathBuf::from)).map(drop)
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
+        Ok(())
     }
 
     fn server(&self, data: &BTreeMap<String, String>) -> String {
