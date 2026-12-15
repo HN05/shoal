@@ -44,3 +44,32 @@ fn a_page_after_a_member_no_longer_there_starts_where_it_was() {
         (3, Some("s4".into()))
     );
 }
+
+#[test]
+fn pages_of_one_reach_members_whose_owners_share_a_number() {
+    let found = [
+        "s4/t2/post1",
+        "s3/t2/post1",
+        "r1/pr42/review1",
+        "r2/pr42/review1",
+    ];
+    let mut seen = Vec::new();
+    let mut after = None;
+    loop {
+        let page = Page {
+            limit: Some(1),
+            after,
+        };
+        let (shown, _, next) = paged(candidates(&found), &page);
+        seen.extend(selectors(&shown));
+        match next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+        assert!(seen.len() <= found.len(), "{seen:?}");
+    }
+    seen.sort();
+    let mut expected = found.map(String::from).to_vec();
+    expected.sort();
+    assert_eq!(seen, expected);
+}

@@ -6,13 +6,20 @@ use shoal_selectors::Selector;
 use super::graph::Candidate;
 
 /// The order of members: by kind, then by owner, then newest first, which
-/// for numbers that only grow is the highest first.
-fn order(selector: &Selector) -> (usize, Option<u64>, Reverse<u64>) {
+/// for numbers that only grow is the highest first. The whole selector
+/// orders members whose owners share a number, such as `s3/t2/post1` and
+/// `s4/t2/post1`, so each has a place a page can start after.
+fn order(selector: &Selector) -> (usize, Option<u64>, Reverse<u64>, Selector) {
     let kind = selector.kind();
     let rank = (shoal_selectors::Kind::ALL.iter())
         .position(|other| *other == kind)
         .unwrap_or_default();
-    (rank, selector.owner_number(), Reverse(selector.number()))
+    (
+        rank,
+        selector.owner_number(),
+        Reverse(selector.number()),
+        *selector,
+    )
 }
 
 pub(crate) fn paged(
