@@ -162,8 +162,10 @@ pub struct RecordedBlocker {
     pub lookup_failed: Option<String>,
 }
 
-pub fn removed_blocker(dependent: &shoal_ids::space_ids::SpaceId, target: &str) -> String {
-    format!("removed {target}. Release with shoal set {dependent} --remove-blocker {target}")
+pub fn removed_blocker(dependent: &crate::space_names::SpaceSelector, target: &str) -> String {
+    format!(
+        "removed before completion. Release with shoal set {dependent} --remove-blocker {target}"
+    )
 }
 
 impl RecordedBlocker {

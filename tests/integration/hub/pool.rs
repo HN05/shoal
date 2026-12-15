@@ -386,7 +386,7 @@ fn a_pooled_start_waits_for_explicit_release_after_unfinished_removal() {
     let child = listed_pooled(&machines, "child");
     let id = child["id"].as_str().unwrap();
     machines.hub.ok(&["rm", &sibling, "--wait"]);
-    let command = format!("shoal set {id} --remove-blocker {sibling}");
+    let command = format!("shoal set s{} --remove-blocker {sibling}", child["number"]);
     wait_for("the hub to report the removed blocker", || {
         let progress = machines.hub.ok(&["progress", "--space", id]);
         let name = progress["blockers"][0]["name"].as_str()?;

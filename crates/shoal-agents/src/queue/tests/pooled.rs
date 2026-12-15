@@ -26,6 +26,7 @@ async fn offer_blocked(
         .unwrap()
         .push(PooledOffer {
             blocker_revision: 0,
+            number: Default::default(),
             space: space.to_owned().into(),
             name: space.into(),
             repository: Some(repository),
@@ -149,6 +150,7 @@ async fn a_pooled_job_of_a_repository_this_machine_lacks_holds_back_no_local_wor
         .unwrap()
         .push(PooledOffer {
             blocker_revision: 0,
+            number: Default::default(),
             space: "unregistered".to_owned().into(),
             name: "unregistered".into(),
             repository: None,

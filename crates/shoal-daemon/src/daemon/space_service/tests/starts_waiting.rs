@@ -909,7 +909,11 @@ async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes()
         .find(|e| e.id == ui.entry.as_ref().unwrap().id)
         .unwrap();
     assert_eq!(pending.state, QueueState::Queued);
-    let command = format!("shoal set {id} --remove-blocker {}", api.id);
+    let command = format!(
+        "shoal set {} --remove-blocker {}",
+        SpaceSelector::Number(ui.workspace.number),
+        api.id
+    );
     let progress = manager
         .visible_progress(&SpaceSelector::id(id))
         .await

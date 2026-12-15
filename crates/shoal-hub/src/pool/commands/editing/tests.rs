@@ -305,7 +305,7 @@ fn removing_a_pooled_start_keeps_its_id_until_explicit_release() {
     };
     let label = &progress.blockers[0].name;
     assert!(
-        label.contains(&format!("--remove-blocker {}", first.space)),
+        label.contains(&format!("shoal set s120 --remove-blocker {}", first.space)),
         "{label}"
     );
     let Body::ReportedStatus(status) = query(Command::Status) else {

@@ -50,7 +50,7 @@ enum Progress {
 }
 
 impl Progress {
-    fn for_dependent(self, dependent: &SpaceId) -> Self {
+    fn for_dependent(self, dependent: &SpaceSelector) -> Self {
         match self {
             Self::Removed(id) => {
                 Self::Waiting(shoal_protocol::progress::removed_blocker(dependent, &id))
@@ -336,7 +336,9 @@ impl Agents {
         workspace: &SpaceId,
     ) -> Result<Option<Readiness>> {
         let workspace = workspace.to_owned();
-        let recorded = opening_blockers(&self.store.state(), &workspace);
+        let state = self.store.state();
+        let recorded = opening_blockers(&state, &workspace);
+        let dependent = shoal_store::spaces::shown(&state, &workspace);
         let Some(recorded) = recorded else {
             return Ok(None);
         };
@@ -346,7 +348,7 @@ impl Agents {
             progress.push(
                 self.progress(daemon, &directory, blocker)
                     .await?
-                    .for_dependent(&workspace),
+                    .for_dependent(&dependent),
             );
         }
         Ok(Some(readiness_of(progress)))
@@ -397,7 +399,9 @@ impl Agents {
             let dependent =
                 shoal_store::agent_queue::get(state, &entry).and_then(|row| row.space_id.as_ref());
             let progress = match dependent {
-                Some(id) => progress.clone().for_dependent(id),
+                Some(id) => progress
+                    .clone()
+                    .for_dependent(&shoal_store::spaces::shown(state, id)),
                 None => progress.clone(),
             };
             entries
@@ -630,7 +634,7 @@ impl Agents {
                 progress.push(
                     (self.pooled_progress(daemon, &directory, pooled, blocker))
                         .await?
-                        .for_dependent(&offer.space),
+                        .for_dependent(&SpaceSelector::Number(offer.number)),
                 );
             }
             readiness.insert(entry, readiness_of(progress));

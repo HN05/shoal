@@ -685,7 +685,8 @@ fn check_unfinished_removal(observer: &Base, owner: &Base, work: &str) {
         "Wait for work",
     ]);
     owner.ok(&["rm", work, "--wait", "--yes"]);
-    let command = format!("shoal set {dependent} --remove-blocker {work}");
+    let number = observer.ok(&["status", &dependent])["workspace"]["number"].clone();
+    let command = format!("shoal set s{number} --remove-blocker {work}");
     wait_for("the observer to show the unfinished removal", || {
         let progress = observer.ok(&["progress", "--space", &dependent]);
         let blocker = &progress["blockers"][0];

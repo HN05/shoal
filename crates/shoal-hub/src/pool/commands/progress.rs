@@ -14,7 +14,10 @@ pub(super) fn progress(state: &State, task: &PooledTask) -> Option<Progress> {
         if blocker.kind == BlockerKind::Space
             && removed(state, &SpaceId::from(blocker.target.clone()))
         {
-            blocker.name = removed_blocker(&task.space, &blocker.target);
+            blocker.name = removed_blocker(
+                &shoal_protocol::space_names::SpaceSelector::Number(task.number),
+                &blocker.target,
+            );
         }
     }
     Some(progress)

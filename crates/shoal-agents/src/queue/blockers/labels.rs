@@ -18,17 +18,17 @@ impl Agents {
         let Some(progress) = progress else { return };
         let directory = Directory::new(daemon);
         let state = self.store.state();
+        let dependent = shoal_store::spaces::shown(&state, dependent);
         for blocker in &mut progress.blockers {
             if removed(self.records.spaces(), &state, &directory, blocker).await {
-                blocker.name = removed_blocker(dependent, &blocker.target);
+                blocker.name = removed_blocker(&dependent, &blocker.target);
             }
         }
         for (index, step) in progress.steps.iter_mut().enumerate() {
             for blocker in &mut step.blockers {
                 if removed(self.records.spaces(), &state, &directory, blocker).await {
                     blocker.name = format!(
-                        "removed {}. Release with shoal progress --space {dependent} --step {} --remove-blocker {}",
-                        blocker.target,
+                        "removed before completion. Release with shoal progress --space {dependent} --step {} --remove-blocker {}",
                         index + 1,
                         blocker.target
                     );

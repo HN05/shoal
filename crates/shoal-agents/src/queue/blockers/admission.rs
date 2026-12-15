@@ -43,7 +43,10 @@ impl Agents {
                     if super::labels::removed(self.records.spaces(), state, directory, &blocker)
                         .await
                     {
-                        shoal_protocol::progress::removed_blocker(space, &blocker.target)
+                        shoal_protocol::progress::removed_blocker(
+                            &shoal_store::spaces::shown(state, space),
+                            &blocker.target,
+                        )
                     } else {
                         blocker.target
                     };

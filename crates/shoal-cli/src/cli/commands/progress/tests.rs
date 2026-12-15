@@ -100,13 +100,17 @@ fn a_removed_blocker_shows_the_command_without_repeating_the_id_after_it() {
     let blocker = RecordedBlocker {
         kind: crate::state::BlockerKind::Space,
         target: "space-id".into(),
-        name: shoal_protocol::progress::removed_blocker(&"dependent".into(), "space-id"),
+        name: shoal_protocol::progress::removed_blocker(
+            &shoal_protocol::space_names::SpaceSelector::parse("s2").unwrap(),
+            "space-id",
+        ),
         reason: "Wait for tests".into(),
         lookup_failed: None,
     };
     let lines = blocker_lines(&[blocker]);
+    assert_eq!(lines[0].matches("space-id").count(), 1, "{lines:?}");
     assert!(
-        lines[0].contains("shoal set dependent --remove-blocker space-id: Wait"),
+        lines[0].contains("shoal set s2 --remove-blocker space-id: Wait"),
         "{lines:?}"
     );
 }

@@ -20,6 +20,7 @@ use crate::{capacity::JobCost, model::QueuedJob};
 pub struct PooledOffer {
     /// The space it records once a machine wins it.
     pub space: SpaceId,
+    pub number: shoal_ids::space_ids::SpaceNumber,
     pub name: String,
     /// This machine's repository of its origin.
     pub repository: Option<RepositoryId>,

@@ -89,6 +89,7 @@ fn each_waiting_entry_names_its_kind_of_work_and_its_space() {
 fn offer(space: &str, job: Option<shoal_protocol::model::QueuedJob>) -> PooledOffer {
     PooledOffer {
         blocker_revision: 0,
+        number: Default::default(),
         space: space.to_owned().into(),
         name: space.into(),
         repository: None,
