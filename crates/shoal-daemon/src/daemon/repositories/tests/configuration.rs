@@ -94,7 +94,7 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
 }
 
 #[tokio::test]
-async fn a_lease_is_kept_while_the_file_that_may_name_its_hooks_is_rejected() {
+async fn a_lease_uses_remaining_settings_when_a_worktree_setting_is_invalid() {
     use crate::{daemon::resources::ResourceRequest, hooks::HookKind};
     let (root, manager) = test_support::manager().await;
     test_support::configure(&manager, "[resources.lock]\n").await;
@@ -134,8 +134,7 @@ async fn a_lease_is_kept_while_the_file_that_may_name_its_hooks_is_rejected() {
         manager
             .leases
             .release_resource(&*manager, &selector, "lock".into(), "held".into());
-    let error = format!("{:#}", release.await.unwrap_err());
-    assert!(error.contains("pre_resource_release"), "{error}");
+    release.await.unwrap();
     assert_eq!(
         manager
             .leases
@@ -143,7 +142,7 @@ async fn a_lease_is_kept_while_the_file_that_may_name_its_hooks_is_rejected() {
             .await
             .unwrap()
             .len(),
-        1
+        0
     );
 }
 
@@ -202,15 +201,17 @@ async fn a_workspace_whose_file_lacks_the_checkouts_trigger_still_never_gets_its
 }
 
 #[tokio::test]
-async fn an_unreadable_checkout_file_withholds_every_local_secret() {
+async fn a_malformed_checkout_file_leaves_local_secrets_in_effect() {
     let local = "[secrets.HOOK]\nvalue = { cmd = ['true'] }\n";
     let (_root, manager, repo) = repository_with_local_config(local).await;
     test_support::configure(&manager, "[secrets.API_KEY]\nvalue = { cmd = ['true'] }\n").await;
     let workspace = (manager.create_workspace(&repo.id, "fix".into(), None, None, None))
         .await
         .unwrap();
-    // Its triggers could sign with any of the local config's secrets.
     std::fs::write(repo.path.join(".shoal.toml"), "[triggers.labelled\n").unwrap();
 
-    assert_eq!(secret_names(&manager, &workspace.id).await, ["API_KEY"]);
+    assert_eq!(
+        secret_names(&manager, &workspace.id).await,
+        ["API_KEY", "HOOK"]
+    );
 }

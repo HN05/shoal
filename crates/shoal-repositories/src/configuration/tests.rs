@@ -100,8 +100,9 @@ async fn a_workspace_in_a_stalled_directory_refuses_its_layers_without_reading_t
     // the layers say why.
     fixture.file_access.recover_at(&workspace.path);
     let layers = repositories.config_layers_for(daemon, target()).await;
-    let rejected = layers.unwrap().rejected_worktree_file.unwrap();
-    assert!(rejected.contains("TOML parse error"), "{rejected}");
+    let diagnostics = layers.unwrap().diagnostics;
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(diagnostics[0].setting.is_empty(), "{diagnostics:?}");
     assert_eq!(ignored_configs(&fixture).await.len(), 1);
 }
 
@@ -214,4 +215,93 @@ async fn the_files_of_a_target_are_those_its_layers_read() {
     assert_eq!(of_chat.repository.as_deref(), repository_dir);
     let global = files(ConfigTarget::Global).await.unwrap();
     assert_eq!(global, Default::default());
+}
+
+#[tokio::test]
+async fn invalid_local_fields_preserve_valid_settings_and_a_fix_applies_on_next_read()
+-> anyhow::Result<()> {
+    let fixture = Fixture::new().await;
+    let repo = fixture
+        .register(repository(fixture.root.path(), "repo").display())
+        .await;
+    let local =
+        "[cleanup.auto]\nenabled = false\nidle_minutes = 'bad'\n[permissions]\npush = 'invalid'\n";
+    fixture.write_local_config(&repo.id, local).await;
+    let workspace = fixture.record_workspace(&repo, "worker", None).await;
+    let settings = fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &workspace)
+        .await?;
+    assert!(!settings.cleanup.auto.enabled);
+    assert_eq!(settings.cleanup.auto.idle_minutes, 10);
+    assert_eq!(settings.diagnostics.len(), 2, "{:?}", settings.diagnostics);
+    let path = fixture.repositories.local_config_path(&repo.id).await?;
+    assert_eq!(std::fs::read_to_string(&path)?, local);
+    assert_eq!(ignored_configs(&fixture).await.len(), 2);
+    mark_all_read(&fixture).await;
+    fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &workspace)
+        .await?;
+    assert!(ignored_configs(&fixture).await.is_empty());
+    assert!(
+        fixture
+            .repositories
+            .edit_local_config(&*fixture.daemon, &repo.id, Vec::new())
+            .await
+            .is_err()
+    );
+    fixture
+        .write_local_config(
+            &repo.id,
+            "[cleanup.auto]\nenabled = false\nidle_minutes = 15\n",
+        )
+        .await;
+    let settings = fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &workspace)
+        .await?;
+    assert_eq!(settings.cleanup.auto.idle_minutes, 15);
+    assert!(
+        settings.diagnostics.is_empty(),
+        "{:?}",
+        settings.diagnostics
+    );
+    fixture.write_local_config(&repo.id, local).await;
+    fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &workspace)
+        .await?;
+    assert_eq!(ignored_configs(&fixture).await.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn recreating_a_deleted_worktree_config_reports_the_error_again() -> anyhow::Result<()> {
+    let fixture = Fixture::new().await;
+    let repo = fixture
+        .register(repository(fixture.root.path(), "repo").display())
+        .await;
+    let workspace = fixture.record_workspace(&repo, "worker", None).await;
+    let file = workspace.path.join(".shoal/config.toml");
+    std::fs::create_dir_all(workspace.path.join(".shoal"))?;
+    std::fs::write(&file, "unknown = true\n")?;
+    fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &workspace)
+        .await?;
+    assert_eq!(ignored_configs(&fixture).await.len(), 1);
+    mark_all_read(&fixture).await;
+    std::fs::remove_file(&file)?;
+    fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &workspace)
+        .await?;
+    std::fs::write(&file, "unknown = true\n")?;
+    fixture
+        .repositories
+        .workspace_settings(&*fixture.daemon, &workspace)
+        .await?;
+    assert_eq!(ignored_configs(&fixture).await.len(), 1);
+    Ok(())
 }
