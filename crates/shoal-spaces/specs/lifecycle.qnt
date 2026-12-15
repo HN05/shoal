@@ -171,8 +171,8 @@ module lifecycle {
   // Operation `o`'s work ends, and its finish moves the workspace on.
   action operationEnds(o: int, outcome: Outcome, failsAfter: bool): bool = all {
     holding(s.ops.get(o)),
+    not(kindOf(s.ops.get(o)) == Removal and outcome == Succeeded and s.executionHoldsGit),
     val op = s.ops.get(o)
-    not(kindOf(op) == Removal and outcome == Succeeded and s.executionHoldsGit),
     val held = heldFor(kindOf(op), previousOf(op))
     s' = ran({ ...s,
       life: match outcome {
