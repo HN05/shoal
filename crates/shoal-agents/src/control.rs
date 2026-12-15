@@ -691,10 +691,11 @@ impl Agents {
         grant: Grant,
     ) -> anyhow::Result<bool> {
         self.verify_restore_space(daemon, workspace_id).await?;
-        let current = match grant {
-            Grant::Update | Grant::Queue => true,
-            Grant::Recovery(epoch) => self.overload_recovery.epoch() == epoch,
-        };
+        let current = !crate::idle_wakes::sleep::manual(&self.store.state(), workspace_id)
+            && match grant {
+                Grant::Update | Grant::Queue => true,
+                Grant::Recovery(epoch) => self.overload_recovery.epoch() == epoch,
+            };
         if !current {
             self.requeue_restore(id).await?;
         }

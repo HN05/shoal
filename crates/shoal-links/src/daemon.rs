@@ -240,6 +240,8 @@ pub trait Agents: Send + Sync {
     /// What the daemon records of the agent of the space `id`.
     fn space_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<SpaceAgent>>;
 
+    fn manual_sleep(&self, id: &SpaceId) -> bool;
+
     /// Whether the updates of the space `id` wake its agent for no turn for
     /// now, since one would fail as its last did.
     fn wakes_held<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;

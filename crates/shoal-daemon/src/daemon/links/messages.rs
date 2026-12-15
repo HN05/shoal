@@ -26,6 +26,10 @@ impl Agents for Manager {
         Box::pin(Manager::issue_agent(self, id))
     }
 
+    fn manual_sleep(&self, id: &SpaceId) -> bool {
+        shoal_agents::idle_wakes::sleep::manual(&self.store.state(), id)
+    }
+
     fn wakes_held<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.wakes_held(id))
     }

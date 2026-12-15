@@ -138,6 +138,11 @@ leaves a child that something keeps.
 
 ## The spec
 
+[Sleep](../../crates/shoal-agents/specs/sleep.qnt) models a recipient
+holding updates across turns and restarts. A wake selected before manual
+sleep starts must still pass the delivery check. Undo cancels a pending
+timer and retains a timer message that arrived first.
+
 `crates/shoal-daemon/specs/spaces.qnt` models the regions of a small tree
 of spaces on two machines in [Quint](https://quint-lang.org). Its `step` is
 every event the model knows, such as commands, agent reports, a daemon

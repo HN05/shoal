@@ -2388,3 +2388,134 @@ async fn a_stopped_chat_is_polled_as_a_workspace_is() {
     let spaces = manager.links.polled_spaces(&*manager).await.unwrap();
     assert!(spaces.iter().any(|space| space.id == chat.id));
 }
+
+#[tokio::test]
+async fn manual_sleep_keeps_a_mixed_batch_across_restart_until_undo() {
+    use crate::state::{AgentState, Sleep};
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let chat = manager
+        .start_chat(repo.id.into(), "plan".into(), "claude".into(), None)
+        .await
+        .unwrap();
+    let space = SpaceSelector::id(&chat.id);
+    manager
+        .agents
+        .set_agent_state(&*manager, &space, AgentState::Working, None, None)
+        .await
+        .unwrap();
+    comment_on_watched_pr(&manager, &chat.id).await;
+    assert!(manager.updates_waiting(&space).await.unwrap());
+    manager
+        .agents
+        .sleep(&*manager, &space, Some(Sleep::Manual), None)
+        .await
+        .unwrap();
+    manager
+        .coordination
+        .send_space_message(&*manager, Caller::root(), &space, "Rebase".into(), vec![])
+        .await
+        .unwrap();
+    let held = manager
+        .links
+        .agent_updates(&*manager, &space)
+        .await
+        .unwrap();
+    assert!(
+        held.alerts.is_empty() && held.updates.is_empty(),
+        "{held:?}"
+    );
+    manager
+        .agents
+        .set_agent_state(&*manager, &space, AgentState::Idle, None, None)
+        .await
+        .unwrap();
+    assert!(
+        !manager
+            .agents
+            .start_woken_turn(&*manager, &space, None)
+            .await
+            .unwrap()
+    );
+    let manager = crate::daemon::test_support::overload::restart(&manager).await;
+    assert!(!manager.updates_waiting(&space).await.unwrap());
+    assert!(manager.agent_updates_recorded(&chat.id).await.unwrap());
+    manager
+        .agents
+        .sleep(&*manager, &space, None, None)
+        .await
+        .unwrap();
+    assert!(manager.updates_waiting(&space).await.unwrap());
+    let batch = manager
+        .links
+        .wait_space_updates(&*manager, &space)
+        .await
+        .unwrap();
+    assert_eq!(batch.alerts.len(), 1);
+    assert_eq!(batch.alerts[0].message, "Rebase");
+    assert_eq!(batch.updates.len(), 1);
+    manager
+        .agents
+        .acknowledge_delivery(
+            &*manager,
+            &space,
+            vec![batch.updates[0].delivery.clone()],
+            vec![shoal_protocol::alerts::MarkedAlert::of(&batch.alerts[0])],
+            &[],
+        )
+        .await
+        .unwrap();
+    manager
+        .agents
+        .sleep(&*manager, &space, None, None)
+        .await
+        .unwrap();
+    assert!(!manager.updates_waiting(&space).await.unwrap());
+}
+
+#[tokio::test]
+async fn undo_with_only_passive_messages_leaves_the_agent_idle() {
+    let (_root, manager) = manager().await;
+    let chat = crate::daemon::test_support::chat(
+        &manager,
+        "quiet",
+        crate::config::modes::ModeName::CHAT,
+        None,
+        None,
+    )
+    .await;
+    let space = SpaceSelector::id(&chat.id);
+    manager
+        .agents
+        .sleep(&*manager, &space, Some(crate::state::Sleep::Manual), None)
+        .await
+        .unwrap();
+    manager
+        .agents
+        .queue_agent_message_delivered(
+            &*manager,
+            &chat.id,
+            crate::daemon::alerts::AlertKind::Message,
+            "Memory is low".into(),
+            crate::daemon::messages::Delivery::NextTurn,
+        )
+        .await
+        .unwrap();
+    manager
+        .agents
+        .sleep(&*manager, &space, None, None)
+        .await
+        .unwrap();
+    assert!(!manager.updates_waiting(&space).await.unwrap());
+    let next = manager
+        .links
+        .agent_updates(&*manager, &space)
+        .await
+        .unwrap();
+    assert_eq!(next.alerts[0].message, "Memory is low");
+}

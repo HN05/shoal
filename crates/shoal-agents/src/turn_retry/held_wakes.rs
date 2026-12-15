@@ -15,6 +15,9 @@ impl Agents {
     /// the user or another agent waits for it.
     pub async fn wakes_held(&self, id: &SpaceId) -> Result<bool> {
         let (state, now) = (self.store.state(), UnixTime::now());
+        if crate::idle_wakes::sleep::manual(&state, id) {
+            return Ok(true);
+        }
         let party_waits = messages::party_alert_unread(&state, id);
         Ok(!party_waits && waits_for_lift(&state, id, now))
     }

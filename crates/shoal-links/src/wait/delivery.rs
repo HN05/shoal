@@ -65,15 +65,31 @@ impl Links {
         space: &Space,
         watch: Watch<'_>,
     ) -> Result<Updates> {
+        let wait = self.waits().start(&space.id);
+        loop {
+            let updates = self.next_activity(daemon, space, watch, &wait).await?;
+            if updates.superseded || !daemon.agents().manual_sleep(&space.id) {
+                return Ok(updates);
+            }
+            if !watch.wakes || !wait.is_current() {
+                return Ok(Updates::superseded());
+            }
+        }
+    }
+
+    async fn next_activity(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        watch: Watch<'_>,
+        wait: &super::ActiveWait<'_>,
+    ) -> Result<Updates> {
         let Watch {
             selection,
             repository,
             deadline,
             wakes,
         } = watch;
-        // The space's hooks deliver what a watch would, so the newest of them
-        // takes it.
-        let wait = self.waits().start(&space.id);
         // Subscribe before reading, so a message queued in between still wakes.
         let mut queued = self.signals.watch_messages();
         let mut background = self.signals.watch_item_updates();
@@ -114,7 +130,19 @@ impl Links {
         if !wait.is_current() {
             return Ok(Updates::superseded());
         }
-        Ok(Updates::messages(messages))
+        let mut batch = Updates::messages(messages);
+        if wakes {
+            let reserved = serde_json::to_vec(&batch.alerts)?.len();
+            let children = self.delegated_spaces(daemon, &space.id).await?;
+            batch.updates = self
+                .unclaimed_agent_updates(space, &children, reserved)
+                .await?
+                .unwrap_or_default();
+            if !wait.is_current() {
+                return Ok(Updates::superseded());
+            }
+        }
+        Ok(batch)
     }
 
     /// The wake hook's wait: the next messages or item activity of the agent
@@ -153,6 +181,9 @@ impl Links {
     ) -> Result<Updates> {
         let space = daemon.spaces().space(selector).await?;
         let id = space.id.clone();
+        if daemon.agents().manual_sleep(&id) {
+            return Ok(Updates::superseded());
+        }
         let delivery = self.waits().start(&id);
         let messages = daemon.messages().deliverable_messages(&space).await?;
         // The messages, then the leftovers, share the response with the
@@ -167,7 +198,7 @@ impl Links {
             .unclaimed_agent_updates(&space, &children, reserved)
             .await?
             .unwrap_or_default();
-        if !delivery.is_current() {
+        if !delivery.is_current() || daemon.agents().manual_sleep(&id) {
             return Ok(Updates::superseded());
         }
         Ok(Updates {
@@ -350,6 +381,7 @@ impl Links {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Watch<'a> {
     selection: &'a Selection,
     repository: Option<&'a RepositoryId>,

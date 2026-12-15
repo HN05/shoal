@@ -73,6 +73,10 @@ pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Wak
         };
         prompt_when_due(&paths, &workspace, hooked, || async {
             report_typing(&paths, &workspace, &execution).await;
+            if !crate::client::agent_updates::waiting(&paths, SpaceSelector::id(&workspace)).await?
+            {
+                return Ok(());
+            }
             session.submit(WAKE_PROMPT).await
         })
         .await

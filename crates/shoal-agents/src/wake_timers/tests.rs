@@ -168,3 +168,32 @@ async fn setting_a_timer_wakes_the_timers_and_firing_it_the_messages() {
         )
     );
 }
+
+#[tokio::test]
+async fn manual_sleep_undo_cancels_only_unfired_timers() {
+    let fixture = Fixture::new().await;
+    let space = workspace(&fixture, "manual").await;
+    let id = space.given_id().unwrap();
+    let sleep = async |mode, timer| {
+        fixture
+            .agents
+            .sleep(&*fixture.daemon, &space, mode, timer)
+            .await
+    };
+    sleep(Some(Sleep::Manual), Some(timer(1, Some("review"))))
+        .await
+        .unwrap();
+    for mode in [Sleep::Turn, Sleep::Permanent] {
+        assert!(sleep(Some(mode), None).await.is_err());
+    }
+    fire_in(&fixture, 2).await;
+    assert!(fixture.agents.wakes_held(id).await.unwrap());
+    assert_eq!(messages(&fixture, &space).await.len(), 1);
+    sleep(Some(Sleep::Manual), Some(timer(5, None)))
+        .await
+        .unwrap();
+    sleep(None, None).await.unwrap();
+    fire_in(&fixture, 6).await;
+    assert!(!fixture.agents.wakes_held(id).await.unwrap());
+    assert_eq!(messages(&fixture, &space).await.len(), 1);
+}

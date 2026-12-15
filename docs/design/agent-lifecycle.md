@@ -270,7 +270,7 @@ later one reads the whole history, the first after a resume included. Stopping
 and restoring an agent thus costs no cache that keeping it would save.
 
 A light agent uses too little of the machine to be worth a restore. It never
-sleeps for being idle, and `shoal sleep` only ends its idle wakes.
+sleeps for being idle, and ordinary `shoal sleep` ends its idle wakes.
 
 An idle stop alerts the coordinator, or the user, only when nothing its space
 waits on will restore the agent. Shoal undoes the others on its own, so an
@@ -344,6 +344,19 @@ Shoal refuses neither plan mode tool. It starts no agent in plan mode, and
 `shoal sleep` is the agent saying it has nothing to do until something arrives,
 so it ends the agent's idle wakes. It also takes the agent's timer, since a
 timer says the same until a time.
+
+The space keeps one sleep mode. A new turn clears one-turn sleep.
+Recurring sleep survives turns and restores. Manual sleep holds delivery
+as soon as the daemon commits the mode, before any requested interrupt.
+The recipient keeps the same unread messages and item cursors through
+restarts. A hook checks the mode before returning updates. A wake or
+restore that raced with sleep checks again when recording the turn or
+starting the restore.
+
+Undo of manual sleep signals the existing delivery waits and agent queue.
+They apply the usual wake rules to the whole backlog, so passive messages
+alone wait for the next turn. The wake hook includes queued item activity
+alongside waking messages within the normal response limit.
 
 A space has one timer, and a new one replaces it. The daemon keeps it as state
 through stops, restores and restarts. It lasts until it fires as an alert,

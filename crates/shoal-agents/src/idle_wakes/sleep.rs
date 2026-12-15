@@ -62,6 +62,10 @@ pub fn current(state: &State, id: &SpaceId) -> Option<Sleep> {
     Some(sleep.sleep)
 }
 
+pub fn manual(state: &State, id: &SpaceId) -> bool {
+    current(state, id) == Some(Sleep::Manual)
+}
+
 /// Record that the agent of the space `id` sleeps as `sleep` says, or
 /// wakes with none.
 fn set(tx: &Write<'_>, id: &SpaceId, sleep: Option<Sleep>) {
@@ -102,24 +106,54 @@ fn check(sleep: Option<Sleep>, timer: Option<&WakeTimer>) -> Result<()> {
     Ok(())
 }
 
-/// Record that the agent of the space `id` sleeps as `sleep` says, with
-/// `timer` replacing its timer when one is given, or with no sleep wake it
-/// and cancel its timer; how long it then sleeps, and when its timer fires.
+#[derive(Debug, PartialEq)]
+enum Release {
+    None,
+    CheckUpdates,
+    Wake,
+}
+
+fn release(previous: Option<Sleep>, requested: Option<Sleep>, timer_set: bool) -> Result<Release> {
+    match (previous, requested) {
+        (Some(Sleep::Manual), None) => Ok(Release::CheckUpdates),
+        (Some(Sleep::Manual), Some(Sleep::Turn | Sleep::Permanent)) => {
+            anyhow::bail!("manual sleep is active. Run shoal sleep --undo before changing modes")
+        }
+        (None, None) if !timer_set => Ok(Release::None),
+        (_, None) => Ok(Release::Wake),
+        (_, Some(_)) => Ok(Release::None),
+    }
+}
+
 fn record(
     tx: &Write<'_>,
     id: &SpaceId,
     sleep: Option<Sleep>,
     timer: Option<WakeTimer>,
 ) -> Result<(Option<Sleep>, Option<UnixTime>, FollowUps)> {
+    let release = release(
+        current(&tx.state(), id),
+        sleep,
+        wake_timers::due_at(&tx.state(), id).is_some(),
+    )?;
     set(tx, id, sleep);
     let follow_ups = match (sleep, timer) {
         (None, _) => {
             wake_timers::cancel(tx, id);
-            crate::queue::asleep::wake(tx, id)?;
             FollowUps::default()
         }
         (Some(_), Some(timer)) => wake_timers::set(tx, id, &timer),
         (Some(_), None) => FollowUps::default(),
+    };
+    let follow_ups = match release {
+        Release::CheckUpdates => {
+            follow_ups.and(FollowUps::wake(shoal_daemon_base::signals::Wake::Messages))
+        }
+        Release::Wake => {
+            crate::queue::asleep::wake(tx, id)?;
+            follow_ups
+        }
+        Release::None => follow_ups,
     };
     // A sleeping agent leaves its slot, and a woken one may take one.
     let follow_ups = follow_ups.and(FollowUps::wake_queue());
@@ -132,10 +166,33 @@ fn record(
 }
 
 impl Agents {
-    /// Let the agent of the space `selector` names sleep as `sleep` says,
-    /// replacing its timer with `timer` when one is given, or with no sleep
-    /// end its sleep, cancel its timer and wake it: a restore Shoal queued
-    /// on its own for it then waits only for its turn in the agent queue.
+    pub async fn request_sleep(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        sleep: Option<Sleep>,
+        timer: Option<WakeTimer>,
+        interrupt: bool,
+    ) -> Result<Slept> {
+        ensure!(
+            !interrupt || sleep == Some(Sleep::Manual),
+            "interrupt requires manual sleep"
+        );
+        let slept = self.sleep(daemon, selector, sleep, timer).await?;
+        if interrupt {
+            let interrupted = self.interrupt_turns(daemon, selector).await?;
+            for turn in interrupted.turns {
+                if let Some(error) = turn.error {
+                    anyhow::bail!(
+                        "manual sleep is active but Shoal could not interrupt {}: {error}",
+                        turn.agent
+                    );
+                }
+            }
+        }
+        Ok(slept)
+    }
+
     pub async fn sleep(
         &self,
         daemon: &dyn Daemon,
@@ -159,3 +216,6 @@ impl Agents {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

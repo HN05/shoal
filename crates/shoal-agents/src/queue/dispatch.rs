@@ -960,7 +960,7 @@ impl Agents {
                 let moving = records.spaces().moving_spaces(&tx.state());
                 let mut starts = Vec::new();
                 for id in admitted {
-                    if restore_updating(&tx.state(), &id) {
+                    if restore_held(&tx.state(), &id) {
                         continue;
                     }
                     let wait = leaving.entries.remove(&id);
@@ -985,6 +985,12 @@ impl Agents {
         self.store
             .write(move |tx| {
                 let moving = records.spaces().moving_spaces(&tx.state());
+                if kind == QueueKind::Restore
+                    && let Some(id) = &space
+                    && crate::idle_wakes::sleep::manual(&tx.state(), id)
+                {
+                    anyhow::bail!("manual sleep holds this restore. Run shoal sleep --undo for the space first");
+                }
                 let start = mark_requested(tx, id, space.as_ref(), UnixTime::now(), &moving)?;
                 let follow_ups = if kind == QueueKind::Job {
                     FollowUps::call(Call::WakeJobs)
@@ -1146,11 +1152,13 @@ fn updating(state: &State, id: &SpaceId) -> bool {
     shoal_store::spaces::workspace_state(state, id) == Some(crate::state::WorkspaceState::Updating)
 }
 
-fn restore_updating(state: &State, id: &QueueEntryId) -> bool {
+fn restore_held(state: &State, id: &QueueEntryId) -> bool {
     shoal_store::agent_queue::get(state, id)
         .filter(|entry| entry.execution().is_some())
         .and_then(|entry| entry.space_id.as_ref())
-        .is_some_and(|space| updating(state, space))
+        .is_some_and(|space| {
+            updating(state, space) || crate::idle_wakes::sleep::manual(state, space)
+        })
 }
 
 /// Mark the waiting entry `id` starting, recording its `wait`,
