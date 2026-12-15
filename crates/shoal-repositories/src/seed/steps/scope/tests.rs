@@ -35,7 +35,7 @@ async fn verify_scope(crash: bool) {
     let mut command = Command::new("/bin/sh");
     jobs.pass_to(command.as_std_mut());
     command
-        .envs(jobs.environment("/bin/sh".as_ref(), |_| None))
+        .envs(jobs.environment(command.as_std(), |_| None))
         .args([
             "-c",
             r#"

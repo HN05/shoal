@@ -104,7 +104,7 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
     bounded(wrapper).await??;
     let admission = taken.try_recv()?;
     let jobs = admission.jobs().expect("a jobserver");
-    let environment = jobs.environment("make".as_ref(), |_| None);
+    let environment = jobs.environment(&std::process::Command::new("make"), |_| None);
     let flags = environment[0].1.to_string_lossy().into_owned();
     assert!(flags.contains("--jobserver-auth="), "{flags}");
     protocol::write(stream.get_mut(), &AdmissionFrame::Grant { tokens: 2 }).await?;

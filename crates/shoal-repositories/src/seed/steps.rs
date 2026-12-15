@@ -312,7 +312,7 @@ fn step_command(
     if let Some(jobserver) = jobserver {
         let environment = &plan.settings.environment;
         let configured = |name: &str| shoal_core::env::configured_var(environment, name, inherited);
-        command.envs(jobserver.environment(program.as_ref(), configured));
+        command.envs(jobserver.environment(command.as_std(), configured));
         jobserver.pass_to(command.as_std_mut());
     }
     command

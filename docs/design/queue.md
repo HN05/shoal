@@ -788,8 +788,12 @@ unexpanded flags. GNU make and GCC's LTO follow the jobserver unless
 
 Cargo regenerates `CARGO_MAKEFLAGS` for build scripts. The cmake crate
 copies those flags to `MAKEFLAGS`. Older make versions reject fifo
-options, so Shoal gives a program named `cargo` numeric authentication
-directly. Make before 4.4 stops exporting `CARGO_MAKEFLAGS` when it expands
+options, so Shoal gives Cargo numeric authentication for direct launches,
+including `env cargo build` and simple shell commands such as
+`sh -c 'cargo build'`. For compound commands and scripts, Shoal keeps
+the fifo path because an intermediate process may close descriptors.
+
+Make before 4.4 stops exporting `CARGO_MAKEFLAGS` when it expands
 Shoal's conditional. Cargo in a recursive recipe then reads the descriptors
 from make's own `MAKEFLAGS`.
 

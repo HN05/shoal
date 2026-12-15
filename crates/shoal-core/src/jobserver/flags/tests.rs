@@ -38,15 +38,15 @@ fn fifo_flags_name_only_a_path_clients_can_read() {
 #[test]
 fn replacing_a_jobserver_removes_its_make_conditional() {
     let inherited = |name: &str| (name == "GNUMAKEFLAGS").then(|| OsString::from("-k"));
-    let old = environment(Path::new("sh"), Path::new("/tmp/old"), 3, inherited);
-    let new = environment(Path::new("sh"), Path::new("/tmp/new"), 4, |name| {
+    let old = environment(&Command::new("sh"), Path::new("/tmp/old"), 3, inherited);
+    let new = environment(&Command::new("sh"), Path::new("/tmp/new"), 4, |name| {
         old.iter()
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value.clone())
     });
     assert_eq!(
         new,
-        environment(Path::new("sh"), Path::new("/tmp/new"), 4, inherited)
+        environment(&Command::new("sh"), Path::new("/tmp/new"), 4, inherited)
     );
     let gnu = new[2].1.to_str().unwrap();
     assert!(gnu.starts_with("-k"), "{gnu}");
@@ -54,21 +54,21 @@ fn replacing_a_jobserver_removes_its_make_conditional() {
 
 #[test]
 fn unreadable_paths_keep_descriptor_access() {
-    let (make, cargo) = job_options(Path::new("sh"), Path::new("/tmp/a b"), 7);
+    let (make, cargo) = job_options(&Command::new("sh"), Path::new("/tmp/a b"), 7);
     assert_eq!(make, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
     assert_eq!(cargo, make);
 }
 
 #[test]
 fn make_metacharacters_stay_out_of_makeflags() {
-    let (make, cargo) = job_options(Path::new("sh"), Path::new("/tmp/$x"), 7);
+    let (make, cargo) = job_options(&Command::new("sh"), Path::new("/tmp/$x"), 7);
     assert_eq!(make, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
     assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/$x");
 }
 
 #[test]
 fn make_can_select_the_fifo_and_cargo_names_it_directly() {
-    let (make, cargo) = job_options(Path::new("sh"), Path::new("/tmp/job"), 7);
+    let (make, cargo) = job_options(&Command::new("sh"), Path::new("/tmp/job"), 7);
     assert_eq!(
         make,
         concat!(
@@ -82,7 +82,34 @@ fn make_can_select_the_fifo_and_cargo_names_it_directly() {
 
 #[test]
 fn direct_cargo_forwards_descriptors_to_build_scripts() {
-    let (make, cargo) = job_options(Path::new("/usr/bin/cargo"), Path::new("/tmp/job"), 7);
+    let (make, cargo) = job_options(&Command::new("/usr/bin/cargo"), Path::new("/tmp/job"), 7);
     assert_eq!(cargo, "-j --jobserver-fds=7,7 --jobserver-auth=7,7");
     assert_eq!(make, cargo);
+}
+
+#[test]
+fn env_and_shell_wrappers_preserve_cargo_descriptors() {
+    let mut command = Command::new("/usr/bin/env");
+    command.args([
+        "--",
+        "FOO=bar",
+        "/bin/bash",
+        "-lc",
+        "exec env FOO=baz /usr/bin/cargo build",
+    ]);
+    assert!(runs_cargo(&command), "{command:?}");
+}
+
+#[test]
+fn scripts_that_may_close_descriptors_keep_fifo_access() {
+    for script in [
+        "python3 build.py",
+        "cargo fmt && python3 build.py",
+        r#"exec "$tool" build"#,
+    ] {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        let (_, cargo) = job_options(&command, Path::new("/tmp/job"), 7);
+        assert_eq!(cargo, "-j --jobserver-auth=fifo:/tmp/job", "{script}");
+    }
 }

@@ -415,7 +415,7 @@ pub(super) fn spawn(
     }
     let inherited = |name: &str| env::configured_var(&plan.environment, name, env);
     if let Some(jobs) = mode.admission().and_then(|admission| admission.jobs()) {
-        process.envs(jobs.environment(program.as_ref(), inherited));
+        process.envs(jobs.environment(process.as_std(), inherited));
     }
     // A variable the command already has is the agent's own choice.
     for (name, value) in concurrency.environment {

@@ -137,7 +137,7 @@ fn cargo_through_python(root: &Path, marks: &Path, jobserver: &Jobserver) -> Chi
         "cargo",
     ]);
     configure_build(&mut command, root, marks);
-    command.envs(jobserver.environment(Path::new(command.get_program()), |_| None));
+    command.envs(jobserver.environment(&command, |_| None));
     jobserver.pass_to(&mut command);
     command.spawn().unwrap()
 }
@@ -279,8 +279,8 @@ fn make_runs_as_many_jobs_as_tokens_added_mid_run_allow() {
             .arg(format!("MARKS={}", marks.display()))
             .current_dir(root.path())
             .env_remove("MFLAGS")
-            .envs(jobserver.environment(Path::new("make"), |_| None))
             .stdin(Stdio::null());
+        command.envs(jobserver.environment(&command, |_| None));
         jobserver.pass_to(&mut command);
         command.spawn().unwrap()
     });
@@ -292,15 +292,21 @@ fn make_accepts_the_jobserver_that_cargo_build_scripts_forward() {
 }
 
 #[test]
+fn make_accepts_the_jobserver_forwarded_through_shell_and_cargo() {
+    check_forwarding(|dir| {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "cargo build --offline --quiet"])
+            .current_dir(dir);
+        command
+    });
+}
+
+#[test]
 fn recursive_make_accepts_the_jobserver_that_cargo_build_scripts_forward() {
     check_forwarding(|dir| {
         let mut command = Command::new("make");
-        command
-            .arg("build")
-            .current_dir(dir)
-            .env_remove("MFLAGS")
-            .env("CARGO_TARGET_DIR", dir.join("target"))
-            .env_remove("RUSTC_WRAPPER");
+        command.arg("build").current_dir(dir);
         command
     });
 }
@@ -333,7 +339,11 @@ fn check_forwarding(build: impl FnOnce(&Path) -> Command) {
     .unwrap();
     let jobserver = Jobserver::create().unwrap();
     let mut command = build(dir);
-    command.envs(jobserver.environment(Path::new(command.get_program()), |_| None));
+    command
+        .env_remove("MFLAGS")
+        .env("CARGO_TARGET_DIR", dir.join("target"))
+        .env_remove("RUSTC_WRAPPER");
+    command.envs(jobserver.environment(&command, |_| None));
     jobserver.pass_to(&mut command);
     assert!(command.status().unwrap().success());
     let flags = fs::read_to_string(dir.join("flags")).unwrap();

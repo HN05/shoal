@@ -183,11 +183,11 @@ impl Jobserver {
     /// Keeps what `inherited` gives each variable but its job options.
     pub fn environment(
         &self,
-        program: &Path,
+        command: &std::process::Command,
         inherited: impl Fn(&str) -> Option<OsString>,
     ) -> [(&'static str, OsString); 3] {
         flags::environment(
-            program,
+            command,
             &self.fifo.place.path(),
             self.fifo.for_clients.as_raw_fd(),
             inherited,

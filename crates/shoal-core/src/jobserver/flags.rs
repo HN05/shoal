@@ -1,4 +1,9 @@
-use std::{ffi::OsString, os::fd::RawFd, path::Path};
+use std::{
+    ffi::{OsStr, OsString},
+    os::fd::RawFd,
+    path::Path,
+    process::Command,
+};
 
 const FIFO_IF_SUPPORTED: &str =
     "$(if $(filter jobserver-fifo,$(.FEATURES)), --jobserver-auth=fifo:";
@@ -6,12 +11,12 @@ const FIFO_IF_SUPPORTED: &str =
 const CARGO_FROM_MAKE: &str = " ,$(eval unexport CARGO_MAKEFLAGS))";
 
 pub(super) fn environment(
-    program: &Path,
+    command: &Command,
     path: &Path,
     fd: RawFd,
     inherited: impl Fn(&str) -> Option<OsString>,
 ) -> [(&'static str, OsString); 3] {
-    let (make, cargo) = job_options(program, path, fd);
+    let (make, cargo) = job_options(command, path, fd);
     let merge = |variable: &str, options: &str| {
         let kept = inherited(variable);
         let flags = kept.as_deref().map(|value| value.to_string_lossy());
@@ -49,10 +54,58 @@ fn gnu_make_flags(inherited: Option<OsString>, path: &Path, fd: RawFd, make: &st
     flags
 }
 
-fn job_options(program: &Path, path: &Path, fd: RawFd) -> (String, String) {
+fn runs_cargo(command: &Command) -> bool {
+    let mut args = command.get_args();
+    match wrapped_program(command.get_program(), &mut args) {
+        Some("cargo") => true,
+        Some("sh" | "bash" | "dash" | "zsh" | "ksh") => {
+            shell_script(args).is_some_and(shell_runs_cargo)
+        }
+        _ => false,
+    }
+}
+
+fn wrapped_program<'a>(
+    mut program: &'a OsStr,
+    args: &mut impl Iterator<Item = &'a OsStr>,
+) -> Option<&'a str> {
+    loop {
+        let name = Path::new(program).file_name()?.to_str()?;
+        if name != "env" {
+            return Some(name);
+        }
+        program = args.find(|arg| !arg.as_encoded_bytes().contains(&b'=') && *arg != "--")?;
+    }
+}
+
+fn shell_script<'a>(mut args: impl Iterator<Item = &'a OsStr>) -> Option<&'a str> {
+    let options = args.next()?.to_str()?.strip_prefix('-')?;
+    if !options.ends_with('c') {
+        return None;
+    }
+    args.next()?.to_str()
+}
+
+fn shell_runs_cargo(script: &str) -> bool {
+    if script
+        .trim()
+        .contains([';', '|', '&', '\n', '`', '$', '(', ')'])
+    {
+        return false;
+    }
+    let mut words = script.split_ascii_whitespace().map(OsStr::new);
+    let Some(program) =
+        words.find(|word| *word != "exec" && !word.as_encoded_bytes().contains(&b'='))
+    else {
+        return false;
+    };
+    wrapped_program(program, &mut words) == Some("cargo")
+}
+
+fn job_options(command: &Command, path: &Path, fd: RawFd) -> (String, String) {
     // GCC 12 reads the first --jobserver-auth and expects descriptors.
     let descriptor = format!("-j --jobserver-fds={fd},{fd} --jobserver-auth={fd},{fd}");
-    if program.file_name().is_some_and(|name| name == "cargo") {
+    if runs_cargo(command) {
         return (descriptor.clone(), descriptor);
     }
     let Some(cargo) = fifo_flags(path) else {
