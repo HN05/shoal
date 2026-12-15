@@ -335,3 +335,46 @@ fn layered_section_errors_name_only_layers_that_set_the_section() -> Result<()> 
     assert_eq!(settings.diagnostics[0].file, PathBuf::from(".shoal.toml"));
     Ok(())
 }
+
+#[test]
+fn an_mcp_server_without_a_command_recovers_in_global_and_repository_layers() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    let text = "[mcp.\"bad name\"]\ncommand = 'server'\n[mcp.docs]\nargs = ['--stdio']\n[mcp.valid]\ncommand = 'server'\n[sleep]\nenabled = false\n";
+    crate::test_support::write_global_config(&paths, text);
+    let global = super::super::Config::load(&paths)?;
+    let worktree = root.path().join("worktree");
+    std::fs::create_dir(&worktree)?;
+    let path = worktree.join(".shoal.toml");
+    std::fs::write(&path, text)?;
+    let (worktree_file, worktree_template_files, diagnostics) = super::super::repo::read(&worktree)?;
+    let repository = super::super::repo::ConfigLayers {
+        worktree_file,
+        worktree_template_files,
+        diagnostics,
+        worktree_path: Some(path),
+        ..Default::default()
+    };
+    let settings = [
+        global.resolve(&Default::default())?,
+        super::super::Config::default().resolve(&repository)?,
+    ];
+    for settings in settings {
+        assert!(!settings.sleep.enabled);
+        let servers: Vec<_> = settings.mcp.enabled().map(|(name, _)| name).collect();
+        assert_eq!(servers, ["valid"]);
+        assert_eq!(settings.diagnostics.len(), 2, "{:?}", settings.diagnostics);
+        for name in ["bad name", "docs"] {
+            assert!(
+                settings
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.setting == ["mcp", name]),
+                "{:?}",
+                settings.diagnostics
+            );
+        }
+    }
+    assert!(super::super::Config::parse(text, &paths).is_err());
+    Ok(())
+}

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{options::Options, presets::Preset, repo::RepoConfig};
@@ -63,7 +63,12 @@ pub(crate) fn resolve(
                 preset
             }
             (None, None) => {
-                bail!("mcp.{name} needs a command: no preset brings a server of that name")
+                return crate::config_error::at(
+                    &["mcp", &name],
+                    Err(anyhow::anyhow!(
+                        "mcp.{name} needs a command: no preset brings a server of that name"
+                    )),
+                );
             }
         };
         servers.insert(name, server);
@@ -89,21 +94,29 @@ fn preset_servers(presets: &[Preset]) -> BTreeMap<String, Server> {
 
 pub(crate) fn validate(tables: &BTreeMap<String, ServerConfig>) -> Result<()> {
     for (name, table) in tables {
-        crate::validate::lowercase_name("MCP server", name)
-            .with_context(|| format!("invalid MCP server name: {name}"))?;
+        crate::config_error::at(
+            &["mcp", name],
+            crate::validate::lowercase_name("MCP server", name)
+                .with_context(|| format!("invalid MCP server name: {name}")),
+        )?;
         if let Some(command) = &table.command {
-            ensure!(
+            crate::config_error::ensure(
+                &format!("mcp.{name}.command"),
                 !command.trim().is_empty() && !command.contains('\0'),
-                "mcp.{name}.command must name a program"
-            );
+                format_args!("mcp.{name}.command must name a program"),
+            )?;
         }
         let table_name = format!("[mcp.{name}.env]");
         for (variable, value) in &table.env {
-            crate::env::validate_configured_name(&table_name, variable)?;
-            ensure!(
+            crate::config_error::at(
+                &["mcp", name, "env", variable],
+                crate::env::validate_configured_name(&table_name, variable),
+            )?;
+            crate::config_error::ensure(
+                &format!("mcp.{name}.env.{variable}"),
                 !value.contains('\0'),
-                "{table_name} value for {variable} contains NUL"
-            );
+                format_args!("{table_name} value for {variable} contains NUL"),
+            )?;
         }
     }
     Ok(())
