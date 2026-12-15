@@ -808,6 +808,16 @@ An early error or cancellation releases the claim too. Startup releases an
 earlier daemon run's claims through [claim recovery](daemon.md#claims);
 the pending plan remains available for retry.
 
+Setup and manual removal wait for the claim, take their Git gate, check the
+claim again and read the workspace again. The second check covers a deferred
+creator that started after the first check and released the gate to seed.
+Lifecycle reservations refuse an active creation in their write transaction.
+Repository removal holds the Git gate, drains every workspace's creation
+claim, then stops the paused seed. Waiting reads claims through the store
+and its release signal; waiting never acquires a Git gate as a barrier.
+`Preparing` alone does not mean a creation is active: a blocked or interrupted
+workspace without a claim remains removable.
+
 ### Preparations that wait
 
 A preparation that creates a new worktree first waits for the blockers of the

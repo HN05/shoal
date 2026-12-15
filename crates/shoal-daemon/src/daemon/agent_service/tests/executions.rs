@@ -915,3 +915,39 @@ async fn a_registration_failing_after_an_operation_came_and_went_retries() {
 }
 
 mod stopping;
+
+#[tokio::test]
+async fn setup_rechecks_creation_after_taking_the_git_gate() -> Result<()> {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let (_root, manager, workspace) = fixture("exit 0").await;
+    let git = manager.gates.lock_git(workspace.repository_id()).await;
+    let starting = manager.agents.begin_execution(
+        &*manager,
+        workspace.id.as_str(),
+        None,
+        ExecutionKind::Setup,
+        Caller::root(),
+    );
+    tokio::pin!(starting);
+    tokio::select! {
+        result = &mut starting => anyhow::bail!("setup passed the held Git gate: {result:?}"),
+        _ = manager.claims.creation_unclaimed.notified() => {}
+    }
+    let creation = manager
+        .claims
+        .try_take(Wanted::exclusive(ClaimKind::Creation, [&workspace.id]))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("the deferred attempt could not claim creation"))?;
+    drop(git);
+    tokio::select! {
+        result = &mut starting => anyhow::bail!("setup passed active seeding: {result:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    creation.release().await?;
+    let execution = bounded(starting).await?;
+    manager
+        .agents
+        .finish_execution(&*manager, execution.plan.id, ExecutionKind::Setup, Some(0))
+        .await?;
+    Ok(())
+}

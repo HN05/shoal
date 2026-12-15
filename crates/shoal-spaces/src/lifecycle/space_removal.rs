@@ -234,11 +234,7 @@ impl Spaces {
         crate::accesses::records::taken_with(&self.store.state(), id, removing, below)
     }
 
-    /// A manual removal also takes a workspace whose setup never started, as
-    /// when the command creating it was interrupted. It waits for that
-    /// creation to end, then takes the repository's Git gate, under which
-    /// setup starts, and reads the workspace again. A removal that holds the
-    /// gate did both already.
+    /// Repository removal already holds the Git gate and has drained creations.
     async fn reserve_worktree(
         &self,
         workspace: &Workspace,
@@ -254,11 +250,10 @@ impl Spaces {
             }
         );
         let mut workspace = Cow::Borrowed(workspace);
-        let _created = if manual && !holds_git && workspace.state == WorkspaceState::Preparing {
-            (self.claims)
-                .wait_for_creation(&self.gates, workspace.repository_id(), &workspace.id)
-                .await?;
+        let _created = if manual && !holds_git {
+            (self.claims).wait_for_creation(&workspace.id).await?;
             let created = self.gates.lock_git(workspace.repository_id()).await;
+            self.claims.wait_for_creation(&workspace.id).await?;
             workspace = Cow::Owned(self.workspace_by_id(&workspace.id).await?);
             Some(created)
         } else {

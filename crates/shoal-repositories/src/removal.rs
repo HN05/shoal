@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use futures_util::FutureExt;
 use shoal_core::{config, repository::Selector};
-use shoal_daemon_base::claims::{Claim, ClaimKind};
+use shoal_daemon_base::claims::Claim;
 use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::log;
 use shoal_daemon_base::ownership::{
@@ -12,10 +12,7 @@ use shoal_daemon_base::ownership::{
     paths::{contains_protected_directory, is_real_directory},
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{
-    model::{Repository, RepositoryRemoval, Workspace},
-    state::WorkspaceState,
-};
+use shoal_protocol::model::{Repository, RepositoryRemoval, Workspace};
 use shoal_store as store;
 use shoal_store::Key;
 use shoal_store::repositories::RegisteredRepositoryWriter;
@@ -207,13 +204,7 @@ impl Repositories {
     /// creation clones the seed's snapshot before it ends.
     async fn settle_creations(&self, id: &RepositoryId, paused: SeedPause) -> Result<SeedStop> {
         for workspace in self.repository_workspaces(id).await? {
-            if workspace.state == WorkspaceState::Preparing {
-                // No creation starts under the Git gate, which a creation
-                // under way no longer holds.
-                (self.claims)
-                    .released(ClaimKind::Creation, workspace.id.as_str())
-                    .await?;
-            }
+            self.claims.wait_for_creation(&workspace.id).await?;
         }
         Ok(paused.stop().await)
     }

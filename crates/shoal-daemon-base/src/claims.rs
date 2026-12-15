@@ -13,9 +13,8 @@ use shoal_store::{State, Store, Write};
 use tokio::task::JoinHandle;
 use tokio::time::{Duration, Instant};
 
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 
-use crate::gates::Gates;
 use crate::log;
 use crate::signals::Signals;
 
@@ -102,6 +101,8 @@ pub struct Claims {
     /// one only once a caller saw it held.
     #[cfg(any(test, feature = "test-support"))]
     pub refused: tokio::sync::Notify,
+    #[cfg(any(test, feature = "test-support"))]
+    pub creation_unclaimed: tokio::sync::Notify,
     #[cfg(test)]
     skipped_retry: tokio::sync::Notify,
 }
@@ -114,6 +115,8 @@ impl Claims {
             run: DaemonRun::new(),
             #[cfg(any(test, feature = "test-support"))]
             refused: tokio::sync::Notify::new(),
+            #[cfg(any(test, feature = "test-support"))]
+            creation_unclaimed: tokio::sync::Notify::new(),
             #[cfg(test)]
             skipped_retry: tokio::sync::Notify::new(),
         }
@@ -294,18 +297,14 @@ impl Claims {
         }
     }
 
-    /// Wait until the creation of the workspace `id`, recorded in
-    /// `repository_id`, has ended, or return at once when none runs.
-    /// Callers must not hold the repository's Git gate: under it, creation
-    /// either has yet to record the workspace or already claims it.
-    pub async fn wait_for_creation(
-        &self,
-        gates: &Gates,
-        repository_id: &RepositoryId,
-        id: &SpaceId,
-    ) -> Result<()> {
-        drop(gates.lock_git(repository_id).await);
-        self.released(ClaimKind::Creation, id.as_str()).await
+    /// Wait until the workspace's active creation ends, or return at once
+    /// when none runs. Callers that exclude new Git work must check again
+    /// after taking their Git gate.
+    pub async fn wait_for_creation(&self, id: &SpaceId) -> Result<()> {
+        self.released(ClaimKind::Creation, id.as_str()).await?;
+        #[cfg(any(test, feature = "test-support"))]
+        self.creation_unclaimed.notify_one();
+        Ok(())
     }
 
     /// Release the claims of earlier daemon runs, which a crash or an exit

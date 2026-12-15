@@ -504,22 +504,26 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
     let (manager, workspace) = fixture().await;
     let base = workspace.checkout.base().cloned();
     assert!(base.as_ref().is_some_and(|base| base.reference.is_some()));
-    // Creation holds the Git gate and has yet to record the base.
-    let creating = manager.gates.lock_git(workspace.repository_id()).await;
-    let gate = manager.gates.git_gate(workspace.repository_id());
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
     let id = workspace.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            shoal_store::test_support::lifecycles::put_workspace(
-                db,
-                &id,
-                WorkspaceState::Preparing,
-            )?;
-            crate::workspace::creation::pending::rows::cut_short(db, &id, None)
-        })
+    let (creating, ()) = manager
+        .spaces
+        .claims
+        .try_take_recorded(
+            Wanted::exclusive(ClaimKind::Creation, [&id]),
+            move |db, _| {
+                shoal_store::test_support::lifecycles::put_workspace(
+                    db,
+                    &id,
+                    WorkspaceState::Preparing,
+                )?;
+                crate::workspace::creation::pending::rows::cut_short(db, &id, None)?;
+                Ok(Some(()))
+            },
+        )
         .await
-        .unwrap();
+        .unwrap()
+        .expect("creation was unclaimed");
     let removal = tokio::spawn({
         let manager = manager.daemon.clone();
         let id = workspace.id.clone();
@@ -535,14 +539,12 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
                 .await
         }
     });
-    // Creation, this test and the waiting removal.
-    tokio::time::timeout(std::time::Duration::from_secs(60), async {
-        while Arc::strong_count(&gate) < 3 {
-            tokio::task::yield_now().await;
-        }
-    })
+    tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        manager.spaces.claims.refused.notified(),
+    )
     .await
-    .expect("the removal reaches the Git gate");
+    .expect("the removal waits for the creation claim");
     let (id, recorded) = (workspace.id.clone(), base.clone().unwrap());
     manager
         .store
@@ -554,7 +556,7 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
         })
         .await
         .unwrap();
-    drop(creating);
+    creating.release().await.unwrap();
 
     assert!(removal.await.unwrap().unwrap().removed);
     let removed = manager.spaces.removed_workspaces().await.unwrap();
@@ -2207,4 +2209,39 @@ async fn a_conversion_keeps_the_space_s_hold_on_another_worktree() {
     let read =
         crate::accesses::records::worktree_ids(&state, &workspace.id, crate::model::Access::Read);
     assert_eq!(read, std::slice::from_ref(&other.repository.worktree.id));
+}
+
+#[tokio::test]
+async fn manual_removal_rechecks_creation_after_taking_the_git_gate() -> anyhow::Result<()> {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let (manager, workspace) = fixture().await;
+    let git = manager.gates.lock_git(workspace.repository_id()).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let removing = manager.spaces.remove_selected(
+        &*manager,
+        &selector,
+        UnsavedWork::default(),
+        InspectionPolicy::GitOnly,
+    );
+    tokio::pin!(removing);
+    tokio::select! {
+        result = &mut removing => anyhow::bail!("removal passed the Git gate: {result:?}"),
+        _ = manager.spaces.claims.creation_unclaimed.notified() => {}
+    }
+    let creation = manager
+        .spaces
+        .claims
+        .try_take(Wanted::exclusive(ClaimKind::Creation, [&workspace.id]))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("the deferred attempt could not claim creation"))?;
+    drop(git);
+    tokio::select! {
+        result = &mut removing => anyhow::bail!("removal passed active seeding: {result:?}"),
+        _ = manager.spaces.claims.refused.notified() => {}
+    }
+    creation.release().await?;
+    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    assert!(removed.removed);
+    assert!(!workspace.path.exists());
+    Ok(())
 }

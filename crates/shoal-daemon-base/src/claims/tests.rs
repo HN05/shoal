@@ -145,7 +145,8 @@ async fn a_wait_for_creation_ends_once_its_claim_is_released() {
     let id = shoal_ids::space_ids::SpaceId::from("workspace");
     let creation = Wanted::exclusive(ClaimKind::Creation, [&id]);
     let creating = claims.try_take(creation).await.unwrap().unwrap();
-    let waiting = claims.wait_for_creation(&gates, &repository, &id);
+    let _git = gates.lock_git(&repository).await;
+    let waiting = claims.wait_for_creation(&id);
     tokio::pin!(waiting);
 
     tokio::select! {
@@ -293,4 +294,17 @@ async fn the_holder_of_a_subject_is_the_claim_of_its_kind() {
 
     assert_eq!(holder("a").await.unwrap(), Some(step.id()));
     assert_eq!(holder("b").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn an_unclaimed_creation_wait_ignores_unrelated_git_work() -> anyhow::Result<()> {
+    let (_dir, claims) = claims().await;
+    let gates = crate::gates::Gates::default();
+    let _git = gates.lock_git(&"repo".into()).await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        claims.wait_for_creation(&"workspace".into()),
+    )
+    .await??;
+    Ok(())
 }

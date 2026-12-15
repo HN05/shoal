@@ -3,8 +3,9 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::hooks::HookKind;
 use crate::model::{CopiedFrom, CopyIgnored, Workspace};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::claims::ClaimMode;
+use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
     pub(super) async fn prepare_setup(
@@ -12,10 +13,17 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<PreparedExecution> {
-        (self.claims)
-            .wait_for_creation(&self.gates, workspace.repository_id(), &workspace.id)
-            .await?;
+        (self.claims).wait_for_creation(&workspace.id).await?;
         let git_guard = self.gates.lock_git(workspace.repository_id()).await;
+        self.claims.wait_for_creation(&workspace.id).await?;
+        let current = daemon
+            .spaces()
+            .space(&SpaceSelector::id(&workspace.id))
+            .await?;
+        let workspace = current
+            .to_workspace()
+            .context("the space no longer has a worktree")?;
+        let workspace = &workspace;
         daemon
             .lifecycles()
             .ensure_no_pending_rename(&workspace.id)

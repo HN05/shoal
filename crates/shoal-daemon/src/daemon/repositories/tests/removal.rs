@@ -248,3 +248,42 @@ async fn an_interrupted_removal_refuses_new_work_and_a_replacement_then_finishes
     assert!(manager.repositories.list().is_empty());
     assert!(!repo.path.exists());
 }
+
+#[tokio::test]
+async fn repository_removal_waits_for_creation_in_a_failed_workspace() -> anyhow::Result<()> {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let (root, manager) = test_support::manager().await;
+    let checkout = test_support::repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await?;
+    manager
+        .spaces
+        .set_state(&workspace.id, WorkspaceState::Failed, None)
+        .await?;
+    let creation = manager
+        .claims
+        .try_take(Wanted::exclusive(ClaimKind::Creation, [&workspace.id]))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("creation was already claimed"))?;
+    let removing = manager.repositories.remove(
+        &*manager,
+        &repo.id,
+        shoal_repositories::ForeignWorktrees::Refuse,
+    );
+    tokio::pin!(removing);
+    tokio::select! {
+        result = &mut removing => anyhow::bail!("repository removal passed active creation: {result:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    assert!(workspace.path.exists());
+    creation.release().await?;
+    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    assert_eq!(removed.workspaces_removed, 1);
+    assert!(!workspace.path.exists());
+    Ok(())
+}
