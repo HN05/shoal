@@ -21,7 +21,12 @@ impl Diagnostic {
         let ignored = self.ignored();
         let detail = match &self.source_excerpt {
             Some(excerpt) => format!("{excerpt}{}", self.reason),
-            None => self.reason.clone(),
+            None => match (self.line, self.column) {
+                (Some(line), Some(column)) => {
+                    format!("line {line}, column {column}\n{}", self.reason)
+                }
+                _ => self.reason.clone(),
+            },
         };
         let detail = detail
             .lines()
@@ -65,6 +70,11 @@ pub(super) fn diagnostic(
     reason: String,
 ) -> Diagnostic {
     let before = span.as_ref().and_then(|span| text.get(..span.start));
+    let redacted = super::redaction::Source::read(text);
+    let reason = match &redacted {
+        Some(source) => source.reason(reason),
+        None => reason,
+    };
     Diagnostic {
         file: file.to_owned(),
         setting,
@@ -79,15 +89,21 @@ pub(super) fn diagnostic(
                 + 1
         }),
         reason,
-        source_excerpt: span.and_then(|span| source_excerpt(text, span)),
+        source_excerpt: span.and_then(|span| source_excerpt(text, span, redacted.as_ref()?)),
     }
 }
 
-fn source_excerpt(text: &str, span: Range<usize>) -> Option<String> {
+fn source_excerpt(
+    text: &str,
+    span: Range<usize>,
+    redacted: &super::redaction::Source,
+) -> Option<String> {
     let before = text.get(..span.start)?;
     let line = before.bytes().filter(|byte| *byte == b'\n').count() + 1;
     let column = before.rsplit('\n').next()?.chars().count() + 1;
     let content = text.split('\n').nth(line - 1)?;
+    let start = before.rfind('\n').map_or(0, |offset| offset + 1);
+    let content = redacted.line(content, start);
     let gutter = " ".repeat(line.to_string().len());
     let padding = " ".repeat(column - 1);
     let length = text.get(span)?.split('\n').next()?.chars().count().max(1);
