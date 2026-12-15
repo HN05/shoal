@@ -3871,7 +3871,14 @@ fn an_issue_start_refuses_a_workspace_that_cannot_reopen_before_prompting() {
     fixture.add_github_origin();
     fixture.script_github(&github_issue(37, "Sort the queue", "Body."));
     let repo = fixture.repo.to_str().unwrap();
-    commit_resource_config(&fixture.repo, "git_profile = 'missing'\n");
+    fixture.ok(&[
+        "config",
+        "set",
+        "machine.git_profiles.work.user.email",
+        "work@example.invalid",
+    ]);
+    commit_resource_config(&fixture.repo, "git_profile = 'work'\n");
+    git(&fixture.repo, &["config", "core.worktree", repo]);
     let failed = fixture.run(&["create", repo, "--issue", "37"]);
     assert!(!failed.status.success(), "{}", printed(&failed));
     let args = ["start", repo, "--mode", "worker", "--issue", "37"];

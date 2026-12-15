@@ -1,13 +1,10 @@
 use anyhow::Result;
 
 use super::*;
-use crate::config::proxies::{routes, validate};
+use crate::config::proxies::routes;
 
 fn parse(text: &str) -> Result<crate::config::Config> {
-    let config = crate::config::Config::from_toml(text)?;
-    validate(&config.machine.proxies)?;
-    config.resolve(&Default::default())?;
-    Ok(config)
+    crate::config::Config::parse(text, &crate::paths::Paths::for_test("/home/test"))
 }
 
 #[test]
