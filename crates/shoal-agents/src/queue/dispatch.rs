@@ -644,6 +644,7 @@ impl Agents {
             .measured_limits(daemon, repositories, &slots, &jobs.activities)
             .await?;
         limits.won = work.won(&slots, &held);
+        self.agent_queue.keep_cap(limits.cap);
         let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
             let counted = (budget.agent, limits.cap);

@@ -4,6 +4,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::{byte_counts::ByteCount, model::Reservation, time::UnixTime};
 
 use super::{AgentQueue, Measured, OneShot, OneShotWork, oneshot_id};
+use crate::capacity::MachineCap;
 
 /// An admitted command or seed build, with what admission reserves for it.
 pub struct RunningOneShot {
@@ -17,7 +18,17 @@ pub struct RunningOneShot {
 }
 
 impl AgentQueue {
+    /// Keep `cap`, what an admission pass let the machine's work use.
+    pub fn keep_cap(&self, cap: MachineCap) {
+        *self.cap.lock().unwrap() = cap;
+    }
+
+    pub fn cap(&self) -> MachineCap {
+        *self.cap.lock().unwrap()
+    }
+
     pub fn running_oneshots(&self) -> Vec<RunningOneShot> {
+        let cap = self.cap();
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.iter())
             .filter(|(_, run)| run.admitted.borrow().is_some())
@@ -31,7 +42,7 @@ impl AgentQueue {
                     serving: run.serving.as_ref().map(|serving| serving.space.clone()),
                     measured: measured.clone(),
                     requested_at: run.requested_at,
-                    reservation: run.reservation(),
+                    reservation: run.reservation(cap),
                 })
             })
             .collect()
@@ -39,8 +50,8 @@ impl AgentQueue {
 }
 
 impl OneShot {
-    fn reservation(&self) -> Reservation {
-        let expected = self.expected().unwrap_or(0);
+    fn reservation(&self, cap: MachineCap) -> Reservation {
+        let expected = cap.memory(self.expected().unwrap_or(0));
         Reservation {
             holds: ByteCount(self.using),
             reserves: ByteCount(expected.saturating_sub(self.using)),
@@ -49,3 +60,6 @@ impl OneShot {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

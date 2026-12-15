@@ -76,6 +76,9 @@ pub struct AgentQueue {
     /// `shoal unpause`.
     paused: StdMutex<Option<UnixTime>>,
     warned: AtomicBool,
+    /// What the latest admission pass let the machine's work use in all,
+    /// which lists what each running build reserves as admission does.
+    cap: StdMutex<MachineCap>,
     /// The issues, PRs and CI runs that pooled starts wait for that this
     /// machine's forge lookups found cleared, for each start that waited
     /// for them then. No record keeps a pooled start's blockers here to

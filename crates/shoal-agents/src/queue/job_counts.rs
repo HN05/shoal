@@ -56,7 +56,8 @@ impl Agents {
             .into_iter()
             .filter_map(|job| {
                 let controlled = self.controlled_job(&job);
-                let Activity::Job { cost, .. } = counted(job.activity, controlled.as_ref()) else {
+                let activity = counted(job.activity, controlled.as_ref());
+                let Activity::Job { cost, .. } = self.agent_queue.cap().activity(activity) else {
                     return None;
                 };
                 Some((job.space?, cost.memory()?))
