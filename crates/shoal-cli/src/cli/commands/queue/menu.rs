@@ -18,7 +18,7 @@ enum Action {
 pub(super) async fn choose(ctx: &CommandContext<QueueArgs>) -> Result<i32> {
     let waiting = selection::waiting(ctx).await?;
     if waiting.is_empty() {
-        return listing::list(ctx, None).await;
+        return listing::list(ctx, None, None).await;
     }
     let picked = selection::pick(ctx, &waiting, "Queue> ").await?;
     let skip_queue = crate::config::permissions::PermissionKey::SkipQueue;

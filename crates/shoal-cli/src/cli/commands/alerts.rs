@@ -21,6 +21,7 @@ use crate::{
 };
 use shoal_protocol::{
     alerts::{Alert, AlertCursor, ListedOn, Sender, ShownAlert},
+    hub::SelectedMachine,
     protocol::AlertsFor,
     space_names::SpaceSelector,
 };
@@ -53,22 +54,38 @@ impl LeafCommand for AlertWithdrawArgs {
 }
 
 pub(super) async fn list(ctx: &CommandContext<AlertListArgs>, args: AlertListArgs) -> Result<i32> {
+    refuse_workspace_processes(ctx)?;
+    let machine = super::listing_machine::select(ctx, args.machine.clone()).await?;
     if args.follow {
-        return follow(ctx, args.keep_unread, args.resume.unwrap_or_default()).await;
+        return follow(
+            ctx,
+            args.keep_unread,
+            args.resume.unwrap_or_default(),
+            machine.as_ref(),
+        )
+        .await;
     }
     let listing = listing(ctx, &args).await?;
-    let shown = alerts::list(&ctx.paths, listing.to.clone(), args.unread, args.limit).await?;
-    let picked = !args.print && ctx.interactive_output();
+    let recorded_on = machine.as_ref().map(|machine| machine.location.clone());
+    let shown = alerts::list_from(
+        &ctx.paths,
+        listing.to.clone(),
+        args.unread,
+        args.limit,
+        recorded_on,
+    )
+    .await?;
+    let picked = machine.is_none() && !args.print && ctx.interactive_output();
     let code = match picked {
         true => menu::choose(ctx, &shown).await?,
-        false => print(ctx, &shown, args.unread).map(|()| 0)?,
+        false => print(ctx, &shown, args.unread, machine.as_ref()).map(|()| 0)?,
     };
     // Shown once: exactly what this listing showed does not come back as
     // new.
     if listing.marks_read && !args.keep_unread && !shown.is_empty() {
         mark_read(ctx, &listing.to, &shown).await?;
     }
-    if !picked && args.unread && matches!(listing.to, AlertsFor::User) {
+    if machine.is_none() && !picked && args.unread && matches!(listing.to, AlertsFor::User) {
         remaining(ctx, &shown, args.keep_unread).await?;
     }
     Ok(code)
@@ -95,7 +112,6 @@ fn listed_on(to: &AlertsFor, shown: &[Alert]) -> Option<ListedOn> {
 }
 
 async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {
-    refuse_workspace_processes(ctx)?;
     if args.all {
         return Ok(Listing {
             to: AlertsFor::Every,
@@ -110,7 +126,7 @@ async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {
             marks_read: true,
         });
     }
-    let to = match in_own_space(ctx) {
+    let to = match args.machine.is_none() && in_own_space(ctx) {
         true => AlertsFor::Space {
             space: own_space(ctx).await?,
         },
@@ -146,8 +162,13 @@ pub(super) async fn sending_space(ctx: &Context) -> Result<Option<SpaceSelector>
     }
 }
 
-fn print(ctx: &CommandContext<AlertListArgs>, shown: &[Alert], unread: bool) -> Result<()> {
-    ctx.show(shown.to_vec(), |shown| {
+fn print(
+    ctx: &CommandContext<AlertListArgs>,
+    shown: &[Alert],
+    unread: bool,
+    machine: Option<&SelectedMachine>,
+) -> Result<()> {
+    ctx.show_listing(machine, shown.to_vec(), |shown| {
         let now = crate::time::UnixTime::now();
         let rows = shown.iter().map(|alert| cells(alert, now)).collect();
         let lines = ui::aligned(rows, Palette::stdout(ctx.json));
@@ -225,9 +246,13 @@ async fn follow(
     ctx: &CommandContext<AlertListArgs>,
     keep_unread: bool,
     after: AlertCursor,
+    machine: Option<&SelectedMachine>,
 ) -> Result<i32> {
-    refuse_workspace_processes(ctx)?;
-    let mut watch = Watch::start(&ctx.paths, keep_unread, after).await?;
+    let recorded_on = machine.map(|machine| machine.location.clone());
+    let mut watch = Watch::from_machine(&ctx.paths, keep_unread, after, recorded_on).await?;
+    if !ctx.json {
+        super::listing_machine::heading(machine);
+    }
     let palette = Palette::stdout(ctx.json);
     let raise = !ctx.json && std::io::stdout().is_terminal();
     loop {
@@ -235,9 +260,12 @@ async fn follow(
         let delivered = watch.delivered().to_string();
         installed::resume_with(move || arguments_with("--resume", Some(delivered)));
         let alert = watch.next(&ctx.paths).await?;
-        ctx.show(alert.clone(), |alert| {
-            outln!("{}", render(alert, palette, crate::time::UnixTime::now()));
-        })?;
+        ctx.show(
+            crate::client::output::Listing::new(machine, alert.clone()),
+            |_| {
+                outln!("{}", render(&alert, palette, crate::time::UnixTime::now()));
+            },
+        )?;
         if raise {
             crate::stdout::write(|stdout| {
                 stdout.write_all(terminal_notification(&alert).as_bytes())?;

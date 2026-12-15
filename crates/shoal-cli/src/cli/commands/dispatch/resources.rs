@@ -33,10 +33,12 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ResourcesComman
             leases::release(ctx, every, kind, space).await
         }
         ResourcesCommand::Leases(args) => {
-            let ctx = ctx.typed(&args);
+            let ctx = super::super::listing_machine::live(ctx, args.machine.clone())
+                .await?
+                .typed(&args);
             let filter = SpaceFilter {
                 space: ui::given_space(&ctx, args.space, args.by_item).await?,
-                all: args.all,
+                all: args.all || args.machine.is_some(),
             };
             leases::show(&ctx, args.kind, filter).await
         }

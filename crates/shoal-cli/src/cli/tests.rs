@@ -590,3 +590,31 @@ fn machine_cleanup_asks_for_admin_only_for_shared_caches() {
         assert_eq!(caches.repository(), None);
     }
 }
+
+#[test]
+fn machine_listings_keep_filters_and_reject_space_targets() {
+    let parse = |args: &[&str]| Cli::try_parse_from(["shoal"].iter().chain(args));
+    for args in [
+        &["queue", "--machine", "m2", "--repo", "app"][..],
+        &["queue", "start", "s1", "--machine", "m2"],
+        &["leases", "port", "--machine", "m2", "--all"],
+        &["log", "--machine", "m2", "--all", "--follow"],
+        &["alert", "list", "--machine", "m2", "--follow"],
+        &["alert", "list", "--machine", "--all", "--unread"],
+    ] {
+        parse(args).unwrap();
+    }
+    for args in [
+        &["queue", "--machine", "m2", "start", "s1"][..],
+        &["leases", "--machine", "m2", "--space", "s1"],
+        &["log", "--machine", "m2", "s1"],
+        &["alert", "list", "--machine", "m2", "--space", "s1"],
+        &["log", "--machine", "m2", "--issue", "1"],
+    ] {
+        assert_eq!(
+            parse(args).unwrap_err().kind(),
+            clap::error::ErrorKind::ArgumentConflict,
+            "{args:?}"
+        );
+    }
+}

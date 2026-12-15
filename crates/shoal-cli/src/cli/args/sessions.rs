@@ -80,7 +80,7 @@ pub enum SessionsCommand {
     ///
     /// The queue holds the agent launches and restores of every repository
     /// waiting for a heavy slot under max_heavy_agents, named by workspace. Without a
-    /// command on a terminal, choose an entry, then an action.
+    /// command or filter on a terminal, choose an entry, then an action.
     #[command(args_conflicts_with_subcommands = true)]
     Queue(QueueArgs),
     /// Attach this terminal to a workspace's or chat's agent session; Ctrl-\ detaches zmx.
@@ -276,6 +276,10 @@ pub struct UnpauseArgs {
 
 #[derive(Debug, Args)]
 pub struct QueueArgs {
+    /// List only work queued on this machine, excluding the hub pool.
+    /// Give its number, name or ID. Omit the value for this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
     #[command(subcommand)]
     pub command: Option<QueueCommand>,
     /// List only this registered repository's entries.

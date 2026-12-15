@@ -4,11 +4,11 @@ use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{
+        args::resources::LeasesArgs,
         context::CommandContext,
-        leaf::Prints,
         output::{Palette, Style},
     },
-    client::output::overviews::WorkspaceOverviewResult,
+    client::output::{leases::LeaseListing, overviews::WorkspaceOverviewResult},
     model::Workspace,
 };
 
@@ -34,17 +34,20 @@ impl<T> OverviewResultExt for WorkspaceOverviewResult<T> {
 }
 
 /// Collect every workspace before reporting partial failures.
-pub(super) async fn workspace_overviews<C: Prints<Vec<WorkspaceOverviewResult<T>>>, T>(
-    ctx: &CommandContext<C>,
+pub(super) async fn workspace_overviews<T>(
+    ctx: &CommandContext<LeasesArgs>,
     request: impl AsyncFn(&Workspace) -> Result<T>,
     render: impl Fn(&T, Palette),
-) -> Result<i32> {
+) -> Result<i32>
+where
+    Vec<WorkspaceOverviewResult<T>>: Into<LeaseListing>,
+{
     let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     let overviews = collect_workspace_overviews(&workspaces, request).await;
     let failed = overviews.iter().any(WorkspaceOverviewResult::is_failed);
-    ctx.show(overviews, |overviews| {
+    ctx.show_leases(overviews, |overviews| {
         let palette = Palette::stdout(ctx.json);
         for (workspace, overview) in workspaces.iter().zip(overviews) {
             let heading = palette.paint(Style::Heading, &workspace.name);

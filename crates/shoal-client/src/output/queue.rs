@@ -190,7 +190,7 @@ pub struct Granted {
 crate::output::one_of! {
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Queue {
-        Machines(Queues),
+        Machines(crate::output::Listing<Queues>),
         Entry(QueueEntry),
         Pooled(shoal_protocol::model::PooledEntry),
         Granted(Granted),

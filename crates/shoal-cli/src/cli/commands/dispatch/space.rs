@@ -27,7 +27,10 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -
         SpaceCommand::Status(args) => {
             spaces::status(&ctx.typed(&args), args.space, args.item, &args.page).await
         }
-        SpaceCommand::Log(args) => log::run(&ctx.typed(&args), args).await,
+        SpaceCommand::Log(args) => {
+            let ctx = super::super::listing_machine::live(ctx, args.machine.clone()).await?;
+            log::run(&ctx.typed(&args), args).await
+        }
         SpaceCommand::Reparent(args) => spaces::reparent(&ctx.typed(&args), args).await,
         SpaceCommand::Read(args) => {
             let ctx = ctx.typed(&args);

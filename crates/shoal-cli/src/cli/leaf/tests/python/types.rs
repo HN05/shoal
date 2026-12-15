@@ -70,23 +70,28 @@ impl<'a> Types<'a> {
         self.expression(root, schema, &pascal(title))
     }
 
-    pub(super) fn listing_item(&self, listing: &Py) -> Result<Py> {
-        let shape = match listing {
-            Py::Named(name) => self
-                .aliases
-                .iter()
-                .find(|(alias, _)| alias == name)
-                .map(|(_, shape)| shape)
-                .unwrap_or(listing),
-            other => other,
-        };
-        if let Py::Union(members) = shape
-            && let [Py::List(item), entry] | [entry, Py::List(item)] = members.as_slice()
-            && **item == *entry
-        {
-            return Ok(entry.clone());
+    pub(super) fn listing_and_item(&self, output: &Py) -> Result<(Py, Py)> {
+        if let [first, second] = self.union_members(output) {
+            for (listing, item) in [(first, second), (second, first)] {
+                if self.union_members(listing).iter().any(|variant| {
+                    matches!(variant, Py::List(inner) if self.union_members(item).contains(inner))
+                }) {
+                    return Ok((listing.clone(), item.clone()));
+                }
+            }
         }
-        bail!("expected a choice between a list and a single entry, got {shape:?}")
+        bail!("expected a choice between a list and a single entry, got {output:?}")
+    }
+
+    fn union_members<'b>(&'b self, py: &'b Py) -> &'b [Py] {
+        match py {
+            Py::Union(members) => members,
+            Py::Named(name) => match self.aliases.iter().find(|(alias, _)| alias == name) {
+                Some((_, Py::Union(members))) => members,
+                _ => std::slice::from_ref(py),
+            },
+            _ => std::slice::from_ref(py),
+        }
     }
 
     fn declare(&mut self, name: &str, named: &Named) -> Result<()> {

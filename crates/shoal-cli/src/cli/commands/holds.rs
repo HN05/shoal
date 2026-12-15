@@ -76,7 +76,7 @@ pub(super) async fn release(
 pub(super) async fn list(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) -> Result<i32> {
     let Some(space) = ui::select_space_filter(ctx, filter, &listing()).await? else {
         let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
-        ctx.show(spaces.0, |spaces| {
+        ctx.show_leases(spaces.0, |spaces| {
             for space in spaces {
                 outln!(
                     "{}",
@@ -88,7 +88,7 @@ pub(super) async fn list(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) 
         return Ok(0);
     };
     let holds = leases::holds(space).send(&ctx.paths).await?;
-    ctx.show(holds, |holds| render(holds))?;
+    ctx.show_leases(holds, |holds| render(holds))?;
     Ok(0)
 }
 

@@ -1309,5 +1309,27 @@
       "reopen_bytes": 5368709120
     },
     "entries": []
+  },
+  {
+    "listing": {
+      "entries": []
+    },
+    "machine": {
+      "location": {
+        "other": "desk-id"
+      },
+      "name": "desk",
+      "online": true
+    }
+  },
+  {
+    "listing": {
+      "entries": []
+    },
+    "machine": {
+      "location": "here",
+      "name": "local",
+      "online": true
+    }
   }
 ]

@@ -41,7 +41,10 @@ their commands. `history` shows a kind's audit trail, such as the simulators'
 clean-device requests.
 
 A listing that covers every workspace reads them with bounded concurrency. It
-keeps their order and reports every failure.
+keeps their order and reports every failure. With a [machine selection](hub.md),
+the selected daemon lists the workspaces the caller controls. Each overview
+goes to that same daemon, even if the workspace moves during the listing.
+Holds use the same space list and include chats.
 
 ## Ports
 

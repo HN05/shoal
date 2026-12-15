@@ -229,7 +229,7 @@ pub(super) async fn overview(
         .await;
     };
     let overview = fetch_overview(ctx, workspace, members).await?;
-    ctx.show(overview, |overview| {
+    ctx.show_leases(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

@@ -180,6 +180,10 @@ pub struct ReparentArgs {
 
 #[derive(Debug, Args)]
 pub struct LogArgs {
+    /// Read this machine's log, including daemon events. Use --all for every event kind.
+    /// Give its number, name or ID. Omit the value for this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["space", "ItemSpace"])]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,

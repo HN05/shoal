@@ -4174,6 +4174,36 @@ class Listing2:
 
 
 @dataclass(frozen=True)
+class ListingOfAlertVariant1:
+    machine: SelectedMachine
+    listing: Alert
+
+
+@dataclass(frozen=True)
+class ListingOfArray_of_AlertVariant1:
+    machine: SelectedMachine
+    listing: List[Alert]
+
+
+@dataclass(frozen=True)
+class ListingOfLeaseListingVariant1:
+    machine: SelectedMachine
+    listing: LeaseListing
+
+
+@dataclass(frozen=True)
+class ListingOfNullable_LogEntryVariant1:
+    machine: SelectedMachine
+    listing: Optional[LogEntry]
+
+
+@dataclass(frozen=True)
+class ListingOfQueuesVariant1:
+    machine: SelectedMachine
+    listing: Queues
+
+
+@dataclass(frozen=True)
 class LocalConfig:
     path: str
     toml: Optional[str]
@@ -4183,6 +4213,11 @@ class LocalConfig:
 class LocalConfigEdit:
     config: str
     backup: Optional[str]
+
+
+@dataclass(frozen=True)
+class LocationVariant1:
+    other: MemberId
 
 
 @dataclass(frozen=True)
@@ -6832,6 +6867,13 @@ class SectionSummary:
 
 
 @dataclass(frozen=True)
+class SelectedMachine:
+    name: str
+    location: Location
+    online: bool
+
+
+@dataclass(frozen=True)
 class Sent:
     sent: bool
 
@@ -8462,7 +8504,6 @@ AlertKind = Literal[
     "revert_ended",
     "thread_invited",
 ]
-AlertListing = Union[List[Alert], Alert]
 Allowed = Literal["deny", "direct"]
 Approvals = Union[ApprovalRequest, List[ApprovalRequest]]
 AttachedFile = Union[AttachedFilePath, AttachedFileMachine]
@@ -8979,7 +9020,12 @@ ListStatus = Literal[
     "finished",
 ]
 ListedSpace = Union[ListedSpaceMachine, ListedSpaceBranch, ListedSpaceAt, ListedSpaceLinks]
+ListingOfAlert = Union[ListingOfAlertVariant1, Alert]
+ListingOfArray_of_Alert = Union[ListingOfArray_of_AlertVariant1, List[Alert]]
+AlertListing = Union[ListingOfArray_of_Alert, ListingOfAlert]
+ListingOfQueues = Union[ListingOfQueuesVariant1, Queues]
 Load = Literal["memory", "cpu"]
+Location = Union[Literal["here"], LocationVariant1]
 LockMode = Literal["permit", "read", "write"]
 LogEntry = Union[
     LogEntryEventCreated,
@@ -9037,6 +9083,7 @@ LogEntry = Union[
     LogEntryShoal,
     LogEntryTurn,
 ]
+ListingOfNullable_LogEntry = Union[ListingOfNullable_LogEntryVariant1, Optional[LogEntry]]
 MadeFor = Union[MadeForRef, MadeForPr]
 MarkedRecipients = Union[
     MarkedRecipientsUser,
@@ -9149,7 +9196,7 @@ PressureReading = Union[
 ]
 Priority = int
 Pushes = Literal["deny", "propose", "gate", "direct"]
-Queue = Union[Queues, QueueEntry, PooledEntry, Granted]
+Queue = Union[ListingOfQueues, QueueEntry, PooledEntry, Granted]
 QueueEntryId = str
 QueueKind = Literal["launch", "restore", "job", "command", "seed_build"]
 QueueState = Literal["queued", "starting", "failed"]
@@ -9371,6 +9418,7 @@ LeaseListing = Union[
     List[SpaceHold],
     List[Space2],
 ]
+ListingOfLeaseListing = Union[ListingOfLeaseListingVariant1, LeaseListing]
 WorkspaceState = Literal[
     "preparing",
     "ready",

@@ -1,10 +1,10 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Literal, Optional, Union, overload
+from typing import Literal, Optional, Union, overload
 from ._runtime import Text
 from . import _runtime
-from .types import Alert, Cleared
+from .types import Alert, Cleared, ListingOfAlert, ListingOfArray_of_Alert
 
 
 def clear(*, stdin: Optional[Union[str, bytes]] = None) -> Cleared:
@@ -14,6 +14,7 @@ def clear(*, stdin: Optional[Union[str, bytes]] = None) -> Cleared:
 @overload
 def list(
     *,
+    machine: Optional[Union[bool, Text]] = None,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
@@ -24,12 +25,13 @@ def list(
     print: bool = False,
     limit: Optional[int] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> List[Alert]: ...
+) -> ListingOfArray_of_Alert: ...
 
 
 @overload
 def list(
     *,
+    machine: Optional[Union[bool, Text]] = None,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
@@ -40,12 +42,13 @@ def list(
     print: bool = False,
     limit: Optional[int] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> _runtime.Stream[Alert]: ...
+) -> _runtime.Stream[ListingOfAlert]: ...
 
 
 @overload
 def list(
     *,
+    machine: Optional[Union[bool, Text]] = None,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
@@ -56,11 +59,12 @@ def list(
     print: bool = False,
     limit: Optional[int] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Union[List[Alert], _runtime.Stream[Alert]]: ...
+) -> Union[ListingOfArray_of_Alert, _runtime.Stream[ListingOfAlert]]: ...
 
 
 def list(
     *,
+    machine: Optional[Union[bool, Text]] = None,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
@@ -71,10 +75,11 @@ def list(
     print: bool = False,
     limit: Optional[int] = None,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Union[List[Alert], _runtime.Stream[Alert]]:
+) -> Union[ListingOfArray_of_Alert, _runtime.Stream[ListingOfAlert]]:
     return _runtime.call(
         "alert list",
         [
+            _runtime.optional_value("--machine", machine),
             _runtime.value("--space", space),
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
@@ -86,7 +91,7 @@ def list(
             _runtime.value("--limit", limit),
         ],
         stdin=stdin,
-        stream_item=Alert if follow else None,
+        stream_item=ListingOfAlert if follow else None,
     )
 
 

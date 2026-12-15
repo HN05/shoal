@@ -43,8 +43,15 @@ pub(super) async fn everywhere(ctx: &Context) -> Result<Queues> {
     queue::everywhere(&ctx.paths).await
 }
 
-pub(super) async fn listed(ctx: &Context, filter: &ListFilter) -> Result<Queues> {
-    let mut queues = everywhere(ctx).await?;
+pub(super) async fn listed(
+    ctx: &Context,
+    filter: &ListFilter,
+    machine: Option<&shoal_protocol::hub::SelectedMachine>,
+) -> Result<Queues> {
+    let mut queues = match machine {
+        None => everywhere(ctx).await?,
+        Some(machine) => queue::on_machine(&ctx.paths, machine.location.clone()).await?,
+    };
     (queues.entries).retain(|listed| filter.keeps_machine_entry(listed));
     (queues.pooled).retain(|pooled| filter.keeps_pooled(pooled));
     Ok(queues)

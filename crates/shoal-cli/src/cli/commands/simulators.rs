@@ -130,11 +130,23 @@ pub(super) async fn acquire(
 }
 
 pub(super) async fn overview(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) -> Result<i32> {
+    if ctx.paths.listing_machine().is_some() {
+        return super::workspace_overviews(
+            ctx,
+            async |workspace| {
+                leases::simulators(Some(SpaceSelector::id(&workspace.id)))
+                    .send(&ctx.paths)
+                    .await
+            },
+            render_overview,
+        )
+        .await;
+    }
     let workspace = ui::select_workspace_filter(ctx, filter, &listing()).await?;
     let overview = leases::simulators(workspace.clone())
         .send(&ctx.paths)
         .await?;
-    ctx.show(overview, |overview| {
+    ctx.show_leases(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

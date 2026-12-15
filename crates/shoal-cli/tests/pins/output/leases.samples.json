@@ -8331,5 +8331,23 @@
         "path": "/home/user/src/repo-10/path"
       }
     }
-  ]
+  ],
+  {
+    "listing": [],
+    "machine": {
+      "location": {
+        "other": "desk-id"
+      },
+      "name": "desk",
+      "online": true
+    }
+  },
+  {
+    "listing": [],
+    "machine": {
+      "location": "here",
+      "name": "local",
+      "online": true
+    }
+  }
 ]

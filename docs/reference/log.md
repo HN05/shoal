@@ -115,6 +115,13 @@ space, those of removed spaces while their log lasts, and Shoal's own events.
 Each line names its space after the time, and Shoal's own events name `Shoal`.
 `--all`, `--limit`, `--follow` and `--json` work as they do for a space.
 
+[`shoal log --machine m2`](network.md#inspect-one-machine) reads Shoal's log
+on m2 even from inside a space. A scoped caller needs the `notifications`
+permission. `--all` still selects every event kind. `--limit` applies to the
+initial entries. `--follow` stops with an error if the connection breaks.
+Run the command again after reconnecting. An empty machine log gives
+`"listing": null` in a one-time JSON listing.
+
 Shoal's own events are:
 
 - the daemon's starts, stops and restarts;

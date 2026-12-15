@@ -3,6 +3,27 @@
 This file says what the `network` commands do and how the machines of a
 network work together. [Hub](../design/hub.md) gives the reasons.
 
+## Inspect one machine
+
+```sh
+shoal queue --machine m2
+shoal leases --machine m2
+shoal log --machine m2
+shoal alert list --machine m2
+```
+
+Use the number, name or ID from `shoal network ls`. Give `--machine` alone
+for this machine. These commands work from a chat without a repository.
+Choose either a machine or a space, including a space selected by issue or PR.
+Each command checks the same permissions as a local read.
+
+Shoal prints the machine name above the listing. With `--json`, each result
+has a `machine` object and the usual result in `listing`. The object gives
+the machine's `name`, its `location` (`"here"` or `{"other": "member ID"}`)
+and its `online` status when selected. Queue, leases and log need a live
+connection. They report an error if the machine is unavailable. The
+[alert list](alerts.md#alerts-on-a-hub) can show saved copies.
+
 ## Pair and join
 
 Choose one machine as the hub. These examples use the host names `desk`

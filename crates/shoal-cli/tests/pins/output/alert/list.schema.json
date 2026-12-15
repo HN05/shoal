@@ -184,6 +184,78 @@
       ],
       "type": "string"
     },
+    "ListingOfAlert": {
+      "anyOf": [
+        {
+          "properties": {
+            "listing": {
+              "$ref": "#/$defs/Alert"
+            },
+            "machine": {
+              "$ref": "#/$defs/SelectedMachine"
+            }
+          },
+          "required": [
+            "machine",
+            "listing"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Alert"
+        }
+      ]
+    },
+    "ListingOfArray_of_Alert": {
+      "anyOf": [
+        {
+          "properties": {
+            "listing": {
+              "items": {
+                "$ref": "#/$defs/Alert"
+              },
+              "type": "array"
+            },
+            "machine": {
+              "$ref": "#/$defs/SelectedMachine"
+            }
+          },
+          "required": [
+            "machine",
+            "listing"
+          ],
+          "type": "object"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Alert"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "Location": {
+      "oneOf": [
+        {
+          "enum": [
+            "here"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "other": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Machine": {
       "properties": {
         "id": {
@@ -218,6 +290,25 @@
         "number",
         "id",
         "name"
+      ],
+      "type": "object"
+    },
+    "SelectedMachine": {
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/Location"
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "location",
+        "online"
       ],
       "type": "object"
     },
@@ -298,13 +389,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
     {
-      "items": {
-        "$ref": "#/$defs/Alert"
-      },
-      "type": "array"
+      "$ref": "#/$defs/ListingOfArray_of_Alert"
     },
     {
-      "$ref": "#/$defs/Alert"
+      "$ref": "#/$defs/ListingOfAlert"
     }
   ],
   "title": "AlertListing"

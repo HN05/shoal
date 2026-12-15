@@ -69,7 +69,7 @@ pub(super) async fn overview(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilt
         .await;
     };
     let overview = fetch_overview(ctx, &workspace).await?;
-    ctx.show(overview, |overview| {
+    ctx.show_leases(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

@@ -257,11 +257,11 @@ fn function_of(
     let mut function = Function::of(command, output.path, globals, returns)
         .with_context(|| format!("the function of `shoal {}`", output.path.join(" ")))?;
     if function.takes_follow() {
-        let item = match output.lines {
-            true => py.clone(),
-            false => types.listing_item(py)?,
+        let (listing, item) = match output.lines {
+            true => (Py::List(Box::new(py.clone())), py.clone()),
+            false => types.listing_and_item(py)?,
         };
-        function.follow(item);
+        function.follow(listing, item);
     }
     let path = output.path.iter().map(ToString::to_string).collect();
     Ok((path, function))

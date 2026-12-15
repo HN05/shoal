@@ -115,7 +115,7 @@ pub(super) async fn overview(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilt
         .await;
     };
     let overview = leases::ports(workspace.clone()).send(&ctx.paths).await?;
-    ctx.show(overview, |overview| {
+    ctx.show_leases(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

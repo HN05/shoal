@@ -46,9 +46,13 @@ pub(super) async fn run(ctx: Context, args: QueueArgs) -> Result<i32> {
         }
         None => {
             let ctx = ctx.typed(&args);
-            match args.repository.is_none() && !args.print && ctx.interactive_output() {
+            match args.machine.is_none()
+                && args.repository.is_none()
+                && !args.print
+                && ctx.interactive_output()
+            {
                 true => menu::choose(&ctx).await,
-                false => listing::list(&ctx, args.repository).await,
+                false => listing::list(&ctx, args.repository, args.machine).await,
             }
         }
     }

@@ -383,6 +383,15 @@ your `decide` permission is `direct`.
 `--escalate <request>` passes a request to the next party above that may decide
 it.
 
+## Inspect one machine
+
+Use `--machine m2` with `shoal queue`, `shoal leases`, `shoal log` or
+`shoal alert list` to inspect one machine from any space. Give no space
+target. Leases cover all workspaces you control on m2. The log includes
+daemon events. The alert list shows the user's alerts recorded on m2,
+including saved copies while m2 is offline. Both the machine log and the
+user's alerts require `notifications`.
+
 ## Follow progress
 
 ```sh

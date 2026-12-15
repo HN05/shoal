@@ -101,8 +101,8 @@ impl Function {
         self.params.iter().any(|param| param.name == "follow")
     }
 
-    pub(super) fn follow(&mut self, item: Py) {
-        self.output = Py::List(Box::new(item.clone()));
+    pub(super) fn follow(&mut self, listing: Py, item: Py) {
+        self.output = listing;
         self.stream_item = Some(item);
     }
 

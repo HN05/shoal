@@ -211,6 +211,14 @@ Once the space is done, no stop or exit alerts.
 and its own space's from a space's process. `--space` shows those of a space
 your scope reaches. `--all` shows those of every recipient you may read.
 
+[`shoal alert list --machine m2`](network.md#inspect-one-machine) prints
+the user's alerts recorded on m2, even from inside a space. A scoped caller
+needs the `notifications` permission to read them. With `--all`, Shoal
+filters the alerts available here for every recipient you can read.
+The hub copies only the user's alerts. Shoal filters before applying
+`--limit` and marks only the alerts it shows. `--follow` keeps the filter
+while m2 is offline and prints new copies when they arrive.
+
 On a terminal, it opens a picker, newest first. Enter prints an alert with its
 files. `-p`/`--print`, `--json` or output that is not a terminal lists the
 alerts instead, oldest first. The list holds the newest `--limit` alerts,

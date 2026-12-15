@@ -47,6 +47,7 @@ mod lease_overviews;
 mod leases;
 mod links;
 mod listing;
+mod listing_machine;
 mod log;
 mod machines;
 pub(crate) mod menu;

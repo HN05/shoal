@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context as _, Result, bail};
 
 use crate::{
     cli::{
@@ -8,9 +8,14 @@ use crate::{
         output::{Palette, Style},
         ui::{self, Fallback},
     },
-    client::subscriptions::Subscription,
+    client::{
+        connection::CommandPaths,
+        output::Listing,
+        subscriptions::{Event, Subscription},
+    },
 };
 use shoal_protocol::{
+    hub::SelectedMachine,
     log::{LogEntry, LogFilter, LogTopic},
     subscriptions::{Update, records::Record},
 };
@@ -20,11 +25,12 @@ mod entries;
 impl LeafCommand for LogArgs {
     const PATH: &'static [&'static str] = &["log"];
     const EFFECT: Effect = Effect::Read;
-    type Output = LogEntry;
+    type Output = Listing<Option<LogEntry>>;
 }
 
 pub(super) async fn run(ctx: &CommandContext<LogArgs>, args: LogArgs) -> Result<i32> {
     let LogArgs {
+        machine,
         space,
         by_item,
         all,
@@ -33,6 +39,7 @@ pub(super) async fn run(ctx: &CommandContext<LogArgs>, args: LogArgs) -> Result<
     } = args;
     let space = match ui::given_space(ctx, space, by_item).await? {
         Some(space) => Some(ui::select_space(ctx, Some(space), Fallback::OwnSpace).await?),
+        None if machine.is_some() => None,
         None => ui::space_here(ctx).await?,
     };
     let filter = if all {
@@ -53,8 +60,10 @@ pub(super) async fn run(ctx: &CommandContext<LogArgs>, args: LogArgs) -> Result<
     for entry in &entries {
         printer.print(entry)?;
     }
-    if entries.is_empty() && !ctx.json {
-        outln!("No entries");
+    if entries.is_empty() && (!ctx.json || machine.is_some()) {
+        ctx.show_listing(ctx.paths.listing_machine(), None::<LogEntry>, |_| {
+            outln!("No entries")
+        })?;
     }
     Ok(0)
 }
@@ -66,8 +75,10 @@ async fn follow_log(
     printer: &mut Printer<'_>,
 ) -> Result<i32> {
     let mut subscription = Subscription::follow_log(ctx.paths.clone(), topic).await?;
+    let machine = ctx.paths.listing_machine();
     loop {
-        let records = match subscription.next().await? {
+        let update = next_update(&mut subscription, machine).await?;
+        let records = match update {
             Update::Snapshot { records, .. } => records,
             Update::Changed(record) => vec![*record],
             Update::Removed(_) => continue,
@@ -77,6 +88,26 @@ async fn follow_log(
                 printer.print_new(&entry)?;
             }
         }
+    }
+}
+
+async fn next_update(
+    subscription: &mut Subscription<CommandPaths>,
+    machine: Option<&SelectedMachine>,
+) -> Result<Update> {
+    let Some(machine) = machine else {
+        return subscription.next().await;
+    };
+    let event = subscription
+        .next_event()
+        .await
+        .with_context(|| format!("follow the log on machine {}", machine.name))?;
+    match event {
+        Event::Update(update) => Ok(update),
+        Event::Disconnected => bail!(
+            "lost the log connection to machine {}. Run the command again after reconnecting",
+            machine.name
+        ),
     }
 }
 
@@ -111,9 +142,15 @@ impl<'a> Printer<'a> {
     }
 
     fn print(&mut self, entry: &LogEntry) -> Result<()> {
+        let machine = self.ctx.paths.listing_machine();
+        if self.last.is_none() && !self.ctx.json {
+            super::listing_machine::heading(machine);
+        }
         self.last = Some(entry.id());
-        let ctx = self.ctx;
-        ctx.show(entry.clone(), |entry| self.print_text(entry))
+        self.ctx
+            .show(Listing::new(machine, Some(entry.clone())), |_| {
+                self.print_text(entry)
+            })
     }
 
     fn print_text(&mut self, entry: &LogEntry) {

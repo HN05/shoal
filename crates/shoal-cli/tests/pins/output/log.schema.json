@@ -2532,6 +2532,84 @@
       ],
       "type": "string"
     },
+    "Location": {
+      "oneOf": [
+        {
+          "enum": [
+            "here"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "other": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LogEntry": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/JournaledSpaceEvent",
+          "properties": {
+            "type": {
+              "const": "event",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/FileEvent",
+          "properties": {
+            "type": {
+              "const": "file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ShoalEvent",
+          "properties": {
+            "type": {
+              "const": "shoal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/TurnEntry",
+          "properties": {
+            "type": {
+              "const": "turn",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Margin": {
       "properties": {
         "errors": {
@@ -2562,6 +2640,9 @@
           "type": "string"
         }
       ]
+    },
+    "MemberId": {
+      "type": "string"
     },
     "MergeEvent": {
       "properties": {
@@ -2812,6 +2893,25 @@
         "stopped"
       ],
       "type": "string"
+    },
+    "SelectedMachine": {
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/Location"
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "location",
+        "online"
+      ],
+      "type": "object"
     },
     "SessionCopy": {
       "properties": {
@@ -3232,59 +3332,39 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "oneOf": [
+  "anyOf": [
     {
-      "$ref": "#/$defs/JournaledSpaceEvent",
       "properties": {
-        "type": {
-          "const": "event",
-          "type": "string"
+        "listing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LogEntry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "$ref": "#/$defs/SelectedMachine"
         }
       },
       "required": [
-        "type"
+        "machine",
+        "listing"
       ],
       "type": "object"
     },
     {
-      "$ref": "#/$defs/FileEvent",
-      "properties": {
-        "type": {
-          "const": "file",
-          "type": "string"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LogEntry"
+        },
+        {
+          "type": "null"
         }
-      },
-      "required": [
-        "type"
-      ],
-      "type": "object"
-    },
-    {
-      "$ref": "#/$defs/ShoalEvent",
-      "properties": {
-        "type": {
-          "const": "shoal",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type"
-      ],
-      "type": "object"
-    },
-    {
-      "$ref": "#/$defs/TurnEntry",
-      "properties": {
-        "type": {
-          "const": "turn",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type"
-      ],
-      "type": "object"
+      ]
     }
   ],
-  "title": "LogEntry"
+  "title": "ListingOfNullable_LogEntry"
 }

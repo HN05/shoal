@@ -153,6 +153,11 @@ containers and resource lease shows who acquired it: `user`, `agent` or
 `demo`. A kind shows only that kind, and lists repositories apart from other
 resources. `--all` covers every workspace.
 
+[`shoal leases --machine m2`](network.md#inspect-one-machine) implies
+`--all` and covers every workspace you control on m2. You can limit the
+listing to a kind, as in `shoal leases port --machine m2`.
+`shoal leases hold --machine m2` includes chats too.
+
 `shoal catalog` shows what each kind's leases draw from: its configuration
 and what the machine offers. It shows the current workspace's, the one
 `--workspace` names, or one a picker offers. A kind shows only that kind.

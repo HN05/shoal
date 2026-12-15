@@ -12,9 +12,13 @@ const RUN: &str = "https://git.example.com/owner/repo/actions/runs/2765";
 
 /// The entries a log prints: the journal's, and the first turns it derives
 /// from usage.
-pub(in crate::cli::leaf::tests) fn entries() -> Result<Vec<LogEntry>> {
+pub(in crate::cli::leaf::tests) fn entries()
+-> Result<Vec<crate::client::output::Listing<Option<LogEntry>>>> {
     let mut log = journal();
     first_turns(&mut log);
+    log.entries.push(json!({"machine":{"name":"desk", "location":{"other":"desk-id"}, "online":true},"listing":log.entries[0]}));
+    log.entries
+        .push(json!({"machine":{"name":"here", "location":"here", "online":true},"listing":null}));
     decoded(log.entries)
 }
 

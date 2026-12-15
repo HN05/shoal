@@ -26,10 +26,10 @@ from .types import (
     Done2,
     EditDiff,
     Item,
-    LeaseListing,
     Linked,
     ListedSpace,
-    LogEntry,
+    ListingOfLeaseListing,
+    ListingOfNullable_LogEntry,
     Merged,
     Move,
     Paused,
@@ -359,15 +359,17 @@ def inbox(
 def leases(
     kind: Optional[Literal["hold", "port", "sim", "containers", "resource", "repo"]] = None,
     *,
+    machine: Optional[Union[bool, Text]] = None,
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     all: bool = False,
     stdin: Optional[Union[str, bytes]] = None,
-) -> LeaseListing:
+) -> ListingOfLeaseListing:
     return _runtime.call(
         "leases",
         [
+            _runtime.optional_value("--machine", machine),
             _runtime.value("--space", space),
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
@@ -420,54 +422,59 @@ def list(
 def log(
     space: Optional[Text] = None,
     *,
+    machine: Optional[Union[bool, Text]] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     all: bool = False,
     limit: Optional[int] = None,
     follow: Literal[False] = False,
     stdin: Optional[Union[str, bytes]] = None,
-) -> List[LogEntry]: ...
+) -> List[ListingOfNullable_LogEntry]: ...
 
 
 @overload
 def log(
     space: Optional[Text] = None,
     *,
+    machine: Optional[Union[bool, Text]] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     all: bool = False,
     limit: Optional[int] = None,
     follow: Literal[True],
     stdin: Optional[Union[str, bytes]] = None,
-) -> _runtime.Stream[LogEntry]: ...
+) -> _runtime.Stream[ListingOfNullable_LogEntry]: ...
 
 
 @overload
 def log(
     space: Optional[Text] = None,
     *,
+    machine: Optional[Union[bool, Text]] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     all: bool = False,
     limit: Optional[int] = None,
     follow: bool,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Union[List[LogEntry], _runtime.Stream[LogEntry]]: ...
+) -> Union[List[ListingOfNullable_LogEntry], _runtime.Stream[ListingOfNullable_LogEntry]]: ...
 
 
 def log(
     space: Optional[Text] = None,
     *,
+    machine: Optional[Union[bool, Text]] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     all: bool = False,
     limit: Optional[int] = None,
     follow: bool = False,
     stdin: Optional[Union[str, bytes]] = None,
-) -> Union[List[LogEntry], _runtime.Stream[LogEntry]]:
+) -> Union[List[ListingOfNullable_LogEntry], _runtime.Stream[ListingOfNullable_LogEntry]]:
     return _runtime.call(
         "log",
         [
+            _runtime.optional_value("--machine", machine),
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
             _runtime.switch("--all", all),
@@ -476,7 +483,7 @@ def log(
         ],
         [space],
         stdin=stdin,
-        stream_item=LogEntry if follow else None,
+        stream_item=ListingOfNullable_LogEntry if follow else None,
     )
 
 

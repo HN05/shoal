@@ -1916,6 +1916,67 @@
       ],
       "type": "object"
     },
+    "LeaseListing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Leases"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/WorkspaceOverviewResult"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/PortOverview"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/WorkspaceOverviewResult2"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/SimulatorOverview"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/WorkspaceOverviewResult3"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/ContainerOverview"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/WorkspaceOverviewResult4"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/Overview"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/WorkspaceOverviewResult5"
+          },
+          "type": "array"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/SpaceHold"
+          },
+          "type": "array"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Space2"
+          },
+          "type": "array"
+        }
+      ]
+    },
     "Leases": {
       "properties": {
         "containers": {
@@ -1979,6 +2040,28 @@
       ],
       "type": "string"
     },
+    "Location": {
+      "oneOf": [
+        {
+          "enum": [
+            "here"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "other": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "LockMode": {
       "enum": [
         "permit",
@@ -2030,6 +2113,9 @@
           "type": "string"
         }
       ]
+    },
+    "MemberId": {
+      "type": "string"
     },
     "MissingReading": {
       "oneOf": [
@@ -3099,6 +3185,25 @@
     },
     "Scope": {
       "type": "string"
+    },
+    "SelectedMachine": {
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/Location"
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "location",
+        "online"
+      ],
+      "type": "object"
     },
     "ServiceLimit": {
       "enum": [
@@ -4521,62 +4626,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
     {
-      "$ref": "#/$defs/Leases"
-    },
-    {
-      "items": {
-        "$ref": "#/$defs/WorkspaceOverviewResult"
+      "properties": {
+        "listing": {
+          "$ref": "#/$defs/LeaseListing"
+        },
+        "machine": {
+          "$ref": "#/$defs/SelectedMachine"
+        }
       },
-      "type": "array"
+      "required": [
+        "machine",
+        "listing"
+      ],
+      "type": "object"
     },
     {
-      "$ref": "#/$defs/PortOverview"
-    },
-    {
-      "items": {
-        "$ref": "#/$defs/WorkspaceOverviewResult2"
-      },
-      "type": "array"
-    },
-    {
-      "$ref": "#/$defs/SimulatorOverview"
-    },
-    {
-      "items": {
-        "$ref": "#/$defs/WorkspaceOverviewResult3"
-      },
-      "type": "array"
-    },
-    {
-      "$ref": "#/$defs/ContainerOverview"
-    },
-    {
-      "items": {
-        "$ref": "#/$defs/WorkspaceOverviewResult4"
-      },
-      "type": "array"
-    },
-    {
-      "$ref": "#/$defs/Overview"
-    },
-    {
-      "items": {
-        "$ref": "#/$defs/WorkspaceOverviewResult5"
-      },
-      "type": "array"
-    },
-    {
-      "items": {
-        "$ref": "#/$defs/SpaceHold"
-      },
-      "type": "array"
-    },
-    {
-      "items": {
-        "$ref": "#/$defs/Space2"
-      },
-      "type": "array"
+      "$ref": "#/$defs/LeaseListing"
     }
   ],
-  "title": "LeaseListing"
+  "title": "ListingOfLeaseListing"
 }

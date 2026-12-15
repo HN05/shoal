@@ -298,8 +298,8 @@ pub struct FilesRmArgs {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum AlertCommand {
-    /// Show alerts for you: in a picker on a terminal, else as a list.
-    /// Showing them marks them read.
+    /// Show alerts in a picker on a terminal or print a list with --machine or --print.
+    /// Showing one recipient's alerts marks them read unless you give --keep-unread.
     List(AlertListArgs),
     /// Withdraw an alert you sent before its recipient reads it.
     Withdraw(AlertWithdrawArgs),
@@ -325,6 +325,10 @@ pub struct AlertClearArgs {}
 
 #[derive(Debug, Args)]
 pub struct AlertListArgs {
+    /// Show the user's alerts recorded on this machine, even offline. With --all, filter every recipient.
+    /// Give its number, name or ID. Omit the value for this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["space", "ItemSpace"])]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
     /// Space, a workspace or chat, whose agent's alerts to show; defaults
     /// to your own space, or the user's alerts from the user's terminal.
     #[arg(short = 's', long, conflicts_with = "all")]

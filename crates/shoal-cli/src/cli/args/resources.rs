@@ -48,6 +48,10 @@ pub enum ResourcesCommand {
 
 #[derive(Debug, Args)]
 pub struct LeasesArgs {
+    /// List all spaces you control on this machine. Implies --all.
+    /// Give its number, name or ID. Omit the value for this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["space", "ItemSpace"])]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
     pub kind: Option<LeaseKind>,
     /// Space to show, a workspace or for holds a chat; defaults to the current space or picker.
     #[arg(short = 's', long)]

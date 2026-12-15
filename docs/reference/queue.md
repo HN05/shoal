@@ -619,6 +619,10 @@ machine, and:
   margin and whose errors set it; then, where its runs predict it, how long
   it is expected to take, with the same parts.
 
+[`shoal queue --machine m2`](network.md#inspect-one-machine) prints only
+the work waiting or starting on m2. It excludes starts still in the hub
+pool. Add `--repo` to filter those entries by repository.
+
 The listing groups the entries by their state: starting, next, held,
 waiting for an update, blocked and failed, each in rank order.
 

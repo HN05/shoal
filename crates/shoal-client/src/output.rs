@@ -38,6 +38,29 @@ pub mod update;
 pub mod view;
 pub mod workspaces;
 
+#[derive(Serialize, serde::Deserialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(rename = "ListingOf{T}")]
+pub enum Listing<T> {
+    Machine {
+        machine: shoal_protocol::hub::SelectedMachine,
+        listing: T,
+    },
+    Ordinary(T),
+}
+
+impl<T> Listing<T> {
+    pub fn new(machine: Option<&shoal_protocol::hub::SelectedMachine>, listing: T) -> Self {
+        match machine {
+            Some(machine) => Self::Machine {
+                machine: machine.clone(),
+                listing,
+            },
+            None => Self::Ordinary(listing),
+        }
+    }
+}
+
 pub trait Output: Serialize + DeserializeOwned + JsonSchema {}
 
 impl<T: Serialize + DeserializeOwned + JsonSchema> Output for T {}

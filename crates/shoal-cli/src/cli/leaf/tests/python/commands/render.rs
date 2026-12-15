@@ -10,7 +10,8 @@ impl Function {
             param.py.names(names);
         }
         self.output.names(names);
-        if self.stream_item.is_some() {
+        if let Some(item) = &self.stream_item {
+            item.names(names);
             names.typing.extend(["Literal", "Union", "overload"]);
         }
     }

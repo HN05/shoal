@@ -414,6 +414,10 @@ several types declares an untagged enum of them in `shoal-client`, and a
 streaming command such as `log` declares the type of one line. A development
 build checks that the output reads back as the declared type.
 
+[Machine listings](../reference/network.md#inspect-one-machine) wrap each
+result with the selected machine. A stream can then identify the machine
+on every line. Without a machine selector the CLI prints the result directly.
+
 Golden files pin each command's output, named by its path, such as
 `output/approvals/withdraw`: its JSON Schema and samples that take every part
 of it. A change to the shape fails the test that names the command. The

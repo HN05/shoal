@@ -26,8 +26,14 @@ pub fn hanging_indent(text: &str, indent: &str) -> String {
 crate::output::one_of! {
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum AlertListing {
-        Alerts(Vec<shoal_protocol::alerts::Alert>),
-        Alert(shoal_protocol::alerts::Alert),
+        Alerts(crate::output::Listing<Vec<Alert>>),
+        Alert(crate::output::Listing<Alert>),
+    }
+}
+
+impl From<Alert> for AlertListing {
+    fn from(alert: Alert) -> Self {
+        Self::Alert(crate::output::Listing::Ordinary(alert))
     }
 }
 
