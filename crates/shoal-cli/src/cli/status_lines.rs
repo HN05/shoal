@@ -73,6 +73,8 @@ fn cells(line: &StatusLine, palette: Palette) -> Cells {
         Line::Thread(thread) => (thread.name.clone(), thread_state(thread, palette)),
         Line::Alert(alert) => (format!("from {}", party(&alert.from)), alert_state(alert)),
         Line::Approval(approval) => (approval.name.clone(), approval_state(approval)),
+        Line::Post(post) => (format!("from {}", party(&post.from)), post.text.clone()),
+        Line::Review(review) => (review.workspace.to_string(), review.status.clone()),
         Line::Unread { error } => (
             String::new(),
             palette.paint(Style::Warning, format!("unread: {error}")),

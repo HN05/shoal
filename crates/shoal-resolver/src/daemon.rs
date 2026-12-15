@@ -23,7 +23,7 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
 use shoal_protocol::progress::RecordedBlocker;
-use shoal_protocol::reviews::ReviewId;
+use shoal_protocol::reviews::{Review, ReviewId};
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_state::SpaceState;
 use shoal_protocol::threads::Thread;
@@ -222,6 +222,8 @@ pub trait Reviews: Send + Sync {
         space: &'a SpaceId,
         number: u32,
     ) -> BoxFuture<'a, Result<Option<ReviewId>>>;
+
+    fn review(&self, id: ReviewId) -> BoxFuture<'_, Result<Review>>;
 }
 
 #[interface]

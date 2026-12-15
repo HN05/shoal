@@ -651,8 +651,10 @@ in a few words, and ends with what needs attention when something does:
 | PR | `pr4652  Pack old history  open · checks passed · review pending` |
 | CI run | `ci2765  ci.yml  failed · test, clippy` |
 | thread | `t5  Lease race  request · waiting on s14` |
+| post | `s3/t2/post1  from s6  Postgres or SQLite?` |
 | alert | `a7  from s3  unread · Network is back` |
 | approval request | `s3/ap4  push fix-login  pending` |
+| review | `s3/review2  fix-login  finished: 1 blocker` |
 
 A space's line names its machine, the PRs it links as assigned or opened and
 what its [progress](progress.md) records as blocking it. A machine counts the

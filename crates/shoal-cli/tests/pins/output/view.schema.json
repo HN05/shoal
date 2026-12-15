@@ -5775,6 +5775,19 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/PostLine",
+          "properties": {
+            "kind": {
+              "const": "post",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/AlertLine",
           "properties": {
             "kind": {
@@ -5792,6 +5805,19 @@
           "properties": {
             "kind": {
               "const": "approval",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ReviewLine",
+          "properties": {
+            "kind": {
+              "const": "review",
               "type": "string"
             }
           },
@@ -7042,6 +7068,21 @@
         "number",
         "created_at",
         "sender",
+        "text"
+      ],
+      "type": "object"
+    },
+    "PostLine": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Party"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
         "text"
       ],
       "type": "object"
@@ -8360,6 +8401,21 @@
       "required": [
         "kind",
         "url"
+      ],
+      "type": "object"
+    },
+    "ReviewLine": {
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "workspace": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "workspace",
+        "status"
       ],
       "type": "object"
     },

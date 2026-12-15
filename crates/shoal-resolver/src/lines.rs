@@ -91,6 +91,10 @@ impl Describing<'_> {
             (_, Entity::Thread { number }) => Line::Thread(self.thread(*number).await?),
             (_, Entity::Alert { number }) => Line::Alert(self.alert(*number).await?),
             (_, Entity::Approval { number }) => Line::Approval(self.approval(*number).await?),
+            (_, Entity::ThreadPost { thread, number }) => {
+                Line::Post(self.post(*thread, *number).await?)
+            }
+            (_, Entity::Review { id, .. }) => Line::Review(self.review(*id).await?),
             (selector, _) => bail!("{selector} names no entity of its kind"),
         })
     }

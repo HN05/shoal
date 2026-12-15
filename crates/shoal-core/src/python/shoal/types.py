@@ -3837,6 +3837,13 @@ class LineMachine:
 
 
 @dataclass(frozen=True)
+class LinePost:
+    kind: Literal["post"]
+    from_: Party = _runtime.field(json="from")
+    text: str
+
+
+@dataclass(frozen=True)
 class LinePr:
     kind: Literal["pr"]
     title: str
@@ -3850,6 +3857,13 @@ class LineRepository:
     spaces: int
     open_prs: Optional[int] = _runtime.field(absent=None)
     more_prs: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class LineReview:
+    kind: Literal["review"]
+    workspace: SpaceName
+    status: str
 
 
 @dataclass(frozen=True)
@@ -5635,6 +5649,12 @@ class Post:
 
 
 @dataclass(frozen=True)
+class PostLine:
+    from_: Party = _runtime.field(json="from")
+    text: str
+
+
+@dataclass(frozen=True)
 class PostedFailed:
     posted: Literal["failed"]
     error: str
@@ -6558,6 +6578,12 @@ class ReviewComment:
 class ReviewEvent:
     kind: Optional[ItemKind]
     url: Optional[str]
+
+
+@dataclass(frozen=True)
+class ReviewLine:
+    workspace: SpaceName
+    status: str
 
 
 @dataclass(frozen=True)
@@ -8893,8 +8919,10 @@ Line = Union[
     LinePr,
     LineCi,
     LineThread,
+    LinePost,
     LineAlert,
     LineApproval,
+    LineReview,
     LineUnread,
 ]
 LinkKind = Literal["issue", "pr", "ci"]

@@ -1,7 +1,10 @@
 use anyhow::{Context as _, Result};
 use shoal_protocol::alerts::Sender;
 use shoal_protocol::item_numbers::ItemNumber;
-use shoal_protocol::status_lines::{AlertLine, ApprovalLine, Party, ThreadLine};
+use shoal_protocol::reviews::ReviewId;
+use shoal_protocol::status_lines::{
+    AlertLine, ApprovalLine, Party, PostLine, ReviewLine, ThreadLine,
+};
 use shoal_protocol::threads::{Holder, Side, Thread, ThreadSpace};
 use shoal_selectors::Selector;
 
@@ -9,6 +12,35 @@ use super::Describing;
 
 impl Describing<'_> {
     pub(super) async fn thread(&self, number: ItemNumber) -> Result<ThreadLine> {
+        let thread = self.read_thread(number).await?;
+        Ok(ThreadLine {
+            waiting_on: thread.awaits().map(|side| self.party_of(&thread, side)),
+            resolved: (thread.resolution.as_ref()).map(|resolution| resolution.outcome.kind()),
+            thread: thread.kind,
+            name: thread.name,
+        })
+    }
+
+    pub(super) async fn post(&self, thread: ItemNumber, number: u32) -> Result<PostLine> {
+        let read = self.read_thread(thread).await?;
+        let post = (read.posts.iter())
+            .find(|post| post.number == number)
+            .with_context(|| format!("{} has no post {number}", thread.thread()))?;
+        Ok(PostLine {
+            from: self.sender_party(post.sender, post.space.as_ref()),
+            text: post.post.text.lines().next().unwrap_or_default().to_owned(),
+        })
+    }
+
+    pub(super) async fn review(&self, id: ReviewId) -> Result<ReviewLine> {
+        let review = self.daemon.reviews().review(id).await?;
+        Ok(ReviewLine {
+            status: review.status(),
+            workspace: review.workspace,
+        })
+    }
+
+    async fn read_thread(&self, number: ItemNumber) -> Result<Thread> {
         let reported = (self.graph.numbered_space(number.space))
             .and_then(|owner| owner.reported.as_ref().map(|reported| (owner, reported)));
         // A thread of this machine reads directly, which checks the caller
@@ -25,12 +57,7 @@ impl Describing<'_> {
                     .await?
             }
         };
-        Ok(ThreadLine {
-            waiting_on: thread.awaits().map(|side| self.party_of(&thread, side)),
-            resolved: (thread.resolution.as_ref()).map(|resolution| resolution.outcome.kind()),
-            thread: thread.kind,
-            name: thread.name,
-        })
+        Ok(thread)
     }
 
     fn party_of(&self, thread: &Thread, side: Side) -> Party {
@@ -39,11 +66,15 @@ impl Describing<'_> {
                 Holder::User => Party::User,
                 Holder::Space(space) => self.space_party(space),
             },
-            Side::Opener => match (thread.opener, &thread.opener_space) {
-                (Sender::Space, Some(space)) => self.space_party(space),
-                (Sender::Shoal, _) => Party::Shoal,
-                _ => Party::User,
-            },
+            Side::Opener => self.sender_party(thread.opener, thread.opener_space.as_ref()),
+        }
+    }
+
+    fn sender_party(&self, sender: Sender, space: Option<&ThreadSpace>) -> Party {
+        match (sender, space) {
+            (Sender::Space, Some(space)) => self.space_party(space),
+            (Sender::Shoal, _) => Party::Shoal,
+            _ => Party::User,
         }
     }
 

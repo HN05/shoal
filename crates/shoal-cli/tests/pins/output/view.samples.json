@@ -1967,6 +1967,28 @@
   {
     "line": {
       "line": {
+        "from": {
+          "party": "user"
+        },
+        "kind": "post",
+        "text": "Postgres or SQLite?"
+      },
+      "selector": "s3/t2/post1"
+    }
+  },
+  {
+    "line": {
+      "line": {
+        "kind": "review",
+        "status": "finished: 1 blocker",
+        "workspace": "fix-login"
+      },
+      "selector": "s3/review2"
+    }
+  },
+  {
+    "line": {
+      "line": {
         "chat": true,
         "kind": "space",
         "name": "Fix logout",

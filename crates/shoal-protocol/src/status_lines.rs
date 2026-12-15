@@ -41,8 +41,10 @@ pub enum Line {
     Pr(PrLine),
     Ci(RunLine),
     Thread(ThreadLine),
+    Post(PostLine),
     Alert(AlertLine),
     Approval(ApprovalLine),
+    Review(ReviewLine),
     /// An entity whose state could not be read, with why.
     Unread {
         error: String,
@@ -260,6 +262,20 @@ pub struct AlertLine {
     pub read: bool,
     /// The first line of its message.
     pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PostLine {
+    pub from: Party,
+    /// The first line of its text.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewLine {
+    pub workspace: SpaceName,
+    /// Its state with what it found, as `shoal review ls` shows it.
+    pub status: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

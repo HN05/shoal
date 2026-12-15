@@ -29,7 +29,7 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
 use shoal_protocol::reach::Question;
-use shoal_protocol::reviews::ReviewId;
+use shoal_protocol::reviews::{Review, ReviewId};
 use shoal_protocol::threads::{Holder, PartyNumber, Post, Thread, ThreadKind, ThreadSpace};
 use shoal_protocol::time::UnixTime;
 
@@ -339,6 +339,7 @@ pub(crate) fn stand_in() -> StandIn {
 fn post(number: u32, text: &str) -> Post {
     let post = serde_json::json!({
         "id": 40 + number, "number": number, "created_at": 1, "sender": "space", "text": text,
+        "space": {"id": "six", "number": 6},
     });
     serde_json::from_value(post).expect("a post's JSON reads back")
 }
@@ -586,6 +587,22 @@ impl Reviews for StandIn {
         number: u32,
     ) -> BoxFuture<'a, Result<Option<ReviewId>>> {
         ready(self.reviews.get(&(space.clone(), number)).copied())
+    }
+
+    /// Each review the stand-in numbers is a finished review of its
+    /// workspace's committed work.
+    fn review(&self, id: ReviewId) -> BoxFuture<'_, Result<Review>> {
+        let numbered = (self.reviews.iter()).find(|(_, review)| **review == id);
+        let review = numbered.map(|((space, number), _)| {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "number": number, "workspace_id": space, "workspace": space,
+                "target": {"kind": "workspace"}, "author": {"by": "user"},
+                "state": "finished", "created_at": 0,
+            }))
+            .expect("a review of committed work reads")
+        });
+        let found = review.ok_or_else(|| anyhow::anyhow!("review {id} does not exist"));
+        std::future::ready(found).boxed()
     }
 }
 

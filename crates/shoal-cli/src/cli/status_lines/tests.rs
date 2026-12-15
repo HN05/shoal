@@ -1,5 +1,5 @@
 use shoal_protocol::list_status::ListStatus;
-use shoal_protocol::status_lines::PrLine;
+use shoal_protocol::status_lines::{PostLine, PrLine, ReviewLine};
 use shoal_protocol::threads::ThreadKind;
 
 use super::*;
@@ -152,6 +152,29 @@ fn a_thread_and_an_alert_name_the_party_they_concern() {
         [
             "t5  Lease race  request · waiting on s14",
             "a7  from s3     unread · Network is back",
+        ]
+    );
+}
+
+#[test]
+fn a_post_names_its_sender_and_a_review_its_workspace() {
+    let post = Line::Post(PostLine {
+        from: Party::User,
+        text: "Postgres or SQLite?".into(),
+    });
+    let review = Line::Review(ReviewLine {
+        workspace: "fix-login".into(),
+        status: "finished: 1 blocker".into(),
+    });
+    let lines = rendered(vec![
+        status_line("s3/t2/post1", post),
+        status_line("s3/review2", review),
+    ]);
+    assert_eq!(
+        lines,
+        [
+            "s3/t2/post1  from the user  Postgres or SQLite?",
+            "s3/review2   fix-login      finished: 1 blocker",
         ]
     );
 }

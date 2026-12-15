@@ -12897,6 +12897,25 @@
           "status": "pending"
         },
         "selector": "s3/ap5"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "space",
+            "selector": "s6"
+          },
+          "kind": "post",
+          "text": "Postgres or SQLite?"
+        },
+        "selector": "s3/t2/post1"
+      },
+      {
+        "line": {
+          "kind": "review",
+          "status": "finished: 1 blocker",
+          "workspace": "fix-login"
+        },
+        "selector": "s3/review2"
       }
     ],
     "next": "s3/ap5",

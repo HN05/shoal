@@ -27,7 +27,7 @@ use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
-use shoal_protocol::reviews::ReviewId;
+use shoal_protocol::reviews::{Review, ReviewId};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Thread, ThreadNumber, ThreadState};
 use shoal_resolver::daemon::{
@@ -394,6 +394,10 @@ impl Reviews for Manager {
         number: u32,
     ) -> BoxFuture<'a, Result<Option<ReviewId>>> {
         Box::pin(self.reviews.numbered(space.clone(), number))
+    }
+
+    fn review(&self, id: ReviewId) -> BoxFuture<'_, Result<Review>> {
+        Box::pin(self.reviews.review(self, id))
     }
 }
 

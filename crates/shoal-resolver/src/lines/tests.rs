@@ -6,7 +6,7 @@ use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::state::BlockerKind;
 use shoal_protocol::status_lines::{
-    Blocking, Checks, IssueLine, LinkedPr, Party, PrState, RunLine, RunState, ThreadLine,
+    Blocking, Checks, IssueLine, LinkedPr, Party, PostLine, PrState, RunLine, RunState, ThreadLine,
 };
 use shoal_protocol::threads::ThreadKind;
 
@@ -204,4 +204,24 @@ async fn an_approval_request_outlives_the_space_that_made_it() {
     daemon.numbered.insert(removed, ItemKind::Approval);
     let lines = lines_of(&daemon, None, &["s9/ap4"]).await;
     assert!(matches!(lines[0].line, Line::Approval(_)), "{lines:?}");
+}
+
+#[tokio::test]
+async fn a_post_s_line_names_its_sender_and_its_first_line() {
+    let expected = Line::Post(PostLine {
+        from: Party::Space {
+            selector: "s6".parse().unwrap(),
+        },
+        text: "Postgres or SQLite?".into(),
+    });
+    assert_eq!(line("s3/t2/post1").await, expected);
+}
+
+#[tokio::test]
+async fn a_review_s_line_names_its_workspace_and_its_status() {
+    let Line::Review(review) = line("s3/review2").await else {
+        panic!("a review's selector shows its review");
+    };
+    assert_eq!(review.workspace.to_string(), "three");
+    assert!(review.status.starts_with("finished"), "{}", review.status);
 }
