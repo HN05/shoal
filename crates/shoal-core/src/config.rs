@@ -23,6 +23,7 @@ pub mod repo;
 pub mod resolve;
 pub(crate) mod same_as;
 pub(crate) mod shared;
+pub mod signing_secrets;
 pub mod sources;
 pub mod templates;
 #[cfg(test)]
@@ -101,6 +102,7 @@ impl<'de> Deserialize<'de> for RunLimit {
 pub struct Config {
     pub diagnostics: Vec<recovery::Diagnostic>,
     pub(crate) global_files: [Option<PathBuf>; 2],
+    pub(crate) signing_secrets: signing_secrets::Exclusions,
     pub machine: Machine,
     pub repository: RepoConfig,
     pub(crate) template_files: modes::Files,
@@ -384,7 +386,8 @@ impl Config {
             crate::config::proxies::validate_routes(&tools, &self.machine.proxies),
         )?;
         let proxies = crate::config::proxies::routes(&tools, &self.machine.proxies);
-        let agent_secrets = resolve::agent_secrets(&settings, &self.triggers(), layers);
+        let agent_secrets =
+            resolve::agent_secrets(&settings, &self.triggers(), &self.signing_secrets, layers);
         Ok(Effective::new(settings, tools, proxies, agent_secrets))
     }
 }

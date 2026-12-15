@@ -13,6 +13,10 @@ impl Config {
             recovery::Source::read_global(Shared::path(paths), &mut diagnostics)?,
             recovery::Source::read_global(Self::path(paths), &mut diagnostics)?,
         ];
+        let signing_secrets = sources[0]
+            .signing_secrets
+            .clone()
+            .combine(sources[1].signing_secrets.clone());
         let (mut config, template_diagnostics) =
             recovery::recover(&mut sources, &mut diagnostics, |sources| {
                 let shared = sources[0].parse(|text| {
@@ -38,6 +42,7 @@ impl Config {
         diagnostics.extend(template_diagnostics);
         config.global_files = [Some(Shared::path(paths)), Some(Self::path(paths))];
         config.diagnostics = diagnostics;
+        config.signing_secrets = signing_secrets;
         Ok(config)
     }
 

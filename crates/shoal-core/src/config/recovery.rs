@@ -26,12 +26,16 @@ pub(crate) struct Source {
     file: PathBuf,
     original: String,
     values: toml::Value,
+    pub(crate) signing_secrets: super::signing_secrets::Exclusions,
 }
 
 impl Source {
     pub(crate) fn new(file: PathBuf, text: String, diagnostics: &mut Vec<Diagnostic>) -> Self {
-        let values = match toml::from_str(&text) {
-            Ok(values) => values,
+        let (values, signing_secrets) = match toml::from_str(&text) {
+            Ok(values) => {
+                let signing_secrets = super::signing_secrets::Exclusions::read(&values);
+                (values, signing_secrets)
+            }
             Err(error) => {
                 let error: toml::de::Error = error;
                 diagnostics.push(diagnostic(
@@ -41,13 +45,17 @@ impl Source {
                     error.span(),
                     error.message().to_owned(),
                 ));
-                toml::Value::Table(Default::default())
+                (
+                    toml::Value::Table(Default::default()),
+                    super::signing_secrets::Exclusions::All,
+                )
             }
         };
         Self {
             file,
             original: text,
             values,
+            signing_secrets,
         }
     }
 
@@ -114,6 +122,7 @@ impl Source {
         Ok(Self {
             file,
             original,
+            signing_secrets: super::signing_secrets::Exclusions::read(&values),
             values,
         })
     }

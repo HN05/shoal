@@ -143,6 +143,10 @@ Repair global and shared files, check them with `shoal config check`, then
 run `shoal config reload`. Repository and worktree repairs apply on the next
 read. A file Shoal cannot read still fails the request.
 
+Global signing-secret discovery retains names from the original TOML before
+recovery can discard a trigger. Unreadable global trigger declarations withhold
+all agent secrets until the file is repaired.
+
 Webhook signing-secret discovery checks the checkout file strictly. When
 that file cannot establish the complete trigger set, agent launches withhold
 the local config's secrets until the checkout is repaired.
