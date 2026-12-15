@@ -190,3 +190,13 @@ pub fn text_rows(db: &Connection, queries: &[&str]) -> Result<Vec<String>> {
     rows.sort();
     Ok(rows)
 }
+
+pub async fn set_writer_read_only(store: &Store, read_only: bool) {
+    store
+        .run(move |db| {
+            db.pragma_update(None, "query_only", read_only)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}

@@ -597,3 +597,33 @@ async fn each_disk_recovery_writes_a_new_notice_while_the_first_is_unread() {
         .count();
     assert_eq!(recoveries, 2, "{alerts:?}");
 }
+
+#[tokio::test]
+async fn a_failed_recovery_write_holds_admission_until_the_retry_commits() {
+    use shoal_store::test_support::set_writer_read_only;
+
+    let (_root, manager) = manager().await;
+    let mut monitor = Monitor::default();
+    let now = Instant::now();
+    let cleanup = manager.config().machine.overload.disk.cleanup_free_bytes();
+    monitor.check(&manager, now, |_| Ok(0)).await.unwrap();
+
+    set_writer_read_only(&manager.store, true).await;
+    monitor.check(&manager, now, |_| Ok(cleanup)).await.unwrap();
+    let status = manager.disk_status.borrow().clone().unwrap();
+    assert_eq!(status.problem, DiskProblem::StoreWriteFailed);
+    assert!(manager.agents.agent_queue().holds_admission());
+    assert!(!manager.config_state.disk_space_recovered());
+
+    set_writer_read_only(&manager.store, false).await;
+    monitor.check(&manager, now, |_| Ok(cleanup)).await.unwrap();
+    assert_eq!(*manager.disk_status.borrow(), None);
+    assert!(manager.config_state.disk_space_recovered());
+    let alerts = manager.notifications.list(true, 20).await.unwrap();
+    assert!(
+        alerts
+            .iter()
+            .any(|a| a.message.contains("Disk space recovered")),
+        "{alerts:?}"
+    );
+}
