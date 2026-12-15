@@ -22,12 +22,21 @@ The daemon resolves a workspace's settings once per request. Every use site
 reads those settings and never layers files on its own. Before a workspace
 exists, the registered checkout's file stands in for the worktree's.
 
-Shoal refuses a setting it no longer reads, naming what replaces it, instead of
-loading the file with a warning. No setting thus keeps two names.
+The strict parser rejects unknown, misplaced and retired settings with source
+positions and migration hints. It reads `[machine]` and the repository schema
+separately, since `serde(flatten)` would accept unknown keys.
 
-Shoal parses the global file once. It deserializes `[machine]` and the
-repository schema from that parse strictly, each on its own. `serde(flatten)`
-would accept unknown keys and lose their error positions.
+Runtime readers use that parser and the same validators to recover usable
+settings. They skip an invalid field, or its enclosing section when the error
+cannot be isolated further. Malformed TOML makes the whole file absent. Each
+skipped value is absent in that layer, so the next layer or the built-in
+default applies. Permissions follow this rule even when the fallback grants
+more access. Recovery changes only an in-memory copy.
+
+Validation errors identify the setting that owns them. Runtime recovery
+removes that setting and checks again. References and combinations are checked
+after layering. Diagnostics retain the original file, setting, source
+position when available, reason and migration hint.
 
 `shoal-core` parses and resolves config files, so the daemon and the processes
 Shoal starts read them alike. The protocol carries a target's repository layers
@@ -68,15 +77,17 @@ file is absent. A key edit keeps unrelated settings and comments. It validates
 the result once per command, so keys that depend on each other change
 together. Every write keeps the previous file as a backup.
 
-A check of the config files parses them as loading and key edits do, so
-they refuse the same files. It reads each file on its own and reports each
-error, then the files' combination once each reads. It writes nothing, so a
+`shoal config check` and explicit key edits keep validation strict.
+A check uses the runtime reader's parser and validators without recovery. It
+reads each file on its own and reports each error, then the files' combination
+once each reads. It writes nothing, so a
 file in an older format stays as it is. The CLI runs it without a daemon,
 which says only where a target's repository files live.
 
 The daemon reads the global files at startup and on reload. A CLI write asks a
-running daemon to reload. The daemon replaces its snapshot only with a valid
-file, so running agents and leases stay as they are. An operation that combines
+running daemon to reload. Startup and reload apply the usable values from the
+files as they stand. A reload does not retain a previous value for a skipped
+setting. Running agents and leases stay as they are. An operation that combines
 global definitions with resolved settings reads both from one snapshot.
 
 A process Shoal starts, such as an agent's wrapper, reads the global files when
@@ -108,17 +119,20 @@ repository's moves and removals. They take the file's lock, keep a backup and
 save only a valid result, as global edits do. The file moves with the repository's
 directory and goes when the repository's registration does.
 
-### A rejected worktree file
+### Config diagnostics
 
-A worktree file the current format rejects counts as absent. A branch from
-before a format change keeps its old file, which must not stop cleanup or
-anything else the other layers settle. The layers name the rejection:
-`shoal config show` warns about it, and the daemon logs it and tells the user
-once per error while it runs. A file Shoal cannot read still fails the request.
+The daemon alerts the user about skipped settings on startup, reload and
+repository reads. Alerts identify the affected machine through their source,
+and name the repository or worktree, file, setting, position when available
+and reason. They explain fallback and repair. `shoal config show` includes
+the diagnostics in its warnings.
 
-Lease hooks are the exception, since Shoal keeps a lease until its release hook
-has run. They fail to resolve while the file is rejected. A removal resolves
-the release hook only for the leases it releases.
+The daemon remembers unresolved errors by file and setting. Repeated reads
+and sync passes do not alert again, including after the user reads an alert.
+A successful read clears that error, so a later occurrence alerts again.
+Repair global and shared files, check them with `shoal config check`, then
+run `shoal config reload`. Repository and worktree repairs apply on the next
+read. A file Shoal cannot read still fails the request.
 
 ## Shared config
 
@@ -132,8 +146,8 @@ or synchronizing shared settings. The hub and each machine keep the
 - It takes every global key except the `[machine.hub]` settings a machine
   reaches the hub with, since the machine needs them before it can have the
   file.
-- It must be valid alone, since a machine whose own file sets nothing reads it
-  alone.
+- A strict check validates it alone. Runtime readers recover its usable
+  settings with each machine's other layers.
 - Its paths and commands resolve on each machine as the global file's would.
   Nothing checks them for portability: what cannot be the same everywhere
   belongs in a machine's own file.
@@ -151,12 +165,13 @@ what the user sees.
 
 Each machine records, for every item, the copy it last agreed on with the hub,
 sent or received. It sends the hub each item that differs from that copy once
-the item loads. A copy the hub wrote therefore never goes back.
+the item can be read. A copy the hub wrote therefore never goes back.
 
 The hub keeps whichever edit reached it last, with no revision check and no
 conflict state. It numbers its copies, so a late copy never undoes a newer one.
 It sends each new copy to every other machine, which writes it through
-`config_file` and reloads.
+`config_file` and reloads. File validity gates neither publication nor
+receipt; each machine recovers usable settings and reports errors locally.
 
 When its link opens, a machine first sends its edits of items it agreed on
 before, such as an offline edit. It then takes the hub's copies. An item it
@@ -202,8 +217,9 @@ that nobody had confirmed by then.
 ### Local config of a shared repository
 
 A shared repository's local config is shared by its origin, under the shared
-files' rules. Shoal checks each file's text as key edits check it, one file at
-a time, so one invalid file holds back no other.
+files' rules. Machines sync original file contents, including invalid edits,
+and recover usable settings locally. Sync never publishes a filtered or
+default-filled copy. A correction follows the same path.
 
 A machine agrees on the copy of every origin, but writes it only into its
 shared registrations of that origin:

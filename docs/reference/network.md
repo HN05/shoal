@@ -404,10 +404,11 @@ Every machine of the network, the hub's own included, shares the
 [shared config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#files-and-layers):
 `shared/config.toml`, `shared/modes/` and `shared/rules/`.
 
-A machine sends the hub each of those files it edited, once the file loads. It
-sends an edit within ten seconds, or at once on `shoal config reload` and
-`shoal config set --shared`. An invalid file stays on its machine, and an
-alert says why.
+A machine sends the hub each of those files it edited within ten seconds, or
+at once on `shoal config reload` and `shoal config set --shared`. It sends the
+original text, including invalid edits. Each machine applies usable settings
+and alerts locally about skipped fields or files. Repair the file and reload;
+the correction follows the same sync path.
 
 The hub keeps whichever edit reached it last, a removal included. Every other
 machine writes it and applies it. An edit made while a machine is offline goes
@@ -466,8 +467,9 @@ A shared repository's
 [local config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#files-and-layers),
 `.shoal/config.toml` in its repository directory, is shared as the
 [shared config](#shared-config) is. An edit reaches every other machine within
-ten seconds, or at once on `shoal config set --repo`, once it parses. An
-invalid file stays on its machine, and an alert says why.
+ten seconds, or at once on `shoal config set --repo`. Invalid edits and fixes
+both travel unchanged. Each machine recovers usable settings and reports
+errors locally; a repaired local config applies on the next repository read.
 
 A repository that becomes shared on a machine, cloned or registered there
 before, takes the hub's copy. A replaced edit stays as `config.toml.backup`,

@@ -180,8 +180,8 @@ fn global_config_changes_reload_a_running_daemon() {
         format!("{edited}\n[machine.simulators]\nmax_booted = 0\n"),
     )
     .unwrap();
-    assert!(!fixture.run(&["config", "reload"]).status.success());
-    assert_eq!(policy()["default"], "phone");
+    assert!(fixture.run(&["config", "reload"]).status.success());
+    assert!(policy()["default"].is_null());
     fs::write(
         &config,
         format!("{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{NO_HOST_LOAD}"),
@@ -394,12 +394,11 @@ fn local_config_is_a_file_shared_by_every_workspace_and_read_in_place() {
     assert_eq!(configured["web"]["env"], "EDITED");
     assert_eq!(configured["checked_in"]["env"], "CHECKED_IN");
     fs::write(&local, "invalid TOML").unwrap();
-    assert!(
-        !fixture
-            .run(&["catalog", "port", "--workspace", &fixture.id("first")])
-            .status
-            .success()
-    );
+    let configured =
+        fixture.ok(&["catalog", "port", "--workspace", &fixture.id("first")])["configured"].clone();
+    assert_eq!(configured.as_object().unwrap().len(), 1);
+    assert_eq!(configured["checked_in"]["env"], "CHECKED_IN");
+    assert_eq!(fs::read_to_string(&local).unwrap(), "invalid TOML");
     fs::write(&local, "").unwrap();
     let configured =
         fixture.ok(&["catalog", "port", "--workspace", &fixture.id("first")])["configured"].clone();
@@ -523,7 +522,7 @@ fn git_profiles_layer_and_isolate_worktree_settings_before_setup() {
 }
 
 #[test]
-fn git_profiles_leave_unselected_repositories_alone_and_retain_failed_workspaces() {
+fn git_profiles_leave_unselected_repositories_alone_and_skip_missing_profiles() {
     let fixture = Fixture::new();
     let plain = fixture.add("plain");
     assert!(
@@ -546,17 +545,22 @@ fn git_profiles_leave_unselected_repositories_alone_and_retain_failed_workspaces
         "false"
     );
     commit_resource_config(&fixture.repo, "git_profile = 'missing'\n");
-    let output = fixture.run(&[
+    let workspace = fixture.ok(&[
         "create",
         fixture.repo.to_str().unwrap(),
         "--branch",
         "unknown",
     ]);
-    assert!(!output.status.success());
-    let failed = fixture.ok(&["status", &fixture.id("unknown")]);
-    assert_eq!(failed["workspace"]["state"], "failed");
-    assert!(Path::new(failed["workspace"]["path"].as_str().unwrap()).is_dir());
-    fixture.ok(&["rm", "--wait", &fixture.id("unknown"), "--yes"]);
+    let git_dir = Path::new(workspace["checkout"]["git_dir"].as_str().unwrap());
+    assert!(!git_dir.join("config.worktree").exists());
+    let check = fixture.run(&[
+        "config",
+        "check",
+        fixture.repo.join(".shoal.toml").to_str().unwrap(),
+    ]);
+    assert!(!check.status.success());
+    let text = String::from_utf8_lossy(&check.stdout);
+    assert!(text.contains("missing"), "{text}");
 }
 
 #[test]
@@ -682,7 +686,13 @@ fn agent_git_profile_applies_only_to_agent_processes() {
         "--agent",
         "claude",
     ]);
-    assert!(!output.status.success());
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.starts_with("main@example.invalid\n"), "{stdout}");
 }
 
 #[test]

@@ -13,8 +13,8 @@ commands create a missing file and keep an existing file's comments, and your
 `admin` permission decides whether they write at once or ask first. Never edit
 either file yourself. Check what you wrote with `shoal config check`, or
 `shoal config check --repo <repository>` for a local config, and fix each error
-it reports. After `shoal config reload`, tell the user if the daemon rejected
-the file.
+it reports. After `shoal config reload`, tell the user about any settings the
+daemon skipped and the fallback values in effect.
 
 For a repository, ask the user in a thread (`shoal thread open`, then
 `shoal send <thread>`) whether to commit its config to the repository or save

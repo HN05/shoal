@@ -1514,7 +1514,14 @@ more work, such as `shoal rm`, wait. They run on the next daemon after a
 restart, and fail after a stop. Agents' other `shoal` commands fail while the
 daemon restarts.
 `shoal config reload` applies the config on disk without stopping anything.
-An invalid file leaves the previous settings in place.
+Startup and reload skip invalid fields or sections; malformed TOML makes a
+file absent. Valid settings still apply, and skipped values use lower layers
+or built-in defaults, including permissions. Reload retains no stale values.
+The daemon alerts you about skipped settings and how to fix them, once per
+unresolved error while it runs. It leaves your files intact. Repair them,
+check them, and reload global files again; repository and worktree files apply
+on the next read. Shared config and shared repositories' local config sync
+the original text, including invalid edits and their fixes.
 `shoal config check` reports each error of the global and shared config and
 of the space's repository config, or `--repo`'s, and applies nothing.
 `shoal config check FILE` checks one file where it sits, such as a
