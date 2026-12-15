@@ -132,7 +132,7 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
         "cause": {"kind": "pressure", "load": "memory"},
         "between_turns": true,
     });
-    let chats = [
+    let mut chats = [
         chat("asleep", asleep),
         chat("awake", serde_json::Value::Null),
     ];
@@ -145,6 +145,12 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
     }
     let note = items[0].note();
     assert!(note.contains("shoal attach s4"), "{note}");
+    chats[0].sleep = Some(crate::state::Sleep::Manual);
+    let items = super::chat_items(&chats);
+    let note = items[0].note();
+    assert!(note.contains("shoal sleep s4 --undo"), "{note}");
+    let text = items[0].text(std::path::Path::new("/home/me"));
+    assert!(!text.contains("wakes once"), "{text}");
 }
 
 #[test]
