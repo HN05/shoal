@@ -403,7 +403,7 @@ fn migrate_moves_workspaces_into_a_saved_root() {
 #[test]
 fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; touch started; while :; do sleep 1; done']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; touch started; while :; do sleep 1; done']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let claude_config = fixture.root.path().join(".claude.json");

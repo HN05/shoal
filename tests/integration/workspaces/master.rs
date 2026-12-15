@@ -213,7 +213,7 @@ fn a_root_move_takes_a_master_session_with_it() {
 
 #[test]
 fn a_master_session_creates_a_copy_for_an_issue_of_the_copied_repository() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     fixture.add_github_origin();
     fixture.script_github(&super::forge::github_issue(
         12,
@@ -287,7 +287,7 @@ fn a_master_session_creates_a_branch_in_the_checkout_it_runs_in() {
 
 #[test]
 fn a_master_session_creates_an_issue_branch_in_the_checkout_it_runs_in() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     fixture.add_github_origin();
     fixture.script_github(&super::forge::github_issue(
         12,

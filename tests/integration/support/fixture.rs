@@ -17,8 +17,9 @@ use crate::support::{
 
 /// A runner short of memory or disk would otherwise warn agents, hold their
 /// starts and stop them.
-pub const NO_HOST_LOAD: &str =
-    "machine.overload.warning.enabled = false\nmachine.overload.memory.enabled = false\n";
+pub const NO_HOST_LOAD: &str = "machine.overload.warning.enabled = false\n\
+    machine.overload.memory.enabled = false\n\
+    machine.overload.disk.enabled = false\n";
 
 const CHAT_AGENT: &str = "#!/bin/sh\ntrap 'exit 0' TERM\n\
     printf %s \"$SHOAL_SCOPE_TOKEN\" > \"$HOME/scope-$SHOAL_SPACE.tmp\"\n\

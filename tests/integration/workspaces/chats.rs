@@ -687,7 +687,7 @@ pub(crate) fn after_temp_dirs<S: AsRef<str>>(args: &[S]) -> &[S] {
 #[test]
 fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
+        "machine.max_heavy_agents = 1\n\
          [modes.pair]\nworktree = false\n\
          [agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
@@ -1343,7 +1343,7 @@ run remove rm "$below" --yes --wait
 
 #[test]
 fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
     install_test_script(
@@ -1426,7 +1426,7 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
 
 #[test]
 fn a_chats_agent_adds_a_workspace_for_an_issue_it_reads_in_its_chat() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     fixture.add_github_origin();
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
     let home = fixture.root.path();
@@ -1470,7 +1470,7 @@ fn a_chats_agent_adds_a_workspace_for_an_issue_it_reads_in_its_chat() {
 #[test]
 fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n\
+        "\
          [agents.profiles.claude]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     fixture.add_github_origin();
@@ -1501,7 +1501,7 @@ fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
 #[test]
 fn a_chats_agent_plans_an_issue_in_a_chat_below_it() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n\
+        "\
          [agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n",
     ));
     fixture.add_github_origin();
@@ -2025,7 +2025,7 @@ fn chat_starts_from_the_checkout_without_syncing() {
 
 fn chat_with_an_open_tab() -> (Fixture, Command) {
     let fixture = Fixture::with_config(Some(
-        "terminal.focus = false\nmachine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n",
+        "terminal.focus = false\nmachine.max_heavy_agents = 1000\n",
     ));
     install_fake_herdr(&fixture);
     install_recording_agent(&fixture, "codex");

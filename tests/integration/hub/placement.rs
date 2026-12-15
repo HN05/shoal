@@ -29,7 +29,7 @@ use super::{
 
 const AGENT: &str = "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-const HUB_ROOM: &str = "machine.max_heavy_agents = 2\nmachine.overload.disk.enabled = false\n";
+const HUB_ROOM: &str = "machine.max_heavy_agents = 2\n";
 
 /// The hub keeps a heavy slot free whatever memory and disk the runner has,
 /// since it reads neither.

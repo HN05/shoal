@@ -813,7 +813,7 @@ fn setup_cmd_local_override_absolute_path_failure_and_retry() {
     );
 }
 
-pub(super) const WAITER: &str = "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n";
+pub(super) const WAITER: &str = "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n";
 
 fn failing_setup_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(WAITER));
@@ -895,7 +895,7 @@ fn restore_refuses_a_live_workspace_naming_resume() {
 #[test]
 fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let release = fixture.root.path().join("release-setup");
@@ -940,7 +940,7 @@ fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
 #[test]
 fn a_retry_that_fails_again_keeps_the_agent_waiting() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(fixture.repo.join("setup.sh"), "#!/bin/sh\nexit 3\n");
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
@@ -961,7 +961,7 @@ fn a_retry_that_fails_again_keeps_the_agent_waiting() {
 #[test]
 fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(
         fixture.repo.join("setup.sh"),
@@ -2080,7 +2080,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         space_names::SpaceSelector,
     };
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
+        "[agents.profiles.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
     install_test_script(fixture.repo.join("setup.sh"), "#!/bin/sh\n[ -f fixed ]\n");
     install_test_script(
@@ -2452,7 +2452,7 @@ fn a_workspace_at_a_commit_runs_its_own_agent_whose_commits_keep_it() {
 
 #[test]
 fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     fixture.add_github_origin();
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
     let repo = fixture.repo.to_str().unwrap();
@@ -2495,7 +2495,7 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
 
 #[test]
 fn create_with_dot_as_parent_makes_a_child_and_reopens_it() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     let parent = fixture.add("parent");
     let path = PathBuf::from(parent["path"].as_str().unwrap());
     let create = |args: &[&str]| {
@@ -2515,7 +2515,7 @@ fn create_with_dot_as_parent_makes_a_child_and_reopens_it() {
 
 #[test]
 fn create_takes_a_numeric_repository_beside_a_branch() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     let created = fixture.ok(&["create", "1", "--branch", "fix"]);
 
     assert_eq!(created["branch"], "fix");
@@ -2534,7 +2534,7 @@ fn create_refuses_an_unknown_repository_before_its_copy_picker() {
 
 #[test]
 fn create_offers_to_register_an_unregistered_checkout() {
-    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    let fixture = Fixture::new();
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
 
     let (output, transcript) = fixture.interactive(

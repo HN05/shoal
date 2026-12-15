@@ -11,7 +11,7 @@ use super::support::{
     zmx::terminal_zmx,
 };
 
-const AGENT: &str = "machine.max_heavy_agents = 4\nmachine.overload.disk.enabled = false\n\
+const AGENT: &str = "machine.max_heavy_agents = 4\n\
     [agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
 const LAPTOP: &str = "machine.availability = 'intermittent'\n";

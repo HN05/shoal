@@ -931,7 +931,7 @@ fn attach_previous_returns_to_a_session_an_agent_launch_left_running() {
 #[test]
 fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
     let mut fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let home = fixture.root.path().to_path_buf();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);

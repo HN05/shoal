@@ -368,8 +368,7 @@ pub(crate) fn link_runner_program(tools: &Path, program: &str) {
     std::os::unix::fs::symlink(path, tools.join(program)).unwrap();
 }
 
-pub(crate) const UNLIMITED_AGENTS: &str =
-    "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n";
+pub(crate) const UNLIMITED_AGENTS: &str = "machine.max_heavy_agents = 1000\n";
 
 pub(crate) fn lines(
     stream: impl std::io::Read + Send + 'static,

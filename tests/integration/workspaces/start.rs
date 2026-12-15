@@ -46,7 +46,7 @@ fn start_refuses_a_fork_without_a_running_parent_agent_before_creating_the_child
 #[test]
 fn start_runs_the_childs_agent_from_a_fork_of_the_parents_session() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(
@@ -100,7 +100,7 @@ fn start_runs_the_childs_agent_from_a_fork_of_the_parents_session() {
 #[test]
 fn start_runs_the_childs_agent_from_a_fork_of_the_parent_chats_session() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(
@@ -165,7 +165,7 @@ fn assert_forked(fixture: &Fixture, task: &str) {
 #[test]
 fn start_runs_a_copys_agent_from_a_fork_of_the_copied_workspaces_session() {
     let fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
+        "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(
@@ -213,7 +213,7 @@ fn start_runs_a_copys_agent_from_a_fork_of_the_copied_workspaces_session() {
 
 #[test]
 fn a_detached_start_returns_once_its_workspace_is_recorded() {
-    let config = "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\n";
+    let config = "[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\n";
     let fixture = Fixture::with_config(Some(config));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     // Setup waits for `go`, so the start cannot have waited for it.
@@ -395,9 +395,7 @@ fn a_copy_created_without_an_agent_waits_for_its_source_to_prepare() {
 
 #[test]
 fn add_starts_agents_only_after_creation_and_preserves_workspace_on_exit() {
-    let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false",
-    ));
+    let fixture = Fixture::with_config(Some("machine.max_heavy_agents = 1000\n"));
     let bin = fixture.root.path().join("add-agent-bin");
     fs::create_dir(&bin).unwrap();
     let inspection = fixture.root.path().join("agent-inspection.json");
@@ -2390,7 +2388,7 @@ fn resume_changes_the_permissions_a_stopped_agent_was_given() {
 
 fn queued_restore_narrowing(args: &[&str]) -> Value {
     let mut fixture = Fixture::with_config(Some(
-        "[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let workspace = fixture.add("stopped");
@@ -3240,7 +3238,7 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
 #[test]
 fn add_queues_agents_past_max_heavy_agents_until_removed() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let repo = fixture.repo.to_str().unwrap();
     let mut first = fixture
@@ -3417,7 +3415,7 @@ fn a_blocked_codex_start_delivers_the_issue_and_task_in_one_prompt() {
 #[test]
 fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add_github_origin();
@@ -3463,7 +3461,7 @@ fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
 #[test]
 fn a_queued_worker_start_opens_in_its_workspaces_terminal_host() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[terminal]\ndefault_host = 'herdr'\n[terminal.herdr]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
+        "machine.max_heavy_agents = 1\n[terminal]\ndefault_host = 'herdr'\n[terminal.herdr]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let repo = fixture.repo.to_str().unwrap();
@@ -3506,7 +3504,7 @@ fn a_queued_worker_start_opens_in_its_workspaces_terminal_host() {
 #[test]
 fn queue_start_attaches_to_the_started_agents_session() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.missing]\ncommand = ['shoal-test-missing-agent']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.missing]\ncommand = ['shoal-test-missing-agent']\n",
     ));
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
@@ -3613,7 +3611,7 @@ fn queue_start_attaches_to_the_started_agents_session() {
 #[test]
 fn a_queued_agent_keeps_its_callers_output_setting() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.recorder]\ncommand = ['sh', '-c', 'printf %s \"${SHOAL_OUTPUT-unset}\" > \"$HOME/queued-output\"; trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.recorder]\ncommand = ['sh', '-c', 'printf %s \"${SHOAL_OUTPUT-unset}\" > \"$HOME/queued-output\"; trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let repo = fixture.repo.to_str().unwrap();
@@ -3702,7 +3700,7 @@ fn a_start_without_a_terminal_leaves_its_agent_to_the_daemon() {
 #[test]
 fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
     let mut fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let mut paths = Vec::new();
@@ -3770,7 +3768,7 @@ const NO_BACKGROUND_HOST: &str =
 #[test]
 fn resume_queues_restores_that_start_as_agent_slots_free() {
     let mut fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let (mut paths, mut numbers) = (Vec::new(), Vec::new());
@@ -3912,7 +3910,7 @@ fn an_existing_workspaces_start_without_an_agent_or_default_is_refused() {
 #[test]
 fn a_start_without_an_agent_queues_the_default_with_its_mode_and_task() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents]\ndefault = 'waiter'\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[agents]\ndefault = 'waiter'\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
     let repo = fixture.repo.to_str().unwrap();
     let workspace = fixture.add("owned");

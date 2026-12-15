@@ -15,8 +15,6 @@ use super::{
 
 const AGENT: &str = "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-const NO_DISK: &str = "machine.overload.disk.enabled = false\n";
-
 const NIGHTLY: &str = "[triggers.nightly]\non = 'webhook'\nagent = 'pi'\nbranch = 'nightly'\n";
 
 struct Machines {
@@ -35,7 +33,7 @@ fn machines_with(setup: Option<&str>) -> Machines {
     let hub = Base::start(
         home(),
         &format!(
-            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = 0\n{NO_DISK}{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n"
+            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = 0\n{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n"
         ),
         "app",
         &[],
@@ -69,7 +67,7 @@ fn joined(hub: &Base, origin: &str, (name, max_heavy_agents): (&str, u32)) -> (B
     let machine = Base::start(
         home(),
         &format!(
-            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = {max_heavy_agents}\n{NO_DISK}{AGENT}"
+            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = {max_heavy_agents}\n{AGENT}"
         ),
         "notes",
         &[],
