@@ -151,16 +151,39 @@ pub(crate) fn recover<T, const N: usize>(
     diagnostics: &mut Vec<Diagnostic>,
     check: impl Fn(&[Source; N]) -> Result<T>,
 ) -> Result<T> {
+    let mut result = check(sources);
+    if diagnostics.is_empty() && result.is_ok() {
+        return result;
+    }
+    let reasons = reason_redactions(sources)?;
+    for diagnostic in diagnostics.iter_mut() {
+        diagnostic.reason = reasons.redact(std::mem::take(&mut diagnostic.reason));
+    }
     loop {
-        let error = match check(sources) {
+        let error = match result {
             Ok(value) => return Ok(value),
             Err(error) => error,
         };
-        let Some(ignored) = skip_rejected(sources, &error) else {
+        let Some(mut ignored) = skip_rejected(sources, &error) else {
             return Err(error);
         };
+        ignored.reason = reasons.redact(ignored.reason);
         diagnostics.push(ignored);
+        result = check(sources);
     }
+}
+
+fn reason_redactions(sources: &[Source]) -> Result<redaction::Reasons> {
+    let written = sources
+        .iter()
+        .map(|source| toml::to_string(&source.values))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(redaction::Reasons::read(
+        sources
+            .iter()
+            .map(|source| source.original.as_str())
+            .chain(written.iter().map(String::as_str)),
+    ))
 }
 
 fn skip_rejected(sources: &mut [Source], error: &anyhow::Error) -> Option<Diagnostic> {
