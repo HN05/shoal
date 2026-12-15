@@ -343,29 +343,20 @@ async fn a_restore_admitted_after_planning_allows_the_reset() -> anyhow::Result<
 }
 
 #[tokio::test]
-async fn disk_cleanup_resets_outputs_while_an_agent_waits_for_restore() -> anyhow::Result<()> {
+async fn disk_cleanup_resets_outputs_before_the_agent_finishes_stopping() -> anyhow::Result<()> {
     let (root, manager) = manager().await;
     let spaces = seeded_workspaces(&manager, root.path(), &["busy"]).await;
     let ws = &spaces[0];
     let disk = &manager.config().machine.overload.disk;
     let start = Instant::now();
     let mut monitor = Monitor::default();
-    let _waiting = stopped_agent(&manager, ws, &mut monitor, start).await?;
     let extra = output(ws, 1);
-    let available = |_: &Path| {
-        Ok(if extra.exists() {
-            0
-        } else {
-            disk.cleanup_free_bytes()
+    let _waiting = stopped_agent(&manager, ws, &mut monitor, start).await?;
+    assert!(!extra.exists(), "{}", extra.display());
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, |_| {
+            Ok(disk.cleanup_free_bytes())
         })
-    };
-    monitor
-        .check(&manager, start + CLEANUP_INTERVAL, available)
-        .await?;
-    assert!(!extra.exists());
-    assert!(!manager.config_state.disk_space_recovered());
-    monitor
-        .check(&manager, start + CLEANUP_INTERVAL, available)
         .await?;
     assert!(manager.config_state.disk_space_recovered());
     let events = manager.space_events(None, 100).await?;
