@@ -109,6 +109,10 @@ fn render_list(reviews: &[Review], json: bool) {
         outln!("No reviews.");
         return;
     }
+    let width = (reviews.iter())
+        .map(|review| review.selector().to_string().len())
+        .max()
+        .unwrap_or_default();
     for review in reviews {
         let unresolved = review.unresolved().count();
         let unresolved = match unresolved {
@@ -121,8 +125,8 @@ fn render_list(reviews: &[Review], json: bool) {
         };
         let status = palette.paint(state_style(review), review.status());
         outln!(
-            "{:>5}  {}  {status}{unresolved}{outdated}  {}",
-            review.id,
+            "{:<width$}  {}  {status}{unresolved}{outdated}  {}",
+            review.selector().to_string(),
             review.workspace,
             reviewed_by(review)
         );
@@ -130,7 +134,7 @@ fn render_list(reviews: &[Review], json: bool) {
 }
 
 pub(in crate::cli::commands) fn render(review: &Review, palette: Palette) {
-    let heading = format!("Review {} of {}", review.id, review.workspace);
+    let heading = format!("{} of {}", review.selector(), review.workspace);
     outln!("{}", palette.paint(Style::Heading, heading));
     outln!(
         "State:    {}",

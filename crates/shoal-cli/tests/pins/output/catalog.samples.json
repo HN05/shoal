@@ -207,6 +207,7 @@
         },
         "latest_review": {
           "id": 3,
+          "number": 3,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
             "name": "Review of fix-login",
@@ -700,6 +701,7 @@
         },
         "latest_review": {
           "id": 3,
+          "number": 3,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
           },
@@ -1137,6 +1139,7 @@
         },
         "latest_review": {
           "id": 3,
+          "number": 3,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
           },
@@ -1669,6 +1672,7 @@
         },
         "latest_review": {
           "id": 9,
+          "number": 9,
           "state": "pending",
           "status": "status 6",
           "unresolved": 9
@@ -1832,6 +1836,7 @@
       },
       "latest_review": {
         "id": 10,
+        "number": 10,
         "reviewer": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
           "name": "Review of fix-login",
@@ -1945,6 +1950,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
         "latest_review": {
           "id": 11,
+          "number": 11,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb1"
           },
@@ -2090,6 +2096,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
         "latest_review": {
           "id": 12,
+          "number": 12,
           "state": "cancelled",
           "status": "status 9",
           "unresolved": 12
@@ -2207,6 +2214,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
         "latest_review": {
           "id": 13,
+          "number": 13,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
             "name": "Review of fix-login",
@@ -2336,6 +2344,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
         "latest_review": {
           "id": 13,
+          "number": 13,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
             "name": "Review of fix-login",
@@ -2465,6 +2474,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
         "latest_review": {
           "id": 13,
+          "number": 13,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
             "name": "Review of fix-login",
@@ -2591,6 +2601,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
         "latest_review": {
           "id": 13,
+          "number": 13,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
             "name": "Review of fix-login",
@@ -2715,6 +2726,7 @@
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
         "latest_review": {
           "id": 13,
+          "number": 13,
           "reviewer": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
             "name": "Review of fix-login",

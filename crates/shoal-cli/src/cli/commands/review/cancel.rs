@@ -40,7 +40,7 @@ pub(super) async fn cancel(
         },
     };
     let review = cancelling.send(&ctx.paths).await?;
-    ctx.emit(&format!("Review {} cancelled.", review.id), review)?;
+    ctx.emit(&format!("{} cancelled.", review.selector()), review)?;
     Ok(0)
 }
 

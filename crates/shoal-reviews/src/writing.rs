@@ -26,12 +26,13 @@ impl Reviews {
     /// Refuse while a reviewer writes a pending review of one of `spaces`,
     /// or one of them is a reviewer writing one.
     pub async fn ensure_no_review_written(&self, spaces: &[SpaceId]) -> Result<()> {
-        let written = store::written_by_reviewers(&self.store.state(), spaces);
-        match written {
+        let state = self.store.state();
+        let written = store::written_by_reviewers(&state, spaces);
+        match written.and_then(|id| store::selector(&state, id)) {
             None => Ok(()),
-            Some(id) => anyhow::bail!(
-                "a reviewer is writing review {id} of it; wait for it, or cancel it with shoal \
-                 review cancel {id}"
+            Some(review) => anyhow::bail!(
+                "a reviewer is writing {review} of it; wait for it, or cancel it with shoal \
+                 review cancel {review}"
             ),
         }
     }
@@ -66,7 +67,7 @@ impl Reviews {
         let thread = self
             .store
             .write(move |tx| {
-                ensure_pending(store::state(&tx.state(), id), id)?;
+                ensure_pending(store::state(&tx.state(), id))?;
                 let finding = FindingThread {
                     review: id,
                     reviewer: &reviewer,
@@ -112,7 +113,7 @@ impl Reviews {
         let thread = self
             .store
             .write(move |tx| {
-                ensure_pending(store::state(&tx.state(), id), id)?;
+                ensure_pending(store::state(&tx.state(), id))?;
                 let Some(thread) =
                     records
                         .threads()
@@ -168,7 +169,7 @@ impl Reviews {
                     approve,
                 };
                 let moved = store::submit(tx, &*records, id, &workspace, &submitted, now)?;
-                store::ensure_moved(id, moved)?;
+                store::ensure_moved(moved)?;
                 Ok(store::ends_request(&tx.state(), id))
             })
             .await?;
@@ -188,9 +189,8 @@ impl Reviews {
     /// one.
     async fn writing(&self, daemon: &dyn Daemon, id: ReviewId) -> Result<Writing> {
         let review = self.stored(id).await?;
-        ensure_pending(Some(review.state), id)?;
-        let reviewer =
-            (review.reviewer()).with_context(|| format!("review {id} has no reviewer"))?;
+        ensure_pending(Some(review.state))?;
+        let reviewer = (review.reviewer()).context("the review has no reviewer")?;
         let reviewer = daemon.spaces().workspace_by_id(&reviewer.id).await?;
         let reviewed = daemon
             .spaces()
@@ -215,9 +215,9 @@ struct Writing {
 }
 
 /// Refuse review `id` unless its `state` is pending.
-fn ensure_pending(state: Option<ReviewState>, id: ReviewId) -> Result<()> {
+fn ensure_pending(state: Option<ReviewState>) -> Result<()> {
     match state {
         Some(ReviewState::Pending) => Ok(()),
-        state => Err(store::refusal(id, state)),
+        state => Err(store::refusal(state)),
     }
 }

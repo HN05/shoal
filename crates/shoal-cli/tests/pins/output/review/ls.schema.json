@@ -1070,6 +1070,16 @@
         },
         "workspace_id": {
           "$ref": "#/$defs/SpaceId"
+        },
+        "workspace_number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

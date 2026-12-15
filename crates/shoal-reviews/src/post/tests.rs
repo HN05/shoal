@@ -12,6 +12,7 @@ fn review(threads: Vec<Thread>) -> Review {
         number: 1,
         workspace_id: "work".into(),
         workspace: "fix-login".into(),
+        workspace_number: None,
         target: ReviewTarget::Pr {
             url: "https://forge.example/team/repo/pulls/4".parse().unwrap(),
             head: "fix-login".into(),

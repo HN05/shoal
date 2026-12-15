@@ -35,8 +35,8 @@ pub(super) async fn submit(
         .send(&ctx.paths)
         .await?;
     let message = format!(
-        "Review {} of {} is submitted: {}.",
-        review.id,
+        "{} of {} is submitted: {}.",
+        review.selector(),
         review.workspace,
         review.status()
     );
@@ -78,7 +78,7 @@ pub(super) async fn only_pending(ctx: &Context) -> Result<Option<SpaceSelector>>
 
 fn names(reviews: &[Review]) -> String {
     (reviews.iter())
-        .map(|review| format!("{} (review {})", review.workspace, review.id))
+        .map(|review| format!("{} ({})", review.workspace, review.selector()))
         .collect::<Vec<_>>()
         .join(", ")
 }

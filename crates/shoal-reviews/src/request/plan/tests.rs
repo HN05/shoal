@@ -4,6 +4,7 @@ use crate::reviews::ReviewTarget;
 fn found(state: ReviewState, head: &str) -> ReviewerRow {
     ReviewerRow {
         id: ReviewId(4),
+        selector: crate::reviews::selector(Some(shoal_ids::space_ids::SpaceNumber::new(3)), 2),
         lead: ReviewId(4),
         reviewer: "reviewer".into(),
         agent: crate::agent::Agent::unchecked("claude".into()),
@@ -61,7 +62,9 @@ fn a_reviewer_still_writing_answers_for_its_commit_and_refuses_another() {
     );
     let refused = plan(Some(&writing), true, false, &"two".into()).unwrap_err();
     assert!(
-        refused.to_string().contains("shoal review cancel 4"),
+        refused
+            .to_string()
+            .contains("shoal review cancel s3/review2"),
         "{refused}"
     );
 }

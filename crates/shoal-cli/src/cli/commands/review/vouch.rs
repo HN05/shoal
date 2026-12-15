@@ -24,6 +24,6 @@ pub(super) async fn vouch(
         true => "vouch withdrawn",
         false => "vouched for",
     };
-    ctx.emit(&format!("Review {}: {done}.", review.id), review)?;
+    ctx.emit(&format!("{}: {done}.", review.selector()), review)?;
     Ok(0)
 }

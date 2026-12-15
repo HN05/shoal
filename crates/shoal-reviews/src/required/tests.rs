@@ -334,15 +334,14 @@ async fn a_commit_s_open_finding_keeps_its_series_unattested() {
     let series = fixture.request_review().await;
     let first = series
         .first()
-        .map(|review| review.id)
-        .unwrap_or(ReviewId(0));
-    fixture.blocker(first).await;
+        .expect("a series of two commits has a first review");
+    fixture.blocker(first.id).await;
     for review in &series {
         fixture.submit_review(review.id).await;
     }
     let refusal = fixture.refusal(&head).await.unwrap_or_default();
     assert!(
-        refusal.contains(&format!("review {first} of")) && refusal.contains("unresolved"),
+        refusal.contains(&format!("{} of", first.selector())) && refusal.contains("unresolved"),
         "{refusal}"
     );
 }

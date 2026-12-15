@@ -44,10 +44,10 @@ pub(crate) fn plan(
         (ReviewState::Pending, reviewed) => {
             let reviewed = reviewed.as_ref().map_or("another commit", CommitId::short);
             bail!(
-                "its reviewer is still writing review {} of {reviewed}; wait for it, or cancel it \
-                 with shoal review cancel {}",
-                found.id,
-                found.id
+                "its reviewer is still writing {} of {reviewed}; wait for it, or cancel it with \
+                 shoal review cancel {}",
+                found.selector,
+                found.selector
             )
         }
         (ReviewState::Finished | ReviewState::Cancelled, _) => Ok(Plan::Wake {

@@ -4745,6 +4745,11 @@
           "format": "int64",
           "type": "integer"
         },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "reviewer": {
           "anyOf": [
             {
@@ -4769,6 +4774,7 @@
       },
       "required": [
         "id",
+        "number",
         "state",
         "status",
         "unresolved"

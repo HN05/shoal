@@ -111,7 +111,7 @@ impl Reviews {
                 };
                 let moved =
                     crate::store::submit(tx, &*records, id, &workspace_id, &submitted, now)?;
-                crate::store::ensure_moved(id, moved)
+                crate::store::ensure_moved(moved)
             })
             .await?;
         daemon.threads().review_threads_changed(&workspace).await;
@@ -208,7 +208,7 @@ impl Reviews {
             .store
             .write(move |tx| {
                 let cancelled = crate::store::cancel(tx, &*records, id, by.as_ref(), now)?;
-                crate::store::ensure_moved(id, cancelled)?;
+                crate::store::ensure_moved(cancelled)?;
                 Ok(crate::store::ends_request(&tx.state(), id))
             })
             .await?;
@@ -223,16 +223,20 @@ impl Reviews {
             if ends_request {
                 self.deliver(daemon, id).await;
             }
-            tell_reviewer_cancelled(daemon, id, &reviewer.id).await;
+            tell_reviewer_cancelled(daemon, &review, &reviewer.id).await;
         }
         self.review(daemon, id).await
     }
 }
 
-/// Tell the reviewer in `reviewer` that review `id`, which it writes, was
+/// Tell the reviewer in `reviewer` that `review`, which it writes, was
 /// cancelled.
-async fn tell_reviewer_cancelled(daemon: &dyn Daemon, id: ReviewId, reviewer: &SpaceId) {
-    let stop = format!("Review {id} was cancelled; stop writing it and run shoal sleep.");
+async fn tell_reviewer_cancelled(daemon: &dyn Daemon, review: &Review, reviewer: &SpaceId) {
+    let stop = format!(
+        "{} was cancelled; stop writing it and run shoal sleep.",
+        review.selector()
+    );
+    let id = review.id;
     let told = daemon
         .messages()
         .message(reviewer, AlertKind::Message, stop);
@@ -308,8 +312,8 @@ fn writes(review: &Review, writer: &Writer) -> bool {
 fn ensure_writes(review: &Review, writer: &Writer) -> Result<()> {
     ensure!(
         writes(review, writer),
-        "review {} is {}'s, who submits or cancels it",
-        review.id,
+        "{} is {}'s, who submits or cancels it",
+        review.selector(),
         review.author.label()
     );
     Ok(())

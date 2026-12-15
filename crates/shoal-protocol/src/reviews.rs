@@ -1,10 +1,11 @@
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
+use shoal_selectors::{ReviewItem, Reviewed, Selector};
 use shoal_states::states;
 
 use crate::space_names::SpaceName;
@@ -182,6 +183,8 @@ pub struct Review {
     pub number: u32,
     pub workspace_id: SpaceId,
     pub workspace: SpaceName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_number: Option<SpaceNumber>,
     pub target: ReviewTarget,
     pub author: Author,
     pub state: ReviewState,
@@ -244,7 +247,22 @@ pub enum Posted {
     Failed { error: String },
 }
 
+/// The selector of the review numbered `number` in the workspace
+/// numbered `workspace`.
+pub fn selector(workspace: Option<SpaceNumber>, number: u32) -> Selector {
+    Selector::Review(ReviewItem {
+        reviewed: Reviewed::Space(workspace),
+        number,
+    })
+}
+
 impl Review {
+    /// Its selector, `s3/review2`, or `review2` without its workspace's
+    /// number.
+    pub fn selector(&self) -> Selector {
+        selector(self.workspace_number, self.number)
+    }
+
     pub fn reviewer(&self) -> Option<&ThreadSpace> {
         match &self.author {
             Author::Reviewer { space, .. } => Some(space),
@@ -345,6 +363,7 @@ impl Review {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewStatus {
     pub id: ReviewId,
+    pub number: u32,
     pub state: ReviewState,
     pub status: String,
     pub unresolved: usize,
@@ -356,6 +375,7 @@ impl From<&Review> for ReviewStatus {
     fn from(review: &Review) -> Self {
         Self {
             id: review.id,
+            number: review.number,
             state: review.state,
             status: review.status(),
             unresolved: review.unresolved().count(),

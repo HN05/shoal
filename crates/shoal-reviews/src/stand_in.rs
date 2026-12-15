@@ -13,7 +13,7 @@ use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::code::{CodeAt, CodeRef, CodeState};
 use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::reviews::{ReviewId, Severity};
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{
     Finding, Holder, NewPost, Outcome, Post, Resolution, Sender, Side, Thread, ThreadKind,
     ThreadSpace,
@@ -378,18 +378,15 @@ impl Records for StandInRecords {
 }
 
 impl SpaceRecords for StandInRecords {
-    /// The workspace's name, or the name of the space `parent` above it.
-    fn space_name(&self, _db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
-        Ok(match id.as_str() {
+    /// The workspace, or the space `parent` above it, by its name.
+    fn thread_space(&self, _db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
+        let name = match id.as_str() {
             id if id == self.workspace => Some(self.name.into()),
             "parent" => Some("coordinator".into()),
             _ => None,
-        })
-    }
-
-    fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
+        };
         Ok(ThreadSpace {
-            name: self.space_name(db, id)?,
+            name,
             ..ThreadSpace::here(id.clone())
         })
     }

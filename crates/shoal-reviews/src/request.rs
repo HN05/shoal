@@ -354,7 +354,7 @@ impl Reviews {
         let cancelled = (self.store)
             .write(move |tx| store::cancel(tx, &*records, id, None, now))
             .await?;
-        store::ensure_moved(id, cancelled)
+        store::ensure_moved(cancelled)
     }
 
     /// Record the review of `reviewed`'s work that the reviewer in `space`,
@@ -409,11 +409,15 @@ impl Reviews {
         terms: Terms,
     ) -> Result<String> {
         let records = self.records.clone();
-        let parts = (self.store)
-            .read(move |db| store::series_of(db, &*records, id))
+        let (review, parts) = (self.store)
+            .read(move |db| {
+                let review = store::selector(db.state(), id)
+                    .with_context(|| format!("review {id} does not exist"))?;
+                Ok((review, store::series_of(db, &*records, id)?))
+            })
             .await?;
         let asked = task::Asked {
-            id,
+            review,
             subject,
             reviewer,
             parts: &parts,

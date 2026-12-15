@@ -42,8 +42,8 @@ pub(super) async fn request(
 fn requested(review: &Review) -> String {
     let head = review.head.as_ref().map_or("", |head| head.short());
     format!(
-        "Review {} of {} at {head}: {} by {}. Its findings arrive as a message.",
-        review.id,
+        "{} of {} at {head}: {} by {}. Its findings arrive as a message.",
+        review.selector(),
         review.workspace,
         review.status(),
         review.author.label()

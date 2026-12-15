@@ -3,20 +3,17 @@
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
-use crate::{
-    model::Workspace,
-    reviews::{Review, ReviewId},
-    validate::MAX_AGENT_MESSAGE_LEN,
-};
+use crate::{model::Workspace, reviews::Review, validate::MAX_AGENT_MESSAGE_LEN};
 use shoal_protocol::threads::Thread;
+use shoal_selectors::Selector;
 
 use super::{Subject, design};
 
-/// What a request asked of a reviewer: review `id` of `subject`, for the
+/// What a request asked of a reviewer: `review` of `subject`, for the
 /// reviewer whose workspace `reviewer` has its commit checked out, and
-/// under `unit = "commit"`, the reviews of each commit, `id` the first.
+/// under `unit = "commit"`, the reviews of each commit, `review` the first.
 pub(super) struct Asked<'a> {
-    pub id: ReviewId,
+    pub review: Selector,
     pub subject: &'a Subject,
     pub reviewer: &'a Workspace,
     pub parts: &'a [Review],
@@ -43,7 +40,7 @@ pub(super) fn message(
 /// is compared with, and each commit it reviews on its own.
 fn request(asked: &Asked<'_>) -> String {
     let Asked {
-        id,
+        review,
         subject,
         reviewer,
         parts,
@@ -60,7 +57,7 @@ fn request(asked: &Asked<'_>) -> String {
     let path = reviewer.path.display();
     if parts.is_empty() {
         return format!(
-            "Review {id}: review {work}. Your workspace, {path}, has the commit under review, \
+            "{review}: review {work}. Your workspace, {path}, has the commit under review, \
              {head}, checked out; compare it with {base}, as `git diff {base}...{head}` does."
         );
     }
@@ -85,15 +82,16 @@ fn commit_lines(parts: &[Review]) -> String {
         let (Some(commit), Some(of)) = (&part.head, &part.part) else {
             continue;
         };
-        let line = format!("\n- Review {}: {} {}", part.id, commit.short(), of.subject);
+        let line = format!("\n- {}: {} {}", part.selector(), commit.short(), of.subject);
         let line: String = line.chars().take(COMMIT_LINE_CHARS).collect();
         if lines.len() + line.len() > MAX_AGENT_MESSAGE_LEN / 4 {
-            let last = parts.last().map_or(part.id, |last| last.id);
+            let last = parts.last().unwrap_or(part);
             let _ = write!(
                 lines,
-                "\n- Reviews {} to {last}: the {} commits after these, in the series' order; \
-                 shoal view review<ID> names each one's commit.",
-                part.id,
+                "\n- Reviews {} to {}: the {} commits after these, in the series' order; \
+                 shoal view names each one's commit.",
+                part.selector(),
+                last.selector(),
                 parts.len() - shown
             );
             break;

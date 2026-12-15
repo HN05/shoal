@@ -124,27 +124,27 @@ impl<'a> Ended<'a> {
 /// What the workspace's agents receive: a finished review's summary and
 /// findings, with the commands that answer them, or why it ended without.
 fn agent_message(review: &Review) -> String {
-    let id = review.id;
+    let id = review.selector();
     match review.state {
         ReviewState::Finished if review.reviewer().is_none() => comments_message(review),
         ReviewState::Finished => findings_message(review),
         ReviewState::Pending | ReviewState::Cancelled => {
-            format!("Review {id} was cancelled. Request another with shoal review request.")
+            format!("{id} was cancelled. Request another with shoal review request.")
         }
     }
 }
 
 fn findings_message(review: &Review) -> String {
-    let id = review.id;
+    let id = review.selector();
     let summary = review.summary.as_deref().unwrap_or_default();
     if review.threads.is_empty() && review.reopened.is_empty() {
-        return format!("Review {id} finished with no findings: {summary}");
+        return format!("{id} finished with no findings: {summary}");
     }
     let counts = match severity_counts(&review.threads) {
         counts if counts.is_empty() => "no new findings".to_owned(),
         counts => counts,
     };
-    let message = format!("Review {id} finished: {counts}. {summary}");
+    let message = format!("{id} finished: {counts}. {summary}");
     let ending = format!(
         "\n\nEach finding is a thread you hold. Before fixing one, run shoal thread switch \
          <thread> so the edits you make are its; then resolve it with shoal thread resolve \
@@ -165,7 +165,7 @@ fn raised(review: &Review) -> Vec<Listed<'_>> {
             thread,
             reopened,
             commit,
-            review: review.id,
+            review,
         }
     };
     (review.threads.iter().map(listed(false)))
@@ -180,7 +180,7 @@ fn series_message(series: &[Review]) -> String {
     let (Some(first), Some(last)) = (series.first(), series.last()) else {
         return String::new();
     };
-    let (first_id, last_id) = (first.id, last.id);
+    let (first_id, last_id) = (first.selector(), last.selector());
     if series
         .iter()
         .all(|part| part.state != ReviewState::Finished)
@@ -220,7 +220,7 @@ fn series_message(series: &[Review]) -> String {
 /// What the workspace's agents receive of a review the user or a space
 /// wrote: its verdict, summary and comments, which its writer resolves.
 fn comments_message(review: &Review) -> String {
-    let (id, by) = (review.id, review.author.label());
+    let (id, by) = (review.selector(), review.author.label());
     let head = review.head.as_ref().map_or("", CommitId::short);
     let summary =
         (review.summary.as_deref()).map_or(String::new(), |summary| format!(" {summary}"));
@@ -229,15 +229,14 @@ fn comments_message(review: &Review) -> String {
             Some(Verdict::Approve) => "approved",
             _ => "reviewed",
         };
-        return format!("Review {id}: {by} {verdict} your work at {head}.{summary}");
+        return format!("{id}: {by} {verdict} your work at {head}.{summary}");
     }
     let approved = match review.verdict {
         Some(Verdict::Approve) => ", approving it once they are settled",
         _ => "",
     };
     let counts = severity_counts(&review.threads);
-    let message =
-        format!("Review {id}: {by} reviewed your work at {head}{approved}: {counts}.{summary}");
+    let message = format!("{id}: {by} reviewed your work at {head}{approved}: {counts}.{summary}");
     let ending = format!(
         "\n\nEach comment is a thread you hold, which {by} resolves. Before working on one, run \
          shoal thread switch <thread> so the edits you make are its; then say what you did \
@@ -253,7 +252,7 @@ struct Listed<'a> {
     thread: &'a Thread,
     reopened: bool,
     commit: Option<&'a CommitId>,
-    review: ReviewId,
+    review: &'a Review,
 }
 
 /// `message` followed by as many of the threads `entries` as fit, then
@@ -286,12 +285,15 @@ const OMITTED_ROOM: usize = 192;
 
 /// Which reviews show the threads `rest`, which an alert leaves out.
 fn where_shown(rest: &[Listed<'_>]) -> String {
-    let ids = rest.iter().map(|listed| listed.review);
-    match (ids.clone().min(), ids.max()) {
-        (Some(first), Some(last)) if first != last => {
-            format!("reviews {first} to {last} hold them, and shoal view review<ID> shows each.")
-        }
-        (Some(id), _) => format!("shoal view review{id} shows them."),
+    let reviews = rest.iter().map(|listed| listed.review);
+    let first = reviews.clone().min_by_key(|review| review.id);
+    match (first, reviews.max_by_key(|review| review.id)) {
+        (Some(first), Some(last)) if first.id != last.id => format!(
+            "reviews {} to {} hold them, and shoal view <review> shows each.",
+            first.selector(),
+            last.selector()
+        ),
+        (Some(review), _) => format!("shoal view {} shows them.", review.selector()),
         (None, _) => String::new(),
     }
 }
@@ -324,18 +326,18 @@ fn commit_lines(series: &[Review], written: usize) -> String {
             ReviewState::Finished => part.summary.as_deref().unwrap_or_default(),
             ReviewState::Pending | ReviewState::Cancelled => "cancelled",
         };
-        let line = format!("\n- Review {}, {commit} {subject}: {said}", part.id);
+        let line = format!("\n- {}, {commit} {subject}: {said}", part.selector());
         let line: String = (line.replace(['\n', '\t'], " ").chars())
             .take(COMMIT_LINE_CHARS)
             .collect();
         if written + lines.len() + line.len() > MAX_AGENT_MESSAGE_LEN / 2 {
             let left = series.len() - shown;
-            let last = series.last().map_or(part.id, |last| last.id);
+            let last = series.last().unwrap_or(part);
             let _ = write!(
                 lines,
-                "\n- {left} more are not shown: reviews {} to {last}, which shoal view \
-                 review<ID> shows.",
-                part.id
+                "\n- {left} more are not shown: reviews {} to {}, which shoal view shows.",
+                part.selector(),
+                last.selector()
             );
             break;
         }
@@ -349,13 +351,14 @@ fn commit_lines(series: &[Review], written: usize) -> String {
 /// of a long series leave room for the findings.
 const COMMIT_LINE_CHARS: usize = 240;
 
-/// The coordinator's one line, such as "review 17 finished: 1 blocker".
+/// The coordinator's one line, such as "s3/review2 finished: 1 blocker".
 fn notice(review: &Review) -> String {
-    format!("review {} {}", review.id, review.status())
+    format!("{} {}", review.selector(), review.status())
 }
 
 /// The coordinator's one line of a series reviewed commit by commit, such
-/// as "reviews 17 to 21 finished commit by commit: 1 blocker".
+/// as "reviews s3/review2 to s3/review6 finished commit by commit: 1
+/// blocker".
 fn series_notice(series: &[Review]) -> String {
     let (Some(first), Some(last)) = (series.first(), series.last()) else {
         return String::new();
@@ -369,7 +372,8 @@ fn series_notice(series: &[Review]) -> String {
     };
     format!(
         "reviews {} to {} finished commit by commit: {found}",
-        first.id, last.id
+        first.selector(),
+        last.selector()
     )
 }
 

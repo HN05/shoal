@@ -12,12 +12,13 @@ use crate::{
     git::series::SeriesCommit,
     influences,
     reviews::{
-        Author, CommitPart, Influence, Posted, Review, ReviewId, ReviewState, ReviewStatus,
+        self, Author, CommitPart, Influence, Posted, Review, ReviewId, ReviewState, ReviewStatus,
         ReviewTarget, Verdict,
     },
 };
 use shoal_protocol::threads::ThreadSpace;
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
+use shoal_selectors::Selector;
 
 mod opener;
 pub(crate) mod records;
@@ -27,23 +28,34 @@ pub(crate) mod target;
 
 pub(crate) use opener::{Opener, OpenerKind};
 
-/// Refuse the request whose move of review `id` found it `moved`
+/// Refuse the request whose move of the review found it `moved`
 /// elsewhere, naming the state it holds.
-pub(crate) fn ensure_moved(id: ReviewId, moved: Transition<ReviewState>) -> Result<()> {
+pub(crate) fn ensure_moved(moved: Transition<ReviewState>) -> Result<()> {
     match moved {
         Transition::Moved => Ok(()),
-        Transition::Stale(state) => Err(refusal(id, Some(state))),
-        Transition::Gone => Err(refusal(id, None)),
+        Transition::Stale(state) => Err(refusal(Some(state))),
+        Transition::Gone => Err(refusal(None)),
     }
 }
 
-/// The refusal of a request that review `id` no longer takes, as it holds
+/// The refusal of a request that the review no longer takes, as it holds
 /// `state`, or none once it is gone.
-pub(crate) fn refusal(id: ReviewId, state: Option<ReviewState>) -> anyhow::Error {
+pub(crate) fn refusal(state: Option<ReviewState>) -> anyhow::Error {
     match state {
-        Some(state) => anyhow!("review {id} is {state}"),
-        None => anyhow!("review {id} is gone"),
+        Some(state) => anyhow!("the review is {state}"),
+        None => anyhow!("the review is gone"),
     }
+}
+
+/// The selector of review `id`, such as `s3/review2`, while it exists.
+pub(crate) fn selector(state: &State, id: ReviewId) -> Option<Selector> {
+    let review = stored(state, id)?;
+    Some(stored_selector(state, review))
+}
+
+fn stored_selector(state: &State, review: &StoredReview) -> Selector {
+    let workspace = shoal_store::spaces::named(state, &review.workspace_id);
+    reviews::selector(workspace.and_then(|named| named.number), review.number)
 }
 
 /// The commit a review covers and the one it is compared with.
@@ -167,10 +179,10 @@ pub fn request_series(
 /// so of two requests at once the second is refused before its reviewer's
 /// checkout moves.
 fn ensure_free(state: &State, reviewer: &SpaceId) -> Result<()> {
-    if let Some(review) = reviewing(state, reviewer) {
+    if let Some(review) = reviewing(state, reviewer).and_then(|id| selector(state, id)) {
         anyhow::bail!(
-            "its reviewer is still writing review {review}; wait for it, or cancel it with \
-             shoal review cancel {review}"
+            "its reviewer is still writing {review}; wait for it, or cancel it with shoal \
+             review cancel {review}"
         );
     }
     Ok(())
@@ -387,6 +399,7 @@ fn reviewer_rows<'s>(
                 .map_or(review.head.clone(), |part| Some(part.series.clone()));
             Some(select::ReviewerRow {
                 id: review.id,
+                selector: stored_selector(state, review),
                 lead,
                 influenced: influences::influenced(state, &review.opener_id),
                 reviewer: review.opener_id.clone(),
@@ -569,13 +582,15 @@ pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option
         .transpose()
 }
 
-/// `review` with its workspace's name, and the number and name of the
-/// space that wrote it, or none once the workspace is gone.
+/// `review` with its workspace's name and number, and the number and name
+/// of the space that wrote it, or none once the workspace is gone.
 fn named(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Option<Review>> {
-    let Some(name) = records.spaces().space_name(db, &review.workspace_id)? else {
+    let workspace = records.spaces().thread_space(db, &review.workspace_id)?;
+    let Some(name) = workspace.name else {
         return Ok(None);
     };
     review.workspace = name;
+    review.workspace_number = workspace.number;
     if let Author::Space { space } | Author::Reviewer { space, .. } = &mut review.author {
         *space = records.spaces().thread_space(db, &space.id)?;
     }
@@ -654,6 +669,7 @@ fn review(stored: &StoredReview) -> Review {
         workspace_id: stored.workspace_id.clone(),
         // Read from the spaces' records by [`named`].
         workspace: SpaceName::from(String::new()),
+        workspace_number: None,
         target: target::read(&stored.target),
         author: author(stored),
         state: stored.state,

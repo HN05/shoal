@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
-use shoal_store::{Key, State};
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
+use shoal_store::{Key, State};
 
 use super::{OpenerKind, target::Stored as StoredTarget};
 use crate::agent::Agent;

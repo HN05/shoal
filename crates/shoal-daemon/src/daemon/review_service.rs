@@ -305,10 +305,6 @@ impl Records for ReviewRecords {
 }
 
 impl SpaceRecords for ReviewRecords {
-    fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
-        Ok(super::spaces::space_name(db.state(), id))
-    }
-
     fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
         super::threads::thread_space(db, id)
     }

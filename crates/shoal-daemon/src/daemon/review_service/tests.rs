@@ -280,7 +280,7 @@ async fn a_request_starts_a_reviewer_below_the_workspace_at_its_head() {
     commit(&fixture.workspace, "two");
     let refused = request(manager, &fixture.workspace).await.unwrap_err();
     assert!(
-        format!("{refused:#}").contains("still writing review"),
+        format!("{refused:#}").contains(&format!("still writing {}", review.selector())),
         "{refused:#}"
     );
 }
@@ -314,8 +314,11 @@ async fn a_reviewers_findings_reach_the_workspace_and_a_later_request_wakes_it()
     let moved_head = shoal_core::test_support::git(&moved.path, &["rev-parse", "HEAD"]);
     assert_eq!(moved_head.trim(), head);
     let unread = manager.agents.unread_messages(&reviewer).await.unwrap();
-    let told = (unread.alerts.iter())
-        .any(|alert| alert.message.contains(&format!("Review {}", second.id)));
+    let told = (unread.alerts.iter()).any(|alert| {
+        alert
+            .message
+            .starts_with(&format!("{}: review", second.selector()))
+    });
     assert!(told, "{:?}", unread.alerts);
 }
 

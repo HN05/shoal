@@ -5603,6 +5603,7 @@ dependencies = [
  "shoal-interface-derive",
  "shoal-protocol",
  "shoal-refs",
+ "shoal-selectors",
  "shoal-store",
  "tempfile",
  "tokio",

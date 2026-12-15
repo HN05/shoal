@@ -41,6 +41,7 @@ fn agent(name: &str) -> Agent {
 fn reviewer_row(id: i64, reviewer: &str, by: &str, subject: u32) -> ReviewerRow {
     ReviewerRow {
         id: ReviewId(id),
+        selector: crate::reviews::selector(None, 1),
         lead: ReviewId(id),
         reviewer: reviewer.into(),
         agent: agent(by),

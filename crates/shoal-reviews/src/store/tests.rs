@@ -215,7 +215,7 @@ async fn submitting_a_cancelled_review_records_nothing_and_is_refused_by_its_sta
             assert_eq!(submitted, Transition::Stale(ReviewState::Cancelled));
             let review = load(&tx.read(), &records, id)?.unwrap();
             assert_eq!((review.summary, review.verdict), (None, None));
-            let refused = ensure_moved(id, submitted).unwrap_err().to_string();
+            let refused = ensure_moved(submitted).unwrap_err().to_string();
             assert!(refused.contains("is cancelled"), "{refused}");
             Ok(())
         })
@@ -225,11 +225,9 @@ async fn submitting_a_cancelled_review_records_nothing_and_is_refused_by_its_sta
 
 #[test]
 fn a_request_whose_review_is_gone_is_refused_as_gone() {
-    let refused = ensure_moved(ReviewId(3), Transition::Gone)
-        .unwrap_err()
-        .to_string();
+    let refused = ensure_moved(Transition::Gone).unwrap_err().to_string();
     assert!(refused.contains("gone"), "{refused}");
-    assert!(ensure_moved(ReviewId(3), Transition::Moved).is_ok());
+    assert!(ensure_moved(Transition::Moved).is_ok());
 }
 
 #[tokio::test]
@@ -244,7 +242,7 @@ async fn a_reviewer_writes_one_review_at_a_time_and_the_newest_shows_while_it_do
             // A second request while it writes is refused in its write.
             let refused = requested(tx, &ReviewTarget::Workspace, "other").unwrap_err();
             assert!(
-                refused.to_string().contains("still writing review"),
+                refused.to_string().contains("still writing s1/review1"),
                 "{refused}"
             );
             // The pending review a reviewer writes shows as the latest.

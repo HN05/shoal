@@ -164,9 +164,8 @@ impl Reviews {
     pub async fn vouch(&self, daemon: &dyn Daemon, id: ReviewId, undo: bool) -> Result<Review> {
         self.store
             .write(move |tx| {
-                let reviewer = store::reviewer(&tx.state(), id).with_context(|| {
-                    format!("review {id} has no reviewer that anyone could influence")
-                })?;
+                let reviewer = store::reviewer(&tx.state(), id)
+                    .context("the review has no reviewer that anyone could influence")?;
                 let count = during(of_reviewer(&tx.state(), &reviewer), id).count();
                 store::set_vouched(tx, id, if undo { 0 } else { count });
                 Ok(())
@@ -244,7 +243,7 @@ pub fn record_reviewer_agreement(
     };
     ensure!(
         *by == reviewer,
-        "only the reviewer of review {id}, or the user, agrees to settle its finding"
+        "only the review's reviewer, or the user, agrees to settle its finding"
     );
     let heard = of_reviewer(&tx.state(), &reviewer);
     if heard.is_empty() {

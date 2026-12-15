@@ -1,6 +1,7 @@
 //! Which of a workspace's reviews a query names, decided over their rows.
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
+use shoal_selectors::Selector;
 
 use super::records::StoredReview;
 use crate::{
@@ -17,6 +18,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReviewerRow {
     pub id: ReviewId,
+    pub selector: Selector,
     pub lead: ReviewId,
     pub reviewer: SpaceId,
     pub agent: Agent,

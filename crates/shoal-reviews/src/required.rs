@@ -258,11 +258,11 @@ fn refusal(attestation: Attestation<'_>, gate: Gate, head: &CommitId) -> String 
     match attestation {
         Attestation::Failure(review) => unresolved(review, head),
         Attestation::Pending(review) => format!(
-            "{command} waits for review {} of {}, which its reviewer still writes; wait for it \
-             with shoal watch review {}",
-            review.id,
+            "{command} waits for {} of {}, which its reviewer still writes; wait for it with \
+             shoal watch {}",
+            review.selector(),
             head.short(),
-            review.id
+            review.selector()
         ),
         Attestation::Unattested {
             influenced: Some(review),
@@ -282,7 +282,7 @@ fn refusal(attestation: Attestation<'_>, gate: Gate, head: &CommitId) -> String 
 /// How the reviewer of `review` was influenced, naming the review.
 fn influence(review: &Review) -> String {
     let influenced = review.influenced().unwrap_or_default();
-    format!("review {} had {influenced}", review.id)
+    format!("{} had {influenced}", review.selector())
 }
 
 /// The refusal for a review of `head` whose threads are not all resolved,
@@ -294,7 +294,7 @@ fn unresolved(review: &Review, head: &CommitId) -> String {
         }
         Author::User | Author::Space { .. } => "has unresolved comments, which its writer resolves",
     };
-    let mut text = format!("review {} of {} {resolves}:", review.id, head.short());
+    let mut text = format!("{} of {} {resolves}:", review.selector(), head.short());
     for thread in review.unresolved() {
         let _ = write!(text, "\n  {}", thread.finding_line());
     }

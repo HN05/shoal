@@ -118,7 +118,7 @@ fn workspace_status_cell(
 pub fn review_label(review: &crate::reviews::ReviewStatus) -> String {
     let by = (review.reviewer.as_ref())
         .map_or_else(String::new, |reviewer| format!(" by {}", reviewer.label()));
-    format!("review {} {}{by}", review.id, review.status)
+    format!("review{} {}{by}", review.number, review.status)
 }
 
 fn usage_cell(workspace: &Workspace) -> Cell {

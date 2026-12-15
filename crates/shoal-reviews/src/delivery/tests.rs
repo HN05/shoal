@@ -2,6 +2,7 @@ use super::*;
 use crate::reviews::{Author, ReviewTarget, Severity};
 use crate::stand_in::finding;
 use crate::time::UnixTime;
+use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::threads::ThreadSpace;
 
 fn review(state: ReviewState, findings: u32) -> Review {
@@ -10,6 +11,7 @@ fn review(state: ReviewState, findings: u32) -> Review {
         number: 1,
         workspace_id: "work".into(),
         workspace: "fix-login".into(),
+        workspace_number: Some(SpaceNumber::new(3)),
         target: ReviewTarget::Workspace,
         author: Author::Reviewer {
             space: ThreadSpace::here("reviewer".into()),
@@ -98,7 +100,7 @@ fn a_cancelled_review_says_so() {
 fn part(id: i64, commit: &str, position: u32, (state, findings): (ReviewState, u32)) -> Review {
     Review {
         id: ReviewId(id),
-        number: 1,
+        number: u32::try_from(id - 15).unwrap(),
         head: Some(commit.into()),
         summary: Some(format!("Summary {position}.")),
         part: Some(crate::reviews::CommitPart {
@@ -129,10 +131,10 @@ fn a_series_is_delivered_once_its_last_commit_s_review_ended() {
     let ended = Ended::of(&first, &done).expect("a series whose every review ended is delivered");
     let message = ended.agent_message();
     for expected in [
-        "Reviews 17 to 18",
+        "Reviews s3/review2 to s3/review3",
         "1 blocker",
-        "Review 17, c1c1c1c Commit 1: Summary 1.",
-        "Review 18, c2c2c2c Commit 2: Summary 2.",
+        "s3/review2, c1c1c1c Commit 1: Summary 1.",
+        "s3/review3, c2c2c2c Commit 2: Summary 2.",
         "s1/t1 blocker at src/a.rs:7: Problem 1 (commit c1c1c1c)",
         "git commit --fixup",
     ] {
@@ -140,7 +142,10 @@ fn a_series_is_delivered_once_its_last_commit_s_review_ended() {
     }
     assert!(message.ends_with(AUTOMATED_NOTE), "{message}");
     let notice = ended.notice();
-    assert!(notice.contains("reviews 17 to 18"), "{notice}");
+    assert!(
+        notice.contains("reviews s3/review2 to s3/review3"),
+        "{notice}"
+    );
     assert!(notice.contains("1 blocker"), "{notice}");
 }
 
@@ -151,7 +156,7 @@ fn a_series_cancelled_partway_delivers_what_its_finished_reviews_found() {
     let series = [finished.clone(), cancelled.clone()];
     let message = series_message(&series);
     assert!(
-        message.contains("Review 18, c2c2c2c Commit 2: cancelled"),
+        message.contains("s3/review3, c2c2c2c Commit 2: cancelled"),
         "{message}"
     );
     assert!(message.contains("Problem 1"), "{message}");
@@ -177,7 +182,7 @@ fn a_long_series_with_long_summaries_fits_one_agent_message() {
     assert!(message.contains("more are not shown: reviews"), "{message}");
     assert!(message.contains("Problem 1"), "{message}");
     // The findings left out are those of the later reviews.
-    assert!(message.contains("to 46 hold them"), "{message}");
+    assert!(message.contains("to s3/review31 hold them"), "{message}");
     assert!(message.ends_with(AUTOMATED_NOTE), "{message}");
 }
 

@@ -6513,6 +6513,7 @@ class Review:
     number: int
     workspace_id: SpaceId
     workspace: SpaceName
+    workspace_number: Optional[SpaceNumber] = _runtime.field(absent=None)
     target: ReviewTarget
     author: Author
     state: ReviewState
@@ -6570,6 +6571,7 @@ class ReviewMark:
 @dataclass(frozen=True)
 class ReviewStatus:
     id: int
+    number: int
     state: ReviewState
     status: str
     unresolved: int
@@ -6922,6 +6924,7 @@ class ShownReview:
     number: int
     workspace_id: SpaceId
     workspace: SpaceName
+    workspace_number: Optional[SpaceNumber] = _runtime.field(absent=None)
     target: ReviewTarget
     author: Author
     state: ReviewState

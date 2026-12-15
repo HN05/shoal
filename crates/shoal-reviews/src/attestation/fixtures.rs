@@ -18,6 +18,7 @@ pub(crate) fn review(
         number: 1,
         workspace_id: "work".into(),
         workspace: "fix-login".into(),
+        workspace_number: None,
         target: ReviewTarget::Workspace,
         author,
         state,
