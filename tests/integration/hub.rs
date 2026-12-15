@@ -1,6 +1,7 @@
 mod alerts;
 mod apps;
 mod attaching;
+mod cleanup;
 mod demos;
 mod directory;
 mod files;
