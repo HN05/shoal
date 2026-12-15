@@ -1517,7 +1517,8 @@ daemon restarts.
 Startup and reload skip invalid fields or sections; malformed TOML makes a
 file absent. Valid settings still apply, and skipped values use lower layers
 or built-in defaults, including permissions. Reload retains no stale values.
-The daemon alerts you about skipped settings and how to fix them, once per
+The reload command prints the current errors on every call. The daemon
+alerts you about skipped settings and how to fix them, once per
 unresolved error while it runs. It leaves your files intact. Repair them,
 check them, and reload global files again; repository and worktree files apply
 on the next read. Shared config and shared repositories' local config sync

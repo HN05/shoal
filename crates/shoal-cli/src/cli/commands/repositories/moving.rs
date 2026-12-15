@@ -15,7 +15,6 @@ use anyhow::{Result, ensure};
 use crate::{
     cli::{
         args::repository::RepoMoveArgs,
-        client,
         context::{CommandContext, Context},
         leaf::{Effect, LeafCommand},
         output::{Palette, Style},
@@ -238,6 +237,6 @@ async fn save_root(ctx: &Context, root: &Path) -> Result<()> {
             value: Some(value.to_string()),
         }],
     )?;
-    client::reload_config(&ctx.paths).await?;
+    crate::client::config::reload(&ctx.paths).await?;
     Ok(())
 }

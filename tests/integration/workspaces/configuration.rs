@@ -743,3 +743,42 @@ fn agents_git_over_https_uses_the_hosts_agent_token() {
     let stdout = String::from_utf8(other.stdout).unwrap();
     assert!(stdout.contains("password=usertoken\n"), "{stdout}");
 }
+
+#[test]
+fn reload_prints_skipped_settings_even_when_the_alert_was_already_reported() -> anyhow::Result<()> {
+    let fixture = Fixture::new();
+    let path = fixture.root.path().join(".config/shoal/shared/config.toml");
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| anyhow::anyhow!("config has no parent"))?,
+    )?;
+    let broken = "[machine.agents.claude]\nskill_dir = '~/skills'\n";
+    fs::write(&path, broken)?;
+    for _ in 0..2 {
+        let output = fixture.run(&["config", "reload"]);
+        assert!(output.status.success(), "{}", printed(&output));
+        let stderr = String::from_utf8(output.stderr)?;
+        assert!(stderr.contains("machine.agents"), "{stderr}");
+        assert!(stderr.contains("agents.profiles"), "{stderr}");
+        assert!(stderr.contains(&path.display().to_string()), "{stderr}");
+    }
+    let alerts = fixture.ok(&["alert", "list", "--keep-unread"]);
+    let alerts = alerts
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("alerts are not an array"))?;
+    assert_eq!(
+        alerts
+            .iter()
+            .filter(|alert| alert["kind"] == "config_ignored")
+            .count(),
+        1,
+        "{alerts:?}"
+    );
+    assert_eq!(fs::read_to_string(&path)?, broken);
+    fs::write(path, "")?;
+    let output = fixture.run(&["config", "reload"]);
+    assert!(output.status.success(), "{}", printed(&output));
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(!stderr.contains("machine.agents"), "{stderr}");
+    Ok(())
+}

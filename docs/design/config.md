@@ -128,12 +128,15 @@ The daemon alerts the user about skipped settings on startup, reload and
 repository reads. Alerts identify the affected machine through their source,
 and name the repository or worktree, file, setting, position when available
 and reason. They explain fallback and repair. `shoal config show` includes
-the diagnostics in its warnings.
+the diagnostics in its warnings. The reload reply carries the current
+diagnostics independently of alert suppression, and the CLI prints them on
+every reload.
 
 The daemon remembers intrinsic file errors by file and setting across all
 workspaces that read that file. Errors from layered combinations retain their
 worktree context, since another worktree can resolve the same file differently.
-Repeated reads and sync passes do not alert again, including after the user reads an alert.
+Repeated reads and sync passes do not alert again, including after the user
+reads an alert.
 A successful read clears that error, so a later occurrence alerts again.
 Repair global and shared files, check them with `shoal config check`, then
 run `shoal config reload`. Repository and worktree repairs apply on the next

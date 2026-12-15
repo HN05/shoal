@@ -473,16 +473,6 @@ pub async fn status(daemon: &impl Daemon) -> Result<Option<DaemonStatus>> {
     }
 }
 
-/// Ask a running daemon to reread the global config; `false` when none is
-/// running, since a starting daemon reads it anyway.
-pub async fn reload_config(daemon: &impl Daemon) -> Result<bool> {
-    match call(daemon, DaemonMethod::ReloadConfig).await {
-        Ok(_) => Ok(true),
-        Err(error) if not_running(&error) => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
 /// No daemon listens on the socket or owns the state directory.
 pub(crate) fn not_running(error: &anyhow::Error) -> bool {
     is_unreachable(error) && !error.is::<Unresponsive>()

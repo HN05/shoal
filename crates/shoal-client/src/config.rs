@@ -3,16 +3,16 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use serde::de::DeserializeOwned;
 
-use crate::connection::{Daemon, Prepared, request};
+use crate::connection::{Daemon, Prepared, not_running, request};
 use shoal_protocol::{
     agent::Agent,
     config::{
-        answers::{AgentAbilities, CommandDefinition, ConfigReport, NamedCommand},
+        answers::{AgentAbilities, CommandDefinition, ConfigReport, NamedCommand, ReloadReport},
         check::ConfigFiles,
         value::{Resolved, ValueKey},
     },
     demos::Demo,
-    protocol::{ConfigMethod, ConfigTarget, RepositoryLayers},
+    protocol::{ConfigMethod, ConfigTarget, DaemonMethod, RepositoryLayers},
     space_names::SpaceSelector,
 };
 
@@ -84,4 +84,13 @@ pub async fn installed_agents(
         search_path,
     };
     request(daemon, method).await
+}
+
+/// None means no daemon is running; startup will read the files.
+pub async fn reload(daemon: &impl Daemon) -> Result<Option<ReloadReport>> {
+    match request(daemon, DaemonMethod::ReloadConfig).await {
+        Ok(report) => Ok(Some(report)),
+        Err(error) if not_running(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
