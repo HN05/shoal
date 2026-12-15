@@ -43,7 +43,7 @@ pub(in crate::cli::commands) async fn run(
         }
         CoordinationCommand::Sleep(args) => {
             let ctx = ctx.typed(&args);
-            let sleep = match (args.undo, args.permanent) {
+            let sleep = match (args.undo, args.after_each_turn) {
                 (true, _) => None,
                 (false, true) => Some(crate::state::Sleep::Permanent),
                 (false, false) => Some(crate::state::Sleep::Turn),

@@ -170,7 +170,7 @@ approvals do not pause the count. Shoal never wakes the agent of a
 
 ```sh
 shoal sleep                 # Asleep from the end of the turn until the next
-shoal sleep --permanent     # Back to sleep after every turn until --undo
+shoal sleep --after-each-turn     # Back to sleep after every turn until --undo
 shoal sleep --for 20m -- "Check whether CI finished"   # Also a timer; or --until 14:30
 shoal sleep --undo [space]  # Awake; ends either kind of sleep, cancels the timer and wakes it
 ```
@@ -182,7 +182,7 @@ as it stops any [idle agent](#idle-sleep).
 A plain `shoal sleep` lasts until the agent's next turn starts, by an update,
 a message or you. A permission prompt in the turn that slept does not end it.
 
-`--permanent` puts the agent back to sleep after every turn, through restarts
+`--after-each-turn` puts the agent back to sleep after every turn, through restarts
 and restores, until `shoal sleep --undo`.
 
 `--undo` also wakes an asleep agent. Its restore then waits only for its turn
