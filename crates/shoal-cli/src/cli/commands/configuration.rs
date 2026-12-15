@@ -193,7 +193,13 @@ pub(super) async fn reload_daemon(ctx: &Context) -> bool {
 
 fn print_diagnostics(diagnostics: &[String]) {
     for diagnostic in diagnostics {
-        eprintln!("warning: {diagnostic}");
+        eprintln!("{diagnostic}\n");
+    }
+    if !diagnostics.is_empty() {
+        eprintln!(
+            "Shoal applied valid settings and used lower layers or defaults for the ignored settings."
+        );
+        eprintln!("Fix the files, then run shoal config check and shoal config reload.");
     }
 }
 

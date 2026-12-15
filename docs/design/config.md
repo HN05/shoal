@@ -130,8 +130,8 @@ repository reads. Alerts identify the affected machine through their source,
 and name the repository or worktree, file, setting, position when available
 and reason. They explain fallback and repair. `shoal config show` includes
 the diagnostics in its warnings. The reload reply carries the current
-diagnostics independently of alert suppression, and the CLI prints them on
-every reload.
+diagnostics independently of alert suppression. On every reload, the CLI
+prints source excerpts and error reasons, followed by repair guidance once.
 
 The daemon remembers intrinsic file errors by file and setting across all
 workspaces that read that file. Errors from layered combinations retain their

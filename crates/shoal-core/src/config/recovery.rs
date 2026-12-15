@@ -1,46 +1,14 @@
 //! Runtime config recovery uses the strict parser and validators, removing
 //! rejected values only from an in-memory copy.
-use std::{
-    ops::Range,
-    path::{Path, PathBuf},
-};
+use std::{ops::Range, path::PathBuf};
 
 use crate::config_error::Setting;
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
 use toml::de::{DeTable, DeValue};
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct Diagnostic {
-    pub file: PathBuf,
-    pub setting: Vec<String>,
-    pub line: Option<usize>,
-    pub column: Option<usize>,
-    pub reason: String,
-}
-
-impl Diagnostic {
-    pub fn message(&self) -> String {
-        let location = match (self.line, self.column) {
-            (Some(line), Some(column)) => format!(":{line}:{column}"),
-            _ => String::new(),
-        };
-        let ignored = if self.setting.is_empty() {
-            "file".to_owned()
-        } else {
-            self.setting
-                .iter()
-                .map(|key| toml_edit::Key::new(key.as_str()).to_string())
-                .collect::<Vec<_>>()
-                .join(".")
-        };
-        format!(
-            "Shoal ignored {ignored} in {}{location}: {}. Lower layers or built-in defaults apply. Fix the file, then run shoal config reload for global files; repository and worktree files apply on the next read. shoal config check reports remaining errors.",
-            self.file.display(),
-            self.reason
-        )
-    }
-}
+mod diagnostic;
+pub use diagnostic::Diagnostic;
+use diagnostic::diagnostic;
 
 #[derive(Debug)]
 struct Located {
@@ -267,31 +235,6 @@ fn span_of(table: &DeTable<'_>, path: &[String]) -> Option<Range<usize>> {
     match value.get_ref() {
         DeValue::Table(table) => span_of(table, rest),
         _ => None,
-    }
-}
-
-fn diagnostic(
-    file: &Path,
-    text: &str,
-    setting: Vec<String>,
-    span: Option<Range<usize>>,
-    reason: String,
-) -> Diagnostic {
-    let before = span.and_then(|span| text.get(..span.start));
-    Diagnostic {
-        file: file.to_owned(),
-        setting,
-        line: before.map(|before| before.bytes().filter(|byte| *byte == b'\n').count() + 1),
-        column: before.map(|before| {
-            before
-                .rsplit('\n')
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .count()
-                + 1
-        }),
-        reason,
     }
 }
 

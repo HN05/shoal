@@ -761,6 +761,8 @@ fn reload_prints_skipped_settings_even_when_the_alert_was_already_reported() -> 
         assert!(stderr.contains("machine.agents"), "{stderr}");
         assert!(stderr.contains("agents.profiles"), "{stderr}");
         assert!(stderr.contains(&path.display().to_string()), "{stderr}");
+        assert!(stderr.contains("1 | [machine.agents.claude]"), "{stderr}");
+        assert!(stderr.contains("^^^^^^"), "{stderr}");
     }
     let alerts = fixture.ok(&["alert", "list", "--keep-unread"]);
     let alerts = alerts

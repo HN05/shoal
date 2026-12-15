@@ -10,7 +10,7 @@ pub(super) async fn reload(manager: &Manager) -> Result<ReloadReport> {
             .config()
             .diagnostics
             .iter()
-            .map(|diagnostic| diagnostic.message())
+            .map(|diagnostic| diagnostic.report())
             .collect(),
     })
 }
