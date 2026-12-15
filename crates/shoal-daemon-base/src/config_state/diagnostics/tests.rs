@@ -10,6 +10,7 @@ fn an_unresolved_error_alerts_once_and_alerts_again_after_a_fix() {
         line: Some(2),
         column: Some(11),
         reason: "expected a boolean".into(),
+        source_excerpt: None,
     };
     assert_eq!(
         reported.changed([file.clone()], std::slice::from_ref(&error)),
@@ -44,6 +45,7 @@ fn a_new_error_does_not_repeat_unchanged_errors() {
         line: None,
         column: None,
         reason: "unknown key".into(),
+        source_excerpt: None,
     };
     reported.changed([file.clone()], std::slice::from_ref(&error));
     let new = Diagnostic {
@@ -62,6 +64,7 @@ fn file_errors_are_shared_across_workspaces_and_a_repair_clears_every_read() {
         line: None,
         column: None,
         reason: "expected a table".into(),
+        source_excerpt: None,
     };
     let reads = |workspace: &str| [PathBuf::from(workspace), PathBuf::from("repo/.shoal")];
     assert_eq!(

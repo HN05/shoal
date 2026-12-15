@@ -39,6 +39,7 @@ pub(crate) fn fill_recovering(
             line: None,
             column: None,
             reason: format!("{error:#}"),
+            source_excerpt: None,
         });
         Ok(())
     })
