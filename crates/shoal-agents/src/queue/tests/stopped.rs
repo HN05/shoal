@@ -969,3 +969,31 @@ async fn only_an_open_spaces_restore_request_is_underway() {
     let underway = fixture.agents.restores_underway(&done.id);
     assert_eq!(underway, HashSet::new());
 }
+
+#[tokio::test]
+async fn manual_sleep_after_admission_requeues_a_daemon_restore_at_registration() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 4);
+    let loaded = fixture.workspace("loaded").await;
+    load_stops(&fixture, &[&loaded]).await;
+    publish_recovery(&fixture);
+    dispatch(&fixture).await;
+    let admitted = entry(&fixture, "loaded-agent").await;
+    assert_eq!(admitted.state, Starting);
+    fixture
+        .agents
+        .sleep(
+            &*fixture.daemon,
+            &SpaceSelector::id(&loaded.id),
+            Some(crate::state::Sleep::Manual),
+            None,
+        )
+        .await
+        .unwrap();
+    let refused = fixture.agents.reserve_queue_entry(&admitted.id).await;
+    assert!(refused.is_err());
+    assert_eq!(entry(&fixture, "loaded-agent").await.state, Queued);
+    publish_recovery(&fixture);
+    dispatch(&fixture).await;
+    assert_eq!(entry(&fixture, "loaded-agent").await.state, Queued);
+}
