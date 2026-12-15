@@ -638,6 +638,19 @@ fn an_archive_source_keeps_waiting_when_the_importer_removes_unfinished_work() {
     assert!(keeps_removed(&laptop, &work));
     listed(&laptop, &work, &desk_id);
     check_unfinished_removal(&laptop, &desk, &work);
+
+    git(&laptop.repo, &["branch", "-f", "work", "HEAD"]);
+    git(&laptop.repo, &["branch", "-D", "work"]);
+    workspace(&laptop, "work");
+    let failed = laptop.run(&["restore", &work, "--no-resume"]);
+    assert!(!failed.status.success(), "{}", printed(&failed));
+    assert!(keeps_removed(&laptop, &work));
+    let db = laptop.database();
+    let completed = shoal_store::test_support::kept_records(&db, "completed_removals").unwrap();
+    assert!(
+        !completed.iter().any(|(id, _)| id == &work),
+        "{completed:?}"
+    );
 }
 
 #[test]

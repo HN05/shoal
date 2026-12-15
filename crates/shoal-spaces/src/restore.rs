@@ -51,6 +51,22 @@ impl Spaces {
             .await
     }
 
+    async fn claim_restore(&self, daemon: &dyn Daemon, removed: &RemovedSpace) -> Result<()> {
+        if daemon.machines().this_machine().await?.is_none() {
+            return Ok(());
+        }
+        if removed.completed {
+            let id = removed.space_id.clone();
+            self.store
+                .write(move |tx| {
+                    records::set_completion(tx, &id, false);
+                    Ok(())
+                })
+                .await?;
+        }
+        daemon.hub().claim_restored(&removed.space_id).await
+    }
+
     async fn reopen_space(
         &self,
         daemon: &dyn Daemon,
@@ -74,7 +90,7 @@ impl Spaces {
         let parent =
             (self.restored_parent(daemon, &removed, parent, caller, &mut warnings)).await?;
         if matches!(source, Source::Local) {
-            daemon.hub().claim_restored(&removed.space_id).await?;
+            self.claim_restore(daemon, &removed).await?;
         }
         (self.reopen_record(daemon, &removed, parent, &mut warnings)).await?;
         let id = &removed.space_id;

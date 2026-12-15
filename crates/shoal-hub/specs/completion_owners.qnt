@@ -46,6 +46,10 @@ module completion_owners {
 
   val invariants = completedBy == "" or (not(listed) and completedBy == owner)
 
+  run failedArchiveRestoreTest =
+    init.then(claim).then(restore).then(removeUnfinished)
+      .then(claim).expect(owner == "source" and completedBy == "")
+
   run restoredArchiveSourceTest =
     init.then(claim).then(restore).then(removeUnfinished)
       .then(report("destination")).expect(completedBy == "destination")
