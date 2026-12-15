@@ -199,7 +199,7 @@ impl Written {
 
     /// What this table sets over the defaults, its references not followed.
     pub(crate) fn read(&self) -> Result<Machine> {
-        let machine: Machine = self.table.clone().try_into()?;
+        let machine = super::parse::machine_table(&self.table)?;
         Ok(Machine {
             same_as: self.same_as.clone(),
             ..machine

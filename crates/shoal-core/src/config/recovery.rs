@@ -80,12 +80,7 @@ impl Source {
         parse(&text).map_err(|error| {
             let setting = error
                 .downcast_ref::<toml::de::Error>()
-                .and_then(|error| error.span())
-                .and_then(|span| {
-                    DeTable::parse(&text)
-                        .ok()
-                        .and_then(|root| path_at(root.get_ref(), &span))
-                })
+                .and_then(|error| super::parse::setting_at(&text, error))
                 .or_else(|| {
                     error.downcast_ref::<Setting>().and_then(|setting| {
                         setting
@@ -212,28 +207,6 @@ fn remove_unset_sections(value: &mut toml::Value, defaults: &toml::Value) {
 
 fn lookup<'a>(value: &'a toml::Value, path: &[String]) -> Option<&'a toml::Value> {
     path.iter().try_fold(value, |value, key| value.get(key))
-}
-
-fn path_at(table: &DeTable<'_>, span: &Range<usize>) -> Option<Vec<String>> {
-    let covers = |range: Range<usize>| range.start <= span.start && range.end >= span.end;
-    if let Some((key, _)) = table.iter().find(|(key, _)| covers(key.span())) {
-        return Some(vec![key.get_ref().to_string()]);
-    }
-    for (key, value) in table.iter() {
-        if let DeValue::Table(table) = value.get_ref()
-            && let Some(inner) = path_at(table, span)
-        {
-            return Some(
-                std::iter::once(key.get_ref().to_string())
-                    .chain(inner)
-                    .collect(),
-            );
-        }
-    }
-    table
-        .iter()
-        .find(|(_, value)| covers(value.span()))
-        .map(|(key, _)| vec![key.get_ref().to_string()])
 }
 
 fn span_of(table: &DeTable<'_>, path: &[String]) -> Option<Range<usize>> {

@@ -35,7 +35,9 @@ more access. Recovery changes only an in-memory copy.
 
 Validation errors identify the setting that owns them. Runtime recovery
 removes that setting and checks again. References and combinations are checked
-after layering. Diagnostics retain the original file, setting, source
+after layering. Decode errors in merged machine settings also identify the
+owning setting, so recovery can remove the highest layer's value and retry.
+Diagnostics retain the original file, setting, source
 position when available, reason and migration hint.
 
 `shoal-core` parses and resolves config files, so the daemon and the processes

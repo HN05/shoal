@@ -456,3 +456,31 @@ fn invalid_profile_names_recover_before_entry_validation() -> Result<()> {
     assert!(super::super::repo::parse(text).is_err());
     Ok(())
 }
+
+#[test]
+fn conflicting_machine_value_forms_fall_back_to_the_shared_value() -> Result<()> {
+    use super::super::{Config, Shared};
+    let root = tempfile::tempdir()?;
+    let paths = crate::paths::Paths::for_test(root.path());
+    let shared = "[machine.forges.\"forge.example\"]\nuser_token = { env = 'TOKEN' }\n";
+    let own = "[sleep]\nenabled = false\n[machine.forges.\"forge.example\"]\nuser_token = { cmd = ['get-token'] }\n";
+    let checked_shared = Shared::parse(shared, &paths)?;
+    assert!(Config::parse_over(own, &checked_shared, &paths).is_err());
+    crate::test_support::write_beside_global_config(&paths, "shared/config.toml", shared);
+    crate::test_support::write_global_config(&paths, own);
+    let original = std::fs::read_to_string(Config::path(&paths))?;
+    let config = Config::load(&paths)?;
+    assert!(!config.global_settings()?.sleep.enabled);
+    let machine = serde_json::to_value(&config.machine)?;
+    assert_eq!(
+        machine["forges"]["forge.example"]["user_token"],
+        serde_json::json!({"env": "TOKEN"})
+    );
+    assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
+    assert_eq!(
+        config.diagnostics[0].setting,
+        ["machine", "forges", "forge.example", "user_token"]
+    );
+    assert_eq!(std::fs::read_to_string(Config::path(&paths))?, original);
+    Ok(())
+}
