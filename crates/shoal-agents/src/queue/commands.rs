@@ -18,7 +18,7 @@ use shoal_daemon_base::{
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     events::CommandRanEvent,
-    model::HeldBy,
+    model::{HeldBy, Space},
     runs::{
         AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, Estimate, RunEnd,
         RunReport, Tokens,
@@ -164,15 +164,16 @@ pub async fn admit_command(
     Ok(())
 }
 
-/// The build tools that take the concurrency of the run `request` names.
+/// The build tools that take the concurrency of the run `request` names in
+/// `space`, whose own config may set presets its repository's lacks.
 /// Settings that do not resolve set up no preset, as they fail the
 /// command's own config too.
 async fn build_tools_of(
     daemon: &dyn Daemon,
-    repository: &RepositoryId,
+    space: &Space,
     request: &CommandRequest,
 ) -> Vec<BuildToolName> {
-    let settings = daemon.settings().repository_settings(repository).await;
+    let settings = daemon.settings().space_settings(space).await;
     let presets = (settings.ok())
         .and_then(|settings| settings.setup.presets.clone())
         .unwrap_or_default();
@@ -366,11 +367,11 @@ impl Agents {
         }
         let repository = (space.repository_id().cloned())
             .with_context(|| format!("{} belongs to no repository", space.name))?;
+        let tools = build_tools_of(daemon, &space, request).await;
         let state = self.store.state();
         let estimate = expected_command_memory(&state, &repository, &request.command);
         let key = RunKey::Command(request.command.clone());
         let per_job = self.per_job(&state, (&repository, &key), estimate);
-        let tools = build_tools_of(daemon, &repository, request).await;
         Ok(Admitting {
             space: space.id,
             repository,
