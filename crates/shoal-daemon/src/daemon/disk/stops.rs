@@ -1,14 +1,10 @@
 use super::{Disk, Filesystem, Manager, log};
-use crate::daemon::{agent_queue::OneShotStop, agents::Protection, notifications::AlertKind};
+use crate::daemon::{agents::Protection, notifications::AlertKind};
 use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{agent_ends::EndCause, space_names::SpaceSelector};
 use shoal_selectors::Selector;
 
-/// Stop every running agent through protection, so it restores once free
-/// space recovers, then the remaining executions but CI jobs' as `shoal stop`
-/// does, saving what `shoal resume` restores. Executions started while space
-/// stays this low stop on the next check.
 pub(super) async fn stop_executions(
     manager: &Manager,
     settings: &Disk,
@@ -39,10 +35,6 @@ pub(super) async fn stop_executions(
             agent.name,
             agent.workspace
         );
-    }
-    let oneshots = manager.agents.agent_queue().stop_oneshots(OneShotStop::All);
-    if oneshots > 0 {
-        log!("disk space protection stopped {oneshots} one-shot agent runs: {low}");
     }
     let workspaces = workspaces_with_unprotected_executions(manager).await?;
     let (low, cause) = (&low, &protection.cause);

@@ -52,6 +52,8 @@ impl Manager {
     ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
+        let disk_ready = workers != Workers::Real
+            || super::disk::Reserve::new(&paths.state).ready(&config.machine.overload.disk);
         let store = Store::open(paths.database(), super::schemas::SCHEMAS).await?;
         let config_state = Arc::new(super::config_state::ConfigState::new(config, inherited));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
@@ -170,6 +172,9 @@ impl Manager {
                 crate::sessions::hosts()
             },
         ));
+        if !disk_ready {
+            agents.agent_queue().stop_for_disk_space();
+        }
         let reviews = Arc::new(shoal_reviews::Reviews::new(
             store.clone(),
             gates.clone(),

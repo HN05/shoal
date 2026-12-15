@@ -229,3 +229,26 @@ fn a_pause_leaves_its_reclaim_only_on_the_report() {
     assert_eq!(PauseState::Running.reclaimed(), PauseState::Running);
     assert!(!PauseState::Running.paused());
 }
+
+#[test]
+fn disk_emergency_stops_running_seeds_and_holds_waiting_seeds() {
+    let queue = AgentQueue::default();
+    let seed = Measured {
+        kind: MeasuredKind::SeedBuild("task".into()),
+        estimate: None,
+        per_job: None,
+    };
+    let repo = "repo".into();
+    let (sent, received) = std::sync::mpsc::channel();
+    let running = queue.request_measured(&repo, None, seed.clone(), false, move |_| {
+        sent.send(()).unwrap()
+    });
+    let waiting =
+        queue.request_measured(&repo, None, seed, false, |_| panic!("waiting seed stopped"));
+    running.admit_now();
+    queue.stop_for_disk_space();
+    received.try_recv().unwrap();
+    assert_eq!(queue.admit_oneshot(&waiting.id()), Some(false));
+    queue.end_disk_emergency();
+    assert_eq!(queue.admit_oneshot(&waiting.id()), Some(true));
+}

@@ -3,7 +3,9 @@
 //! gives.
 mod cleanup;
 mod outputs;
+mod reserve;
 mod stops;
+pub(crate) use reserve::Reserve;
 
 use anyhow::Result;
 use std::{
@@ -53,10 +55,14 @@ impl Filesystem {
 pub struct Monitor {
     sweep: Sweep,
     warnings: Warnings,
+    reserve: Option<Reserve>,
 }
 
 pub(super) async fn run(manager: Arc<Manager>) {
-    let mut monitor = Monitor::default();
+    let mut monitor = Monitor {
+        reserve: Some(Reserve::new(&manager.paths.state)),
+        ..Monitor::default()
+    };
     loop {
         let poll = manager.config().machine.overload.poll_seconds;
         tokio::time::sleep(Duration::from_secs(poll)).await;
@@ -85,12 +91,21 @@ impl Monitor {
         let config = manager.config();
         let settings = &config.machine.overload.disk;
         if !settings.enabled {
+            if let Some(reserve) = &self.reserve {
+                reserve.release_or_log();
+            }
+            manager.agents.agent_queue().end_disk_emergency();
             // Re-enabling waits for a fresh reading before recovery.
             manager.config_state.publish_disk_reading(None);
             return Ok(());
         }
+        let (mut low, mut complete) = sample(&manager.paths.state, &available);
+        let state_critical = protect(manager, settings, &low).await;
         let workspaces = manager.spaces.list_workspaces().await?;
-        let (mut low, complete) = sample(&manager.paths.state, &workspaces, &available);
+        for workspace in &workspaces {
+            complete &= read_path(&mut low, &workspace.path, false, &available);
+        }
+        let stopped = state_critical || protect(manager, settings, &low).await;
         if !complete
             || low
                 .iter()
@@ -117,63 +132,82 @@ impl Monitor {
             .sweep
             .run(manager, settings, &workspaces, low, now, &available)
             .await;
-        let recovered = complete
+        let healthy = !stopped
+            && complete
             && low.len() == count
             && low
                 .iter()
                 .all(|filesystem| filesystem.free >= settings.cleanup_free_bytes());
+        let recovered = healthy
+            && self
+                .reserve
+                .as_ref()
+                .is_none_or(|reserve| reserve.ready(settings));
         manager
             .config_state
             .publish_disk_reading(recovered.then_some(generation));
-        if let Some(critical) = low
-            .iter()
-            .find(|filesystem| filesystem.free < settings.stop_free_bytes())
-        {
-            stop_executions(manager, settings, critical).await?;
+        if recovered && !stopped && generation == manager.config_state.generation() {
+            manager.agents.agent_queue().end_disk_emergency();
+        } else if !stopped {
+            protect(manager, settings, &low).await;
         }
         Ok(())
     }
 }
 
-/// One reading per filesystem holding daemon state or a workspace, and whether
-/// every reading succeeded. A failed reading never authorizes removal, so that
-/// filesystem is skipped. A deleted workspace awaits cleanup and is skipped
-/// without failing the sample; daemon state must be readable.
-fn sample(
-    state: &Path,
-    workspaces: &[Workspace],
-    available: impl Fn(&Path) -> io::Result<u64>,
-) -> (Vec<Filesystem>, bool) {
-    let mut filesystems: Vec<Filesystem> = Vec::new();
-    let mut complete = true;
-    let paths = std::iter::once(state).chain(workspaces.iter().map(|w| w.path.as_path()));
-    for (index, path) in paths.enumerate() {
-        let device = match path.metadata() {
-            Ok(metadata) => metadata.dev(),
-            Err(error) => {
-                if index == 0 || error.kind() != io::ErrorKind::NotFound {
-                    log!("disk space reading {}: {error}", path.display());
-                    complete = false;
-                }
-                continue;
-            }
-        };
-        if filesystems.iter().any(|f| f.device == device) {
-            continue;
+async fn protect(manager: &Manager, settings: &Disk, filesystems: &[Filesystem]) -> bool {
+    let Some(critical) = filesystems
+        .iter()
+        .find(|fs| fs.free < settings.stop_free_bytes())
+    else {
+        return false;
+    };
+    manager.config_state.publish_disk_reading(None);
+    manager.agents.agent_queue().stop_for_disk_space();
+    Reserve::new(&manager.paths.state).release_or_log();
+    if let Err(error) = stop_executions(manager, settings, critical).await {
+        log!("disk space protection: {error:#}");
+    }
+    true
+}
+
+fn sample(state: &Path, available: impl Fn(&Path) -> io::Result<u64>) -> (Vec<Filesystem>, bool) {
+    let mut filesystems = Vec::new();
+    let complete = read_path(&mut filesystems, state, true, &available);
+    (filesystems, complete)
+}
+
+fn read_path(
+    filesystems: &mut Vec<Filesystem>,
+    path: &Path,
+    required: bool,
+    available: &impl Fn(&Path) -> io::Result<u64>,
+) -> bool {
+    let device = match path.metadata() {
+        Ok(metadata) => metadata.dev(),
+        Err(error) if !required && error.kind() == io::ErrorKind::NotFound => return true,
+        Err(error) => {
+            log!("disk space reading {}: {error}", path.display());
+            return false;
         }
-        match available(path) {
-            Ok(free) => filesystems.push(Filesystem {
+    };
+    if filesystems.iter().any(|fs| fs.device == device) {
+        return true;
+    }
+    match available(path) {
+        Ok(free) => {
+            filesystems.push(Filesystem {
                 device,
                 path: path.to_owned(),
                 free,
-            }),
-            Err(error) => {
-                log!("disk space reading {}: {error}", path.display());
-                complete = false;
-            }
+            });
+            true
+        }
+        Err(error) => {
+            log!("disk space reading {}: {error}", path.display());
+            false
         }
     }
-    (filesystems, complete)
 }
 
 #[cfg(test)]

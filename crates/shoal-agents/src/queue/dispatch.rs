@@ -699,6 +699,9 @@ impl Agents {
         (admitted, at_start): (Vec<QueueEntryId>, &[(QueueEntryId, u32)]),
         published: Option<u64>,
     ) -> Option<Granted> {
+        if self.agent_queue.holds_admission() {
+            return None;
+        }
         if work.admits(&admitted, |work| matches!(work, Work::Job { .. })) {
             self.follow_up(daemon, FollowUps::call(Call::WakeJobs))
                 .await;

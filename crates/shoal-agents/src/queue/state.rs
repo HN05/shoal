@@ -66,6 +66,7 @@ pub struct AgentQueue {
     /// Admission waits while the machine sleeps, from its announcement
     /// until it fully wakes, so a dark wake starts nothing.
     asleep: AtomicBool,
+    disk_emergency: AtomicBool,
     /// Admission waits while the user is away from a machine whose
     /// `keep_awake` admits nothing new then.
     away: AtomicBool,
@@ -1009,6 +1010,38 @@ impl AgentQueue {
         run.admitted.borrow().is_some().then_some(hold)
     }
 
+    pub fn stop_for_disk_space(&self) {
+        self.disk_emergency.store(true, Ordering::SeqCst);
+        let stops: Vec<_> = self
+            .oneshots
+            .lock()
+            .unwrap()
+            .runs
+            .values_mut()
+            .filter(|run| run.admitted.borrow().is_some())
+            .filter(|run| {
+                matches!(
+                    run.work,
+                    OneShotWork::Review
+                        | OneShotWork::Measured(Measured {
+                            kind: MeasuredKind::SeedBuild(_),
+                            ..
+                        })
+                )
+            })
+            .filter_map(|run| run.stop.take())
+            .collect();
+        for stop in stops {
+            stop("critical disk space");
+        }
+    }
+
+    pub fn end_disk_emergency(&self) {
+        if self.disk_emergency.swap(false, Ordering::SeqCst) {
+            self.wake();
+        }
+    }
+
     /// Stop the admitted command or seed build `id` for `cause`, which
     /// `reason` names, returning whether it was there to stop.
     pub fn stop_measured(&self, id: &QueueEntryId, cause: CommandStop, reason: &str) -> bool {
@@ -1027,6 +1060,9 @@ impl AgentQueue {
     pub fn admit_oneshot(&self, id: &QueueEntryId) -> Option<bool> {
         let number = oneshot_number(id)?;
         let mut oneshots = self.oneshots.lock().unwrap();
+        if self.disk_emergency.load(Ordering::SeqCst) {
+            return Some(false);
+        }
         let Some(run) =
             (oneshots.runs.get_mut(&number)).filter(|run| run.waits() || run.pause_state.paused())
         else {
@@ -1168,6 +1204,7 @@ impl AgentQueue {
 
     pub fn holds_admission(&self) -> bool {
         self.suspended()
+            || self.disk_emergency.load(Ordering::SeqCst)
             || self.asleep.load(Ordering::SeqCst)
             || self.held_away()
             || self.paused_since().is_some()

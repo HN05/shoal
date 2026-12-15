@@ -196,17 +196,17 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
 
     // Unreadable daemon state is never a healthy reading, and only a
     // deleted workspace is skipped without failing the sample.
-    let unreadable = |path: &Path| sample(path, &[], |_: &Path| Ok(u64::MAX));
+    let unreadable = |path: &Path| sample(path, |_: &Path| Ok(u64::MAX));
     let (filesystems, complete) = unreadable(&root.path().join("missing"));
     assert!(filesystems.is_empty() && !complete);
     let mut workspace = held.clone();
     workspace.path = root.path().join("deleted");
-    let (_, complete) = sample(root.path(), &[workspace.clone()], |_: &Path| Ok(u64::MAX));
+    let complete = read_path(&mut Vec::new(), &workspace.path, false, &|_| Ok(u64::MAX));
     assert!(complete);
     let file = root.path().join("file");
     std::fs::write(&file, "").unwrap();
     workspace.path = file.join("below-a-file");
-    let (_, complete) = sample(root.path(), &[workspace], |_: &Path| Ok(u64::MAX));
+    let complete = read_path(&mut Vec::new(), &workspace.path, false, &|_| Ok(u64::MAX));
     assert!(!complete);
 
     // Disabled protection reads nothing and forgets its last reading.
@@ -387,7 +387,6 @@ async fn cleanup_reads_space_again_after_purging_leftover_caches() {
         .await
         .unwrap();
     assert!(!layout.root().join("trash").exists());
-    // The stop decision used the reading taken after the purge.
     assert_eq!(readings.load(Ordering::Relaxed), 2);
 }
 
@@ -444,7 +443,6 @@ async fn failed_cleanup_still_stops_executions_on_critical_space() {
     };
     let start = Instant::now();
 
-    // Every reading after the first removal fails, so nothing stops.
     let readings = AtomicUsize::new(0);
     let unreadable = |_: &Path| match readings.fetch_add(1, Ordering::Relaxed) {
         0 => Ok(critical),
@@ -453,7 +451,8 @@ async fn failed_cleanup_still_stops_executions_on_critical_space() {
     let mut monitor = Monitor::default();
     monitor.check(&manager, start, &unreadable).await.unwrap();
     assert_eq!(remaining().await, 2);
-    assert_eq!(stops().await, 0);
+    assert_eq!(stops().await, 1);
+    assert!(manager.agents.agent_queue().holds_admission());
     // The failed pass waits for the interval like one that freed too little.
     monitor
         .check(&manager, start, |_: &Path| Ok(low))

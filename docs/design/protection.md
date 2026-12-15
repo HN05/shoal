@@ -523,11 +523,21 @@ removal path and repository settings as idle cleanup.
 
 ### Disk stops
 
-When cleanup cannot keep space above the stop threshold, disk protection stops
-every tracked execution. It stops agents as load protection does, and every
+The monitor checks daemon state before listing workspaces. Below the stop
+threshold it holds queue admission and signals running seed builds and
+one-shot agents before warnings or cleanup. A later complete sample at or
+above the cleanup threshold releases the hold. Disk protection stops agents
+as load protection does, and every
 other execution as `shoal stop` does, since any of them may be writing.
 
 A stop leaves more workspaces idle for the next reset pass. Agents
 restore once space reaches the cleanup threshold, so restores cannot
 fill the disk again at once. Other commands stay stopped until the user runs
 them again.
+
+The daemon preallocates 512 MiB beside the database in `state.db.reserve`.
+Before opening the store it checks the allocation and releases it if the
+state filesystem is critical. A critical reading during operation releases
+the reserve before recording stops. The monitor replaces a missing or
+partial reserve only when the state filesystem can spare the allocation
+and keep more than the cleanup threshold free.
