@@ -149,6 +149,9 @@ pub struct Runners {
     held_back_told: Mutex<Option<backend::NoWorkspaceContainers>>,
     /// The runs of the running jobs, by queue entry.
     runs: Mutex<HashMap<QueueEntryId, RunCheck>>,
+    /// The matching of each running job's curve against its key's earlier
+    /// runs, by queue entry; none where its key has too few.
+    forecasts: Mutex<HashMap<QueueEntryId, Option<shoal_curves::Matcher>>>,
     /// When the runs of the jobs waiting to rerun were last read.
     reruns_read: Mutex<Option<Instant>>,
     /// Admission admitted a job, or one ended.

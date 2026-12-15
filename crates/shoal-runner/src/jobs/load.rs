@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_curves::{Curve, Matcher, Prediction};
+use shoal_daemon_base::run_usage::{RunKey, earlier_curves};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::QueuedJob;
 
 use crate::{Runner, daemon::Daemon, time::UnixTime};
@@ -17,8 +19,12 @@ pub struct JobLoad {
     /// How long ago its runner started; zero for one still starting, so it holds
     /// back the next start until it runs.
     pub age: Duration,
-    /// What its runs are expected to use.
+    /// What its runs are expected to use, or a running job is predicted
+    /// to need from now on.
     pub cost: JobCost,
+    /// What a running job is predicted to need, where its curve so far
+    /// matches its key's earlier runs.
+    pub prediction: Option<Prediction>,
     /// What its workspace holds now, as its peaks count it.
     pub memory: Option<u64>,
     /// What of that its end frees no RAM of: what its workspace holds in
@@ -34,21 +40,34 @@ struct ActiveJob {
     /// When its runner's execution started.
     launched_at: Option<UnixTime>,
     job: QueuedJob,
+    /// Its claim's entry and its curve so far, once claimed.
+    claimed: Option<(QueueEntryId, Curve)>,
 }
 
 impl Runner {
     pub async fn job_loads(&self, daemon: &dyn Daemon) -> Result<Vec<JobLoad>> {
+        let loaded = self.loaded_jobs(daemon).await?;
+        Ok(loaded.into_iter().map(|(_, load)| load).collect())
+    }
+
+    async fn loaded_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<(ActiveJob, JobLoad)>> {
         let now = UnixTime::now();
+        let jobs = self.starting_or_running_jobs().await?;
+        self.keep_forecasts(&jobs);
         let mut loads = Vec::new();
-        for job in self.starting_or_running_jobs().await? {
-            loads.push(JobLoad {
+        for job in jobs {
+            let prediction = self.prediction(&job);
+            let cost = self.job_cost(&job.repository_id, &job.job).await?;
+            let load = JobLoad {
                 space: job.workspace_id.clone(),
                 age: now.duration_since(job.launched_at.unwrap_or(now)),
-                cost: self.job_cost(&job.repository_id, &job.job).await?,
+                cost: cost.predicted(prediction),
+                prediction,
                 memory: (job.workspace_id.as_ref()).and_then(|id| workspace_memory(daemon, id)),
                 outlasting: (job.workspace_id.as_ref())
                     .and_then(|id| workspace_outlasting(daemon, id)),
-            });
+            };
+            loads.push((job, load));
         }
         Ok(loads)
     }
@@ -61,14 +80,14 @@ impl Runner {
         let state = self.store.state();
         let admitted = self.records.queue().admitted_jobs(&state);
         let executions = self.records.executions().recorded_executions(&state);
-        let claimed: Vec<_> = (super::claimed::claims(&state).into_iter())
-            .map(|job| {
-                let claiming = super::claiming(&state, &job.id);
-                (job, claiming)
+        let claimed: Vec<_> = (super::claimed::records::claims(&state).into_iter())
+            .map(|claim| {
+                let claiming = super::claiming(&state, &claim.job.id);
+                (claim.job, claim.curve.curve(), claiming)
             })
             .collect();
         let claimed_ids: std::collections::HashSet<_> =
-            claimed.iter().map(|(job, _)| job.id.clone()).collect();
+            claimed.iter().map(|(job, ..)| job.id.clone()).collect();
         let starting = (admitted.into_iter())
             .filter(|(id, _, _)| !claimed_ids.contains(id))
             .map(|(_, repository_id, job)| ActiveJob {
@@ -76,18 +95,47 @@ impl Runner {
                 workspace_id: None,
                 launched_at: None,
                 job,
+                claimed: None,
             });
         let running = (claimed.into_iter())
-            .filter(|(job, claiming)| {
+            .filter(|(job, _, claiming)| {
                 job.has_runner(&executions) || (job.execution_id.is_none() && *claiming)
             })
-            .map(|(job, _)| ActiveJob {
+            .map(|(job, curve, _)| ActiveJob {
                 repository_id: job.repository_id,
                 workspace_id: Some(job.workspace_id),
                 launched_at: job.launched_at,
                 job: job.job,
+                claimed: Some((job.id, curve)),
             });
         Ok(starting.chain(running).collect())
+    }
+
+    /// What the claimed `job` is predicted to need from now on, matching
+    /// its curve against its key's earlier runs, which the first match
+    /// reads.
+    fn prediction(&self, job: &ActiveJob) -> Option<Prediction> {
+        let (id, curve) = job.claimed.as_ref()?;
+        let mut forecasts = self.jobs.forecasts.lock().unwrap();
+        let matcher = forecasts.entry(id.clone()).or_insert_with(|| {
+            let key = RunKey::ci_job(&job.job);
+            Matcher::new(&earlier_curves(
+                &self.store.state(),
+                &job.repository_id,
+                &key,
+            ))
+        });
+        let matcher = matcher.as_mut()?;
+        matcher.follow(curve);
+        matcher.prediction()
+    }
+
+    /// Forget the matching of the jobs that no longer run.
+    fn keep_forecasts(&self, jobs: &[ActiveJob]) {
+        let running: std::collections::HashSet<&QueueEntryId> = (jobs.iter())
+            .filter_map(|job| job.claimed.as_ref().map(|(id, _)| id))
+            .collect();
+        (self.jobs.forecasts.lock().unwrap()).retain(|id, _| running.contains(id));
     }
 }
 

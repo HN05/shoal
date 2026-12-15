@@ -33,6 +33,29 @@ impl JobCost {
         }
     }
 
+    /// The cost of a running job that `prediction` predicts, where it
+    /// predicts one: its whole run's and each job's, neither above what
+    /// its key's runs say.
+    pub fn predicted(self, prediction: Option<shoal_curves::Prediction>) -> Self {
+        let (Some(prediction), Some(estimate)) = (prediction, self.estimate) else {
+            return self;
+        };
+        let memory = crate::run_usage::predicted_memory(&estimate, &prediction);
+        let job_cost =
+            |cost: crate::run_usage::RecordedJobCost| crate::run_usage::RecordedJobCost {
+                bytes: cost.bytes.min(prediction.per_unit),
+                ..cost
+            };
+        let jobs = self.jobs.map(|jobs| crate::run_usage::Jobs {
+            job_cost: jobs.job_cost.map(job_cost),
+            ..jobs
+        });
+        Self {
+            estimate: Some(shoal_protocol::runs::Estimate { memory, ..estimate }),
+            jobs,
+        }
+    }
+
     /// The bytes admission counts the job at, none while its estimate is
     /// unknown.
     pub fn memory(&self) -> Option<u64> {
