@@ -435,3 +435,24 @@ fn malformed_global_trigger_discovery_withholds_fallback_secrets_until_repair() 
     );
     Ok(())
 }
+
+#[test]
+fn invalid_profile_names_recover_before_entry_validation() -> Result<()> {
+    let text = "[sleep]\nenabled = false\n[agents.profiles.\"bad.name\"]\nprompt_cache_minutes = 0\n[agents.profiles.good]\nbase = 'claude'\nprompt_cache_minutes = 10\n";
+    let mut diagnostics = Vec::new();
+    let mut sources = [Source::new(
+        "config.toml".into(),
+        text.into(),
+        &mut diagnostics,
+    )];
+    let config = recover(&mut sources, &mut diagnostics, |sources| {
+        sources[0].parse(super::super::repo::parse)
+    })?;
+    assert_eq!(config.sleep.enabled, Some(false));
+    assert!(config.agents.profiles.contains_key("good"));
+    assert!(!config.agents.profiles.contains_key("bad.name"));
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].setting, ["agents", "profiles", "bad.name"]);
+    assert!(super::super::repo::parse(text).is_err());
+    Ok(())
+}
