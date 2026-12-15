@@ -139,8 +139,8 @@ fn disk_shortfall_precedes_queue_entries_after_paging() {
             machine: "desktop".into(),
             path: "/home".into(),
             problem: crate::model::DiskProblem::LowSpace,
-            free_bytes: Some(10),
-            reopen_bytes: 100,
+            free_bytes: Some(43 << 20),
+            reopen_bytes: 5 << 30,
             cleanup_exhausted: true,
         }),
         entries: vec![listed("a", "queued", held(HeldBy::Disk, None), None)],
@@ -148,7 +148,13 @@ fn disk_shortfall_precedes_queue_entries_after_paging() {
     };
     let queues = Queues::from_parts(queues.into_parts());
     let lines = queue_lines(&queues, vec!["a".into()]);
-    for expected in ["/home", "desktop", "90 more bytes"] {
+    for expected in [
+        "/home",
+        "desktop",
+        "43 MiB free",
+        "5.0 GiB required",
+        "Free 5.0 GiB more",
+    ] {
         assert!(lines[0].contains(expected), "{lines:?}");
     }
 }

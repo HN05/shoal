@@ -554,7 +554,9 @@ The daemon keeps the current disk problem in memory. The local queue and
 daemon status show the path, machine, available bytes when known and the
 cleanup threshold. The inbox puts this report before decisions regardless
 of how many alerts the user has yet to read. If cleanup leaves too little
-space, the report gives the shortfall.
+space, the inbox leads with the amount to free. Shoal rounds this amount
+up so the displayed action covers the shortfall. Queue and status JSON
+keep exact byte counts.
 
 The monitor retries a failed alert write. After an incident, the monitor
 requires a successful recovery notification and checks for a newer stop

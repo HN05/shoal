@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::QueueEntry;
 use crate::hub::{Machine, directory::RepositoryOrigin};
+use crate::queue::holds::size_label;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -23,26 +24,57 @@ pub struct DiskStatus {
     pub cleanup_exhausted: bool,
 }
 
+impl DiskStatus {
+    fn diagnosis(&self) -> &'static str {
+        match self.problem {
+            DiskProblem::LowSpace => "Low disk space",
+            DiskProblem::ReadingUnavailable => "Disk reading unavailable",
+            DiskProblem::StoreWriteFailed => "Store write failed",
+            DiskProblem::ReserveUnavailable => "Store reserve unavailable",
+        }
+    }
+
+    fn shortfall(&self) -> Option<String> {
+        let free = self.free_bytes?;
+        if !self.cleanup_exhausted || free >= self.reopen_bytes {
+            return None;
+        }
+        let bytes = self.reopen_bytes - free;
+        let amount = match bytes {
+            0..1024 => size_label(bytes),
+            1024..1_048_576 => format!("{} KiB", bytes.div_ceil(1 << 10)),
+            1_048_576..1_073_741_824 => format!("{} MiB", bytes.div_ceil(1 << 20)),
+            _ => {
+                let tenths = (u128::from(bytes) * 10).div_ceil(1 << 30);
+                format!("{}.{} GiB", tenths / 10, tenths % 10)
+            }
+        };
+        Some(amount)
+    }
+
+    pub fn summary(&self) -> String {
+        let message = match (self.problem, self.shortfall()) {
+            (DiskProblem::LowSpace, Some(amount)) => format!("Free {amount}"),
+            _ => self.diagnosis().to_owned(),
+        };
+        format!("{message} on {}  {}", self.machine, self.path)
+    }
+}
+
 impl std::fmt::Display for DiskStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let problem = match self.problem {
-            DiskProblem::LowSpace => "low disk space",
-            DiskProblem::ReadingUnavailable => "disk reading unavailable",
-            DiskProblem::StoreWriteFailed => "store write failed",
-            DiskProblem::ReserveUnavailable => "store reserve unavailable",
-        };
-        write!(f, "{} at {} on {}", problem, self.path, self.machine)?;
+        writeln!(f, "{} on {}", self.diagnosis(), self.machine)?;
+        writeln!(f, "  {}", self.path)?;
+        let threshold = size_label(self.reopen_bytes);
         if let Some(free) = self.free_bytes {
-            write!(f, ", {free} bytes free")?;
-            if self.cleanup_exhausted && free < self.reopen_bytes {
-                write!(
-                    f,
-                    ". Cleanup could not free enough space. Free at least {} more bytes",
-                    self.reopen_bytes - free
-                )?;
-            }
+            write!(f, "  {} free  ·  {threshold} required", size_label(free))?;
+        } else {
+            write!(f, "  Recovery requires {threshold} free")?;
         }
-        write!(f, ". Recovery requires {} free bytes", self.reopen_bytes)
+        if let Some(amount) = self.shortfall() {
+            write!(f, "\n  Cleanup fell short. Free {amount} more.")?;
+        }
+        Ok(())
     }
 }
 
@@ -149,3 +181,6 @@ impl MachineEntry {
         self.machine.as_ref().filter(|_| !self.here)
     }
 }
+
+#[cfg(test)]
+mod tests;

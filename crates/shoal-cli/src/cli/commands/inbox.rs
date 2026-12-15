@@ -126,7 +126,7 @@ impl Inbox {
                     items.insert(
                         0,
                         Item::Disk {
-                            message: disk.to_string(),
+                            message: disk.summary(),
                         },
                     );
                 }
