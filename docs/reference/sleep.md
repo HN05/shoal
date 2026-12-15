@@ -191,7 +191,8 @@ For either of these modes, `--undo` wakes an asleep agent. Its restore
 then waits only for its turn in the agent queue.
 
 `--manual` lets the current turn finish. Add `--interrupt` to interrupt
-that turn. Shoal immediately queues messages and updates from every source,
+that turn. A scoped caller can interrupt only agents below its own space.
+Shoal immediately queues messages and updates from every source,
 including the user and timers. You can still read the chat and compose
 messages. Neither a wake request nor a restart ends manual sleep.
 

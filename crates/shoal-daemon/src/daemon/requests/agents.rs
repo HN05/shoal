@@ -339,7 +339,7 @@ impl Scoped for AgentMethod {
             | AgentMethod::WaitAgentUpdates { space }
             | AgentMethod::ReportWakeEnd { space, .. }
             | AgentMethod::Progress { space }
-            | AgentMethod::Sleep { space, .. }
+            | AgentMethod::Sleep { space, interrupt: false, .. }
             | AgentMethod::AcknowledgePrUpdates { space, .. } => Some(space),
             AgentMethod::ReportTurnFailure {
                 execution: Some(_), ..
@@ -372,6 +372,7 @@ impl Scoped for AgentMethod {
             // A scoped process lists, interrupts and restarts the agents
             // below its own.
             AgentMethod::SpaceAgents { space }
+            | AgentMethod::Sleep { space, interrupt: true, .. }
             | AgentMethod::CheckInterrupt { space }
             | AgentMethod::InterruptTurns { space }
             | AgentMethod::ReportTyping {
