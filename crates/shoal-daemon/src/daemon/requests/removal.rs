@@ -1,7 +1,7 @@
 //! The daemon's answers to [`RemovalMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
 mod access;
-mod outputs;
+pub(super) mod outputs;
 use std::sync::Arc;
 
 use anyhow::Result;

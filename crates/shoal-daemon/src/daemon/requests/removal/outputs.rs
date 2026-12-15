@@ -4,7 +4,7 @@ use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_repositories::seed::reset::{OutputMode, OutputRequest};
 use shoal_spaces::cleanup::{self, ManualCleanup, Pick, PickExt, Selection};
 
-pub(super) async fn authorize_named(
+pub(in crate::daemon::requests) async fn authorize_named(
     manager: &Manager,
     caller: &Caller,
     outputs: &Pick,
@@ -34,18 +34,7 @@ pub(super) async fn cleanup(
     if selection.outputs == Pick::None {
         return cleanup::on_request(manager, dry_run, selection).await;
     }
-    let mut targets = cleanup::Targets::of(manager, selection).await?;
-    let reached = manager
-        .coordination
-        .reached_spaces(manager, caller, caller.output_reset_reach())
-        .await?;
-    targets.spaces.retain(|space| {
-        reached.as_ref().is_none_or(|ids| ids.contains(&space.id))
-            && selection.outputs.covers_space(&space.id)
-    });
-    selection
-        .outputs
-        .ensure_known(targets.spaces.iter().map(|space| ("", space.id.as_str())))?;
+    let mut targets = controlled(manager, caller, selection).await?;
     let mut report = if selection.outputs_only() {
         ManualCleanup {
             dry_run,
@@ -69,6 +58,26 @@ pub(super) async fn cleanup(
     };
     report.outputs = manager.repositories.cleanup_outputs(manager, request).await;
     Ok(report)
+}
+
+pub(in crate::daemon::requests) async fn controlled(
+    manager: &Manager,
+    caller: &Caller,
+    selection: &Selection,
+) -> Result<cleanup::Targets> {
+    let mut targets = cleanup::Targets::of(manager, selection).await?;
+    let reached = manager
+        .coordination
+        .reached_spaces(manager, caller, caller.output_reset_reach())
+        .await?;
+    targets.spaces.retain(|space| {
+        reached.as_ref().is_none_or(|ids| ids.contains(&space.id))
+            && selection.outputs.covers_space(&space.id)
+    });
+    selection
+        .outputs
+        .ensure_known(targets.spaces.iter().map(|space| ("", space.id.as_str())))?;
+    Ok(targets)
 }
 
 #[cfg(test)]

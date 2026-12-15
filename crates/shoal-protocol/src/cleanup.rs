@@ -6,9 +6,13 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::model::CleanupReason;
 
+pub mod machine;
+
 #[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ManualCleanup {
     pub dry_run: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<Box<machine::Recovery>>,
     pub removed: Vec<String>,
     #[serde(default)]
     pub removed_ids: Vec<SpaceId>,
