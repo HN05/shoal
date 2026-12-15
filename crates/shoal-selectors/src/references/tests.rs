@@ -78,3 +78,21 @@ fn a_query_reads_in_its_readers_numbering_and_back() {
         "s3/t2"
     );
 }
+
+#[test]
+fn a_set_without_an_owner_takes_its_writers_and_reads_without_it() {
+    let writer = Reader {
+        repository: Some(RepositoryNumber::new(12)),
+        space: Some(SpaceNumber::new(3)),
+    };
+    let elsewhere = Reader {
+        repository: Some(RepositoryNumber::new(7)),
+        space: Some(SpaceNumber::new(5)),
+    };
+    for (written, whole) in [("pr:open", "r12/pr:open"), ("t", "s3/t"), ("s", "s")] {
+        let query = Query::parse(written).unwrap().whole_for(&writer);
+        assert_eq!(query.to_string(), whole);
+        assert_eq!(query.read_by(&writer).to_string(), written);
+        assert_eq!(query.read_by(&elsewhere).to_string(), whole);
+    }
+}

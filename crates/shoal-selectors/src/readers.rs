@@ -1,7 +1,7 @@
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_ids::space_ids::SpaceNumber;
 
-use crate::{Conversation, PostItem, ReviewItem, Reviewed, Selector};
+use crate::{Conversation, Kind, PostItem, ReviewItem, Reviewed, Selector};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Reader {
@@ -27,6 +27,16 @@ impl Reader {
         match given {
             true => selector.without_owner(),
             false => selector,
+        }
+    }
+
+    /// The entity that owns the entities of `kind` that `reader` names
+    /// without an owner: its repository's or its space's.
+    pub fn owner_of(&self, kind: Kind) -> Option<Selector> {
+        match kind.owner()? {
+            Kind::Repository => self.repository.map(Selector::Repository),
+            Kind::Space => self.space.map(Selector::Space),
+            _ => None,
         }
     }
 
