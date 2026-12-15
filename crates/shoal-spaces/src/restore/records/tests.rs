@@ -273,3 +273,30 @@ fn completion_moves_with_the_claimed_record_and_clears_on_restore() -> anyhow::R
     assert!(!completed(&to.state(), id));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_rejected_import_discards_its_completion() {
+    let manager = Fixture::new().await;
+    let chat = removed(
+        "chat",
+        serde_json::json!({"repository_id": null, "completed": true}),
+    );
+    let id = chat.space_id.clone();
+    manager
+        .store
+        .write(move |tx| {
+            super::record(tx, &chat);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    manager.spaces.forget_unclaimed(&id).await;
+    assert!(!shoal_store::removed_spaces::completed(
+        &manager.store.state(),
+        &id
+    ));
+    assert!(!shoal_store::removed_spaces::is_removed(
+        &manager.store.state(),
+        &id
+    ));
+}

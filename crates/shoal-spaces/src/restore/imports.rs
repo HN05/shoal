@@ -146,7 +146,7 @@ impl Spaces {
     /// them.
     pub(crate) async fn forget_unclaimed(&self, id: &SpaceId) {
         let space = id.clone();
-        let forgotten = (self.store).write(move |tx| super::records::forget(tx, &space));
+        let forgotten = (self.store).write(move |tx| super::records::forget_moved(tx, &space));
         if let Err(error) = forgotten.await {
             crate::log!("forget the unclaimed import of space {id}: {error:#}");
         }
