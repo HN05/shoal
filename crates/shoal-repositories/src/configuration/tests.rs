@@ -335,3 +335,81 @@ async fn a_local_file_error_alerts_once_across_workspaces_and_again_after_repair
     assert_eq!(ignored_configs(&fixture).await.len(), 1);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_skipped_local_trigger_withholds_its_secret_from_workspaces_and_chats()
+-> anyhow::Result<()> {
+    let fixture = Fixture::new().await;
+    let repo = fixture
+        .register(repository(fixture.root.path(), "repo").display())
+        .await;
+    let workspace = fixture.record_workspace(&repo, "worker", None).await;
+    let chat = fixture.record_chat_in(&workspace);
+    let secrets = "[secrets.HOOK]\nvalue = 'signing-key'\n[secrets.API_KEY]\nvalue = 'api-key'\n";
+    let broken = format!("{secrets}[triggers.hook]\non = 'webhook'\nsecret = 'HOOK'\n");
+    fixture.write_local_config(&repo.id, &broken).await;
+    for target in [
+        shoal_protocol::model::Space::from(workspace.clone()),
+        chat.clone(),
+    ] {
+        let settings = fixture
+            .repositories
+            .space_settings(&*fixture.daemon, &target)
+            .await?;
+        assert_eq!(
+            settings
+                .agent_secrets
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["API_KEY"]
+        );
+    }
+    fixture.write_local_config(&repo.id, secrets).await;
+    let settings = fixture
+        .repositories
+        .space_settings(&*fixture.daemon, &chat)
+        .await?;
+    assert!(settings.agent_secrets.contains_key("HOOK"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_chats_broken_checkout_keeps_signing_credentials_out_of_agent_settings()
+-> anyhow::Result<()> {
+    let fixture = Fixture::new().await;
+    fixture.configure("[secrets.GLOBAL]\nvalue = 'global-key'\n");
+    let repo = fixture
+        .register(repository(fixture.root.path(), "repo").display())
+        .await;
+    let workspace = fixture.record_workspace(&repo, "worker", None).await;
+    let chat = fixture.record_chat_in(&workspace);
+    fixture
+        .write_local_config(
+            &repo.id,
+            "[secrets.HOOK]\nvalue = 'signing-key'\n[secrets.API_KEY]\nvalue = 'api-key'\n",
+        )
+        .await;
+    for (text, expected) in [
+        (
+            "[triggers.hook]\non = 'webhook'\nsecret = 'HOOK'\n",
+            vec!["API_KEY", "GLOBAL"],
+        ),
+        ("[triggers.hook\n", vec!["GLOBAL"]),
+    ] {
+        std::fs::write(repo.path.join(".shoal.toml"), text)?;
+        let settings = fixture
+            .repositories
+            .space_settings(&*fixture.daemon, &chat)
+            .await?;
+        assert_eq!(
+            settings
+                .agent_secrets
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+    Ok(())
+}
