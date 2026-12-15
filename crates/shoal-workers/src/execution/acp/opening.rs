@@ -56,6 +56,7 @@ impl Opening {
                 })
                 .collect(),
             instructions: self.instructions.clone(),
+            origin: shoal_acp::Origin::New,
         }
     }
 }

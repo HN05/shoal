@@ -7,6 +7,8 @@ use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use super::*;
 
+mod starts;
+
 #[derive(Default)]
 struct Handed {
     records: Mutex<Vec<(String, Message)>>,
@@ -95,13 +97,17 @@ impl FakeAgent {
     }
 
     async fn initialize(&mut self, session_capabilities: Value) -> Value {
-        let capabilities = json!({"sessionCapabilities": session_capabilities});
+        self.advertise(json!({"sessionCapabilities": session_capabilities}))
+            .await;
+        self.answer("session/new", json!({"sessionId": "s1"})).await
+    }
+
+    async fn advertise(&mut self, agent_capabilities: Value) {
         self.answer(
             "initialize",
-            json!({"protocolVersion": 1, "agentCapabilities": capabilities}),
+            json!({"protocolVersion": 1, "agentCapabilities": agent_capabilities}),
         )
         .await;
-        self.answer("session/new", json!({"sessionId": "s1"})).await
     }
 }
 
@@ -126,6 +132,7 @@ fn setup() -> Setup {
             env: vec![("TOKEN".into(), "1".into())],
         }],
         instructions: "Follow the rules.".into(),
+        origin: Origin::New,
     }
 }
 
@@ -261,18 +268,19 @@ async fn prompt_ends_with_the_agents_stop_reason_after_its_updates() {
     assert_eq!(
         methods,
         [
+            "initialize",
             "session/prompt",
             "session/update",
             "session/update",
             "session/prompt"
         ]
     );
-    let Message::Params(prompt) = &records[0].1 else {
-        panic!("a prompt's params: {:?}", records[0]);
+    let Message::Params(prompt) = &records[1].1 else {
+        panic!("a prompt's params: {:?}", records[1]);
     };
     assert_eq!(prompt["prompt"][0]["text"], "Fix the bug");
-    let Message::Result(answer) = &records[3].1 else {
-        panic!("the prompt's answer: {:?}", records[3]);
+    let Message::Result(answer) = &records[4].1 else {
+        panic!("the prompt's answer: {:?}", records[4]);
     };
     assert_eq!(answer["stopReason"], "refusal");
 }

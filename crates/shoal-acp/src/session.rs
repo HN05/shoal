@@ -1,4 +1,10 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use agent_client_protocol::{
     schema::ProtocolVersion,
@@ -6,20 +12,48 @@ use agent_client_protocol::{
         ConnectionTo,
         schema::{
             CancelNotification, ClientCapabilities, ContentBlock, ElicitationCapabilities,
-            ElicitationFormCapabilities, EnvVariable, InitializeRequest, InitializeResponse,
-            McpServerStdio, NewSessionRequest, PromptRequest, PromptResponse, SessionId,
-            StopReason as AcpStopReason, SystemPrompt, TextContent,
+            ElicitationFormCapabilities, EnvVariable, ForkSessionRequest, InitializeRequest,
+            InitializeResponse, LoadSessionRequest, McpServerStdio, NewSessionRequest,
+            PromptRequest, PromptResponse, ResumeSessionRequest, SessionConfigOption, SessionId,
+            SetSessionConfigOptionRequest, StopReason as AcpStopReason, SystemPrompt, TextContent,
         },
     },
 };
 
-use crate::handler::{Handler, Message, record};
+use crate::{
+    Advertised,
+    handler::{Handler, Message, record},
+    options::{self, ConfigOption},
+};
+
+/// `$new` with the session ID `$id`, if any, and `$fields`: the request
+/// that starts one kind of session, whose builders share their names.
+macro_rules! session_request {
+    ($new:path, $fields:expr $(, $id:expr)?) => {{
+        let Fields {
+            cwd,
+            additional_directories,
+            mcp_servers,
+            system_prompt,
+        } = $fields;
+        let request = $new($($id.to_owned(),)? cwd).mcp_servers(mcp_servers);
+        let request = match additional_directories {
+            Some(directories) => request.additional_directories(directories),
+            None => request,
+        };
+        request.system_prompt(system_prompt)
+    }};
+}
 
 const PROMPT: &str = "session/prompt";
+const INITIALIZE: &str = "initialize";
 
 pub struct Agent {
     connection: ConnectionTo<agent_client_protocol::Agent>,
     handler: Arc<dyn Handler>,
+    /// Whether the agent replays a session's history, whose updates the
+    /// handler does not hear.
+    replaying: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -28,6 +62,18 @@ pub struct Setup {
     pub additional_directories: Vec<PathBuf>,
     pub mcp_servers: Vec<McpServer>,
     pub instructions: String,
+    pub origin: Origin,
+}
+
+/// The session a client starts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Origin {
+    #[default]
+    New,
+    /// The session of this ID, which continues.
+    Resume(String),
+    /// A new session from the history of the session of this ID.
+    Fork(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +87,36 @@ pub struct McpServer {
 pub struct Started {
     pub session: Session,
     pub took_instructions: bool,
+    pub began: Began,
+    /// The session's options that take one of several values.
+    pub options: Vec<ConfigOption>,
+}
+
+/// How a session began.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Began {
+    /// A new session, also for an agent asked to resume one that it can
+    /// neither resume nor load.
+    New,
+    Resumed,
+    Forked,
+}
+
+/// The session an agent opened, with its options.
+struct Opened {
+    id: SessionId,
+    options: Option<Vec<SessionConfigOption>>,
+    began: Began,
+}
+
+impl Opened {
+    fn new(id: SessionId, options: Option<Vec<SessionConfigOption>>, began: Began) -> Self {
+        Self { id, options, began }
+    }
+
+    fn continued(id: &str, options: Option<Vec<SessionConfigOption>>, began: Began) -> Self {
+        Self::new(SessionId::new(id), options, began)
+    }
 }
 
 #[derive(Clone)]
@@ -84,36 +160,71 @@ impl Agent {
     pub(crate) fn new(
         connection: ConnectionTo<agent_client_protocol::Agent>,
         handler: Arc<dyn Handler>,
+        replaying: Arc<AtomicBool>,
     ) -> Self {
         Self {
             connection,
             handler,
+            replaying,
         }
     }
 
+    /// Start the session `setup.origin` asks for: a new one, one the agent
+    /// resumes or loads, else a new one, or a fork, which an agent that
+    /// does not advertise forking refuses.
     pub async fn start(self, setup: Setup) -> anyhow::Result<Started> {
         let initialized = self.initialize().await?;
-        let capabilities = &initialized.agent_capabilities.session_capabilities;
-        let took_instructions =
-            capabilities.system_prompt.is_some() && !setup.instructions.is_empty();
-        let mut request = NewSessionRequest::new(setup.cwd)
-            .mcp_servers(setup.mcp_servers.into_iter().map(stdio_server).collect());
-        if capabilities.additional_directories.is_some() {
-            request = request.additional_directories(setup.additional_directories);
-        }
-        if took_instructions {
-            request = request.system_prompt(SystemPrompt::new(vec![text(setup.instructions)]));
-        }
-        let created = (self.connection.send_request(request).block_task().await)
-            .map_err(|error| anyhow::anyhow!("the agent started no session: {error}"))?;
+        let advertised = Advertised::of(&initialized.agent_capabilities);
+        let opened = match &setup.origin {
+            Origin::Resume(id) if advertised.resume => {
+                let request =
+                    session_request!(ResumeSessionRequest::new, fields(&setup, &advertised), id);
+                let resumed = self.send(request, "resumed").await?;
+                Opened::continued(id, resumed.config_options, Began::Resumed)
+            }
+            Origin::Resume(id) if advertised.load => {
+                let request =
+                    session_request!(LoadSessionRequest::new, fields(&setup, &advertised), id);
+                // The agent replays the session's history, which the client
+                // already holds, before it answers.
+                self.replaying.store(true, Ordering::SeqCst);
+                let loaded = self.send(request, "loaded").await;
+                self.replaying.store(false, Ordering::SeqCst);
+                Opened::continued(id, loaded?.config_options, Began::Resumed)
+            }
+            Origin::Fork(id) => {
+                anyhow::ensure!(advertised.fork, "the agent does not fork sessions");
+                let request =
+                    session_request!(ForkSessionRequest::new, fields(&setup, &advertised), id);
+                let forked = self.send(request, "forked").await?;
+                Opened::new(forked.session_id, forked.config_options, Began::Forked)
+            }
+            Origin::New | Origin::Resume(_) => {
+                let request = session_request!(NewSessionRequest::new, fields(&setup, &advertised));
+                let created = self.send(request, "started").await?;
+                Opened::new(created.session_id, created.config_options, Began::New)
+            }
+        };
         Ok(Started {
             session: Session {
                 connection: self.connection,
                 handler: self.handler,
-                id: created.session_id,
+                id: opened.id,
             },
-            took_instructions,
+            took_instructions: advertised.system_prompt && !setup.instructions.is_empty(),
+            began: opened.began,
+            options: options::select_options(opened.options),
         })
+    }
+
+    /// Send `request`, which starts a session, refusing an error the
+    /// agent answers with.
+    async fn send<R>(&self, request: R, started: &str) -> anyhow::Result<R::Response>
+    where
+        R: agent_client_protocol::JsonRpcRequest,
+    {
+        (self.connection.send_request(request).block_task().await)
+            .map_err(|error| anyhow::anyhow!("the agent {started} no session: {error}"))
     }
 
     async fn initialize(&self) -> anyhow::Result<InitializeResponse> {
@@ -122,6 +233,9 @@ impl Agent {
             .client_capabilities(ClientCapabilities::new().elicitation(elicitation));
         let initialized = (self.connection.send_request(request).block_task().await)
             .map_err(|error| anyhow::anyhow!("the agent did not initialize: {error}"))?;
+        if let Ok(answer) = serde_json::to_value(&initialized) {
+            self.handler.record(INITIALIZE, Message::Result(answer));
+        }
         anyhow::ensure!(
             initialized.protocol_version == ProtocolVersion::V1,
             "the agent speaks ACP {}, not 1",
@@ -163,10 +277,41 @@ impl Session {
         }
     }
 
+    /// Set the session's option `id` to the value `value` names.
+    pub async fn set_option(&self, id: &str, value: &str) -> anyhow::Result<()> {
+        let request = SetSessionConfigOptionRequest::new(self.id.clone(), id.to_owned(), value);
+        (self.connection.send_request(request).block_task().await)
+            .map(drop)
+            .map_err(|error| anyhow::anyhow!("the agent did not set {id} to {value}: {error}"))
+    }
+
     pub fn cancel(&self) -> anyhow::Result<()> {
         (self.connection)
             .send_notification(CancelNotification::new(self.id.clone()))
             .map_err(|error| anyhow::anyhow!("cannot cancel the agent's turn: {error}"))
+    }
+}
+
+/// What every request that starts a session takes, as the agent
+/// advertises it takes them.
+struct Fields {
+    cwd: PathBuf,
+    additional_directories: Option<Vec<PathBuf>>,
+    mcp_servers: Vec<agent_client_protocol::v1::schema::McpServer>,
+    system_prompt: Option<SystemPrompt>,
+}
+
+fn fields(setup: &Setup, advertised: &Advertised) -> Fields {
+    let instructions = &setup.instructions;
+    Fields {
+        cwd: setup.cwd.clone(),
+        additional_directories: (advertised.additional_directories)
+            .then(|| setup.additional_directories.clone()),
+        mcp_servers: (setup.mcp_servers.iter().cloned())
+            .map(stdio_server)
+            .collect(),
+        system_prompt: (advertised.system_prompt && !instructions.is_empty())
+            .then(|| SystemPrompt::new(vec![text(instructions.clone())])),
     }
 }
 

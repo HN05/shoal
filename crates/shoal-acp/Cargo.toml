@@ -12,8 +12,8 @@ workspace = true
 
 [dependencies]
 # A turn's answer keeps the tokens the turn used, which the session file
-# records.
-agent-client-protocol = { version = "5.9.0", features = ["unstable_end_turn_token_usage"] }
+# records. `session/fork` is still unstable in ACP v1.
+agent-client-protocol = { version = "5.9.0", features = ["unstable_end_turn_token_usage", "unstable_session_fork"] }
 anyhow.workspace = true
 futures-util = { workspace = true, features = ["io"] }
 serde.workspace = true
