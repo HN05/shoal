@@ -34,11 +34,18 @@ and as a place watcher's polls do, then keeps its peak and grows past it.
 
 mimalloc replaces that `malloc` too, so C code such as SQLite and zstd
 allocates where Rust code does. mimalloc runs on normal pages, since huge
-pages give each idle process megabytes it never uses. Tests of `shoal`,
-which CI's `crates` job runs on musl, check that C's `malloc` hands out
-mimalloc's memory, and that polling a host the way a watcher does holds memory
-under a fixed bound. A test of `quay` checks there that its allocations are
-mimalloc's.
+pages give each idle process megabytes it never uses.
+
+For both Linux release targets, Cargo sets `MI_ENABLE_LARGE_PAGES=0` when
+compiling mimalloc. This controls how mimalloc groups blocks independently
+of the kernel's huge pages. Each allocation above 64 KiB gets its own
+allocator page. A long-lived block can otherwise keep up to 4 MiB resident
+after neighboring blocks return to the free list. Separate pages cost more
+bookkeeping and can leave unused space in the last 64 KiB arena slice.
+
+CI's `crates` job checks that both musl binaries allocate through mimalloc,
+including C's `malloc` in `shoal`. Tests also bound memory growth during host
+polling and [retention after freeing large blocks](../profiling.md#sparse-allocations).
 
 ## Package managers
 

@@ -95,3 +95,26 @@ fn c_allocations_come_from_mimalloc() {
         "libc's malloc returned memory that mimalloc does not own"
     );
 }
+
+#[cfg(all(target_os = "linux", target_env = "musl"))]
+#[test]
+fn sparse_large_allocations_release_their_neighbors() {
+    unsafe extern "C" {
+        fn mi_collect(force: bool);
+    }
+
+    const BLOCK_KIB: usize = 112;
+    const BLOCKS: usize = 256;
+    const STRIDE: usize = 16;
+    let before = anonymous_kib();
+    let blocks: Vec<_> = (0..BLOCKS).map(|_| vec![1_u8; BLOCK_KIB * 1024]).collect();
+    let survivors: Vec<_> = blocks.into_iter().step_by(STRIDE).collect();
+    unsafe { mi_collect(true) };
+    let growth = anonymous_kib().saturating_sub(before);
+    let live_kib = survivors.len() * BLOCK_KIB;
+    assert!(
+        growth < live_kib as u64 + 8192,
+        "{live_kib} KiB of live blocks retained {growth} KiB"
+    );
+    std::hint::black_box(survivors);
+}

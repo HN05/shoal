@@ -82,6 +82,38 @@ another machine's daemon. Run it at the daemon's start, after an hour and
 after a day: a region that keeps rising is growth, and one that levels off is
 a plateau.
 
+### Sparse allocations
+
+On x86_64 Linux, run the allocator test in isolation with
+`shoal run -- cargo-zigbuild test --locked --target x86_64-unknown-linux-musl -p shoal --bin shoal sparse_large_allocations`.
+Use `aarch64-unknown-linux-musl` on arm64. To compare with shared pages,
+set the corresponding target's `CFLAGS` in `.cargo/config.toml` to
+`-DMI_ENABLE_LARGE_PAGES=1` and repeat.
+
+The test touches 256 blocks of 112 KiB and keeps every sixteenth block
+alive. All frees happen on the allocating thread. A forced collection
+purges empty pages before the test compares anonymous memory plus swap
+with the starting value. The 16 live blocks account for 1.75 MiB. No
+store runs, so changes in record count cannot affect this measurement.
+
+For a daemon comparison, hold the records and worker count fixed. Repeat
+the same reads in bursts and sample after each burst and again after idle.
+Use the matching mimalloc sources to interpret the arena's active page
+bitmap and page metadata. Count resident OS pages with Linux
+`/proc/PID/pagemap` before reading block contents. For each allocator page:
+
+- Subtract the length of the cross-thread free list from `used` to estimate
+  live blocks. Local frees already reduce `used`.
+- Bound occupied resident bytes by the smaller of page residency and
+  `used * block_size`. Repeat with the live count to see the effect of
+  deferred frees.
+- Sum excess residency separately for pages with used blocks and pages
+  with none. Count resident slices outside active pages separately,
+  excluding the arena metadata.
+
+These bounds include block rounding. Concurrent updates can skew a sample.
+Compare several samples with the store's record counts and JSON sizes.
+
 ### Baseline
 
 Shoal 0.26.1, whose C code still allocated through Zig's libc `malloc`:

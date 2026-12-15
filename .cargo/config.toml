@@ -7,6 +7,10 @@ RUST_MIN_STACK = "8388608"
 # which test threads with stores of their own wait on. Shoal reads none.
 LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
 
+# Give allocations above 64 KiB their own mimalloc pages on Linux.
+CFLAGS_x86_64_unknown_linux_musl = "-DMI_ENABLE_LARGE_PAGES=0"
+CFLAGS_aarch64_unknown_linux_musl = "-DMI_ENABLE_LARGE_PAGES=0"
+
 # rustc's default unwind tables on Apple targets fall back to __eh_frame, and a
 # debug build outgrows the 16 MB compact unwind can address, so ld warns.
 # Functions that can unwind keep their tables.

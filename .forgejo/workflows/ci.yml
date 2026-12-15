@@ -279,7 +279,7 @@ jobs:
               check-tests) cargo-zigbuild check --locked --target "$musl_target" -p "$package" --tests ;;
               wasm) RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package" ;;
               ownership) cargo-zigbuild test --locked --target "$musl_target" -p shoal-daemon-base --lib ownership ;;
-              allocator) cargo-zigbuild test --locked --target "$musl_target" -p "$package" --bin "$package" ;;
+              allocator) cargo-zigbuild test --locked --target "$musl_target" -p "$package" --bin "$package" -- --test-threads=1 ;;
               *) echo "unknown step: $step" >&2; exit 1 ;;
             esac
           done 3<<< "$steps"
