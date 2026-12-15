@@ -40,7 +40,10 @@ position when available, reason and migration hint.
 
 `shoal-core` parses and resolves config files, so the daemon and the processes
 Shoal starts read them alike. The protocol carries a target's repository layers
-as JSON that the caller reads. The daemon resolves what a launch needs.
+as JSON that the caller reads. Those layers retain values whose dependencies
+may differ in the caller's current global snapshot. Each reader recovers the
+combination against the same global snapshot it uses to resolve settings.
+The daemon resolves what a launch needs.
 
 Within `shoal-core`, `config` assembles. Each module that a section
 configures, such as `secrets`, `triggers` or `proxy`, owns that section's types
