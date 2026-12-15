@@ -45,11 +45,16 @@ pub(super) async fn route(
     let Some(routing) = routing else {
         return Routed::Here;
     };
-    let Some(space) = (operation.target()).and_then(|target| target_space(target, routing.scope))
-    else {
+    let Some(target) = operation.target() else {
+        return Routed::Here;
+    };
+    let Some(space) = target_space(target, routing.scope) else {
         return Routed::Here;
     };
     if !manager.hub.reaches_other_machines(manager) {
+        return Routed::Here;
+    }
+    if matches!(target, Target::Record(_)) && manager.spaces.keeps_record(&space) {
         return Routed::Here;
     }
     // One this machine cannot read is left to its handler's refusal.
@@ -73,9 +78,10 @@ pub(super) async fn route(
 /// space's process acts in its own.
 fn target_space(target: Target<'_>, scope: Option<&ScopeToken>) -> Option<SpaceSelector> {
     match target {
-        Target::Space(space) | Target::Files(space) | Target::Removable(space) => {
-            Some(space.clone())
-        }
+        Target::Space(space)
+        | Target::Files(space)
+        | Target::Removable(space)
+        | Target::Record(space) => Some(space.clone()),
         Target::Item(number) => Some(SpaceSelector::Number(number.space)),
         Target::Acting(_) if scope.is_some() => None,
         Target::Acting(space) => Some(space.clone()),

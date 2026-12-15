@@ -244,6 +244,12 @@ impl Spaces {
         Ok(removed)
     }
 
+    pub fn keeps_record(&self, selector: &SpaceSelector) -> bool {
+        selector
+            .given_id()
+            .is_some_and(|id| find(&self.store.state(), id).is_some())
+    }
+
     /// Newest first. Expired ones are gone even before the sweep deletes
     /// them.
     pub async fn removed_spaces(&self) -> Result<Vec<RemovedSpace>> {

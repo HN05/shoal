@@ -960,6 +960,31 @@ fn a_child_restored_on_another_machine_stays_below_its_coordinator() {
 }
 
 #[test]
+fn a_remote_restore_checks_the_callers_scope_on_the_keeper() {
+    let Tree {
+        hub,
+        laptop,
+        laptop_id,
+        coordinator,
+        child,
+    } = tree_across_machines();
+    laptop.ok(&["rm", &child, "--wait", "--yes"]);
+    super::directory::wait_for_keeper(&hub, &child, shoal_protocol::hub::directory::Keeps::Record);
+    let other = workspace(&hub, "other");
+    let outside = scope_of(&hub, &other);
+    let mut command = hub.command();
+    command.env("SHOAL_SCOPE_TOKEN", outside);
+    let refused = hub.output(command.args(["restore", &child]));
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    let inside = scope_of(&hub, &coordinator);
+    let mut command = hub.command();
+    command.env("SHOAL_SCOPE_TOKEN", inside);
+    hub.ok_from(&mut command, &["restore", &child]);
+    let reopened = listed(&hub, &child, &laptop_id);
+    assert_eq!(reopened["parent"], coordinator, "{reopened}");
+}
+
+#[test]
 fn stopping_a_coordinator_from_its_child_s_machine_stops_the_child_too() {
     // The hub's daemon runs while the test holds it.
     let Tree {

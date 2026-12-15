@@ -362,7 +362,8 @@ the space with its worktree, as a start's does, and reopens its branch through
 the existing-branch path. It creates the branch at the removed HEAD when the
 branch was deleted, and takes a branch named after the short commit when it no
 longer contains that HEAD. It then applies the snapshot's files without
-staging them. The caller sets the reopened worktree up.
+staging them. The caller requests setup on the machine that reopened the
+worktree, including [across a hub](hub.md#requests-across-machines).
 
 A restore first claims the record, which keeps the record, its checkpoints and
 its files from expiring for an hour while the restore runs. A restore excludes

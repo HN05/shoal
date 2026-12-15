@@ -32,7 +32,7 @@ impl Spaces {
                 | Target::Removable(selector)
                 | Target::Acting(selector),
             ) => selector,
-            Some(Target::Item(_)) | None => return Ok(()),
+            Some(Target::Item(_) | Target::Record(_)) | None => return Ok(()),
         };
         if !TargetCheck::takes_task(check) {
             self.refuse_task(selector).await?;

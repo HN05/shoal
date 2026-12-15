@@ -1173,7 +1173,8 @@ in a new one. It refuses while another command runs in the workspace.
 
 `restore <id>` reopens a removed workspace or chat below the space it was
 below, and resumes its agents; `--no-resume` leaves them for `shoal resume`.
-`--parent <space>` opens it below that space, or at the top level with
+The picker lists local records. By ID, restore reopens the space on the
+machine that keeps its record. `--parent <space>` opens it below that space, or at the top level with
 `--parent 0`. An agent needs control of the recorded and chosen parents.
 When a space's `intermittent` machine is offline, `restore <space>` takes
 the space over here, from the copy the hub keeps, as the space's `admin` permission allows.

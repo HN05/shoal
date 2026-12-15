@@ -144,6 +144,26 @@ fn an_unmerge_and_a_preparation_start_on_their_workspace_s_machine_without_the_c
 }
 
 #[test]
+fn a_restore_checks_and_reopens_the_record_on_its_machine_only_while_online() {
+    let space = SpaceSelector::id(&"gone".into());
+    for method in [
+        RemovalMethod::RemovedSpace {
+            space: space.clone(),
+            parent: None,
+        },
+        RemovalMethod::RestoreSpace {
+            space: space.clone(),
+            parent: None,
+        },
+    ] {
+        let operation = Operation::Removal(method);
+        assert_eq!(operation.target(), Some(Target::Record(&space)));
+        assert_eq!(operation.kept(), Some(Keeps::Record));
+        assert_eq!(operation.forwarding(), Forwarding::Online);
+    }
+}
+
+#[test]
 fn a_move_and_the_read_of_its_package_reach_the_machine_that_keeps_a_removed_record() {
     let id = shoal_ids::space_ids::SpaceId::from("gone".to_owned());
     let space = SpaceSelector::id(&id);

@@ -239,9 +239,12 @@ ones.
 
 ### Restore a removed space
 
-`shoal restore` without a space offers the removed spaces, workspaces then
-chats. Without a terminal, or with `--json`, it lists them instead. A
-workspace's entry gives the number of its removal's checkpoint. Only the JSON
+`shoal restore` without a space offers the removal records this machine
+keeps, workspaces then chats. Without a terminal, or with `--json`, it lists
+them instead. To [reopen a space on another machine](network.md#commands-for-another-machines-space),
+give its ID.
+
+A workspace's entry gives the number of its removal's checkpoint. Only the JSON
 listing gives the ID that selects a space. A space that is not removed is refused, naming the
 [`shoal resume`](load.md#shoal-resume) that brings its agent back.
 

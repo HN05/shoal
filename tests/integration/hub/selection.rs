@@ -110,3 +110,50 @@ fn a_discard_by_machine_discards_the_agents_another_machine_stopped() {
     );
     reported(&hub, &work, |space| space["resumable"].is_null());
 }
+
+fn removed_chat(hub: &Base, laptop: &Base, name: &str) -> String {
+    let repo = laptop.repo.to_str().unwrap();
+    let chat = running(
+        laptop,
+        &["start", repo, "--mode", "chat", "--machine", "laptop"],
+        name,
+    );
+    laptop.ok(&["rm", &chat, "--wait", "--yes"]);
+    super::directory::wait_for_keeper(hub, &chat, shoal_protocol::hub::directory::Keeps::Record);
+    chat
+}
+
+#[test]
+fn a_remote_restore_resumes_a_chat_on_its_machine_unless_asked_to_leave_it_stopped() {
+    let (hub, laptop) = machines();
+    let saved = removed_chat(&hub, &laptop, "saved");
+    let report = hub.ok(&["restore", &saved, "--no-resume"]);
+    let opened = &report["reopened"][0];
+    assert_eq!(opened["machine"], "laptop", "{report}");
+    assert_eq!(opened["agents_saved"], true, "{report}");
+    assert!(!runs_agent(&laptop, &saved));
+    let resumed = removed_chat(&hub, &laptop, "notes");
+    let report = hub.ok(&["restore", &resumed]);
+    assert_eq!(report["elsewhere"][0]["machine"], "laptop", "{report}");
+    assert_eq!(
+        report["elsewhere"][0]["queued"][0]["space_id"], resumed,
+        "{report}"
+    );
+    wait_for("the laptop to resume the chat", || {
+        runs_agent(&laptop, &resumed).then_some(())
+    });
+}
+
+#[test]
+fn a_remote_restore_names_the_offline_keeper_and_when_the_hub_last_saw_it() {
+    let (hub, laptop) = machines();
+    let chat = removed_chat(&hub, &laptop, "notes");
+    offline(&hub, &laptop);
+    let refused = hub.run(&["restore", &chat]);
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    let shown = printed(&refused).to_string();
+    assert!(
+        shown.contains("machine laptop is offline (last seen"),
+        "{shown}"
+    );
+}

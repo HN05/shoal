@@ -655,9 +655,13 @@ session included. The error names the machine and when the hub last saw it.
 Where the hub keeps a package of the space, it also names `shoal restore <id>`,
 which [takes the space over](#take-over-a-space-from-an-offline-machine) here.
 
-`shoal restore` of a removed space whose record another machine keeps names
-that machine. It also names `shoal move <id> -o FILE` with
-`shoal restore --from FILE`, which open the space here.
+`shoal restore <id>` [reopens a removed workspace or chat](removal.md#restore-a-removed-space)
+on the machine that keeps its record. That machine runs workspace setup and
+the post-setup hook, then resumes the saved agents unless you pass
+`--no-resume`. The report names the machine.
+
+To open the space here instead, use `shoal move <id> -o FILE` followed by
+`shoal restore --from FILE` while the other machine is online.
 
 ## Start on another machine
 

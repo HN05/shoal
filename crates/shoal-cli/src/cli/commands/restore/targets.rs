@@ -40,8 +40,6 @@ pub(super) async fn removed(
     Ok(Some(selected))
 }
 
-/// The removed spaces `names` names among `removed`, each once, asking the
-/// daemon for one the list leaves out, which it refuses with why.
 async fn named(
     ctx: &Context,
     removed: Vec<RemovedSpace>,

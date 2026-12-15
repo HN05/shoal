@@ -10,7 +10,9 @@ use shoal_protocol::{
         link::Reply,
         routing::{Answered, Delivery, Forwarded, Vouched},
     },
-    protocol::{Body, ErrorCode, Forwarding, Operation, Response, SpaceMethod, attaches_files},
+    protocol::{
+        Body, ErrorCode, Forwarding, Operation, Response, SpaceMethod, Target, attaches_files,
+    },
     space_names::SpaceSelector,
     status::ReportedStatus,
 };
@@ -130,7 +132,9 @@ impl Hub {
         {
             return Ok(routed);
         }
-        if let Some(owner) = listed_elsewhere(&directory, &from.id, space)? {
+        if !matches!(operation.target(), Some(Target::Record(_)))
+            && let Some(owner) = listed_elsewhere(&directory, &from.id, space)?
+        {
             return to_owner(&directory, owner, space, operation, request);
         }
         match unlisted_machine(&directory, &from.id, (space, holder.as_ref()), &operation) {

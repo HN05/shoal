@@ -50,6 +50,8 @@ pub enum Target<'a> {
     /// A space, or once it is removed, its removal record, which is read
     /// where a machine keeps it.
     Removable(&'a SpaceSelector),
+    /// A removal record alone. The caller's machine handles a live space's takeover.
+    Record(&'a SpaceSelector),
     /// A thread or an approval request, numbered in the space its number
     /// begins with.
     Item(&'a ItemNumber),
@@ -329,6 +331,7 @@ impl Operation {
             Target::Space(space)
             | Target::Files(space)
             | Target::Removable(space)
+            | Target::Record(space)
             | Target::Acting(space) => space.given_id(),
             Target::Item(_) => None,
         }
@@ -391,7 +394,7 @@ impl Operation {
     pub fn kept(&self) -> Option<Keeps> {
         match self.target() {
             Some(Target::Files(_)) => Some(Keeps::Files),
-            Some(Target::Removable(_)) => Some(Keeps::Record),
+            Some(Target::Removable(_) | Target::Record(_)) => Some(Keeps::Record),
             Some(Target::Space(_) | Target::Item(_) | Target::Acting(_)) => None,
             None => match self {
                 Self::Operations(method) => method.kept(),

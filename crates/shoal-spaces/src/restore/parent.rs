@@ -26,7 +26,7 @@ impl Spaces {
                 .takeover_candidate(daemon, takeover, named, caller)
                 .await;
         }
-        let removed = self.restorable_here(daemon, selector).await?;
+        let removed = self.restorable_space(daemon, selector).await?;
         if let Some(parent) = parent {
             self.chosen_parent_for(daemon, &removed, parent).await?;
         }

@@ -108,3 +108,20 @@ fn a_refresh_of_another_machine_s_copy_reruns_setup_there() {
     assert_eq!(read(path.join("notes")), "new in the source\n");
     assert_eq!(read(path.join(".setup-ran")), "laptop");
 }
+
+#[test]
+fn a_remote_restore_runs_setup_and_the_hook_where_the_record_is_kept() {
+    let (hub, laptop, laptop_id) = hub_and_laptop();
+    let repo = laptop.repo.to_str().unwrap();
+    let (work, path) = laptop_workspace((&hub, &laptop, &laptop_id), &[repo, "--branch", "work"]);
+    fs::write(path.join("notes"), "unsaved").unwrap();
+    laptop.ok(&["rm", "--wait", &work, "--yes"]);
+    super::directory::wait_for_keeper(&hub, &work, shoal_protocol::hub::directory::Keeps::Record);
+    let restored = on_hub(&hub, &["restore", &work]);
+    let opened = &restored["reopened"][0];
+    assert_eq!(opened["machine"], "laptop", "{restored}");
+    assert_eq!(opened["space"]["id"], work, "{restored}");
+    assert_eq!(read(path.join("notes")), "unsaved");
+    assert_eq!(read(path.join(".setup-ran")), "laptop");
+    assert_eq!(read(path.join(".post-setup-ran")), "laptop");
+}

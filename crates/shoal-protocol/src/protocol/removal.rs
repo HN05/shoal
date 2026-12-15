@@ -319,10 +319,6 @@ impl RemovalMethod {
 }
 
 impl RemovalMethod {
-    /// A request about a running space goes to its machine, and a stop
-    /// waits for one that is offline. A removed space's record is read
-    /// where it is kept. An absorb needs both worktrees, so it runs here, as
-    /// do a restore, an export, cleanup and the other steps of a move.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::StopSpace { .. } => Forwarding::Queued,
@@ -332,11 +328,9 @@ impl RemovalMethod {
             | Self::RemoveSpace { .. }
             | Self::StartRemoval { .. }
             | Self::EndMovedSpace { .. }
-            | Self::ReleaseHeldMove { .. } => Forwarding::Online,
-            // The machine that keeps a record serves it when asked for it;
-            // a lookup that fails here never names an absent space, so it
-            // is answered here.
-            Self::RemovedSpace { .. } => Forwarding::Online,
+            | Self::ReleaseHeldMove { .. }
+            | Self::RemovedSpace { .. }
+            | Self::RestoreSpace { .. } => Forwarding::Online,
             // Raw bytes follow its answer, which only a duplex stream carries.
             Self::ReceiveMove { .. } | Self::ReadHeldPackage { .. } => Forwarding::Duplex,
             Self::StopTargets
@@ -344,7 +338,6 @@ impl RemovalMethod {
             | Self::Cleanup { .. }
             | Self::RemovedSpaces
             | Self::LocateRemovedSpace { .. }
-            | Self::RestoreSpace { .. }
             | Self::DropRestoredSessions { .. }
             | Self::ExportRemovedSpace { .. }
             | Self::CopySpace { .. }
@@ -379,11 +372,10 @@ impl RemovalMethod {
             // A removed space's record exports where it is kept.
             Self::ReadHeldPackage { space, .. } => Some(Target::Removable(space)),
             Self::AbsorbSpace(absorb) => Some(Target::Space(&absorb.space)),
-            // A removed space's record is this machine's, whichever runs
-            // the space now.
-            Self::RemovedSpace { .. }
-            | Self::RestoreSpace { .. }
-            | Self::DropRestoredSessions { .. }
+            Self::RemovedSpace { space, .. } | Self::RestoreSpace { space, .. } => {
+                Some(Target::Record(space))
+            }
+            Self::DropRestoredSessions { .. }
             | Self::ExportRemovedSpace { .. }
             | Self::TakenRecords { .. }
             | Self::DeliverRemovedSpace { .. }

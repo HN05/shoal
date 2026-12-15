@@ -36,9 +36,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Option<Takeover>> {
-        if let Some(id) = selector.given_id()
-            && self.removed_here(id).await?
-        {
+        if self.keeps_record(selector) {
             return Ok(None);
         }
         match self.offline_package(daemon, selector).await {
@@ -166,11 +164,6 @@ impl Spaces {
             .coordination()
             .administer(daemon.coordination_daemon(), caller, &request, None)
             .await
-    }
-
-    pub(crate) async fn removed_here(&self, id: &SpaceId) -> Result<bool> {
-        let removed = self.removed_spaces().await?;
-        Ok(removed.iter().any(|removed| &removed.space_id == id))
     }
 }
 

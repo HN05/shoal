@@ -819,10 +819,16 @@ that machine as a diff is.
 
 The hub's directory drops a space once it is removed. So each machine reports
 the removed spaces whose records or files it keeps, with its spaces. A request
-for a removed space's files goes to the machine that keeps them. A move of a
-removed space's record, and the read of its package, go to the machine that
-keeps that record. Either machine checks the caller's scope as for its other
-removed spaces.
+for a removed space's files goes to the machine that keeps them. The machine
+that keeps the record handles its lookup, restore, move and package read.
+Each machine checks the caller's scope as for its own removed spaces.
+
+The restore picker lists local records because the hub knows only their IDs.
+For a restore by ID, the hub routes the check and the reopen to the record
+keeper. A live space stays subject to the [takeover rules](#taking-over-a-space)
+on the caller's machine. The keeper prepares the agents' session files and
+worktree trust locally. It waits for the hub to list the reopened space so
+the caller can send setup, the post-setup hook and resume by space ID.
 
 What a space passes up to another machine carries its files' records. So the
 user or coordinator there reads them the same way. A client there opens a
