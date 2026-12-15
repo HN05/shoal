@@ -1,2 +1,4 @@
 -- Rows as v0.27.4, the floor, wrote them.
 INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_current_thread','work','work',0,X'82A873706163655F6964A4776F726BA97468726561645F696401');
+-- In another database:
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_current_thread','other','other',0,X'82A873706163655F6964A56F74686572A97468726561645F696483A2696401A66E756D62657283A46974656D01A66E756D626572A439302E31AC73706163655F6E756D6265725AA873706163655F6964A6776F726B6572');

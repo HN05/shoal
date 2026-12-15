@@ -10,7 +10,7 @@ use shoal_protocol::{
 
 use shoal_store::Write;
 
-use super::{attribution, destination::EditThread};
+use super::{attribution, destination::EditThread, switching};
 use crate::{scope::Caller, stand_in, time::UnixTime};
 
 /// A workspace in a Git worktree whose agent's edits Shoal records.
@@ -164,7 +164,7 @@ async fn edits_go_to_the_thread_switched_to_and_move_as_the_agent_says() {
     let own_space = SpaceSelector::id(&fixture.workspace.id);
     assert_eq!(
         coordination
-            .current_thread(daemon, &own_space)
+            .current_thread(daemon, agent, &own_space)
             .await
             .unwrap(),
         None
@@ -193,16 +193,43 @@ async fn a_command_s_edit_of_a_file_the_user_edited_meanwhile_is_mixed() {
 }
 
 #[tokio::test]
+async fn an_unknown_remote_number_keeps_the_selection_and_never_forwards_the_switch() {
+    let fixture = fixture().await;
+    let local = fixture.thread("Parse it").await;
+    fixture.switch(Some(&local)).await;
+    let own = SpaceSelector::id(&fixture.workspace.id);
+    let missing = "s99/t1".parse().unwrap();
+    let coordination = &fixture.inner.coordination;
+    let daemon = &*fixture.inner.daemon;
+    let refused = coordination
+        .switch_thread(daemon, &fixture.agent, &own, Some(missing))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        crate::refusal::Refusal::absent_space(&refused),
+        None,
+        "{refused:#}"
+    );
+    let kept = coordination
+        .current_thread(daemon, &fixture.agent, &own)
+        .await
+        .unwrap();
+    assert_eq!(kept.map(|thread| thread.id), Some(local.id));
+}
+
+#[tokio::test]
 async fn a_switch_to_a_thread_resolved_since_it_was_checked_is_refused() {
     let fixture = fixture().await;
     let thread = fixture.thread("Parse it").await;
     fixture.resolve(&thread).await;
     let (space, id) = (fixture.workspace.id.clone(), thread.id);
-    let refused = (fixture.refusal(move |tx| attribution::switch(tx, &space, Some(id)))).await;
+    let refused = (fixture
+        .refusal(move |tx| switching::switch(tx, &space, Some(EditThread::Local(id)))))
+    .await;
     assert!(refused.contains("is resolved"), "{refused}");
     let own = SpaceSelector::id(&fixture.workspace.id);
     let coordination = &fixture.inner.coordination;
-    let current = coordination.current_thread(&*fixture.inner.daemon, &own);
+    let current = coordination.current_thread(&*fixture.inner.daemon, &fixture.agent, &own);
     assert_eq!(current.await.unwrap(), None);
 }
 
@@ -315,7 +342,7 @@ async fn a_thread_that_leaves_the_switched_space_ends_its_switch() {
         super::records::drop_stale_switches(tx, id)?;
         Ok((kept, super::records::current_thread(&tx.state(), &space)))
     });
-    assert_eq!(switched.await.unwrap(), (Some(id), None));
+    assert_eq!(switched.await.unwrap(), (Some(EditThread::Local(id)), None));
 }
 
 impl Fixture {

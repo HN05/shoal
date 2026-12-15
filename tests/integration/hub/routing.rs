@@ -490,7 +490,7 @@ fn record_file(machine: &Base, space: &str, file: &str) -> Value {
 }
 
 #[test]
-fn a_coordinator_assigns_its_edits_to_a_remote_thread() {
+fn a_remote_switch_assigns_coordinator_edits_and_preserves_the_worker_selection() {
     let Tree {
         hub,
         laptop,
@@ -500,11 +500,18 @@ fn a_coordinator_assigns_its_edits_to_a_remote_thread() {
     } = tree_across_machines();
     working(&laptop, &child);
     let parent = |args: &[&str]| ok_in(&hub, &coordinator, args);
+    let worker = |args: &[&str]| ok_in(&laptop, &child, args);
     let local = parent(&["thread", "open", "Which database?"]);
     let asked = ask(&laptop, &child);
-    record_file(&hub, &coordinator, "database.txt");
-    let edit = parent(&["edits", "claim", "1", "--thread", &asked]);
-    let edit = &edit[0];
+    let other = worker(&["thread", "open", "Which port?"]);
+    let other = other["selector"].as_str().unwrap();
+    worker(&["thread", "switch", other]);
+
+    let switched = parent(&["thread", "switch", &asked]);
+    assert_eq!(switched["selector"], asked, "{switched}");
+    let selected = parent(&["thread", "switch"]);
+    assert_eq!(selected["selector"], asked, "{selected}");
+    let edit = record_file(&hub, &coordinator, "database.txt");
     assert_eq!(
         edit["thread"]["space_number"],
         listed_number(&hub, &child),
@@ -513,10 +520,26 @@ fn a_coordinator_assigns_its_edits_to_a_remote_thread() {
     assert_eq!(edit["thread"]["item"], 1, "{edit}");
     let removed = parent(&["thread", "remove", &asked, "1"]);
     assert!(removed[0].get("thread").is_none(), "{removed}");
+    let claimed = parent(&["edits", "claim", "1", "--thread", &asked]);
+    assert_eq!(claimed[0]["thread"], edit["thread"], "{claimed}");
+    parent(&["edits", "unclaim", "1"]);
     let added = parent(&["thread", "add", &asked, "1"]);
     assert_eq!(added[0]["thread"], edit["thread"], "{added}");
     let own = parent(&["edits", "--thread", local["selector"].as_str().unwrap()]);
     assert_eq!(own, json!([]));
+
+    parent(&["thread", "switch", "--none"]);
+    assert_eq!(parent(&["thread", "switch"]), Value::Null);
+    let space = format!("s{}", listed_number(&hub, &coordinator));
+    let explicit = parent(&["thread", "switch", "--space", &space, &asked]);
+    assert_eq!(explicit["selector"], asked, "{explicit}");
+    parent(&["send", &asked, "SQLite"]);
+    worker(&["thread", "resolve", &asked, "answered"]);
+    let after = record_file(&hub, &coordinator, "unrelated.txt");
+    assert!(after.get("thread").is_none(), "{after}");
+    assert_eq!(parent(&["thread", "switch"]), Value::Null);
+    let kept = worker(&["thread", "switch"]);
+    assert_eq!(kept["selector"], other, "{kept}");
 }
 
 #[test]

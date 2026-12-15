@@ -294,7 +294,7 @@ async fn a_space_that_forwards_a_thread_works_for_it_no_longer() {
     assert_eq!(
         manager
             .coordination
-            .current_thread(&**manager, &to)
+            .current_thread(&**manager, &child_agent, &to)
             .await
             .unwrap(),
         None

@@ -7,6 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
+use crate::edits::destination::EditThread;
 use crate::ids;
 use crate::threads::ThreadStateKind;
 use shoal_protocol::subscriptions::changes::Affected;
@@ -22,7 +23,7 @@ shoal_store::stored_record! {
             ),
             Reference::kind::<ThreadStateKind>(
                 "thread",
-                |switch| Some(ids::key(switch.thread_id)),
+                |switch| switch.thread_id.local().map(ids::key),
                 OnRemove::Cascade,
             ),
         ];
@@ -37,40 +38,52 @@ shoal_store::stored_record! {
         }
 
         fn affects(_state: &State, switch: &StoredSwitch) -> Vec<Affected> {
-            vec![Affected::Space(switch.space_id.clone()), Affected::Thread(switch.thread_id)]
+            let mut affected = vec![Affected::Space(switch.space_id.clone())];
+            affected.extend(switch.thread_id.local().map(Affected::Thread));
+            affected
         }
     }
     schema = crate::SCHEMA;
     writer = SwitchWriter;
-    samples = vec![StoredSwitch { space_id: "work".into(), thread_id: 1 }];
+    samples = vec![
+        StoredSwitch { space_id: "work".into(), thread_id: EditThread::Local(1) },
+        StoredSwitch {
+            space_id: "other".into(),
+            thread_id: EditThread::Remote(crate::edits::destination::RemoteThread::sample()),
+        },
+    ];
 }
 
 /// The spaces whose agents work for each thread.
 const BY_THREAD: Index<StoredSwitch> = Index {
     name: "by_thread",
-    key: |switch| Some(ids::key(switch.thread_id)),
+    key: |switch| switch.thread_id.local().map(ids::key),
 };
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSwitch {
     space_id: SpaceId,
-    thread_id: i64,
+    thread_id: EditThread,
 }
 
 /// The thread the space `space`'s agent works for now.
-pub fn current_thread(state: &State, space: &SpaceId) -> Option<i64> {
+pub(in crate::edits) fn current_thread(state: &State, space: &SpaceId) -> Option<EditThread> {
     let switch = state.get::<SwitchKind>(&Key::new(space.as_str()))?;
-    Some(switch.thread_id)
+    Some(switch.thread_id.clone())
 }
 
 /// Whether the agent of the space `space` works for the thread `thread`.
 pub(crate) fn works_for(state: &State, space: &SpaceId, thread: i64) -> bool {
-    current_thread(state, space) == Some(thread)
+    current_thread(state, space) == Some(EditThread::Local(thread))
 }
 
 /// Record that the space `space`'s agent works for the thread `thread`,
 /// or none.
-pub(in crate::edits) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<i64>) -> Result<()> {
+pub(in crate::edits) fn switch(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    thread: Option<EditThread>,
+) -> Result<()> {
     match thread {
         Some(thread) => {
             let switch = StoredSwitch {

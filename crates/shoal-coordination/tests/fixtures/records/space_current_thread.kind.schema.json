@@ -1,7 +1,64 @@
 {
   "$defs": {
+    "EditThread": {
+      "anyOf": [
+        {
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/RemoteThread"
+        }
+      ]
+    },
+    "ItemNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number"
+      ],
+      "type": "object"
+    },
+    "RemoteThread": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "number": {
+          "$ref": "#/$defs/ItemNumber"
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "space_id",
+        "id",
+        "number"
+      ],
+      "type": "object"
+    },
     "SpaceId": {
       "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -10,8 +67,7 @@
       "$ref": "#/$defs/SpaceId"
     },
     "thread_id": {
-      "format": "int64",
-      "type": "integer"
+      "$ref": "#/$defs/EditThread"
     }
   },
   "required": [

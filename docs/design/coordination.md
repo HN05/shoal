@@ -563,6 +563,18 @@ The agent says which thread its work is for with `thread switch`. A request can
 take several turns, and Shoal cannot infer the thread from the posts it
 delivered. A switch lasts until the next one or until the thread is resolved.
 
+The daemon of the space whose edits change owns the switch. It asks the
+thread's machine to read the thread as the caller. It checks that the thread
+is open and the space takes part. When the agent makes edits or asks for the
+current thread, the daemon checks the remote selection again. A resolved,
+replaced or forwarded thread that no longer takes those edits ends the
+switch. If the check fails because the other machine is offline, the edits
+go to no thread and the selection stays for the next check.
+
+The [switches spec](../../crates/shoal-coordination/specs/switches.qnt)
+covers a switch during a remote check. The answer can clear only the
+selection it checked. Only a matching selection can receive the edits.
+
 An edit belongs to at most one thread: an open one its space takes part in, of
 any kind.
 

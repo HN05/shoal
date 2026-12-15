@@ -3,7 +3,7 @@
 //! longer holds where it put them is mixed, since someone else edited the
 //! file too. That version then goes into the snapshot base, so a later diff
 //! takes neither for a new edit.
-use crate::Coordination;
+use crate::{Coordination, daemon::Daemon, scope::Caller};
 use std::path::Path;
 
 use anyhow::Result;
@@ -32,6 +32,8 @@ impl Coordination {
     /// `hunks` say; nothing for a file outside its worktree.
     pub(super) async fn record_edit(
         &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
         workspace: &Workspace,
         path: &Path,
         hunks: Vec<Hunk>,
@@ -52,11 +54,12 @@ impl Coordination {
             Some(base) => Some(with_version(workspace, &base, &version).await?),
             None => None,
         };
+        let remote = self.remote_for_edits(daemon, caller, &edits).await;
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         let id = workspace.id.clone();
         (self.store)
             .write(move |tx| {
-                let recorded = records::insert(tx, &*outside, &made, &edits)?;
+                let recorded = records::insert(tx, &*outside, &made, &edits, remote)?;
                 if let Some(base) = base {
                     baselines::set_base(tx, &id, &base)?;
                 }

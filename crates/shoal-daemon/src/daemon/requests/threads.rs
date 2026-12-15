@@ -221,7 +221,7 @@ pub(super) async fn handle(
         ThreadMethod::CurrentThread { space } => Body::CurrentThread(
             manager
                 .coordination
-                .current_thread(&**manager, &space)
+                .current_thread(&**manager, caller, &space)
                 .await?
                 .map(|current| Box::new(read_by(caller, current))),
         ),

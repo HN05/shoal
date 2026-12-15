@@ -15,6 +15,7 @@ mod edit_reports;
 mod edit_tools;
 mod listing;
 pub mod records;
+mod switching;
 
 impl Coordination {
     /// Record what `edit`, from a hook of the agent of `caller`'s space,
@@ -33,8 +34,11 @@ impl Coordination {
         let _recording = self.gates.lock_edits(&workspace.id).await;
         let recorded = match edit {
             ToolEdit::Starts { call } => self.command_starts(&workspace, call).await?,
-            ToolEdit::Ends { call } => self.command_ends(&workspace, call).await?,
-            ToolEdit::Edited { path, hunks } => self.record_edit(&workspace, &path, hunks).await?,
+            ToolEdit::Ends { call } => self.command_ends(daemon, caller, &workspace, call).await?,
+            ToolEdit::Edited { path, hunks } => {
+                self.record_edit(daemon, caller, &workspace, &path, hunks)
+                    .await?
+            }
         };
         if recorded.iter().any(|edit| edit.original.blob.is_some()) {
             let repository = workspace.repository_id();

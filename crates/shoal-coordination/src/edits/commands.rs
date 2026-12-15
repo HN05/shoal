@@ -2,7 +2,7 @@
 //! starts is the base its edits are diffed against when it ends, and
 //! what changed since the agent's last tool call is someone else's. While
 //! one of its commands runs, every edit is the agent's.
-use crate::Coordination;
+use crate::{Coordination, daemon::Daemon, scope::Caller};
 use std::collections::BTreeSet;
 
 use anyhow::Result;
@@ -39,7 +39,7 @@ impl Coordination {
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         (self.store)
             .write(move |tx| {
-                let recorded = records::insert(tx, &*outside, &made, &others)?;
+                let recorded = records::insert(tx, &*outside, &made, &others, None)?;
                 baselines::set_base(tx, &id, &tree)?;
                 baselines::start_command(tx, &id, &call, at)?;
                 Ok(recorded)
@@ -52,6 +52,8 @@ impl Coordination {
     /// edited while it ran.
     pub(super) async fn command_ends(
         &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
         workspace: &Workspace,
         call: String,
     ) -> Result<Vec<Edit>> {
@@ -67,11 +69,12 @@ impl Coordination {
             true => EditAuthor::Mixed,
             false => EditAuthor::Agent,
         });
+        let remote = self.remote_for_edits(daemon, caller, &edits).await;
         let (made, outside) = (self.made_in(workspace).await?, self.records.clone());
         let id = workspace.id.clone();
         (self.store)
             .write(move |tx| {
-                let recorded = records::insert(tx, &*outside, &made, &edits)?;
+                let recorded = records::insert(tx, &*outside, &made, &edits, remote)?;
                 baselines::set_base(tx, &id, &tree)?;
                 baselines::end_command(tx, &id, &call)?;
                 Ok(recorded)

@@ -8,7 +8,7 @@ use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
     edits::{Edit, EditAuthor, EditNumber},
     space_names::SpaceSelector,
-    threads::{Thread, ThreadNumber},
+    threads::ThreadNumber,
 };
 
 use super::{destination::EditThread, records};
@@ -91,43 +91,6 @@ impl Coordination {
             .await
     }
 
-    /// From now on the edits of the space `selector`'s agent are for the
-    /// thread `number`, an open one the space takes part in, or for none;
-    /// the thread they are for.
-    pub async fn switch_thread(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        selector: &SpaceSelector,
-        number: Option<ThreadNumber>,
-    ) -> Result<Option<Thread>> {
-        let space = daemon.spaces().space(selector).await?.id;
-        let thread = match number {
-            Some(number) => {
-                let thread = self.readable_thread(daemon, caller, number).await?;
-                rechecks::ensure_receives(&thread, [&space])?;
-                Some(thread)
-            }
-            None => None,
-        };
-        let id = thread.as_ref().map(|thread| thread.id);
-        (self.store).write(move |tx| switch(tx, &space, id)).await?;
-        Ok(thread)
-    }
-
-    /// The thread the edits of the space `selector`'s agent are for now.
-    pub async fn current_thread(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-    ) -> Result<Option<Thread>> {
-        let space = daemon.spaces().space(selector).await?.id;
-        let Some(id) = records::current_thread(&self.store.state(), &space) else {
-            return Ok(None);
-        };
-        self.thread_by_id(id).await
-    }
-
     /// The space and number of each edit `numbers` names for `caller`:
     /// a bare number of `space`, else of the caller's own, and a full one
     /// of the space numbered so, each a space the caller's scope reaches.
@@ -169,7 +132,7 @@ impl Coordination {
 
     /// The thread `number` names for `caller`, which may receive edits of
     /// `spaces`: an open one each takes part in.
-    async fn receiving_thread(
+    pub(super) async fn receiving_thread(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
@@ -252,15 +215,6 @@ fn restate(
     edits.iter_mut().for_each(change);
     records::restate(tx, &edits);
     records::protocol(&tx.read(), &edits)
-}
-
-/// The edits of the space `space`'s agent are for `thread` from now on,
-/// which must still take them, or for none.
-pub(super) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<i64>) -> Result<()> {
-    if let Some(thread) = thread {
-        rechecks::ensure_receiving(tx, thread, [space])?;
-    }
-    records::switch(tx, space, thread)
 }
 
 /// The spaces of the edits `named`.

@@ -501,6 +501,10 @@ thread your space takes part in, as its opener's space or its holder, of any
 kind. The switch lasts until the next switch or until the thread is resolved.
 Your own edits and mixed ones go to the thread, and someone else's to none.
 
+- `--space` selects the space whose edits change. A thread on another
+  machine leaves the other space's selection alone. If its machine is
+  unreachable when you edit, Shoal records the edits without a thread.
+  Use `thread add` once it reconnects.
 - `--none` sends your edits to no thread.
 - Without a thread or `--none`, the command prints the current thread, or on a
   terminal picks an open one.
