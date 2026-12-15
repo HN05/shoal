@@ -85,3 +85,14 @@ fn a_space_the_hub_cannot_be_asked_about_waits_under_its_id() {
     let unread = progress(&id, Err(anyhow!("the hub cannot be reached")));
     assert_eq!(name(&unread), Some(id.as_str()));
 }
+
+pub(crate) fn admission(present: bool, completed: bool) -> bool {
+    let space = listed("api", false, completed);
+    let found = match (present, completed) {
+        (true, _) => Found::Listed(&space),
+        (false, true) => Found::CompletedRemoval,
+        (false, false) => Found::Nowhere,
+    };
+    let checked = progress(&space.space.id, Ok(found));
+    super::super::readiness_of(vec![checked]) == super::super::Readiness::Ready
+}
