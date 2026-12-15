@@ -16,7 +16,7 @@ fn subject(pull: Option<crate::forge::PullRequest>) -> Subject {
 /// A finished review of `work` by the reviewer `reviewer`, without findings.
 fn review() -> Review {
     serde_json::from_value(serde_json::json!({
-        "id": 4, "workspace_id": "work", "workspace": "fix-login",
+        "id": 4, "number": 1, "workspace_id": "work", "workspace": "fix-login",
         "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "reviewer"}, "agent": "claude"},
         "state": "finished", "created_at": 0,
@@ -138,6 +138,7 @@ fn the_third_round_asks_about_the_design_with_the_count_and_the_places() {
 fn part(id: i64, commit: &str, position: u32) -> Review {
     Review {
         id: ReviewId(id),
+        number: 1,
         state: crate::reviews::ReviewState::Pending,
         head: Some(commit.into()),
         part: Some(crate::reviews::CommitPart {

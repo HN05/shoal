@@ -376,6 +376,29 @@ async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_workspace_numbers_its_reviews_from_1_in_the_order_they_begin() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let reviewer = SpaceId::from("reviewer");
+            requested_series(tx, "s", &["one", "two", "three"])?;
+            let pending = all_reviewing(&tx.state(), &reviewer);
+            let work = SpaceId::from("work");
+            let found: Vec<Option<ReviewId>> = (1..=4)
+                .map(|number| numbered(&tx.state(), &work, number))
+                .collect();
+            assert_eq!(
+                found,
+                [Some(pending[0]), Some(pending[1]), Some(pending[2]), None]
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
 /// The space of the reviewer that `requested` asks, which an influence
 /// names.
 fn reviewer_space(tx: &Write<'_>) -> Result<SpaceId> {

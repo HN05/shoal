@@ -9,6 +9,7 @@ fn finding(item: u32, path: &str, severity: Severity) -> Thread {
 fn review(threads: Vec<Thread>) -> Review {
     Review {
         id: ReviewId(9),
+        number: 1,
         workspace_id: "work".into(),
         workspace: "fix-login".into(),
         target: ReviewTarget::Pr {

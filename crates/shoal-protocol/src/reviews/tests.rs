@@ -37,7 +37,7 @@ fn status_counts_findings_by_severity() {
 #[test]
 fn a_finished_review_counts_the_findings_it_reopened() {
     let mut review: Review = serde_json::from_value(serde_json::json!({
-        "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
+        "id": 4, "number": 1, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "r1"}, "agent": "claude"},
         "state": "finished", "created_at": 0,
     }))
@@ -53,7 +53,7 @@ fn a_finished_review_counts_the_findings_it_reopened() {
 fn a_reviewers_pending_review_is_reviewing_and_a_writers_pending() {
     let review = |author: serde_json::Value| -> Review {
         serde_json::from_value(serde_json::json!({
-            "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
+            "id": 4, "number": 1, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
             "author": author, "state": "pending", "created_at": 0,
         }))
         .unwrap()
@@ -71,7 +71,7 @@ fn a_reviewers_pending_review_is_reviewing_and_a_writers_pending() {
 #[test]
 fn influences_read_as_one_line_naming_who_made_each() {
     let mut review: Review = serde_json::from_value(serde_json::json!({
-        "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
+        "id": 4, "number": 1, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "r1"}, "agent": "claude"},
         "state": "finished", "created_at": 0,
     }))
@@ -109,7 +109,7 @@ fn a_review_is_steered_while_an_influence_lacks_the_users_vouch() {
         vouched,
     };
     let mut review: Review = serde_json::from_value(serde_json::json!({
-        "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
+        "id": 4, "number": 1, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "r1"}, "agent": "claude"},
         "state": "finished", "created_at": 0,
     }))

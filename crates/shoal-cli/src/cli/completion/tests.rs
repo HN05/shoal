@@ -704,7 +704,7 @@ fn an_edit_completes_with_who_made_it_and_where() {
 fn only_a_review_yet_to_end_completes() {
     let review = |id: i64, state: &str| -> Review {
         record(serde_json::json!({
-            "id": id,
+            "id": id, "number": 1,
             "workspace_id": "space",
             "workspace": "fix-login",
             "target": {"kind": "workspace"},

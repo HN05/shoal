@@ -9,34 +9,34 @@ pub(super) fn reviews() -> Vec<StoredReview> {
     });
     let reviews = serde_json::json!([
         {
-            "id": 1, "workspace_id": "work", "target": workspace, "opener": "reviewer",
+            "id": 1, "workspace_id": "work", "number": 1, "target": workspace, "opener": "reviewer",
             "opener_id": "reviewer", "agent": "claude", "state": "pending", "created_at": 1,
         },
         {
-            "id": 2, "workspace_id": "work", "target": workspace, "opener": "reviewer",
+            "id": 2, "workspace_id": "work", "number": 2, "target": workspace, "opener": "reviewer",
             "opener_id": "reviewer", "agent": "claude", "state": "finished",
             "verdict": "comment", "created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c",
             "ended_at": 3, "summary": "Two findings",
         },
         {
-            "id": 3, "workspace_id": "work", "target": workspace, "opener": "space",
+            "id": 3, "workspace_id": "work", "number": 3, "target": workspace, "opener": "space",
             "opener_id": "parent", "state": "cancelled", "created_at": 1,
             "cancelled_by": "work", "ended_at": 3,
         },
         {
-            "id": 4, "workspace_id": "work", "target": workspace, "opener": "reviewer",
+            "id": 4, "workspace_id": "work", "number": 4, "target": workspace, "opener": "reviewer",
             "opener_id": "waking", "agent": "claude", "state": "pending", "created_at": 1,
             "untold": true,
         },
         {
-            "id": 5, "workspace_id": "work", "target": pr, "opener": "reviewer",
+            "id": 5, "workspace_id": "work", "number": 5, "target": pr, "opener": "reviewer",
             "opener_id": "reviewer", "agent": "claude", "state": "finished",
             "verdict": "approve",
             "posted": {"posted": "posted", "url": "https://forge.example/team/repo/pulls/12#review-3"},
             "created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c", "ended_at": 3, "vouched": 2,
         },
         {
-            "id": 6, "workspace_id": "work", "target": workspace, "opener": "reviewer",
+            "id": 6, "workspace_id": "work", "number": 6, "target": workspace, "opener": "reviewer",
             "opener_id": "series", "agent": "claude", "state": "pending", "created_at": 1,
             "head": "a1b2c3d", "base": "f0e1d2c",
             "part": {
@@ -45,7 +45,7 @@ pub(super) fn reviews() -> Vec<StoredReview> {
             },
         },
         {
-            "id": 7, "workspace_id": "work", "target": pr, "opener": "user",
+            "id": 7, "workspace_id": "work", "number": 7, "target": pr, "opener": "user",
             "opener_id": "00000000-0000-0000-0000-000000000000", "state": "finished",
             "verdict": "request_changes",
             "posted": {"posted": "failed", "error": "the forge refused the review"},

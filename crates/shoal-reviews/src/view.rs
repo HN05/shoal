@@ -103,6 +103,14 @@ impl Reviews {
         Ok(series.iter().all(|review| !review.state.is_active()))
     }
 
+    /// The review numbered `number` among the workspace `workspace`'s,
+    /// none where it has no such review.
+    pub async fn numbered(&self, workspace: SpaceId, number: u32) -> Result<Option<ReviewId>> {
+        (self.store)
+            .read(move |db| Ok(store::numbered(db.state(), &workspace, number)))
+            .await
+    }
+
     /// The workspace review `id` is of.
     pub async fn workspace_of(&self, id: ReviewId) -> Result<SpaceId> {
         Ok(self.stored(id).await?.workspace_id)

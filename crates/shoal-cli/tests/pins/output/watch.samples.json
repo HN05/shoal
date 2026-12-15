@@ -245,6 +245,7 @@
         "kind": "permissions"
       }
     ],
+    "number": 1,
     "part": {
       "base": "base 0",
       "count": 3,
@@ -914,6 +915,7 @@
     },
     "created_at": 1795900180,
     "id": 6,
+    "number": 1,
     "outdated": true,
     "state": "pending",
     "summary": "summary 3",
@@ -1036,6 +1038,7 @@
     },
     "created_at": 1795900300,
     "id": 8,
+    "number": 1,
     "posted": {
       "posted": "posted",
       "url": "https://git.example.com/owner/repo/pulls/19"
@@ -1141,6 +1144,7 @@
     },
     "created_at": 1795900420,
     "id": 10,
+    "number": 1,
     "state": "finished",
     "target": {
       "base": "base 7",
@@ -1260,6 +1264,7 @@
     },
     "created_at": 1795900540,
     "id": 12,
+    "number": 1,
     "state": "cancelled",
     "target": {
       "base": "base 9",
@@ -1377,6 +1382,7 @@
     },
     "created_at": 1795900660,
     "id": 14,
+    "number": 1,
     "state": "cancelled",
     "target": {
       "base": "base 11",
@@ -1491,6 +1497,7 @@
     },
     "created_at": 1795900780,
     "id": 16,
+    "number": 1,
     "state": "pending",
     "target": {
       "base": "base 13",
@@ -1600,6 +1607,7 @@
     },
     "created_at": 1795900900,
     "id": 18,
+    "number": 1,
     "state": "finished",
     "target": {
       "base": "base 15",
@@ -1717,6 +1725,7 @@
     },
     "created_at": 1795901020,
     "id": 20,
+    "number": 1,
     "state": "cancelled",
     "target": {
       "base": "base 17",
@@ -1813,6 +1822,7 @@
     },
     "created_at": 1795901140,
     "id": 22,
+    "number": 1,
     "state": "pending",
     "target": {
       "base": "base 19",

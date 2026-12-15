@@ -2,7 +2,7 @@ use super::*;
 
 fn influenced(vouched: bool) -> Review {
     serde_json::from_value(serde_json::json!({
-        "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
+        "id": 4, "number": 1, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "r1"}, "agent": "claude"},
         "state": "finished", "created_at": 0,
         "influences": [{"kind": "message", "by": {"id": "w1"}, "at": 1, "vouched": vouched}],

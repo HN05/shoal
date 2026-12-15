@@ -39,7 +39,7 @@ fn finished(id: i64, resolved: bool) -> Review {
         });
     }
     let review: Review = serde_json::from_value(serde_json::json!({
-        "id": id, "workspace_id": "work", "workspace": "fix-login",
+        "id": id, "number": 1, "workspace_id": "work", "workspace": "fix-login",
         "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "reviewer"}, "agent": "claude"},
         "state": ReviewState::Finished.as_str(), "created_at": 0,

@@ -15,6 +15,7 @@ pub(crate) fn review(
 ) -> Review {
     Review {
         id: ReviewId(id),
+        number: 1,
         workspace_id: "work".into(),
         workspace: "fix-login".into(),
         target: ReviewTarget::Workspace,

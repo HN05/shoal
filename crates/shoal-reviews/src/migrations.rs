@@ -2,18 +2,19 @@
 //! that bring an older database to this build's version. They live apart
 //! from the rest of the subsystem so that two changes that each add a
 //! migration conflict here.
-use shoal_store::schema::{Migration, Schema, Step};
+use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 
 use crate::influences::InfluencesKind;
 use crate::store::{records::ReviewKind, reopens::ReopenKind};
 
+mod numbers;
 mod records;
 
 /// The reviews' schema.
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
     package: "crates/shoal-reviews",
-    version: 9,
+    version: 10,
     floor: 7,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -29,6 +30,14 @@ const MIGRATIONS: &[Migration] = &[
         9,
         include_str!("migrations/0009_reviews_in_records.sql"),
         Some(Step::Before(records::move_reviews)),
+    ),
+    (
+        10,
+        include_str!("migrations/0010_review_numbers.sql"),
+        Some(Step::Records(&[RecordEdit::Derive {
+            kind: "reviews",
+            derive: numbers::derive,
+        }])),
     ),
 ];
 

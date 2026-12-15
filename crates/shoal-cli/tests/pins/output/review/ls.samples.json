@@ -46,6 +46,7 @@
           "kind": "permissions"
         }
       ],
+      "number": 1,
       "part": {
         "base": "base 0",
         "count": 3,
@@ -633,6 +634,7 @@
       },
       "created_at": 1795900060,
       "id": 4,
+      "number": 1,
       "outdated": true,
       "state": "pending",
       "summary": "summary 1",
@@ -655,6 +657,7 @@
       },
       "created_at": 1795900120,
       "id": 5,
+      "number": 1,
       "posted": {
         "error": "error 2",
         "posted": "failed"
@@ -677,6 +680,7 @@
       },
       "created_at": 1795900180,
       "id": 6,
+      "number": 1,
       "state": "finished",
       "target": {
         "base": "base 3",
@@ -699,6 +703,7 @@
       },
       "created_at": 1795900240,
       "id": 7,
+      "number": 1,
       "state": "cancelled",
       "target": {
         "kind": "workspace"
@@ -715,6 +720,7 @@
       },
       "created_at": 1795900300,
       "id": 8,
+      "number": 1,
       "state": "cancelled",
       "target": {
         "base": "base 5",
@@ -736,6 +742,7 @@
       },
       "created_at": 1795900360,
       "id": 9,
+      "number": 1,
       "state": "pending",
       "target": {
         "kind": "workspace"
@@ -749,6 +756,7 @@
       },
       "created_at": 1795900420,
       "id": 10,
+      "number": 1,
       "state": "pending",
       "target": {
         "base": "base 7",
@@ -768,6 +776,7 @@
       },
       "created_at": 1795900060,
       "id": 4,
+      "number": 1,
       "state": "pending",
       "target": {
         "base": "base 1",
@@ -788,6 +797,7 @@
       },
       "created_at": 1795900120,
       "id": 5,
+      "number": 1,
       "state": "pending",
       "target": {
         "kind": "workspace"

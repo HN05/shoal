@@ -16,7 +16,7 @@ fn commit(name: &str, patch_id: &str) -> SeriesCommit {
 /// Review `id`, in `state`, of a commit that made the changes `patch_id`.
 fn review(id: i64, state: &str, patch_id: &str) -> Review {
     let mut review: Review = serde_json::from_value(serde_json::json!({
-        "id": id, "workspace_id": "work", "workspace": "fix-login",
+        "id": id, "number": 1, "workspace_id": "work", "workspace": "fix-login",
         "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "reviewer"}, "agent": "claude"},
         "state": state, "created_at": 0, "head": "old", "base": "old-parent",

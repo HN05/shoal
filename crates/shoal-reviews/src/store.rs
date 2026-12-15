@@ -65,12 +65,18 @@ pub(crate) fn insert(
 ) -> Result<ReviewId> {
     let writer = ReviewWriter::new();
     let id = ReviewId(shoal_store::kind_ids::next(tx, &writer));
+    let number = records::next_number(&tx.state(), workspace_id);
     let written_by = (opener.kind(), opener.space(), opener.agent().cloned());
     let review = StoredReview {
         head: commits.as_ref().map(|commits| commits.head.clone()),
         base: commits.as_ref().map(|commits| commits.base.clone()),
         part,
-        ..StoredReview::new(id, (workspace_id, target::stored(target)), written_by, now)
+        ..StoredReview::new(
+            (id, number),
+            (workspace_id, target::stored(target)),
+            written_by,
+            now,
+        )
     };
     tx.put(&writer, review);
     Ok(id)
@@ -623,6 +629,13 @@ pub fn reopened_threads(state: &State, id: ReviewId) -> Vec<i64> {
 
 /// The workspace's newest review but a pending one the user or a space
 /// writes, which is its writer's until submitted.
+/// The review numbered `number` among the workspace `workspace_id`'s.
+pub fn numbered(state: &State, workspace_id: &SpaceId, number: u32) -> Option<ReviewId> {
+    (of_workspace(state, workspace_id))
+        .find(|review| review.number == number)
+        .map(|review| review.id)
+}
+
 fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {
     (of_workspace(state, workspace_id))
         .filter(|review| {
@@ -637,6 +650,7 @@ fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {
 fn review(stored: &StoredReview) -> Review {
     Review {
         id: stored.id,
+        number: stored.number,
         workspace_id: stored.workspace_id.clone(),
         // Read from the spaces' records by [`named`].
         workspace: SpaceName::from(String::new()),

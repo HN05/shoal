@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
-use shoal_store::Key;
+use shoal_store::{Key, State};
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
 
 use super::{OpenerKind, target::Stored as StoredTarget};
@@ -71,6 +71,13 @@ pub(super) const BY_OPENER: Index<StoredReview> = Index {
     key: |review| Some(opener_key(review.opener, &review.opener_id)),
 };
 
+/// The number of the workspace `workspace`'s next review, after its
+/// highest.
+pub(super) fn next_number(state: &State, workspace: &SpaceId) -> u32 {
+    let reviews = state.find::<ReviewKind>(&BY_WORKSPACE, &Key::new(workspace.as_str()));
+    reviews.map(|review| review.number).max().unwrap_or(0) + 1
+}
+
 pub(super) fn review_key(id: ReviewId) -> Key {
     Key::new(id.to_string())
 }
@@ -85,6 +92,8 @@ pub(super) fn opener_key(opener: OpenerKind, id: &SpaceId) -> Key {
 pub(crate) struct StoredReview {
     pub id: ReviewId,
     pub workspace_id: SpaceId,
+    /// Its number among the workspace's reviews, from 1.
+    pub number: u32,
     pub target: StoredTarget,
     /// Who writes it, and the space that does, space 0 for the user.
     pub opener: OpenerKind,
@@ -174,10 +183,11 @@ fn is_zero(count: &usize) -> bool {
 }
 
 impl StoredReview {
-    /// The record of the new pending review `id` of `target` of the
-    /// workspace `workspace_id`, which `opener` writes, created at `now`.
+    /// The record of the new pending review `id`, numbered `number`, of
+    /// `target` of the workspace `workspace_id`, which `opener` writes,
+    /// created at `now`.
     pub(crate) fn new(
-        id: ReviewId,
+        (id, number): (ReviewId, u32),
         (workspace_id, target): (&SpaceId, StoredTarget),
         (opener, opener_id, agent): (OpenerKind, SpaceId, Option<Agent>),
         now: UnixTime,
@@ -185,6 +195,7 @@ impl StoredReview {
         Self {
             id,
             workspace_id: workspace_id.clone(),
+            number,
             target,
             opener,
             opener_id,

@@ -374,7 +374,7 @@ async fn an_influence_while_a_series_is_written_touches_each_review_left_to_subm
 fn a_series_starts_from_the_base_its_newest_request_recorded() {
     let part = |id: i64, series: &str, base: &str| -> Review {
         let mut review: Review = serde_json::from_value(serde_json::json!({
-            "id": id, "workspace_id": "reviewer", "workspace": "review",
+            "id": id, "number": 1, "workspace_id": "reviewer", "workspace": "review",
             "target": {"kind": "workspace"},
             "author": {"by": "reviewer", "space": {"id": "reviewer"}, "agent": "claude"},
             "state": "finished", "created_at": 0, "head": "c1", "base": "c0",

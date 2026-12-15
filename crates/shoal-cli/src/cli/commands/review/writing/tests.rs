@@ -2,7 +2,7 @@ use super::*;
 
 fn pending(workspace: &str) -> Review {
     serde_json::from_value(serde_json::json!({
-        "id": 1, "workspace_id": workspace, "workspace": workspace,
+        "id": 1, "number": 1, "workspace_id": workspace, "workspace": workspace,
         "target": {"kind": "workspace"}, "author": {"by": "user"},
         "state": "pending", "created_at": 0,
     }))

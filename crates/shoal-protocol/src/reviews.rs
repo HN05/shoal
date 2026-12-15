@@ -177,6 +177,9 @@ impl Author {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub id: ReviewId,
+    /// Its number among the workspace's reviews, from 1, which
+    /// `s3/review2` selects.
+    pub number: u32,
     pub workspace_id: SpaceId,
     pub workspace: SpaceName,
     pub target: ReviewTarget,

@@ -6510,6 +6510,7 @@ class Revert:
 @dataclass(frozen=True)
 class Review:
     id: int
+    number: int
     workspace_id: SpaceId
     workspace: SpaceName
     target: ReviewTarget
@@ -6918,6 +6919,7 @@ class ShownItem:
 class ShownReview:
     kind: str
     id: int
+    number: int
     workspace_id: SpaceId
     workspace: SpaceName
     target: ReviewTarget

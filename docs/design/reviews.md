@@ -68,6 +68,14 @@ its `review submit` submits the review. So a review by a reviewer is the same
 record as one the user or a space writes. A finding's lines in the reviewer's
 workspace resolve to the reviewed commit.
 
+### A review is numbered in its workspace
+
+A workspace numbers its reviews from 1 in the order they begin, so
+`s3/review2` names one, and `review2` one of the reader's own space. A review
+goes only with its workspace, so a number is never used again. A PR's reviews
+on its forge are numbered the same way, `pr42/review1`, in the order the
+forge lists them.
+
 ### A finding is a thread
 
 Each finding is a `review` [thread](coordination.md#threads) that the reviewer

@@ -306,6 +306,7 @@
         }
       ],
       "kind": "kind 2",
+      "number": 1,
       "part": {
         "base": "base 0",
         "count": 3,
@@ -956,6 +957,7 @@
         }
       ],
       "kind": "kind 5",
+      "number": 1,
       "outdated": true,
       "state": "pending",
       "summary": "summary 5",
@@ -1037,6 +1039,7 @@
     "ended_at": 1795900060,
     "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
     "id": 4,
+    "number": 1,
     "posted": {
       "error": "error 1",
       "posted": "failed"
@@ -1130,6 +1133,7 @@
         }
       ],
       "kind": "kind 7",
+      "number": 1,
       "part": {
         "base": "base 0",
         "count": 3,
@@ -1162,6 +1166,7 @@
       "created_at": 1795900480,
       "id": 11,
       "kind": "kind 8",
+      "number": 1,
       "state": "cancelled",
       "target": {
         "kind": "workspace"
@@ -1212,6 +1217,7 @@
         }
       ],
       "kind": "kind 10",
+      "number": 1,
       "state": "cancelled",
       "target": {
         "kind": "workspace"
@@ -1229,6 +1235,7 @@
       "created_at": 1795900660,
       "id": 14,
       "kind": "kind 11",
+      "number": 1,
       "state": "cancelled",
       "target": {
         "base": "base 11",
@@ -1263,6 +1270,7 @@
         }
       ],
       "kind": "kind 12",
+      "number": 1,
       "part": {
         "base": "base 0",
         "count": 3,
@@ -1286,6 +1294,7 @@
       "created_at": 1795900780,
       "id": 16,
       "kind": "kind 13",
+      "number": 1,
       "state": "pending",
       "target": {
         "base": "base 13",
@@ -1316,6 +1325,7 @@
         "vouched": true
       }
     ],
+    "number": 1,
     "outdated": true,
     "part": {
       "base": "base 0",
@@ -1383,6 +1393,7 @@
     },
     "created_at": 1795900480,
     "id": 11,
+    "number": 1,
     "state": "pending",
     "target": {
       "kind": "workspace"

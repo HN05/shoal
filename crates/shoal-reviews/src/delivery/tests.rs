@@ -7,6 +7,7 @@ use shoal_protocol::threads::ThreadSpace;
 fn review(state: ReviewState, findings: u32) -> Review {
     Review {
         id: ReviewId(17),
+        number: 1,
         workspace_id: "work".into(),
         workspace: "fix-login".into(),
         target: ReviewTarget::Workspace,
@@ -97,6 +98,7 @@ fn a_cancelled_review_says_so() {
 fn part(id: i64, commit: &str, position: u32, (state, findings): (ReviewState, u32)) -> Review {
     Review {
         id: ReviewId(id),
+        number: 1,
         head: Some(commit.into()),
         summary: Some(format!("Summary {position}.")),
         part: Some(crate::reviews::CommitPart {

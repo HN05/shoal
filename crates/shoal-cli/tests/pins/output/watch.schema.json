@@ -1286,6 +1286,11 @@
           },
           "type": "array"
         },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "outdated": {
           "type": [
             "boolean",
@@ -1355,6 +1360,7 @@
       },
       "required": [
         "id",
+        "number",
         "workspace_id",
         "workspace",
         "target",

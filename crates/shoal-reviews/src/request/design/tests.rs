@@ -7,7 +7,7 @@ const THIRD: Option<NonZeroU32> = NonZeroU32::new(3);
 /// A finished review of commit `head` by a reviewer that raised `threads`.
 fn review(head: &str, threads: Vec<Thread>) -> Review {
     let review: Review = serde_json::from_value(serde_json::json!({
-        "id": 4, "workspace_id": "work", "workspace": "fix-login",
+        "id": 4, "number": 1, "workspace_id": "work", "workspace": "fix-login",
         "target": {"kind": "workspace"},
         "author": {"by": "reviewer", "space": {"id": "reviewer"}, "agent": "claude"},
         "state": "finished", "created_at": 0, "head": head,

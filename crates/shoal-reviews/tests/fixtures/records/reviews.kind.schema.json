@@ -229,6 +229,11 @@
       "format": "int64",
       "type": "integer"
     },
+    "number": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
     "opener": {
       "$ref": "#/$defs/OpenerKind"
     },
@@ -292,6 +297,7 @@
   "required": [
     "id",
     "workspace_id",
+    "number",
     "target",
     "opener",
     "opener_id",
