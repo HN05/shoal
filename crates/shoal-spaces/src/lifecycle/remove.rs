@@ -564,7 +564,7 @@ impl Spaces {
                     let Some(workspace) = space.to_workspace() else {
                         return Ok(());
                     };
-                    !tokio::fs::try_exists(workspace.path).await?
+                    !tokio::fs::try_exists(&workspace.path).await?
                 }
                 Err(_) => false,
             }
