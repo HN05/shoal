@@ -258,3 +258,12 @@ async fn an_alert_reads_its_references_in_its_recipients_numbering() {
         ]
     );
 }
+
+#[test]
+fn an_alert_for_another_machine_renders_its_references_whole() {
+    let alert = NewAlert {
+        references: shoal_protocol::test_support::references::mentions(),
+        ..NewAlert::shoal(AlertKind::Message, About::default(), "Ask [[s3]]".into())
+    };
+    assert_eq!(alert.whole_message(), "Ask s3 (parser, working)");
+}

@@ -203,7 +203,7 @@ impl Coordination {
             space: id,
             kind: alert.kind,
             for_user,
-            message: alert.message.clone(),
+            message: alert.whole_message(),
             agent: None,
             files: &files,
         };

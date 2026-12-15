@@ -94,6 +94,13 @@ pub struct NewAlert {
 }
 
 impl NewAlert {
+    /// Its message with each reference in plain text by whole selector,
+    /// for a machine that cannot read the references where they were
+    /// written.
+    pub fn whole_message(&self) -> String {
+        shoal_protocol::references::rendered_mentions(&self.message, &self.references)
+    }
+
     /// Shoal's alert of `kind` about `about`, without files.
     pub fn shoal(kind: AlertKind, about: About, message: String) -> Self {
         Self {
