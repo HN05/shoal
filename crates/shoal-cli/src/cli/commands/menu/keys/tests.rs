@@ -17,7 +17,6 @@ fn the_stop_key_stops_a_chat() {
     let Command::Lifecycle(LifecycleCommand::Stop(StopArgs {
         targets,
         skip_children: false,
-        interrupt: false,
         processes: false,
         leftovers: false,
         ..

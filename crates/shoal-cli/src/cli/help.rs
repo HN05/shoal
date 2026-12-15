@@ -47,6 +47,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "attach",
             "demo",
             "stop",
+            "interrupt",
             "restart",
             "resume",
             "pause",

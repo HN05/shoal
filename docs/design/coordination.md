@@ -259,7 +259,7 @@ since the chat modes wait for the user by design.
 ### What Shoal types into a terminal
 
 Besides the wake prompt, Shoal types only two things into an agent's terminal:
-the interrupt key that `shoal stop --interrupt` sends, and the fixed prompt
+the interrupt key that `shoal interrupt` sends, and the fixed prompt
 with which `shoal resume` continues the interrupted turn. The daemon never
 types. The prompts carry no forge text, and Shoal appends them to anything
 typed but not yet sent.

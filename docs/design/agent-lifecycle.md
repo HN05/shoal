@@ -681,7 +681,7 @@ them.
 
 ## Interrupt
 
-`shoal stop --interrupt` redirects an agent without stopping it. The agent's
+`shoal interrupt` redirects an agent without stopping it. The agent's
 own interrupt key cancels its turn. The agent keeps its process, background
 shells and subagents, which a stop and resume would end and start again.
 

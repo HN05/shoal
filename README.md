@@ -402,7 +402,7 @@ shoal config install <name>   # Install a packaged global config
 
 ```sh
 shoal stop 3                  # Stop the agents and commands of space 3 and below
-shoal stop --interrupt 3      # Cancel its agent's turn; the agent keeps running
+shoal interrupt 3             # Cancel the current turn and keep the agent running
 shoal resume 3                # Continue its stopped agent
 shoal resume --all            # Queue the restore of every stopped agent
 shoal restart --all --wait    # Restart each agent once its turn ends

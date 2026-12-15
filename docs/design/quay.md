@@ -92,8 +92,8 @@ decides, a thread or agent waiting for the user, failure, a blocker, work
 under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
-A thread offers to interrupt the turn its agent works on, as `shoal stop
---interrupt` does, and to resume an agent that stopped or failed to start,
+A thread offers to interrupt the turn its agent works on, as `shoal interrupt`
+does, and to resume an agent that stopped or failed to start,
 as `shoal resume` of that space alone does. Either is a write, and the
 thread offers neither while one is on its way. The daemon's acceptance
 confirms it, since the agent's stage can change again before a subscription

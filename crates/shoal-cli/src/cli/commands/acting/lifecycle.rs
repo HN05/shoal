@@ -7,9 +7,7 @@ use shoal_protocol::processes::Selection;
 
 pub(super) fn acting(command: &LifecycleCommand) -> Option<Acting> {
     Some(match command {
-        LifecycleCommand::Stop(StopArgs {
-            interrupt: true, ..
-        }) => turns::interrupting(),
+        LifecycleCommand::Interrupt(_) => turns::interrupting(),
         LifecycleCommand::Stop(StopArgs {
             processes: true, ..
         }) => stop::stopping_processes(Selection::Processes),

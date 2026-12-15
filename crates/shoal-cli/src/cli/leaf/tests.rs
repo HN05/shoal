@@ -221,6 +221,7 @@ pins! {
     sleep: coordination::SleepArgs,
     start: create::StartArgs,
     status: space::StatusArgs,
+    interrupt: lifecycle::InterruptArgs,
     stop: lifecycle::StopArgs,
     thread_add: threads::ThreadAddArgs,
     thread_forward: threads::ThreadForwardArgs,

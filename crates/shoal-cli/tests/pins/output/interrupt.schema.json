@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "Agent": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent2"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "space"
+      ],
+      "type": "object"
+    },
+    "Agent2": {
+      "type": "string"
+    },
+    "Failure": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "error"
+      ],
+      "type": "object"
+    },
+    "SpaceName": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "failed": {
+      "items": {
+        "$ref": "#/$defs/Failure"
+      },
+      "type": "array"
+    },
+    "interrupted": {
+      "items": {
+        "$ref": "#/$defs/Agent"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "interrupted",
+    "failed"
+  ],
+  "title": "Interrupted",
+  "type": "object"
+}

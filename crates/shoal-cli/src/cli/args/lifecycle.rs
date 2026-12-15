@@ -22,6 +22,12 @@ pub enum LifecycleCommand {
     /// Use --leftovers to stop only processes left behind after their parent
     /// exited. Both options default to the current space.
     Stop(StopArgs),
+    /// Cancel current turns and leave the agents running.
+    ///
+    /// Shoal checks every selected space before interrupting any turn.
+    /// It leaves idle agents alone. Send a new message to start another turn
+    /// or use `shoal resume` to continue an interrupted turn.
+    Interrupt(InterruptArgs),
     /// Remove spaces and release their resources.
     ///
     /// Removing a space first removes the spaces below it and stops its agent. A branch goes
@@ -142,6 +148,14 @@ pub struct CleanupArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct InterruptArgs {
+    #[arg(value_name = "SPACE")]
+    pub space: Vec<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
+}
+
+#[derive(Debug, Args)]
 pub struct StopArgs {
     #[command(flatten)]
     pub targets: SpaceTargetArgs,
@@ -151,20 +165,14 @@ pub struct StopArgs {
     /// Keep running the spaces below the selected ones.
     #[arg(long, conflicts_with_all = ["all", "machines"])]
     pub skip_children: bool,
-    /// Cancel the current turns of the agents instead, keeping them running.
-    ///
-    /// Shoal types each agent's interrupt key into its terminal session, records its turn
-    /// as ended, and leaves agents without a running turn alone.
-    #[arg(long, conflicts_with_all = ["all", "machines", "yes", "skip_children"])]
-    pub interrupt: bool,
     /// Stop only the processes Shoal does not track, leftovers included.
     #[arg(
         long,
-        conflicts_with_all = ["all", "machines", "yes", "skip_children", "interrupt", "leftovers"]
+        conflicts_with_all = ["all", "machines", "yes", "skip_children", "leftovers"]
     )]
     pub processes: bool,
     /// Stop only leftovers.
-    #[arg(long, conflicts_with_all = ["all", "machines", "yes", "skip_children", "interrupt"])]
+    #[arg(long, conflicts_with_all = ["all", "machines", "yes", "skip_children"])]
     pub leftovers: bool,
 }
 

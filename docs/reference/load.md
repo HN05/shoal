@@ -632,11 +632,11 @@ this one stays away.
 ## Interrupt a turn
 
 ```sh
-shoal stop --interrupt 3        # Cancel the agent's turn; it keeps running
+shoal interrupt 3               # Cancel the current turn and keep the agent running
 shoal resume 3                  # Continue the interrupted turn
 ```
 
-`shoal stop --interrupt [space...]` cancels the current turn of each agent in
+`shoal interrupt [space...]` cancels the current turn of each agent in
 the selected workspaces and running chats. The agent keeps running with its
 background shells and subagents, ready for the next message.
 
@@ -656,9 +656,9 @@ does not know.
 daemon sends the agent `Continue where you left off.` as a message, which wakes
 it as any message does.
 
-Several spaces are interrupted or continued together. A failure is reported
-without keeping the others from it. `stop --interrupt` first checks every
-space, and refuses them all when one has a turn Shoal cannot interrupt.
+`shoal interrupt` checks every selected space before acting. If Shoal cannot
+interrupt a turn, it leaves all turns running. Once interruption or resumption
+begins, Shoal reports failures by space and continues with the other spaces.
 
 ## `shoal restart`
 

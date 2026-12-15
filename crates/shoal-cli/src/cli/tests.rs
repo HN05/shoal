@@ -543,6 +543,30 @@ fn the_item_flags_conflict_with_what_their_space_argument_conflicts_with() {
 }
 
 #[test]
+fn interrupt_accepts_space_selectors_and_rejects_stop_options() {
+    let parse = |args: &[&str]| Cli::try_parse_from(["shoal", "interrupt"].iter().chain(args));
+    let parsed = parse(&["s12", "s13"]).unwrap();
+    let Some(Command::Lifecycle(LifecycleCommand::Interrupt(args))) = parsed.command else {
+        panic!("expected interrupt");
+    };
+    assert_eq!(args.space.len(), 2);
+    parse(&[]).unwrap();
+    parse(&["--issue", "42"]).unwrap();
+    parse(&["--pr", "21"]).unwrap();
+    for flag in [
+        "--all",
+        "--machine",
+        "--yes",
+        "--skip-children",
+        "--processes",
+        "--leftovers",
+    ] {
+        assert!(parse(&[flag]).is_err(), "{flag}");
+    }
+    assert!(Cli::try_parse_from(["shoal", "stop", "--interrupt"]).is_err());
+}
+
+#[test]
 fn machine_without_a_value_names_this_machine() {
     use shoal_protocol::hub::MachineSelector;
     let machines = |args: &[&str]| {

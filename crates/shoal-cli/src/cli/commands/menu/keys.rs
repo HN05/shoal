@@ -269,7 +269,6 @@ fn stop(space: Option<SpaceSelector>) -> Command {
         },
         yes: false,
         skip_children: false,
-        interrupt: false,
         processes: false,
         leftovers: false,
     }))
