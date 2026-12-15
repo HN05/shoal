@@ -77,8 +77,10 @@ struct Admitting {
 
 impl Admitting {
     /// Shoal sets a command's jobs only where it knows what a job costs.
+    /// A tool that ignores the jobserver costs it nothing, and the
+    /// command may run other builds that read it.
     fn jobserver(&self) -> bool {
-        self.per_job.is_some() && build_tools::follows_jobserver(&self.tools)
+        self.per_job.is_some()
     }
 
     fn takes_concurrency(&self) -> bool {

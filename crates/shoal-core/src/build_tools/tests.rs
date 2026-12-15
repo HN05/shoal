@@ -29,14 +29,6 @@ fn a_run_takes_concurrency_through_the_tools_that_reach_it() {
 }
 
 #[test]
-fn a_run_follows_the_jobserver_unless_all_its_tools_ignore_it() {
-    use BuildToolName::{Cargo, Xcode};
-    assert!(follows_jobserver(&[]));
-    assert!(follows_jobserver(&[Cargo, Xcode]));
-    assert!(!follows_jobserver(&[Xcode]));
-}
-
-#[test]
 fn the_jobs_apply_through_each_tool() {
     let tools = [BuildToolName::Cargo, BuildToolName::Xcode];
     let command = [OsString::from("make")];

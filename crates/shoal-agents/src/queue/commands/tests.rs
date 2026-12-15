@@ -176,14 +176,17 @@ async fn a_command_runs_under_a_jobserver_once_its_estimate_is_known() {
     assert_eq!(jobservers, [false, false, true]);
 }
 
-#[tokio::test]
-async fn an_xcodebuild_run_names_its_tool_and_takes_its_jobs_as_it_starts() {
-    let fixture = fixture().await;
+/// How the daemon admits `command` in `fixture` on each of three runs,
+/// once its third knows its estimate: whether it runs a jobserver, the
+/// tools it names, and whether it took jobs at its start.
+async fn three_admissions(
+    fixture: &Fixture,
+    command: CommandKey,
+) -> Vec<(bool, Vec<BuildToolName>, bool)> {
     let workspace = fixture.workspace("api").await;
-    let command = CommandKey::Argv(vec!["xcodebuild".into(), "test".into()]);
     let mut admitted = Vec::new();
     for report in ["first", "second", "third"] {
-        let mut wrapper = admit_command_key(&fixture, &workspace, command.clone(), false).await;
+        let mut wrapper = admit_command_key(fixture, &workspace, command.clone(), false).await;
         let admission = loop {
             match wrapper.frame().await {
                 AdmissionFrame::Admitted {
@@ -204,6 +207,13 @@ async fn an_xcodebuild_run_names_its_tool_and_takes_its_jobs_as_it_starts() {
         admitted.push(admission);
         wrapper.end(reported_run(report, 3 * GIB)).await;
     }
+    admitted
+}
+
+#[tokio::test]
+async fn an_xcodebuild_run_names_its_tool_and_takes_its_jobs_as_it_starts() {
+    let command = CommandKey::Argv(vec!["xcodebuild".into(), "test".into()]);
+    let admitted = three_admissions(&fixture().await, command).await;
     // Until its estimate is known, it takes no jobs, but its tool still
     // counts what it causes outside the run.
     let xcode = vec![BuildToolName::Xcode];
@@ -212,9 +222,18 @@ async fn an_xcodebuild_run_names_its_tool_and_takes_its_jobs_as_it_starts() {
         [
             (false, xcode.clone(), false),
             (false, xcode.clone(), false),
-            (false, xcode, true)
+            (true, xcode, true)
         ]
     );
+}
+
+#[tokio::test]
+async fn a_build_under_the_xcode_preset_keeps_its_jobserver() {
+    let config = "setup.presets = [\"xcode\"]\n[machine.overload.disk]\nenabled = false";
+    let fixture = Fixture::with_config(config).await;
+    let command = CommandKey::Argv(vec!["cargo".into(), "build".into()]);
+    let admitted = three_admissions(&fixture, command).await;
+    assert_eq!(admitted[2], (true, vec![BuildToolName::Xcode], true));
 }
 
 /// The `Command ran` entries of the journal.

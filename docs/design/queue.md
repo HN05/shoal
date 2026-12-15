@@ -854,14 +854,13 @@ own, and `xcodebuild` reads neither a jobserver nor a CPU quota. Such a tool
 takes a number of jobs as its run starts, which stays until the run ends.
 Each tool implements one interface in its own module of `shoal-core`'s
 `build_tools`, and nothing else names a tool. The interface says whether a
-command reaches the tool, whether the tool follows a jobserver, what makes
-the tool run a number of jobs, and what reads the memory a run causes
-outside its process tree.
+command reaches the tool, what makes the tool run a number of jobs, and
+what reads the memory a run causes outside its process tree.
 
 A command's tools are those whose own check of its words, a configured
 command's definition or the arguments of `shoal run -- …`, finds them, or
-whose preset its repository sets up where the tool reaches every command
-there:
+whose preset its space's settings set up where the tool reaches every
+command there:
 
 - `cargo` reaches a command that runs nextest. It sets
   `NEXTEST_TEST_THREADS`, and its build follows the jobserver. A count fixed
@@ -875,8 +874,12 @@ there:
   `-maximum-concurrent-test-simulator-destinations 1`, since each
   destination runs workers of its own.
 
-A command whose tools all ignore the jobserver runs without one. The others
-run under one as [Concurrency](#concurrency) says, beside their tools' jobs.
+The command still runs under a jobserver, as [Concurrency](#concurrency)
+says, beside its tools' jobs. A tool that ignores the jobserver costs it
+nothing, and a command that the `xcode` preset reaches may run other
+builds, such as Cargo's, that read it. A token below N needs no room, so
+the jobserver grows to N at once and stops there while no client takes
+its tokens.
 
 Admission counts a waiting command with tools at one job, as a command
 under a jobserver. The pass that admits it then grants N, the most jobs

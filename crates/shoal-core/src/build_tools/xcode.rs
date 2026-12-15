@@ -40,10 +40,6 @@ impl BuildTool for Xcode {
         preset || runs_xcodebuild(command)
     }
 
-    fn follows_jobserver(&self) -> bool {
-        false
-    }
-
     fn apply(&self, jobs: u32, command: &[OsString]) -> Applied {
         let arguments = match runs_xcodebuild(command) {
             true => (flags(jobs).into_iter())

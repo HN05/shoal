@@ -30,10 +30,6 @@ impl BuildTool for Cargo {
                 && command.iter().any(|word| word == "nextest"))
     }
 
-    fn follows_jobserver(&self) -> bool {
-        true
-    }
-
     fn apply(&self, jobs: u32, _command: &[OsString]) -> Applied {
         Applied {
             environment: vec![(TEST_THREADS, jobs.to_string())],

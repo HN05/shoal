@@ -20,8 +20,6 @@ pub trait BuildTool: Sync {
     /// repository sets the tool's preset up.
     fn takes_concurrency(&self, command: &[String], preset: bool) -> bool;
 
-    fn follows_jobserver(&self) -> bool;
-
     /// What makes the tool in `command` run `jobs` jobs at once.
     fn apply(&self, jobs: u32, command: &[OsString]) -> Applied;
 
@@ -62,11 +60,6 @@ pub fn taking_concurrency(presets: &[Preset], command: &[String]) -> Vec<BuildTo
         .filter(|tool| tool.takes_concurrency(command, presets.contains(&tool.preset())))
         .map(|tool| tool.name())
         .collect()
-}
-
-/// Every run follows a jobserver but one whose tools all ignore it.
-pub fn follows_jobserver(tools: &[BuildToolName]) -> bool {
-    tools.is_empty() || tools.iter().any(|tool| named(*tool).follows_jobserver())
 }
 
 /// What makes each of `tools` in `command` run `jobs` jobs at once.
