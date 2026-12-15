@@ -47,7 +47,6 @@ fn line(outcome: &OutputOutcome, dry_run: bool) -> String {
 fn skip(reason: &OutputSkip) -> String {
     match reason {
         OutputSkip::Execution(name) => format!("execution running: {name}"),
-        OutputSkip::Process(name) => format!("process in worktree: {name}"),
         OutputSkip::NoSnapshot => "no seed snapshot".into(),
         OutputSkip::Settings(parts) => format!("seed settings differ in {}", parts.join(", ")),
         OutputSkip::DependencyInput(path) => {

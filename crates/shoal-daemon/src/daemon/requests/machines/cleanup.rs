@@ -32,9 +32,8 @@ async fn forward(
     manager: &Manager,
     caller: &Caller,
     member: &Member,
-    mut request: Request,
+    request: Request,
 ) -> Result<ManualCleanup> {
-    request.requester = 0;
     let method = MachineMethod::CleanMachine(Box::new(request));
     let body = manager
         .hub

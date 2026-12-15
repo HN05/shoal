@@ -22,7 +22,6 @@ fn skips_name_the_blocker() {
     use OutputSkip::*;
     for (reason, detail) in [
         (Execution("cargo".into()), "cargo"),
-        (Process("bash (PID 12)".into()), "bash (PID 12)"),
         (NoSnapshot, "no seed snapshot"),
         (
             Settings(vec!["build".into(), "tracks_env".into()]),

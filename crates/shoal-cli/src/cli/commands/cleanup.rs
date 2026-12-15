@@ -143,7 +143,6 @@ fn selection(args: &CleanupArgs, spaces: Pick, caches: Pick, outputs: Pick) -> S
         spaces,
         caches,
         outputs,
-        requester: std::process::id(),
         repository: args.repo.clone(),
     }
 }

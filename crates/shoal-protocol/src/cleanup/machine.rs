@@ -9,8 +9,6 @@ use std::{collections::BTreeMap, path::PathBuf};
 pub struct Request {
     pub machine: Option<String>,
     pub repository: Option<String>,
-    #[serde(default)]
-    pub requester: u32,
     pub resource: Resource,
     pub confirmed: Option<Plan>,
 }

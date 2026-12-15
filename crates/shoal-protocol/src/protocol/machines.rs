@@ -77,9 +77,7 @@ impl MachineMethod {
     /// answers through the hub while it is online.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::CleanMachine(request) if request.machine.is_some() || request.requester != 0 => {
-                Forwarding::Never
-            }
+            Self::CleanMachine(request) if request.machine.is_some() => Forwarding::Never,
             Self::CleanMachine(_)
             | Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }

@@ -12,7 +12,6 @@ pub(super) async fn run<C: Prints<Report>>(
 ) -> Result<i32> {
     let mut request = Request {
         machine: machine.named(),
-        requester: std::process::id(),
         repository: args.repo.clone(),
         resource,
         confirmed: None,

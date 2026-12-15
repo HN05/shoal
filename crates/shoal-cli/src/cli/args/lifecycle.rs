@@ -91,7 +91,8 @@ pub enum CleanupKind {
     Branches(CleanupBranchesArgs),
     /// Empty the shared caches of repositories without running executions.
     Caches(CleanupCachesArgs),
-    /// Reset idle workspaces to the seed build, largest first. Name spaces to include gains below 1 GiB.
+    /// Reset build outputs to the seed, largest first. Skip worktrees running `shoal run`.
+    /// Name spaces to include gains below 1 GiB.
     Outputs(CleanupOutputsArgs),
 }
 

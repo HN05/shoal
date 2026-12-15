@@ -691,18 +691,6 @@
         {
           "additionalProperties": false,
           "properties": {
-            "process": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "process"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
             "settings": {
               "items": {
                 "type": "string"

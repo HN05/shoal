@@ -82,7 +82,6 @@ fn cache_file(repo: &shoal_protocol::model::Repository) -> Result<PathBuf> {
 fn caches(confirmed: Option<shoal_protocol::cleanup::machine::Plan>) -> Request {
     Request {
         machine: None,
-        requester: 0,
         repository: None,
         resource: Resource::Caches,
         confirmed,

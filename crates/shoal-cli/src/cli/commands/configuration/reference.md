@@ -196,7 +196,7 @@ enabled = false                # Opt in to CPU warnings with true
 
 [machine.overload.disk]
 enabled = true                 # Opt out with false
-reset_free_gib = 20            # Reset idle build outputs below this (cleanup_free_gib to 1048576)
+reset_free_gib = 20            # Reset build outputs below this (cleanup_free_gib to 1048576)
 cleanup_free_gib = 5           # Run full cleanup below this and restore agents at this level
 stop_free_gib = 2              # Stop executions below this; 1 to cleanup_free_gib
 

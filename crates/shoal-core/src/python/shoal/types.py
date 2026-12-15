@@ -5393,11 +5393,6 @@ class OutputSkipFilesystem:
 
 
 @dataclass(frozen=True)
-class OutputSkipProcess:
-    process: str
-
-
-@dataclass(frozen=True)
 class OutputSkipSettings:
     settings: List[str]
 
@@ -9135,7 +9130,6 @@ OutputOutcome = Union[OutputOutcomeReset, OutputOutcomeSkipped, OutputOutcomeFai
 OutputSkip = Union[
     Literal["no_snapshot", "nothing_to_gain", "no_worktree", "not_ready"],
     OutputSkipExecution,
-    OutputSkipProcess,
     OutputSkipSettings,
     OutputSkipDependencyInput,
     OutputSkipTracked,
